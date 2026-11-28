@@ -1,0 +1,67 @@
+"""The species identity key: the FixedH InChI of a molecule's bond-free skeleton.
+
+Once charge and multiplicity are declared, where bonds are drawn is not identity. The skeleton keeps the atoms, the
+single-bond connectivity and every atom's hydrogen count, and drops bond orders, formal charges and radicals, so
+resonance drawings share a key while tautomers (a hydrogen on another atom) do not. Charge and multiplicity are
+separate columns of the identity.
+"""
+
+from __future__ import annotations
+
+from rdkit import Chem, rdBase
+
+from app.chemistry import stereo
+
+#: Key of the free electron, which has no structure. Not a possible InChI.
+ELECTRON_IDENTITY_KEY = "electron"
+
+_OPTIONS = "/FixedH /SNon"
+
+
+def species_identity_key(constitution: Chem.Mol) -> str:
+    """The identity key of an isotope-free, stereo-free molecule.
+
+    :raises ValueError: When InChI cannot be made for the skeleton.
+    """
+
+    skeleton = Chem.RWMol(constitution)
+    table = Chem.GetPeriodicTable()
+    for atom in skeleton.GetAtoms():
+        atom.SetNumExplicitHs(atom.GetTotalNumHs())
+        atom.SetNoImplicit(True)
+        atom.SetFormalCharge(0)
+        atom.SetIsAromatic(False)
+    for bond in skeleton.GetBonds():
+        bond.SetBondType(Chem.BondType.SINGLE)
+        bond.SetIsAromatic(False)
+    # Radicals fill the valence the single bonds leave open, so InChI adds no hydrogen of its own.
+    for atom in skeleton.GetAtoms():
+        used = atom.GetDegree() + atom.GetNumExplicitHs()
+        allowed = [v for v in table.GetValenceList(atom.GetAtomicNum()) if v >= 0]
+        atom.SetNumRadicalElectrons(next((v for v in allowed if v >= used), used) - used)
+    with rdBase.BlockLogs():
+        key = Chem.MolToInchi(skeleton.GetMol(), options=_OPTIONS)
+    if not key:
+        raise ValueError("RDKit could not make an identity key for the structure")
+    return key
+
+
+def identity_key_of_smiles(smiles: str) -> str:
+    """The identity key a SMILES resolves to, or ``""`` when it cannot be read: a query that matches nothing."""
+
+    from app.chemistry.species import drawn_identity_mol_from_smiles, strip_isotopes
+
+    try:
+        return species_identity_key(stereo.constitution_mol(strip_isotopes(drawn_identity_mol_from_smiles(smiles))))
+    except ValueError:
+        return ""
+
+
+def stored_identity_key(kind: str, smiles: str) -> str:
+    """The key of a stored species row: its structure's key, the electron's, or the stored label for anything else."""
+
+    if kind == "electron":
+        return ELECTRON_IDENTITY_KEY
+    if kind != "molecule":
+        return smiles
+    return identity_key_of_smiles(smiles) or smiles

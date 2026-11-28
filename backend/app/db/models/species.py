@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -9,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    FetchedValue,
     Float,
     ForeignKey,
     Index,
@@ -17,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    and_,
     text,
 )
 from sqlalchemy import Enum as SAEnum
@@ -47,6 +50,20 @@ if TYPE_CHECKING:
     from app.db.models.transport import Transport
 
 
+def identity_key_is(key: str):
+    """``species.identity_inchi_fixedh = key``, stated so that ``uq_species_identity`` serves it."""
+    digest = hashlib.md5(key.encode()).hexdigest()
+    return and_(Species.identity_inchi_fixedh_md5 == digest, Species.identity_inchi_fixedh == key)
+
+
+def _default_identity_key(context) -> str:
+    from app.chemistry.identity_key import stored_identity_key
+
+    values = context.get_current_parameters()
+    kind = values["kind"]
+    return stored_identity_key(getattr(kind, "value", kind), values["smiles"])
+
+
 class Species(Base, TimestampMixin, PublicRefMixin):
     """Store graph-defined species identities without resolved stereo or 3D conformers."""
 
@@ -57,8 +74,16 @@ class Species(Base, TimestampMixin, PublicRefMixin):
         SAEnum(MoleculeKind, name="molecule_kind"),
         nullable=False,
     )
+    #: The display drawing: one resonance form, stereo-blind and isotope-free. Not the key.
     smiles: Mapped[str] = mapped_column(Text, nullable=False)
+    #: Standard InChIKey of the display drawing.
     inchi_key: Mapped[str] = mapped_column(CHAR(27), nullable=False)
+    #: The identity key (:mod:`app.chemistry.identity_key`): FixedH InChI of the bond-free skeleton. With ``charge``
+    #: and ``multiplicity`` it is what a species is. Writers state it; a row created without one gets the key of
+    #: its ``smiles`` (its own label when that is not a structure).
+    identity_inchi_fixedh: Mapped[str] = mapped_column(Text, nullable=False, default=_default_identity_key)
+    #: ``md5`` of the key, for the unique index; kept by ``trg_species_identity_key_hash``.
+    identity_inchi_fixedh_md5: Mapped[str] = mapped_column(CHAR(32), nullable=False, server_default=FetchedValue())
     charge: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     multiplicity: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     stereo_kind: Mapped[StereoKind] = mapped_column(
@@ -90,15 +115,15 @@ class Species(Base, TimestampMixin, PublicRefMixin):
     )
 
     __table_args__ = (
-        # Identity = canonical SMILES + charge + multiplicity.
-        # Canonical SMILES distinguishes tautomers that standard InChIKey
-        # merges; multiplicity distinguishes spin states that SMILES/InChI
-        # cannot encode (singlet vs triplet CH2, O2 states).
-        # Unique over LIVE rows only: a merged-away row keeps the SMILES it had and
-        # forwards to its survivor.
+        # Identity = identity key + charge + multiplicity. The key keeps tautomers apart
+        # (standard InChIKey merges some); multiplicity distinguishes spin states that
+        # SMILES/InChI cannot encode (singlet vs triplet CH2, O2 states).
+        # Unique over LIVE rows only: a merged-away row keeps its key and forwards to its survivor.
+        # Unique on the key's hash: a large molecule's InChI exceeds a btree entry. A lookup states both the hash
+        # and the key (:func:`identity_key_is`).
         Index(
             "uq_species_identity",
-            "smiles",
+            "identity_inchi_fixedh_md5",
             "charge",
             "multiplicity",
             unique=True,
@@ -189,6 +214,10 @@ class SpeciesEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     #: stripped) of a fully resolved configuration, where one can be written. A
     #: sigma-vinyl radical's E/Z cannot be, so this is NULL there. Not the key.
     stereo_smiles: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    #: Canonical stereo-free SMILES of the resonance form ``stereo_descriptor`` is written against; ``NULL`` when that
+    #: is the species' stored form. Part of the key: one descriptor can name different bonds on different forms.
+    stereo_frame_smiles: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     #: The entry this row was merged into, or ``NULL`` for a live row.
     #: Two entries that name one configuration of one species are one entry. The
@@ -290,6 +319,7 @@ class SpeciesEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
             "uq_species_entry_species_id",
             "species_id",
             "stereo_descriptor",
+            "stereo_frame_smiles",
             "electronic_state_kind",
             "electronic_state_label",
             "term_symbol",

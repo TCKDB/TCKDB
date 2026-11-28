@@ -1,0 +1,218 @@
+[
+  {
+    "id": "resonance/acetonyl_vs_enoxy",
+    "description": "Acetonyl radical drawn as the carbon radical and as the enoxy radical.",
+    "inputs": [
+      {
+        "smiles": "C=C(C)[O]",
+        "charge": 0,
+        "multiplicity": 2
+      },
+      {
+        "smiles": "[CH2]C(C)=O",
+        "charge": 0,
+        "multiplicity": 2
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "Two drawings of one delocalised radical share one species."
+  },
+  {
+    "id": "resonance/isobutanal_radical_vs_enoxy",
+    "description": "The 2-methylpropanal alkyl radical and its enoxy drawing.",
+    "inputs": [
+      {
+        "smiles": "C[C](C)C=O",
+        "charge": 0,
+        "multiplicity": 2
+      },
+      {
+        "smiles": "CC(C)=C[O]",
+        "charge": 0,
+        "multiplicity": 2
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "Two drawings of one delocalised radical share one species."
+  },
+  {
+    "id": "resonance/allyl",
+    "description": "Allyl radical drawn from either end.",
+    "inputs": [
+      {
+        "smiles": "C=C[CH2]",
+        "charge": 0,
+        "multiplicity": 2
+      },
+      {
+        "smiles": "[CH2]C=C",
+        "charge": 0,
+        "multiplicity": 2
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "The two ends of an allyl radical are one species."
+  },
+  {
+    "id": "resonance/nitrous_oxide",
+    "description": "Nitrous oxide drawn with either charge-separated form.",
+    "inputs": [
+      {
+        "smiles": "[N-]=[N+]=O",
+        "charge": 0,
+        "multiplicity": 1
+      },
+      {
+        "smiles": "N#[N+][O-]",
+        "charge": 0,
+        "multiplicity": 1
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "Charge-separated resonance drawings are one species."
+  },
+  {
+    "id": "resonance/diazomethane",
+    "description": "Diazomethane drawn with either charge-separated form.",
+    "inputs": [
+      {
+        "smiles": "C=[N+]=[N-]",
+        "charge": 0,
+        "multiplicity": 1
+      },
+      {
+        "smiles": "[CH2-][N+]#N",
+        "charge": 0,
+        "multiplicity": 1
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "Charge-separated resonance drawings are one species."
+  },
+  {
+    "id": "resonance/i_c4h5",
+    "description": "i-C4H5 drawn as the vinyl radical and as the allenyl radical.",
+    "inputs": [
+      {
+        "smiles": "C=[C]C=C",
+        "charge": 0,
+        "multiplicity": 2
+      },
+      {
+        "smiles": "[CH2]C=C=C",
+        "charge": 0,
+        "multiplicity": 2
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "A vinyl radical next to a pi system delocalises like propargyl and allenyl."
+  },
+  {
+    "id": "resonance/n_c4h5_vs_i_c4h5",
+    "description": "n-C4H5 and i-C4H5.",
+    "inputs": [
+      {
+        "smiles": "[CH]=CC=C",
+        "charge": 0,
+        "multiplicity": 2
+      },
+      {
+        "smiles": "C=[C]C=C",
+        "charge": 0,
+        "multiplicity": 2
+      }
+    ],
+    "expected": "distinct_species_entries",
+    "reason": "A sigma radical with no pi partner does not delocalise."
+  },
+  {
+    "id": "resonance/protonated_acetone",
+    "description": "Protonated acetone drawn on oxygen and on carbon.",
+    "inputs": [
+      {
+        "smiles": "CC(C)=[OH+]",
+        "charge": 1,
+        "multiplicity": 1
+      },
+      {
+        "smiles": "C[C+](C)O",
+        "charge": 1,
+        "multiplicity": 1
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "Lone-pair donation to an adjacent cation moves charge only; every hydrogen stays put."
+  },
+  {
+    "id": "resonance/protonation_site_moved",
+    "description": "Protonated acetaldehyde against the proton on carbon.",
+    "inputs": [
+      {
+        "smiles": "CC=[OH+]",
+        "charge": 1,
+        "multiplicity": 1
+      },
+      {
+        "smiles": "[CH2+]CO",
+        "charge": 1,
+        "multiplicity": 1
+      }
+    ],
+    "expected": "distinct_species_entries",
+    "reason": "Moving a proton to another atom is another species."
+  },
+  {
+    "id": "resonance/carbon_monoxide",
+    "description": "Carbon monoxide drawn as a radical carbon and as the triple bond.",
+    "inputs": [
+      {
+        "smiles": "[C]=O",
+        "charge": 0,
+        "multiplicity": 1
+      },
+      {
+        "smiles": "[C-]#[O+]",
+        "charge": 0,
+        "multiplicity": 1
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "Two drawings of one species share its identity key."
+  },
+  {
+    "id": "resonance/dioxygen_triplet",
+    "description": "Triplet dioxygen drawn with a double bond and as a diradical.",
+    "inputs": [
+      {
+        "smiles": "O=O",
+        "charge": 0,
+        "multiplicity": 3
+      },
+      {
+        "smiles": "[O][O]",
+        "charge": 0,
+        "multiplicity": 3
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "Two drawings of one species share its identity key."
+  },
+  {
+    "id": "resonance/ethene_diradical",
+    "description": "Ethene drawn with its double bond and as a diradical.",
+    "inputs": [
+      {
+        "smiles": "C=C",
+        "charge": 0,
+        "multiplicity": 1
+      },
+      {
+        "smiles": "[CH2][CH2]",
+        "charge": 0,
+        "multiplicity": 1
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "Two drawings of one species share its identity key."
+  }
+]

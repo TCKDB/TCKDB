@@ -909,6 +909,7 @@ def _mixed_species_corpus(session) -> str:
             session,
             smiles=f"[CH4:{next(smiles_counter)}]",
             inchi_key=inchi_key,
+            identity_key=f"shared-inchikey-{next(smiles_counter)}",
         )
         species.created_at = base + timedelta(days=day_offset)
         session.flush()

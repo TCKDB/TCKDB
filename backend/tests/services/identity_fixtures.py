@@ -19,6 +19,7 @@ FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "identity"
 #: One file per class, in report order.
 CLASSES: tuple[str, ...] = (
     "tautomers",
+    "resonance",
     "stereo",
     "isotopologues",
     "spin",

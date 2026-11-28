@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from collections import Counter
 from collections.abc import Sequence
 
@@ -10,23 +11,26 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement
 
 from app.api.error_contract import CodedValueError
-from app.chemistry import stereo
+from app.chemistry import resonance, stereo
 from app.chemistry.geometry import parse_xyz, resolve_element_symbol
 from app.chemistry.isotopes import render_isotope_substitutions
+from app.chemistry.resonance import entry_drawing, resonance_representative
 from app.chemistry.species import (
     canonical_isotope_key,
     canonical_species_identity,
     classify_stereo_kind,
     derive_unmapped_smiles,
+    drawn_identity_mol_from_smiles,
     element_counts_from_smiles,
     format_element_counts,
     identity_mol_from_smiles,
     is_electron,
     isotope_substitutions,
+    species_identity_key_of,
     strip_isotopes,
 )
 from app.db.models.common import MoleculeKind, StereoKind, StereoResolution
-from app.db.models.species import Species, SpeciesEntry
+from app.db.models.species import Species, SpeciesEntry, identity_key_is
 from app.schemas.fragments.geometry import GeometryPayload
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.schemas.upload_warning import UploadWarning
@@ -49,6 +53,9 @@ W_SPECIES_GEOMETRY_ISOTOPE_MISMATCH = "species_geometry_isotope_mismatch"
 #: stored for the species its identity resolves to.
 W_SPECIES_KIND_CONFLICT = "species_kind_conflict"
 
+#: Informational: a sigma-shaped radical drawing is stored as another drawing of its species, with no state label.
+W_SPECIES_ENTRY_SIGMA_RADICAL_STATE_UNLABELLED = "species_entry_sigma_radical_state_unlabelled"
+
 
 def null_safe_equals(column: ColumnElement, value: str | None) -> ColumnElement[bool]:
     """Build a nullable equality predicate for identity lookups.
@@ -67,15 +74,15 @@ def find_species(session: Session, payload: SpeciesEntryIdentityPayload) -> Spec
     A species merged into another keeps its row and forwards; it is never what an upload resolves to.
     """
 
-    canonical_smiles, _inchi_key = canonical_species_identity(payload)
-    return session.scalar(
+    canonical_species_identity(payload)
+    return session.execute(
         select(Species).where(
-            Species.smiles == canonical_smiles,
+            identity_key_is(species_identity_key_of(payload)),
             Species.charge == payload.charge,
             Species.multiplicity == payload.multiplicity,
             live(Species),
         )
-    )
+    ).scalar_one_or_none()
 
 
 def find_species_entry(
@@ -93,6 +100,7 @@ def find_species_entry(
             SpeciesEntry.species_id == species.id,
             SpeciesEntry.kind == payload.species_entry_kind,
             null_safe_equals(SpeciesEntry.stereo_descriptor, resolved_stereo.descriptor),
+            null_safe_equals(SpeciesEntry.stereo_frame_smiles, resolved_stereo.frame_smiles),
             SpeciesEntry.electronic_state_kind == payload.electronic_state_kind,
             null_safe_equals(SpeciesEntry.electronic_state_label, payload.electronic_state_label),
             null_safe_equals(SpeciesEntry.term_symbol, payload.term_symbol),
@@ -108,7 +116,7 @@ def resolve_species(
     """Resolve or create a species row from upload identity data.
 
     A free electron resolves like anything else — one row, deduped on the same
-    ``(smiles, charge, multiplicity)`` identity as every other species — but
+    ``(identity key, charge, multiplicity)`` identity as every other species — but
     with the graph-derived steps skipped, because it has no graph. There is
     exactly one electron, so every deposit that declares one converges on that
     single row.
@@ -117,7 +125,7 @@ def resolve_species(
     ----------------------------------
     ``molecule_kind`` is written when the row is created and is **not** part of
     the identity, so a later deposit of the same
-    ``(smiles, charge, multiplicity)`` would receive the stored row whatever
+    ``(identity key, charge, multiplicity)`` would receive the stored row whatever
     kind it declared, and its own claim would be dropped without a word. That is not
     a cosmetic loss: :func:`app.services.reaction_resolution.validate_reaction_elemental_balance`
     and its charge-conservation twin decline to judge any reaction containing a
@@ -141,6 +149,7 @@ def resolve_species(
     """
 
     canonical_smiles, inchi_key = canonical_species_identity(payload)
+    identity_key = species_identity_key_of(payload)
 
     # Derive stereo_kind from molecular graph if not explicitly provided
     stereo_kind = payload.stereo_kind
@@ -155,11 +164,9 @@ def resolve_species(
             )
             stereo_kind, _auto_label = classify_stereo_kind(ident_mol)
 
-    # Identity is (constitution smiles, charge, multiplicity), with the
-    # key stereo-blind.
-    # inchi_key is stored for cross-notation search but is NOT the dedup
-    # key: it cannot distinguish spin states (singlet vs triplet CH2) and
-    # wrongly merges some tautomers (2-pyridone vs 2-hydroxypyridine).
+    # Identity is (identity key, charge, multiplicity), stereo-blind. smiles is the display drawing and inchi_key the
+    # standard InChIKey of it: neither is the dedup key (the InChIKey cannot tell spin states apart and merges some
+    # tautomers, 2-pyridone with 2-hydroxypyridine).
     species = find_species(session, payload)
     if species is None:
         try:
@@ -168,6 +175,7 @@ def resolve_species(
                     kind=payload.molecule_kind,
                     smiles=canonical_smiles,
                     inchi_key=inchi_key,
+                    identity_inchi_fixedh=identity_key,
                     charge=payload.charge,
                     multiplicity=payload.multiplicity,
                     stereo_kind=stereo_kind,
@@ -207,7 +215,7 @@ def assert_declared_kind_matches_stored(
         f"charge={species.charge}, multiplicity={species.multiplicity}) is "
         f"already stored as molecule_kind={species.kind.value!r} "
         "(species_kind_conflict). Species identity is "
-        "(smiles, charge, multiplicity), so both deposits address the same row "
+        "(identity key, charge, multiplicity), so both deposits address the same row "
         "and only one kind can be true of it. Accepting the stored kind would "
         "discard the declared one in silence, and the two are not "
         "interchangeable: a pseudo-species excuses every reaction it appears "
@@ -509,6 +517,37 @@ CHECK_GEOMETRY_COMPOSITION_MATCHES_IDENTITY = ScientificCheck(
 )
 
 
+def _refuse_label_on_other_resonance_form(representative: Chem.Mol, label: str) -> None:
+    """A label naming an element the stored resonance form also carries cannot be moved to it safely."""
+    stored = Chem.MolToSmiles(representative)
+    raise CodedValueError(
+        stereo.W_SPECIES_STEREO_LABEL_INVALID,
+        "species_entry.stereo_label does not fit the molecule: the SMILES is stored as another resonance form "
+        f"({stored}), so a label naming a stereo element would attach to a different bond or centre than the one "
+        "drawn. Deposit the stored form with its own label or marks, or leave the label '?'.",
+        context={"stored_smiles": stored, "problem": "label_on_other_resonance_form"},
+        message_prefix=False,
+    )
+
+
+def _element_atoms(mol: Chem.Mol) -> set[tuple[int, ...]]:
+    return {tuple(e.atoms) for e in stereo.frame_from_mol(mol).elements}
+
+
+def _entry_drawing_of(payload: SpeciesEntryIdentityPayload) -> tuple[Chem.Mol, str | None]:
+    """The resonance form the entry's stereo is read on (marked bonds stay double), and its frame."""
+    drawn = drawn_identity_mol_from_smiles(payload.smiles)
+    representative = resonance_representative(drawn)
+    pin = False
+    label = payload.stereo_label
+    if representative is not drawn and label is not None and any(t.strip() != stereo.UNKNOWN for t in label.split(",")):
+        drawn_elements = _element_atoms(drawn)
+        if not drawn_elements or drawn_elements & _element_atoms(representative):
+            _refuse_label_on_other_resonance_form(representative, label)
+        pin = True
+    return entry_drawing(drawn, representative, pin_drawn=pin)
+
+
 def resolve_entry_stereo(
     payload: SpeciesEntryIdentityPayload,
     geometries: Sequence[GeometryPayload] = (),
@@ -521,17 +560,18 @@ def resolve_entry_stereo(
     differently is refused. Torsional conformers share one configuration, so every geometry takes part: a conformer
     deposited as the other isomer is a contradiction, not something to ignore.
 
+    The elements are read on the resonance form that keeps every double-bond mark of the SMILES
+    (:func:`app.chemistry.resonance.entry_drawing`); ``frame_smiles`` names it when it is not the stored form.
+
     :raises CodedValueError: ``species_stereo_contradiction`` or ``species_stereo_label_invalid``.
     """
 
     if is_electron(payload):
         return stereo.ResolvedStereo(None, None, None)
-    frame = stereo.frame_from_mol(identity_mol_from_smiles(payload.smiles))
-    return stereo.resolve_stereo(
-        frame,
-        geometries=[(g.xyz_text, dict(parse_xyz(g).isotopes)) for g in geometries],
-        supplied_label=payload.stereo_label,
-    )
+    mol, frame = _entry_drawing_of(payload)
+    sources = [(g.xyz_text, dict(parse_xyz(g).isotopes)) for g in geometries]
+    resolved = stereo.resolve_stereo(stereo.frame_from_mol(mol), geometries=sources, supplied_label=payload.stereo_label)
+    return dataclasses.replace(resolved, frame_smiles=frame)
 
 
 def resolve_species_entry(
@@ -611,9 +651,7 @@ def resolve_species_entry(
             if unmapped is None:
                 unmapped = derive_unmapped_smiles(payload.smiles)
 
-            mol_smiles = Chem.MolToSmiles(
-                identity_mol_from_smiles(payload.smiles), canonical=True
-            )
+            mol_smiles = Chem.MolToSmiles(_entry_drawing_of(payload)[0], canonical=True)
 
         try:
             with session.begin_nested():
@@ -626,6 +664,7 @@ def resolve_species_entry(
                     stereo_descriptor=resolved_stereo.descriptor,
                     stereo_resolution=resolved_stereo.resolution,
                     stereo_smiles=resolved_stereo.stereo_smiles,
+                    stereo_frame_smiles=resolved_stereo.frame_smiles,
                     electronic_state_kind=payload.electronic_state_kind,
                     electronic_state_label=payload.electronic_state_label,
                     term_symbol_raw=payload.term_symbol_raw,
@@ -690,6 +729,30 @@ def _not_represented_warning(resolved: stereo.ResolvedStereo, field: str) -> Upl
             "unknown_elements": resolved.unknown_elements,
         },
     )
+
+
+def sigma_radical_warning(payload: SpeciesEntryIdentityPayload, *, field: str = "species_entry") -> UploadWarning | None:
+    """Warn when a drawing is stored as another form and a sigma radical carbon is in either.
+
+    Both drawings belong to one species, so the record goes into its ground-state entry; a calculation of a specific
+    state (a planar sigma radical) needs its ``electronic_state_label``.
+    """
+    if is_electron(payload) or payload.electronic_state_label is not None:
+        return None
+    try:
+        drawn = drawn_identity_mol_from_smiles(payload.smiles)
+    except ValueError:
+        return None
+    display = resonance_representative(drawn)
+    if display is drawn:
+        return None
+    if not (resonance.has_sigma_radical_carbon(drawn) or resonance.has_sigma_radical_carbon(display)):
+        return None
+    if Chem.MolToSmiles(stereo.constitution_mol(strip_isotopes(drawn))) == Chem.MolToSmiles(
+        stereo.constitution_mol(strip_isotopes(display))
+    ):
+        return None
+    return UploadWarning.from_code(field=field, code=W_SPECIES_ENTRY_SIGMA_RADICAL_STATE_UNLABELLED)
 
 
 def stereo_unresolved_warning(

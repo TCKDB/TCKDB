@@ -213,7 +213,7 @@ def _col_attributes(col, pk_col_names: set[str], table) -> str:
         attrs.append(f"ref: > {target}")
 
     # Default
-    if col.server_default is not None:
+    if col.server_default is not None and hasattr(col.server_default, "arg"):
         default_text = str(col.server_default.arg)
         if "now()" in default_text.lower():
             attrs.append("default: 'now'")

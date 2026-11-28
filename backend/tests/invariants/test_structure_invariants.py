@@ -493,9 +493,9 @@ def test_thermo_upload_schema_rejects_source_calc_key_with_no_declared_calc() ->
 def test_species_identity_key_excludes_molecule_kind() -> None:
     """``uq_species_identity`` and the content-derived public ref agree.
 
-    Species identity is ``(smiles, charge, multiplicity)`` — and
+    Species identity is ``(identity key, charge, multiplicity)`` — and
     ``Species.kind`` is not part of it. ``_canonical_species`` is keyed on the
-    same tuple (plus ``stereo_kind``, which that constraint makes functionally
+    display ``smiles`` with the same charge and multiplicity (plus ``stereo_kind``, which the key makes functionally
     dependent on it), so the two cannot drift into a state where two rows
     share a constraint slot but not a ref, or the reverse.
 
@@ -513,7 +513,7 @@ def test_species_identity_key_excludes_molecule_kind() -> None:
         for index in Species.__table__.indexes
         if index.name == "uq_species_identity"
     }
-    assert identity["uq_species_identity"] == ["smiles", "charge", "multiplicity"]
+    assert identity["uq_species_identity"] == ["identity_inchi_fixedh_md5", "charge", "multiplicity"]
 
     canonical = _canonical_species(
         Species(

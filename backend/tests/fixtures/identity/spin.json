@@ -70,5 +70,23 @@
     ],
     "expected": "same_species_entry",
     "reason": "The key is exact: the same spin state resolves to the same row."
+  },
+  {
+    "id": "spin/dioxygen_two_drawings_same_multiplicity",
+    "description": "Triplet O2 drawn as a diradical and as a double bond.",
+    "inputs": [
+      {
+        "smiles": "[O][O]",
+        "charge": 0,
+        "multiplicity": 3
+      },
+      {
+        "smiles": "O=O",
+        "charge": 0,
+        "multiplicity": 3
+      }
+    ],
+    "expected": "same_species_entry",
+    "reason": "A bare drawing never assigns a state; at one declared multiplicity the drawings are one species."
   }
 ]

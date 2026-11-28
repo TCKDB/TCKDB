@@ -24,7 +24,7 @@ this guarantee the day it is written rather than the day someone notices.
 
 from __future__ import annotations
 
-from sqlalchemy import case, literal
+from sqlalchemy import case, func, literal
 from tckdb_schemas.electronic_state import canonical_electronic_state_label, canonical_term_symbol
 
 from app.db.models.common import SpeciesEntryStateKind, StereoResolution
@@ -32,8 +32,9 @@ from app.db.models.species import SpeciesEntry
 
 #: SQL counterpart of :func:`stereo_display`, for queries that select the label inputs by column
 #: (``STEREO_DISPLAY.label("stereo_display")``): the descriptor, with `` partial`` or `` unresolved``
-#: after it when an element is unknown, and the stored ``stereo_label`` when there is no descriptor.
-STEREO_DISPLAY = case(
+#: after it when an element is unknown, and the stored ``stereo_label`` when there is no descriptor. An entry whose
+#: descriptor is written against another resonance form names it (`` on <frame>``), as that form is part of its key.
+_STEREO_TEXT = case(
     (SpeciesEntry.stereo_descriptor.is_(None), SpeciesEntry.stereo_label),
     (
         SpeciesEntry.stereo_resolution == StereoResolution.unresolved,
@@ -45,9 +46,10 @@ STEREO_DISPLAY = case(
     ),
     else_=SpeciesEntry.stereo_descriptor,
 )
+STEREO_DISPLAY = _STEREO_TEXT + func.coalesce(literal(" on ") + SpeciesEntry.stereo_frame_smiles, literal(""))
 
 
-def stereo_display(descriptor: str | None, resolution, label: str | None) -> str | None:
+def stereo_display(descriptor: str | None, resolution, label: str | None, frame: str | None = None) -> str | None:
     """The stereo part of an entry's discriminator label.
 
     ``stereo_label`` is NULL while an entry's stereo is wholly unknown, so a label built from it alone
@@ -59,11 +61,12 @@ def stereo_display(descriptor: str | None, resolution, label: str | None) -> str
     if descriptor is None:
         return label
     value = getattr(resolution, "value", resolution)
+    on = f" on {frame}" if frame else ""
     if value == "unresolved":
-        return f"{descriptor} unresolved"
+        return f"{descriptor} unresolved{on}"
     if value == "partial":
-        return f"{descriptor} partial"
-    return descriptor
+        return f"{descriptor} partial{on}"
+    return f"{descriptor}{on}"
 
 #: The display counterparts of the columns of ``uq_species_entry_species_id`` other than
 #: ``species_id``. ``stereo_label`` is the display text of the key column ``stereo_descriptor``:
@@ -158,7 +161,9 @@ def species_entry_label_for(entry) -> str | None:
         stereo_label=(
             entry.stereo_display
             if hasattr(entry, "stereo_display")  # a selected row, labelled by the query
-            else stereo_display(entry.stereo_descriptor, entry.stereo_resolution, entry.stereo_label)
+            else stereo_display(
+                entry.stereo_descriptor, entry.stereo_resolution, entry.stereo_label, entry.stereo_frame_smiles
+            )
         ),
         electronic_state_kind=entry.electronic_state_kind,
         electronic_state_label=entry.electronic_state_label,

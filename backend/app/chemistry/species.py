@@ -11,7 +11,9 @@ from tckdb_schemas.fragments.identity import ELECTRON_SMILES
 from app.api.error_contract import CodedValueError
 from app.chemistry import stereo
 from app.chemistry.geometry import resolve_element_symbol
+from app.chemistry.identity_key import ELECTRON_IDENTITY_KEY, species_identity_key
 from app.chemistry.isotopes import normalize_isotope, validate_isotope
+from app.chemistry.resonance import resonance_representative
 from app.db.models.common import MoleculeKind, StereoKind
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.scientific_checks import (
@@ -94,29 +96,39 @@ def spin_multiplicity(mol: Chem.Mol) -> int:
     return total_radicals + 1
 
 
-def identity_mol_from_smiles(smiles: str) -> Chem.Mol:
-    """Build a canonicalized identity molecule from SMILES.
+def _dative_n_oxides_as_charges(mol: Chem.Mol) -> Chem.Mol:
+    """Rewrite each dative N->O bond as a single bond with N+ and O-, the charge-separated N-oxide."""
+    dative = [
+        b.GetIdx()
+        for b in mol.GetBonds()
+        if b.GetBondType() == Chem.BondType.DATIVE
+        and b.GetBeginAtom().GetAtomicNum() == 7
+        and b.GetEndAtom().GetAtomicNum() == 8
+    ]
+    if not dative:
+        return mol
+    rw = Chem.RWMol(mol)
+    for idx in dative:
+        bond = rw.GetBondWithIdx(idx)
+        bond.SetBondType(Chem.BondType.SINGLE)
+        donor, acceptor = bond.GetBeginAtom(), bond.GetEndAtom()
+        donor.SetFormalCharge(donor.GetFormalCharge() + 1)
+        acceptor.SetFormalCharge(acceptor.GetFormalCharge() - 1)
+        acceptor.SetNumRadicalElectrons(0)
+        acceptor.SetNoImplicit(True)
+    out = rw.GetMol()
+    Chem.SanitizeMol(out)
+    return out
 
-    Isotope labels written in the SMILES (``[2H]``, ``[13C]``, ``[18O]``)
-    are **retained**: they are the atom-resolved isotope content of the
-    deposit, and ``Chem.RemoveHs`` deliberately keeps isotope-labelled
-    hydrogens explicit so a deuterium never silently collapses into an
-    implicit-H count. A mass number that names the element's most abundant
-    isotope (``[1H]``, ``[12C]``) carries no information and is normalized
-    away, so ``[1H]C([1H])([1H])[1H]`` and ``C`` are the same molecule.
 
-    :param smiles: Input SMILES string for the uploaded species identity.
-    :returns: Sanitized RDKit molecule with atom maps removed, standard-isotope
-        labels normalized away, and non-isotopic hydrogens stripped.
-    :raises ValueError: If RDKit cannot parse the SMILES string or the SMILES
-        names an isotope that does not exist for its element.
-    """
+def drawn_identity_mol_from_smiles(smiles: str) -> Chem.Mol:
+    """The identity molecule exactly as drawn: :func:`identity_mol_from_smiles` before the display step."""
 
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         raise ValueError("RDKit failed to parse species_entry.smiles")
 
-    ident = Chem.Mol(mol)
+    ident = _dative_n_oxides_as_charges(Chem.Mol(mol))
     for atom in ident.GetAtoms():
         atom.SetAtomMapNum(0)
         mass_number = atom.GetIsotope()
@@ -132,6 +144,28 @@ def identity_mol_from_smiles(smiles: str) -> Chem.Mol:
     # layer can read them again (app.chemistry.stereo).
     ident.SetProp(stereo.SMILES_PROP, smiles)
     return ident
+
+
+def identity_mol_from_smiles(smiles: str) -> Chem.Mol:
+    """Build a canonicalized identity molecule from SMILES.
+
+    Isotope labels written in the SMILES (``[2H]``, ``[13C]``, ``[18O]``)
+    are **retained**: they are the atom-resolved isotope content of the
+    deposit, and ``Chem.RemoveHs`` deliberately keeps isotope-labelled
+    hydrogens explicit so a deuterium never silently collapses into an
+    implicit-H count. A mass number that names the element's most abundant
+    isotope (``[1H]``, ``[12C]``) carries no information and is normalized
+    away, so ``[1H]C([1H])([1H])[1H]`` and ``C`` are the same molecule.
+
+    :param smiles: Input SMILES string for the uploaded species identity.
+    :returns: Sanitized RDKit molecule with atom maps removed, standard-isotope
+        labels normalized away, non-isotopic hydrogens stripped, and drawn as its
+        display form (:func:`app.chemistry.resonance.resonance_representative`).
+    :raises ValueError: If RDKit cannot parse the SMILES string or the SMILES
+        names an isotope that does not exist for its element.
+    """
+
+    return resonance_representative(drawn_identity_mol_from_smiles(smiles))
 
 
 def strip_isotopes(mol: Chem.Mol) -> Chem.Mol:
@@ -461,42 +495,59 @@ def derive_term_symbol(
     return None
 
 
+def species_identity_key_of(payload: SpeciesEntryIdentityPayload) -> str:
+    """The species identity key of ``payload``: the FixedH InChI of its bond-free skeleton (:mod:`app.chemistry.identity_key`).
+
+    The key ignores isotopes, stereo and where bonds and charges are drawn; the free electron has a reserved key.
+    A species is its key, charge and multiplicity.
+
+    :raises ValueError: If the payload is not a molecule or electron upload, or RDKit cannot read the SMILES.
+    """
+
+    if payload.molecule_kind == MoleculeKind.electron:
+        return ELECTRON_IDENTITY_KEY
+    if payload.molecule_kind != MoleculeKind.molecule:
+        raise ValueError("Conformer upload currently supports only molecule species")
+    return species_identity_key(stereo.constitution_mol(strip_isotopes(drawn_identity_mol_from_smiles(payload.smiles))))
+
+
+def display_identity(smiles: str) -> tuple[str, str]:
+    """``(display_smiles, inchi_key)`` of a drawing: its stereo-free, isotope-free display form and that form's InChIKey."""
+
+    constitution = stereo.constitution_mol(strip_isotopes(identity_mol_from_smiles(smiles)))
+    return Chem.MolToSmiles(constitution, canonical=True), inchi.MolToInchiKey(constitution)
+
+
 def canonical_species_identity(
     payload: SpeciesEntryIdentityPayload,
 ) -> tuple[str, str]:
-    """Canonicalize upload identity data into species-level keys.
+    """The stored display form of a species and its standard InChIKey.
 
-    The key is the **constitution**: the stereo-blind canonical SMILES (isotopes
-    stripped, every stereo mark removed) plus charge and multiplicity, and the
-    InChIKey of that same molecule. ``C/C=C/C`` and ``CC=CC`` are one species;
-    which stereoisomer a deposit is lives on the species entry
-    (:mod:`app.chemistry.stereo`).
+    A species is identified by :func:`species_identity_key_of`, its charge and its multiplicity; this returns what
+    is stored beside that key: ``species.smiles`` (the stereo-blind, isotope-free display drawing) and
+    ``species.inchi_key`` (the standard InChIKey of that drawing). ``C/C=C/C`` and ``CC=CC`` are one species;
+    which stereoisomer a deposit is lives on the species entry (:mod:`app.chemistry.stereo`).
 
     :param payload: Upload-facing species-entry identity payload.
-    :returns: ``(canonical_smiles, inchi_key)`` for the constitution.
+    :returns: ``(display_smiles, inchi_key)``.
     :raises ValueError:
         If the payload is not a supported molecule or electron upload or if
         the stated charge disagrees with the parsed SMILES identity.
 
     A free electron short-circuits every step below: it has no molecular
-    graph to canonicalize and no InChI, so it resolves to the reserved
-    identity pair (see :data:`ELECTRON_INCHI_KEY`). Its charge is pinned by
-    the payload schema rather than reconciled against a structure, because
-    there is no structure to reconcile it against.
+    graph and no InChI, so it resolves to the reserved pair (see :data:`ELECTRON_INCHI_KEY`). Its charge is pinned by
+    the payload schema rather than reconciled against a structure.
 
     Multiplicity is NOT validated against the SMILES: standard SMILES does
     not encode spin state, so the radical count RDKit infers is only a
     hint. The uploaded ``multiplicity`` is authoritative — this is what
     lets singlet CH₂ (SMILES ``[CH2]`` implies a triplet) and the singlet/
-    triplet O₂ states be represented. Species identity carries multiplicity
-    as part of its unique key (the key is stereo-blind).
+    triplet O₂ states be represented.
 
-    Isotope labels are stripped before canonicalization. Isotopologues share
-    one molecular graph and one potential energy surface, so they share a
-    ``species`` row; the isotopic resolution is carried by the species entry's
-    ``isotope_key`` (see :func:`canonical_isotope_key`). This also keeps
-    ``inchi_key`` isotope-blind, so an InChIKey lookup finds every
-    isotopologue of a compound rather than only the ordinary one.
+    Isotope labels are stripped first. Isotopologues share one molecular graph and one potential energy
+    surface, so they share a ``species`` row; the isotopic resolution is carried by the species entry's
+    ``isotope_key`` (see :func:`canonical_isotope_key`). This also keeps ``inchi_key`` isotope-blind, so an
+    InChIKey lookup finds every isotopologue of a compound rather than only the ordinary one.
     """
 
     if payload.molecule_kind == MoleculeKind.electron:
@@ -505,8 +556,7 @@ def canonical_species_identity(
     if payload.molecule_kind != MoleculeKind.molecule:
         raise ValueError("Conformer upload currently supports only molecule species")
 
-    ident = identity_mol_from_smiles(payload.smiles)
-    charge = formal_charge(ident)
+    charge = formal_charge(identity_mol_from_smiles(payload.smiles))
 
     if charge != payload.charge:
         raise CodedValueError(
@@ -519,10 +569,7 @@ def canonical_species_identity(
             message_prefix=False,
         )
 
-    constitution = stereo.constitution_mol(strip_isotopes(ident))
-    canonical_smiles = Chem.MolToSmiles(constitution, canonical=True)
-    inchi_key = inchi.MolToInchiKey(constitution)
-    return canonical_smiles, inchi_key
+    return display_identity(payload.smiles)
 
 
 CHECK_SMILES_CHARGE_MATCHES_DECLARED = ScientificCheck(

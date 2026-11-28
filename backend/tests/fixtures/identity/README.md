@@ -9,7 +9,8 @@ reports counts by class and expected outcome.
 
 ## The identity contract being tested
 
-- **Species** (`species`) is keyed on canonical SMILES + charge + multiplicity.
+- **Species** (`species`) is keyed on its identity key (the FixedH InChI of the bond-free skeleton) + charge +
+  multiplicity; resonance drawings of one species (`resonance.json`) share a key.
   The InChIKey is stored for lookup but is not the key, so tautomers that the
   standard InChIKey merges stay apart, and two spin states of one graph share
   an InChIKey while being two species. Multiplicity is authoritative over the
@@ -36,7 +37,7 @@ reports counts by class and expected outcome.
 
 ## File format
 
-One JSON file per class: `tautomers.json`, `stereo.json`,
+One JSON file per class: `tautomers.json`, `resonance.json`, `stereo.json`,
 `isotopologues.json`, `spin.json`, `charge.json`, `conformers.json`. Each is a
 non-empty list of cases:
 
