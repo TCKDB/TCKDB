@@ -92607,7 +92607,7 @@
     },
     "/api/v1/lookup/species": {
       "get": {
-        "description": "Resolve a species by its chemical identity.\n\nUses the same canonicalization as uploads: SMILES → canonical SMILES\n→ InChI key.  Returns the species and all matching entries with\navailability summaries. The summaries count the records the request shows (rejected and deprecated ones are\nleft out unless included; ``profile=curated`` counts approved records only (a list-level floor)).",
+        "description": "Resolve a species by its chemical identity.\n\nUses the same identity as uploads: the species identity key (any resonance drawing of\none species) with charge and multiplicity. Returns the species and all matching entries with\navailability summaries. The summaries count the records the request shows (rejected and deprecated ones are\nleft out unless included; ``profile=curated`` counts approved records only (a list-level floor)).",
         "operationId": "lookup_species_api_v1_lookup_species_get",
         "parameters": [
           {

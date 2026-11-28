@@ -39,6 +39,7 @@ from app.db.models.species import (
     ConformerGroup,
     Species,
     SpeciesEntry,
+    identity_key_is,
 )
 from app.db.models.statmech import Statmech
 from app.db.models.thermo import Thermo
@@ -113,8 +114,8 @@ from app.services.scientific_read.sql_review import (
     visible_review_filter,
 )
 from app.services.scientific_read.structure_query import (
-    constitution_smiles,
     enforce_mode_query_compatibility,
+    identity_key_of_query,
     inchi_key_from_query,
     parse_smarts,
     parse_smiles_to_canonical,
@@ -907,7 +908,7 @@ def _candidate_species_stmt(
     """
     stmt = select(Species.id, Species.created_at).where(Species.merged_into_species_id.is_(None))
     if request.smiles is not None:
-        stmt = stmt.where(Species.smiles == constitution_smiles(request.smiles))
+        stmt = stmt.where(identity_key_is(identity_key_of_query(request.smiles)))
     if request.inchi_key is not None:
         stmt = stmt.where(Species.inchi_key == request.inchi_key)
     if request.charge is not None:

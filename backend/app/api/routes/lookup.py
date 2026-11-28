@@ -91,6 +91,7 @@ from app.services.scientific_read.handles import canonical_level_of_theory_id
 from app.services.scientific_read.lot_identity_filters import basis_matches, method_matches
 from app.services.scientific_read.profile import current_read_profile
 from app.services.scientific_read.sql_review import join_review, review_rank_expr
+from app.services.species_resolution import find_species
 
 router = APIRouter(route_class=ServerFaultRoute)
 
@@ -693,17 +694,15 @@ def _resolve_species_list(
     for i, (smi, chg, mult) in enumerate(zip(smiles_list, charges, multiplicities, strict=False)):
         payload = caller_input(SpeciesEntryIdentityPayload, smiles=smi, charge=chg, multiplicity=mult)
         try:
-            _csmi, inchi_key = canonical_species_identity(payload)
+            canonical_species_identity(payload)
         except ValueError as e:
             code = REACTANT_NOT_FOUND if role == "reactant" else PRODUCT_NOT_FOUND
             mb.add(code, f"{role}[{i}] '{smi}': {e}")
             return None
-        sp = session.scalar(
-            select(Species).where(Species.inchi_key == inchi_key, Species.merged_into_species_id.is_(None))
-        )
+        sp = find_species(session, payload)
         if sp is None:
             code = REACTANT_NOT_FOUND if role == "reactant" else PRODUCT_NOT_FOUND
-            mb.add(code, f"{role}[{i}] '{smi}' not found in database")
+            mb.add(code, f"{role}[{i}] '{smi}' not found in database for this SMILES, charge and multiplicity")
             return None
         code = REACTANT_RESOLVED if role == "reactant" else PRODUCT_RESOLVED
         mb.add(code, f"{role}[{i}] '{smi}' resolved to species {sp.public_ref}")
@@ -854,8 +853,8 @@ def lookup_species(
 ):
     """Resolve a species by its chemical identity.
 
-    Uses the same canonicalization as uploads: SMILES → canonical SMILES
-    → InChI key.  Returns the species and all matching entries with
+    Uses the same identity as uploads: the species identity key (any resonance drawing of
+    one species) with charge and multiplicity. Returns the species and all matching entries with
     availability summaries. The summaries count the records the request shows (rejected and deprecated ones are
     left out unless included; ``profile=curated`` counts approved records only (a list-level floor)).
     """
@@ -868,19 +867,17 @@ def lookup_species(
         smiles=smiles, charge=charge, multiplicity=multiplicity,
     )
     try:
-        _canonical_smiles, inchi_key = canonical_species_identity(payload)
+        canonical_species_identity(payload)
     except ValueError as e:
         mb.add(SPECIES_IDENTITY_NONE, str(e))
         return _respond(query, mb)
 
-    species = session.scalar(
-        select(Species).where(Species.inchi_key == inchi_key, Species.merged_into_species_id.is_(None))
-    )
+    species = find_species(session, payload)
     if species is None:
-        mb.add(SPECIES_IDENTITY_NONE, "no species with this InChI key exists")
+        mb.add(SPECIES_IDENTITY_NONE, "no species with this SMILES, charge and multiplicity exists")
         return _respond(query, mb)
 
-    mb.add(SPECIES_IDENTITY_EXACT, "species identity matched exactly by InChI key")
+    mb.add(SPECIES_IDENTITY_EXACT, "species identity matched exactly by SMILES, charge and multiplicity")
 
     entries_stmt = select(SpeciesEntry).where(
         SpeciesEntry.species_id == species.id, SpeciesEntry.merged_into_species_entry_id.is_(None)
@@ -1160,19 +1157,17 @@ def lookup_species_calculation(
         smiles=smiles, charge=charge, multiplicity=multiplicity,
     )
     try:
-        _canonical_smiles, inchi_key = canonical_species_identity(payload)
+        canonical_species_identity(payload)
     except ValueError as e:
         mb.add(SPECIES_IDENTITY_NONE, str(e))
         return _respond(query_echo, mb)
 
-    species = session.scalar(
-        select(Species).where(Species.inchi_key == inchi_key, Species.merged_into_species_id.is_(None))
-    )
+    species = find_species(session, payload)
     if species is None:
-        mb.add(SPECIES_IDENTITY_NONE, "species identity not found")
+        mb.add(SPECIES_IDENTITY_NONE, "no species with this SMILES, charge and multiplicity exists")
         return _respond(query_echo, mb)
 
-    mb.add(SPECIES_IDENTITY_EXACT, "species identity matched exactly")
+    mb.add(SPECIES_IDENTITY_EXACT, "species identity matched exactly by SMILES, charge and multiplicity")
 
     results: list[LookupResultItem] = []
 

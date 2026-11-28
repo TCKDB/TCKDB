@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections import defaultdict
 from datetime import datetime
 
@@ -75,7 +76,7 @@ from app.services.scientific_read.species_identity import (
     entry_facets_of,
     species_entry_label_for,
 )
-from app.services.scientific_read.structure_query import constitution_smiles
+from app.services.scientific_read.structure_query import identity_key_of_query
 
 _LEGAL_INCLUDE_TOKENS: set[str] = {
     "kinetics",
@@ -656,16 +657,21 @@ def _resolve_smiles_to_species_ids(
 ) -> list[int]:
     if not smiles_list:
         return []
-    # The species key is the constitution: ``C/C=C/C`` and ``CC=CC`` name one species, and a species merged
-    # into another is kept but is not what a query resolves to.
-    flat = {s: constitution_smiles(s) for s in smiles_list}
+    # A species is its identity key, charge and multiplicity: ``C/C=C/C`` and ``CC=CC``, or two resonance drawings,
+    # name one species. A SMILES carries no multiplicity, so the oldest live species holding the key answers it.
+    # A species merged into another is kept but is not what a query resolves to.
+    flat = {s: identity_key_of_query(s) for s in smiles_list}
     rows = session.execute(
-        select(Species.smiles, Species.id).where(
-            Species.smiles.in_(set(flat.values())), Species.merged_into_species_id.is_(None)
+        select(Species.identity_inchi_fixedh, Species.id)
+        .where(
+            Species.identity_inchi_fixedh_md5.in_({hashlib.md5(k.encode()).hexdigest() for k in flat.values()}),
+            Species.identity_inchi_fixedh.in_(set(flat.values())),
+            Species.merged_into_species_id.is_(None),
         )
+        .order_by(Species.id.desc())
     ).all()
-    by_smiles: dict[str, int] = {row.smiles: row.id for row in rows}
-    return [by_smiles[flat[s]] for s in smiles_list if flat[s] in by_smiles]
+    by_key: dict[str, int] = {row.identity_inchi_fixedh: row.id for row in rows}
+    return [by_key[flat[s]] for s in smiles_list if flat[s] in by_key]
 
 
 def _side_matches(

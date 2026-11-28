@@ -74,6 +74,18 @@ def test_match_with_two_reactants_and_two_products(db_session):
     assert {p.smiles for p in record.products} == {"CH4", "[c]1ccccc1"}
 
 
+def test_participant_drawn_as_another_resonance_form_reaches_the_reaction(db_session):
+    _setup_reaction(db_session, reactants_smiles=["CC#C", "[OH]"], products_smiles=["[CH2]C(C)=O"])
+
+    response = search_reactions(
+        db_session,
+        ReactionSearchRequest(reactants=["CC#C", "[OH]"], products=["C=C(C)[O]"]),
+    )
+
+    assert len(response.records) == 1
+    assert {p.smiles for p in response.records[0].products} == {"[CH2]C(C)=O"}
+
+
 def test_direction_forward_excludes_reverse_match(db_session):
     _setup_reaction(
         db_session,
