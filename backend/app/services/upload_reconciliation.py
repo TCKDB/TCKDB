@@ -511,6 +511,20 @@ def stereo_unresolved_warnings(
     return [] if warning is None else [warning]
 
 
+def species_identity_warnings(
+    payload: SpeciesEntryIdentityPayload,
+    geometries: Sequence[GeometryPayload] = (),
+) -> list[UploadWarning]:
+    """Warnings about how the entry's identity was read: unresolved stereo, and a sigma radical stored as another form."""
+    from app.services.species_resolution import sigma_radical_warning
+
+    warnings = stereo_unresolved_warnings(payload, geometries)
+    sigma = sigma_radical_warning(payload)
+    if sigma is not None:
+        warnings.append(sigma)
+    return warnings
+
+
 def reconcile_species_entry(
     payload: SpeciesEntryIdentityPayload,
     *,
@@ -530,7 +544,7 @@ def reconcile_species_entry(
         tau, with no recorded protocol on this path.
     """
     warnings: list[UploadWarning] = list(term_symbol_warnings(payload))
-    warnings.extend(stereo_unresolved_warnings(payload, geometries))
+    warnings.extend(species_identity_warnings(payload, geometries))
     if freq_n_imag is not None:
         warnings.extend(
             _check_n_imag(
@@ -568,7 +582,7 @@ def reconcile_species_entry_full(
     """
     warnings: list[UploadWarning] = list(term_symbol_warnings(payload))
     warnings.extend(
-        stereo_unresolved_warnings(
+        species_identity_warnings(
             payload, [GeometryPayload(xyz_text=reference_xyz_text)] if reference_xyz_text else ()
         )
     )
@@ -683,6 +697,7 @@ __all__ = [
     "extract_freq_result",
     "reconcile_species_entry",
     "reconcile_species_entry_full",
+    "species_identity_warnings",
     "stationary_point_warnings",
     "stereo_unresolved_warnings",
     "term_symbol_warnings",

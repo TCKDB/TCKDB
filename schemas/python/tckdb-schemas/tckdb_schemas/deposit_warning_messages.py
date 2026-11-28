@@ -177,6 +177,11 @@ RENDERED: dict[str, str] = {
     "species_entry_stereo_not_represented": (
         "The species entry has a stereo element that the stereo vocabulary cannot yet state."
     ),
+    "species_entry_sigma_radical_state_unlabelled": (
+        "This drawing is another form of a species TCKDB stores once, and a radical carbon in it or in the stored form "
+        "carries a multiple bond. The record went into the ground-state entry of the species. If the calculation is a "
+        "specific state, such as a planar sigma radical, deposit it with an electronic_state_label."
+    ),
     "term_symbol_mismatch": "The declared term symbol disagrees with the one deduced from the deposited evidence.",
     "term_symbol_contradicts_multiplicity": "The declared term symbol contradicts the declared spin multiplicity.",
     "term_symbol_contradicts_ground_term": (

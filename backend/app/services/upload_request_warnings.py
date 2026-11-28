@@ -53,8 +53,8 @@ from app.services.provenance_warnings import (
 from app.services.upload_reconciliation import (
     reconcile_species_entry,
     reconcile_species_entry_full,
+    species_identity_warnings,
     stationary_point_warnings,
-    stereo_unresolved_warnings,
 )
 
 
@@ -114,7 +114,7 @@ def kinetics_request_warnings(request: KineticsUploadRequest) -> list[UploadWarn
 def _network_species_stereo_warnings(request: NetworkUploadRequest) -> list[UploadWarning]:
     warnings: list[UploadWarning] = []
     for i, link in enumerate(request.species_links):
-        for w in stereo_unresolved_warnings(link.species_entry):
+        for w in species_identity_warnings(link.species_entry):
             warnings.append(w.model_copy(update={"field": f"species_links[{i}].{w.field}"}))
     return warnings
 
@@ -166,7 +166,7 @@ def _species_with_conformers_stereo_warnings(species, *, prefix: str) -> list[Up
     warnings: list[UploadWarning] = []
     for i, sp in enumerate(species):
         geometries = [conf.geometry.to_payload() for conf in sp.conformers]
-        for w in stereo_unresolved_warnings(sp.species_entry, geometries):
+        for w in species_identity_warnings(sp.species_entry, geometries):
             warnings.append(w.model_copy(update={"field": f"{prefix}[{i}].{w.field}"}))
     return warnings
 
