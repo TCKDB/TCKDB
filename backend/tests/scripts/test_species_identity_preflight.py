@@ -1,0 +1,140 @@
+"""The species identity preflight reports what the data revision would do, and changes nothing."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+from sqlalchemy import text
+
+from tests.db._resonance_seed import (
+    PREVIOUS,
+    REPO_BACKEND,
+    _alembic,
+    _entry,
+    _entry_with_stereo,
+    _reaction,
+    _seed,
+    _species,
+    scratch_database,
+)
+
+
+@pytest.fixture
+def scratch_db():
+    with scratch_database() as value:
+        yield value
+
+SCRIPT = REPO_BACKEND / "scripts" / "ops" / "species_identity_preflight.py"
+DUMP = (
+    "SELECT (SELECT json_agg(to_jsonb(s) ORDER BY id) FROM species s), "
+    "(SELECT json_agg(to_jsonb(e) - 'mol' ORDER BY id) FROM species_entry e), "
+    "(SELECT json_agg(to_jsonb(r) ORDER BY id) FROM chem_reaction r), "
+    "(SELECT json_agg(to_jsonb(a)) FROM alembic_version a)"
+)
+
+
+def _run(env: dict[str, str], *args: str):
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args],
+        cwd=REPO_BACKEND,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+    )
+
+
+def _seeded(engine, env):
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        ids = _seed(conn)
+        hexenyl = _species(conn, "CCC=C[CH]C", "YYYYYYYYYYYYYY-UHFFFAOYSA-N", 2)
+        ids["hexenyl_entry"] = _entry_with_stereo(conn, hexenyl, "CC/C=C/[CH]C", "E")
+        ids["hexenyl"] = hexenyl
+        ids["extra_entry"] = _entry(conn, ids["alkyl"], "C[C](C)C=O")
+    return ids
+
+
+def test_report_names_renames_groups_and_stereo_that_stays_on_its_drawing(scratch_db):
+    engine, env = scratch_db
+    ids = _seeded(engine, env)
+    done = _run(env, "--json")
+    assert done.returncode == 1, done.stderr[-3000:]
+    report = json.loads(done.stdout)
+    renames = {(r["old"], r["new"]) for r in report["renames"]}
+    assert ("CCC=C[CH]C", "CC=C[CH]CC") in renames
+    group = next(g for g in report["groups"] if ids["acetonyl"] in g["species_ids"])
+    assert set(group["species_ids"]) == {ids["enoxy"], ids["acetonyl"]}
+    assert group["calculations"] == 1
+    assert group["reactions"] == 2
+    assert group["survivor"] == ids["acetonyl"]
+    assert "capped" not in report
+    assert any(e["entry_id"] == ids["hexenyl_entry"] and e["stays_on_own_drawing"] for e in report["entry_stereo"])
+
+
+def test_preflight_changes_nothing(scratch_db):
+    engine, env = scratch_db
+    _seeded(engine, env)
+    with engine.connect() as conn:
+        before = conn.execute(text(DUMP)).one()
+    assert _run(env).returncode == 1
+    with engine.connect() as conn:
+        after = conn.execute(text(DUMP)).one()
+    assert before == after
+
+
+def test_a_write_inside_the_preflight_session_fails(scratch_db):
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.orm import Session
+
+    spec = __import__("importlib.util").util.spec_from_file_location("species_identity_preflight", SCRIPT)
+    module = __import__("importlib.util").util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with Session(engine) as session:
+        module.begin_read_only(session)
+        with pytest.raises(DBAPIError):
+            session.execute(text("UPDATE species SET smiles = smiles"))
+            session.execute(text("INSERT INTO species_entry (species_id) VALUES (1)"))
+        session.rollback()
+
+
+def test_nothing_to_change_exits_zero(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        _species(conn, "[CH2]C(C)=O", "HNUKTDKISXPDPA-UHFFFAOYSA-N", 2)
+    done = _run(env)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_groups_are_keyed_on_the_identity_key_with_counts_and_a_to_a_blocks_are_listed(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        a = _species(conn, "C[C+](C)O", "AAAAAAAAAAAAAA-UHFFFAOYSA-N", 1, charge=1)
+        b = _species(conn, "CC(C)=[OH+]", "BBBBBBBBBBBBBB-UHFFFAOYSA-N", 1, charge=1)
+        _reaction(conn, {a: 1}, {b: 1})
+    done = _run(env, "--json")
+    assert done.returncode == 2
+    report = json.loads(done.stdout)
+    group = next(g for g in report["groups"] if a in g["species_ids"])
+    assert set(group["species_ids"]) == {a, b}
+    assert group["key"].startswith("InChI=1/")
+    assert group["reactions"] == 1
+    assert any("both sides" in finding for finding in report["blocks"])
+    assert "renames" in report and "entry_stereo" in report
+
+
+def test_preflight_and_migration_call_the_same_plan_function(scratch_db, monkeypatch):
+    import app.services.identity_merge as identity_merge
+
+    spec = __import__("importlib.util").util.spec_from_file_location("species_identity_preflight_c", SCRIPT)
+    module = __import__("importlib.util").util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.plan_species_identity_key is identity_merge.plan_species_identity_key
+    assert identity_merge.merge_species_identity.__globals__["plan_species_identity_key"] is identity_merge.plan_species_identity_key
