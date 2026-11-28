@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Species identity is an identity key (Unreleased)
+
+- A species is its identity key, charge and multiplicity. The key, `species.identity_inchi_fixedh`, is the FixedH InChI of the structure's bond-free skeleton (atoms, single-bond connectivity, hydrogens on each atom), so resonance drawings share it: `C=C(C)[O]` and `[CH2]C(C)=O`, `C=[C]C=C` and `[CH2]C=C=C`, `CC(C)=[OH+]` and `C[C+](C)O`, `C=C` and `[CH2][CH2]`, `[C]=O` and `[C-]#[O+]`. Tautomers stay distinct.
+- `species.smiles` is the display drawing (one resonance form, cations drawn with full octets first) and `species.inchi_key` the standard InChIKey of that drawing. `species_entry.unmapped_smiles` keeps the submitted drawing.
+- Migration `f2c8a5d3b7e1` adds the key, merges species that share one with their entries and reactions (nothing is deleted; merged rows forward), and makes `uq_species_identity` unique over the key, charge and multiplicity. `backend/scripts/ops/species_identity_preflight.py` reports what it would do. It cannot be downgraded once species exist.
+- `GET /lookup/species`, `/lookup/species-calculation`, `/lookup/reaction`, `GET /species?smiles=` and the SMILES filters of the scientific species and reaction searches match on the key, so a different drawing finds the same species and a different multiplicity is never an exact match.
+- A new warning, `species_entry_sigma_radical_state_unlabelled`, says a sigma-shaped radical drawing was stored under its species without an electronic-state label.
+- A double-bond mark on a bond the stored form draws as single is checked against the geometry and reported as `species_entry_stereo_not_represented` with the reason `resonance`; the migration reads the stereo of changed entries again and stops when a stored letter would be lost or moved.
+
 ## Energy profiles match levels of theory apart from spin treatment (Unreleased)
 
 - **Behaviour:** `GET /api/v1/scientific/reaction-entries/{ref}/energy-profile` now builds a profile when its points agree on every level-of-theory identity field except spin treatment, with the rule the kinetics energy-level check uses. A closed-shell participant run restricted joins an unrestricted radical transition state; open-shell points must still share one spin treatment, and points still come from one program. A reaction whose reactants match but whose products have no energy now reports `no_product_energy_at_level`.
