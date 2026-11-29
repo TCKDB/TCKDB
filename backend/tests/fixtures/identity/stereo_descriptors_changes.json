@@ -1,0 +1,134 @@
+{
+ "corpus#1008:[12C]C=[C@]=CC": {
+  "new": {
+   "descriptor": "Ra,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "Ra",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  }
+ },
+ "corpus#1169:[CH2]C=C(C)[13CH3]": {
+  "new": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  }
+ },
+ "corpus#1170:[CH2]C=C=CC": {
+  "new": {
+   "descriptor": "?,?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  }
+ },
+ "corpus#1196:[C]C=C=CC": {
+  "new": {
+   "descriptor": "?,?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  }
+ },
+ "corpus#229:C/C=C1/C=CC=C[CH]1": {
+  "new": {
+   "descriptor": "Z",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "Z",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C1/[CH]C=CC=C1"
+  }
+ },
+ "corpus#362:C=C[CH-]C=C[CH-]C=C": {
+  "new": {
+   "descriptor": "?,?,?,?,?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?,?,?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  }
+ },
+ "corpus#366:C=C[C](C)[13CH3]": {
+  "new": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  }
+ },
+ "corpus#367:C=C[C]=CC": {
+  "new": {
+   "descriptor": "?,?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  }
+ },
+ "corpus#456:CC/C=C/[CH]C": {
+  "new": {
+   "descriptor": "?,E",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E",
+   "resolution": "resolved",
+   "stereo_smiles": "C[CH]/C=C/CC"
+  }
+ },
+ "corpus#664:CCC=C[CH]C": {
+  "new": {
+   "descriptor": "?,?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  }
+ },
+ "corpus#780:C[C]([13CH3])C=O": {
+  "new": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  }
+ }
+}

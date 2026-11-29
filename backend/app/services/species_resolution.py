@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import dataclasses
 from collections import Counter
 from collections.abc import Sequence
 
@@ -11,10 +10,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement
 
 from app.api.error_contract import CodedValueError
-from app.chemistry import resonance, stereo
+from app.chemistry import resonance, stereo, stereo_union
 from app.chemistry.geometry import parse_xyz, resolve_element_symbol
 from app.chemistry.isotopes import render_isotope_substitutions
-from app.chemistry.resonance import entry_drawing, resonance_representative
+from app.chemistry.resonance import resonance_representative
 from app.chemistry.species import (
     canonical_isotope_key,
     canonical_species_identity,
@@ -100,7 +99,6 @@ def find_species_entry(
             SpeciesEntry.species_id == species.id,
             SpeciesEntry.kind == payload.species_entry_kind,
             null_safe_equals(SpeciesEntry.stereo_descriptor, resolved_stereo.descriptor),
-            null_safe_equals(SpeciesEntry.stereo_frame_smiles, resolved_stereo.frame_smiles),
             SpeciesEntry.electronic_state_kind == payload.electronic_state_kind,
             null_safe_equals(SpeciesEntry.electronic_state_label, payload.electronic_state_label),
             null_safe_equals(SpeciesEntry.term_symbol, payload.term_symbol),
@@ -544,38 +542,24 @@ def _refuse_label_on_other_resonance_form(representative: Chem.Mol, label: str) 
     )
 
 
-def _display_mol(display_smiles: str | None) -> Chem.Mol | None:
-    if display_smiles is None:
-        return None
-    try:
-        return drawn_identity_mol_from_smiles(display_smiles)
-    except ValueError:
-        return None
+def _display_mol(payload: SpeciesEntryIdentityPayload, display_smiles: str | None) -> Chem.Mol:
+    """The species' stored drawing; the drawing a new species of this deposit would store."""
+    return drawn_identity_mol_from_smiles(display_smiles or canonical_species_identity(payload)[0])
 
 
-def _entry_drawing_of(
+def _entry_frame_of(
     payload: SpeciesEntryIdentityPayload, display_smiles: str | None = None
-) -> tuple[Chem.Mol, str | None]:
-    """The resonance form the entry's stereo is read on (marked bonds stay double), and its frame.
-
-    The frame is read against ``display_smiles``, the species' stored form; without one, against the deposit's own
-    display form (what a new species would store).
-    """
+) -> stereo_union.EntryFrame:
+    """The frame an entry's stereo is read on: the species' stored drawing with the deposit laid onto it."""
     drawn = drawn_identity_mol_from_smiles(payload.smiles)
-    representative = resonance_representative(drawn)
-    pin = False
     label = payload.stereo_label
-    if representative is not drawn and label is not None and any(t.strip() != stereo.UNKNOWN for t in label.split(",")):
-        # The label is written against the drawn SMILES, so its stereo is read there.
-        if not stereo.frame_from_mol(drawn).elements:
+    if label is not None and any(t.strip() != stereo.UNKNOWN for t in label.split(",")):
+        representative = resonance_representative(drawn)
+        if representative is not drawn and not stereo.frame_from_mol(drawn).elements:
             _refuse_label_on_other_resonance_form(representative, label)
-        pin = True
-    return entry_drawing(drawn, representative, pin_drawn=pin, display=_display_mol(display_smiles))
-
-
-def _stated_frame(resolved: stereo.ResolvedStereo, frame: str | None) -> str | None:
-    """No descriptor, no frame: with no stereo letter there is nothing for a drawing to name."""
-    return None if resolved.descriptor is None else frame
+    entry = stereo_union.entry_frame(drawn, _display_mol(payload, display_smiles), payload.multiplicity)
+    entry.refuse_stray_marks()
+    return entry
 
 
 def resolve_entry_stereo(
@@ -592,19 +576,24 @@ def resolve_entry_stereo(
     differently is refused. Torsional conformers share one configuration, so every geometry takes part: a conformer
     deposited as the other isomer is a contradiction, not something to ignore.
 
-    The elements are read on the resonance form that keeps every double-bond mark of the SMILES
-    (:func:`app.chemistry.resonance.entry_drawing`); ``frame_smiles`` names it when there is a descriptor and the
-    drawing is not the species' stored form ``display_smiles`` (default: the deposit's own display form).
+    The elements are those of the species' stored drawing ``display_smiles`` (default: the deposit's own display
+    form) and of the partial double bonds of its connected resonance set (:mod:`app.chemistry.stereo_union`).
 
-    :raises CodedValueError: ``species_stereo_contradiction`` or ``species_stereo_label_invalid``.
+    :raises CodedValueError: ``species_stereo_contradiction``, ``species_stereo_label_invalid`` or
+        ``species_stereo_on_non_element_bond``.
     """
 
     if is_electron(payload):
         return stereo.ResolvedStereo(None, None, None)
-    mol, frame = _entry_drawing_of(payload, display_smiles)
+    return _resolve_on(_entry_frame_of(payload, display_smiles), payload, geometries)
+
+
+def _resolve_on(
+    entry: stereo_union.EntryFrame, payload: SpeciesEntryIdentityPayload, geometries: Sequence[GeometryPayload]
+) -> stereo.ResolvedStereo:
     sources = [(g.xyz_text, dict(parse_xyz(g).isotopes)) for g in geometries]
-    resolved = stereo.resolve_stereo(stereo.frame_from_mol(mol), geometries=sources, supplied_label=payload.stereo_label)
-    return dataclasses.replace(resolved, frame_smiles=_stated_frame(resolved, frame))
+    tokens = None if payload.stereo_label is None else stereo_union.label_tokens(entry, payload.stereo_label)
+    return stereo.resolve_stereo(entry.frame, geometries=sources, supplied_tokens=tokens)
 
 
 def resolve_species_entry(
@@ -660,16 +649,17 @@ def resolve_species_entry(
 
     # Stereo is resolved before the species row is touched: a contradiction is a
     # refusal, and a refused deposit should leave nothing behind.
-    resolved_stereo = resolve_entry_stereo(
-        payload, [*(() if geometry is None else (geometry,)), *additional_geometries]
-    )
+    stored = find_species(session, payload)
+    all_geometries = [*(() if geometry is None else (geometry,)), *additional_geometries]
+    entry_mol: Chem.Mol | None = None
+    if is_electron(payload):
+        resolved_stereo = stereo.ResolvedStereo(None, None, None)
+    else:
+        entry_frame = _entry_frame_of(payload, None if stored is None else stored.smiles)
+        resolved_stereo = _resolve_on(entry_frame, payload, all_geometries)
+        entry_mol = entry_frame.frame.marked
 
     species = resolve_species(session, payload)
-    entry_mol: Chem.Mol | None = None
-    if not is_electron(payload):
-        # The letters name bonds of the entry's own drawing; the frame says whether that is the species' stored form.
-        entry_mol, frame = _entry_drawing_of(payload, species.smiles)
-        resolved_stereo = dataclasses.replace(resolved_stereo, frame_smiles=_stated_frame(resolved_stereo, frame))
 
     # A free electron has no molecular graph, so every graph-derived column
     # stays NULL: no isotope key (no nuclei to label), no ``mol`` and no
@@ -702,7 +692,6 @@ def resolve_species_entry(
                     stereo_descriptor=resolved_stereo.descriptor,
                     stereo_resolution=resolved_stereo.resolution,
                     stereo_smiles=resolved_stereo.stereo_smiles,
-                    stereo_frame_smiles=resolved_stereo.frame_smiles,
                     electronic_state_kind=payload.electronic_state_kind,
                     electronic_state_label=payload.electronic_state_label,
                     term_symbol_raw=payload.term_symbol_raw,

@@ -637,11 +637,13 @@ def _run_exact_query(
     if isomeric:
         # The species key is stereo-blind; narrow to the entries whose stereo
         # descriptor is the one the query's marks name. A query with no stereo
-        # element (or no marks to read) leaves the species-level match alone.
+        # element (or no marks to read) leaves the species-level match alone. A species whose descriptor also names
+        # partial double bonds has tokens after the drawing's own.
         descriptor = entry_stereo_descriptor_of_query(query_kind, query_value)
         if descriptor is not None:
-            match_expr += " AND se.stereo_descriptor = :stereo_descriptor"
+            match_expr += " AND (se.stereo_descriptor = :stereo_descriptor OR se.stereo_descriptor LIKE :stereo_prefix)"
             params["stereo_descriptor"] = descriptor
+            params["stereo_prefix"] = descriptor + ",%"
     match_expr = _bound(paging, match_expr, params)
     counts = _aggregate_status_counts(
         session, match_expr=match_expr, params=params

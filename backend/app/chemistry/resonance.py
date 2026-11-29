@@ -334,54 +334,74 @@ def resonance_representative(mol: Chem.Mol) -> Chem.Mol:
 _MARKED = (Chem.BondStereo.STEREOE, Chem.BondStereo.STEREOZ, Chem.BondStereo.STEREOCIS, Chem.BondStereo.STEREOTRANS)
 
 
-def frame_smiles(mol: Chem.Mol) -> str:
-    """Stereo-free, isotope-free canonical SMILES of ``mol``: the drawing a stereo descriptor is written against."""
-    # Stereo is cleared before the hydrogens go, or RemoveHs keeps an H that defines a double bond's mark.
-    plain = Chem.RWMol(mol)
-    for atom in plain.GetAtoms():
-        atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
-    for bond in plain.GetBonds():
-        bond.SetStereo(Chem.BondStereo.STEREONONE)
-        bond.SetBondDir(Chem.BondDir.NONE)
-    return Chem.MolToSmiles(_bare(plain.GetMol()), isomericSmiles=False)
+def _pair_radicals(mol: Chem.Mol) -> list[Chem.Mol]:
+    """Every molecule one radical pair of ``mol`` closes into a bond (the pair's bond order goes up by one)."""
+
+    out = []
+    for bond in mol.GetBonds():
+        a, b = bond.GetBeginAtom(), bond.GetEndAtom()
+        if a.GetNumRadicalElectrons() < 1 or b.GetNumRadicalElectrons() < 1 or bond.GetBondTypeAsDouble() >= 3:
+            continue
+        work = _kekulized(mol)
+        work_bond = work.GetBondWithIdx(bond.GetIdx())
+        rw = Chem.RWMol(work)
+        rw.GetBondWithIdx(bond.GetIdx()).SetBondType(Chem.BondType.values[int(work_bond.GetBondTypeAsDouble()) + 1])
+        for index in (a.GetIdx(), b.GetIdx()):
+            rw.GetAtomWithIdx(index).SetNumRadicalElectrons(rw.GetAtomWithIdx(index).GetNumRadicalElectrons() - 1)
+        paired = rw.GetMol()
+        try:
+            Chem.SanitizeMol(paired)
+        except Exception:
+            continue
+        out.append(paired)
+    return out
 
 
-def entry_drawing(
-    drawn: Chem.Mol, representative: Chem.Mol, *, pin_drawn: bool = False, display: Chem.Mol | None = None
-) -> tuple[Chem.Mol, str | None]:
-    """The drawing an entry's stereo is read on, and its frame (``None`` when it is drawn as ``display``).
+def closed_shell_form(mol: Chem.Mol) -> Chem.Mol | None:
+    """The display form of ``mol`` with every radical pair closed into a bond, or ``None``.
 
-    The representative when it keeps every marked double bond of ``drawn``; otherwise the best-ranked form that does
-    (``drawn`` itself always qualifies). The double bonds of an allene or cumulene count as marked. ``pin_drawn`` forces ``drawn``, for a label written against it.
-    ``display`` is the species' stored form (default: ``representative``); a drawing the enumerator does not connect to
-    it keeps its own frame.
+    Radicals move along the resonance forms and two bonded ones pair, until none is left. ``None`` when some radical
+    cannot pair or the enumeration is capped.
     """
 
-    marked = [
-        (b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in drawn.GetBonds() if b.GetStereo() in _MARKED
-    ]
-    # An allene or cumulene is marked in the SMILES text, by atom position: its bonds stay double too.
-    for element in stereo.frame_from_mol(drawn).elements:
-        if element.kind in ("axial", "cumulene"):
-            marked.extend(zip(element.chain, element.chain[1:], strict=False))
+    frontier = [mol]
+    seen: set[str] = set()
+    closed: list[Chem.Mol] = []
+    visited = 0
+    while frontier:
+        current = frontier.pop()
+        forms, capped = resonance_forms(current)
+        if capped:
+            return None
+        for form in forms:
+            text = Chem.MolToSmiles(form)
+            if text in seen:
+                continue
+            seen.add(text)
+            visited += 1
+            if visited > MAX_FORMS:
+                return None
+            if not any(a.GetNumRadicalElectrons() for a in form.GetAtoms()):
+                closed.append(form)
+                continue
+            frontier.extend(_pair_radicals(form))
+    if not closed:
+        return None
+    best, _ = _best(closed)
+    return best
 
-    def keeps(form: Chem.Mol) -> bool:
-        return all(form.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() == 2.0 for a, b in marked)
 
-    if not pin_drawn and (representative is drawn or keeps(representative)):
-        chosen = representative
-    elif pin_drawn:
-        chosen = drawn
-    else:
-        forms, _capped = resonance_forms(drawn)
-        keepers = [f for f in forms if keeps(f)]
-        best, best_rank = _best(keepers) if keepers else (None, None)
-        if best is None or best_rank == _rank(drawn):
-            chosen = drawn
-        else:
-            chosen = _carry(best, drawn)
-    frame = frame_smiles(chosen)
-    return chosen, (None if frame == frame_smiles(representative if display is None else display) else frame)
+def stereo_anchor(display: Chem.Mol, multiplicity: int) -> Chem.Mol:
+    """The drawing a species' stereo elements are named on.
+
+    ``display`` itself, except for a singlet whose radicals can pair: its closed-shell form, so a diradical and a
+    closed-shell drawing of one species name the same bonds.
+    """
+
+    if multiplicity != 1 or not any(a.GetNumRadicalElectrons() for a in display.GetAtoms()):
+        return display
+    closed = closed_shell_form(display)
+    return display if closed is None else closed
 
 
 def has_sigma_radical_carbon(mol: Chem.Mol) -> bool:

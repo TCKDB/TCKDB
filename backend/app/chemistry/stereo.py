@@ -194,6 +194,13 @@ _CUMULENE = "cumulene"
 _ALLENE_DEPENDENT = "allene_dependent"
 #: Chain elements (anchored at the two chain ends, read from geometry only).
 _CHAIN_KINDS = frozenset({_AXIAL, _CUMULENE})
+
+#: A bond single in the species' display drawing that is a stereogenic double bond in another form of its connected
+#: resonance set (:mod:`app.chemistry.stereo_union`). It takes ``E``/``Z`` like a double bond, read on a form where it is double.
+PARTIAL_BOND = "partial_bond"
+
+#: Kinds RDKit cannot enumerate: the enumeration crosses them with their two values.
+_CROSSED_KINDS = _CHAIN_KINDS | {PARTIAL_BOND}
 #: A cyclic allene in a ring of at most this size is never read: no QM geometry has been checked for it (a ring of
 #: four or five atoms may not even have the allene as a minimum). Rings of 6, 7 and 8 are read.
 _SMALL_RING_MAX = 5
@@ -313,9 +320,6 @@ class ResolvedStereo:
     #: Past the automorphism cap only: the tokens the first informative source gave at the positions that were then
     #: stated as ``?`` (``?`` elsewhere). The migration compares them before it lets two such entries merge.
     evidence: tuple[str, ...] = ()
-    #: Canonical stereo-free SMILES of the drawing the descriptor is written against; ``None`` when that is the
-    #: species' stored form or there is no descriptor.
-    frame_smiles: str | None = None
 
     @property
     def label(self) -> str | None:
@@ -886,6 +890,8 @@ def mark_tokens(frame: StereoFrame) -> list[str]:
             tokens.append(UNKNOWN)
         elif element.kind == _TETRAHEDRAL:
             tokens.append(_atom_token(marked.GetAtomWithIdx(frame.marked_index[element.atoms[0]])))
+        elif element.kind == PARTIAL_BOND:
+            tokens.append(frame.cache["union"].mark_token(frame, element))
         else:
             begin, end = (frame.marked_index[index] for index in element.atoms)
             tokens.append(_bond_token(marked.GetBondBetweenAtoms(begin, end)))
@@ -1563,9 +1569,14 @@ def geometry_tokens(
             tokens.append(UNKNOWN)  # a centre with readable arms is filled below, once the axes are known
         elif element.kind == _TETRAHEDRAL:
             tokens.append(_atom_token(mol.GetAtomWithIdx(mapping[element.atoms[0]])))
+        elif element.kind == PARTIAL_BOND:
+            tokens.append(UNKNOWN)  # read below, with the double bonds, on the forms where the bond is double
         else:
             begin, end = element.atoms
             tokens.append(_bond_token(mol.GetBondBetweenAtoms(mapping[begin], mapping[end])))
+    union = frame.cache.get("union")
+    if union is not None:
+        union.read_geometry(frame, mol, mapping, tokens)
     slot = _chain_slots(frame)
     for i, element in enumerate(frame.elements):
         if element.kind == _ALLENE_DEPENDENT and element.arms:
@@ -1655,7 +1666,7 @@ def _full_tokens(frame: StereoFrame, iso_h: Chem.Mol) -> list[str]:
             specified[("D", frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx())))] = is_specified
     tokens: list[str] = []
     for element in frame.elements:
-        if element.kind in _CHAIN_KINDS or element.kind == _ALLENE_DEPENDENT:
+        if element.kind in _CROSSED_KINDS or element.kind == _ALLENE_DEPENDENT:
             tokens.append(UNKNOWN)
             continue
         if element.kind == _TETRAHEDRAL:
@@ -1700,7 +1711,7 @@ def stereoisomers(frame: StereoFrame) -> list[tuple[tuple[str, ...], Chem.Mol]] 
     options = StereoEnumerationOptions(
         onlyUnassigned=True, unique=True, tryEmbedding=False, maxIsomers=2 ** (max(n, potential) + 1)
     )
-    slots = [i for i, e in enumerate(frame.elements) if e.kind in _CHAIN_KINDS]
+    slots = [i for i, e in enumerate(frame.elements) if e.kind in _CROSSED_KINDS]
     choices = [_chain_choices(frame.elements[i]) for i in slots]
     slot_of = _chain_slots(frame)
     pseudo = [i for i, e in enumerate(frame.elements) if e.kind == _ALLENE_DEPENDENT and e.arms]
@@ -1867,6 +1878,7 @@ def parse_supplied_label(frame: StereoFrame, label: str) -> list[str]:
             _AXIAL: AXIAL_TOKENS,
             _CUMULENE: CUMULENE_TOKENS,
             _ALLENE_DEPENDENT: frozenset({"r", "s"}),
+            PARTIAL_BOND: CUMULENE_TOKENS,
         }[element.kind]
         extra = (
             (UNKNOWN, NOT_STEREOGENIC)
@@ -1901,6 +1913,7 @@ def _element_noun(element: StereoElement) -> str:
         _DOUBLE_BOND: "a double bond",
         _AXIAL: "an allene axis (Ra or Sa)",
         _CUMULENE: "a cumulene (E or Z)",
+        PARTIAL_BOND: "a partial double bond (E or Z)",
     }[element.kind]
 
 
@@ -1918,6 +1931,7 @@ def _kind_text(element: StereoElement) -> str:
         _DOUBLE_BOND: "E/Z",
         _AXIAL: "Ra/Sa",
         _CUMULENE: "E/Z",
+        PARTIAL_BOND: "E/Z",
     }[element.kind]
 
 
@@ -2000,6 +2014,7 @@ def resolve_stereo(
     geometries=(),
     supplied_label: str | None = None,
     use_marks: bool = True,
+    supplied_tokens: list[str] | None = None,
 ) -> ResolvedStereo:
     """Resolve an entry's stereo from every geometry, then marks, then a label.
 
@@ -2010,6 +2025,7 @@ def resolve_stereo(
         contradiction.
     :param supplied_label: A depositor's descriptor-vocabulary label, if any.
     :param use_marks: Read the marks of ``frame.marked``.
+    :param supplied_tokens: A label already read onto ``frame``'s elements, used in place of ``supplied_label``.
     :raises CodedValueError: On a contradiction, an unfit label or unsupported stereo.
     """
 
@@ -2031,7 +2047,10 @@ def resolve_stereo(
         marks = mark_tokens(frame)
         raw_sources.append(marks)
         named.append(("SMILES stereo marks", mask_capped(frame, marks)))
-    if supplied_label is not None:
+    if supplied_tokens is not None:
+        raw_sources.append(supplied_tokens)
+        named.append(("supplied stereo_label", mask_capped(frame, supplied_tokens)))
+    elif supplied_label is not None:
         label_tokens = parse_supplied_label(frame, supplied_label)
         raw_sources.append(label_tokens)
         named.append(("supplied stereo_label", mask_capped(frame, label_tokens)))
@@ -2201,7 +2220,7 @@ def stereo_smiles_for(frame: StereoFrame, tokens) -> str | None:
     chiral centre), or when the molecule has too many elements to enumerate.
     """
 
-    if any(e.kind in _CHAIN_KINDS or e.kind == _ALLENE_DEPENDENT for e in frame.elements):
+    if any(e.kind in _CROSSED_KINDS or e.kind == _ALLENE_DEPENDENT for e in frame.elements):
         return None  # a SMILES cannot carry an allene axis or a cumulene's cis/trans through RDKit
     isomers = stereoisomers(frame)
     if not isomers:

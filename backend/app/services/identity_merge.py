@@ -14,8 +14,7 @@ to the survivor. Records about the kept row itself (reviews, selections) stay on
 2. **Reactions.** A reaction's ``stoichiometry_hash`` covers species ids and is recomputed. Reactions that now share a
    hash merge the same way and hand their reaction entries to the survivor.
 3. **Entries.** Entries of renamed or merged species get their ``mol`` and ``isotope_key`` from the representative, and
-   their stereo descriptor read again where the drawing changed; an entry whose stereo drawing is not its species'
-   display form names that drawing in ``stereo_frame_smiles``;
+   their stereo descriptor read again where the drawing changed;
    entries whose live key now collides merge (oldest survives), re-pointing every foreign key read from the catalogue.
 
 Rows under an accepted record change only through a declared repair (``accepted_science_repair``); the guard is never
@@ -45,10 +44,10 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError
-from app.chemistry import stereo
+from app.chemistry import stereo, stereo_union
 from app.chemistry.geometry import parse_xyz
 from app.chemistry.identity_key import identity_key_of_smiles, stored_identity_key
-from app.chemistry.resonance import entry_drawing, frame_smiles, resonance_representative
+from app.chemistry.resonance import resonance_representative
 from app.chemistry.species import (
     canonical_isotope_key,
     classify_stereo_kind,
@@ -218,7 +217,10 @@ class _Catalogue:
 class _Repairs:
     """Declares each accepted-science repair once per transaction, naming every column it may write."""
 
-    def __init__(self, session: Session, revision: str, report: MergeReport, catalogue: _Catalogue) -> None:
+    def __init__(
+        self, session: Session, revision: str, report: MergeReport, catalogue: _Catalogue, reason: str = _REASON
+    ) -> None:
+        self._reason = reason
         self._s = session
         self._revision = revision
         self._report = report
@@ -243,7 +245,7 @@ class _Repairs:
                 "t": table,
                 "cols": "{" + ",".join(columns) + "}",
                 "rev": self._revision,
-                "reason": _REASON.format(revision=self._revision, columns=", ".join(columns)),
+                "reason": self._reason.format(revision=self._revision, columns=", ".join(columns)),
             },
         )
         self._declared.add(table)
@@ -281,7 +283,7 @@ class SpeciesGroup:
 
 @dataclass(frozen=True)
 class EntryPlan:
-    """What one entry of a touched species becomes: its drawing, frame, stereo and isotope key."""
+    """What one entry of a touched species becomes: its drawing, stereo and isotope key."""
 
     id: int
     public_ref: str
@@ -294,9 +296,6 @@ class EntryPlan:
     resolution: str | None = None
     stereo_smiles: str | None = None
     label: str | None = None
-    frame: str | None = None
-    #: The stored stereo letters cannot be carried onto the representative; the entry keeps its own drawing.
-    stays_on_own_drawing: bool = False
     #: Why the stored stereo cannot be carried at all (the migration stops).
     blocked: str | None = None
 
@@ -335,16 +334,24 @@ class ResonancePlan:
         return bool(self.renames or self.groups)
 
 
+#: Geometry roles that carry a species' own configuration; scan, IRC and path-search points are not.
+_STEREO_OUTPUT_ROLES = ("final", "initial")
+_NON_STEREO_CALCULATIONS = ("scan", "irc", "path_search")
+
+
 def _entry_geometries(session: Session, entry_id: int) -> list[tuple[str, dict[int, int]]]:
+    """The entry's final and initial geometries (never a scan, IRC or path-search point), as ``(xyz, isotopes)``."""
+
     xyz_texts = session.scalars(
         text(
             "SELECT g.xyz_text FROM geometry g WHERE g.xyz_text IS NOT NULL AND g.id IN ("
             "SELECT o.geometry_id FROM calculation_output_geometry o JOIN calculation c ON c.id = o.calculation_id "
-            "WHERE c.species_entry_id = :e UNION "
+            "WHERE c.species_entry_id = :e AND (o.role IS NULL OR o.role::text = ANY(:roles)) "
+            "AND c.type::text <> ALL(:skipped) UNION "
             "SELECT i.geometry_id FROM calculation_input_geometry i JOIN calculation c ON c.id = i.calculation_id "
-            "WHERE c.species_entry_id = :e) ORDER BY g.id"
+            "WHERE c.species_entry_id = :e AND c.type::text <> ALL(:skipped)) ORDER BY g.id"
         ),
-        {"e": entry_id},
+        {"e": entry_id, "roles": list(_STEREO_OUTPUT_ROLES), "skipped": list(_NON_STEREO_CALCULATIONS)},
     ).all()
     return [(xyz, dict(parse_xyz(GeometryPayload(xyz_text=xyz)).isotopes)) for xyz in xyz_texts]
 
@@ -353,8 +360,10 @@ def _letters(descriptor: str | None) -> Counter:
     return Counter(t for t in (descriptor or "").split(",") if t and t != stereo.UNKNOWN)
 
 
-def _plan_entry(session: Session, row, drawn: Chem.Mol, representative: Chem.Mol, display: Chem.Mol) -> EntryPlan:
-    """``display`` is the stored form of the species the entry ends under; its frame decides ``frame``."""
+def _plan_entry(
+    session: Session, row, drawn: Chem.Mol, representative: Chem.Mol, display: Chem.Mol
+) -> EntryPlan:
+    """``display`` is the stored form of the species the entry ends under; the entry's stereo is read against it."""
     new_mol = Chem.MolToSmiles(representative, canonical=True)
     base = EntryPlan(
         id=row.id,
@@ -365,43 +374,34 @@ def _plan_entry(session: Session, row, drawn: Chem.Mol, representative: Chem.Mol
         isotope_key=canonical_isotope_key(row.mol_smiles),
         drawing_changed=Chem.MolToSmiles(drawn, canonical=True) != new_mol,
     )
-    display_frame = frame_smiles(display)
+    try:
+        entry = stereo_union.entry_frame(drawn, display, row.multiplicity)
+        entry.refuse_stray_marks()
+    except CodedValueError as exc:
+        return replace(base, blocked=f"its stereo marks cannot be carried onto the stored drawing {Chem.MolToSmiles(display)} ({exc})")
     if not base.drawing_changed:
-        own_frame = frame_smiles(drawn)
-        if row.stereo_descriptor is None or own_frame == display_frame:
-            return base
-        return replace(base, descriptor=row.stereo_descriptor, frame=own_frame, stays_on_own_drawing=True)
-    geometries = _entry_geometries(session, row.id)
+        return base
     old = _letters(row.stereo_descriptor)
-    last_error: str | None = None
-    attempts = [entry_drawing(drawn, representative, display=display)]
-    if attempts[0][0] is not drawn:
-        own_frame = frame_smiles(drawn)
-        attempts.append((drawn, None if own_frame == display_frame else own_frame))
-    for mol, frame in attempts:
-        try:
-            resolved = stereo.resolve_stereo(stereo.frame_from_mol(mol), geometries=geometries)
-        except CodedValueError as exc:
-            last_error = f"its stereo cannot be read on the drawing {Chem.MolToSmiles(mol)} ({exc})"
-            continue
-        if old - _letters(resolved.descriptor):
-            last_error = (
-                f"the drawing {Chem.MolToSmiles(mol)} would lose the stored stereo (descriptor "
-                f"{row.stereo_descriptor!r}, now {resolved.descriptor!r})"
-            )
-            continue
-        frame = None if resolved.descriptor is None else frame
+    try:
+        resolved = stereo.resolve_stereo(entry.frame, geometries=_entry_geometries(session, row.id))
+    except CodedValueError as exc:
+        return replace(base, blocked=f"its stereo cannot be read on the stored drawing {Chem.MolToSmiles(display)} ({exc})")
+    if old - _letters(resolved.descriptor):
         return replace(
             base,
-            new_mol=Chem.MolToSmiles(mol, canonical=True),
-            descriptor=resolved.descriptor,
-            resolution=None if resolved.resolution is None else resolved.resolution.value,
-            stereo_smiles=resolved.stereo_smiles,
-            label=resolved.label,
-            frame=frame,
-            stays_on_own_drawing=frame is not None,
+            blocked=(
+                f"the stored drawing {Chem.MolToSmiles(display)} would lose the stored stereo (descriptor "
+                f"{row.stereo_descriptor!r}, now {resolved.descriptor!r})"
+            ),
         )
-    return replace(base, blocked=last_error)
+    return replace(
+        base,
+        new_mol=Chem.MolToSmiles(entry.frame.marked, canonical=True),
+        descriptor=resolved.descriptor,
+        resolution=None if resolved.resolution is None else resolved.resolution.value,
+        stereo_smiles=resolved.stereo_smiles,
+        label=resolved.label,
+    )
 
 
 def plan_species_identity_key(session: Session) -> ResonancePlan:
@@ -518,9 +518,9 @@ def _plan_entries(session: Session, plan: ResonancePlan) -> None:
         return
     rows = session.execute(
         text(
-            "SELECT e.id, e.public_ref, e.species_id, e.stereo_descriptor, "
+            "SELECT e.id, e.public_ref, e.species_id, e.stereo_descriptor, s.multiplicity, "
             "mol_to_smiles(e.mol)::text AS mol_smiles "
-            "FROM species_entry e "
+            "FROM species_entry e JOIN species s ON s.id = e.species_id "
             "WHERE e.mol IS NOT NULL AND e.merged_into_species_entry_id IS NULL AND e.species_id = ANY(:ids) "
             "ORDER BY e.id"
         ),
@@ -587,7 +587,6 @@ def _plan_findings(session: Session, plan: ResonancePlan) -> None:
         key = (
             loser_to_survivor.get(entry.species_id, entry.species_id),
             entry.descriptor if entry.drawing_changed else entry.old_descriptor,
-            entry.frame,
             info.esk,
             info.electronic_state_label,
             info.term_symbol,
@@ -867,8 +866,6 @@ class _Merger:
     def rewrite_entries(self, plan: ResonancePlan) -> None:
         """Give entries of renamed or merged species the drawing, ``isotope_key`` and stereo the plan computed.
 
-        An entry whose stereo the representative would lose, or whose drawing the enumerator does not connect to its
-        species' display form, stays on its own drawing, named by ``stereo_frame_smiles``.
         """
         blocked = [e for e in plan.entries if e.blocked]
         if blocked:
@@ -878,16 +875,12 @@ class _Merger:
         for entry in plan.entries:
             columns = {"m": entry.new_mol, "k": entry.isotope_key, "id": entry.id}
             sets = "mol = mol_from_smiles(CAST(:m AS cstring)), isotope_key = :k"
-            if entry.drawing_changed and (entry.descriptor != entry.old_descriptor or entry.frame is not None):
+            if entry.drawing_changed and entry.descriptor != entry.old_descriptor:
                 sets += (
                     ", stereo_descriptor = :d, stereo_resolution = CAST(:r AS stereo_resolution), "
-                    "stereo_smiles = :ss, stereo_label = :l, stereo_frame_smiles = :f"
+                    "stereo_smiles = :ss, stereo_label = :l"
                 )
-                columns.update(d=entry.descriptor, r=entry.resolution, ss=entry.stereo_smiles, l=entry.label, f=entry.frame)
-            elif entry.frame is not None:
-                # Drawing and letters unchanged; its species now stores another, unconnected form.
-                sets += ", stereo_frame_smiles = :f"
-                columns["f"] = entry.frame
+                columns.update(d=entry.descriptor, r=entry.resolution, ss=entry.stereo_smiles, l=entry.label)
             self.repairs.ensure("species_entry")
             self.s.execute(text(f"UPDATE species_entry SET {sets} WHERE id = :id"), columns)
             self.report.entries_rewritten += 1
@@ -897,7 +890,7 @@ class _Merger:
             return set()
         rows = self.s.execute(
             text(
-                "SELECT id, public_ref, species_id, kind::text AS kind, stereo_descriptor, stereo_frame_smiles, "
+                "SELECT id, public_ref, species_id, kind::text AS kind, stereo_descriptor, "
                 "electronic_state_kind::text AS esk, electronic_state_label, term_symbol, isotope_key "
                 "FROM species_entry WHERE merged_into_species_entry_id IS NULL ORDER BY id"
             )
@@ -907,7 +900,6 @@ class _Merger:
             key = (
                 row.species_id,
                 row.stereo_descriptor,
-                row.stereo_frame_smiles,
                 row.esk,
                 row.electronic_state_label,
                 row.term_symbol,
