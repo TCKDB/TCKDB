@@ -532,20 +532,16 @@ CHECK_GEOMETRY_COMPOSITION_MATCHES_IDENTITY = ScientificCheck(
 
 
 def _refuse_label_on_other_resonance_form(representative: Chem.Mol, label: str) -> None:
-    """A label naming an element the stored resonance form also carries cannot be moved to it safely."""
+    """A label naming an element when the drawing has none, and the stored resonance form does."""
     stored = Chem.MolToSmiles(representative)
     raise CodedValueError(
         stereo.W_SPECIES_STEREO_LABEL_INVALID,
-        "species_entry.stereo_label does not fit the molecule: the SMILES is stored as another resonance form "
-        f"({stored}), so a label naming a stereo element would attach to a different bond or centre than the one "
-        "drawn. Deposit the stored form with its own label or marks, or leave the label '?'.",
+        "species_entry.stereo_label does not fit the molecule: the SMILES as drawn has no stereo element, and it is "
+        f"stored as another resonance form ({stored}). Deposit the stored form with its own label or marks, or leave "
+        "the label '?'.",
         context={"stored_smiles": stored, "problem": "label_on_other_resonance_form"},
         message_prefix=False,
     )
-
-
-def _element_atoms(mol: Chem.Mol) -> set[tuple[int, ...]]:
-    return {tuple(e.atoms) for e in stereo.frame_from_mol(mol).elements}
 
 
 def _display_mol(display_smiles: str | None) -> Chem.Mol | None:
@@ -570,8 +566,8 @@ def _entry_drawing_of(
     pin = False
     label = payload.stereo_label
     if representative is not drawn and label is not None and any(t.strip() != stereo.UNKNOWN for t in label.split(",")):
-        drawn_elements = _element_atoms(drawn)
-        if not drawn_elements or drawn_elements & _element_atoms(representative):
+        # The label is written against the drawn SMILES, so its stereo is read there.
+        if not stereo.frame_from_mol(drawn).elements:
             _refuse_label_on_other_resonance_form(representative, label)
         pin = True
     return entry_drawing(drawn, representative, pin_drawn=pin, display=_display_mol(display_smiles))
