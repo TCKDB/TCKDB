@@ -86,6 +86,39 @@ def test_participant_drawn_as_another_resonance_form_reaches_the_reaction(db_ses
     assert {p.smiles for p in response.records[0].products} == {"[CH2]C(C)=O"}
 
 
+def _reaction_of(session, reactant, other: str, product: str):
+    other_species = make_species(session, smiles=other, inchi_key=next_inchi_key("R"))
+    product_species = make_species(session, smiles=product, inchi_key=next_inchi_key("P"))
+    reactants = [reactant, other_species]
+    chem = make_chem_reaction(session, reactants=reactants, products=[product_species], reversible=True)
+    return make_reaction_entry(
+        session,
+        reaction=chem,
+        reactant_entries=[make_species_entry(session, sp) for sp in reactants],
+        product_entries=[make_species_entry(session, product_species)],
+    )
+
+
+@pytest.mark.parametrize("triplet_first", [True, False])
+def test_a_smiles_reaches_every_multiplicity_that_shares_its_key(db_session, triplet_first):
+    """``O=O`` and ``[O][O]`` share one key, so a query for either reaches the singlet and the triplet reactions."""
+    order = [("[O][O]", 3), ("O=O", 1)] if triplet_first else [("O=O", 1), ("[O][O]", 3)]
+    entries = {}
+    for smiles, multiplicity in order:
+        o2 = make_species(db_session, smiles=smiles, inchi_key=next_inchi_key("O2"), multiplicity=multiplicity)
+        entries[multiplicity] = _reaction_of(db_session, o2, other=f"[H]{'x' * multiplicity}", product=f"[OH]{multiplicity}")
+
+    for query in ("O=O", "[O][O]"):
+        found = search_reactions(db_session, ReactionSearchRequest(reactants=[query]))
+        assert {r.reaction_entry_ref for r in found.records} == {e.public_ref for e in entries.values()}
+
+    exact = search_reactions(
+        db_session,
+        ReactionSearchRequest(reactants=["O=O", f"[H]{'x' * 1}"], products=["[OH]1"], match=ReactionMatchMode.exact),
+    )
+    assert {r.reaction_entry_ref for r in exact.records} == {entries[1].public_ref}
+
+
 def test_direction_forward_excludes_reverse_match(db_session):
     _setup_reaction(
         db_session,

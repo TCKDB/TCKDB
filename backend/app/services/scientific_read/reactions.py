@@ -652,49 +652,73 @@ def browse_reactions(
 # ---------------------------------------------------------------------------
 
 
+_Slot = frozenset[int]
+
+
 def _resolve_smiles_to_species_ids(
     session: Session, smiles_list: list[str]
-) -> list[int]:
+) -> list[_Slot]:
+    """One slot per resolved query SMILES: every live species that holds its identity key, at any multiplicity.
+
+    A species is its identity key, charge and multiplicity, so ``O=O`` and ``[O][O]`` name the same key and a SMILES
+    carries no multiplicity; a participant matches a slot when it is any species in it. A species merged into another
+    is kept but is not what a query resolves to. An unresolved SMILES contributes no slot.
+    """
     if not smiles_list:
         return []
-    # A species is its identity key, charge and multiplicity: ``C/C=C/C`` and ``CC=CC``, or two resonance drawings,
-    # name one species. A SMILES carries no multiplicity, so the oldest live species holding the key answers it.
-    # A species merged into another is kept but is not what a query resolves to.
     flat = {s: identity_key_of_query(s) for s in smiles_list}
     rows = session.execute(
-        select(Species.identity_inchi_fixedh, Species.id)
-        .where(
+        select(Species.identity_inchi_fixedh, Species.id).where(
             Species.identity_inchi_fixedh_md5.in_({hashlib.md5(k.encode()).hexdigest() for k in flat.values()}),
             Species.identity_inchi_fixedh.in_(set(flat.values())),
             Species.merged_into_species_id.is_(None),
         )
-        .order_by(Species.id.desc())
     ).all()
-    by_key: dict[str, int] = {row.identity_inchi_fixedh: row.id for row in rows}
-    return [by_key[flat[s]] for s in smiles_list if flat[s] in by_key]
+    by_key: dict[str, set[int]] = defaultdict(set)
+    for row in rows:
+        by_key[row.identity_inchi_fixedh].add(row.id)
+    return [frozenset(by_key[flat[s]]) for s in smiles_list if flat[s] in by_key]
+
+
+def _assignable(slots: list[_Slot], stored: list[int]) -> bool:
+    """Whether every slot can take its own stored species (bipartite matching, augmenting paths)."""
+    taken: dict[int, int] = {}
+
+    def place(i: int, seen: set[int]) -> bool:
+        for j, species_id in enumerate(stored):
+            if species_id not in slots[i] or j in seen:
+                continue
+            seen.add(j)
+            if j not in taken or place(taken[j], seen):
+                taken[j] = i
+                return True
+        return False
+
+    return all(place(i, set()) for i in range(len(slots)))
 
 
 def _side_matches(
-    stored: list[int], queried: list[int], match: ReactionMatchMode
+    stored: list[int], queried: list[_Slot], match: ReactionMatchMode
 ) -> bool:
     """Test one role (reactants or products) of one orientation.
 
-    ``exact`` is multiset equality — same species, same counts. ``contains``
-    is set containment: every queried species appears in the stored side,
-    counts ignored. An empty ``queried`` is contained in anything, which is
-    what makes a one-sided ``contains`` query leave the other side free.
+    Each queried slot is the set of species its SMILES can mean. ``exact`` is multiset equality — each slot met by its
+    own stored species, none left over. ``contains`` is set containment: every slot is met by a stored species,
+    counts ignored. An empty ``queried`` is contained in anything, which is what makes a one-sided ``contains`` query
+    leave the other side free.
     """
     if match is ReactionMatchMode.exact:
-        return sorted(stored) == sorted(queried)
-    return set(queried).issubset(stored)
+        return len(stored) == len(queried) and _assignable(queried, stored)
+    stored_set = set(stored)
+    return all(slot & stored_set for slot in queried)
 
 
 def _orientation_matches(
     *,
     stored_reactants: list[int],
     stored_products: list[int],
-    queried_reactants: list[int],
-    queried_products: list[int],
+    queried_reactants: list[_Slot],
+    queried_products: list[_Slot],
     match: ReactionMatchMode,
 ) -> bool:
     """Test both roles of a single orientation under ``match`` semantics."""
@@ -706,8 +730,8 @@ def _orientation_matches(
 def _find_matching_reaction_entry_ids(
     session: Session,
     *,
-    reactant_species_ids: list[int],
-    product_species_ids: list[int],
+    reactant_species_ids: list[_Slot],
+    product_species_ids: list[_Slot],
     direction: ReactionDirectionQuery,
     match: ReactionMatchMode,
 ) -> list[int]:
@@ -746,7 +770,7 @@ def _find_matching_reaction_entry_ids(
     # species ids; then test the multiset-match in Python. For v0 dataset
     # sizes this is acceptable; scaling to large indices should add a
     # canonical participant-hash column.
-    all_relevant_species = set(reactant_species_ids) | set(product_species_ids)
+    all_relevant_species = set().union(*reactant_species_ids, *product_species_ids)
     if not all_relevant_species:
         return []
 
@@ -997,8 +1021,8 @@ def _compute_availability(
 def _matched_direction(
     *,
     entry_species: dict[ReactionRole, list[int]],
-    reactant_species_ids: list[int],
-    product_species_ids: list[int],
+    reactant_species_ids: list[_Slot],
+    product_species_ids: list[_Slot],
     requested: ReactionDirectionQuery,
     match: ReactionMatchMode,
 ) -> ReactionDirectionQuery:
