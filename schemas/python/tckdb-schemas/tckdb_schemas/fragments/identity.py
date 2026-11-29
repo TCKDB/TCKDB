@@ -35,6 +35,7 @@ from tckdb_schemas.enums import (
     StationaryPointKind,
     StereoKind,
 )
+from tckdb_schemas.species_smiles import check_species_smiles
 from tckdb_schemas.utils import normalize_optional_text, normalize_required_text
 
 #: The closed vocabulary of a stereo descriptor (and of ``stereo_label``).
@@ -220,7 +221,9 @@ class SpeciesIdentityPayload(SchemaBase):
         ``[18O]``) and is atom-resolved: ``[2H]CO`` and ``[2H]OC`` are
         different molecules. Isotope labels do **not** fork the species-level
         graph identity — they resolve a distinct ``species_entry`` under one
-        shared ``species``.
+        shared ``species``. A molecule's SMILES is refused (``species_smiles_invalid``) when it holds
+        inner whitespace, a character outside the SMILES alphabet, a wildcard atom, or an isotope or
+        charge number out of range.
     :param charge: Expected formal charge for the uploaded identity.
     :param multiplicity: Expected spin multiplicity for the uploaded identity.
 
@@ -255,6 +258,14 @@ class SpeciesIdentityPayload(SchemaBase):
     @classmethod
     def normalize_smiles(cls, value: str) -> str:
         return normalize_required_text(value)
+
+    @model_validator(mode="after")
+    def smiles_names_a_species(self) -> Self:
+        """Refuse molecule SMILES that RDKit would truncate or wrap, or that is a wildcard."""
+
+        if self.molecule_kind == MoleculeKind.molecule:
+            check_species_smiles(self.smiles)
+        return self
 
     @model_validator(mode="after")
     def check_electron_identity(self) -> Self:
