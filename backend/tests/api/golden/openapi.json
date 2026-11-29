@@ -59518,6 +59518,13 @@
             ],
             "title": "Stereo Descriptor"
           },
+          "stereo_elements": {
+            "items": {
+              "$ref": "#/components/schemas/SpeciesEntryStereoElement"
+            },
+            "title": "Stereo Elements",
+            "type": "array"
+          },
           "stereo_label": {
             "anyOf": [
               {
@@ -59625,6 +59632,43 @@
         ],
         "title": "SpeciesEntryStateKind",
         "type": "string"
+      },
+      "SpeciesEntryStereoElement": {
+        "description": "One token of an entry's stereo descriptor and the part of ``species.smiles`` it names.",
+        "properties": {
+          "atoms": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Atoms",
+            "type": "array"
+          },
+          "drawn_single": {
+            "title": "Drawn Single",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "token",
+          "kind",
+          "atoms",
+          "drawn_single"
+        ],
+        "title": "SpeciesEntryStereoElement",
+        "type": "object"
       },
       "SpeciesEntryTarget": {
         "additionalProperties": false,

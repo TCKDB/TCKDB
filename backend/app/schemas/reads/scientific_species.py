@@ -304,6 +304,21 @@ class SpeciesEntrySectionIds(BaseModel):
     ids: list[int]
 
 
+class SpeciesEntryStereoElement(BaseModel):
+    """One token of an entry's stereo descriptor and the part of ``species.smiles`` it names."""
+
+    #: 1-based position of the token in ``stereo_descriptor``.
+    position: int
+    token: str
+    #: ``tetrahedral``, ``double_bond``, ``partial_bond`` (a bond drawn single that is double in another resonance
+    #: form), ``axial``, ``cumulene`` or ``allene_dependent``.
+    kind: str
+    #: Atom indices in ``species.smiles`` as parsed: one atom, the two bonded atoms, or the two ends of a cumulated chain.
+    atoms: list[int]
+    #: The bond named is single in ``species.smiles``.
+    drawn_single: bool
+
+
 class SpeciesEntryScientificRecord(BaseModel):
     """Per-entry block embedded in a SpeciesScientificRecord.
 
@@ -365,6 +380,9 @@ class SpeciesEntryScientificRecord(BaseModel):
     #: stereo-bearing arms at one end). Empty for every other entry, so a ``?`` in the descriptor
     #: with this empty means "not yet supplied": a geometry or a stereo_label would settle it.
     stereo_not_represented: list[str] = Field(default_factory=list)
+    #: The element each token of ``stereo_descriptor`` names; empty when the descriptor does not map onto the
+    #: species' drawing (an isotopically labelled entry with its own elements).
+    stereo_elements: list[SpeciesEntryStereoElement] = Field(default_factory=list)
     #: Served only when it satisfies the write-time grammar (canonical spelling); ``None`` otherwise,
     #: including a legacy row whose stored text does not.
     electronic_state_label: str | None = None

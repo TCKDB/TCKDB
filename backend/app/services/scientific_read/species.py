@@ -29,7 +29,7 @@ from sqlalchemy import and_, case, func, not_, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError, reject_unsupported_filters
-from app.chemistry.stereo import unrepresented_stereo_kinds
+from app.chemistry.stereo import NOT_STEREOGENIC, UNKNOWN, unrepresented_stereo_kinds
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
     RecordReviewStatus,
@@ -105,6 +105,7 @@ from app.services.scientific_read.species_identity import (
     public_electronic_state_label,
     public_term_symbol,
     species_entry_label_for,
+    stereo_elements,
 )
 from app.services.scientific_read.sql_review import (
     join_review,
@@ -1735,6 +1736,8 @@ def _build_entry_record(
     availability: SpeciesEntryAvailability,
     section_ids: dict[str, SpeciesEntrySectionIds],
 ) -> SpeciesEntryScientificRecord:
+    elements = stereo_elements(entry.species.smiles, entry.species.multiplicity, entry.stereo_descriptor)
+    stated_on_single = any(e["drawn_single"] and e["token"] not in (UNKNOWN, NOT_STEREOGENIC) for e in elements)
     return SpeciesEntryScientificRecord(
         species_entry_id=entry.id,
         species_entry_ref=entry.public_ref,
@@ -1747,8 +1750,9 @@ def _build_entry_record(
         stereo_label=entry.stereo_label,
         stereo_descriptor=entry.stereo_descriptor,
         stereo_resolution=entry.stereo_resolution,
-        stereo_smiles=entry.stereo_smiles,
+        stereo_smiles=None if stated_on_single else entry.stereo_smiles,
         stereo_not_represented=_stereo_not_represented(entry),
+        stereo_elements=elements,
         electronic_state_label=public_electronic_state_label(entry.electronic_state_label),
         term_symbol=public_term_symbol(entry.term_symbol),
         isotope_key=entry.isotope_key,

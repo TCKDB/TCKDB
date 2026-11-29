@@ -296,3 +296,31 @@ def test_reads_flag_a_small_ring_allene_as_not_represented_and_a_plain_unknown_a
         "/api/v1/scientific/species/search", params={"species_entry_ref": allene.public_ref}
     ).json()["records"][0]["entries"]
     assert species[0]["stereo_not_represented"] == ["axial_small_ring"]
+
+
+def _entry_record(client: TestClient, ref: str) -> dict:
+    response = client.get("/api/v1/scientific/species/search", params={"species_entry_ref": ref})
+    assert response.status_code == 200, response.text
+    return response.json()["records"][0]["entries"][0]
+
+
+def test_entry_read_names_each_token_element(client: TestClient, db_session) -> None:
+    """Each descriptor token names its element on ``species.smiles``; a partial bond is drawn single; no frame suffix."""
+    stated = _resolve(db_session, "CC/C=C/[CH]C", multiplicity=2)
+    plain = _resolve(db_session, "CC=CC", multiplicity=1)
+    db_session.flush()
+
+    hit = _entry_record(client, stated.public_ref)
+    assert hit["stereo_descriptor"] == "?,E"
+    assert hit["species_entry_label"] == "?,E partial"
+    assert " on " not in hit["species_entry_label"]
+    assert hit["stereo_smiles"] is None
+    elements = hit["stereo_elements"]
+    assert [(e["position"], e["token"], e["kind"], e["drawn_single"]) for e in elements] == [
+        (1, "?", "double_bond", False),
+        (2, "E", "partial_bond", True),
+    ]
+    assert all(len(e["atoms"]) == 2 for e in elements)
+
+    simple = _entry_record(client, plain.public_ref)
+    assert [(e["kind"], e["drawn_single"]) for e in simple["stereo_elements"]] == [("double_bond", False)]

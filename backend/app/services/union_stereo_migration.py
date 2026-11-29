@@ -1,0 +1,171 @@
+"""Data step that re-reads the stereo of entries whose species gain partial-bond elements.
+
+An entry's stereo is read against its species' stored drawing and the partial double bonds of that drawing's connected
+resonance set (:mod:`app.chemistry.stereo_union`). A species that gains such an element gets a longer descriptor for
+every entry that has stereo or geometry to read. The plan is SELECT only; the step stops, with the public refs, on a
+contradiction between an entry's geometries and marks, on a stated letter the new descriptor would lose, and on entries
+that would then share a key.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.api.error_contract import CodedValueError
+from app.chemistry import stereo, stereo_union
+from app.chemistry.species import drawn_identity_mol_from_smiles
+from app.services.identity_merge import BlockedMerge, MergeReport, _Catalogue, _entry_geometries, _Repairs
+
+_REASON = (
+    "Stereo of species entries gains the partial double bonds of its species' resonance set ({revision}). "
+    "Rewrites {columns}; no measured, computed or declared scientific value changes."
+)
+_COLUMNS = ["stereo_descriptor", "stereo_resolution", "stereo_smiles", "stereo_label"]
+
+
+@dataclass(frozen=True)
+class EntryChange:
+    id: int
+    public_ref: str
+    species_id: int
+    old_descriptor: str | None
+    descriptor: str | None
+    resolution: str | None
+    stereo_smiles: str | None
+    label: str | None
+
+
+@dataclass
+class UnionStereoPlan:
+    examined: int = 0
+    changes: list[EntryChange] = field(default_factory=list)
+    #: Why the step stops: one line per entry or group of entries.
+    stops: list[str] = field(default_factory=list)
+
+
+def _letters(descriptor: str | None) -> Counter:
+    return Counter(t for t in (descriptor or "").split(",") if t and t != stereo.UNKNOWN)
+
+
+def plan_union_stereo(session: Session) -> UnionStereoPlan:
+    """The entries whose stereo changes, and what stops the step. SELECT only."""
+
+    plan = UnionStereoPlan()
+    species_rows = session.execute(
+        text(
+            "SELECT id, smiles, multiplicity FROM species WHERE kind::text = 'molecule' "
+            "AND merged_into_species_id IS NULL ORDER BY id"
+        )
+    ).all()
+    for species in species_rows:
+        entries = session.execute(
+            text(
+                "SELECT e.id, e.public_ref, e.stereo_descriptor, e.kind::text AS kind, "
+                "e.electronic_state_kind::text AS esk, e.electronic_state_label, e.term_symbol, e.isotope_key, "
+                "mol_to_smiles(e.mol)::text AS mol_smiles FROM species_entry e "
+                "WHERE e.species_id = :s AND e.merged_into_species_entry_id IS NULL AND e.mol IS NOT NULL ORDER BY e.id"
+            ),
+            {"s": species.id},
+        ).all()
+        if not entries:
+            continue
+        try:
+            display = drawn_identity_mol_from_smiles(species.smiles)
+        except ValueError:
+            continue
+        plan.examined += len(entries)
+        keyed: dict[tuple, list[str]] = defaultdict(list)
+        changed_here = False
+        for row in entries:
+            descriptor = row.stereo_descriptor
+            change = None
+            try:
+                drawn = drawn_identity_mol_from_smiles(row.mol_smiles)
+                entry = stereo_union.entry_frame(drawn, display, species.multiplicity)
+                if entry.union_pairs:
+                    entry.refuse_stray_marks()
+                    resolved = stereo.resolve_stereo(entry.frame, geometries=_entry_geometries(session, row.id))
+                    if _letters(row.stereo_descriptor) - _letters(resolved.descriptor):
+                        plan.stops.append(
+                            f"species_entry {row.public_ref}: the stored stereo {row.stereo_descriptor!r} would be "
+                            f"lost (now {resolved.descriptor!r})"
+                        )
+                        continue
+                    if resolved.descriptor != row.stereo_descriptor:
+                        change = EntryChange(
+                            row.id,
+                            row.public_ref,
+                            species.id,
+                            row.stereo_descriptor,
+                            resolved.descriptor,
+                            None if resolved.resolution is None else resolved.resolution.value,
+                            resolved.stereo_smiles,
+                            resolved.label,
+                        )
+                        descriptor = resolved.descriptor
+                        changed_here = True
+            except (CodedValueError, ValueError) as exc:
+                plan.stops.append(f"species_entry {row.public_ref}: its stereo cannot be read ({exc})")
+                continue
+            if change is not None:
+                plan.changes.append(change)
+            keyed[(descriptor, row.kind, row.esk, row.electronic_state_label, row.term_symbol, row.isotope_key)].append(
+                row.public_ref
+            )
+        if changed_here:
+            for refs in keyed.values():
+                if len(refs) > 1:
+                    plan.stops.append("species entries that would share a key: " + ", ".join(refs))
+    return plan
+
+
+def apply_union_stereo(session: Session, *, revision: str) -> UnionStereoPlan:
+    """Plan, stop with the list when anything blocks, else write the new descriptors. The caller commits."""
+
+    plan = plan_union_stereo(session)
+    if plan.stops:
+        raise BlockedMerge("; ".join(plan.stops) + "; a curator decides")
+    if not plan.changes:
+        return plan
+    session.execute(text("SET CONSTRAINTS ALL DEFERRED"))
+    repairs = _Repairs(session, revision, MergeReport(), _Catalogue(session), _REASON)
+    repairs.plan("species_entry", _COLUMNS)
+    repairs.ensure("species_entry")
+    for change in plan.changes:
+        session.execute(
+            text(
+                "UPDATE species_entry SET stereo_descriptor = :d, stereo_resolution = CAST(:r AS stereo_resolution), "
+                "stereo_smiles = :ss, stereo_label = :l WHERE id = :id"
+            ),
+            {"d": change.descriptor, "r": change.resolution, "ss": change.stereo_smiles, "l": change.label, "id": change.id},
+        )
+    session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    return plan
+
+
+def entries_with_partial_tokens(session: Session) -> list[str]:
+    """Public refs of live entries whose descriptor has a token for a partial double bond."""
+
+    refs: list[str] = []
+    rows = session.execute(
+        text(
+            "SELECT e.public_ref, e.stereo_descriptor, s.smiles, s.multiplicity, mol_to_smiles(e.mol)::text AS mol_smiles "
+            "FROM species_entry e JOIN species s ON s.id = e.species_id "
+            "WHERE e.stereo_descriptor IS NOT NULL AND e.mol IS NOT NULL AND e.merged_into_species_entry_id IS NULL "
+            "AND s.kind::text = 'molecule' ORDER BY e.id"
+        )
+    ).all()
+    for row in rows:
+        try:
+            entry = stereo_union.entry_frame(
+                drawn_identity_mol_from_smiles(row.mol_smiles), drawn_identity_mol_from_smiles(row.smiles), row.multiplicity
+            )
+        except ValueError:
+            continue
+        if entry.union_pairs and len(row.stereo_descriptor.split(",")) > len(entry.frame.elements) - len(entry.union_pairs):
+            refs.append(row.public_ref)
+    return refs
