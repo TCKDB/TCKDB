@@ -352,6 +352,7 @@ class RejectionCode(str, Enum):
     SPECIES_NAME_INVALID = "species_name_invalid"
     SPECIES_NAME_QUERY_INVALID = "species_name_query_invalid"
     SPECIES_SMILES_CHARGE_MISMATCH = "species_smiles_charge_mismatch"
+    SPECIES_SMILES_INVALID = "species_smiles_invalid"
     SPECIES_STEREO_CONTRADICTION = "species_stereo_contradiction"
     SPECIES_STEREO_LABEL_INVALID = "species_stereo_label_invalid"
     STATE_CONFLICT = "state_conflict"
@@ -695,6 +696,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.SPECIES_NAME_INVALID,
         RejectionCode.SPECIES_NAME_QUERY_INVALID,
         RejectionCode.SPECIES_SMILES_CHARGE_MISMATCH,
+        RejectionCode.SPECIES_SMILES_INVALID,
         RejectionCode.SPECIES_STEREO_CONTRADICTION,
         RejectionCode.SPECIES_STEREO_LABEL_INVALID,
         RejectionCode.STATMECH_CALCULATION_KEY_UNDECLARED,
@@ -1119,6 +1121,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.SPECIES_NAME_INVALID: frozenset({422}),
     RejectionCode.SPECIES_NAME_QUERY_INVALID: frozenset({422}),
     RejectionCode.SPECIES_SMILES_CHARGE_MISMATCH: frozenset({422}),
+    RejectionCode.SPECIES_SMILES_INVALID: frozenset({422}),
     RejectionCode.SPECIES_STEREO_CONTRADICTION: frozenset({422}),
     RejectionCode.SPECIES_STEREO_LABEL_INVALID: frozenset({422}),
     RejectionCode.STATE_CONFLICT: frozenset({409}),

@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Species SMILES are checked before RDKit reads them (Unreleased)
+
+- A molecule's SMILES is refused with `species_smiles_invalid` (422) on uploads, `/lookup/*` and the species SMILES filters when it holds whitespace inside the string, a character outside the SMILES alphabet, a wildcard atom (`*`), an isotope of more than three digits or a charge beyond 118. `context.problem` names which; the SMILES is not echoed. Whitespace at either end is still trimmed.
+- The structure-search exact mode, species browse and transition-state `participant_smiles` answer `invalid_structure_query`. Substructure and similarity queries keep `*` and refuse the rest the same way.
+- `tckdb-schemas` 0.178.0, `tckdb-client` 0.215.0.
+
 ## Species identity is an identity key (Unreleased)
 
 - A species is its identity key, charge and multiplicity. The key, `species.identity_inchi_fixedh`, is the FixedH InChI of the structure's bond-free skeleton (atoms, single-bond connectivity, hydrogens on each atom; metals stay bonded), so resonance drawings share it: `C=C(C)[O]` and `[CH2]C(C)=O`, `C=[C]C=C` and `[CH2]C=C=C`, `CC(C)=[OH+]` and `C[C+](C)O`, `C=C` and `[CH2][CH2]`, `[C]=O` and `[C-]#[O+]`. Tautomers stay distinct.

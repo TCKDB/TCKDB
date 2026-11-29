@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.215.0 - 2026-11-29
+
+`RejectionCode` gains `SPECIES_SMILES_INVALID`. The client's species payloads refuse the SMILES the server refuses, through `tckdb-schemas` 0.178.0, and the `tckdb-schemas` requirement is widened to `>=0.158,<0.179`.
+
 ## 0.214.0 - 2026-11-25
 
 `RejectionCode` gains `MACHINE_REVIEW_LESSON_NOT_FOUND`, `MACHINE_REVIEW_LESSON_RETIRED` and `MACHINE_REVIEW_LESSON_UNKNOWN_CHECK_CODE`. The route ledger triages `POST /api/v1/machine-review/lessons` as curation workflow and the four lesson routes under `/api/v1/admin/machine-review/lessons` as admin only. No client behaviour changed.
