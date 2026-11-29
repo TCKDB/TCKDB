@@ -1017,9 +1017,9 @@ def _bulk_insert_species_with_entries(session, *, inchi_key: str, count: int):
         session.execute(
             text(
                 "INSERT INTO species "
-                "(kind, smiles, inchi_key, charge, multiplicity, stereo_kind) "
+                "(kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind) "
                 "SELECT 'molecule', '[CH4:' || (g + 1000000) || ']', :inchi_key, "
-                "0, 1, 'achiral' FROM generate_series(1, :count) g"
+                "'[CH4:' || (g + 1000000) || ']', 0, 1, 'achiral' FROM generate_series(1, :count) g"
             ),
             {"inchi_key": inchi_key, "count": count},
         )

@@ -378,23 +378,32 @@ def _level(db_session, tag: str, **fields):
 
 
 def _energy(db_session, smiles: str, multiplicity: int, level, charge: int = 0):
+    from sqlalchemy import select
+
     from app.db.models.calculation import Calculation
     from app.db.models.common import CalculationType, MoleculeKind, StereoKind
     from app.db.models.species import Species, SpeciesEntry
 
-    species = Species(
-        kind=MoleculeKind.molecule,
-        smiles=smiles,
-        inchi_key="A" * 14 + "-" + "B" * 10 + "-N",
-        charge=charge,
-        multiplicity=multiplicity,
-        stereo_kind=StereoKind.achiral,
+    # One live species per identity: a second energy of the same species is another calculation on the same entry.
+    species = db_session.scalar(
+        select(Species).where(Species.smiles == smiles, Species.charge == charge, Species.multiplicity == multiplicity)
     )
-    db_session.add(species)
-    db_session.flush()
-    entry = SpeciesEntry(species_id=species.id)
-    db_session.add(entry)
-    db_session.flush()
+    if species is None:
+        species = Species(
+            kind=MoleculeKind.molecule,
+            smiles=smiles,
+            inchi_key="A" * 14 + "-" + "B" * 10 + "-N",
+            charge=charge,
+            multiplicity=multiplicity,
+            stereo_kind=StereoKind.achiral,
+        )
+        db_session.add(species)
+        db_session.flush()
+    entry = db_session.scalar(select(SpeciesEntry).where(SpeciesEntry.species_id == species.id))
+    if entry is None:
+        entry = SpeciesEntry(species_id=species.id)
+        db_session.add(entry)
+        db_session.flush()
     calc = Calculation(type=CalculationType.sp, species_entry_id=entry.id, lot_id=level.id)
     db_session.add(calc)
     db_session.flush()
@@ -432,7 +441,7 @@ def test_every_link_at_hartree_fock_is_not_exempted(db_session):
 
     declared = _level(db_session, "1", **_DECLARED_ROW)
     hf = _level(db_session, "2", **{**_DECLARED_ROW, "method": "hf"})
-    energies = [_energy(db_session, "[H]", 2, hf), _energy(db_session, "[2H]", 2, hf)]
+    energies = [_energy(db_session, "[H]", 2, hf), _energy(db_session, "[H]", 2, hf)]
     assert kinetics_one_electron_hf_substitutions(energies, declared) == []
     violation = kinetics_energy_level_violation(energies, declared)
     assert violation is not None and violation.code == "kinetics_energy_level_contradiction"

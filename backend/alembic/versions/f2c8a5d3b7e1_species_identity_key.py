@@ -55,12 +55,11 @@ def upgrade() -> None:
     print(f"[{revision}] species identity key: {report.summary()}, keys_written={written}")
     op.alter_column("species", "identity_inchi_fixedh", nullable=False)
     op.alter_column("species", "identity_inchi_fixedh_md5", nullable=False)
-    # A row written without a key (raw SQL) is keyed on its stored label; the application states the key.
+    # The trigger derives the hash only: a row written without a key is refused by NOT NULL.
     op.execute(
         sa.text(
             "CREATE FUNCTION public.tckdb_species_identity_key_hash() RETURNS trigger LANGUAGE plpgsql AS $$ "
-            "BEGIN IF NEW.identity_inchi_fixedh IS NULL THEN NEW.identity_inchi_fixedh := NEW.smiles; END IF; "
-            "NEW.identity_inchi_fixedh_md5 := md5(NEW.identity_inchi_fixedh); RETURN NEW; END $$"
+            "BEGIN NEW.identity_inchi_fixedh_md5 := md5(NEW.identity_inchi_fixedh); RETURN NEW; END $$"
         )
     )
     op.execute(

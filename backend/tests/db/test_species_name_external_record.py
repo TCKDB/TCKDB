@@ -14,8 +14,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 def test_the_checks_tie_the_source_columns_to_the_source_kind(db_session):
     species_id = db_session.scalar(
         text(
-            "INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind, public_ref) "
-            "VALUES ('molecule', 'C', 'AAAAAAAAAAAAAA-AAAAAAAAAB-A', 0, 1, 'achiral', 'spc_snmrecordtest') RETURNING id"
+            "INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind, public_ref) "
+            "VALUES ('molecule', 'C', 'AAAAAAAAAAAAAA-AAAAAAAAAB-A', 'C', 0, 1, 'achiral', 'spc_snmrecordtest') RETURNING id"
         )
     )
     source_id = db_session.scalar(

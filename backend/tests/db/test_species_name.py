@@ -29,8 +29,8 @@ def test_the_name_key_index_is_c_collated_and_the_unique_key_covers_live_rows_on
 def test_length_checks_refuse_an_empty_or_overlong_name(db_session):
     species_id = db_session.scalar(
         text(
-            "INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind, public_ref) "
-            "VALUES ('molecule', 'C', 'AAAAAAAAAAAAAA-AAAAAAAAAA-A', 0, 1, 'achiral', 'spc_snmmigrationtest') RETURNING id"
+            "INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind, public_ref) "
+            "VALUES ('molecule', 'C', 'AAAAAAAAAAAAAA-AAAAAAAAAA-A', 'C', 0, 1, 'achiral', 'spc_snmmigrationtest') RETURNING id"
         )
     )
     insert = (

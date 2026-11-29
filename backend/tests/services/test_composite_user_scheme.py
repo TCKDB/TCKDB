@@ -407,8 +407,8 @@ def _species_entry(session: Session) -> int:
     tag = f"CMPP5{next(_COUNTER):0>22}"[:27]
     species_id = session.connection().execute(
         text(
-            "INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind) "
-            "VALUES ('molecule', :s, :k, 0, 1, 'achiral') RETURNING id"
+            "INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind) "
+            "VALUES ('molecule', :s, :k, :s, 0, 1, 'achiral') RETURNING id"
         ),
         {"s": tag, "k": tag},
     ).scalar_one()

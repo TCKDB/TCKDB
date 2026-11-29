@@ -41,8 +41,8 @@ _SHA = "ab" * 32
 def _seed_composite(conn) -> int:
     species_id = conn.scalar(
         text(
-            "INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind) "
-            "VALUES (CAST('molecule' AS molecule_kind), 'O', 'XLYOFNOQVPJJNP-UHFFFAOYSA-N', 0, 1, "
+            "INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind) "
+            "VALUES (CAST('molecule' AS molecule_kind), 'O', 'XLYOFNOQVPJJNP-UHFFFAOYSA-N', 'O', 0, 1, "
             "CAST('unspecified' AS stereo_kind)) RETURNING id"
         )
     )

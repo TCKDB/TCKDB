@@ -146,8 +146,8 @@ def _bath_gas_collider(conn) -> int:
         species_id = conn.scalar(
             text(
                 "INSERT INTO species "
-                "(kind, smiles, inchi_key, charge, multiplicity, stereo_kind) "
-                "VALUES ('molecule', 'N#N', 'IJGRMHOSHXDMSA-UHFFFAOYSA-N', 0, 1, "
+                "(kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind) "
+                "VALUES ('molecule', 'N#N', 'IJGRMHOSHXDMSA-UHFFFAOYSA-N', 'N#N', 0, 1, "
                 " 'achiral') RETURNING id"
             )
         )

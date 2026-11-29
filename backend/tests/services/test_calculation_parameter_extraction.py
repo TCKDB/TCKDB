@@ -71,8 +71,8 @@ def _create_species_entry(session: Session, *, inchi_key: str) -> int:
     species_id = session.connection().execute(
         text(
             """
-            INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind)
-            VALUES ('molecule', :smiles, :inchi_key, 0, 1, 'achiral')
+            INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind)
+            VALUES ('molecule', :smiles, :inchi_key, :smiles, 0, 1, 'achiral')
             RETURNING id
             """
         ),
