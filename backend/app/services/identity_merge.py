@@ -315,6 +315,8 @@ class ResonancePlan:
     renames: list[tuple[SpeciesRow, str, str]] = field(default_factory=list)
     entries: list[EntryPlan] = field(default_factory=list)
     findings: list[str] = field(default_factory=list)
+    #: Rows merged before this step (``merged_into`` set), by table; any stops the step.
+    merged_rows: dict[str, int] = field(default_factory=dict)
 
     @property
     def loser_to_survivor(self) -> dict[int, int]:
@@ -453,7 +455,30 @@ def plan_species_identity_key(session: Session) -> ResonancePlan:
     _plan_group_counts(session, plan)
     _plan_entries(session, plan)
     _plan_findings(session, plan)
+    plan.merged_rows = count_merged_rows(session)
+    block = merged_rows_block(plan.merged_rows)
+    if block:
+        plan.findings.append(block)
     return plan
+
+
+def count_merged_rows(session: Session) -> dict[str, int]:
+    """Species and species-entry rows already merged into another (``merged_into`` set)."""
+    return {
+        table: session.scalar(text(f"SELECT count(*) FROM {table} WHERE {_MARKERS[table]} IS NOT NULL")) or 0
+        for table in ("species", "species_entry")
+    }
+
+
+def merged_rows_block(counts: dict[str, int]) -> str | None:
+    """Why the step stops on rows merged before it, or ``None``. It writes no merged row and re-points no chain."""
+    if not any(counts.values()):
+        return None
+    return (
+        f"{counts['species']} merged species and {counts['species_entry']} merged species_entry rows exist "
+        "(merged_into set); the identity step does not carry rows merged before it. "
+        "backend/scripts/ops/species_identity_preflight.py lists what the upgrade would do."
+    )
 
 
 def _plan_group_counts(session: Session, plan: ResonancePlan) -> None:
@@ -610,7 +635,7 @@ def merge_species_identity(session: Session, *, revision: str) -> MergeReport:
 
 
 def backfill_identity_keys(session: Session) -> int:
-    """Write ``species.identity_inchi_fixedh`` and its hash on every row, merged rows included; returns the rows written.
+    """Write ``species.identity_inchi_fixedh`` and its hash on every row; returns the rows written.
 
     A molecule gets the key of its stored drawing, the electron its reserved key, anything else its stored label.
     """

@@ -1,10 +1,11 @@
 """Species identity is its identity key, charge and multiplicity.
 
-Adds ``species.identity_inchi_fixedh`` (the FixedH InChI of the bond-free skeleton, see ``app.chemistry.identity_key``;
-a row inserted without one is keyed on its stored smiles),
-merges live species that share a key with their entries and reactions (see ``app.services.identity_merge``), renames
-the others to their display form, and makes ``uq_species_identity`` unique over ``(identity_inchi_fixedh_md5, charge,
-multiplicity)`` (the key's hash, kept by a trigger) for live rows. Nothing is deleted; merged rows forward to the survivor.
+Stops before any change when a species or species entry is already merged (the preflight lists them). Otherwise adds
+``species.identity_inchi_fixedh`` (the FixedH InChI of the bond-free skeleton, see ``app.chemistry.identity_key``; a row
+inserted without one is keyed on its stored smiles), merges live species that share a key with their entries and
+reactions (see ``app.services.identity_merge``), renames the others to their display form, and makes
+``uq_species_identity`` unique over ``(identity_inchi_fixedh_md5, charge, multiplicity)`` (the key's hash, kept by a
+trigger) for live rows. Nothing is deleted; merged rows forward to the survivor.
 
 ``downgrade()`` is irreversible once species exist: renames and merges are not recorded, and the previous application
 would store a second live species beside a renamed one. It raises; restore the pre-deploy ``pg_dump`` instead. On a
@@ -32,7 +33,19 @@ _KEYS = ("uq_species_identity", "uq_species_entry_species_id", "uq_chem_reaction
 
 
 def upgrade() -> None:
+    # Imported here: importing the app at module level would run for every alembic command.
+    from app.services.identity_merge import (
+        backfill_identity_keys,
+        count_merged_rows,
+        merge_species_identity,
+        merged_rows_block,
+    )
+
     bind = op.get_bind()
+    # Before any change: the step does not carry rows merged before it.
+    block = merged_rows_block(count_merged_rows(Session(bind=bind)))
+    if block:
+        raise RuntimeError(f"{revision} stops: {block}")
     definitions = dict(
         bind.execute(
             sa.text("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = ANY(:n)"),
@@ -44,11 +57,7 @@ def upgrade() -> None:
     op.add_column("species", sa.Column("identity_inchi_fixedh", sa.Text(), nullable=True))
     # The key's hash carries the unique index: a large molecule's InChI exceeds a btree entry.
     op.add_column("species", sa.Column("identity_inchi_fixedh_md5", sa.CHAR(32), nullable=True))
-    # Imported here: importing the app at module level would run for every alembic command.
-    from app.services.identity_merge import backfill_identity_keys, merge_species_identity
-
     session = Session(bind=op.get_bind())
-    # Before the merge: a merged-away row is frozen.
     written = backfill_identity_keys(session)
     report = merge_species_identity(session, revision=revision)
     session.flush()

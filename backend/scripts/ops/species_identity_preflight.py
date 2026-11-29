@@ -7,8 +7,9 @@ transaction, and prints:
 * ``renames``: species whose stored drawing becomes its display form, one for one;
 * ``groups``: live species that share an identity key, charge and multiplicity and would merge (many to one), with
   the calculations and live reactions they hold;
-* ``blocks``: what would stop the migration (a reaction that would hold one species on both sides, an entry whose
-  stereo cannot be carried, entries of different stationary-point kinds);
+* ``blocks``: what would stop the migration (a species or entry already merged, a reaction that would hold one species
+  on both sides, an entry whose stereo cannot be carried, entries of different stationary-point kinds);
+* ``merged_rows``: species and species entries already merged, by table;
 * ``entry_stereo``: entries whose drawing changes or that stay on their own drawing (``stereo_frame_smiles``), and
   those that cannot carry their stereo.
 
@@ -62,6 +63,7 @@ def build_report(session: Session) -> dict:
             for g in plan.groups
         ],
         "blocks": list(plan.findings),
+        "merged_rows": dict(plan.merged_rows),
         "entry_stereo": [
             {
                 "entry_id": e.id,
