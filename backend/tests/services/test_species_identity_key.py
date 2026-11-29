@@ -261,10 +261,8 @@ def test_sigma_radical_warning_is_registered():
     from app.scientific_checks.not_scientific import NOT_SCIENTIFIC
 
     assert SIGMA in NOT_SCIENTIFIC
-    assert "species_resonance_forms_not_enumerated" not in NOT_SCIENTIFIC
     text = (Path(__file__).parents[3] / "schemas/python/tckdb-schemas/tckdb_schemas/contract/WARNING_CODES.md").read_text()
     assert SIGMA in text
-    assert "species_resonance_forms_not_enumerated" not in text
 
 
 def test_octet_first_ranking_stores_the_oxocarbenium_form():
@@ -281,8 +279,22 @@ def test_drawn_mol_is_unchanged_by_key():
     assert Chem.MolToSmiles(mol) == before
 
 
-def test_a_structure_inchi_cannot_encode_is_keyed_on_its_canonical_smiles(db_session):
-    key = identity_key_of_smiles("*C")
-    assert key == "smiles:" + Chem.MolToSmiles(Chem.MolFromSmiles("*C"))
+def test_a_structure_inchi_cannot_encode_is_keyed_on_its_display_form(db_session):
+    from app.chemistry.species import display_identity
+
+    for smiles in ("*C", "*C=C[O]", "*[CH]C=O"):
+        assert identity_key_of_smiles(smiles) == "smiles:" + display_identity(smiles)[0], smiles
     species = resolve_species(db_session, _payload("*C", 1))
-    assert species.identity_inchi_fixedh == key
+    assert species.identity_inchi_fixedh == identity_key_of_smiles("*C")
+
+
+def test_two_drawings_of_a_structure_inchi_cannot_encode_resolve_to_one_species(db_session):
+    from app.services.species_resolution import resolve_species_entry
+
+    first = resolve_species(db_session, _payload("*C=C[O]", 2))
+    second = resolve_species(db_session, _payload("*[CH]C=O", 2))
+    assert second.id == first.id
+    assert find_species(db_session, _payload("*[CH]C=O", 2)).id == first.id
+    entry = resolve_species_entry(db_session, _payload("*[CH]C=O", 2))
+    db_session.flush()
+    assert entry.species_id == first.id

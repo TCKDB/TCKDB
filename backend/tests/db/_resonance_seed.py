@@ -66,10 +66,13 @@ def _species(conn, smiles: str, key: str, multiplicity: int, charge: int = 0, *,
     )
 
 
-def _entry(conn, species: int, mol: str) -> int:
+def _entry(conn, species: int, mol: str, *, isotope_key: str | None = None) -> int:
     return conn.scalar(
-        text("INSERT INTO species_entry (species_id, mol) VALUES (:sp, mol_from_smiles(CAST(:m AS cstring))) RETURNING id"),
-        {"sp": species, "m": mol},
+        text(
+            "INSERT INTO species_entry (species_id, mol, isotope_key) "
+            "VALUES (:sp, mol_from_smiles(CAST(:m AS cstring)), :k) RETURNING id"
+        ),
+        {"sp": species, "m": mol, "k": isotope_key},
     )
 
 
@@ -116,6 +119,8 @@ def _seed(conn) -> dict[str, int]:
     )
     ids["r_enoxy"], ids["re_enoxy"] = _reaction(conn, {ids["propyne"]: 1, ids["oh"]: 1}, {ids["enoxy"]: 1})
     ids["r_acetonyl"], ids["re_acetonyl"] = _reaction(conn, {ids["propyne"]: 1, ids["oh"]: 1}, {ids["acetonyl"]: 1})
+    ids["kinetics"], ids["ts"] = _kinetics_and_ts(conn, ids["re_enoxy"])
+    ids["group"] = _conformer_group(conn, ids["e_acetonyl"])
     return ids
 
 
@@ -127,3 +132,26 @@ def _entry_with_stereo(conn, species: int, mol: str, descriptor: str | None) -> 
         ),
         {"sp": species, "m": mol, "d": descriptor, "r": None if descriptor is None else "resolved"},
     )
+
+
+def _merge(conn, table: str, loser: int, survivor: int) -> None:
+    """Mark ``loser`` merged into ``survivor``, as an earlier merge left it."""
+    marker = {"species": "merged_into_species_id", "species_entry": "merged_into_species_entry_id",
+              "chem_reaction": "merged_into_chem_reaction_id"}[table]
+    conn.execute(text(f"UPDATE {table} SET {marker} = :s WHERE id = :l"), {"s": survivor, "l": loser})
+
+
+def _kinetics_and_ts(conn, reaction_entry: int) -> tuple[int, int]:
+    kinetics = conn.scalar(
+        text(
+            "INSERT INTO kinetics (reaction_entry_id, scientific_origin) "
+            "VALUES (:re, CAST('computed' AS scientific_origin_kind)) RETURNING id"
+        ),
+        {"re": reaction_entry},
+    )
+    ts = conn.scalar(text("INSERT INTO transition_state (reaction_entry_id) VALUES (:re) RETURNING id"), {"re": reaction_entry})
+    return kinetics, ts
+
+
+def _conformer_group(conn, entry: int) -> int:
+    return conn.scalar(text("INSERT INTO conformer_group (species_entry_id) VALUES (:e) RETURNING id"), {"e": entry})

@@ -128,10 +128,18 @@ def test_submitted_drawing_of_an_async_upload_is_kept_on_the_job(client, db_sess
             "opt_result": {"converged": True, "n_steps": 3, "final_energy_hartree": -155.0},
         },
     }
+    import app.workers.upload_worker as upload_worker
+    from app.db.models.species import SpeciesEntry
+
     response = client.post("/api/v1/jobs/conformer", json=payload)
     assert response.status_code == 202, response.text
-    job = db_session.scalar(select(UploadJob).order_by(UploadJob.created_at.desc()))
+    job = db_session.get(UploadJob, response.json()["job_id"])
     assert job.payload["species_entry"]["smiles"] == "C=[C]C=C"
+    upload_worker.run_one_job(db_session, job)
+    assert job.error is None, job.error
+    entry = db_session.scalar(select(SpeciesEntry).where(SpeciesEntry.unmapped_smiles == "C=[C]C=C"))
+    # The job stores the species as its display form and keeps the drawing it was sent on the entry.
+    assert entry is not None and entry.species.smiles == "[CH2]C=C=C"
 
 
 def _labelled(smiles: str) -> list[str]:
@@ -163,12 +171,6 @@ def test_species_key_does_not_depend_on_which_drawing_carries_the_label():
     for a, b in [("C[C]([13CH3])C=O", "C[C]([13CH3])C=O"), ("[CH2]C=C(C)[13CH3]", "C=C[C](C)[13CH3]")]:
         assert _key(a, 2) == _key(b, 2)
     assert _key("C[C]([13CH3])C=O", 2) == _key("C[C](C)C=O", 2)
-
-
-def test_no_resonance_reason_exists():
-    from app.chemistry import stereo
-
-    assert not hasattr(stereo, "R_RESONANCE")
 
 
 def _hexenyl_geometry(trans: bool) -> str:
@@ -221,11 +223,8 @@ def test_crotyl_entries_split_on_the_descriptor_under_one_species(db_session):
     assert unmarked.species_id == e_entry.species_id
 
 
-@pytest.mark.parametrize(
-    ("smiles", "multiplicity", "label"),
-    [("C=C[CH]C", 2, "E"), ("FC(C(C)C)C=C[CH]C", 2, "?,R")],
-)
-def test_a_label_naming_an_element_is_refused_when_the_stored_form_differs(smiles, multiplicity, label):
+@pytest.mark.parametrize(("smiles", "multiplicity", "label"), [("C=C[CH]C", 2, "E")])
+def test_a_label_on_a_drawing_without_that_element_is_refused_when_the_stored_form_differs(smiles, multiplicity, label):
     from app.api.error_contract import CodedValueError
     from app.services.species_resolution import resolve_entry_stereo
 
@@ -234,6 +233,43 @@ def test_a_label_naming_an_element_is_refused_when_the_stored_form_differs(smile
         resolve_entry_stereo(payload)
     assert raised.value.code == "species_stereo_label_invalid"
     assert Chem.MolToSmiles(identity_mol_from_smiles(smiles)) in str(raised.value)
+
+
+def _centre_letter(resolved, mol: Chem.Mol) -> str:
+    """The letter ``resolved`` gives the stereocentre of ``mol`` (its only tetrahedral element)."""
+    from app.chemistry import stereo
+
+    elements = stereo.frame_from_mol(mol).elements
+    index = next(i for i, e in enumerate(elements) if e.kind == "tetrahedral")
+    return resolved.descriptor.split(",")[index]
+
+
+def test_a_label_on_a_drawing_sharing_an_element_with_the_stored_form_stays_on_its_atoms():
+    from app.services.species_resolution import resolve_entry_stereo
+
+    drawn = "FC(C(C)C)C=C[CH]C"
+    resolved = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles=drawn, charge=0, multiplicity=2, stereo_label="?,R"))
+    assert resolved.label == "?,R"
+    assert resolved.frame_smiles == Chem.MolToSmiles(Chem.MolFromSmiles(drawn), isomericSmiles=False)
+    assert _centre_letter(resolved, Chem.MolFromSmiles(drawn)) == "R"
+    marked = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="F[C@H](C(C)C)C=C[CH]C", charge=0, multiplicity=2))
+    assert "R" in marked.descriptor.split(",") or "S" in marked.descriptor.split(",")
+
+
+def test_a_label_on_a_drawing_sharing_an_element_is_stored_on_its_entry(db_session):
+    from app.services.species_resolution import resolve_species_entry
+
+    labelled = resolve_species_entry(
+        db_session, SpeciesEntryIdentityPayload(smiles="FC(C(C)C)C=C[CH]C", charge=0, multiplicity=2, stereo_label="?,R")
+    )
+    db_session.flush()
+    assert labelled.stereo_label == "?,R"
+    assert "R" in labelled.stereo_descriptor.split(",")
+    marked = resolve_species_entry(
+        db_session, SpeciesEntryIdentityPayload(smiles="F[C@H](C(C)C)C=C[CH]C", charge=0, multiplicity=2)
+    )
+    db_session.flush()
+    assert marked.species_id == labelled.species_id
 
 
 def test_an_unknown_label_and_a_label_on_the_stored_form_are_accepted():

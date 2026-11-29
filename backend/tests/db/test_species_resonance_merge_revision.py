@@ -19,6 +19,7 @@ from tests.db._resonance_seed import (
     _entry,
     _entry_with_stereo,
     _hash,
+    _merge,
     _reaction,
     _seed,
     _species,
@@ -96,6 +97,13 @@ def test_measured_pairs_merge_and_reaction_reaches_survivor_results(scratch_db):
         assert _value(
             conn, "SELECT stoichiometry_hash FROM chem_reaction WHERE id = :i", i=survivor_reaction
         ) == _hash({ids["propyne"]: 1, ids["oh"]: 1}, {ids["acetonyl"]: 1})
+
+        # Kinetics and the TS stay on their reaction entry, which now sits under the surviving reaction; the conformer
+        # group of the merged-away entry moves to the surviving entry.
+        assert _value(conn, "SELECT reaction_id FROM reaction_entry WHERE id = :i", i=ids["re_enoxy"]) == survivor_reaction
+        assert _value(conn, "SELECT reaction_entry_id FROM kinetics WHERE id = :i", i=ids["kinetics"]) == ids["re_enoxy"]
+        assert _value(conn, "SELECT reaction_entry_id FROM transition_state WHERE id = :i", i=ids["ts"]) == ids["re_enoxy"]
+        assert _value(conn, "SELECT species_entry_id FROM conformer_group WHERE id = :i", i=ids["group"]) == ids["e_enoxy"]
 
 
 def test_structure_participants_of_a_merged_entry_reach_the_survivor(scratch_db):
@@ -338,3 +346,34 @@ def test_downgrade_is_a_noop_on_an_empty_database(scratch_db):
     _alembic("upgrade", REVISION, env)
     done = _alembic("downgrade", PREVIOUS, env, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
+
+
+
+@pytest.mark.parametrize("merged_table", ["species", "species_entry"])
+def test_rows_merged_before_this_revision_stop_it_before_any_change(scratch_db, merged_table):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        survivor = _species(conn, "[CH2]C(C)=O", "HNUKTDKISXPDPA-UHFFFAOYSA-N", 2)
+        loser = _species(conn, "C=C(C)[O]", "HNUKTDKISXPDPA-UHFFFAOYSA-N", 2)
+        if merged_table == "species":
+            stale = _species(conn, "O=C(C)[CH2]", "HNUKTDKISXPDPA-UHFFFAOYSA-N", 2)
+            _merge(conn, "species", stale, survivor)
+        else:
+            live = _entry(conn, loser, "C=C(C)[O]")
+            _merge(conn, "species_entry", _entry(conn, loser, "C=C(C)[O]", isotope_key="stale"), live)
+    dump = (
+        "SELECT (SELECT json_agg(to_jsonb(s) ORDER BY id) FROM species s), "
+        "(SELECT json_agg(to_jsonb(e) - 'mol' ORDER BY id) FROM species_entry e), "
+        "(SELECT json_agg(to_jsonb(a)) FROM alembic_version a)"
+    )
+    with engine.connect() as conn:
+        before = conn.execute(text(dump)).one()
+    done = _alembic("upgrade", REVISION, env, check=False)
+    assert done.returncode != 0
+    counts = {"species": (1, 0), "species_entry": (0, 1)}[merged_table]
+    assert f"{counts[0]} merged species and {counts[1]} merged species_entry rows" in done.stderr
+    assert "species_identity_preflight.py" in done.stderr
+    with engine.connect() as conn:
+        assert conn.execute(text(dump)).one() == before
+        assert _value(conn, "SELECT version_num FROM alembic_version") == PREVIOUS

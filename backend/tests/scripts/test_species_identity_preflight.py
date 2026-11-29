@@ -16,6 +16,7 @@ from tests.db._resonance_seed import (
     _alembic,
     _entry,
     _entry_with_stereo,
+    _merge,
     _reaction,
     _seed,
     _species,
@@ -153,3 +154,17 @@ def test_preflight_and_migration_call_the_same_plan_function(scratch_db, monkeyp
     spec.loader.exec_module(module)
     assert module.plan_species_identity_key is identity_merge.plan_species_identity_key
     assert identity_merge.merge_species_identity.__globals__["plan_species_identity_key"] is identity_merge.plan_species_identity_key
+
+
+
+def test_rows_merged_before_the_revision_are_reported_as_a_block(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        survivor = _species(conn, "[CH2]C(C)=O", "HNUKTDKISXPDPA-UHFFFAOYSA-N", 2)
+        _merge(conn, "species", _species(conn, "O=C(C)[CH2]", "HNUKTDKISXPDPA-UHFFFAOYSA-N", 2), survivor)
+    done = _run(env, "--json")
+    assert done.returncode == 2, done.stdout + done.stderr
+    report = json.loads(done.stdout)
+    assert report["merged_rows"] == {"species": 1, "species_entry": 0}
+    assert any("1 merged species and 0 merged species_entry rows" in block for block in report["blocks"])
