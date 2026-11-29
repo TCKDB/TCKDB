@@ -36,6 +36,12 @@ DIFFERENT = [
     ("NC=O", "N=CO"),
     ("[CH]=CC=C", "C=[C]C=C"),
     ("CC(C)=[OH+]", "C=C(C)[OH2+]"),
+    ("C[NH2+]CCN", "CNCC[NH3+]"),
+    ("[NH3+]CC(=O)O", "NCC(=O)[OH2+]"),
+    ("C[NH2+]CCO", "CNCC[OH2+]"),
+    ("[NH3+]CC[NH3+]", "[NH2+]CC[NH2+]"),
+    ("[NH4+]", "N"),
+    ("[OH3+]", "O"),
 ]
 
 

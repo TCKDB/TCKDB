@@ -1,8 +1,10 @@
 """The species identity key: the FixedH InChI of a molecule's bond-free skeleton.
 
 Once charge and multiplicity are declared, where bonds are drawn is not identity. The skeleton keeps the atoms, the
-single-bond connectivity and the hydrogen layer, and drops bond orders, formal charges and radicals, so
-resonance drawings share a key while tautomers (a hydrogen on another atom) do not. Metals stay bonded, so linkage
+single-bond connectivity and the hydrogen layer, and drops bond orders, radicals and the formal charge of every atom
+that can take part in resonance, so resonance drawings share a key while tautomers (a hydrogen on another atom) do
+not. An onium atom (an ammonium N, an oxonium O: more connections than its neutral valence) keeps its charge, so the
+proton site stays in the key. Metals stay bonded, so linkage
 isomers (``[Li]C#N``, ``[Li]N#C``) differ. Charge and multiplicity are
 separate columns of the identity.
 """
@@ -20,6 +22,13 @@ ELECTRON_IDENTITY_KEY = "electron"
 _OPTIONS = "/FixedH /SNon /RecMet"
 
 
+def _is_onium(atom: Chem.Atom, table: Chem.PeriodicTable) -> bool:
+    """An atom holding more bonds and hydrogens than its neutral valence: its charge is a proton site, not resonance."""
+
+    allowed = [v for v in table.GetValenceList(atom.GetAtomicNum()) if v >= 0]
+    return bool(allowed) and atom.GetFormalCharge() != 0 and atom.GetDegree() + atom.GetTotalNumHs() > max(allowed)
+
+
 def species_identity_key(constitution: Chem.Mol) -> str:
     """The identity key of an isotope-free, stereo-free molecule.
 
@@ -31,8 +40,9 @@ def species_identity_key(constitution: Chem.Mol) -> str:
     for atom in skeleton.GetAtoms():
         atom.SetNumExplicitHs(atom.GetTotalNumHs())
         atom.SetNoImplicit(True)
-        atom.SetFormalCharge(0)
         atom.SetIsAromatic(False)
+        if not _is_onium(atom, table):
+            atom.SetFormalCharge(0)
     for bond in skeleton.GetBonds():
         bond.SetBondType(Chem.BondType.SINGLE)
         bond.SetIsAromatic(False)

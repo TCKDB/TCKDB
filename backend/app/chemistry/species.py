@@ -415,7 +415,7 @@ def derive_stereo_label_from_3d(smiles: str, xyz_text: str) -> str | None:
         when the molecule has no stereo element or the geometry resolves none.
     """
 
-    frame = stereo.frame_from_mol(identity_mol_from_smiles(smiles))
+    frame = stereo.frame_from_mol(drawn_identity_mol_from_smiles(smiles))
     if not frame.is_stereo_capable:
         return None
     tokens = stereo.geometry_tokens(frame, xyz_text)
