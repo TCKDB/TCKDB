@@ -1059,6 +1059,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `species_smiles_invalid` | a thing |
 | `species_stereo_contradiction` | a relationship — read `context` |
 | `species_stereo_label_invalid` | a relationship — read `context` |
+| `species_stereo_on_non_element_bond` | a relationship — read `context` |
 | `statmech_calculation_key_undeclared` | a thing |
 | `statmech_energy_level_ambiguous` | a relationship — read `context` |
 | `statmech_energy_level_contradiction` | a relationship — read `context` |
