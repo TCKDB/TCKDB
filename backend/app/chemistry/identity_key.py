@@ -1,8 +1,9 @@
 """The species identity key: the FixedH InChI of a molecule's bond-free skeleton.
 
 Once charge and multiplicity are declared, where bonds are drawn is not identity. The skeleton keeps the atoms, the
-single-bond connectivity and every atom's hydrogen count, and drops bond orders, formal charges and radicals, so
-resonance drawings share a key while tautomers (a hydrogen on another atom) do not. Charge and multiplicity are
+single-bond connectivity and the hydrogen layer, and drops bond orders, formal charges and radicals, so
+resonance drawings share a key while tautomers (a hydrogen on another atom) do not. Metals stay bonded, so linkage
+isomers (``[Li]C#N``, ``[Li]N#C``) differ. Charge and multiplicity are
 separate columns of the identity.
 """
 
@@ -15,7 +16,8 @@ from app.chemistry import stereo
 #: Key of the free electron, which has no structure. Not a possible InChI.
 ELECTRON_IDENTITY_KEY = "electron"
 
-_OPTIONS = "/FixedH /SNon"
+# /RecMet keeps a metal bonded: without it InChI disconnects it and merges M-CN with M-NC.
+_OPTIONS = "/FixedH /SNon /RecMet"
 
 
 def species_identity_key(constitution: Chem.Mol) -> str:

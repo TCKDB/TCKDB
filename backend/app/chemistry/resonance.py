@@ -3,7 +3,7 @@
 Identity does not depend on it (:mod:`app.chemistry.identity_key`); it only picks which drawing is shown. Electrons
 move, hydrogens never do. RDKit's own resonance tools ignore unpaired electrons, hence the small explicit enumerator.
 
-A form is reached by moving a radical, anion or carbon cation along an alternating bond, or by an oxygen lone pair
+A form is reached by moving a radical, anion or carbon cation along an alternating bond, or by a heteroatom (O, N, P, S) lone pair
 donating to an adjacent carbon cation.
 """
 
@@ -97,14 +97,21 @@ def _neighbours(form: _Form, base: Chem.Mol):
                     yield tuple(new_orders), tuple(new_charges), tuple(new_rads)
 
 
+# Donor heteroatoms and the valence they have when neutral.
+_DONORS = {7: 3, 8: 2, 15: 3, 16: 2}
+
+
 def _donations(form: _Form, base: Chem.Mol):
-    """An oxygen lone pair donating to an adjacent carbon cation (``C=[OH+]`` with ``[C+]O``), and the reverse."""
+    """A heteroatom lone pair donating to an adjacent carbon cation (``C=[OH+]`` with ``[C+]O``, ``C=[NH2+]`` with
+    ``[CH+]N``; O, N, P and S), and the reverse."""
     orders, charges, rads = form
     for o in range(base.GetNumAtoms()):
-        oxygen = base.GetAtomWithIdx(o)
-        if oxygen.GetAtomicNum() != 8 or rads[o] or oxygen.GetBoolProp(_AROMATIC):
+        donor = base.GetAtomWithIdx(o)
+        valence = _DONORS.get(donor.GetAtomicNum())
+        if valence is None or rads[o] or donor.GetBoolProp(_AROMATIC):
             continue
-        for bond in oxygen.GetBonds():
+        total = sum(orders[b.GetIdx()] for b in donor.GetBonds()) + donor.GetTotalNumHs()
+        for bond in donor.GetBonds():
             c = bond.GetOtherAtomIdx(o)
             carbon = base.GetAtomWithIdx(c)
             if carbon.GetAtomicNum() != 6 or rads[c] or carbon.GetBoolProp(_AROMATIC):
@@ -114,10 +121,10 @@ def _donations(form: _Form, base: Chem.Mol):
                 charges[o] == 0
                 and charges[c] == 1
                 and order == 1
-                and all(orders[b.GetIdx()] == 1 for b in oxygen.GetBonds())
+                and total == valence
             ):
                 step = 1
-            elif charges[o] == 1 and charges[c] == 0 and order == 2:
+            elif charges[o] == 1 and charges[c] == 0 and order == 2 and total == valence + 1:
                 step = -1
             else:
                 continue
@@ -144,6 +151,9 @@ def _build(base: Chem.Mol, form: _Form) -> Chem.Mol | None:
         Chem.SanitizeMol(out)
     except Exception:
         return None
+    # A move that annihilates charges leaves a neutral sextet, which RDKit reads as a new radical.
+    if sum(a.GetNumRadicalElectrons() for a in out.GetAtoms()) != sum(rads):
+        return None
     return out
 
 
@@ -169,6 +179,23 @@ def _conventional(bare: Chem.Mol) -> tuple[int, int]:
     return (-rings, charged_with_h)
 
 
+def is_sigma_radical_carbon(atom: Chem.Atom) -> bool:
+    """A radical carbon holding a multiple bond of its own and a single bond to a neighbour that holds one (``[C]`` of
+    ``C=[C]C=C``): its unpaired electron can sit in the molecular plane, unlike the end of ``[CH]=C=C``."""
+    if atom.GetAtomicNum() != 6 or not atom.GetNumRadicalElectrons() or atom.GetIsAromatic():
+        return False
+    bonds = list(atom.GetBonds())
+    if not any(b.GetBondTypeAsDouble() >= 2 for b in bonds):
+        return False
+    for bond in bonds:
+        if bond.GetBondTypeAsDouble() != 1.0:
+            continue
+        neighbour = bond.GetOtherAtom(atom)
+        if any(b.GetBondTypeAsDouble() >= 2 for b in neighbour.GetBonds()):
+            return True
+    return False
+
+
 _OCTET_ELEMENTS = frozenset({5, 6, 7, 8, 9, 14, 15, 16, 17, 35})
 
 
@@ -188,7 +215,7 @@ def _electron_deficient(bare: Chem.Mol) -> int:
 
 def _rank(mol: Chem.Mol, *, prefix_only: bool = False) -> tuple:
     """Smaller wins: electron-deficient cations, charged atoms, charge on the right elements, aromatic atoms, stereo
-    elements, radical sites."""
+    elements, radical sites, sigma-shaped radical carbons."""
     bare = _bare(mol)
     deficient = _electron_deficient(bare)
     charged = sum(1 for a in bare.GetAtoms() if a.GetFormalCharge())
@@ -203,6 +230,7 @@ def _rank(mol: Chem.Mol, *, prefix_only: bool = False) -> tuple:
         *prefix,
         -elements,
         round(radical_chi, 6),
+        sum(1 for a in bare.GetAtoms() if is_sigma_radical_carbon(a)),
         *_conventional(bare),
         Chem.MolToSmiles(bare),
         Chem.MolToSmiles(mol),
@@ -256,6 +284,7 @@ def _best(forms: list[Chem.Mol]) -> tuple[Chem.Mol, tuple]:
         rank = _rank(built)
         if best_rank is None or rank < best_rank:
             best, best_rank = built, rank
+    assert best is not None and best_rank is not None
     return best, best_rank
 
 
@@ -286,7 +315,7 @@ def resonance_representative(mol: Chem.Mol) -> Chem.Mol:
     The winner has the fewest electron-deficient cationic heavy atoms (an oxocarbenium beats a carbocation), then the
     fewest charged atoms, negative charge on the most electronegative atoms (positive on the
     least), then the most aromatic atoms, the most stereo elements, the radical on the least electronegative atoms,
-    then the most benzenoid six-rings intact and no charge on an atom carrying H, then the smallest canonical
+    then the fewest sigma-shaped radical carbons (``[CH2]C=C=C`` over ``C=[C]C=C``), then the most benzenoid six-rings intact and no charge on an atom carrying H, then the smallest canonical
     SMILES. Everything but the last tie-break is read on the isotope-free molecule, so a label never moves the
     choice. A radical sitting beside another multiple bond is displayed as moving only as a vinyl-type radical next to a
     conjugated or cumulated C=C; a charge never does. Atom order, isotopes and chirality tags are kept; double-bond marks
@@ -350,8 +379,5 @@ def entry_drawing(drawn: Chem.Mol, representative: Chem.Mol, *, pin_drawn: bool 
 
 
 def has_sigma_radical_carbon(mol: Chem.Mol) -> bool:
-    """Whether a carbon of ``mol`` holds an unpaired electron and a multiple bond of its own (``C=[C]C=C``)."""
-    return any(
-        a.GetAtomicNum() == 6 and a.GetNumRadicalElectrons() and any(b.GetBondTypeAsDouble() >= 2 for b in a.GetBonds())
-        for a in mol.GetAtoms()
-    )
+    """Whether a carbon of ``mol`` is a sigma-shaped radical (``C=[C]C=C``)."""
+    return any(is_sigma_radical_carbon(a) for a in mol.GetAtoms())

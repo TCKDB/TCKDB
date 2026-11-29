@@ -169,6 +169,18 @@ def resolve_species(
     # tautomers, 2-pyridone with 2-hydroxypyridine).
     species = find_species(session, payload)
     if species is None:
+        # A non-molecule row is keyed on its label, so the key lookup cannot see it: a row of another kind that carries
+        # this drawing as its label is the same identity declared as something else.
+        species = session.scalar(
+            select(Species).where(
+                Species.smiles == canonical_smiles,
+                Species.charge == payload.charge,
+                Species.multiplicity == payload.multiplicity,
+                Species.kind != payload.molecule_kind,
+                live(Species),
+            )
+        )
+    if species is None:
         try:
             with session.begin_nested():
                 species = Species(
@@ -184,6 +196,8 @@ def resolve_species(
                 session.flush()
         except IntegrityError:
             species = find_species(session, payload)
+            if species is None:
+                raise
 
     assert_declared_kind_matches_stored(payload, species)
     return species
@@ -732,7 +746,7 @@ def _not_represented_warning(resolved: stereo.ResolvedStereo, field: str) -> Upl
 
 
 def sigma_radical_warning(payload: SpeciesEntryIdentityPayload, *, field: str = "species_entry") -> UploadWarning | None:
-    """Warn when a drawing is stored as another form and a sigma radical carbon is in either.
+    """Warn when a sigma-shaped drawing is stored as another form.
 
     Both drawings belong to one species, so the record goes into its ground-state entry; a calculation of a specific
     state (a planar sigma radical) needs its ``electronic_state_label``.
@@ -746,7 +760,7 @@ def sigma_radical_warning(payload: SpeciesEntryIdentityPayload, *, field: str = 
     display = resonance_representative(drawn)
     if display is drawn:
         return None
-    if not (resonance.has_sigma_radical_carbon(drawn) or resonance.has_sigma_radical_carbon(display)):
+    if not resonance.has_sigma_radical_carbon(drawn):
         return None
     if Chem.MolToSmiles(stereo.constitution_mol(strip_isotopes(drawn))) == Chem.MolToSmiles(
         stereo.constitution_mol(strip_isotopes(display))

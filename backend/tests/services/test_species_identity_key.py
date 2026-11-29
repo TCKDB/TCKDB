@@ -81,14 +81,31 @@ def test_unparseable_query_has_no_key():
 _FROZEN = json.loads((Path(__file__).parents[1] / "fixtures/identity/pre_resonance_keys.json").read_text())
 
 
+_MERGED_GROUPS = [
+    {"C#C[CH2]", "[CH]=C=C"},
+    {"C=C(C)[O]", "[CH2]C(C)=O"},
+    {"C=C1C=C[CH]C=C1", "C=C1[CH]C=CC=C1"},
+    {"C=C[CH]C", "[CH2]C=CC"},
+    {"C=C[C](C)C", "[CH2]C=C(C)C"},
+    {"C=C[C]=CC", "[CH2]C=C=CC"},
+    {"C=[N+]=[N-]", "[CH2-][N+]#N"},
+    {"CC(=[NH2+])[O-]", "CC(N)=O"},
+    {"CC(C)=C[O]", "C[C](C)C=O"},
+    {"CC=C(C)[O]", "C[CH]C(C)=O"},
+    {"N#[N+][O-]", "[N-]=[N+]=O"},
+]
+
+
 def test_frozen_corpus_merges_only_resonance_drawings():
-    groups: dict[tuple, set[str]] = {}
-    old: dict[tuple, set[str]] = {}
+    new_groups: dict[tuple, set[str]] = {}
+    new_of_old: dict[tuple, set[str]] = {}
     for smiles, charge, multiplicity, species_smiles, _inchi in _FROZEN:
-        groups.setdefault((identity_key_of_smiles(smiles), charge, multiplicity), set()).add(species_smiles)
-        old.setdefault((species_smiles, charge, multiplicity), set()).add(smiles)
-    merged = [g for g in groups.values() if len(g) > 1]
-    assert len(merged) == 11
+        key = identity_key_of_smiles(smiles)
+        new_groups.setdefault((key, charge, multiplicity), set()).add(species_smiles)
+        new_of_old.setdefault((species_smiles, charge, multiplicity), set()).add(key)
+    assert [old for old, keys in new_of_old.items() if len(keys) > 1] == []
+    merged = sorted((sorted(g) for g in new_groups.values() if len(g) > 1))
+    assert merged == sorted(sorted(g) for g in _MERGED_GROUPS)
     tautomers = [("CC(C)=O", "C=C(C)O"), ("O=c1cccc[nH]1", "Oc1ccccn1"), ("NC=O", "N=CO")]
     for a, b in tautomers:
         assert identity_key_of_smiles(a) != identity_key_of_smiles(b)
@@ -196,19 +213,42 @@ def _sigma(smiles, **extra):
     return [w for w in species_identity_warnings(payload) if w.code == SIGMA]
 
 
-def test_sigma_radical_warning_fires_when_the_drawing_differs_from_the_stored_form():
+def test_sigma_radical_warning_fires_for_the_sigma_drawing_of_a_species_stored_in_another_form():
     from tckdb_schemas.deposit_warning_messages import render_message
 
-    (warning,) = _sigma("[CH2]C=C=C")
+    (warning,) = _sigma("C=[C]C=C")
     assert warning.message == render_message(SIGMA, warning.context)
     assert "ground-state" in warning.message
     assert "electronic_state_label" in warning.message
 
 
 def test_sigma_radical_warning_is_quiet_without_a_difference_a_sigma_radical_or_with_a_label():
-    assert _sigma("C=[C]C=C") == []
+    assert _sigma("[CH2]C=C=C") == []
     assert _sigma("C=C[CH2]") == []
-    assert _sigma("[CH2]C=C=C", electronic_state_kind="excited", electronic_state_label="A") == []
+    assert _sigma("[CH]=C=C") == []
+    assert _sigma("C=[C]C=C", electronic_state_kind="excited", electronic_state_label="A") == []
+
+
+def test_i_c4h5_is_displayed_as_the_pi_form(db_session):
+    assert resolve_species(db_session, _payload("C=[C]C=C", 2)).smiles == "[CH2]C=C=C"
+
+
+@pytest.mark.parametrize(
+    ("smiles", "charge", "multiplicity", "stored"),
+    [
+        ("C[CH+]N", 1, 1, "CC=[NH2+]"),
+        ("CC=[NH2+]", 1, 1, "CC=[NH2+]"),
+        ("C[CH+]S", 1, 1, "CC=[SH+]"),
+        ("[CH2+]N=[N-]", 0, 1, "C=[N+]=[N-]"),
+    ],
+)
+def test_donor_cations_and_neutral_sextets_are_displayed_octet_first(db_session, smiles, charge, multiplicity, stored):
+    assert resolve_species(db_session, _payload(smiles, multiplicity, charge)).smiles == stored
+
+
+@pytest.mark.parametrize("metal", ["Li", "Na", "Mg", "Al"])
+def test_metal_cyanide_and_isocyanide_are_two_species(metal):
+    assert identity_key_of_smiles(f"[{metal}]C#N") != identity_key_of_smiles(f"[{metal}][N+]#[C-]")
 
 
 def test_sigma_radical_warning_is_registered():
