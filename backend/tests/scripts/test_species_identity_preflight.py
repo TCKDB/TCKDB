@@ -130,6 +130,21 @@ def test_groups_are_keyed_on_the_identity_key_with_counts_and_a_to_a_blocks_are_
     assert "renames" in report and "entry_stereo" in report
 
 
+def test_an_entry_of_a_merged_species_drawn_in_another_form_is_listed_on_its_own_drawing(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        closed = _species(conn, "C=CC=CC", "PMJHHCWVYXUKFD-UHFFFAOYSA-N", 1)
+        diradical = _species(conn, "[CH2]C=C[CH]C", "XXXXXXXXXXXXXX-UHFFFAOYSA-N", 1)
+        _entry_with_stereo(conn, closed, "C/C=C/C=C", "E")
+        moved = _entry_with_stereo(conn, diradical, "C[CH]/C=C/[CH2]", "E")
+    done = _run(env, "--json")
+    assert done.returncode == 1, done.stdout + done.stderr
+    report = json.loads(done.stdout)
+    listed = [e for e in report["entry_stereo"] if e["entry_id"] == moved]
+    assert listed and listed[0]["stays_on_own_drawing"] and listed[0]["descriptor"] == "E"
+
+
 def test_preflight_and_migration_call_the_same_plan_function(scratch_db, monkeypatch):
     import app.services.identity_merge as identity_merge
 

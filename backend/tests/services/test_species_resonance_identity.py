@@ -324,6 +324,54 @@ def test_label_on_the_drawn_form_is_accepted_when_it_is_the_entry_drawing():
     assert resolved.frame_smiles == Chem.MolToSmiles(Chem.MolFromSmiles("CCC=C[CH]C"), isomericSmiles=False)
 
 
+def _frame(smiles: str) -> str:
+    return Chem.MolToSmiles(Chem.MolFromSmiles(smiles), isomericSmiles=False)
+
+
+@pytest.mark.parametrize("closed_first", [True, False])
+def test_drawings_the_enumerator_does_not_connect_keep_their_letters_apart(db_session, closed_first):
+    # One species by key; the E of the closed-shell drawing is on C2=C3, the E of the diradical drawing on C3=C4.
+    order = ["C/C=C/C=C", "C[CH]/C=C/[CH2]"] if closed_first else ["C[CH]/C=C/[CH2]", "C/C=C/C=C"]
+    first, second = (_entry(db_session, s, 1) for s in order)
+    assert first.species_id == second.species_id
+    assert (first.stereo_descriptor, second.stereo_descriptor) == ("E", "E")
+    assert first.id != second.id
+    assert first.stereo_frame_smiles is None
+    assert second.stereo_frame_smiles == _frame(order[1])
+    assert _entry(db_session, order[0], 1).id == first.id
+    assert _entry(db_session, order[1], 1).id == second.id
+
+
+def test_dry_run_preview_reads_the_frame_against_the_stored_form(db_session):
+    from app.services.contribution_bundle_dry_run import _preview_species_entry_identity
+
+    _entry(db_session, "C/C=C/C=C", 1)
+
+    def preview(smiles):
+        items, _species = _preview_species_entry_identity(db_session, payload=_payload(smiles, 1), local_ref="x")
+        return [i.action.value for i in items]
+
+    assert preview("C/C=C/C=C") == ["would_reuse", "would_reuse"]
+    assert preview("C[CH]/C=C/[CH2]") == ["would_reuse", "would_create"]
+
+
+def test_unconnected_drawings_without_stereo_share_one_entry(db_session):
+    closed = _entry(db_session, "O=O", 1)
+    diradical = _entry(db_session, "[O][O]", 1)
+    assert closed.species_id == diradical.species_id
+    assert closed.id == diradical.id
+    assert closed.stereo_descriptor is None and closed.stereo_frame_smiles is None
+
+
+@pytest.mark.parametrize("drawing", ["C=C[CH]/C=C/C", "[CH2]C=C/C=C/C"])
+def test_a_connected_drawing_with_the_same_mark_finds_the_stored_form_entry(db_session, drawing):
+    stored = _entry(db_session, "[CH2]C=C/C=C/C")
+    other = _entry(db_session, drawing)
+    assert stored.species.smiles == "[CH2]C=CC=CC"
+    assert (stored.stereo_descriptor, stored.stereo_frame_smiles) == ("?,E", None)
+    assert other.id == stored.id
+
+
 # ---------------------------------------------------------------------------
 # Closed-shell scope
 # ---------------------------------------------------------------------------

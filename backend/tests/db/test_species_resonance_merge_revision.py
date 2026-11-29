@@ -194,6 +194,37 @@ def test_identity_key_is_backfilled_not_null_and_unique_over_live_rows(scratch_d
         assert "stereo_frame_smiles" in frame and "NULLS NOT DISTINCT" in frame
 
 
+def test_stereo_entries_of_unconnected_drawings_stay_apart_when_their_species_merge(scratch_db):
+    # One key at multiplicity 1; each entry's E is read on its own drawing: C2=C3 closed-shell, C3=C4 diradical.
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        closed = _species(conn, "C=CC=CC", "PMJHHCWVYXUKFD-UHFFFAOYSA-N", 1)
+        diradical = _species(conn, "[CH2]C=C[CH]C", "XXXXXXXXXXXXXX-UHFFFAOYSA-N", 1)
+        e_closed = _entry_with_stereo(conn, closed, "C/C=C/C=C", "E")
+        e_diradical = _entry_with_stereo(conn, diradical, "C[CH]/C=C/[CH2]", "E")
+    done = _alembic("upgrade", REVISION, env, check=False)
+    assert done.returncode == 0, done.stderr[-3000:]
+    with engine.connect() as conn:
+        assert _value(conn, "SELECT merged_into_species_id FROM species WHERE id = :i", i=diradical) == closed
+        rows = {
+            r.id: r
+            for r in conn.execute(
+                text(
+                    "SELECT id, species_id, stereo_descriptor, stereo_frame_smiles, merged_into_species_entry_id "
+                    "FROM species_entry"
+                )
+            )
+        }
+        assert rows[e_closed].merged_into_species_entry_id is None
+        assert rows[e_diradical].merged_into_species_entry_id is None
+        assert rows[e_diradical].species_id == closed
+        assert (rows[e_closed].stereo_descriptor, rows[e_closed].stereo_frame_smiles) == ("E", None)
+        assert (rows[e_diradical].stereo_descriptor, rows[e_diradical].stereo_frame_smiles) == (
+            "E", Chem.MolToSmiles(Chem.MolFromSmiles("C[CH]C=C[CH2]"), isomericSmiles=False),
+        )
+
+
 def test_merges_beyond_the_enumerator_by_key(scratch_db):
     engine, env = scratch_db
     _alembic("upgrade", PREVIOUS, env)
