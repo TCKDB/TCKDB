@@ -2,7 +2,7 @@
 
 ## 0.178.0 - 2026-11-29
 
-A molecule's `smiles` is refused with `species_smiles_invalid` (422) when it holds whitespace inside the string, a character outside the SMILES alphabet, a wildcard atom (`*`), an isotope of more than three digits or a charge beyond 118. `context.problem` is `whitespace`, `outside_alphabet`, `wildcard_atom`, `isotope_out_of_range` or `charge_out_of_range`, with the 0-based `position`. Whitespace at either end is still trimmed. Substructure and similarity queries keep `*`, and refuse the rest as `invalid_structure_query`.
+A molecule's `smiles` is refused with `species_smiles_invalid` (422) when it holds whitespace inside the string, a character outside the SMILES alphabet, a wildcard atom (`*` or `[#0]`), an isotope of more than three digits, a hydrogen count above 99 or a charge beyond 118. `context.problem` is `whitespace`, `outside_alphabet`, `wildcard_atom`, `isotope_out_of_range`, `hydrogen_count_out_of_range` or `charge_out_of_range`, with the 0-based `position`. Whitespace at either end is still trimmed. Substructure and similarity queries keep `*`, and refuse the rest as `invalid_structure_query`.
 
 ## 0.177.7 - 2026-11-26
 

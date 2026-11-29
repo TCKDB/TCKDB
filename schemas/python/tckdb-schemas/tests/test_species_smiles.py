@@ -24,6 +24,13 @@ REFUSED = [
     ("[2*]C", "wildcard_atom", 2),
     ("[*:1]C", "wildcard_atom", 1),
     ("*", "wildcard_atom", 0),
+    ("[#0]C", "wildcard_atom", 1),
+    ("[#0]", "wildcard_atom", 1),
+    ("[#0:1]C", "wildcard_atom", 1),
+    ("[#00]C", "wildcard_atom", 1),
+    ("[CH65540]", "hydrogen_count_out_of_range", 3),
+    ("[CH256]", "hydrogen_count_out_of_range", 3),
+    ("[NH260+]", "hydrogen_count_out_of_range", 3),
     ("[70000C]", "isotope_out_of_range", 1),
     ("[65549C]", "isotope_out_of_range", 1),
     ("[1000C]", "isotope_out_of_range", 1),
@@ -37,7 +44,7 @@ ACCEPTED = [
     "[2H]C", "[13CH4]", "[235U]", "[NH4+]", "[O-][N+](=O)C", "[Fe+3]", "[U+92]", "[H+]", "[H]",
     "C[C@H](O)F", "[C@@H](F)(Cl)Br", "F/C=C/F", "C/C=C\\C", "[NH3]->[Cu]", "C<-[NH3]", "c1ccccc1",
     "c1cc[nH]c1", "C#C", "C$C", "C1CC%10CC1%10", "[CH3:1]C", "[Na+].[Cl-]", "[C@TH1H](F)(Cl)Br",
-    "[C@SP1](F)(Cl)(Br)I", "[O--]", "[Mg++]", "[C+118]", "[300C]", "[He]", "O=O",
+    "[C@SP1](F)(Cl)(Br)I", "[O--]", "[Mg++]", "[C+118]", "[300C]", "[He]", "O=O", "[#6]C", "[#10]", "[CH4]", "[H2]", "[Hg+2]", "[CH99]",
 ]
 
 
@@ -63,3 +70,20 @@ def test_wildcard_allowed_for_queries(smiles: str) -> None:
 def test_whitespace_still_refused_for_queries() -> None:
     with pytest.raises(CodedValidationError):
         check_species_smiles("* C", allow_wildcard=True)
+
+
+@pytest.mark.parametrize("smiles", ["N2_bath", "DOES_NOT_EXIST", "a,b;c"])
+def test_label_text_is_refused_as_a_species_but_not_as_a_query(smiles: str) -> None:
+    with pytest.raises(CodedValidationError):
+        check_species_smiles(smiles)
+    assert check_species_smiles(smiles, allow_label=True) == smiles
+
+
+@pytest.mark.parametrize("smiles", ["CCéé", "C~C", "*C", "C O", "[C+300]", "[CH65540]", "[#0]C"])
+def test_label_mode_still_refuses_what_rdkit_misreads(smiles: str) -> None:
+    with pytest.raises(CodedValidationError):
+        check_species_smiles(smiles, allow_label=True)
+
+
+def test_atomic_number_zero_allowed_for_queries() -> None:
+    assert check_species_smiles("[#0]C", allow_wildcard=True) == "[#0]C"

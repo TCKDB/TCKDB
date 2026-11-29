@@ -27,7 +27,7 @@ dataset must never require a code release.
 
 ## Species SMILES are checked before RDKit reads them (Unreleased)
 
-- A molecule's SMILES is refused with `species_smiles_invalid` (422) on uploads, `/lookup/*` and the species SMILES filters when it holds whitespace inside the string, a character outside the SMILES alphabet, a wildcard atom (`*`), an isotope of more than three digits or a charge beyond 118. `context.problem` names which; the SMILES is not echoed. Whitespace at either end is still trimmed.
+- A molecule's SMILES is refused with `species_smiles_invalid` (422) on uploads, `/lookup/*` and the species SMILES filters when it holds whitespace inside the string, a character outside the SMILES alphabet, a wildcard atom (`*` or `[#0]`), an isotope of more than three digits, a hydrogen count above 99 or a charge beyond 118. `context.problem` names which; the SMILES is not echoed. Whitespace at either end is still trimmed.
 - The structure-search exact mode, species browse and transition-state `participant_smiles` answer `invalid_structure_query`. Substructure and similarity queries keep `*` and refuse the rest the same way.
 - `tckdb-schemas` 0.178.0, `tckdb-client` 0.215.0.
 

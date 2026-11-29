@@ -222,8 +222,8 @@ class SpeciesIdentityPayload(SchemaBase):
         different molecules. Isotope labels do **not** fork the species-level
         graph identity — they resolve a distinct ``species_entry`` under one
         shared ``species``. A molecule's SMILES is refused (``species_smiles_invalid``) when it holds
-        inner whitespace, a character outside the SMILES alphabet, a wildcard atom, or an isotope or
-        charge number out of range.
+        inner whitespace, a character outside the SMILES alphabet, a wildcard atom (``*`` or ``[#0]``),
+        or an isotope, hydrogen count or charge number out of range.
     :param charge: Expected formal charge for the uploaded identity.
     :param multiplicity: Expected spin multiplicity for the uploaded identity.
 

@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from rdkit import Chem
 from rdkit.Chem import inchi
 from tckdb_schemas.fragments.identity import ELECTRON_SMILES
-from tckdb_schemas.species_smiles import check_species_smiles
+from tckdb_schemas.species_smiles import check_no_wildcard_atom, check_species_smiles
 
 from app.api.error_contract import CodedValueError
 from app.chemistry import stereo
@@ -129,6 +129,7 @@ def drawn_identity_mol_from_smiles(smiles: str) -> Chem.Mol:
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         raise ValueError("RDKit failed to parse species_entry.smiles")
+    check_no_wildcard_atom(mol)
 
     ident = _dative_n_oxides_as_charges(Chem.Mol(mol))
     for atom in ident.GetAtoms():

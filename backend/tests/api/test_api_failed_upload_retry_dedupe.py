@@ -37,7 +37,7 @@ KEY_HEADER = "Idempotency-Key"
 # Parses, so it reaches the route body, then fails in the workflow.
 _BAD_THERMO = {
     "enthalpy_reference_kind": "formation_298k",
-    "species_entry": {"smiles": "this is not a smiles", "charge": 0, "multiplicity": 1},
+    "species_entry": {"smiles": "C(", "charge": 0, "multiplicity": 1},
     "scientific_origin": "computed",
     "h298_kj_mol": 1.0,
 }

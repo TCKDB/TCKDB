@@ -21,27 +21,45 @@ _MAX_ISOTOPE_DIGITS = 3
 #: No atom loses more electrons than its atomic number (118 at most), well under RDKit's signed-byte wrap.
 _MAX_CHARGE = 118
 
+#: A bracket atom holds at most a few hydrogens; three digits reach RDKit's 8-bit wrap.
+_MAX_HYDROGEN_COUNT = 99
+
 _BRACKET = re.compile(r"\[([^\]]*)\]")
 _CHARGE = re.compile(r"(?:([+-])(\d+)|([+-]+))$")
 _CLASS = re.compile(r":\d+$")
+_HYDROGENS = re.compile(r"H(\d+)")
+_ATOMIC_NUMBER_ZERO = re.compile(r"#0+(?!\d)")
 
 
 def _refuse(problem: str, position: int) -> CodedValidationError:
+    words = problem.replace("_", " ")
     return CodedValidationError(
         SPECIES_SMILES_INVALID,
-        f"The SMILES cannot name a species ({problem.replace('_', ' ')} at position {position}).",
+        f"The SMILES cannot name a species ({words} at position {position}).",
         context={"problem": problem, "position": position},
         message_prefix=False,
     )
 
 
-def check_species_smiles(value: str, *, allow_wildcard: bool = False) -> str:
+def check_no_wildcard_atom(mol: object) -> None:
+    """Refuse a parsed molecule holding an atom of atomic number 0, whatever spelling made it.
+
+    ``position`` is 0: the parsed molecule does not locate the text.
+    """
+
+    if any(atom.GetAtomicNum() == 0 for atom in mol.GetAtoms()):  # type: ignore[attr-defined]
+        raise _refuse("wildcard_atom", 0)
+
+
+def check_species_smiles(value: str, *, allow_wildcard: bool = False, allow_label: bool = False) -> str:
     """Return ``value`` unchanged, or raise :class:`CodedValidationError` ``species_smiles_invalid``.
 
     ``context.problem`` is ``whitespace``, ``outside_alphabet``, ``wildcard_atom``,
-    ``isotope_out_of_range`` or ``charge_out_of_range``; ``context.position`` is a 0-based index.
-    The message never repeats the text. ``allow_wildcard`` admits ``*`` for substructure and
-    similarity queries, which are not species.
+    ``isotope_out_of_range``, ``charge_out_of_range`` or ``hydrogen_count_out_of_range``;
+    ``context.position`` is a 0-based index. The message never repeats the text. ``allow_wildcard``
+    admits ``*`` for substructure and similarity queries, which are not species. ``allow_label``
+    admits printable ASCII outside the alphabet, which RDKit refuses rather than truncates, so a
+    query can still match a species stored under a label; ``~`` and non-ASCII stay refused.
     """
 
     for index, char in enumerate(value):
@@ -50,7 +68,7 @@ def check_species_smiles(value: str, *, allow_wildcard: bool = False) -> str:
         if char == "*":
             if not allow_wildcard:
                 raise _refuse("wildcard_atom", index)
-        elif char not in _ALPHABET:
+        elif char not in _ALPHABET and not (allow_label and char.isascii() and char.isprintable() and char != "~"):
             raise _refuse("outside_alphabet", index)
 
     for match in _BRACKET.finditer(value):
@@ -59,6 +77,12 @@ def check_species_smiles(value: str, *, allow_wildcard: bool = False) -> str:
         digits = len(body) - len(body.lstrip("0123456789"))
         if digits > _MAX_ISOTOPE_DIGITS:
             raise _refuse("isotope_out_of_range", start)
+        zero = _ATOMIC_NUMBER_ZERO.search(body)
+        if zero and not allow_wildcard:
+            raise _refuse("wildcard_atom", start + zero.start())
+        hydrogens = _HYDROGENS.search(body)
+        if hydrogens and int(hydrogens.group(1)) > _MAX_HYDROGEN_COUNT:
+            raise _refuse("hydrogen_count_out_of_range", start + hydrogens.start(1))
         charge = _CHARGE.search(_CLASS.sub("", body))
         if charge:
             magnitude = int(charge.group(2)) if charge.group(2) else len(charge.group(3))

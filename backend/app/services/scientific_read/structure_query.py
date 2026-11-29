@@ -113,7 +113,7 @@ def identity_key_of_query(smiles: str) -> str:
     key of its own text, the key a species stored under a label rather than a structure holds, so it matches nothing
     else.
     """
-    check_species_smiles(smiles)
+    check_species_smiles(smiles, allow_label=True)
     return identity_key_of_smiles(smiles) or smiles
 
 

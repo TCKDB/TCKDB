@@ -1342,9 +1342,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
             note=(
                 "Raised by the wire validator on a molecule's smiles and by the backend identity chokepoint "
                 "(drawn_identity_mol_from_smiles), so uploads, lookups and species filters all answer it. "
-                "context.problem is whitespace, outside_alphabet, wildcard_atom, isotope_out_of_range or "
-                "charge_out_of_range, with the 0-based position; the SMILES is never echoed. Structure-search "
-                "surfaces answer invalid_structure_query instead."
+                "context.problem is whitespace, outside_alphabet, wildcard_atom, isotope_out_of_range, "
+                "hydrogen_count_out_of_range or charge_out_of_range, with the 0-based position; the SMILES is "
+                "never echoed. Structure-search surfaces answer invalid_structure_query instead."
             )),
     ApiCode("email_taken", 409, Surface.message_prefix,
             "backend/app/api/routes/auth.py",

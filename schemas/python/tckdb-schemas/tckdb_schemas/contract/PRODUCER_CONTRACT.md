@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.178.0 - 2026-11-29
 
-A molecule's `smiles` is refused with `species_smiles_invalid` (422) when it holds whitespace inside the string, a character outside the SMILES alphabet, a wildcard atom (`*`), an isotope of more than three digits or a charge beyond 118. `context.problem` is `whitespace`, `outside_alphabet`, `wildcard_atom`, `isotope_out_of_range` or `charge_out_of_range`, with the 0-based `position`. Whitespace at either end is still trimmed. Substructure and similarity queries keep `*`, and refuse the rest as `invalid_structure_query`.
+A molecule's `smiles` is refused with `species_smiles_invalid` (422) when it holds whitespace inside the string, a character outside the SMILES alphabet, a wildcard atom (`*` or `[#0]`), an isotope of more than three digits, a hydrogen count above 99 or a charge beyond 118. `context.problem` is `whitespace`, `outside_alphabet`, `wildcard_atom`, `isotope_out_of_range`, `hydrogen_count_out_of_range` or `charge_out_of_range`, with the 0-based `position`. Whitespace at either end is still trimmed. Substructure and similarity queries keep `*`, and refuse the rest as `invalid_structure_query`.
 
 ### 0.177.7 - 2026-11-26
 
@@ -8853,7 +8853,7 @@ Unknown keys are refused.
 | Field | Type | Req | Default | Values / constraints | Description
 |---|---|---|---|---|---
 | `molecule_kind` | `MoleculeKind` | no | `"molecule"` | `molecule`, `pseudo`, `electron` | What sort of participant this is — see
-| `smiles` | string | yes |  | length >= 1 | Input graph identity SMILES string. Isotopic substitution is expressed with standard SMILES isotope notation (``[2H]``, ``[13C]``, ``[18O]``) and is atom-resolved: ``[2H]CO`` and ``[2H]OC`` are different molecules. Isotope labels do **not** fork the species-level graph identity — they resolve a distinct ``species_entry`` under one shared ``species``. A molecule's SMILES is refused (``species_smiles_invalid``) when it holds inner whitespace, a character outside the SMILES alphabet, a wildcard atom, or an isotope or charge number out of range.
+| `smiles` | string | yes |  | length >= 1 | Input graph identity SMILES string. Isotopic substitution is expressed with standard SMILES isotope notation (``[2H]``, ``[13C]``, ``[18O]``) and is atom-resolved: ``[2H]CO`` and ``[2H]OC`` are different molecules. Isotope labels do **not** fork the species-level graph identity — they resolve a distinct ``species_entry`` under one shared ``species``. A molecule's SMILES is refused (``species_smiles_invalid``) when it holds inner whitespace, a character outside the SMILES alphabet, a wildcard atom (``*`` or ``[#0]``), or an isotope, hydrogen count or charge number out of range.
 | `charge` | integer | yes |  |  | Expected formal charge for the uploaded identity.
 | `multiplicity` | integer | yes |  | >= 1 | Expected spin multiplicity for the uploaded identity.
 | `species_entry_kind` | `StationaryPointKind` | no | `"minimum"` | `minimum`, `vdw_complex` | Stationary-point kind for the resolved entry.

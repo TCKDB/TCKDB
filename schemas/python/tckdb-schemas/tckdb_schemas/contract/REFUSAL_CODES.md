@@ -1348,8 +1348,8 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 #### `species_smiles_invalid`
 
 - Status: 422; client-facing; arrives as: coded_exception; defined in `schemas/python/tckdb-schemas/tckdb_schemas/species_smiles.py`.
-- Message: "The SMILES cannot name a species ({problem.replace('_', ' ')} at position {position})."
-- Note: Raised by the wire validator on a molecule's smiles and by the backend identity chokepoint (drawn_identity_mol_from_smiles), so uploads, lookups and species filters all answer it. context.problem is whitespace, outside_alphabet, wildcard_atom, isotope_out_of_range or charge_out_of_range, with the 0-based position; the SMILES is never echoed.
+- Message: 'The SMILES cannot name a species ({words} at position {position}).'
+- Note: Raised by the wire validator on a molecule's smiles and by the backend identity chokepoint (drawn_identity_mol_from_smiles), so uploads, lookups and species filters all answer it. context.problem is whitespace, outside_alphabet, wildcard_atom, isotope_out_of_range, hydrogen_count_out_of_range or charge_out_of_range, with the 0-based position; the SMILES is never echoed.
 
 <a id="c-species-stereo-contradiction"></a>
 

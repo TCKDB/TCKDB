@@ -152,7 +152,7 @@ class TestSpeciesLookup:
     def test_invalid_smiles(self, client):
         resp = client.get(
             "/api/v1/lookup/species",
-            params={"smiles": "NOTVALID", "charge": 0, "multiplicity": 1},
+            params={"smiles": "NOT_VALID", "charge": 0, "multiplicity": 1},
         )
         assert resp.json()["match"]["status"] == "none"
         assert "species_identity_none" in resp.json()["match"]["detail_codes"]
