@@ -32,7 +32,8 @@ def _is_onium(atom: Chem.Atom, table: Chem.PeriodicTable) -> bool:
 def species_identity_key(constitution: Chem.Mol) -> str:
     """The identity key of an isotope-free, stereo-free molecule.
 
-    A structure InChI cannot encode is keyed on its canonical SMILES, prefixed ``smiles:``.
+    A structure InChI cannot encode is keyed on the canonical SMILES of its display form's constitution, prefixed
+    ``smiles:``, so two drawings with one display form share the key.
     """
 
     skeleton = Chem.RWMol(constitution)
@@ -54,8 +55,10 @@ def species_identity_key(constitution: Chem.Mol) -> str:
     with rdBase.BlockLogs():
         key = Chem.MolToInchi(skeleton.GetMol(), options=_OPTIONS)
     if not key:
-        # InChI cannot encode every structure (a dummy atom): the canonical drawing is the key, never "".
-        return "smiles:" + Chem.MolToSmiles(constitution)
+        # InChI cannot encode every structure (a dummy atom): the display form is the key, never "".
+        from app.chemistry.resonance import resonance_representative
+
+        return "smiles:" + Chem.MolToSmiles(stereo.constitution_mol(resonance_representative(constitution)))
     return key
 
 
