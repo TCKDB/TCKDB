@@ -369,7 +369,7 @@ def _preview_species_entry_identity(
     )
 
     try:
-        previewed_stereo = resolve_entry_stereo(payload)
+        previewed_stereo = resolve_entry_stereo(payload, display_smiles=None if species is None else species.smiles)
     except (CodedValueError, ValueError) as exc:
         return (
             [

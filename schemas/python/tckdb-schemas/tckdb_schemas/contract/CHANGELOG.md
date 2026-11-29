@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.177.7 - 2026-11-26
+
+No schema changed. A species entry whose stereo mark sits on a double bond the species' stored drawing draws as single keeps its mark: the entry carries the drawing its stereo is written against (`stereo_frame_smiles`), read back as a descriptor followed by ` on <frame>`. The warning `species_entry_sigma_radical_state_unlabelled` says a sigma-shaped radical drawing (`C=[C]C=C`) was stored under its species, in the ground-state entry, because no `electronic_state_label` was given.
+
 ## 0.177.6 - 2026-11-25
 
 No schema changed. The producer contract lists the machine-review lesson write routes, and the refusal-code list gains `machine_review_lesson_not_found` (404), `machine_review_lesson_retired` (409) and `machine_review_lesson_unknown_check_code` (422).

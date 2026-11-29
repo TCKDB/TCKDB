@@ -75,5 +75,41 @@
     ],
     "expected": "same_species_entry",
     "reason": "Canonicalisation removes notation; only the graph, charge and multiplicity carry identity."
+  },
+  {
+    "id": "tautomers/formamide_vs_formimidic_acid",
+    "description": "Amide and imidic acid forms of CH3NO.",
+    "inputs": [
+      {
+        "smiles": "NC=O",
+        "charge": 0,
+        "multiplicity": 1
+      },
+      {
+        "smiles": "N=CO",
+        "charge": 0,
+        "multiplicity": 1
+      }
+    ],
+    "expected": "distinct_species_entries",
+    "reason": "Different molecular graphs, different species."
+  },
+  {
+    "id": "tautomers/nitrosomethane_vs_formaldoxime",
+    "description": "Nitroso and oxime forms of CH3NO.",
+    "inputs": [
+      {
+        "smiles": "CN=O",
+        "charge": 0,
+        "multiplicity": 1
+      },
+      {
+        "smiles": "C=NO",
+        "charge": 0,
+        "multiplicity": 1
+      }
+    ],
+    "expected": "distinct_species_entries",
+    "reason": "Different molecular graphs, different species."
   }
 ]

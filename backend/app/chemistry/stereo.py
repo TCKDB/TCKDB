@@ -313,6 +313,9 @@ class ResolvedStereo:
     #: Past the automorphism cap only: the tokens the first informative source gave at the positions that were then
     #: stated as ``?`` (``?`` elsewhere). The migration compares them before it lets two such entries merge.
     evidence: tuple[str, ...] = ()
+    #: Canonical stereo-free SMILES of the drawing the descriptor is written against; ``None`` when that is the
+    #: species' stored form or there is no descriptor.
+    frame_smiles: str | None = None
 
     @property
     def label(self) -> str | None:

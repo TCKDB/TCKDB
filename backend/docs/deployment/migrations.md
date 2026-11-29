@@ -178,6 +178,8 @@ The expected recovery path for a failed deploy is:
 
 Do not run `alembic downgrade` on a database that holds data you want to keep.
 
+`f2c8a5d3b7e1` (species identity key) raises on downgrade once species exist: restore the pre-deploy snapshot (`pg_dump`) instead. Before upgrading, run `backend/scripts/ops/species_identity_preflight.py` against a copy: it lists the renames, the merged groups, and anything that would stop the migration.
+
 ---
 
 ## Public-ref backfill

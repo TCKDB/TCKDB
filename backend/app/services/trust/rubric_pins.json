@@ -25,10 +25,10 @@
       "1": "64e4c0851148d9200ef25c72b3da10c6d0a6c43ea0b38ad39bcacc18b9780cd9"
     },
     "tckdb_reproducibility": {
-      "1": "63f41f361c535264b45a97686ba0e392a5b58f0a5ca5b5bf6c9bac7154689dd9"
+      "1": "4814bdbca7646ba7834f62cd81c823a1f4d5590c2b6a867ba826374dbd53a2e4"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "b31bf4f9614adea2d66f6ca14fe24dd96a66ac0dfe04cf391b38cfde457137ad"
+      "1": "62347981be2279b8a457102afe6c0ae515b4f634dff9dc25cbdf150c998884c2"
     }
   },
   "unbumped_overrides": [
@@ -557,6 +557,16 @@
       "name": "computed_transition_state",
       "version": 2,
       "reason": "Verdicts change only for a transition state whose structure determination lost a source to an admin record deletion."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "new species and species_entry columns are derived and left out of the snapshot, so no stored digest changes"
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "new species and species_entry columns are derived and left out of the snapshot, so no stored digest changes"
     }
   ]
 }

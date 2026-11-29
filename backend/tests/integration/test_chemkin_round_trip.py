@@ -30,6 +30,7 @@ from pathlib import Path
 import pytest
 from rdkit import Chem
 
+from app.chemistry.species import identity_mol_from_smiles
 from tests._ci_dependency import require_module
 
 # The CHEMKIN importer, from tckdb-adapters (pinned in backend/requirements-adapters.txt).
@@ -78,8 +79,7 @@ def _read(name: str) -> str:
 
 def _canon(smiles: str) -> str:
     """Canonical SMILES for structure-based comparison across the round trip."""
-    mol = Chem.MolFromSmiles(smiles)
-    assert mol is not None, f"unparseable SMILES {smiles!r}"
+    mol = identity_mol_from_smiles(smiles)
     return Chem.MolToSmiles(mol)
 
 

@@ -323,6 +323,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'sp_energy_components_require_energy': 'Payload shape of the single-point components (the energy must be stated so the parts can be checked); the arithmetic is registered.',
     'sp_energy_filled_from_log': 'Informational: a missing energy was filled from the log; tooling outcome.',
     'species_entry_handle_conflict': _R02,
+    'species_entry_sigma_radical_state_unlabelled': 'Informational: a sigma-shaped radical drawing was stored under its species, with no electronic-state label; tooling outcome, no scientific value is judged.',
     'species_entry_stereo_not_represented': 'A stereo element the stereo vocabulary cannot state yet; a vocabulary limit, not a contradiction (the stereo agreement entry judges contradictions).',
     'species_entry_stereo_unresolved': 'A stereo element still unknown after the deposit; an absence, not a contradiction (the stereo agreement entry judges contradictions).',
     'species_handle_conflict': _R02,

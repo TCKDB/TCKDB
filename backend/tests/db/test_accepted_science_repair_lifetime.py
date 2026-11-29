@@ -90,8 +90,8 @@ def _seed_accepted_atom(connection) -> dict[str, int]:
     smiles = "C" * (1 + connection.scalar(text("SELECT count(*) FROM species")))
     species_id = connection.scalar(
         text(
-            "INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind) "
-            "VALUES ('molecule', :smiles, :inchi_key, 0, 1, 'achiral') RETURNING id"
+            "INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind) "
+            "VALUES ('molecule', :smiles, :inchi_key, :smiles, 0, 1, 'achiral') RETURNING id"
         ),
         {"smiles": smiles, "inchi_key": f"REPAIRLIFE{suffix}AAAAAAAAAAA"[:27]},
     )

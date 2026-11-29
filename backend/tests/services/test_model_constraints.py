@@ -8,8 +8,8 @@ from sqlalchemy.exc import IntegrityError
 def _create_species(connection, *, inchi_key: str, smiles: str | None = None) -> int:
     return connection.execute(
         text("""
-            INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind)
-            VALUES ('molecule', :smiles, :inchi_key, 0, 1, 'achiral')
+            INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind)
+            VALUES ('molecule', :smiles, :inchi_key, :smiles, 0, 1, 'achiral')
             RETURNING id
             """),
         {"smiles": smiles or inchi_key, "inchi_key": inchi_key},
@@ -408,8 +408,8 @@ def test_basic_positive_count_checks_reject_nonsense_rows(db_conn) -> None:
     _assert_integrity_error(
         db_conn,
         """
-        INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind)
-        VALUES ('molecule', '[H]', :inchi_key, 0, 0, 'achiral')
+        INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind)
+        VALUES ('molecule', '[H]', :inchi_key, '[H]', 0, 0, 'achiral')
         """,
         {"inchi_key": _next_inchi_key("BADMULT")},
     )

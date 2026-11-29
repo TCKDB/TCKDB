@@ -96,6 +96,9 @@ UNCHANGED_DEFAULTS: dict[tuple[str, str], Any] = {
 #:   text, so an entry whose stereo changes still changes its digest through the label, while an
 #:   entry whose stereo did not change keeps the digest it had. Without this every stored review
 #:   of every record naming a species entry would read as stale the day the columns appeared.
+#: * ``species_entry.stereo_frame_smiles`` names the drawing the stereo descriptor is written against, and
+#:   ``species.identity_inchi_fixedh`` / ``identity_inchi_fixedh_md5`` are the identity key and its hash: all three are
+#:   derived from columns already hashed (the entry's stereo, the species' ``smiles``).
 #: * ``calculation_parameter.artifact_kind`` says which uploaded artifact (the deck or the log it echoes) a
 #:   parser row was read from. It is provenance of the reading, and the row's own columns (key, value,
 #:   section) are already hashed, so a stored review does not restale the day the column appeared.
@@ -109,6 +112,9 @@ DERIVED_COLUMNS: frozenset[tuple[str, str]] = frozenset(
         ("species_entry", "stereo_resolution"),
         ("species_entry", "stereo_smiles"),
         ("species_entry", "merged_into_species_entry_id"),
+        ("species_entry", "stereo_frame_smiles"),
+        ("species", "identity_inchi_fixedh"),
+        ("species", "identity_inchi_fixedh_md5"),
         ("calculation_parameter", "artifact_kind"),
         ("calculation_parameter", "statement_kind"),
         ("species", "merged_into_species_id"),

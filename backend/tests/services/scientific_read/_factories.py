@@ -7,6 +7,7 @@ the per-test transaction in conftest rolls back at end of test.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -172,10 +173,12 @@ def unique_smiles(session: Session | None = None) -> str:
         _SMILES_COUNTER += 1
         # Canonical, as stored: a search flattens its query to the species key, so a spelling that is not
         # already canonical (``C...C[Si]C...C`` with unequal arms) would never match the row made from it.
-        from app.services.scientific_read.structure_query import constitution_smiles
+        from app.chemistry.species import display_identity
+        from app.services.scientific_read.structure_query import identity_key_of_query
 
-        candidate = constitution_smiles(_smiles_for(_SMILES_COUNTER))
-        if session is None or session.scalar(select(Species.id).where(Species.smiles == candidate).limit(1)) is None:
+        candidate = display_identity(_smiles_for(_SMILES_COUNTER))[0]
+        key = identity_key_of_query(candidate)
+        if session is None or session.scalar(select(Species.id).where(Species.identity_inchi_fixedh == key).limit(1)) is None:
             return candidate
 
 
@@ -188,8 +191,12 @@ def make_species(
     multiplicity: int = 1,
     kind: MoleculeKind = MoleculeKind.molecule,
     stereo_kind: StereoKind = StereoKind.achiral,
+    identity_key: str | None = None,
 ) -> Species:
     """Resolve a test Species by its production graph-identity key.
+
+    ``identity_key`` states the row's ``identity_inchi_fixedh`` for a test that needs two live rows whose SMILES name
+    one structure; left out, the key is the structure's.
 
     ``Species.public_ref`` is content-addressed, and production enforces the
     same ``(smiles, charge, multiplicity)`` identity.  Shared test databases
@@ -214,10 +221,27 @@ def make_species(
     )
     if existing is not None:
         return existing
+    if identity_key is None and re.search(r":\d+\]", resolved_smiles):
+        identity_key = resolved_smiles  # an atom-mapped SMILES is a test label for a distinct row
+    if identity_key is None:
+        from app.chemistry.identity_key import identity_key_of_smiles
+        from app.db.models.species import identity_key_is
+
+        structural = identity_key_of_smiles(resolved_smiles)
+        taken = structural and session.scalar(
+            select(Species.id)
+            .where(identity_key_is(structural), Species.charge == charge, Species.multiplicity == multiplicity)
+            .where(Species.merged_into_species_id.is_(None))
+            .limit(1)
+        )
+        if taken:
+            identity_key = resolved_smiles  # another label for a structure already stored stays a row of its own
+    extra = {} if identity_key is None else {"identity_inchi_fixedh": identity_key}
     species = Species(
         kind=kind,
         smiles=resolved_smiles,
         inchi_key=inchi_key or next_inchi_key(),
+        **extra,
         charge=charge,
         multiplicity=multiplicity,
         stereo_kind=stereo_kind,

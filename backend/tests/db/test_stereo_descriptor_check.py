@@ -11,8 +11,8 @@ from sqlalchemy.exc import IntegrityError
 def _species(db_session, smiles: str) -> int:
     return db_session.scalar(
         text(
-            "INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind) "
-            "VALUES (CAST('molecule' AS molecule_kind), :s, :k, 0, 1, CAST('enantiomer' AS stereo_kind)) RETURNING id"
+            "INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind) "
+            "VALUES (CAST('molecule' AS molecule_kind), :s, :k, :s, 0, 1, CAST('enantiomer' AS stereo_kind)) RETURNING id"
         ),
         {"s": smiles, "k": Chem.MolToInchiKey(Chem.MolFromSmiles(smiles))},
     )

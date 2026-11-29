@@ -151,7 +151,7 @@ def test_inchikey_and_smiles_that_name_different_species_conflict(script, db_ses
 def test_an_ambiguous_inchikey_is_skipped_not_guessed(script, db_session, tmp_path):
     key = next_inchi_key("IM")
     a = make_species(db_session, smiles="CC(C)O", inchi_key=key)
-    b = make_species(db_session, smiles="OC(C)C", inchi_key=key)
+    b = make_species(db_session, smiles="OC(C)C", inchi_key=key, identity_key=f"{key}-second")
     path = _write(tmp_path, f"inchikey,name,kind,record_key,retrieved_at\n{key},Propanol,common,k1,{STAMP}\n")
     _, text = _run(script, db_session, path, "--commit")
     assert "(species_ambiguous)" in text
@@ -160,7 +160,7 @@ def test_an_ambiguous_inchikey_is_skipped_not_guessed(script, db_session, tmp_pa
 
 def test_a_merged_species_is_not_a_match(script, db_session, tmp_path):
     key = next_inchi_key("IG")
-    loser = make_species(db_session, smiles="CC(C)O", inchi_key=key)
+    loser = make_species(db_session, smiles="CC(C)O", inchi_key=key, identity_key=f"{key}-loser")
     survivor = make_species(db_session, smiles="OC(C)C", inchi_key=key)
     loser.merged_into_species_id = survivor.id
     db_session.flush()

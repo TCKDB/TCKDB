@@ -163,6 +163,126 @@ class TestSpeciesLookup:
 # ---------------------------------------------------------------------------
 
 
+class TestSpeciesLookupIdentityKey:
+    """Lookup keys on the same identity as an upload: identity key, charge, multiplicity."""
+
+    @staticmethod
+    def _make(db_session, smiles, multiplicity):
+        from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
+        from app.services.species_resolution import resolve_species
+
+        species = resolve_species(
+            db_session, SpeciesEntryIdentityPayload(smiles=smiles, charge=0, multiplicity=multiplicity)
+        )
+        db_session.commit()
+        return species
+
+    def test_wrong_multiplicity_is_not_exact(self, client, db_session):
+        self._make(db_session, "[CH2]C(C)=O", 2)
+        data = client.get(
+            "/api/v1/lookup/species", params={"smiles": "C=C(C)[O]", "charge": 0, "multiplicity": 1}
+        ).json()
+        assert data["match"]["status"] == "none"
+        assert "species_identity_exact" not in data["match"]["detail_codes"]
+
+    def test_either_resonance_form_finds_the_one_species(self, client, db_session):
+        sp = self._make(db_session, "C=C(C)[O]", 2)
+        ids = set()
+        for smiles in ("C=C(C)[O]", "[CH2]C(C)=O"):
+            data = client.get(
+                "/api/v1/lookup/species", params={"smiles": smiles, "charge": 0, "multiplicity": 2}
+            ).json()
+            assert data["match"]["status"] == "exact"
+            ids |= {r["id"] for r in data["results"] if r["resource_type"] == "species"}
+        assert ids == {sp.id}
+
+    def test_either_i_c4h5_drawing_finds_the_one_species(self, client, db_session):
+        sp = self._make(db_session, "[CH2]C=C=C", 2)
+        for smiles in ("C=[C]C=C", "[CH2]C=C=C"):
+            data = client.get(
+                "/api/v1/lookup/species", params={"smiles": smiles, "charge": 0, "multiplicity": 2}
+            ).json()
+            assert data["match"]["status"] == "exact"
+            assert {r["id"] for r in data["results"] if r["resource_type"] == "species"} == {sp.id}
+
+    def test_either_protonated_acetone_drawing_finds_the_one_species(self, client, db_session):
+        from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
+        from app.services.species_resolution import resolve_species
+
+        sp = resolve_species(db_session, SpeciesEntryIdentityPayload(smiles="C[C+](C)O", charge=1, multiplicity=1))
+        db_session.commit()
+        assert sp.smiles == "CC(C)=[OH+]"
+        for smiles in ("C[C+](C)O", "CC(C)=[OH+]"):
+            data = client.get("/api/v1/lookup/species", params={"smiles": smiles, "charge": 1, "multiplicity": 1}).json()
+            assert data["match"]["status"] == "exact"
+            assert {r["id"] for r in data["results"] if r["resource_type"] == "species"} == {sp.id}
+
+    def test_either_diradical_drawing_finds_the_one_species(self, client, db_session):
+        sp = self._make(db_session, "C=C", 1)
+        for smiles in ("C=C", "[CH2][CH2]"):
+            data = client.get("/api/v1/lookup/species", params={"smiles": smiles, "charge": 0, "multiplicity": 1}).json()
+            assert data["match"]["status"] == "exact"
+            assert {r["id"] for r in data["results"] if r["resource_type"] == "species"} == {sp.id}
+
+    def test_species_list_filter_matches_the_other_drawing(self, client, db_session):
+        sp = self._make(db_session, "[CH2]C(C)=O", 2)
+        data = client.get("/api/v1/species", params={"smiles": "C=C(C)[O]"}).json()
+        assert [row["id"] for row in data["items"]] == [sp.id]
+
+    def test_an_inchikey_only_hit_is_none(self, client, db_session):
+        self._make(db_session, "Oc1ccccn1", 1)
+        data = client.get(
+            "/api/v1/lookup/species", params={"smiles": "O=c1cccc[nH]1", "charge": 0, "multiplicity": 1}
+        ).json()
+        assert data["match"]["status"] == "none"
+        assert "species_identity_exact" not in data["match"]["detail_codes"]
+
+    def test_species_calculation_lookup_respects_multiplicity(self, client, db_session):
+        self._make(db_session, "[CH2]C(C)=O", 2)
+        data = client.get(
+            "/api/v1/lookup/species-calculation",
+            params={"smiles": "C=C(C)[O]", "charge": 0, "multiplicity": 1, "type": "opt", "method": "x"},
+        ).json()
+        assert "species_identity_exact" not in data["match"]["detail_codes"]
+        assert "species_identity_none" in data["match"]["detail_codes"]
+
+    def test_reaction_lookup_resolves_participants_on_the_identity_key(self, client):
+        payload = {
+            "reversible": True,
+            "reactants": [
+                {"species_entry": {"smiles": "CC#C", "charge": 0, "multiplicity": 1}},
+                {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},
+            ],
+            "products": [{"species_entry": {"smiles": "[CH2]C(C)=O", "charge": 0, "multiplicity": 2}}],
+        }
+        assert client.post("/api/v1/uploads/reactions", json=payload).status_code in (200, 201)
+        params = {
+            "reactants": ["CC#C", "[OH]"],
+            "reactant_multiplicities": [1, 2],
+            "products": "C=C(C)[O]",
+            "product_multiplicities": 2,
+        }
+        data = client.get("/api/v1/lookup/reaction", params=params).json()
+        assert data["match"]["status"] == "exact"
+        assert "reaction_identity_exact" in data["match"]["detail_codes"]
+        wrong = client.get("/api/v1/lookup/reaction", params={**params, "product_multiplicities": 1}).json()
+        assert wrong["match"]["status"] == "none"
+
+    def test_several_rows_sharing_an_inchikey_are_never_picked(self, client, db_session):
+        from sqlalchemy import text
+
+        for smiles, mult in (("[CH2]", 1), ("[CH2]", 3)):
+            self._make(db_session, smiles, mult)
+        for mult in (1, 3):
+            data = client.get(
+                "/api/v1/lookup/species", params={"smiles": "[CH2]", "charge": 0, "multiplicity": mult}
+            ).json()
+            species = [r for r in data["results"] if r["resource_type"] == "species"]
+            assert len(species) == 1
+            assert species[0]["summary"]["multiplicity"] == mult
+        assert db_session.execute(text("select count(*) from species where smiles = '[CH2]'")).scalar() == 2
+
+
 class TestCalculationsLookup:
     def _upload_and_get_entry_id(self, client) -> int:
         client.post("/api/v1/uploads/conformers", json=_h2_conformer_payload())

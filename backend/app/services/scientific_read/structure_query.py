@@ -28,6 +28,7 @@ from rdkit import Chem
 from rdkit.Chem import inchi as _inchi
 
 from app.api.error_contract import CodedValueError
+from app.chemistry.identity_key import identity_key_of_smiles
 from app.chemistry.species import identity_mol_from_smiles, strip_isotopes
 from app.chemistry.stereo import constitution_mol, descriptor_of_mol
 from app.schemas.reads.scientific_structure_search import (
@@ -97,18 +98,14 @@ def _constitution_of(mol: Chem.Mol) -> Chem.Mol:
     return constitution_mol(strip_isotopes(mol))
 
 
-def constitution_smiles(smiles: str) -> str:
-    """Flatten a query SMILES to the species key.
+def identity_key_of_query(smiles: str) -> str:
+    """The species identity key a query SMILES names, to compare with ``species.identity_inchi_fixedh``.
 
-    ``C/C=C/C`` and ``CC=CC`` are one species, so an exact match on
-    ``species.smiles`` has to compare constitutions. An unparseable query is
-    returned unchanged: it simply matches nothing.
+    ``C/C=C/C`` and ``CC=CC`` are one species, and so are two resonance drawings. An unparseable query has the
+    key of its own text, the key a species stored under a label rather than a structure holds, so it matches nothing
+    else.
     """
-    try:
-        mol = identity_mol_from_smiles(smiles)
-    except ValueError:
-        return smiles
-    return Chem.MolToSmiles(_constitution_of(mol), canonical=True)
+    return identity_key_of_smiles(smiles) or smiles
 
 
 def entry_stereo_descriptor_of_query(kind: StructureQueryKind, value: str) -> str | None:
@@ -169,12 +166,14 @@ def inchi_key_from_query(
         return value
     if kind is StructureQueryKind.smiles:
         name = field_name or "query_smiles"
-        mol = Chem.MolFromSmiles(value)
-        if mol is None:
+        try:
+            # The display form, which is what ``species.inchi_key`` is the key of.
+            mol = identity_mol_from_smiles(value)
+        except ValueError:
             raise ValueError(
                 "invalid_structure_query: RDKit could not parse the "
                 f"SMILES supplied as {name}."
-            )
+            ) from None
         return _inchi.MolToInchiKey(_constitution_of(mol))
     if kind is StructureQueryKind.inchi:
         name = field_name or "query_inchi"
@@ -193,9 +192,9 @@ def inchi_key_from_query(
 
 __all__ = [
     "MODE_QUERY_KIND_RULES",
-    "constitution_smiles",
     "enforce_mode_query_compatibility",
     "entry_stereo_descriptor_of_query",
+    "identity_key_of_query",
     "inchi_key_from_query",
     "parse_inchi_to_canonical_smiles",
     "parse_smarts",

@@ -95,8 +95,8 @@ def test_species_stereo_kind_db_rejects_unknown_value(db_conn) -> None:
             db_conn.execute(
                 text(
                     """
-                    INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind)
-                    VALUES ('molecule', 'C', :inchi_key, 0, 1, 'racemic')
+                    INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind)
+                    VALUES ('molecule', 'C', :inchi_key, 'C', 0, 1, 'racemic')
                     """
                 ),
                 {"inchi_key": "BADSTEREO" + "X" * 18},

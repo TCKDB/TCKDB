@@ -337,7 +337,7 @@ def _default_str(col) -> str | None:
     the ORM supplies on insert if nothing else does). Mirrors
     generate_dbml.py's server_default handling for consistency between the
     two generated documents."""
-    if col.server_default is not None:
+    if col.server_default is not None and hasattr(col.server_default, "arg"):
         text = str(col.server_default.arg)
         if "now()" in text.lower():
             return "now()"

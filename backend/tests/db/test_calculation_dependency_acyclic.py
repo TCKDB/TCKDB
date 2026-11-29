@@ -39,8 +39,8 @@ def _calcs(session, n, label="ACYC"):
     # The species and the entry are inserted by SQL, not through the ORM.
     species_id = session.scalar(
         text(
-            "INSERT INTO species (kind, smiles, inchi_key, charge, multiplicity, stereo_kind) VALUES "
-            "(CAST('molecule' AS molecule_kind), :s, :k, 0, 1, CAST('achiral' AS stereo_kind)) RETURNING id"
+            "INSERT INTO species (kind, smiles, inchi_key, identity_inchi_fixedh, charge, multiplicity, stereo_kind) VALUES "
+            "(CAST('molecule' AS molecule_kind), :s, :k, :s, 0, 1, CAST('achiral' AS stereo_kind)) RETURNING id"
         ),
         {"s": unique_smiles(session), "k": next_inchi_key(label)},
     )

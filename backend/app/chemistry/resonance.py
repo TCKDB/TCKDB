@@ -1,0 +1,389 @@
+"""Display form of a molecule: one deterministic resonance drawing, stored as ``species.smiles``.
+
+Identity does not depend on it (:mod:`app.chemistry.identity_key`); it only picks which drawing is shown. Electrons
+move, hydrogens never do. RDKit's own resonance tools ignore unpaired electrons, hence the small explicit enumerator.
+
+A form is reached by moving a radical, anion or carbon cation along an alternating bond, or by a heteroatom (O, N, P, S) lone pair
+donating to an adjacent carbon cation.
+"""
+
+from __future__ import annotations
+
+from rdkit import Chem
+
+from app.chemistry import stereo
+
+#: Most forms examined per molecule; a larger system is displayed as drawn.
+MAX_FORMS = 512
+
+# Pauling electronegativity of the elements that carry a radical in practice.
+_PAULING = {1: 2.20, 5: 2.04, 6: 2.55, 7: 3.04, 8: 3.44, 9: 3.98, 14: 1.90, 15: 2.19, 16: 2.58, 17: 3.16, 35: 2.96}
+
+_Form = tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]  # bond orders, charges, radicals
+
+
+_AROMATIC = "_resonance_aromatic"
+
+
+def _kekulized(mol: Chem.Mol) -> Chem.Mol:
+    work = Chem.Mol(mol)
+    for atom in work.GetAtoms():
+        atom.SetBoolProp(_AROMATIC, atom.GetIsAromatic())
+    Chem.Kekulize(work, clearAromaticFlags=True)
+    for atom in work.GetAtoms():
+        atom.SetNumExplicitHs(atom.GetTotalNumHs())
+        atom.SetNoImplicit(True)
+    return work
+
+
+def _carriers(atom: Chem.Atom, rads: int, charge: int) -> list[tuple[str, int]]:
+    out = []
+    if rads > 0:
+        out.append(("rad", 0))
+    if charge < 0:
+        out.append(("chg", -1))
+    if charge > 0 and atom.GetAtomicNum() == 6:
+        out.append(("chg", 1))
+    return out
+
+
+def _is_sigma(base: Chem.Mol, orders: tuple[int, ...], atom_idx: int, path_idx: int, kind: str) -> bool:
+    """Whether the atom's radical or charge is sigma: it holds a multiple bond besides the one to ``path_idx``.
+
+    A radical on a carbon that holds exactly one other, non-ring C=C bond is a vinyl-type radical beside a pi system and
+    is displayed as moving (``C=[C]C=C`` with ``[CH2]C=C=C``); any other pairing is not moved.
+    """
+    atom = base.GetAtomWithIdx(atom_idx)
+    others = [b for b in atom.GetBonds() if orders[b.GetIdx()] >= 2 and b.GetOtherAtomIdx(atom_idx) != path_idx]
+    if not others:
+        return False
+    if kind != "rad" or len(others) > 1 or orders[others[0].GetIdx()] != 2 or atom.IsInRing():
+        return True
+    partner = base.GetAtomWithIdx(others[0].GetOtherAtomIdx(atom_idx))
+    return not (atom.GetAtomicNum() == 6 and partner.GetAtomicNum() == 6)
+
+
+def _neighbours(form: _Form, base: Chem.Mol):
+    orders, charges, rads = form
+    for x in range(base.GetNumAtoms()):
+        atom = base.GetAtomWithIdx(x)
+        for kind, sign in _carriers(atom, rads[x], charges[x]):
+            for bxy in atom.GetBonds():
+                if orders[bxy.GetIdx()] > 2:
+                    continue
+                y = bxy.GetOtherAtomIdx(x)
+                for byz in base.GetAtomWithIdx(y).GetBonds():
+                    if byz.GetIdx() == bxy.GetIdx() or orders[byz.GetIdx()] < 2:
+                        continue
+                    z = byz.GetOtherAtomIdx(y)
+                    if z == x:
+                        continue
+                    if _is_sigma(base, orders, x, y, kind) or _is_sigma(base, orders, z, y, kind):
+                        continue
+                    if kind == "rad" and rads[z] > 0:
+                        continue
+                    if kind == "chg" and charges[z] * sign > 0:
+                        continue
+                    new_orders = list(orders)
+                    new_orders[bxy.GetIdx()] += 1
+                    new_orders[byz.GetIdx()] -= 1
+                    new_charges, new_rads = list(charges), list(rads)
+                    if kind == "rad":
+                        new_rads[x] -= 1
+                        new_rads[z] += 1
+                    else:
+                        new_charges[x] -= sign
+                        new_charges[z] += sign
+                    yield tuple(new_orders), tuple(new_charges), tuple(new_rads)
+
+
+# Donor heteroatoms and the valence they have when neutral.
+_DONORS = {7: 3, 8: 2, 15: 3, 16: 2}
+
+
+def _donations(form: _Form, base: Chem.Mol):
+    """A heteroatom lone pair donating to an adjacent carbon cation (``C=[OH+]`` with ``[C+]O``, ``C=[NH2+]`` with
+    ``[CH+]N``; O, N, P and S), and the reverse."""
+    orders, charges, rads = form
+    for o in range(base.GetNumAtoms()):
+        donor = base.GetAtomWithIdx(o)
+        valence = _DONORS.get(donor.GetAtomicNum())
+        if valence is None or rads[o] or donor.GetBoolProp(_AROMATIC):
+            continue
+        total = sum(orders[b.GetIdx()] for b in donor.GetBonds()) + donor.GetTotalNumHs()
+        for bond in donor.GetBonds():
+            c = bond.GetOtherAtomIdx(o)
+            carbon = base.GetAtomWithIdx(c)
+            if carbon.GetAtomicNum() != 6 or rads[c] or carbon.GetBoolProp(_AROMATIC):
+                continue
+            order = orders[bond.GetIdx()]
+            if (
+                charges[o] == 0
+                and charges[c] == 1
+                and order == 1
+                and total == valence
+            ):
+                step = 1
+            elif charges[o] == 1 and charges[c] == 0 and order == 2 and total == valence + 1:
+                step = -1
+            else:
+                continue
+            new_orders, new_charges = list(orders), list(charges)
+            new_orders[bond.GetIdx()] += step
+            new_charges[o] += step
+            new_charges[c] -= step
+            yield tuple(new_orders), tuple(new_charges), rads
+
+
+def _build(base: Chem.Mol, form: _Form) -> Chem.Mol | None:
+    orders, charges, rads = form
+    mol = Chem.RWMol(base)
+    for bond in mol.GetBonds():
+        bond.SetBondType(Chem.BondType.values[orders[bond.GetIdx()]])
+        if orders[bond.GetIdx()] != base.GetBondWithIdx(bond.GetIdx()).GetBondTypeAsDouble():
+            bond.SetStereo(Chem.BondStereo.STEREONONE)
+    for atom in mol.GetAtoms():
+        atom.SetFormalCharge(charges[atom.GetIdx()])
+        atom.SetNumRadicalElectrons(rads[atom.GetIdx()])
+    out = mol.GetMol()
+    try:
+        out.UpdatePropertyCache(strict=True)
+        Chem.SanitizeMol(out)
+    except Exception:
+        return None
+    # A move that annihilates charges leaves a neutral sextet, which RDKit reads as a new radical.
+    if sum(a.GetNumRadicalElectrons() for a in out.GetAtoms()) != sum(rads):
+        return None
+    return out
+
+
+def _bare(mol: Chem.Mol) -> Chem.Mol:
+    """``mol`` without isotope labels, so a label never changes which form wins."""
+    bare = Chem.Mol(mol)
+    for atom in bare.GetAtoms():
+        atom.SetIsotope(0)
+    bare = Chem.RemoveHs(bare)
+    Chem.SanitizeMol(bare)
+    return bare
+
+
+def _conventional(bare: Chem.Mol) -> tuple[int, int]:
+    """Tie-break towards the usual drawing: benzenoid six-rings intact, no charge on an atom that carries H."""
+    rings = sum(
+        1
+        for ring in bare.GetRingInfo().AtomRings()
+        if len(ring) == 6
+        and all(bare.GetAtomWithIdx(i).GetIsAromatic() and not bare.GetAtomWithIdx(i).GetFormalCharge() for i in ring)
+    )
+    charged_with_h = sum(1 for a in bare.GetAtoms() if a.GetFormalCharge() and a.GetTotalNumHs())
+    return (-rings, charged_with_h)
+
+
+def is_sigma_radical_carbon(atom: Chem.Atom) -> bool:
+    """A radical carbon holding a multiple bond of its own and a single bond to a neighbour that holds one (``[C]`` of
+    ``C=[C]C=C``): its unpaired electron can sit in the molecular plane, unlike the end of ``[CH]=C=C``."""
+    if atom.GetAtomicNum() != 6 or not atom.GetNumRadicalElectrons() or atom.GetIsAromatic():
+        return False
+    bonds = list(atom.GetBonds())
+    if not any(b.GetBondTypeAsDouble() >= 2 for b in bonds):
+        return False
+    for bond in bonds:
+        if bond.GetBondTypeAsDouble() != 1.0:
+            continue
+        neighbour = bond.GetOtherAtom(atom)
+        if any(b.GetBondTypeAsDouble() >= 2 for b in neighbour.GetBonds()):
+            return True
+    return False
+
+
+_OCTET_ELEMENTS = frozenset({5, 6, 7, 8, 9, 14, 15, 16, 17, 35})
+
+
+def _electron_deficient(bare: Chem.Mol) -> int:
+    """Cationic octet-rule heavy atoms with fewer than eight electrons around them (``C`` of ``C[C+](C)O``)."""
+    count = 0
+    for atom in bare.GetAtoms():
+        if atom.GetFormalCharge() <= 0 or atom.GetAtomicNum() not in _OCTET_ELEMENTS:
+            continue
+        orders = sum(b.GetBondTypeAsDouble() for b in atom.GetBonds()) + atom.GetTotalNumHs()
+        valence = Chem.GetPeriodicTable().GetNOuterElecs(atom.GetAtomicNum()) - atom.GetFormalCharge()
+        lone_pairs = (valence - orders - atom.GetNumRadicalElectrons()) / 2
+        if 2 * orders + 2 * lone_pairs + atom.GetNumRadicalElectrons() < 8:
+            count += 1
+    return count
+
+
+def _rank(mol: Chem.Mol, *, prefix_only: bool = False) -> tuple:
+    """Smaller wins: electron-deficient cations, charged atoms, charge on the right elements, aromatic atoms, stereo
+    elements, radical sites, sigma-shaped radical carbons."""
+    bare = _bare(mol)
+    deficient = _electron_deficient(bare)
+    charged = sum(1 for a in bare.GetAtoms() if a.GetFormalCharge())
+    charge_chi = round(sum(_PAULING.get(a.GetAtomicNum(), 3.0) * a.GetFormalCharge() for a in bare.GetAtoms()), 6)
+    aromatic = sum(1 for a in bare.GetAtoms() if a.GetIsAromatic())
+    prefix = (deficient, charged, charge_chi, -aromatic)
+    if prefix_only:
+        return prefix
+    elements = len(stereo.frame_from_mol(bare).elements)
+    radical_chi = sum(_PAULING.get(a.GetAtomicNum(), 3.0) * a.GetNumRadicalElectrons() for a in bare.GetAtoms())
+    return (
+        *prefix,
+        -elements,
+        round(radical_chi, 6),
+        sum(1 for a in bare.GetAtoms() if is_sigma_radical_carbon(a)),
+        *_conventional(bare),
+        Chem.MolToSmiles(bare),
+        Chem.MolToSmiles(mol),
+    )
+
+
+def _moves(form: _Form, base: Chem.Mol):
+    yield from _neighbours(form, base)
+    yield from _donations(form, base)
+
+
+def resonance_forms(mol: Chem.Mol) -> tuple[list[Chem.Mol], bool]:
+    """Every resonance form of ``mol`` (atom order kept), and whether the enumeration stopped at :data:`MAX_FORMS`.
+
+    A molecule with no radical and no charge, or one that cannot move, has the single form ``[mol]``. A capped
+    enumeration returns ``[mol]`` and ``True``.
+    """
+
+    if not any(a.GetNumRadicalElectrons() or a.GetFormalCharge() for a in mol.GetAtoms()):
+        return [mol], False
+    base = _kekulized(mol)
+    start: _Form = (
+        tuple(int(b.GetBondTypeAsDouble()) for b in base.GetBonds()),
+        tuple(a.GetFormalCharge() for a in base.GetAtoms()),
+        tuple(a.GetNumRadicalElectrons() for a in base.GetAtoms()),
+    )
+    seen = {start}
+    queue = [start]
+    for form in queue:
+        for nxt in _moves(form, base):
+            if nxt in seen:
+                continue
+            seen.add(nxt)
+            queue.append(nxt)
+            if len(seen) > MAX_FORMS:
+                return [mol], True
+    if len(seen) == 1:
+        return [mol], False
+    built = [b for b in (_build(base, form) for form in seen) if b is not None]
+    return (built or [mol]), False
+
+
+def _best(forms: list[Chem.Mol]) -> tuple[Chem.Mol, tuple]:
+    prefixes = [_rank(b, prefix_only=True) for b in forms]
+    leading = min(prefixes)
+    best = None
+    best_rank = None
+    for built, prefix in zip(forms, prefixes, strict=True):
+        if prefix != leading:
+            continue
+        rank = _rank(built)
+        if best_rank is None or rank < best_rank:
+            best, best_rank = built, rank
+    assert best is not None and best_rank is not None
+    return best, best_rank
+
+
+def _carry(form: Chem.Mol, mol: Chem.Mol) -> Chem.Mol:
+    """``form`` with the chirality tags, properties and surviving double-bond marks of ``mol``."""
+    out = Chem.RWMol(form)
+    for atom in out.GetAtoms():
+        atom.SetNumExplicitHs(atom.GetTotalNumHs())
+        atom.SetNoImplicit(True)
+        atom.SetChiralTag(mol.GetAtomWithIdx(atom.GetIdx()).GetChiralTag())
+    for bond in out.GetBonds():
+        orig = mol.GetBondWithIdx(bond.GetIdx())
+        if orig.GetBondTypeAsDouble() == bond.GetBondTypeAsDouble() and orig.GetStereo() != Chem.BondStereo.STEREONONE:
+            if orig.GetStereoAtoms():
+                bond.SetStereoAtoms(*orig.GetStereoAtoms())
+            bond.SetStereo(orig.GetStereo())
+    result = out.GetMol()
+    for key in mol.GetPropNames():
+        result.SetProp(key, mol.GetProp(key))
+    Chem.SanitizeMol(result)
+    Chem.AssignStereochemistry(result, cleanIt=True, force=True)
+    return result
+
+
+def resonance_representative(mol: Chem.Mol) -> Chem.Mol:
+    """The same molecule drawn as its display form; ``mol`` itself when it already is that form.
+
+    The winner has the fewest electron-deficient cationic heavy atoms (an oxocarbenium beats a carbocation), then the
+    fewest charged atoms, negative charge on the most electronegative atoms (positive on the
+    least), then the most aromatic atoms, the most stereo elements, the radical on the least electronegative atoms,
+    then the fewest sigma-shaped radical carbons (``[CH2]C=C=C`` over ``C=[C]C=C``), then the most benzenoid six-rings intact and no charge on an atom carrying H, then the smallest canonical
+    SMILES. Everything but the last tie-break is read on the isotope-free molecule, so a label never moves the
+    choice. A radical sitting beside another multiple bond is displayed as moving only as a vinyl-type radical next to a
+    conjugated or cumulated C=C; a charge never does. Atom order, isotopes and chirality tags are kept; double-bond marks
+    survive where the bond stays double. A system too large to enumerate is returned as drawn.
+    """
+
+    forms, capped = resonance_forms(mol)
+    if capped or (len(forms) == 1 and forms[0] is mol):
+        return mol
+    best, best_rank = _best(forms)
+    if best is None or best_rank == _rank(mol):
+        return mol
+    return _carry(best, mol)
+
+
+_MARKED = (Chem.BondStereo.STEREOE, Chem.BondStereo.STEREOZ, Chem.BondStereo.STEREOCIS, Chem.BondStereo.STEREOTRANS)
+
+
+def frame_smiles(mol: Chem.Mol) -> str:
+    """Stereo-free, isotope-free canonical SMILES of ``mol``: the drawing a stereo descriptor is written against."""
+    # Stereo is cleared before the hydrogens go, or RemoveHs keeps an H that defines a double bond's mark.
+    plain = Chem.RWMol(mol)
+    for atom in plain.GetAtoms():
+        atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+    for bond in plain.GetBonds():
+        bond.SetStereo(Chem.BondStereo.STEREONONE)
+        bond.SetBondDir(Chem.BondDir.NONE)
+    return Chem.MolToSmiles(_bare(plain.GetMol()), isomericSmiles=False)
+
+
+def entry_drawing(
+    drawn: Chem.Mol, representative: Chem.Mol, *, pin_drawn: bool = False, display: Chem.Mol | None = None
+) -> tuple[Chem.Mol, str | None]:
+    """The drawing an entry's stereo is read on, and its frame (``None`` when it is drawn as ``display``).
+
+    The representative when it keeps every marked double bond of ``drawn``; otherwise the best-ranked form that does
+    (``drawn`` itself always qualifies). The double bonds of an allene or cumulene count as marked. ``pin_drawn`` forces ``drawn``, for a label written against it.
+    ``display`` is the species' stored form (default: ``representative``); a drawing the enumerator does not connect to
+    it keeps its own frame.
+    """
+
+    marked = [
+        (b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in drawn.GetBonds() if b.GetStereo() in _MARKED
+    ]
+    # An allene or cumulene is marked in the SMILES text, by atom position: its bonds stay double too.
+    for element in stereo.frame_from_mol(drawn).elements:
+        if element.kind in ("axial", "cumulene"):
+            marked.extend(zip(element.chain, element.chain[1:], strict=False))
+
+    def keeps(form: Chem.Mol) -> bool:
+        return all(form.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() == 2.0 for a, b in marked)
+
+    if not pin_drawn and (representative is drawn or keeps(representative)):
+        chosen = representative
+    elif pin_drawn:
+        chosen = drawn
+    else:
+        forms, _capped = resonance_forms(drawn)
+        keepers = [f for f in forms if keeps(f)]
+        best, best_rank = _best(keepers) if keepers else (None, None)
+        if best is None or best_rank == _rank(drawn):
+            chosen = drawn
+        else:
+            chosen = _carry(best, drawn)
+    frame = frame_smiles(chosen)
+    return chosen, (None if frame == frame_smiles(representative if display is None else display) else frame)
+
+
+def has_sigma_radical_carbon(mol: Chem.Mol) -> bool:
+    """Whether a carbon of ``mol`` is a sigma-shaped radical (``C=[C]C=C``)."""
+    return any(is_sigma_radical_carbon(a) for a in mol.GetAtoms())

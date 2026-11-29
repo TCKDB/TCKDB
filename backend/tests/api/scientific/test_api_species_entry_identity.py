@@ -421,8 +421,9 @@ def test_derivation_covers_the_whole_unique_constraint():
     constraint = next(
         i for i in SpeciesEntry.__table__.indexes if i.name == "uq_species_entry_species_id"
     )
-    # ``stereo_label`` is the injective display text of the key column ``stereo_descriptor``.
-    columns = {"stereo_label" if c.name == "stereo_descriptor" else c.name for c in constraint.columns} - {
+    # ``stereo_label`` is the injective display text of the key columns ``stereo_descriptor`` and ``stereo_frame_smiles``.
+    stereo_columns = {"stereo_descriptor", "stereo_frame_smiles"}
+    columns = {"stereo_label" if c.name in stereo_columns else c.name for c in constraint.columns} - {
         "species_id"
     }
     assert columns == set(IDENTITY_COLUMNS), (
