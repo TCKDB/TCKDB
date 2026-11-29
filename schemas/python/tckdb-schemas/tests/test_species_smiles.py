@@ -31,6 +31,9 @@ REFUSED = [
     ("[CH65540]", "hydrogen_count_out_of_range", 3),
     ("[CH256]", "hydrogen_count_out_of_range", 3),
     ("[NH260+]", "hydrogen_count_out_of_range", 3),
+    ("[C@TH1H65540]", "hydrogen_count_out_of_range", 7),
+    ("[Si@OH1H65540]", "hydrogen_count_out_of_range", 8),
+    ("[C@TH1H257](F)(Cl)Br", "hydrogen_count_out_of_range", 7),
     ("[70000C]", "isotope_out_of_range", 1),
     ("[65549C]", "isotope_out_of_range", 1),
     ("[1000C]", "isotope_out_of_range", 1),
@@ -44,7 +47,7 @@ ACCEPTED = [
     "[2H]C", "[13CH4]", "[235U]", "[NH4+]", "[O-][N+](=O)C", "[Fe+3]", "[U+92]", "[H+]", "[H]",
     "C[C@H](O)F", "[C@@H](F)(Cl)Br", "F/C=C/F", "C/C=C\\C", "[NH3]->[Cu]", "C<-[NH3]", "c1ccccc1",
     "c1cc[nH]c1", "C#C", "C$C", "C1CC%10CC1%10", "[CH3:1]C", "[Na+].[Cl-]", "[C@TH1H](F)(Cl)Br",
-    "[C@SP1](F)(Cl)(Br)I", "[O--]", "[Mg++]", "[C+118]", "[300C]", "[He]", "O=O", "[#6]C", "[#10]", "[CH4]", "[H2]", "[Hg+2]", "[CH99]",
+    "[C@SP1](F)(Cl)(Br)I", "[O--]", "[Mg++]", "[C+118]", "[300C]", "[He]", "O=O", "[#6]C", "[#10]", "[CH4]", "[H2]", "[Hg+2]", "[CH99]", "[C@OH30](F)(Cl)(Br)(I)(O)N",
 ]
 
 

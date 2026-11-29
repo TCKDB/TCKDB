@@ -80,9 +80,9 @@ def check_species_smiles(value: str, *, allow_wildcard: bool = False, allow_labe
         zero = _ATOMIC_NUMBER_ZERO.search(body)
         if zero and not allow_wildcard:
             raise _refuse("wildcard_atom", start + zero.start())
-        hydrogens = _HYDROGENS.search(body)
-        if hydrogens and int(hydrogens.group(1)) > _MAX_HYDROGEN_COUNT:
-            raise _refuse("hydrogen_count_out_of_range", start + hydrogens.start(1))
+        for hydrogens in _HYDROGENS.finditer(body):
+            if int(hydrogens.group(1)) > _MAX_HYDROGEN_COUNT:
+                raise _refuse("hydrogen_count_out_of_range", start + hydrogens.start(1))
         charge = _CHARGE.search(_CLASS.sub("", body))
         if charge:
             magnitude = int(charge.group(2)) if charge.group(2) else len(charge.group(3))
