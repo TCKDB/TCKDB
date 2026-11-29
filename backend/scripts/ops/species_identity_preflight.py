@@ -9,8 +9,8 @@ transaction, and prints:
   the calculations and live reactions they hold;
 * ``blocks``: what would stop the migration (a reaction that would hold one species on both sides, an entry whose
   stereo cannot be carried, entries of different stationary-point kinds);
-* ``entry_stereo``: entries whose drawing changes, those that cannot carry their stereo, and those that stay on
-  their own drawing.
+* ``entry_stereo``: entries whose drawing changes or that stay on their own drawing (``stereo_frame_smiles``), and
+  those that cannot carry their stereo.
 
 Exit status: 0 nothing to change, 1 changes and no block, 2 the migration would stop.
 
@@ -72,7 +72,7 @@ def build_report(session: Session) -> dict:
                 "blocked": e.blocked,
             }
             for e in plan.entries
-            if e.drawing_changed
+            if e.drawing_changed or e.stays_on_own_drawing
         ],
     }
 
@@ -92,7 +92,7 @@ def _print(report: dict) -> None:
     print(f"blocks: {len(report['blocks'])}")
     for b in report["blocks"]:
         print(f"  {b}")
-    print(f"entries with a changed drawing: {len(report['entry_stereo'])}")
+    print(f"entries with a changed drawing or frame: {len(report['entry_stereo'])}")
     for e in report["entry_stereo"]:
         state = "blocked" if e["blocked"] else "stays on its own drawing" if e["stays_on_own_drawing"] else "carried"
         print(f"  {e['public_ref']}: {e['old_descriptor']} -> {e['descriptor']} ({state})")

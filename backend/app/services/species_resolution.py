@@ -548,8 +548,23 @@ def _element_atoms(mol: Chem.Mol) -> set[tuple[int, ...]]:
     return {tuple(e.atoms) for e in stereo.frame_from_mol(mol).elements}
 
 
-def _entry_drawing_of(payload: SpeciesEntryIdentityPayload) -> tuple[Chem.Mol, str | None]:
-    """The resonance form the entry's stereo is read on (marked bonds stay double), and its frame."""
+def _display_mol(display_smiles: str | None) -> Chem.Mol | None:
+    if display_smiles is None:
+        return None
+    try:
+        return drawn_identity_mol_from_smiles(display_smiles)
+    except ValueError:
+        return None
+
+
+def _entry_drawing_of(
+    payload: SpeciesEntryIdentityPayload, display_smiles: str | None = None
+) -> tuple[Chem.Mol, str | None]:
+    """The resonance form the entry's stereo is read on (marked bonds stay double), and its frame.
+
+    The frame is read against ``display_smiles``, the species' stored form; without one, against the deposit's own
+    display form (what a new species would store).
+    """
     drawn = drawn_identity_mol_from_smiles(payload.smiles)
     representative = resonance_representative(drawn)
     pin = False
@@ -559,12 +574,19 @@ def _entry_drawing_of(payload: SpeciesEntryIdentityPayload) -> tuple[Chem.Mol, s
         if not drawn_elements or drawn_elements & _element_atoms(representative):
             _refuse_label_on_other_resonance_form(representative, label)
         pin = True
-    return entry_drawing(drawn, representative, pin_drawn=pin)
+    return entry_drawing(drawn, representative, pin_drawn=pin, display=_display_mol(display_smiles))
+
+
+def _stated_frame(resolved: stereo.ResolvedStereo, frame: str | None) -> str | None:
+    """No descriptor, no frame: with no stereo letter there is nothing for a drawing to name."""
+    return None if resolved.descriptor is None else frame
 
 
 def resolve_entry_stereo(
     payload: SpeciesEntryIdentityPayload,
     geometries: Sequence[GeometryPayload] = (),
+    *,
+    display_smiles: str | None = None,
 ) -> stereo.ResolvedStereo:
     """The stereo an entry deposited with ``payload`` and ``geometries`` resolves to. Pure: no database.
 
@@ -575,17 +597,18 @@ def resolve_entry_stereo(
     deposited as the other isomer is a contradiction, not something to ignore.
 
     The elements are read on the resonance form that keeps every double-bond mark of the SMILES
-    (:func:`app.chemistry.resonance.entry_drawing`); ``frame_smiles`` names it when it is not the stored form.
+    (:func:`app.chemistry.resonance.entry_drawing`); ``frame_smiles`` names it when there is a descriptor and the
+    drawing is not the species' stored form ``display_smiles`` (default: the deposit's own display form).
 
     :raises CodedValueError: ``species_stereo_contradiction`` or ``species_stereo_label_invalid``.
     """
 
     if is_electron(payload):
         return stereo.ResolvedStereo(None, None, None)
-    mol, frame = _entry_drawing_of(payload)
+    mol, frame = _entry_drawing_of(payload, display_smiles)
     sources = [(g.xyz_text, dict(parse_xyz(g).isotopes)) for g in geometries]
     resolved = stereo.resolve_stereo(stereo.frame_from_mol(mol), geometries=sources, supplied_label=payload.stereo_label)
-    return dataclasses.replace(resolved, frame_smiles=frame)
+    return dataclasses.replace(resolved, frame_smiles=_stated_frame(resolved, frame))
 
 
 def resolve_species_entry(
@@ -646,6 +669,11 @@ def resolve_species_entry(
     )
 
     species = resolve_species(session, payload)
+    entry_mol: Chem.Mol | None = None
+    if not is_electron(payload):
+        # The letters name bonds of the entry's own drawing; the frame says whether that is the species' stored form.
+        entry_mol, frame = _entry_drawing_of(payload, species.smiles)
+        resolved_stereo = dataclasses.replace(resolved_stereo, frame_smiles=_stated_frame(resolved_stereo, frame))
 
     # A free electron has no molecular graph, so every graph-derived column
     # stays NULL: no isotope key (no nuclei to label), no ``mol`` and no
@@ -658,14 +686,14 @@ def resolve_species_entry(
         # Auto-derive unmapped_smiles and mol SMILES for the RDKit cartridge
         unmapped = payload.unmapped_smiles
         mol_smiles: str | None
-        if is_electron(payload):
+        if entry_mol is None:
             unmapped = None
             mol_smiles = None
         else:
             if unmapped is None:
                 unmapped = derive_unmapped_smiles(payload.smiles)
 
-            mol_smiles = Chem.MolToSmiles(_entry_drawing_of(payload)[0], canonical=True)
+            mol_smiles = Chem.MolToSmiles(entry_mol, canonical=True)
 
         try:
             with session.begin_nested():

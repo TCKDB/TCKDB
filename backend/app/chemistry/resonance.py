@@ -336,19 +336,25 @@ _MARKED = (Chem.BondStereo.STEREOE, Chem.BondStereo.STEREOZ, Chem.BondStereo.STE
 
 def frame_smiles(mol: Chem.Mol) -> str:
     """Stereo-free, isotope-free canonical SMILES of ``mol``: the drawing a stereo descriptor is written against."""
-    bare = Chem.RWMol(_bare(mol))
-    for atom in bare.GetAtoms():
+    # Stereo is cleared before the hydrogens go, or RemoveHs keeps an H that defines a double bond's mark.
+    plain = Chem.RWMol(mol)
+    for atom in plain.GetAtoms():
         atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
-    for bond in bare.GetBonds():
+    for bond in plain.GetBonds():
         bond.SetStereo(Chem.BondStereo.STEREONONE)
-    return Chem.MolToSmiles(bare.GetMol(), isomericSmiles=False)
+        bond.SetBondDir(Chem.BondDir.NONE)
+    return Chem.MolToSmiles(_bare(plain.GetMol()), isomericSmiles=False)
 
 
-def entry_drawing(drawn: Chem.Mol, representative: Chem.Mol, *, pin_drawn: bool = False) -> tuple[Chem.Mol, str | None]:
-    """The drawing an entry's stereo is read on, and its frame (``None`` when it is the representative).
+def entry_drawing(
+    drawn: Chem.Mol, representative: Chem.Mol, *, pin_drawn: bool = False, display: Chem.Mol | None = None
+) -> tuple[Chem.Mol, str | None]:
+    """The drawing an entry's stereo is read on, and its frame (``None`` when it is drawn as ``display``).
 
     The representative when it keeps every marked double bond of ``drawn``; otherwise the best-ranked form that does
     (``drawn`` itself always qualifies). The double bonds of an allene or cumulene count as marked. ``pin_drawn`` forces ``drawn``, for a label written against it.
+    ``display`` is the species' stored form (default: ``representative``); a drawing the enumerator does not connect to
+    it keeps its own frame.
     """
 
     marked = [
@@ -375,7 +381,7 @@ def entry_drawing(drawn: Chem.Mol, representative: Chem.Mol, *, pin_drawn: bool 
         else:
             chosen = _carry(best, drawn)
     frame = frame_smiles(chosen)
-    return chosen, (None if frame == frame_smiles(representative) else frame)
+    return chosen, (None if frame == frame_smiles(representative if display is None else display) else frame)
 
 
 def has_sigma_radical_carbon(mol: Chem.Mol) -> bool:

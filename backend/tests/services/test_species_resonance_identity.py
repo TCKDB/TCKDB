@@ -355,6 +355,13 @@ def test_dry_run_preview_reads_the_frame_against_the_stored_form(db_session):
     assert preview("C[CH]/C=C/[CH2]") == ["would_reuse", "would_create"]
 
 
+@pytest.mark.parametrize("smiles", ["[2H]C/C=C/C", "[H]/N=N\\[H]"])
+def test_an_isotope_label_or_a_stereo_hydrogen_leaves_the_frame_on_the_stored_form(db_session, smiles):
+    entry = _entry(db_session, smiles, 1)
+    assert entry.stereo_descriptor in ("E", "Z")
+    assert entry.stereo_frame_smiles is None
+
+
 def test_unconnected_drawings_without_stereo_share_one_entry(db_session):
     closed = _entry(db_session, "O=O", 1)
     diradical = _entry(db_session, "[O][O]", 1)
