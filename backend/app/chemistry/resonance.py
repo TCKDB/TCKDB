@@ -319,12 +319,16 @@ def entry_drawing(drawn: Chem.Mol, representative: Chem.Mol, *, pin_drawn: bool 
     """The drawing an entry's stereo is read on, and its frame (``None`` when it is the representative).
 
     The representative when it keeps every marked double bond of ``drawn``; otherwise the best-ranked form that does
-    (``drawn`` itself always qualifies). ``pin_drawn`` forces ``drawn``, for a label written against it.
+    (``drawn`` itself always qualifies). The double bonds of an allene or cumulene count as marked. ``pin_drawn`` forces ``drawn``, for a label written against it.
     """
 
     marked = [
         (b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in drawn.GetBonds() if b.GetStereo() in _MARKED
     ]
+    # An allene or cumulene is marked in the SMILES text, by atom position: its bonds stay double too.
+    for element in stereo.frame_from_mol(drawn).elements:
+        if element.kind in ("axial", "cumulene"):
+            marked.extend(zip(element.chain, element.chain[1:], strict=False))
 
     def keeps(form: Chem.Mol) -> bool:
         return all(form.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() == 2.0 for a, b in marked)

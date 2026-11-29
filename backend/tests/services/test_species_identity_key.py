@@ -233,3 +233,10 @@ def test_drawn_mol_is_unchanged_by_key():
     before = Chem.MolToSmiles(mol)
     identity_key_of_smiles("C=C(C)[O]")
     assert Chem.MolToSmiles(mol) == before
+
+
+def test_a_structure_inchi_cannot_encode_is_keyed_on_its_canonical_smiles(db_session):
+    key = identity_key_of_smiles("*C")
+    assert key == "smiles:" + Chem.MolToSmiles(Chem.MolFromSmiles("*C"))
+    species = resolve_species(db_session, _payload("*C", 1))
+    assert species.identity_inchi_fixedh == key

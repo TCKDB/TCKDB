@@ -44,7 +44,7 @@ def test_reviewer_run_centres_labels(smiles: str, expected: str) -> None:
     [
         ("[1H]C(F)=[C@]=CC", "[H]C(F)=[C@]=CC"),
         ("[1H]OCC(F)=[C@]=CC", "OCC(F)=[C@]=CC"),
-        ("[12C]C=[C@]=CC", "CC=[C@]=CC"),
+        ("[12CH3]C=[C@]=CC", "CC=[C@]=CC"),
     ],
 )
 def test_a_standard_isotope_in_the_text_reads_like_the_plain_atom(smiles: str, twin: str) -> None:

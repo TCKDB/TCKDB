@@ -354,3 +354,11 @@ def test_n_oxide_dative_and_charge_separated_are_one():
     keys = {_key("C[N+](C)(C)[O-]", 1), _key("C[N](C)(C)->[O]", 1), _key("C[N](C)(C)=O", 1)}
     assert len(keys) == 1
     assert keys.pop()[1]
+
+
+def test_an_allene_mark_on_a_radical_drawing_survives_the_display_form():
+    from app.services.species_resolution import resolve_entry_stereo
+
+    marked = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="[12C]C=[C@]=CC", charge=0, multiplicity=3))
+    plain = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="CC=[C@]=CC", charge=0, multiplicity=1))
+    assert marked.descriptor == plain.descriptor == "Ra"

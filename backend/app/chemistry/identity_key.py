@@ -21,7 +21,7 @@ _OPTIONS = "/FixedH /SNon"
 def species_identity_key(constitution: Chem.Mol) -> str:
     """The identity key of an isotope-free, stereo-free molecule.
 
-    :raises ValueError: When InChI cannot be made for the skeleton.
+    A structure InChI cannot encode is keyed on its canonical SMILES, prefixed ``smiles:``.
     """
 
     skeleton = Chem.RWMol(constitution)
@@ -42,7 +42,8 @@ def species_identity_key(constitution: Chem.Mol) -> str:
     with rdBase.BlockLogs():
         key = Chem.MolToInchi(skeleton.GetMol(), options=_OPTIONS)
     if not key:
-        raise ValueError("RDKit could not make an identity key for the structure")
+        # InChI cannot encode every structure (a dummy atom): the canonical drawing is the key, never "".
+        return "smiles:" + Chem.MolToSmiles(constitution)
     return key
 
 
