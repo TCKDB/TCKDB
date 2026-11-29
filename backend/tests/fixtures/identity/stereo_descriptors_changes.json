@@ -1,16 +1,4 @@
 {
- "corpus#1008:[12C]C=[C@]=CC": {
-  "new": {
-   "descriptor": "Ra,?",
-   "resolution": "partial",
-   "stereo_smiles": null
-  },
-  "old": {
-   "descriptor": "Ra",
-   "resolution": "resolved",
-   "stereo_smiles": null
-  }
- },
  "corpus#1169:[CH2]C=C(C)[13CH3]": {
   "new": {
    "descriptor": "?",
@@ -23,34 +11,10 @@
    "stereo_smiles": null
   }
  },
- "corpus#1170:[CH2]C=C=CC": {
-  "new": {
-   "descriptor": "?,?",
-   "resolution": "unresolved",
-   "stereo_smiles": null
-  },
-  "old": {
-   "descriptor": "?",
-   "resolution": "unresolved",
-   "stereo_smiles": null
-  }
- },
- "corpus#1196:[C]C=C=CC": {
-  "new": {
-   "descriptor": "?,?",
-   "resolution": "unresolved",
-   "stereo_smiles": null
-  },
-  "old": {
-   "descriptor": "?",
-   "resolution": "unresolved",
-   "stereo_smiles": null
-  }
- },
  "corpus#229:C/C=C1/C=CC=C[CH]1": {
   "new": {
-   "descriptor": "Z",
-   "resolution": "resolved",
+   "descriptor": null,
+   "resolution": null,
    "stereo_smiles": null
   },
   "old": {
@@ -80,18 +44,6 @@
   "old": {
    "descriptor": null,
    "resolution": null,
-   "stereo_smiles": null
-  }
- },
- "corpus#367:C=C[C]=CC": {
-  "new": {
-   "descriptor": "?,?",
-   "resolution": "unresolved",
-   "stereo_smiles": null
-  },
-  "old": {
-   "descriptor": "?",
-   "resolution": "unresolved",
    "stereo_smiles": null
   }
  },

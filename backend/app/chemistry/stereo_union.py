@@ -139,16 +139,22 @@ def _apply_anchor(drawn: Chem.Mol, anchor: Chem.Mol, to_anchor: dict[int, int]) 
 
 
 def _signature(constitution: Chem.Mol) -> tuple:
-    """Bond orders (as double-or-higher pairs), charges and radicals of a stereo-free molecule."""
+    """Double, higher and aromatic bonds (as pairs with their order), charges and radicals of a stereo-free molecule.
 
-    kekule = resonance._kekulized(constitution)
+    Aromatic bonds stay aromatic, so the two Kekule structures of a ring are one signature.
+    """
+
     bonds = frozenset(
-        (min(b.GetBeginAtomIdx(), b.GetEndAtomIdx()), max(b.GetBeginAtomIdx(), b.GetEndAtomIdx()), _order(b))
-        for b in kekule.GetBonds()
-        if _order(b) >= 2
+        (
+            min(b.GetBeginAtomIdx(), b.GetEndAtomIdx()),
+            max(b.GetBeginAtomIdx(), b.GetEndAtomIdx()),
+            b.GetBondTypeAsDouble(),
+        )
+        for b in constitution.GetBonds()
+        if b.GetBondTypeAsDouble() > 1
     )
-    charges = frozenset((a.GetIdx(), a.GetFormalCharge()) for a in kekule.GetAtoms() if a.GetFormalCharge())
-    radicals = frozenset((a.GetIdx(), a.GetNumRadicalElectrons()) for a in kekule.GetAtoms() if a.GetNumRadicalElectrons())
+    charges = frozenset((a.GetIdx(), a.GetFormalCharge()) for a in constitution.GetAtoms() if a.GetFormalCharge())
+    radicals = frozenset((a.GetIdx(), a.GetNumRadicalElectrons()) for a in constitution.GetAtoms() if a.GetNumRadicalElectrons())
     return bonds, charges, radicals
 
 
@@ -347,6 +353,8 @@ def entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> EntryF
         found = stereo.frame_from_mol(plain)
         form_pairs.append({tuple(sorted(e.atoms)) for e in found.elements if e.kind == "double_bond"})
     taken = {tuple(sorted(e.atoms)) for e in base.elements if len(e.atoms) == 2}
+    for e in base.elements:
+        taken.update(tuple(sorted(pair)) for pair in zip(e.chain, e.chain[1:], strict=False))
     union = set().union(*form_pairs) - taken
     if not union:
         return entry
@@ -374,20 +382,70 @@ def entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> EntryF
         references[element.atoms] = plain_forms[best]
         constitutions[element.atoms] = constitution_forms[best]
 
-    elements = (*base.elements, *partial)
-    frame = dataclasses.replace(base, elements=elements, cache={})
-    frame.cache["union"] = UnionReader(drawn, references, constitutions)
-    frame.cache["perms"] = _permutations(frame, skeleton, ranks, start, signatures)
-    if frame.cache["perms"] is None:
-        frame.cache["perms"] = (tuple(range(len(elements))),)
-        frame.cache["capped"] = True
+    forms_of = {(stereo.PARTIAL_BOND, e.atoms): constitutions[e.atoms] for e in partial}
+    for e in base.elements:
+        if e.kind == "double_bond":
+            forms_of[(e.kind, e.atoms)] = base.constitution
+    while True:
+        elements = (*base.elements, *partial)
+        frame = dataclasses.replace(base, elements=elements, cache={})
+        found = _permutations(frame, skeleton, ranks, start, signatures, forms_of)
+        if found is None:
+            perms, flips = (tuple(range(len(elements))),), {}
+            frame.cache["capped"] = True
+        else:
+            perms, flips = found
+        fixed_turned = {
+            i
+            for perm, turned in flips.items()
+            for i, hit in enumerate(turned)
+            if hit and perm[i] == i and elements[i].kind == stereo.PARTIAL_BOND
+        }
+        if not fixed_turned:
+            break
+        partial = [e for i, e in enumerate(elements) if e.kind == stereo.PARTIAL_BOND and i not in fixed_turned]
+    if not partial:
+        return entry
+    frame.cache["union"] = UnionReader(
+        drawn, {e.atoms: references[e.atoms] for e in partial}, {e.atoms: constitutions[e.atoms] for e in partial}
+    )
+    frame.cache["perms"] = perms
+    frame.cache["perm_flips"] = flips
     entry.frame = frame
     entry.union_pairs = tuple(e.atoms for e in partial)
     return entry
 
 
-def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: tuple, signatures: set):
-    """Element permutations of the skeleton automorphisms that map the resonance set onto itself; ``None`` past the cap."""
+def _turns(form: Chem.Mol, other: Chem.Mol, atoms: tuple[int, ...]) -> bool:
+    """Whether the same geometry about the bond ``atoms`` reads as opposite letters on ``form`` and ``other``."""
+
+    a, b = atoms
+    letters = []
+    for mol in (form, other):
+        work = Chem.RWMol(mol)
+        bond = work.GetBondBetweenAtoms(a, b)
+        near = [n.GetIdx() for n in work.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() != b]
+        far = [n.GetIdx() for n in work.GetAtomWithIdx(b).GetNeighbors() if n.GetIdx() != a]
+        if bond is None or bond.GetBondType() != Chem.BondType.DOUBLE or not near or not far:
+            return False
+        first, second = (min(near), min(far)) if bond.GetBeginAtomIdx() == a else (min(far), min(near))
+        bond.SetStereoAtoms(first, second)
+        bond.SetStereo(Chem.BondStereo.STEREOCIS)
+        probe = work.GetMol()
+        try:
+            rdCIPLabeler.AssignCIPLabels(probe)
+        except (ValueError, RuntimeError):
+            return False
+        letters.append(stereo._bond_token(probe.GetBondBetweenAtoms(a, b)))
+    return letters[0] in ("E", "Z") and letters[1] in ("E", "Z") and letters[0] != letters[1]
+
+
+def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: tuple, signatures: set, forms_of: dict):
+    """Element permutations of the skeleton automorphisms that map the resonance set onto itself, and which letters turn.
+
+    ``flips[perm][i]`` is true when the letter read at element ``i`` is the opposite one on the image form
+    (see :func:`app.chemistry.stereo.permute_tokens`). ``None`` past the cap.
+    """
 
     colored = Chem.RWMol(skeleton)
     for atom, rank in zip(colored.GetAtoms(), ranks, strict=True):
@@ -397,8 +455,10 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
     if len(matches) >= stereo._AUTOMORPHISM_CAP:
         return None
     index = stereo._element_index(frame)
-    identity = tuple(range(len(frame.elements)))
-    perms = {identity}
+    n = len(frame.elements)
+    identity = tuple(range(n))
+    perms: set[tuple[int, ...]] = {identity}
+    flips: dict[tuple[int, ...], tuple[bool, ...]] = {}
     for sigma in matches:
         if _permuted(start, sigma) not in signatures:
             continue
@@ -412,8 +472,23 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
                 break
             image.append(target)
         else:
-            perms.add(tuple(image))
-    return tuple(sorted(perms))
+            perm = tuple(image)
+            perms.add(perm)
+            turned = []
+            order = [0] * len(sigma)
+            for atom, moved in enumerate(sigma):
+                order[moved] = atom
+            for i, element in enumerate(frame.elements):
+                form = forms_of.get((element.kind, element.atoms))
+                target = frame.elements[perm[i]]
+                other = forms_of.get((target.kind, target.atoms))
+                if form is None or other is None:
+                    turned.append(False)
+                    continue
+                turned.append(_turns(Chem.RenumberAtoms(form, order), other, target.atoms))
+            if any(turned):
+                flips.setdefault(perm, tuple(turned))
+    return tuple(sorted(perms)), flips
 
 
 def label_tokens(entry: EntryFrame, label: str) -> list[str]:

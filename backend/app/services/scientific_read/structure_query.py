@@ -117,12 +117,20 @@ def identity_key_of_query(smiles: str) -> str:
     return identity_key_of_smiles(smiles) or smiles
 
 
-def entry_stereo_descriptor_of_query(kind: StructureQueryKind, value: str) -> str | None:
+def entry_stereo_descriptor_of_query(
+    kind: StructureQueryKind,
+    value: str,
+    *,
+    display_smiles: str | None = None,
+    charge: int = 0,
+    multiplicity: int | None = None,
+) -> str | None:
     """The entry stereo descriptor a SMILES query's marks specify, if any.
 
-    Used by the entry-level isomeric search: ``C/C=C/C`` names ``E``. ``None``
-    when the query is not a SMILES, carries no stereo-capable element, or
-    cannot be parsed.
+    Used by the entry-level isomeric search: ``C/C=C/C`` names ``E``. With the stored drawing of a species
+    (``display_smiles``, ``charge``, ``multiplicity``) the marks are read on that species' own frame, the one its
+    entries' descriptors are written on, so a partial double bond is named too. ``None`` when the query is not a
+    SMILES, carries no stereo-capable element, or cannot be read.
     """
     if kind is not StructureQueryKind.smiles:
         return None
@@ -130,9 +138,18 @@ def entry_stereo_descriptor_of_query(kind: StructureQueryKind, value: str) -> st
         mol = identity_mol_from_smiles(value)
     except ValueError:
         return None
+    if display_smiles is None:
+        try:
+            return descriptor_of_mol(mol)
+        except CodedValueError:
+            return None
+    from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
+    from app.services.species_resolution import resolve_entry_stereo
+
     try:
-        return descriptor_of_mol(mol)
-    except CodedValueError:
+        payload = SpeciesEntryIdentityPayload(smiles=value, charge=charge, multiplicity=multiplicity or 1)
+        return resolve_entry_stereo(payload, display_smiles=display_smiles).descriptor
+    except (CodedValueError, ValueError):
         return None
 
 

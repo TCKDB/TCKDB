@@ -246,6 +246,34 @@ def test_isomeric_search_finds_only_the_matching_entry(client: TestClient, db_se
     }
 
 
+def test_isomeric_search_reads_the_query_on_the_species_frame(client: TestClient, db_session) -> None:
+    """A species with a partial double bond has an element the query's own drawing does not name."""
+    from tests.services._union_stereo_geometries import xyz_of
+
+    stored = {
+        label: _resolve(db_session, smiles, multiplicity=2)
+        for label, smiles in {"?,E": "CC/C=C/[CH]C", "?,Z": "CC/C=C\\[CH]C", "?,?": "CCC=C[CH]C"}.items()
+    }
+    smiles = "CC=C[CH]CC"
+    both = {
+        label: _resolve(
+            db_session, smiles, multiplicity=2, xyz=xyz_of(smiles, [((0, 1, 2, 3), a), ((1, 2, 3, 4), b)])
+        )
+        for label, (a, b) in {"E,E": (180.0, 180.0), "Z,E": (0.0, 180.0)}.items()
+    }
+    assert {e.species_id for e in (*stored.values(), *both.values())} == {stored["?,E"].species_id}
+    assert {label: e.stereo_descriptor for label, e in (*stored.items(), *both.items())} == {
+        label: label for label in (*stored, *both)
+    }
+
+    def hits(query: str) -> set[str]:
+        return {r["species_entry_ref"] for r in _hits(client, query_smiles=query, isomeric=True)}
+
+    assert hits("CC/C=C/[CH]C") == {stored["?,E"].public_ref}
+    assert hits("CC/C=C\\[CH]C") == {stored["?,Z"].public_ref}
+    assert hits("CCC=C[CH]C") == {stored["?,?"].public_ref}
+
+
 def test_the_entry_label_says_an_unresolved_or_partial_entry_is_so(client: TestClient, db_session) -> None:
     """``species_entry_label`` is built from the descriptor and resolution, not the NULL display label."""
     entries = _seed_2_butene(db_session)

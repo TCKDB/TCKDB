@@ -2,7 +2,8 @@
 
 An entry's stereo is read against its species' stored drawing and the partial double bonds of that drawing's connected
 resonance set (:mod:`app.chemistry.stereo_union`). A species that gains such an element gets a longer descriptor for
-every entry that has stereo or geometry to read. The plan is SELECT only; the step stops, with the public refs, on a
+every entry that has stereo or geometry to read; an entry that has a stereo frame is read again on the stored drawing
+too. The plan is SELECT only; the step stops, with the public refs, on a
 contradiction between an entry's geometries and marks, on a stated letter the new descriptor would lose, and on entries
 that would then share a key.
 """
@@ -64,7 +65,7 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
     for species in species_rows:
         entries = session.execute(
             text(
-                "SELECT e.id, e.public_ref, e.stereo_descriptor, e.kind::text AS kind, "
+                "SELECT e.id, e.public_ref, e.stereo_descriptor, e.stereo_frame_smiles, e.kind::text AS kind, "
                 "e.electronic_state_kind::text AS esk, e.electronic_state_label, e.term_symbol, e.isotope_key, "
                 "mol_to_smiles(e.mol)::text AS mol_smiles FROM species_entry e "
                 "WHERE e.species_id = :s AND e.merged_into_species_entry_id IS NULL AND e.mol IS NOT NULL ORDER BY e.id"
@@ -79,14 +80,14 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
             continue
         plan.examined += len(entries)
         keyed: dict[tuple, list[str]] = defaultdict(list)
-        changed_here = False
+        check_keys = False
         for row in entries:
             descriptor = row.stereo_descriptor
             change = None
             try:
                 drawn = drawn_identity_mol_from_smiles(row.mol_smiles)
                 entry = stereo_union.entry_frame(drawn, display, species.multiplicity)
-                if entry.union_pairs:
+                if entry.union_pairs or row.stereo_frame_smiles is not None:
                     entry.refuse_stray_marks()
                     resolved = stereo.resolve_stereo(entry.frame, geometries=_entry_geometries(session, row.id))
                     if _letters(row.stereo_descriptor) - _letters(resolved.descriptor):
@@ -107,16 +108,18 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
                             resolved.label,
                         )
                         descriptor = resolved.descriptor
-                        changed_here = True
+                        check_keys = True
             except (CodedValueError, ValueError) as exc:
                 plan.stops.append(f"species_entry {row.public_ref}: its stereo cannot be read ({exc})")
                 continue
+            if row.stereo_frame_smiles is not None:
+                check_keys = True  # the key loses its frame, so entries that differed only by it now collide
             if change is not None:
                 plan.changes.append(change)
             keyed[(descriptor, row.kind, row.esk, row.electronic_state_label, row.term_symbol, row.isotope_key)].append(
                 row.public_ref
             )
-        if changed_here:
+        if check_keys:
             for refs in keyed.values():
                 if len(refs) > 1:
                     plan.stops.append("species entries that would share a key: " + ", ".join(refs))

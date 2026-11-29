@@ -36,7 +36,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -635,15 +635,30 @@ def _run_exact_query(
         "visible_statuses": _visible_status_values(visible),
     }
     if isomeric:
-        # The species key is stereo-blind; narrow to the entries whose stereo
-        # descriptor is the one the query's marks name. A query with no stereo
-        # element (or no marks to read) leaves the species-level match alone. A species whose descriptor also names
-        # partial double bonds has tokens after the drawing's own.
-        descriptor = entry_stereo_descriptor_of_query(query_kind, query_value)
-        if descriptor is not None:
-            match_expr += " AND (se.stereo_descriptor = :stereo_descriptor OR se.stereo_descriptor LIKE :stereo_prefix)"
-            params["stereo_descriptor"] = descriptor
-            params["stereo_prefix"] = descriptor + ",%"
+        # The species key is stereo-blind: narrow each species to the entries whose descriptor is the one the query's
+        # marks name on that species' own frame. A species the query names no stereo element of keeps all its entries.
+        clauses = []
+        species_rows = session.execute(
+            select(Species.id, Species.smiles, Species.charge, Species.multiplicity).where(
+                Species.inchi_key == target_key
+            )
+        ).all()
+        for i, row in enumerate(species_rows):
+            descriptor = entry_stereo_descriptor_of_query(
+                query_kind,
+                query_value,
+                display_smiles=row.smiles,
+                charge=row.charge,
+                multiplicity=row.multiplicity,
+            )
+            params[f"isomeric_species_{i}"] = row.id
+            if descriptor is None:
+                clauses.append(f"sp.id = :isomeric_species_{i}")
+            else:
+                clauses.append(f"(sp.id = :isomeric_species_{i} AND se.stereo_descriptor = :isomeric_descriptor_{i})")
+                params[f"isomeric_descriptor_{i}"] = descriptor
+        if clauses:
+            match_expr += " AND (" + " OR ".join(clauses) + ")"
     match_expr = _bound(paging, match_expr, params)
     counts = _aggregate_status_counts(
         session, match_expr=match_expr, params=params

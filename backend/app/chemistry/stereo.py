@@ -811,6 +811,19 @@ def element_permutations(frame: StereoFrame) -> tuple[tuple[int, ...], ...]:
     return frame.cache["perms"]
 
 
+_FLIPPED = {"E": "Z", "Z": "E", "e": "z", "z": "e"}
+
+
+def permute_tokens(frame: StereoFrame, tokens, perm: tuple[int, ...]) -> tuple[str, ...]:
+    """``tokens`` read through ``perm``; a letter the automorphism turns over (a union frame only) is swapped."""
+
+    flips = frame.cache.get("perm_flips", {}).get(perm)
+    out = [tokens[perm[i]] for i in range(len(perm))]
+    if flips:
+        out = [_FLIPPED.get(t, t) if flips[i] else t for i, t in enumerate(out)]
+    return tuple(out)
+
+
 def _order_key(tokens) -> tuple[int, ...]:
     return tuple(_ORDER[t] for t in tokens)
 
@@ -840,7 +853,7 @@ def canonical_tokens(frame: StereoFrame, tokens) -> tuple[str, ...]:
     best: tuple[str, ...] | None = None
     best_key: tuple[int, ...] | None = None
     for perm in element_permutations(frame):
-        candidate = tuple(tokens[perm[i]] for i in range(len(tokens)))
+        candidate = permute_tokens(frame, tokens, perm)
         key = _order_key(candidate)
         if best_key is None or key < best_key:
             best, best_key = candidate, key
@@ -1746,7 +1759,7 @@ def _alignments(frame: StereoFrame, tokens, isomers) -> list[tuple[str, ...]]:
     perms = element_permutations(frame)
     for vector, _mol in isomers:
         for perm in perms:
-            u = tuple(vector[perm[i]] for i in range(len(vector)))
+            u = permute_tokens(frame, vector, perm)
             if all(t == UNKNOWN or t == x for t, x in zip(tokens, u, strict=True)):
                 aligned.append(u)
     return aligned
@@ -1968,11 +1981,10 @@ def merge_sources(frame: StereoFrame, current: list[str], incoming: list[str], *
         agrees, or when the best alignments give different configurations.
     """
 
-    n = len(current)
     best_agree = -1
     results: dict[tuple[str, ...], list[str]] = {}
     for perm in element_permutations(frame):
-        u = [incoming[perm[i]] for i in range(n)]
+        u = list(permute_tokens(frame, incoming, perm))
         if any(c != UNKNOWN and x != UNKNOWN and c != x for c, x in zip(current, u, strict=True)):
             continue
         agree = sum(1 for c, x in zip(current, u, strict=True) if c != UNKNOWN and c == x)

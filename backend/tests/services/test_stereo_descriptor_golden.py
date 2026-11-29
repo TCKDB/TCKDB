@@ -26,11 +26,15 @@ def test_descriptors_unchanged_except_listed():
         assert current[key] == change["new"], key
 
 
-def test_each_listed_change_gains_a_partial_bond_element():
+def test_each_listed_change_gains_a_partial_bond_element_or_loses_a_false_one():
     inputs = dict(golden._inputs())
-    for key in json.loads(CHANGES.read_text()):
+    for key, change in json.loads(CHANGES.read_text()).items():
         item = inputs[key]
         payload = SpeciesEntryIdentityPayload(smiles=item["smiles"], charge=item["charge"], multiplicity=item["multiplicity"])
         display = drawn_identity_mol_from_smiles(canonical_species_identity(payload)[0])
         entry = stereo_union.entry_frame(drawn_identity_mol_from_smiles(item["smiles"]), display, item["multiplicity"])
-        assert entry.union_pairs, key
+        if change["new"]["descriptor"] is None:
+            # a ring whose flip turns the letter over has no E/Z about its exocyclic bond
+            assert not entry.union_pairs, key
+        else:
+            assert entry.union_pairs, key

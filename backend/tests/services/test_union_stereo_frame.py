@@ -13,6 +13,7 @@ from app.api.error_contract import CodedValueError
 from app.chemistry import stereo
 from app.chemistry.resonance import resonance_forms
 from app.chemistry.species import canonical_species_identity
+from app.chemistry.stereo_union import entry_frame
 from app.schemas.fragments.geometry import GeometryPayload
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.services.species_resolution import resolve_entry_stereo
@@ -54,7 +55,7 @@ def test_geometry_backbone_isomers_split(name, smiles, torsions, charge, mult, e
     assert len(keys) == expected, sorted(keys, key=str)
 
 
-@pytest.mark.parametrize(("name", "smiles", "torsions", "charge", "mult", "expected"), BACKBONES[:2] + BACKBONES[3:], ids=[b[0] for b in BACKBONES[:2] + BACKBONES[3:]])
+@pytest.mark.parametrize(("name", "smiles", "torsions", "charge", "mult", "expected"), BACKBONES, ids=[b[0] for b in BACKBONES])
 def test_one_key_per_isomer_over_atom_orders(name, smiles, torsions, charge, mult, expected):
     for label, angles in backbone_isomers(smiles, torsions):
         keys = set()
@@ -78,7 +79,57 @@ CURATED = [
     ("1-methylpentadienyl anion", "CC=CC=C[CH2-]", -1, 1),
     ("hexatriene diyl", "[CH2]C=CC=C[CH2]", 0, 3),
     ("1-methylthioallyl", "CC=C[S]", 0, 2),
+    ("1-phenylethyl", "C[CH]c1ccccc1", 0, 2),
+    ("1-phenylethyl cation", "C[CH+]c1ccccc1", 1, 1),
+    ("1-(4-methylphenyl)ethyl", "C[CH]c1ccc(C)cc1", 0, 2),
+    ("N-methylanilino", "C[N]c1ccccc1", 0, 2),
+    ("1-(2-methylphenyl)ethyl", "C[CH]c1ccccc1C", 0, 2),
+    ("1-(2-pyridyl)ethyl", "C[CH]c1ccccn1", 0, 2),
 ]
+
+
+ARYL = [
+    ("1-phenylethyl", "C[CH]c1ccccc1", 0, 2, 1),
+    ("1-phenylethyl cation", "C[CH+]c1ccccc1", 1, 1, 1),
+    ("1-(4-methylphenyl)ethyl", "C[CH]c1ccc(C)cc1", 0, 2, 1),
+    ("N-methylanilino", "C[N]c1ccccc1", 0, 2, 1),
+    ("1-(2-methylphenyl)ethyl", "C[CH]c1ccccc1C", 0, 2, 2),
+    ("1-(2-pyridyl)ethyl", "C[CH]c1ccccn1", 0, 2, 2),
+]
+
+
+@pytest.mark.parametrize(("name", "smiles", "charge", "mult", "expected"), ARYL, ids=[a[0] for a in ARYL])
+def test_a_symmetric_aryl_ring_adds_no_element_and_an_unsymmetric_one_does(name, smiles, charge, mult, expected):
+    """The ring flip turns the letter over, so only a ring without that symmetry has a real E/Z about the bond."""
+
+    keys = set()
+    for angle in (0.0, 180.0):
+        per_angle = set()
+        for seed in (3, 5):
+            for order in range(6):
+                per_angle.add(_key(smiles, charge, mult, geometries=[geometry(smiles, [((0, 1, 2, 3), angle)], seed=seed, order=order)]))
+        assert len(per_angle) == 1, (angle, sorted(per_angle, key=str))
+        keys |= per_angle
+    assert len(keys) == expected, sorted(keys, key=str)
+
+
+@pytest.mark.parametrize("marks", [
+    ("C/C=C1/C=CC=C[CH]1", "C/C=C1\\C=CC=C[CH]1"),
+    ("C\\C=C1/C=CC=C[CH]1", "C/C=C1/C=CC=C[CH]1"),
+])
+def test_quinoid_marks_of_a_symmetric_ring_are_one_entry(marks):
+    stored = "C[CH]c1ccccc1"
+    assert len({_key(m, 0, 2, stored=stored) for m in marks}) == 1
+
+
+def test_a_linear_and_a_bent_sigma_vinyl_geometry_of_an_allyl_allene_agree():
+    smiles = "[CH2]C=C=CC"
+    keys = set()
+    for angle in (None, 150.0):
+        angles = [] if angle is None else [((1, 2, 3, 4), 0.0)]
+        keys.add(_key(smiles, 0, 2, geometries=[geometry(smiles, angles)]))
+    assert len({k[0].split(",")[0] for k in keys}) == 1
+    assert all("," not in k[0] for k in keys), keys
 
 
 def _ez_bonds(form):
@@ -112,7 +163,9 @@ def test_invariance_over_connected_drawings_and_routes(name, smiles, charge, mul
     stored = canonical_species_identity(_payload(smiles, charge, mult))[0]
     forms, _capped = resonance_forms(base)
     sets = [_ez_bonds(f) for f in forms]
-    union = sorted(frozenset().union(*sets), key=sorted)
+    entry = entry_frame(base, Chem.MolFromSmiles(stored), mult)
+    kept = {frozenset(entry.frame.marked_index[i] for i in e.atoms) for e in entry.frame.elements if len(e.atoms) == 2}
+    union = sorted((p for p in frozenset().union(*sets) if p in kept), key=sorted)
     skeleton = Chem.RWMol(base)
     for atom in skeleton.GetAtoms():
         atom.SetIsotope(atom.GetTotalNumHs() + 1)
@@ -148,7 +201,7 @@ def test_invariance_over_connected_drawings_and_routes(name, smiles, charge, mul
             marked_mol = Chem.Mol(form_h)
             Chem.AssignStereochemistryFrom3D(marked_mol)
             marked = Chem.MolToSmiles(Chem.RemoveHs(marked_mol))
-            info = tuple(sorted((tuple(sorted(p)), config[tuple(sorted(p))]) for p in bonds))
+            info = tuple(sorted((tuple(sorted(p)), config[tuple(sorted(p))]) for p in bonds if p in kept))
             over[info].add(("marks", _key(marked, charge, mult, stored=stored)))
             label = stereo.descriptor_of_mol(Chem.MolFromSmiles(marked))
             if label and any(t not in "?-" for t in label.split(",")):

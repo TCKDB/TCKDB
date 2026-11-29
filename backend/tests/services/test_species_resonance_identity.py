@@ -251,7 +251,9 @@ def test_a_label_on_a_drawing_sharing_an_element_with_the_stored_form_stays_on_i
     resolved = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles=drawn, charge=0, multiplicity=2, stereo_label="?,R"))
     assert resolved.descriptor == "?,S,?"
     marked = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="F[C@H](C(C)C)C=C[CH]C", charge=0, multiplicity=2))
-    assert "R" in marked.descriptor.split(",") or "S" in marked.descriptor.split(",")
+    other = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="F[C@@H](C(C)C)C=C[CH]C", charge=0, multiplicity=2))
+    assert resolved.descriptor == marked.descriptor
+    assert other.descriptor != marked.descriptor
 
 
 def test_a_label_on_a_drawing_sharing_an_element_is_stored_on_its_entry(db_session):
@@ -334,12 +336,17 @@ def test_marks_on_a_bond_the_stored_form_makes_single_survive(db_session):
 def test_e_and_z_entries_round_trip_through_find_species_entry(db_session):
     from app.services.species_resolution import find_species_entry, resolve_entry_stereo
 
-    for smiles in ("CC/C=C/[CH]C", "CC/C=C\\[CH]C", "C/C=C1/C=CC=C[CH]1"):
+    for smiles in ("CC/C=C/[CH]C", "CC/C=C\\[CH]C"):
         payload = _payload(smiles, 2)
         entry = _entry(db_session, smiles)
         found = find_species_entry(db_session, entry.species, payload, resolve_entry_stereo(payload))
         assert found is not None and found.id == entry.id
         assert any(token in ("E", "Z") for token in entry.stereo_descriptor.split(","))
+    # the quinoid drawing of a symmetric ring has no E/Z of its own, so it finds the entry of the aromatic drawing
+    aromatic = _entry(db_session, "C[CH]c1ccccc1")
+    payload = _payload("C/C=C1/C=CC=C[CH]1", 2)
+    found = find_species_entry(db_session, aromatic.species, payload, resolve_entry_stereo(payload))
+    assert found is not None and found.id == aromatic.id and aromatic.stereo_descriptor is None
 
 
 def test_no_path_maps_a_supplied_mark_to_unknown():
@@ -441,4 +448,4 @@ def test_an_allene_mark_on_a_radical_drawing_survives_the_display_form():
 
     marked = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="[12C]C=[C@]=CC", charge=0, multiplicity=3))
     plain = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="CC=[C@]=CC", charge=0, multiplicity=1))
-    assert (marked.descriptor, plain.descriptor) == ("Ra,?", "Ra")
+    assert (marked.descriptor, plain.descriptor) == ("Ra", "Ra")

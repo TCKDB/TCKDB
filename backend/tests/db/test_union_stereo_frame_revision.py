@@ -75,6 +75,13 @@ def test_plan_lists_changed_entries_and_ignores_scan_irc_and_path_geometries(scr
         ):
             other = _calculation(conn, entry, kind)
             _geometry(conn, other, xyz_of(SMILES, list(zip(TORSIONS, angles, strict=True))), role)
+        for kind, role, angles in (
+            ("opt", "scan_point", (0.0, 0.0)),
+            ("freq", "irc_forward", (0.0, 180.0)),
+            ("opt", "path_search_point", (180.0, 0.0)),
+        ):
+            other = _calculation(conn, entry, kind)
+            _geometry(conn, other, xyz_of(SMILES, list(zip(TORSIONS, angles, strict=True)), seed=11), role)
     with Session(engine) as session:
         plan = plan_union_stereo(session)
     assert plan.stops == []
@@ -113,6 +120,28 @@ def test_upgrade_stops_on_entries_that_would_share_a_key(scratch_db):
     done = _alembic("upgrade", REVISION, env, check=False)
     assert done.returncode != 0
     assert all(ref in done.stderr for ref in refs)
+
+
+def test_upgrade_stops_on_entries_that_differ_only_by_a_frame(scratch_db):
+    """No union element is involved: the species' resonance set adds none, yet dropping the frame merges the keys."""
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
+    with engine.begin() as conn:
+        species = _species(conn, "CC=CC", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 1, identity_key=True)
+        first = _entry_with_stereo(conn, species, "C/C=C/C", "E")
+        second = conn.scalar(
+            text(
+                "INSERT INTO species_entry (species_id, mol, stereo_descriptor, stereo_resolution, stereo_frame_smiles) "
+                "VALUES (:sp, mol_from_smiles(CAST('C/C=C/C' AS cstring)), 'E', CAST('resolved' AS stereo_resolution), "
+                "'CC=CC') RETURNING id"
+            ),
+            {"sp": species},
+        )
+        refs = [_ref(conn, first), _ref(conn, second)]
+    done = _alembic("upgrade", REVISION, env, check=False)
+    assert done.returncode != 0
+    assert all(ref in done.stderr for ref in refs)
+    assert "UniqueViolation" not in done.stderr
 
 
 def test_upgrade_rewrites_descriptors_and_drops_the_frame_column(scratch_db):
@@ -156,6 +185,9 @@ def test_entry_geometries_reads_only_final_and_initial(scratch_db):
         kept = xyz_of(SMILES, [(TORSIONS[0], 180.0), (TORSIONS[1], 180.0)])
         _geometry(conn, _calculation(conn, entry, "opt"), kept, "final")
         for seed, (kind, role) in enumerate((("scan", "scan_point"), ("irc", "irc_reverse"), ("path_search", "path_search_point")), 5):
+            _geometry(conn, _calculation(conn, entry, kind), xyz_of(SMILES, [(TORSIONS[0], 0.0)], seed=seed), role)
+        # the role alone excludes these: the calculation is an ordinary opt or freq
+        for seed, (kind, role) in enumerate((("opt", "scan_point"), ("freq", "irc_forward"), ("opt", "path_search_point")), 9):
             _geometry(conn, _calculation(conn, entry, kind), xyz_of(SMILES, [(TORSIONS[0], 0.0)], seed=seed), role)
     with Session(engine) as session:
         assert [xyz for xyz, _isotopes in _entry_geometries(session, entry)] == [kept]
