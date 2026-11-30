@@ -1341,7 +1341,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "schemas/python/tckdb-schemas/tckdb_schemas/species_smiles.py",
             note=(
                 "Raised by the wire validator on a molecule's smiles and by the backend identity chokepoint "
-                "(drawn_identity_mol_from_smiles), so uploads, lookups and species filters all answer it; the filters still accept a printable-ASCII label and refuse only non-ASCII, '~', '*', inner whitespace and out-of-range numbers. "
+                "(drawn_identity_mol_from_smiles), so uploads, lookups and species filters all answer it; "
+                "the filters still accept a printable-ASCII label and refuse only non-ASCII, '~', '*', "
+                "inner whitespace and out-of-range numbers. "
                 "context.problem is whitespace, outside_alphabet, wildcard_atom, isotope_out_of_range, "
                 "hydrogen_count_out_of_range or charge_out_of_range, with the 0-based position; the SMILES is "
                 "never echoed. Structure-search surfaces answer invalid_structure_query instead."
