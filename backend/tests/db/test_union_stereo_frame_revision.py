@@ -193,7 +193,7 @@ def test_entry_geometries_reads_only_final_and_initial(scratch_db):
         assert [xyz for xyz, _isotopes in _entry_geometries(session, entry)] == [kept]
 
 
-def test_plan_stops_on_a_species_whose_stereo_kind_would_change(scratch_db):
+def test_a_species_whose_derived_stereo_kind_changes_is_listed_and_rewritten(scratch_db):
     """A drawing with no element of its own whose resonance set has one: achiral becomes ez_isomer."""
     from app.services.union_stereo_migration import plan_union_stereo
 
@@ -206,4 +206,55 @@ def test_plan_stops_on_a_species_whose_stereo_kind_would_change(scratch_db):
         ref = conn.scalar(text("SELECT public_ref FROM species WHERE id = :i"), {"i": species})
     with Session(engine) as session:
         plan = plan_union_stereo(session)
-    assert any(ref in stop and "achiral to ez_isomer" in stop for stop in plan.stops), plan.stops
+    assert plan.stops == []
+    assert [(k.public_ref, k.old_kind, k.kind) for k in plan.kind_changes] == [(ref, "achiral", "ez_isomer")]
+    done = _alembic("upgrade", REVISION, env, check=False)
+    assert done.returncode == 0, done.stderr[-3000:]
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT stereo_kind::text FROM species WHERE id = :i"), {"i": species}) == "ez_isomer"
+
+
+def test_a_declared_stereo_kind_is_left_alone(scratch_db):
+    from app.services.union_stereo_migration import plan_union_stereo
+
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
+    with engine.begin() as conn:
+        species = _species(conn, "C[CH]c1ccccc1C", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
+        conn.execute(text("UPDATE species SET stereo_kind = CAST('unspecified' AS stereo_kind) WHERE id = :i"), {"i": species})
+    with Session(engine) as session:
+        assert plan_union_stereo(session).kind_changes == []
+
+
+RING_ENTRIES = [
+    # (species drawing, stored drawing of the entry, descriptor on origin/main, descriptor now, kind on main, kind now)
+    ("OC1[CH]C=CC=C1", "O[C@H]1[CH]C=CC=C1", "R", None, "enantiomer", "achiral"),
+    ("CC1[CH]C=CC1C", "C[C@@H]1[CH]C=C[C@@H]1C", "S,S", "R,R", "diastereomer", "diastereomer"),
+]
+
+
+@pytest.mark.parametrize(("smiles", "mol", "old", "new", "old_kind", "kind"), RING_ENTRIES, ids=[r[0] for r in RING_ENTRIES])
+def test_upgrade_reads_again_an_entry_with_no_partial_bond(scratch_db, smiles, mol, old, new, old_kind, kind):
+    """A ring centre a resonance symmetry turns over or exchanges changes its descriptor though no bond is partial."""
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
+    with engine.begin() as conn:
+        species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
+        conn.execute(text("UPDATE species SET stereo_kind = CAST(:k AS stereo_kind) WHERE id = :i"), {"k": old_kind, "i": species})
+        entry = _entry_with_stereo(conn, species, mol, old)
+    done = _alembic("upgrade", REVISION, env, check=False)
+    assert done.returncode == 0, done.stderr[-3000:]
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT stereo_descriptor FROM species_entry WHERE id = :i"), {"i": entry}) == new
+        assert conn.scalar(text("SELECT stereo_kind::text FROM species WHERE id = :i"), {"i": species}) == kind
+
+
+def test_upgrade_stops_on_a_letter_its_marks_and_geometries_cannot_give_again(scratch_db):
+    """A label-only letter is not in the stored drawing: the re-read would lose it, so the step stops with the ref."""
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
+    with engine.begin() as conn:
+        species = _species(conn, "CC(O)CC", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 1, identity_key=True)
+        ref = _ref(conn, _entry_with_stereo(conn, species, "CC(O)CC", "R"))
+    done = _alembic("upgrade", REVISION, env, check=False)
+    assert done.returncode != 0 and ref in done.stderr

@@ -11,8 +11,9 @@ transaction, and prints:
   on both sides, an entry whose stereo cannot be carried, entries of different stationary-point kinds);
 * ``merged_rows``: species and species entries already merged, by table;
 * ``entry_stereo``: entries whose drawing changes, and those that cannot carry their stereo;
-* ``union_stereo``: entries whose descriptor gains the partial double bonds of their species' resonance set
-  (``app.services.union_stereo_migration``), and what would stop that step (a contradiction, a lost letter, a shared key).
+* ``union_stereo``: entries whose descriptor changes when read again on their species' union stereo frame, species
+  whose derived stereo kind changes with it (``app.services.union_stereo_migration``), and what would stop that step (a
+  contradiction, a letter that cannot be read again, a shared key).
 
 Exit status: 0 nothing to change, 1 changes and no block, 2 the migration would stop.
 
@@ -84,6 +85,9 @@ def build_report(session: Session) -> dict:
                 {"public_ref": c.public_ref, "old_descriptor": c.old_descriptor, "descriptor": c.descriptor}
                 for c in union.changes
             ],
+            "kind_changes": [
+                {"public_ref": k.public_ref, "old_kind": k.old_kind, "kind": k.kind} for k in union.kind_changes
+            ],
             "stops": list(union.stops),
         },
     }
@@ -111,6 +115,9 @@ def _print(report: dict) -> None:
     print(f"union stereo: {len(union['changes'])} of {union['entries_examined']} entries change, {len(union['stops'])} stops")
     for c in union["changes"]:
         print(f"  {c['public_ref']}: {c['old_descriptor']} -> {c['descriptor']}")
+    print(f"species whose stereo kind changes: {len(union['kind_changes'])}")
+    for k in union["kind_changes"]:
+        print(f"  {k['public_ref']}: {k['old_kind']} -> {k['kind']}")
     for stop in union["stops"]:
         print(f"  stop: {stop}")
 
@@ -129,7 +136,8 @@ def main() -> int:
         _print(report)
     if report["blocks"] or report["union_stereo"]["stops"]:
         return 2
-    return 1 if report["renames"] or report["groups"] or report["union_stereo"]["changes"] else 0
+    union = report["union_stereo"]
+    return 1 if report["renames"] or report["groups"] or union["changes"] or union["kind_changes"] else 0
 
 
 if __name__ == "__main__":

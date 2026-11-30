@@ -56,6 +56,7 @@ def _seeded(engine, env):
         ids["hexenyl_entry"] = _entry_with_stereo(conn, hexenyl, "CC/C=C/[CH]C", "E")
         ids["hexenyl"] = hexenyl
         ids["extra_entry"] = _entry(conn, ids["alkyl"], "C[C](C)C=O")
+        ids["tolylethyl"] = _species(conn, "C[CH]c1ccccc1C", "XXXXXXXXXXXXXX-UHFFFAOYSA-N", 2)
     return ids
 
 
@@ -74,6 +75,8 @@ def test_report_names_renames_groups_and_stereo_changes(scratch_db):
     assert group["survivor"] == ids["acetonyl"]
     assert "capped" not in report
     assert any(e["entry_id"] == ids["hexenyl_entry"] and e["descriptor"] == "?,E" for e in report["entry_stereo"])
+    kinds = {(k["old_kind"], k["kind"]) for k in report["union_stereo"]["kind_changes"]}
+    assert ("achiral", "ez_isomer") in kinds, report["union_stereo"]
 
 
 def test_preflight_changes_nothing(scratch_db):
