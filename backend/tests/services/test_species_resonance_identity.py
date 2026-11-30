@@ -449,3 +449,80 @@ def test_an_allene_mark_on_a_radical_drawing_survives_the_display_form():
     marked = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="[12C]C=[C@]=CC", charge=0, multiplicity=3))
     plain = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="CC=[C@]=CC", charge=0, multiplicity=1))
     assert (marked.descriptor, plain.descriptor) == ("Ra", "Ra")
+
+
+def _cation_display(smiles: str) -> str:
+    return canonical_species_identity(_payload(smiles, 1, 1))[0]
+
+
+def _cumulated_ring_heteroatoms(mol: Chem.Mol) -> list[int]:
+    return [
+        a.GetIdx()
+        for a in mol.GetAtoms()
+        if a.IsInRing() and a.GetAtomicNum() != 6 and sum(b.GetBondTypeAsDouble() == 2 for b in a.GetBonds()) > 1
+    ]
+
+
+@pytest.mark.parametrize(
+    ("smiles", "display"),
+    [
+        ("[CH2+]c1cccnc1", "[CH2+]c1cccnc1"),
+        ("C[CH+]c1cccnc1", "C[CH+]c1cccnc1"),
+        ("C[CH+]C=Cc1cccnc1", "CC=C[CH+]c1cccnc1"),
+        ("[CH2+]c1cncnc1", "[CH2+]c1cncnc1"),
+        ("[CH2+]c1ncco1", "[CH2+]c1ncco1"),
+        ("[CH2+]c1nccs1", "[CH2+]c1nccs1"),
+        ("C[CH+]c1nccs1", "C[CH+]c1nccs1"),
+    ],
+)
+def test_a_pyridine_type_ring_nitrogen_never_donates(smiles, display):
+    from app.chemistry import stereo_union
+    from app.chemistry.resonance import resonance_forms
+    from app.chemistry.species import drawn_identity_mol_from_smiles
+
+    assert _cation_display(smiles) == display
+    forms, capped = resonance_forms(Chem.MolFromSmiles(smiles))
+    assert not capped and not any(_cumulated_ring_heteroatoms(f) for f in forms)
+    entry = stereo_union.entry_frame(drawn_identity_mol_from_smiles(smiles), drawn_identity_mol_from_smiles(display), 1)
+    kinds = [e.kind for e in entry.elements]
+    assert "axial" not in kinds
+    if smiles.startswith("[CH2+]"):
+        assert kinds == []
+
+
+@pytest.mark.parametrize(
+    ("smiles", "display"),
+    [
+        ("[CH2+]c1ccco1", "C=C1C=CC=[O+]1"),
+        ("[CH2+]c1cccs1", "C=C1C=CC=[S+]1"),
+        ("[CH2+]c1ccc[nH]1", "C=C1C=CC=[NH+]1"),
+        ("C[CH+]c1ccc(OC)cc1", "CC=C1C=CC(=[O+]C)C=C1"),
+        # Oxazole, benzoxazole and imidazole: the ring O or NH donates, the pyridine-type N does not.
+        ("[CH2+]c1cnco1", "C=C1C=NC=[O+]1"),
+        ("[CH2+]c1ccc2ncoc2c1", "C=c1ccc2c(c1)[O+]=CN=2"),
+        ("[CH2+]c1cnc[nH]1", "C=C1C=NC=[NH+]1"),
+    ],
+)
+def test_a_pi_lone_pair_still_donates(smiles, display):
+    assert _cation_display(smiles) == display
+    assert not _cumulated_ring_heteroatoms(Chem.MolFromSmiles(display))
+
+
+def test_display_drawings_differ_from_main_only_where_listed():
+    import json
+    from pathlib import Path
+
+    from app.chemistry.species import species_identity_key_of
+
+    data = json.loads((Path(__file__).parents[1] / "fixtures" / "resonance_display_vs_main.json").read_text())
+    assert len(data["rows"]) == 403
+    differences, keys = {}, []
+    for smiles, charge, multiplicity, main_display, main_key in data["rows"]:
+        payload = _payload(smiles, multiplicity, charge)
+        display = canonical_species_identity(payload)[0]
+        if display != main_display:
+            differences[f"{smiles}|{charge}|{multiplicity}"] = display
+        if str(species_identity_key_of(payload)) != main_key:
+            keys.append(smiles)
+    assert differences == {k: v[0] for k, v in data["differences"].items()}
+    assert keys == []

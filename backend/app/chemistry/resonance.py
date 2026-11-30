@@ -4,7 +4,7 @@ Identity does not depend on it (:mod:`app.chemistry.identity_key`); it only pick
 move, hydrogens never do. RDKit's own resonance tools ignore unpaired electrons, hence the small explicit enumerator.
 
 A form is reached by moving a radical, anion or carbon cation along an alternating bond, or by a heteroatom (O, N, P, S) lone pair
-donating to an adjacent carbon cation.
+donating to an adjacent carbon cation; a ring heteroatom donates only a lone pair in the pi system.
 """
 
 from __future__ import annotations
@@ -107,7 +107,11 @@ _DONORS = {7: 3, 8: 2, 15: 3, 16: 2}
 
 def _donations(form: _Form, base: Chem.Mol, aromatic: frozenset[int]):
     """A heteroatom lone pair donating to an adjacent carbon cation (``C=[OH+]`` with ``[C+]O``, ``C=[NH2+]`` with
-    ``[CH+]N``; O, N, P and S), and the reverse; not from or to an atom aromatic in ``form``."""
+    ``[CH+]N``; O, N, P and S), and the reverse; not from or to an atom aromatic in ``form``.
+
+    A ring heteroatom donates only while it holds no other multiple bond, so its lone pair is in the pi system (the O
+    of furan, the N of pyrrole); the ring-plane lone pair of a pyridine-type N (``C=C1C=CC=N[CH+]1``) never does.
+    """
     orders, charges, rads = form
     for o in range(base.GetNumAtoms()):
         donor = base.GetAtomWithIdx(o)
@@ -119,6 +123,8 @@ def _donations(form: _Form, base: Chem.Mol, aromatic: frozenset[int]):
             c = bond.GetOtherAtomIdx(o)
             carbon = base.GetAtomWithIdx(c)
             if carbon.GetAtomicNum() != 6 or rads[c] or c in aromatic:
+                continue
+            if donor.IsInRing() and any(orders[b.GetIdx()] > 1 for b in donor.GetBonds() if b.GetIdx() != bond.GetIdx()):
                 continue
             order = orders[bond.GetIdx()]
             if (
@@ -285,7 +291,8 @@ def resonance_forms(mol: Chem.Mol) -> tuple[list[Chem.Mol], bool]:
 
     A molecule with no radical and no charge, or one that cannot move, has the single form ``[mol]``. A capped
     enumeration returns ``[mol]`` and ``True``. The forms are found on ``mol`` in canonical atom order, from every Kekule
-    structure of each form, so the set does not depend on atom order or on which form or Kekule structure is drawn.
+    structure of each form, so below the cap the set does not depend on atom order or on which form or Kekule structure
+    is drawn. A drawing no move reaches, such as a ring N with two double bonds (``C=C1C=CC=[N+]=C1``), is its own set.
     """
 
     if not any(a.GetNumRadicalElectrons() or a.GetFormalCharge() for a in mol.GetAtoms()):
