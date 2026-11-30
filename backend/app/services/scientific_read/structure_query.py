@@ -30,7 +30,12 @@ from tckdb_schemas.species_smiles import check_species_smiles
 
 from app.api.error_contract import CodedValueError
 from app.chemistry.identity_key import identity_key_of_smiles
-from app.chemistry.species import drawn_identity_mol_from_smiles, identity_mol_from_smiles, strip_isotopes
+from app.chemistry.species import (
+    drawn_identity_mol_from_smiles,
+    formal_charge,
+    identity_mol_from_smiles,
+    strip_isotopes,
+)
 from app.chemistry.stereo import constitution_mol
 from app.schemas.reads.scientific_structure_search import (
     StructureQueryKind,
@@ -131,7 +136,7 @@ def exact_identity_of_query(smiles: str, *, field_name: str = "query_smiles") ->
         ) from None
     if mol.GetNumAtoms() == 0:
         raise ValueError(f"invalid_structure_query: the SMILES supplied as {field_name} names no atoms.")
-    return identity_key_of_query(smiles), sum(atom.GetFormalCharge() for atom in mol.GetAtoms())
+    return identity_key_of_query(smiles), formal_charge(mol)
 
 
 def entry_stereo_patterns_of_query(
