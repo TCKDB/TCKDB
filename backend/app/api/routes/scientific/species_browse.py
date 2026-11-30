@@ -157,9 +157,9 @@ def species_browse(
         description=(
             "Structure-filter algorithm: substructure (RDKit cartridge "
             "'@>', SMILES or SMARTS), similarity (Tanimoto over Morgan "
-            "fingerprints, SMILES only), or exact (canonical InChIKey, "
-            "SMILES only). Unused unless query_smiles/query_smarts is "
-            "also supplied."
+            "fingerprints, SMILES only), or exact (species identity key and "
+            "drawn charge, SMILES only; use multiplicity to pick a spin state). "
+            "Unused unless query_smiles/query_smarts is also supplied."
         ),
     ),
     similarity_threshold: float | None = Query(

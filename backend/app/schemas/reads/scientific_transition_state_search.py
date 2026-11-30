@@ -119,10 +119,10 @@ class TransitionStatesSearchRequest(BaseModel):
     #: transition state has no molecular graph of its own (see the browse
     #: request's docstring). Matched the same way
     #: ``SpeciesBrowseRequest``'s ``mode=exact`` does: the query SMILES is
-    #: parsed via RDKit to its InChIKey
-    #: (``app.services.scientific_read.structure_query.inchi_key_from_query``)
-    #: and compared against ``species.inchi_key`` -- no substructure or
-    #: similarity mode here, deliberately narrower than the species filter.
+    #: matched on the species identity key and the charge it draws
+    #: (``app.services.scientific_read.structure_query.exact_identity_of_query``),
+    #: at every multiplicity -- no substructure or similarity mode here,
+    #: deliberately narrower than the species filter.
     participant_smiles: str | None = Field(
         default=None, max_length=_MAX_SMILES_LENGTH
     )

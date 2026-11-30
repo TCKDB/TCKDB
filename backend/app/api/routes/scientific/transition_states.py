@@ -117,8 +117,10 @@ def scientific_transition_states_search_get(
         description=(
             "Exact-match SMILES filter over the parent reaction's "
             "participants (reactant or product side, either matches). "
-            "Parsed via RDKit and compared by InChIKey, same exact-match "
-            "semantics as /species/browse's mode=exact structure filter."
+            "Matched on the species identity key and the charge the SMILES "
+            "draws, at every multiplicity: resonance drawings match, "
+            "tautomers do not. Same exact-match semantics as "
+            "/species/browse's mode=exact structure filter."
         ),
     ),
     min_review_status: RecordReviewStatus | None = Query(None),
