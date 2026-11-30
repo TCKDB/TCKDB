@@ -9,9 +9,12 @@ the smallest token string over the skeleton automorphisms that map the resonance
 them turns over alone, fixing every element, has no configuration of its own and is no element.
 
 A deposit's drawing is laid onto the display by a skeleton match and renumbered into the canonical atom order of the
-result, so two deposits of one molecule are read on the same object and differ only by such an automorphism: the
-descriptor does not depend on atom order, root atom or the resonance form deposited. A species whose resonance set adds
-no element and no symmetry keeps the display frame unchanged.
+result, so two deposits of one molecule are read on the same object up to such an automorphism, and atom order, root
+atom and the resonance form deposited leave the descriptor unchanged below the caps. Known exceptions: a display double
+bond whose stereo depends on another element reads ``-`` (its configurations share a key); a ring centre on a resonance
+mirror whose arms carry stereo; a skeleton match tied between atoms only a charge or radical tells apart (the
+descriptor can follow the deposit); a quinoid or alkylidene ring read ``E,?``. A species whose resonance set adds no
+element and no symmetry keeps the display frame unchanged.
 """
 
 from __future__ import annotations
