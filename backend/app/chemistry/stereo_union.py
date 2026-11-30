@@ -5,11 +5,13 @@ form for a singlet whose radicals pair). Besides that drawing's own elements, ev
 bond in some form of the display's connected resonance set but is single in the display is an element too
 (:data:`app.chemistry.stereo.PARTIAL_BOND`), ordered after the display's by the canonical rank of the bond-free
 skeleton. Its letter is the CIP letter read on the best-ranked form where the bond is double. The descriptor is
-the smallest token string over the skeleton automorphisms that map the resonance set onto itself, so it does not depend
-on atom order.
+the smallest token string over the skeleton automorphisms that map the resonance set onto itself. An element one of
+them turns over alone, fixing every element, has no configuration of its own and is no element.
 
-A deposit's drawing is laid onto the display by a skeleton match, so its marks, label and geometry are read in the
-deposit's own atom order. A species whose resonance set adds no element keeps the display frame unchanged.
+A deposit's drawing is laid onto the display by a skeleton match and renumbered into the canonical atom order of the
+result, so two deposits of one molecule are read on the same object and differ only by such an automorphism: the
+descriptor does not depend on atom order, root atom or the resonance form deposited. A species whose resonance set adds
+no element and no symmetry keeps the display frame unchanged.
 """
 
 from __future__ import annotations
@@ -83,8 +85,9 @@ def _order(bond: Chem.Bond) -> int:
     return int(bond.GetBondTypeAsDouble())
 
 
-def _match_anchor(drawn: Chem.Mol, anchor: Chem.Mol) -> dict[int, int] | None:
-    """Deposit heavy atom to anchor atom, by the skeleton match that keeps the most of the deposit's double bonds.
+def _match_anchor(drawn: Chem.Mol, anchor: Chem.Mol) -> tuple[dict[int, int] | None, bool]:
+    """Deposit heavy atom to anchor atom, by the skeleton match that keeps the most of the deposit's double bonds, and
+    whether the matches stopped at :data:`_MATCH_CAP` (the best one may then be missed).
 
     The marked double bonds count first, then every double bond; the smallest match breaks a tie. A deposit with
     isotopic labels first puts the display atoms onto the atoms with the smallest isotope-aware canonical ranks, so
@@ -94,12 +97,12 @@ def _match_anchor(drawn: Chem.Mol, anchor: Chem.Mol) -> dict[int, int] | None:
     drawn_sk, drawn_heavy = _heavy_skeleton(drawn)
     anchor_sk, anchor_heavy = _heavy_skeleton(anchor)
     if drawn_sk.GetNumAtoms() != anchor_sk.GetNumAtoms() or drawn_sk.GetNumBonds() != anchor_sk.GetNumBonds():
-        return None
+        return None, False
     if not drawn_sk.GetNumAtoms():
-        return None
+        return None, False
     matches = drawn_sk.GetSubstructMatches(anchor_sk, uniquify=False, maxMatches=_MATCH_CAP)
     if not matches:
-        return None
+        return None, False
     marked, double = set(), set()
     for bond in drawn.GetBonds():
         if _order(bond) >= 2:
@@ -125,7 +128,7 @@ def _match_anchor(drawn: Chem.Mol, anchor: Chem.Mol) -> dict[int, int] | None:
         )
         if best_score is None or score < best_score:
             best, best_score = to_anchor, score
-    return best
+    return best, len(matches) >= _MATCH_CAP
 
 
 def _apply_anchor(drawn: Chem.Mol, anchor: Chem.Mol, to_anchor: dict[int, int]) -> Chem.Mol | None:
@@ -294,7 +297,7 @@ class EntryFrame:
     """The frame a deposit is read on, and what it takes to read it again with other marks."""
 
     frame: stereo.StereoFrame
-    #: The deposit's drawing (atom order kept), the molecule whose marks are read.
+    #: The deposit's drawing in the frame's canonical atom order, the molecule whose marks are read.
     drawn: Chem.Mol
     #: The display's graph laid onto the deposit's atoms; ``None`` when the deposit could not be laid onto it.
     anchor: Chem.Mol | None
@@ -302,13 +305,22 @@ class EntryFrame:
     to_anchor: dict[int, int] | None = None
     connected: bool = True
     union_pairs: tuple[tuple[int, ...], ...] = ()
+    #: The deposit was laid onto the stored drawing past :data:`_MATCH_CAP`: its symmetric elements are not stated.
+    match_capped: bool = False
+    #: ``order[i]`` is the deposit's index of atom ``i`` of ``drawn``.
+    order: tuple[int, ...] = ()
 
     @property
     def elements(self) -> tuple[stereo.StereoElement, ...]:
         return self.frame.elements
 
+    def deposit_atoms(self, element: stereo.StereoElement) -> tuple[int, ...]:
+        """The deposit's atom indices of ``element``."""
+
+        return tuple(self.order[self.frame.marked_index[a]] for a in element.atoms)
+
     def with_marks(self, marks: Chem.Mol) -> stereo.StereoFrame:
-        """The same frame reading the marks of ``marks`` (a drawing with the deposit's graph)."""
+        """The same frame reading the marks of ``marks`` (a drawing with the atoms of ``drawn``)."""
 
         if self.anchor_mol is None or self.to_anchor is None:
             return dataclasses.replace(self.frame, marked=marks, cache=dict(self.frame.cache))
@@ -325,19 +337,41 @@ class EntryFrame:
 def entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> EntryFrame:
     """The frame of a deposit ``drawn`` of the species stored as ``display``.
 
+    A frame read past a cap says so: :func:`app.chemistry.stereo.finish` reports ``symmetry`` past the anchor match or
+    automorphism cap and ``resonance_capped`` past the resonance enumeration cap.
+
     :param drawn: The deposit's molecule, isotopes and marks kept.
     :param display: The species' stored drawing.
     """
 
+    entry = _entry_frame(drawn, display, multiplicity)
+    if entry.match_capped and entry.frame.elements:
+        frame = entry.frame
+        ranks = list(Chem.CanonicalRankAtoms(_skeleton_of(frame.constitution), breakTies=False))
+        frame.cache["capped"] = True
+        frame.cache["classes"] = tuple(_skeleton_class(e, ranks) for e in frame.elements)
+    return entry
+
+
+def _entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> EntryFrame:
     anchor_mol = resonance.stereo_anchor(display, multiplicity)
-    to_anchor = _match_anchor(drawn, anchor_mol)
+    to_anchor, match_capped = _match_anchor(drawn, anchor_mol)
     anchor_marked = None if to_anchor is None else _apply_anchor(drawn, anchor_mol, to_anchor)
     if anchor_marked is None:
         # The deposit does not lay onto the stored drawing: read it on its own representative.
+        order = stereo.canonical_atom_order(drawn)
+        drawn = stereo.renumbered(drawn, order)
         own = resonance.resonance_representative(drawn)
-        return EntryFrame(stereo.frame_from_mol(own), drawn, None)
+        return EntryFrame(stereo.frame_from_mol(own), drawn, None, order=tuple(order))
+    # Everything below runs on the canonical atom order of the anchored drawing, so it is a function of the molecule.
+    order = stereo.canonical_atom_order(anchor_marked)
+    position = {old: new for new, old in enumerate(order)}
+    drawn = stereo.renumbered(drawn, order)
+    anchor_marked = stereo.renumbered(anchor_marked, order)
+    assert to_anchor is not None
+    to_anchor = {position[a]: b for a, b in to_anchor.items()}
     base = stereo.frame_from_mol(anchor_marked)
-    entry = EntryFrame(base, drawn, anchor_marked, anchor_mol, to_anchor)
+    entry = EntryFrame(base, drawn, anchor_marked, anchor_mol, to_anchor, order=tuple(order), match_capped=match_capped)
     forms, capped = resonance.resonance_forms(anchor_marked)
     plain_forms = []
     for form in forms:
@@ -349,21 +383,25 @@ def entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> EntryF
     signatures = {_signature(c) for c in constitution_forms}
     own = stereo.constitution_mol(drawn)
     entry.connected = _signature(own) in signatures or _signature(own) == start
-    if capped or len(forms) <= 1:
+    if capped:
+        entry.frame = dataclasses.replace(base, cache={"resonance_capped": True})
+        return entry
+    if len(forms) <= 1:
         return entry
     form_pairs = []
     for plain in plain_forms:
-        found = stereo.frame_from_mol(plain)
-        form_pairs.append({tuple(sorted(e.atoms)) for e in found.elements if e.kind == "double_bond"})
+        form_frame = stereo.frame_from_mol(plain)
+        form_pairs.append({tuple(sorted(e.atoms)) for e in form_frame.elements if e.kind == "double_bond"})
     taken = {tuple(sorted(e.atoms)) for e in base.elements if len(e.atoms) == 2}
     for e in base.elements:
         taken.update(tuple(sorted(pair)) for pair in zip(e.chain, e.chain[1:], strict=False))
     union = set().union(*form_pairs) - taken
-    if not union:
+    if not union and not base.elements:
         return entry
 
     skeleton = _skeleton_of(base.constitution)
     ranks = list(Chem.CanonicalRankAtoms(skeleton, breakTies=False))
+    # The atoms are canonical indices (see above), so a tie goes by the canonical labelling.
     partial = sorted(
         (
             stereo.StereoElement(stereo.PARTIAL_BOND, pair, (min(ranks[pair[0]], ranks[pair[1]]), 2, max(ranks[pair[0]], ranks[pair[1]])))
@@ -389,40 +427,53 @@ def entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> EntryF
     for e in base.elements:
         if e.kind in ("double_bond", "tetrahedral"):
             forms_of[(e.kind, e.atoms)] = base.constitution
+    kept = list(base.elements)
     while True:
-        elements = (*base.elements, *partial)
+        elements = (*kept, *partial)
         frame = dataclasses.replace(base, elements=elements, cache={})
-        found = _permutations(frame, skeleton, ranks, start, signatures, forms_of)
         identity = tuple(range(len(elements)))
+        found = _permutations(frame, skeleton, ranks, start, signatures, forms_of) if elements else None
+        perms: tuple[tuple[int, ...], ...]
+        symmetries: tuple[stereo.ElementSymmetry, ...]
         if found is None:
             perms = (identity,)
-            symmetries: tuple[stereo.ElementSymmetry, ...] = ((identity, None),)
-            frame.cache["capped"] = True
+            symmetries = ((identity, None),)
+            if elements:
+                frame.cache["capped"] = True
+                frame.cache["classes"] = tuple(_skeleton_class(e, ranks) for e in elements)
         else:
             perms, symmetries = found
-        # A partial bond some symmetry turns over while fixing every element and turning no other letter has no
+        # An element some symmetry turns over while fixing every element and turning no other letter has no
         # configuration of its own. One turned jointly with others stays: the orbit minimum pairs the configurations.
         fixed_turned = {
             turned.index(True)
             for perm, turned in symmetries
-            if turned
-            and turned.count(True) == 1
-            and perm == identity
-            and elements[turned.index(True)].kind == stereo.PARTIAL_BOND
+            if turned and turned.count(True) == 1 and perm == identity
         }
         if not fixed_turned:
             break
-        partial = [e for i, e in enumerate(elements) if e.kind == stereo.PARTIAL_BOND and i not in fixed_turned]
-    if not partial:
+        n = len(kept)
+        kept = [e for i, e in enumerate(elements[:n]) if i not in fixed_turned]
+        partial = [e for i, e in enumerate(elements[n:], n) if i not in fixed_turned]
+    if not partial and tuple(kept) == base.elements and len(perms) == 1 and len(symmetries) == 1:
+        if frame.cache.get("capped"):
+            entry.frame = dataclasses.replace(base, cache=frame.cache)
         return entry
-    frame.cache["union"] = UnionReader(
-        drawn, {e.atoms: references[e.atoms] for e in partial}, {e.atoms: constitutions[e.atoms] for e in partial}
-    )
+    if partial:
+        frame.cache["union"] = UnionReader(
+            drawn, {e.atoms: references[e.atoms] for e in partial}, {e.atoms: constitutions[e.atoms] for e in partial}
+        )
     frame.cache["perms"] = perms
     frame.cache["symmetries"] = symmetries
     entry.frame = frame
     entry.union_pairs = tuple(e.atoms for e in partial)
     return entry
+
+
+def _skeleton_class(element: stereo.StereoElement, ranks: list[int]) -> tuple:
+    """A class no skeleton automorphism leaves: a display element and a partial bond it can be exchanged with share it."""
+
+    return (len(element.atoms), tuple(sorted(ranks[a] for a in element.atoms)))
 
 
 def refuse_stray_marks(entry: EntryFrame) -> None:
@@ -449,43 +500,57 @@ def refuse_stray_marks(entry: EntryFrame) -> None:
             "carried onto it. Deposit the stored drawing, or a form of it, with its own marks.",
             context={
                 "smiles": drawn_text,
-                "bond_atoms": [a, b],
+                "bond_atoms": [entry.order[a], entry.order[b]] if entry.order else [a, b],
                 "problem": "mark_on_non_element_bond",
             },
             message_prefix=False,
         )
 
 
-def _turns(form: Chem.Mol, other: Chem.Mol, atoms: tuple[int, ...]) -> bool:
-    """Whether the same geometry about the bond ``atoms`` reads as opposite letters on ``form`` and ``other``."""
+def _bond_letter(mol: Chem.Mol, a: int, b: int, near: int, far: int) -> str:
+    """The CIP letter of the double bond ``a``-``b`` of ``mol`` when ``near`` (on ``a``) and ``far`` (on ``b``) are cis."""
+
+    work = Chem.RWMol(mol)
+    bond = work.GetBondBetweenAtoms(a, b)
+    if bond is None or bond.GetBondType() != Chem.BondType.DOUBLE:
+        return stereo.UNKNOWN
+    bond.SetStereoAtoms(*((near, far) if bond.GetBeginAtomIdx() == a else (far, near)))
+    bond.SetStereo(Chem.BondStereo.STEREOCIS)
+    probe = work.GetMol()
+    try:
+        rdCIPLabeler.AssignCIPLabels(probe)
+    except (ValueError, RuntimeError):
+        return stereo.UNKNOWN
+    return stereo._bond_token(probe.GetBondBetweenAtoms(a, b))
+
+
+def _turns(form: Chem.Mol, other: Chem.Mol, back: list[int], atoms: tuple[int, ...]) -> bool:
+    """Whether the same geometry about the bond ``atoms`` of ``other`` reads as the opposite letter on the image of
+    ``form`` under the automorphism whose inverse is ``back``.
+
+    The image is read on ``form`` itself, at the atoms ``back`` sends the bond to: the labeller then sees one atom
+    order per molecule, which keeps its letters consistent where they depend on atom order.
+    """
 
     a, b = atoms
-    letters = []
-    for mol in (form, other):
-        work = Chem.RWMol(mol)
-        bond = work.GetBondBetweenAtoms(a, b)
-        near = [n.GetIdx() for n in work.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() != b]
-        far = [n.GetIdx() for n in work.GetAtomWithIdx(b).GetNeighbors() if n.GetIdx() != a]
-        if bond is None or bond.GetBondType() != Chem.BondType.DOUBLE or not near or not far:
-            return False
-        first, second = (min(near), min(far)) if bond.GetBeginAtomIdx() == a else (min(far), min(near))
-        bond.SetStereoAtoms(first, second)
-        bond.SetStereo(Chem.BondStereo.STEREOCIS)
-        probe = work.GetMol()
-        try:
-            rdCIPLabeler.AssignCIPLabels(probe)
-        except (ValueError, RuntimeError):
-            return False
-        letters.append(stereo._bond_token(probe.GetBondBetweenAtoms(a, b)))
+    near = [n.GetIdx() for n in other.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() != b]
+    far = [n.GetIdx() for n in other.GetAtomWithIdx(b).GetNeighbors() if n.GetIdx() != a]
+    if not near or not far:
+        return False
+    first, second = min(near), min(far)
+    letters = (
+        _bond_letter(form, back[a], back[b], back[first], back[second]),
+        _bond_letter(other, a, b, first, second),
+    )
     return letters[0] in ("E", "Z") and letters[1] in ("E", "Z") and letters[0] != letters[1]
 
 
-def _centre_letter(mol: Chem.Mol, atom: int) -> str:
-    """The CIP letter of the centre ``atom`` when its neighbours, in index order, run counter-clockwise."""
+def _centre_letter(mol: Chem.Mol, atom: int, sequence: list[int]) -> str:
+    """The CIP letter of the centre ``atom`` when its neighbours, in the order ``sequence``, run counter-clockwise."""
 
     work = Chem.RWMol(mol)
     centre = work.GetAtomWithIdx(atom)
-    actual = [b.GetOtherAtomIdx(atom) for b in centre.GetBonds()]
+    actual = [sequence.index(b.GetOtherAtomIdx(atom)) for b in centre.GetBonds()]
     swaps = sum(1 for i in range(len(actual)) for j in range(i + 1, len(actual)) if actual[i] > actual[j])
     odd = swaps % 2 == 1
     centre.SetChiralTag(Chem.ChiralType.CHI_TETRAHEDRAL_CW if odd else Chem.ChiralType.CHI_TETRAHEDRAL_CCW)
@@ -498,10 +563,12 @@ def _centre_letter(mol: Chem.Mol, atom: int) -> str:
     return stereo._atom_token(probe.GetAtomWithIdx(atom))
 
 
-def _turns_centre(form: Chem.Mol, other: Chem.Mol, atom: int) -> bool:
-    """Whether the same arrangement about the centre ``atom`` reads as opposite letters on ``form`` and ``other``."""
+def _turns_centre(form: Chem.Mol, other: Chem.Mol, back: list[int], atom: int) -> bool:
+    """Whether the same arrangement about the centre ``atom`` of ``other`` reads as the opposite letter on the image of
+    ``form`` under the automorphism whose inverse is ``back`` (read on ``form`` itself, as in :func:`_turns`)."""
 
-    letters = (_centre_letter(form, atom), _centre_letter(other, atom))
+    sequence = sorted(n.GetIdx() for n in other.GetAtomWithIdx(atom).GetNeighbors())
+    letters = (_centre_letter(form, back[atom], [back[n] for n in sequence]), _centre_letter(other, atom, sequence))
     return all(t in ("R", "S") for t in letters) and letters[0] != letters[1]
 
 
@@ -511,6 +578,9 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
     Returns the distinct permutations and the distinct ``(perm, flips)`` pairs, the identity with ``None`` among them.
     ``flips[i]`` is true when the letter read at element ``i`` is the opposite one on the image form (see
     :func:`app.chemistry.stereo.permute_tokens`). ``None`` past the cap.
+
+    Both depend only on where an automorphism sends the atoms of the elements, their neighbours and the forms' multiple
+    bonds, charges and radicals, so each such image is examined once, and each turned letter is read once.
     """
 
     colored = Chem.RWMol(skeleton)
@@ -523,9 +593,33 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
     index = stereo._element_index(frame)
     n = len(frame.elements)
     identity = tuple(range(n))
+    forms: list[Chem.Mol] = []
+    slot: dict[int, int] = {}
+    for mol in forms_of.values():
+        if id(mol) not in slot:
+            slot[id(mol)] = len(forms)
+            forms.append(mol)
+    neighbours = {a.GetIdx(): [n.GetIdx() for n in a.GetNeighbors()] for a in skeleton.GetAtoms()}
+    active: set[int] = set()
+    for element in frame.elements:
+        active.update(element.atoms)
+        active.update(n for a in element.atoms for n in neighbours[a])
+    for signature in (start, *signatures):
+        bonds, charges, radicals = signature
+        for a, b, _o in bonds:
+            active.update((a, b))
+        active.update(a for a, _c in charges)
+        active.update(a for a, _r in radicals)
+    active_atoms = sorted(active)
     perms: set[tuple[int, ...]] = {identity}
     symmetries: set[stereo.ElementSymmetry] = {(identity, None)}
+    seen: set[tuple[int, ...]] = set()
+    turns: dict[tuple, bool] = {}
     for sigma in matches:
+        restricted = tuple(sigma[a] for a in active_atoms)
+        if restricted in seen:
+            continue
+        seen.add(restricted)
         if _permuted(start, sigma) not in signatures:
             continue
         image = []
@@ -540,10 +634,10 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
         else:
             perm = tuple(image)
             perms.add(perm)
-            turned = []
             order = [0] * len(sigma)
             for atom, moved in enumerate(sigma):
                 order[moved] = atom
+            turned = []
             for i, element in enumerate(frame.elements):
                 form = forms_of.get((element.kind, element.atoms))
                 target = frame.elements[perm[i]]
@@ -551,11 +645,14 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
                 if form is None or other is None:
                     turned.append(False)
                     continue
-                moved = Chem.RenumberAtoms(form, order)
-                if element.kind == "tetrahedral" and target.kind == "tetrahedral":
-                    turned.append(_turns_centre(moved, other, target.atoms[0]))
-                else:
-                    turned.append(_turns(moved, other, target.atoms))
+                reach = [*target.atoms, *(n for a in target.atoms for n in neighbours[a])]
+                key = (slot[id(form)], slot[id(other)], perm[i], tuple(order[a] for a in reach))
+                if key not in turns:
+                    if element.kind == "tetrahedral" and target.kind == "tetrahedral":
+                        turns[key] = _turns_centre(form, other, order, target.atoms[0])
+                    else:
+                        turns[key] = _turns(form, other, order, target.atoms)
+                turned.append(turns[key])
             symmetries.add((perm, tuple(turned) if any(turned) else None))
     return tuple(sorted(perms)), tuple(sorted(symmetries, key=lambda s: (s[0], s[1] or ())))
 

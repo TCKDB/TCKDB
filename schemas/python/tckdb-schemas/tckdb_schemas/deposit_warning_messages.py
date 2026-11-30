@@ -1797,6 +1797,10 @@ STEREO_NOT_REPRESENTED_REASONS: dict[str, str] = {
         "this molecule is too symmetric for the stereo descriptor to tell its configurations apart: different "
         "configurations of the stereo elements inside its symmetry classes are stored in one entry"
     ),
+    "resonance_capped": (
+        "this molecule has too many resonance forms to find every bond that is a double bond in one of them, so E/Z "
+        "about such a bond is not represented: its configurations are stored in one entry"
+    ),
 }
 
 _DESCRIPTOR = re.compile(r"[A-Za-z0-9?,*+\-]{1,60}")

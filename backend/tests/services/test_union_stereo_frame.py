@@ -200,7 +200,7 @@ def test_invariance_over_connected_drawings_and_routes(name, smiles, charge, mul
     forms, _capped = resonance_forms(base)
     sets = [_ez_bonds(f) for f in forms]
     entry = entry_frame(base, Chem.MolFromSmiles(stored), mult)
-    kept = {frozenset(entry.frame.marked_index[i] for i in e.atoms) for e in entry.frame.elements if len(e.atoms) == 2}
+    kept = {frozenset(entry.deposit_atoms(e)) for e in entry.frame.elements if len(e.atoms) == 2}
     union = sorted((p for p in frozenset().union(*sets) if p in kept), key=sorted)
     skeleton = Chem.RWMol(base)
     for atom in skeleton.GetAtoms():
@@ -439,13 +439,15 @@ def test_unaffected_species_take_the_display_path(smiles):
         ("C[CH]c1ccccc1", 2, "achiral"),
         ("CC=C[CH]C", 2, "ez_isomer"),
         ("C[C@H](O)[CH]c1ccccc1C", 2, "diastereomer"),
+        ("OC1[CH]C=CC=C1", 2, "achiral"),
+        ("CC1[CH]C=CC1C", 2, "diastereomer"),
     ],
 )
 def test_species_stereo_kind_counts_the_elements_of_the_resonance_set(smiles, multiplicity, expected):
-    from app.chemistry.species import classify_stereo_kind, identity_mol_from_smiles, union_extra_bonds
+    from app.chemistry.species import classify_stereo_kind, identity_mol_from_smiles, species_stereo_kinds
 
     ident = stereo.constitution_mol(identity_mol_from_smiles(smiles))
-    kind, _label = classify_stereo_kind(ident, union_extra_bonds(smiles, multiplicity))
+    kind, _label = classify_stereo_kind(ident, species_stereo_kinds(smiles, multiplicity))
     assert kind.value == expected
 
 
@@ -524,10 +526,238 @@ def test_a_fixed_centre_beside_a_turned_ring_reads_one_key_over_atom_orders_and_
 
 
 def test_each_symmetry_of_a_union_frame_is_kept_with_its_own_turned_letters():
-    stored = Chem.MolFromSmiles(FIXED.format(tag=""))
-    frame = entry_frame(stored, stored, 2).frame
+    stored = Chem.MolFromSmiles(BIS)
+    frame = entry_frame(stored, stored, 3).frame
     symmetries = stereo.element_symmetries(frame)
     identity = tuple(range(len(frame.elements)))
     assert (identity, None) in symmetries
     assert len(set(symmetries)) == len(symmetries)
     assert any(perm == identity and flips for perm, flips in symmetries)
+    assert {perm for perm, flips in symmetries if flips} == {perm for perm, _flips in symmetries}
+
+
+def test_a_centre_the_ring_flip_turns_over_alone_beside_a_partial_bond_is_no_element():
+    stored = Chem.MolFromSmiles(FIXED.format(tag=""))
+    assert [e.kind for e in entry_frame(stored, stored, 2).elements] == ["double_bond", "partial_bond"]
+
+
+# ---------------------------------------------------------------------------
+# Tied elements: one key per isomer whatever the atom order
+# ---------------------------------------------------------------------------
+
+TIED_CHAINS = [
+    ("1,7-dimethylheptatrienyl", "CC=C[CH]C=CC=CC", "CC=CC=C[CH]C=CC"),
+    ("1-methylnonatetraenyl", "C[CH]C=CC=CC=CC=CC", "CC=CC=CC=CC=C[CH]C"),
+    ("1,9-dimethylnonatetraenyl", "CC=CC=C[CH]C=CC=CC", "CC=C[CH]C=CC=CC=CC"),
+    ("1,9-difluorononatetraenyl", "FC=CC=C[CH]C=CC=CF", "FC=C[CH]C=CC=CC=CF"),
+]
+TIED_ISOMERS = ["tttttttt", "ctttctct", "cctttttt", "tccttttt", "tctctttt", "ttcttttt", "tttcttct"]
+
+
+def _chain_torsions(smiles):
+    count = Chem.MolFromSmiles(smiles).GetNumAtoms()
+    return [(i, i + 1, i + 2, i + 3) for i in range(count - 3)]
+
+
+def _rooted(smiles):
+    mol = Chem.MolFromSmiles(smiles)
+    return list(dict.fromkeys(Chem.MolToSmiles(mol, rootedAtAtom=r, canonical=False) for r in range(mol.GetNumAtoms())))
+
+
+@pytest.mark.parametrize(("name", "smiles", "other"), TIED_CHAINS, ids=[t[0] for t in TIED_CHAINS])
+def test_tied_partial_bonds_give_one_key_per_isomer_over_roots_drawings_and_atom_orders(name, smiles, other):
+    torsions = _chain_torsions(smiles)
+    drawings = _rooted(smiles) + _rooted(other)[::4]
+    keys_of: dict = {}
+    for pattern in TIED_ISOMERS:
+        pattern = pattern[: len(torsions)]
+        angles = [(t, 180.0 if c == "t" else 0.0) for t, c in zip(torsions, pattern, strict=True)]
+        keys = {
+            _key(drawing, geometries=[geometry(smiles, angles, order=n)], stored=smiles)
+            for n, drawing in enumerate(drawings)
+        }
+        assert len(keys) == 1, (pattern, sorted(keys, key=str))
+        (key,) = keys
+        assert "?" not in key[0], (pattern, key)
+        keys_of.setdefault(min(pattern, pattern[::-1]), key)
+    assert len(set(keys_of.values())) == len(keys_of), keys_of
+
+
+TETRAENES = ["C/C=C\\C=C/C=C/C=C/C", "C/C=C/C=C\\C=C/C=C/C", "C/C=C\\C=C\\C=C/C=C/C"]
+
+
+def test_tied_display_bonds_of_a_closed_shell_tetraene_give_one_key_per_isomer_over_roots():
+    keys_of = {}
+    for isomer in TETRAENES:
+        keys = {_key(text, 0, 1) for text in _rooted(isomer)}
+        assert len(keys) == 1, (isomer, sorted(keys, key=str))
+        keys_of[isomer] = keys.pop()
+    assert len(set(keys_of.values())) == len(TETRAENES), keys_of
+
+
+# ---------------------------------------------------------------------------
+# Ring centres a resonance symmetry turns over
+# ---------------------------------------------------------------------------
+
+
+def _marked_drawings(marked_smiles, charge=0, multiplicity=2):
+    """The marks of an embedded ``marked_smiles`` written on every resonance form, from several roots."""
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(marked_smiles))
+    assert AllChem.EmbedMolecule(mol, randomSeed=7) == 0
+    out = []
+    forms, _capped = resonance_forms(Chem.MolFromSmiles(marked_smiles))
+    for form in forms:
+        form_h = Chem.AddHs(form)
+        form_h.RemoveAllConformers()
+        form_h.AddConformer(Chem.Conformer(mol.GetConformer()), assignId=True)
+        Chem.AssignStereochemistryFrom3D(form_h)
+        out.extend(_rooted(Chem.MolToSmiles(Chem.RemoveHs(form_h)))[:4])
+    return out, GeometryPayload(xyz_text=xyz_of_mol(mol))
+
+
+@pytest.mark.parametrize("smiles", ["O[C{a}H]1[CH]C=CC=C1", "C[C{a}H]1[CH]C=CC=C1"])
+def test_a_centre_a_resonance_symmetry_turns_over_alone_is_no_element(smiles):
+    stored = smiles.format(a="")
+    for tag in ("@", "@@"):
+        drawings, payload = _marked_drawings(smiles.format(a=tag))
+        plain = _rooted(stored) + _rooted("O[CH]1C=C[CH]C=C1".replace("O", stored[0], 1))[:3]
+        keys = {_key(d, stored=stored) for d in drawings}
+        keys |= {_key(d, geometries=[payload], stored=stored) for d in drawings[:3]}
+        keys |= {_key(d, geometries=[geometry(smiles.format(a=tag), [], order=n)], stored=stored) for n, d in enumerate(plain)}
+        assert keys == {(None, None)}, (tag, keys)
+
+
+RING = "C[C{a}H]1[CH]C=C[C{b}H]1C"
+RING_ANALOGUE = "C[C{a}H]1CCC[C{b}H]1C"  # the same parity semantics on a skeleton with the same symmetry
+
+
+def test_ring_centres_a_resonance_symmetry_exchanges_give_one_key_per_configuration():
+    stored = RING.format(a="", b="")
+    keys_of: dict = collections.defaultdict(set)
+    for a in ("@", "@@"):
+        for b in ("@", "@@"):
+            marked = RING.format(a=a, b=b)
+            truth = Chem.MolToSmiles(Chem.MolFromSmiles(RING_ANALOGUE.format(a=a, b=b)))
+            drawings, payload = _marked_drawings(marked)
+            keys = {_key(d, stored=stored) for d in drawings}
+            keys |= {_key(d, geometries=[payload], stored=stored) for d in drawings}
+            for n, plain in enumerate(_rooted(stored)[:6] + _rooted("CC1C=C[CH]C1C")[:3]):
+                keys.add(_key(plain, geometries=[geometry(marked, [], order=n)], stored=stored))
+            assert len(keys) == 1, (marked, sorted(keys, key=str))
+            assert "?" not in keys_of.setdefault(truth, set()).union(keys).copy().pop()[0]
+            keys_of[truth] |= keys
+    assert len(keys_of) == 3
+    assert all(len(k) == 1 for k in keys_of.values()), keys_of
+    assert len({next(iter(k)) for k in keys_of.values()}) == 3, keys_of
+
+
+# ---------------------------------------------------------------------------
+# The CIP labeller and the resonance enumerator see one atom order
+# ---------------------------------------------------------------------------
+
+
+def _form_drawings(smiles, per_form=4):
+    forms, _capped = resonance_forms(Chem.MolFromSmiles(smiles))
+    out = []
+    for form in forms:
+        plain = Chem.Mol(form)
+        Chem.RemoveStereochemistry(plain)
+        out.extend(_rooted(Chem.MolToSmiles(plain))[:per_form])
+    return out
+
+
+@pytest.mark.parametrize(("smiles", "expected"), [("C[CH-]c1ccccc1C", 2), ("C[CH-]c1ccncc1", 1)])
+def test_a_ring_carbanion_reads_one_key_per_configuration_over_drawings_and_orders(smiles, expected):
+    keys = set()
+    for angle in (0.0, 180.0):
+        per_angle = set()
+        for n, drawing in enumerate(_form_drawings(smiles)):
+            payload = geometry(smiles, [((0, 1, 2, 3), angle)], order=n)
+            per_angle.add(_key(drawing, -1, 1, geometries=[payload], stored=smiles))
+        assert len(per_angle) == 1, (angle, sorted(per_angle, key=str))
+        keys |= per_angle
+    assert len(keys) == expected, sorted(keys, key=str)
+
+
+def _all_drawings(smiles):
+    out = set()
+    forms, _capped = resonance_forms(Chem.MolFromSmiles(smiles))
+    for form in forms:
+        out.update(_rooted(Chem.MolToSmiles(form)))
+    return sorted(out)
+
+
+@pytest.mark.parametrize(("smiles", "charge"), [("C[CH+]c1ccccn1", 1), ("C[CH+]c1ccco1", 1), ("C[CH]c1ccccn1", 0)])
+def test_the_resonance_forms_and_the_display_do_not_depend_on_the_drawing_or_atom_order(smiles, charge):
+    from app.chemistry.resonance import resonance_representative
+    from app.chemistry.species import drawn_identity_mol_from_smiles
+
+    form_sets, displays = set(), set()
+    drawings = _all_drawings(smiles)
+    assert len(drawings) >= 20
+    for drawing in drawings:
+        mol = drawn_identity_mol_from_smiles(drawing)
+        forms, capped = resonance_forms(mol)
+        assert not capped
+        form_sets.add(frozenset(Chem.MolToSmiles(f) for f in forms))
+        displays.add(Chem.MolToSmiles(resonance_representative(mol)))
+        displays.add(canonical_species_identity(_payload(drawing, charge, 1 if charge else 2))[0])
+    assert len(form_sets) == 1, form_sets
+    assert len(displays) == 1, displays
+
+
+# ---------------------------------------------------------------------------
+# Bounded symmetry work
+# ---------------------------------------------------------------------------
+
+SLOW = [
+    ("CF3 x6 pentadienyl", "FC(F)(F)[C](C(F)(F)F)C(C(F)(F)F)=C(C(F)(F)F)C(C(F)(F)F)=CC(F)(F)F"),
+    ("tBu5 pentadienyl", "CC(C)(C)C(C(C)(C)C)=CC(C(C)(C)C)=C[C](C(C)(C)C)C(C)(C)C"),
+    ("neopentyl x6 benzyl", "CC(C)(C)C[CH]c1c(CC(C)(C)C)c(CC(C)(C)C)c(CC(C)(C)C)c(CC(C)(C)C)c1CC(C)(C)C"),
+    ("tBu4 allyl", "CC(C)(C)[C](C(C)(C)C)C=C(C(C)(C)C)C(C)(C)C"),
+]
+
+
+@pytest.mark.parametrize(("name", "smiles"), SLOW, ids=[s[0] for s in SLOW])
+def test_a_highly_symmetric_union_frame_resolves_quickly_and_deterministically(name, smiles):
+    import time
+
+    descriptors = set()
+    for text in _rooted(smiles)[:3]:
+        start = time.perf_counter()
+        descriptors.add(_key(text, stored=smiles))
+        assert time.perf_counter() - start < 2.0, name
+    assert len(descriptors) == 1, descriptors
+
+
+# ---------------------------------------------------------------------------
+# A cap is reported, never silent
+# ---------------------------------------------------------------------------
+
+
+def test_an_anchor_match_past_its_cap_states_the_symmetric_elements_unknown_and_says_why(monkeypatch):
+    from app.chemistry import stereo_union
+
+    smiles, marked = "CC=C[CH]C=CC=CC", "C/C=C/[CH]/C=C/C=C/C"
+    assert _key(marked, stored=smiles)[0] == "E,E,E,?,?,?"
+    monkeypatch.setattr(stereo_union, "_MATCH_CAP", 1)
+    resolved = resolve_entry_stereo(_payload(marked), [], display_smiles=smiles)
+    assert set(resolved.descriptor.split(",")) == {"?"}
+    assert stereo.R_SYMMETRY in resolved.unrepresented
+
+
+def test_a_resonance_enumeration_past_its_cap_says_why(monkeypatch):
+    from app.chemistry import resonance
+    from app.services.species_resolution import stereo_unresolved_warning
+
+    smiles = "C[CH]c1ccccc1C"
+    monkeypatch.setattr(resonance, "MAX_FORMS", 1)
+    monkeypatch.setattr(resonance, "_STATE_CAP", 1)
+    resolved = resolve_entry_stereo(_payload(smiles), [], display_smiles=smiles)
+    assert resolved.descriptor is None
+    assert resolved.unrepresented == (stereo.R_RESONANCE_CAPPED,)
+    warning = stereo_unresolved_warning(resolved)
+    assert warning is not None and warning.code == stereo.W_SPECIES_ENTRY_STEREO_NOT_REPRESENTED
+    with_centre = resolve_entry_stereo(_payload("C[C@H](O)[CH]c1ccccc1C"), [], display_smiles="CC(O)[CH]c1ccccc1C")
+    assert stereo.R_RESONANCE_CAPPED in with_centre.unrepresented

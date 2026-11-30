@@ -2,7 +2,7 @@
 
 ## 0.178.1 - 2026-11-30
 
-No schema changed. A species entry names stereo on its species' stored drawing and on every bond that is a stereogenic double bond in another form of that drawing's resonance set (a partial double bond): its descriptor has one token per element, the drawing's own first, and the entry no longer carries a drawing of its own. The refusal-code list gains `species_stereo_on_non_element_bond` (422): a stereo mark of a SMILES that is not a resonance form of the stored drawing sits on a bond that is no stereo element of it. The species entry read gains `stereo_elements`, the element each descriptor token names.
+No schema changed. A species entry names stereo on its species' stored drawing and on every bond that is a stereogenic double bond in another form of that drawing's resonance set (a partial double bond): its descriptor has one token per element, the drawing's own first, and the entry no longer carries a drawing of its own. The refusal-code list gains `species_stereo_on_non_element_bond` (422): a stereo mark of a SMILES that is not a resonance form of the stored drawing sits on a bond that is no stereo element of it. The species entry read gains `stereo_elements`, the element each descriptor token names. `species_entry_stereo_not_represented` gains the reason `resonance_capped`: the molecule has too many resonance forms to find every partial double bond.
 
 ## 0.178.0 - 2026-11-29
 

@@ -26,8 +26,8 @@ from app.chemistry.species import (
     is_electron,
     isotope_substitutions,
     species_identity_key_of,
+    species_stereo_kinds,
     strip_isotopes,
-    union_extra_bonds,
 )
 from app.db.models.common import MoleculeKind, StereoKind, StereoResolution
 from app.db.models.species import Species, SpeciesEntry, identity_key_is
@@ -161,12 +161,12 @@ def resolve_species(
             ident_mol = stereo.constitution_mol(
                 strip_isotopes(identity_mol_from_smiles(payload.smiles))
             )
-            extra = (
-                union_extra_bonds(canonical_smiles, payload.multiplicity)
+            kinds = (
+                species_stereo_kinds(canonical_smiles, payload.multiplicity)
                 if payload.molecule_kind == MoleculeKind.molecule
-                else 0
+                else None
             )
-            stereo_kind, _auto_label = classify_stereo_kind(ident_mol, extra)
+            stereo_kind, _auto_label = classify_stereo_kind(ident_mol, kinds)
 
     # Identity is (identity key, charge, multiplicity), stereo-blind. smiles is the display drawing and inchi_key the
     # standard InChIKey of it: neither is the dedup key (the InChIKey cannot tell spin states apart and merges some
@@ -818,7 +818,8 @@ def stereo_unresolved_warning(
     *,
     field: str = "species_entry",
 ) -> UploadWarning | None:
-    """Warn when a stereo-capable entry ends with a stereo element still unknown.
+    """Warn when a stereo-capable entry ends with a stereo element still unknown, or when the elements could not all
+    be found (``resonance_capped``).
 
     The entry is accepted: ``E,?`` and ``?`` are honest entries of their own,
     and a later, fully specified deposit does not merge into it.
@@ -830,6 +831,8 @@ def stereo_unresolved_warning(
     :returns: A warning, or ``None`` when the entry is resolved or has no stereo element.
     """
 
+    if resolved.resolution is None and resolved.unrepresented:
+        return _not_represented_warning(resolved, field)
     if resolved.resolution not in (StereoResolution.partial, StereoResolution.unresolved):
         return None
     if resolved.unrepresented:

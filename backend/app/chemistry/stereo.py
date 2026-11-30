@@ -46,7 +46,8 @@ One string per configuration (injective)
 ----------------------------------------
 Elements are ordered by canonical atom rank of the stereo-*stripped*
 constitution (``CanonicalRankAtoms`` without tie-breaking), so the order is the
-same whether the input carried stereo marks or not. Two configurations are the
+same whether the input carried stereo marks or not; elements of equal rank go by one
+tie-broken canonical labelling, so two atom orders differ by an automorphism. Two configurations are the
 same entry exactly when a graph automorphism of the constitution maps one onto the
 other, so the descriptor is the **lexicographically smallest token string over
 every automorphism** (a mirror image is not an automorphism: enantiomers stay
@@ -169,6 +170,8 @@ R_ALLENE_DEPENDENT = "allene_dependent"
 R_AXIAL_MARKS = "axial_marks"
 R_CUMULENE_MARKS = "cumulene_marks"
 R_SYMMETRY = "symmetry"
+#: Too many resonance forms to find the partial double bonds (:data:`app.chemistry.resonance.MAX_FORMS`).
+R_RESONANCE_CAPPED = "resonance_capped"
 
 #: Above this many potential elements the stereoisomer enumeration is skipped:
 #: ``-`` is not deduced, a supplied label is not tested for realisability and
@@ -308,7 +311,8 @@ class ResolvedStereo:
     :param unrepresented: Why some ``?`` cannot be settled by the data in hand:
         ``axial_small_ring``, ``allene_dependent``, ``cumulene_tied_end``, ``axial_marks``,
         ``cumulene_marks``, ``symmetry`` (a symmetry class past the automorphism
-        cap). Empty when every ``?`` is an element the data left unknown.
+        cap), ``resonance_capped`` (partial double bonds not found). Empty when every ``?`` is an element the
+        data left unknown.
     :param unknown_elements: How many ``?`` are elements the data could settle.
     """
 
@@ -733,7 +737,9 @@ def frame_from_mol(marked: Chem.Mol) -> StereoFrame:
     taken = {frozenset(e.atoms) for e in dependent}
     found = [e for e in found if e.kind in _CHAIN_KINDS or frozenset(e.atoms) not in taken]
     found.extend(dependent)
-    found.sort(key=lambda element: (element.key, element.atoms))
+    # Ties go by one tie-broken canonical labelling, so two atom orders of a molecule differ by an automorphism.
+    tied = list(Chem.CanonicalRankAtoms(constitution, breakTies=True, includeChirality=False))
+    found.sort(key=lambda element: (element.key, tuple(sorted(tied[a] for a in element.atoms))))
     return StereoFrame(
         marked=marked,
         constitution=constitution,
@@ -741,6 +747,36 @@ def frame_from_mol(marked: Chem.Mol) -> StereoFrame:
         elements=tuple(found),
         marked_index=marked_index,
     )
+
+
+def canonical_atom_order(mol: Chem.Mol) -> list[int]:
+    """``mol``'s atom indices in the tie-broken canonical order of its stereo-free constitution, dropped hydrogens last.
+
+    A molecule renumbered by it (:func:`renumbered`) is the same object whatever atom order it was written in.
+    """
+
+    tagged = Chem.Mol(mol)
+    for atom in tagged.GetAtoms():
+        atom.SetIntProp("_order_idx", atom.GetIdx())
+    constitution = constitution_mol(tagged)
+    ranks = list(Chem.CanonicalRankAtoms(constitution, breakTies=True, includeChirality=False))
+    kept = [constitution.GetAtomWithIdx(i).GetIntProp("_order_idx") for i in sorted(range(len(ranks)), key=ranks.__getitem__)]
+    position = {atom: i for i, atom in enumerate(kept)}
+
+    def after(index: int) -> tuple[int, int]:
+        bound = [position[n.GetIdx()] for n in mol.GetAtomWithIdx(index).GetNeighbors() if n.GetIdx() in position]
+        return (min(bound, default=len(kept)), index)
+
+    return kept + sorted((i for i in range(mol.GetNumAtoms()) if i not in position), key=after)
+
+
+def renumbered(mol: Chem.Mol, order: list[int]) -> Chem.Mol:
+    """``mol`` with atom ``order[i]`` as atom ``i``, its molecule properties kept."""
+
+    out = Chem.RenumberAtoms(mol, order)
+    for key in mol.GetPropNames(includePrivate=True):
+        out.SetProp(key, mol.GetProp(key))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -869,10 +905,15 @@ def mask_capped(frame: StereoFrame, tokens) -> list[str]:
     element_permutations(frame)
     if not frame.cache.get("capped"):
         return list(tokens)
-    counts: dict = {}
-    for element in frame.elements:
-        counts[element.key] = counts.get(element.key, 0) + 1
-    return [t if counts[e.key] == 1 else UNKNOWN for t, e in zip(tokens, frame.elements, strict=True)]
+    classes = symmetry_classes(frame)
+    counts = Counter(classes)
+    return [t if counts[c] == 1 else UNKNOWN for t, c in zip(tokens, classes, strict=True)]
+
+
+def symmetry_classes(frame: StereoFrame) -> list:
+    """A class per element that every automorphism keeps: its key, or the frame's own classes when it sets them."""
+
+    return list(frame.cache.get("classes") or (e.key for e in frame.elements))
 
 
 def canonical_tokens(frame: StereoFrame, tokens) -> tuple[str, ...]:
@@ -1029,6 +1070,10 @@ def geometry_mol(
         # checks have already reconciled it with the file), and CIP ranks by mass.
         for template_atom in template.GetAtoms():
             mol.GetAtomWithIdx(mapping[template_atom.GetIdx()]).SetIsotope(template_atom.GetIsotope())
+        if mol.GetNumAtoms() == len(mapping):
+            # Labelled in the frame's atom order, not the file's: the labeller's letters can depend on atom order.
+            mol = Chem.RenumberAtoms(mol, list(mapping))
+            mapping = tuple(range(len(mapping)))
         Chem.AssignStereochemistryFrom3D(mol)
         rdCIPLabeler.AssignCIPLabels(mol)
         return mol, tuple(mapping)
@@ -1571,7 +1616,10 @@ def _raw_to_constitution(raw: Chem.Mol, frame: StereoFrame) -> dict[int, int] | 
         raw_constitution = constitution_mol(clean)
     except (ValueError, RuntimeError):
         return None
-    match = _skeleton(raw_constitution).GetSubstructMatch(_skeleton(frame.constitution))
+    # Bond orders first: a skeleton match can turn a ring and put the text's allene centre on another atom.
+    match = raw_constitution.GetSubstructMatch(frame.constitution)
+    if len(match) != frame.constitution.GetNumAtoms():
+        match = _skeleton(raw_constitution).GetSubstructMatch(_skeleton(frame.constitution))
     if len(match) != frame.constitution.GetNumAtoms():
         return None
     to_constitution = {m: i for i, m in enumerate(match)}
@@ -2073,7 +2121,7 @@ def resolve_stereo(
     if not frame.is_stereo_capable:
         if supplied_label is not None:
             parse_supplied_label(frame, supplied_label)  # raises: nothing to label
-        return ResolvedStereo(None, None, None)
+        return ResolvedStereo(None, None, None, (R_RESONANCE_CAPPED,) if frame.cache.get("resonance_capped") else ())
 
     named: list[tuple[str, list[str]]] = []
     raw_sources: list[list[str]] = []
@@ -2153,9 +2201,9 @@ def _refuse_disagreement_past_the_cap(frame: StereoFrame, sources: list[tuple[st
     if not frame.cache.get("capped"):
         return
     classes: dict = {}
-    for i, element in enumerate(frame.elements):
+    for i, key in enumerate(symmetry_classes(frame)):
         if mask[i] == UNKNOWN:
-            classes.setdefault(element.key, []).append(i)
+            classes.setdefault(key, []).append(i)
     for a in range(len(sources)):
         for b in range(a + 1, len(sources)):
             (first, ta), (second, tb) = sources[a], sources[b]
@@ -2223,13 +2271,14 @@ def finish(frame: StereoFrame, tokens, *, with_smiles: bool = True) -> ResolvedS
     for e in frame.elements:
         if e.reason and e.reason not in reasons:
             reasons.append(e.reason)
+    if frame.cache.get("resonance_capped"):
+        reasons.append(R_RESONANCE_CAPPED)
     reasons.sort()
     stated_unknown = 0
     if frame.cache.get("capped"):
-        counts: dict = {}
-        for e in frame.elements:
-            counts[e.key] = counts.get(e.key, 0) + 1
-        masked = [e for e in frame.elements if counts[e.key] > 1 and not e.never_settled]
+        classes = symmetry_classes(frame)
+        counts = Counter(classes)
+        masked = [e for e, c in zip(frame.elements, classes, strict=True) if counts[c] > 1 and not e.never_settled]
         if masked:
             reasons.append(R_SYMMETRY)
         stated_unknown = len(masked)

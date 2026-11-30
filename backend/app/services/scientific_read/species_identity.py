@@ -262,16 +262,17 @@ def _drawing_elements(smiles: str, multiplicity: int) -> tuple[tuple[str, tuple[
 
     try:
         drawn = drawn_identity_mol_from_smiles(smiles)
-        elements = stereo_union.entry_frame(drawn, drawn, multiplicity).elements
+        entry = stereo_union.entry_frame(drawn, drawn, multiplicity)
     except ValueError:
         return ()
     out = []
-    for element in elements:
+    for element in entry.elements:
+        atoms = entry.deposit_atoms(element)
         single = False
-        if len(element.atoms) == 2:
-            bond = drawn.GetBondBetweenAtoms(*element.atoms)
+        if len(atoms) == 2:
+            bond = drawn.GetBondBetweenAtoms(*atoms)
             single = bond is None or bond.GetBondTypeAsDouble() == 1.0
-        out.append((element.kind, element.atoms, single))
+        out.append((element.kind, atoms, single))
     return tuple(out)
 
 
