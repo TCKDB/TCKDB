@@ -842,10 +842,11 @@ def test_filter_by_participant_smiles_invalid_smiles_422s(client, db_session):
     from urllib.parse import quote
 
     resp = client.get(
-        _browse_url(participant_smiles=quote("not(a valid smiles", safe=""))
+        _browse_url(participant_smiles=quote("C1CC", safe=""))
     )
     assert resp.status_code == 422, resp.text
     assert "invalid_structure_query" in resp.text
+    assert "could not parse" in resp.text
     # The 422 must name the query parameter the caller actually supplied
     # (`participant_smiles`), not `query_smiles` -- the two share the same
     # RDKit parsing helper (`exact_identity_of_query`), which must not hardcode

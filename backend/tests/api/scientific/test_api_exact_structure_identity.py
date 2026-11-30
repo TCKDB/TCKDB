@@ -148,14 +148,16 @@ def test_substructure_ignores_an_omitted_multiplicity(db_session, client):
 
 def test_an_unparseable_exact_smiles_names_its_field(client):
     for url, field in (
-        (f"{SEARCH}?mode=exact&query_smiles=not(a+smiles", "query_smiles"),
-        (f"{BROWSE}?mode=exact&query_smiles=not(a+smiles", "query_smiles"),
-        (f"{TS_BROWSE}?participant_smiles=not(a+smiles", "participant_smiles"),
+        (f"{SEARCH}?mode=exact&query_smiles=C1CC", "query_smiles"),
+        (f"{BROWSE}?mode=exact&query_smiles=C1CC", "query_smiles"),
+        (f"{TS_BROWSE}?participant_smiles=C1CC", "participant_smiles"),
     ):
         resp = client.get(url)
         assert resp.status_code == 422, resp.text
         assert "invalid_structure_query" in resp.text
         assert field in resp.text
+        assert "could not parse" in resp.text
+        assert "SMILES alphabet" not in resp.text
 
 
 @pytest.mark.parametrize("bad", ["*C", "CC%20O", "[CH65540]"])

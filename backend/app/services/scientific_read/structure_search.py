@@ -647,8 +647,8 @@ def _run_exact_query(
     """Bounded exact match, no cartridge call.
 
     A SMILES query matches the species identity key and the charge it draws, at every multiplicity. An InChI or
-    InChIKey query matches ``species.inchi_key``: a standard InChIKey cannot name a tautomer, so it is not an identity
-    key. SMARTS is rejected upstream by the mode/query compatibility check.
+    InChIKey query matches ``species.inchi_key``: a standard InChIKey merges mobile-H tautomers (formamide and
+    formimidic acid), so it is not an identity key. SMARTS is rejected upstream by the mode/query compatibility check.
     """
     params: dict[str, Any] = {"visible_statuses": _visible_status_values(visible)}
     if query_kind is StructureQueryKind.smiles:
