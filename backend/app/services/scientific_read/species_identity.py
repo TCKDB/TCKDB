@@ -277,7 +277,7 @@ def _drawing_elements(smiles: str, multiplicity: int) -> tuple[tuple[str, tuple[
 
 @lru_cache(maxsize=4096)
 def _elements_are_ambiguous(smiles: str, multiplicity: int) -> bool:
-    """Whether a symmetry of the drawing's skeleton moves one of its stereo elements onto another atom pair."""
+    """Whether a symmetry of the drawing's skeleton moves one of its stereo elements onto another atom or atom pair."""
 
     from app.chemistry import stereo_union
     from app.chemistry.species import drawn_identity_mol_from_smiles
@@ -288,13 +288,13 @@ def _elements_are_ambiguous(smiles: str, multiplicity: int) -> bool:
         return False
     skeleton, heavy = stereo_union._heavy_skeleton(drawn)
     position = {atom: i for i, atom in enumerate(heavy)}
-    pairs = [
+    groups = [
         frozenset(position[a] for a in atoms)
         for _kind, atoms, _single in _drawing_elements(smiles, multiplicity)
-        if len(atoms) == 2 and all(a in position for a in atoms)
+        if atoms and all(a in position for a in atoms)
     ]
     for sigma in skeleton.GetSubstructMatches(skeleton, uniquify=False, maxMatches=5000):
-        if any(frozenset(sigma[a] for a in pair) != pair for pair in pairs):
+        if any(frozenset(sigma[a] for a in group) != group for group in groups):
             return True
     return False
 

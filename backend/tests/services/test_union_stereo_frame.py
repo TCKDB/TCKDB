@@ -345,6 +345,15 @@ def test_an_isotopic_entry_of_a_symmetric_drawing_names_no_element():
     assert stereo_elements("C[CH]C=CCC", 2, "E,?", isotopic=True)
 
 
+def test_an_isotopic_entry_of_a_symmetric_drawing_names_no_centre():
+    from app.services.scientific_read.species_identity import stereo_elements
+
+    for smiles in ("C[C@@H](O)C[C@H](C)O", "C[C@@H](O)C[C@@H](C)O"):
+        assert stereo_elements(smiles, 1, "S,R")
+        assert stereo_elements(smiles, 1, "S,R", isotopic=True) == []
+    assert stereo_elements("C[C@@H](O)C[C@H](CC)O", 1, "S,R", isotopic=True)
+
+
 # ---------------------------------------------------------------------------
 # A centre whose letter depends on the resonance form it is read on
 # ---------------------------------------------------------------------------
