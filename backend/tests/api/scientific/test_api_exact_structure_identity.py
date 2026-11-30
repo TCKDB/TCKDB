@@ -158,6 +158,21 @@ def test_an_unparseable_exact_smiles_names_its_field(client):
         assert field in resp.text
 
 
+@pytest.mark.parametrize("bad", ["*C", "CC%20O", "[CH65540]"])
+def test_an_exact_smiles_outside_the_alphabet_is_refused_as_such(client, bad):
+    for url, field in (
+        (f"{SEARCH}?mode=exact&query_smiles={bad}", "query_smiles"),
+        (f"{BROWSE}?mode=exact&query_smiles={bad}", "query_smiles"),
+        (f"{TS_BROWSE}?participant_smiles={bad}", "participant_smiles"),
+    ):
+        resp = client.get(url)
+        assert resp.status_code == 422, resp.text
+        assert "invalid_structure_query" in resp.text
+        assert field in resp.text
+        assert "SMILES alphabet" in resp.text
+        assert "could not parse" not in resp.text
+
+
 # ---------------------------------------------------------------------------
 # Transition-state participant_smiles
 # ---------------------------------------------------------------------------

@@ -129,6 +129,13 @@ def exact_identity_of_query(smiles: str, *, field_name: str = "query_smiles") ->
     name a spin state. ``field_name`` is the parameter a 422 names.
     """
     try:
+        check_species_smiles(smiles)
+    except ValueError:
+        raise ValueError(
+            f"invalid_structure_query: the SMILES supplied as {field_name} has whitespace, a wildcard atom, "
+            "a character outside the SMILES alphabet or an out-of-range number."
+        ) from None
+    try:
         mol = drawn_identity_mol_from_smiles(smiles)
     except ValueError:
         raise ValueError(
