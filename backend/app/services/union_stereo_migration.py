@@ -56,6 +56,15 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
     """The entries whose stereo changes, and what stops the step. SELECT only."""
 
     plan = UnionStereoPlan()
+    has_frame = bool(
+        session.execute(
+            text(
+                "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+                "AND table_name = 'species_entry' AND column_name = 'stereo_frame_smiles'"
+            )
+        ).first()
+    )
+    frame_column = "e.stereo_frame_smiles" if has_frame else "NULL::text AS stereo_frame_smiles"
     species_rows = session.execute(
         text(
             "SELECT id, smiles, multiplicity FROM species WHERE kind::text = 'molecule' "
@@ -65,7 +74,7 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
     for species in species_rows:
         entries = session.execute(
             text(
-                "SELECT e.id, e.public_ref, e.stereo_descriptor, e.stereo_frame_smiles, e.kind::text AS kind, "
+                f"SELECT e.id, e.public_ref, e.stereo_descriptor, {frame_column}, e.kind::text AS kind, "
                 "e.electronic_state_kind::text AS esk, e.electronic_state_label, e.term_symbol, e.isotope_key, "
                 "mol_to_smiles(e.mol)::text AS mol_smiles FROM species_entry e "
                 "WHERE e.species_id = :s AND e.merged_into_species_entry_id IS NULL AND e.mol IS NOT NULL ORDER BY e.id"
