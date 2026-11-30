@@ -112,7 +112,7 @@ def test_upgrade_stops_on_entries_that_would_share_a_key(scratch_db):
             text(
                 "INSERT INTO species_entry (species_id, mol, stereo_descriptor, stereo_resolution, stereo_frame_smiles) "
                 "VALUES (:sp, mol_from_smiles(CAST('C[CH]/C=C/C' AS cstring)), 'E', CAST('resolved' AS stereo_resolution), "
-                "'C=C[CH]CC') RETURNING id"
+                "'CC=C[CH]C') RETURNING id"
             ),
             {"sp": species},
         )
@@ -158,7 +158,7 @@ def test_upgrade_rewrites_descriptors_and_drops_the_frame_column(scratch_db):
         assert "stereo_frame_smiles" not in key and "NULLS NOT DISTINCT" in key and "merged_into_species_entry_id IS NULL" in key
 
 
-def test_downgrade_restores_the_column_and_the_key_and_refuses_partial_bond_tokens(scratch_db):
+def test_downgrade_restores_the_column_and_the_key_on_a_database_without_stereo(scratch_db):
     engine, env = scratch_db
     _alembic("upgrade", IDENTITY_REVISION, env)
     _alembic("upgrade", REVISION, env)
@@ -167,12 +167,35 @@ def test_downgrade_restores_the_column_and_the_key_and_refuses_partial_bond_toke
     with engine.connect() as conn:
         key = conn.scalar(text("SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_species_entry_species_id'"))
         assert "stereo_frame_smiles" in key
+
+
+@pytest.mark.parametrize(
+    ("smiles", "mol", "descriptor", "multiplicity"),
+    [(SMILES, "C/C=C/[CH]C", "E,E", 2), ("CC=CC", "C/C=C/C", "E", 1)],
+    ids=["partial_bond", "no_partial_bond"],
+)
+def test_downgrade_refuses_while_an_entry_carries_stereo(scratch_db, smiles, mol, descriptor, multiplicity):
+    """Dropped frames and rewritten descriptors are not recorded, so no stored descriptor is known to read as before."""
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
     _alembic("upgrade", REVISION, env)
     with engine.begin() as conn:
-        _species_id, entry = _seed_entry(conn, descriptor="E,E", mol="C/C=C/[CH]C")
-        ref = _ref(conn, entry)
+        species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", multiplicity, identity_key=True)
+        ref = _ref(conn, _entry_with_stereo(conn, species, mol, descriptor))
     refused = _alembic("downgrade", IDENTITY_REVISION, env, check=False)
-    assert refused.returncode != 0 and ref in refused.stderr
+    assert refused.returncode != 0 and ref in refused.stderr and "dump" in refused.stderr
+
+
+def test_downgrade_refuses_while_a_species_kind_follows_the_union_frame(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
+    _alembic("upgrade", REVISION, env)
+    with engine.begin() as conn:
+        species = _species(conn, "C[CH]c1ccccc1C", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
+        conn.execute(text("UPDATE species SET stereo_kind = CAST('ez_isomer' AS stereo_kind) WHERE id = :i"), {"i": species})
+        ref = conn.scalar(text("SELECT public_ref FROM species WHERE id = :i"), {"i": species})
+    refused = _alembic("downgrade", IDENTITY_REVISION, env, check=False)
+    assert refused.returncode != 0 and ref in refused.stderr and "dump" in refused.stderr
 
 
 def test_entry_geometries_reads_only_final_and_initial(scratch_db):
@@ -210,6 +233,7 @@ def test_a_species_whose_derived_stereo_kind_changes_is_listed_and_rewritten(scr
     assert [(k.public_ref, k.old_kind, k.kind) for k in plan.kind_changes] == [(ref, "achiral", "ez_isomer")]
     done = _alembic("upgrade", REVISION, env, check=False)
     assert done.returncode == 0, done.stderr[-3000:]
+    assert "species_kinds_changed=1" in done.stdout
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT stereo_kind::text FROM species WHERE id = :i"), {"i": species}) == "ez_isomer"
 
@@ -228,8 +252,8 @@ def test_a_declared_stereo_kind_is_left_alone(scratch_db):
 
 RING_ENTRIES = [
     # (species drawing, stored drawing of the entry, descriptor on origin/main, descriptor now, kind on main, kind now)
-    ("OC1[CH]C=CC=C1", "O[C@H]1[CH]C=CC=C1", "R", None, "enantiomer", "achiral"),
     ("CC1[CH]C=CC1C", "C[C@@H]1[CH]C=C[C@@H]1C", "S,S", "R,R", "diastereomer", "diastereomer"),
+    ("CC(O)C1[CH]C=CC=C1", "C[C@@H](O)C1[CH]C=CC=C1", "R,?", "R", "diastereomer", "enantiomer"),
 ]
 
 
@@ -256,5 +280,30 @@ def test_upgrade_stops_on_a_letter_its_marks_and_geometries_cannot_give_again(sc
     with engine.begin() as conn:
         species = _species(conn, "CC(O)CC", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 1, identity_key=True)
         ref = _ref(conn, _entry_with_stereo(conn, species, "CC(O)CC", "R"))
+    done = _alembic("upgrade", REVISION, env, check=False)
+    assert done.returncode != 0 and ref in done.stderr
+
+
+@pytest.mark.parametrize(
+    ("smiles", "mol", "descriptor"),
+    [
+        # The ring centre the resonance symmetry turns over is no element now: its letter would go.
+        ("OC1[CH]C=CC=C1", "O[C@H]1[CH]C=CC=C1", "R"),
+        # A label-only letter on a centre that stays: the '?' element goes, the letter would read '?'.
+        ("CC(O)C1[CH]C=CC=C1", "CC(O)C1[CH]C=CC=C1", "R,?"),
+    ],
+    ids=["element_dropped", "label_only_letter"],
+)
+def test_upgrade_stops_on_a_letter_lost_element_by_element(scratch_db, smiles, mol, descriptor):
+    from app.services.union_stereo_migration import plan_union_stereo
+
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
+    with engine.begin() as conn:
+        species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
+        ref = _ref(conn, _entry_with_stereo(conn, species, mol, descriptor))
+    with Session(engine) as session:
+        plan = plan_union_stereo(session)
+    assert plan.changes == [] and len(plan.stops) == 1 and ref in plan.stops[0] and "'R'" in plan.stops[0]
     done = _alembic("upgrade", REVISION, env, check=False)
     assert done.returncode != 0 and ref in done.stderr

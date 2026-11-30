@@ -1,13 +1,14 @@
 """Species entries name stereo on the species' stored drawing and its partial double bonds; the frame column goes.
 
-Re-reads the stereo of every live entry of a species whose connected resonance set has a stereogenic bond that is
-single in the stored drawing (``app.services.union_stereo_migration``), then drops ``species_entry.stereo_frame_smiles``
-and the column's part of the live-entry unique key ``uq_species_entry_species_id``. Stops before any write, listing the
-public refs, when an entry's geometries and marks contradict, when a stated letter would be lost, or when entries would
+Re-reads the stereo of every live species entry on its species' union stereo frame and the derived stereo kind of every
+species (``app.services.union_stereo_migration``), then drops ``species_entry.stereo_frame_smiles`` and the column's
+part of the live-entry unique key ``uq_species_entry_species_id``. Stops before any write, listing the public refs, when
+an entry's geometries and marks contradict, when a stated letter would be lost on its element, or when entries would
 share a key.
 
-``downgrade()`` restores the column (empty) and the key with it. It raises while a live entry has a descriptor with
-more tokens than the stored drawing has elements, which the previous reading cannot interpret.
+``downgrade()`` restores the column (empty) and the key with it, and only on a database where nothing depends on the
+union reading: it raises while a live entry has a stereo descriptor or a species has a stereo kind derived from the
+union frame. A populated database goes back by restoring the dump taken before the upgrade.
 """
 
 from __future__ import annotations
@@ -45,18 +46,26 @@ def upgrade() -> None:
     session = Session(bind=op.get_bind())
     plan = apply_union_stereo(session, revision=revision)
     session.flush()
-    print(f"[{revision}] union stereo: entries_examined={plan.examined}, entries_rewritten={len(plan.changes)}")
+    print(
+        f"[{revision}] union stereo: entries_examined={plan.examined}, entries_rewritten={len(plan.changes)}, "
+        f"species_kinds_changed={len(plan.kind_changes)}"
+    )
+    for kind in plan.kind_changes:
+        print(f"[{revision}]   species {kind.public_ref}: stereo_kind {kind.old_kind} -> {kind.kind}")
     op.drop_index(_KEY, table_name="species_entry")
     op.drop_column("species_entry", "stereo_frame_smiles")
     _create_key(frame=False)
 
 
 def downgrade() -> None:
-    from app.services.union_stereo_migration import entries_with_partial_tokens
+    from app.services.union_stereo_migration import downgrade_blockers
 
-    longer = entries_with_partial_tokens(Session(bind=op.get_bind()))
-    if longer:
-        raise RuntimeError(f"{revision} cannot be downgraded: species entries carry partial-bond stereo ({', '.join(longer)})")
+    blockers = downgrade_blockers(Session(bind=op.get_bind()))
+    if blockers:
+        raise RuntimeError(
+            f"{revision} cannot be downgraded faithfully: the dropped frames and rewritten values are not recorded "
+            f"({len(blockers)}: {', '.join(blockers)}). Restore the database dump taken before the upgrade."
+        )
     op.drop_index(_KEY, table_name="species_entry")
     op.add_column("species_entry", sa.Column("stereo_frame_smiles", sa.Text(), nullable=True))
     _create_key(frame=True)

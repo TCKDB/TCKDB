@@ -4,14 +4,17 @@ An entry's stereo is read against its species' stored drawing and the partial do
 resonance set (:mod:`app.chemistry.stereo_union`), in the frame's canonical atom order. Every live entry is read again
 from its stored marks and geometries, and a changed descriptor is written; a species whose derived stereo kind changes
 gets the new kind. The plan is SELECT only; the step stops, with the public refs, on a contradiction between an entry's
-geometries and marks, on a stated letter the re-read cannot reproduce, and on entries that would then share a key.
+geometries and marks, on a stated letter (compared element by element) the re-read does not keep, and on entries that
+would then share a key.
 """
 
 from __future__ import annotations
 
+import dataclasses
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from rdkit import Chem
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -64,12 +67,48 @@ class UnionStereoPlan:
     stops: list[str] = field(default_factory=list)
 
 
-def _letters(descriptor: str | None) -> int:
-    return sum(1 for t in (descriptor or "").split(",") if t and t not in (stereo.UNKNOWN, stereo.NOT_STEREOGENIC))
+def _is_letter(token: str) -> bool:
+    return token not in ("", stereo.UNKNOWN, stereo.NOT_STEREOGENIC)
 
 
-def _length(descriptor: str | None) -> int:
-    return len(descriptor.split(",")) if descriptor else 0
+def _lost_letters(
+    deposit: Chem.Mol, drawing: str, old: str | None, entry: stereo_union.EntryFrame, new: str | None
+) -> list[str]:
+    """The stated letters of ``old``, read on ``drawing``, that ``new`` does not keep on the same element.
+
+    The old elements are found on ``deposit`` redrawn as ``drawing`` and ordered as the previous reading ordered them;
+    a letter is kept when the element with the same atoms has a letter in ``new``. Tied elements may have been stored in
+    any order an automorphism gives, so the least lossy of those orders counts.
+    """
+
+    tokens = old.split(",") if old else []
+    if not any(_is_letter(t) for t in tokens):
+        return []
+    anchor = drawn_identity_mol_from_smiles(drawing)
+    to_anchor, _capped = stereo_union._match_anchor(deposit, anchor)
+    redrawn = None if to_anchor is None else stereo_union._apply_anchor(deposit, anchor, to_anchor)
+    if redrawn is None:
+        return [f"{old!r} (its drawing {drawing!r} does not fit the entry)"]
+    frame = stereo.frame_from_mol(redrawn)
+    elements = tuple(sorted(frame.elements, key=lambda e: (e.key, e.atoms)))
+    if len(elements) != len(tokens):
+        return [f"{old!r} (its drawing {drawing!r} has {len(elements)} elements)"]
+    frame = dataclasses.replace(frame, elements=elements, cache={})
+    kept = {
+        frozenset(entry.deposit_atoms(e)): _is_letter(t)
+        for e, t in zip(entry.elements, new.split(",") if new else [], strict=True)
+    }
+    sites = [frozenset(frame.marked_index[a] for a in e.atoms) for e in elements]
+    best: list[str] | None = None
+    for perm in stereo.element_permutations(frame):
+        lost = [
+            f"{tokens[perm[i]]!r} on atoms {sorted(site)}"
+            for i, site in enumerate(sites)
+            if _is_letter(tokens[perm[i]]) and not kept.get(site, False)
+        ]
+        if best is None or len(lost) < len(best):
+            best = lost
+    return best or []
 
 
 def plan_union_stereo(session: Session) -> UnionStereoPlan:
@@ -117,18 +156,20 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
         for row in entries:
             descriptor = row.stereo_descriptor
             try:
-                entry = stereo_union.entry_frame(drawn_identity_mol_from_smiles(row.mol_smiles), display, species.multiplicity)
+                deposit = drawn_identity_mol_from_smiles(row.mol_smiles)
+                entry = stereo_union.entry_frame(deposit, display, species.multiplicity)
                 stereo_union.refuse_stray_marks(entry)
                 resolved = stereo.resolve_stereo(entry.frame, geometries=_entry_geometries(session, row.id))
             except (CodedValueError, ValueError) as exc:
                 plan.stops.append(f"species_entry {row.public_ref}: its stereo cannot be read ({exc})")
                 continue
             if resolved.descriptor != descriptor:
-                dropped = max(0, _length(descriptor) - _length(resolved.descriptor))
-                if _letters(resolved.descriptor) < _letters(descriptor) - dropped:
+                drawing = row.stereo_frame_smiles or species.smiles
+                lost = _lost_letters(deposit, drawing, descriptor, entry, resolved.descriptor)
+                if lost:
                     plan.stops.append(
                         f"species_entry {row.public_ref}: the stored stereo {descriptor!r} cannot be read again from "
-                        f"its marks and geometries (now {resolved.descriptor!r})"
+                        f"its marks and geometries (now {resolved.descriptor!r}; lost {', '.join(lost)})"
                     )
                     continue
                 plan.changes.append(
@@ -189,25 +230,32 @@ def apply_union_stereo(session: Session, *, revision: str) -> UnionStereoPlan:
     return plan
 
 
-def entries_with_partial_tokens(session: Session) -> list[str]:
-    """Public refs of live entries whose descriptor has a token for a partial double bond."""
+def downgrade_blockers(session: Session) -> list[str]:
+    """Why the frame column cannot come back faithfully: live entries with stereo, and species whose derived stereo
+    kind follows the union frame. The dropped frames and the rewritten values are not recorded."""
 
-    refs: list[str] = []
-    rows = session.execute(
+    blockers = [
+        f"species_entry {ref}"
+        for ref in session.scalars(
+            text(
+                "SELECT public_ref FROM species_entry WHERE stereo_descriptor IS NOT NULL "
+                "AND merged_into_species_entry_id IS NULL ORDER BY id"
+            )
+        )
+    ]
+    species_rows = session.execute(
         text(
-            "SELECT e.public_ref, e.stereo_descriptor, s.smiles, s.multiplicity, mol_to_smiles(e.mol)::text AS mol_smiles "
-            "FROM species_entry e JOIN species s ON s.id = e.species_id "
-            "WHERE e.stereo_descriptor IS NOT NULL AND e.mol IS NOT NULL AND e.merged_into_species_entry_id IS NULL "
-            "AND s.kind::text = 'molecule' ORDER BY e.id"
+            "SELECT public_ref, smiles, multiplicity, stereo_kind::text AS stereo_kind FROM species "
+            "WHERE kind::text = 'molecule' AND merged_into_species_id IS NULL ORDER BY id"
         )
     ).all()
-    for row in rows:
+    for species in species_rows:
         try:
-            entry = stereo_union.entry_frame(
-                drawn_identity_mol_from_smiles(row.mol_smiles), drawn_identity_mol_from_smiles(row.smiles), row.multiplicity
-            )
+            ident = stereo.constitution_mol(strip_isotopes(identity_mol_from_smiles(species.smiles)))
         except ValueError:
             continue
-        if entry.union_pairs and len(row.stereo_descriptor.split(",")) > len(entry.frame.elements) - len(entry.union_pairs):
-            refs.append(row.public_ref)
-    return refs
+        before = classify_stereo_kind(ident)[0].value
+        after = classify_stereo_kind(ident, species_stereo_kinds(species.smiles, species.multiplicity))[0].value
+        if species.stereo_kind == after != before:
+            blockers.append(f"species {species.public_ref}")
+    return blockers
