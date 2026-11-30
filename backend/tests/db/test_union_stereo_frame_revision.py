@@ -307,3 +307,45 @@ def test_upgrade_stops_on_a_letter_lost_element_by_element(scratch_db, smiles, m
     assert plan.changes == [] and len(plan.stops) == 1 and ref in plan.stops[0] and "'R'" in plan.stops[0]
     done = _alembic("upgrade", REVISION, env, check=False)
     assert done.returncode != 0 and ref in done.stderr
+
+
+@pytest.mark.parametrize(
+    ("smiles", "mol", "frame", "descriptor"),
+    [
+        ("CC=C[CH]C=CC", "C[CH]/C=C/C=C/C", "C[CH]C=CC=CC", "E,E"),
+        ("CC=C[CH]C=CC=CC", "C/C=C\\[CH]/C=C/C=C/C", None, "Z,E,E"),
+    ],
+    ids=["heptadienyl", "nonatrienyl"],
+)
+def test_upgrade_keeps_letters_the_orbit_minimum_moves_to_a_symmetric_element(scratch_db, smiles, mol, frame, descriptor):
+    """The re-read is the orbit minimum, so a kept letter may sit on the symmetry image of the element it was read on."""
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
+    with engine.begin() as conn:
+        species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
+        conn.execute(
+            text(
+                "INSERT INTO species_entry (species_id, mol, stereo_descriptor, stereo_resolution, stereo_frame_smiles) "
+                "VALUES (:sp, mol_from_smiles(CAST(:m AS cstring)), :d, CAST('resolved' AS stereo_resolution), :f)"
+            ),
+            {"sp": species, "m": mol, "d": descriptor, "f": frame},
+        )
+    done = _alembic("upgrade", REVISION, env, check=False)
+    assert done.returncode == 0, done.stderr[-3000:]
+
+
+def test_downgrade_refuses_while_an_entry_of_a_stereo_species_has_no_descriptor(scratch_db):
+    """A '?' the re-read cleared cannot be told apart from an entry that never had one."""
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
+    _alembic("upgrade", REVISION, env)
+    with engine.begin() as conn:
+        species = _species(conn, "OC1[CH]C=CC=C1", "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
+        conn.execute(text("UPDATE species SET stereo_kind = CAST('enantiomer' AS stereo_kind) WHERE id = :i"), {"i": species})
+        entry = conn.scalar(
+            text("INSERT INTO species_entry (species_id, mol) VALUES (:sp, mol_from_smiles(CAST('OC1[CH]C=CC=C1' AS cstring))) RETURNING id"),
+            {"sp": species},
+        )
+        ref = _ref(conn, entry)
+    refused = _alembic("downgrade", IDENTITY_REVISION, env, check=False)
+    assert refused.returncode != 0 and ref in refused.stderr and "dump" in refused.stderr

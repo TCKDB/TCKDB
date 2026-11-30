@@ -7,8 +7,8 @@ an entry's geometries and marks contradict, when a stated letter would be lost o
 share a key.
 
 ``downgrade()`` restores the column (empty) and the key with it, and only on a database where nothing depends on the
-union reading: it raises while a live entry has a stereo descriptor or a species has a stereo kind derived from the
-union frame. A populated database goes back by restoring the dump taken before the upgrade.
+union reading: it raises while a live entry has a stereo descriptor or belongs to a species with a stereo kind, or a
+species has a stereo kind derived from the union frame. A populated database goes back by restoring the dump taken before the upgrade.
 """
 
 from __future__ import annotations

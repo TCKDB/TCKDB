@@ -94,20 +94,23 @@ def _lost_letters(
     if len(elements) != len(tokens):
         return [f"{old!r} (its drawing {drawing!r} has {len(elements)} elements)"]
     frame = dataclasses.replace(frame, elements=elements, cache={})
-    kept = {
-        frozenset(entry.deposit_atoms(e)): _is_letter(t)
-        for e, t in zip(entry.elements, new.split(",") if new else [], strict=True)
-    }
+    new_tokens = new.split(",") if new else []
+    # ``new`` is the orbit minimum, so its letters may sit on any symmetry image of the elements read.
+    images = (
+        [stereo.permute_tokens(new_tokens, s) for s in stereo.element_symmetries(entry.frame)] if new_tokens else [()]
+    )
     sites = [frozenset(frame.marked_index[a] for a in e.atoms) for e in elements]
     best: list[str] | None = None
-    for perm in stereo.element_permutations(frame):
-        lost = [
-            f"{tokens[perm[i]]!r} on atoms {sorted(site)}"
-            for i, site in enumerate(sites)
-            if _is_letter(tokens[perm[i]]) and not kept.get(site, False)
-        ]
-        if best is None or len(lost) < len(best):
-            best = lost
+    for image in images:
+        kept = {frozenset(entry.deposit_atoms(e)): _is_letter(t) for e, t in zip(entry.elements, image, strict=bool(image))}
+        for perm in stereo.element_permutations(frame):
+            lost = [
+                f"{tokens[perm[i]]!r} on atoms {sorted(site)}"
+                for i, site in enumerate(sites)
+                if _is_letter(tokens[perm[i]]) and not kept.get(site, False)
+            ]
+            if best is None or len(lost) < len(best):
+                best = lost
     return best or []
 
 
@@ -231,15 +234,17 @@ def apply_union_stereo(session: Session, *, revision: str) -> UnionStereoPlan:
 
 
 def downgrade_blockers(session: Session) -> list[str]:
-    """Why the frame column cannot come back faithfully: live entries with stereo, and species whose derived stereo
-    kind follows the union frame. The dropped frames and the rewritten values are not recorded."""
+    """Why the frame column cannot come back faithfully: live entries with a descriptor or on a stereo species, and species
+    whose derived stereo kind follows the union frame. The dropped frames and the rewritten values are not recorded."""
 
+    # An entry without a descriptor on a stereo species may have held '?' before the re-read.
     blockers = [
         f"species_entry {ref}"
         for ref in session.scalars(
             text(
-                "SELECT public_ref FROM species_entry WHERE stereo_descriptor IS NOT NULL "
-                "AND merged_into_species_entry_id IS NULL ORDER BY id"
+                "SELECT e.public_ref FROM species_entry e JOIN species s ON s.id = e.species_id "
+                "WHERE e.merged_into_species_entry_id IS NULL AND (e.stereo_descriptor IS NOT NULL "
+                "OR s.stereo_kind::text NOT IN ('achiral', 'unspecified')) ORDER BY e.id"
             )
         )
     ]
