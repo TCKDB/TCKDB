@@ -269,9 +269,33 @@ def test_isomeric_search_reads_the_query_on_the_species_frame(client: TestClient
     def hits(query: str) -> set[str]:
         return {r["species_entry_ref"] for r in _hits(client, query_smiles=query, isomeric=True)}
 
-    assert hits("CC/C=C/[CH]C") == {stored["?,E"].public_ref}
+    assert hits("CC/C=C/[CH]C") == {stored["?,E"].public_ref, both["E,E"].public_ref, both["Z,E"].public_ref}
     assert hits("CC/C=C\\[CH]C") == {stored["?,Z"].public_ref}
     assert hits("CCC=C[CH]C") == {stored["?,?"].public_ref}
+
+
+def test_isomeric_search_leaves_a_bond_the_query_cannot_mark_open(client: TestClient, db_session) -> None:
+    """``C[CH]/C=C/C`` marks one bond of the allyl; the other is single in that drawing, so any letter matches there."""
+    from tests.services._union_stereo_geometries import xyz_of
+
+    smiles = "C[CH]C=CC"
+    entries = {
+        label: _resolve(
+            db_session, smiles, multiplicity=2, xyz=xyz_of(smiles, [((0, 1, 2, 3), a), ((1, 2, 3, 4), b)])
+        )
+        for label, (a, b) in {"E,E": (180.0, 180.0), "E,Z": (180.0, 0.0), "Z,Z": (0.0, 0.0)}.items()
+    }
+    open_entry = _resolve(db_session, smiles, multiplicity=2)
+    assert {label: e.stereo_descriptor for label, e in entries.items()} == {label: label for label in entries}
+    assert open_entry.stereo_descriptor == "?,?"
+
+    def hits(query: str) -> set[str]:
+        return {r["species_entry_ref"] for r in _hits(client, query_smiles=query, isomeric=True)}
+
+    assert hits("C[CH]/C=C/C") == {entries["E,E"].public_ref, entries["E,Z"].public_ref}
+    assert hits("C[CH]/C=C\\C") == {entries["E,Z"].public_ref, entries["Z,Z"].public_ref}
+    assert hits("C/C=C/[CH]C") == hits("C[CH]/C=C/C")
+    assert hits("C[CH]C=CC") == {open_entry.public_ref}
 
 
 def test_the_entry_label_says_an_unresolved_or_partial_entry_is_so(client: TestClient, db_session) -> None:

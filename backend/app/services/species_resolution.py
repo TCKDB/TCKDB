@@ -594,6 +594,31 @@ def resolve_entry_stereo(
     return _resolve_on(_entry_frame_of(payload, display_smiles), payload, geometries)
 
 
+def query_stereo_patterns(
+    payload: SpeciesEntryIdentityPayload, *, display_smiles: str
+) -> tuple[tuple[str, ...], ...] | None:
+    """The token patterns an isomeric search for the SMILES ``payload`` accepts on the species stored as ``display_smiles``.
+
+    One pattern per symmetry image of the query's tokens, so a stored (canonical) descriptor matches when it agrees
+    with some pattern token by token. :data:`~app.chemistry.stereo.WILDCARD` matches any token; ``?`` only ``?``.
+    ``None`` when the species has no stereo element.
+
+    :raises CodedValueError: As :func:`resolve_entry_stereo`.
+    """
+
+    if is_electron(payload):
+        return None
+    entry = _entry_frame_of(payload, display_smiles)
+    descriptor = _resolve_on(entry, payload, ()).descriptor
+    if descriptor is None:
+        return None
+    resolved = tuple(descriptor.split(","))
+    patterns = stereo.token_orbit(entry.frame, stereo_union.query_tokens(entry))
+    if not any(all(p in (stereo.WILDCARD, t) for p, t in zip(pattern, resolved, strict=True)) for pattern in patterns):
+        return (resolved,)
+    return patterns
+
+
 def _resolve_on(
     entry: stereo_union.EntryFrame, payload: SpeciesEntryIdentityPayload, geometries: Sequence[GeometryPayload]
 ) -> stereo.ResolvedStereo:

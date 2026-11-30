@@ -34,6 +34,7 @@ the per-status review summary in one scan.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy import select, text
@@ -41,7 +42,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError
-from app.chemistry.stereo import unrepresented_stereo_kinds
+from app.chemistry.stereo import WILDCARD, unrepresented_stereo_kinds
 from app.db.models.common import (
     RecordReviewStatus,
     SubmissionRecordType,
@@ -84,7 +85,7 @@ from app.services.scientific_read.species_identity import (
 from app.services.scientific_read.sql_review import review_rank_case_sql
 from app.services.scientific_read.structure_query import (
     enforce_mode_query_compatibility,
-    entry_stereo_descriptor_of_query,
+    entry_stereo_patterns_of_query,
     inchi_key_from_query,
     parse_inchi_to_canonical_smiles,
     parse_smarts,
@@ -612,6 +613,15 @@ def _run_similarity_query(
     return counts, page
 
 
+def _descriptor_regex(patterns: tuple[tuple[str, ...], ...]) -> str:
+    """A PostgreSQL regular expression matching a descriptor that agrees with one of ``patterns`` token by token."""
+
+    alternatives = (
+        ",".join("[^,]+" if token == WILDCARD else re.escape(token) for token in pattern) for pattern in patterns
+    )
+    return "^(" + "|".join(alternatives) + ")$"
+
+
 def _run_exact_query(
     session: Session,
     *,
@@ -635,8 +645,8 @@ def _run_exact_query(
         "visible_statuses": _visible_status_values(visible),
     }
     if isomeric:
-        # The species key is stereo-blind: narrow each species to the entries whose descriptor is the one the query's
-        # marks name on that species' own frame. A species the query names no stereo element of keeps all its entries.
+        # The species key is stereo-blind: narrow each species to the entries whose descriptor fits a pattern the
+        # query's marks name on that species' own frame. A species with no stereo element keeps all its entries.
         clauses = []
         species_rows = session.execute(
             select(Species.id, Species.smiles, Species.charge, Species.multiplicity).where(
@@ -644,7 +654,7 @@ def _run_exact_query(
             )
         ).all()
         for i, row in enumerate(species_rows):
-            descriptor = entry_stereo_descriptor_of_query(
+            patterns = entry_stereo_patterns_of_query(
                 query_kind,
                 query_value,
                 display_smiles=row.smiles,
@@ -652,11 +662,11 @@ def _run_exact_query(
                 multiplicity=row.multiplicity,
             )
             params[f"isomeric_species_{i}"] = row.id
-            if descriptor is None:
+            if patterns is None:
                 clauses.append(f"sp.id = :isomeric_species_{i}")
             else:
-                clauses.append(f"(sp.id = :isomeric_species_{i} AND se.stereo_descriptor = :isomeric_descriptor_{i})")
-                params[f"isomeric_descriptor_{i}"] = descriptor
+                clauses.append(f"(sp.id = :isomeric_species_{i} AND se.stereo_descriptor ~ :isomeric_descriptor_{i})")
+                params[f"isomeric_descriptor_{i}"] = _descriptor_regex(patterns)
         if clauses:
             match_expr += " AND (" + " OR ".join(clauses) + ")"
     match_expr = _bound(paging, match_expr, params)

@@ -605,6 +605,21 @@ def label_tokens(entry: EntryFrame, label: str) -> list[str]:
     return vector
 
 
+def query_tokens(entry: EntryFrame) -> list[str]:
+    """The tokens a query drawing's marks name on the entry's frame, :data:`~app.chemistry.stereo.WILDCARD` at each
+    unstated element the drawing has no element for (a bond single in it), ``?`` at one it could have marked."""
+
+    frame = entry.frame
+    tokens = stereo.refine(frame, stereo.mask_capped(frame, stereo.mark_tokens(frame)))
+    position = {(e.kind, e.atoms): i for i, e in enumerate(frame.elements)}
+    markable = set()
+    for element in stereo.frame_from_mol(entry.drawn).elements:
+        slot = position.get((element.kind, element.atoms), position.get((stereo.PARTIAL_BOND, element.atoms)))
+        if slot is not None:
+            markable.add(slot)
+    return [stereo.WILDCARD if t == stereo.UNKNOWN and i not in markable else t for i, t in enumerate(tokens)]
+
+
 def _not_an_element(token: str) -> CodedValueError:
     return CodedValueError(
         stereo.W_SPECIES_STEREO_LABEL_INVALID,

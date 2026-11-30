@@ -846,6 +846,17 @@ def _order_key(tokens) -> tuple[int, ...]:
     return tuple(_ORDER[t] for t in tokens)
 
 
+#: A query position that matches any token (an element the query's drawing has nothing to mark on).
+WILDCARD = "*"
+
+
+def token_orbit(frame: StereoFrame, tokens) -> tuple[tuple[str, ...], ...]:
+    """Every distinct image of ``tokens`` under the frame's symmetries; a :data:`WILDCARD` moves with its position."""
+
+    images = {permute_tokens(tokens, symmetry) for symmetry in element_symmetries(frame)}
+    return tuple(sorted(images, key=lambda t: tuple(-1 if x == WILDCARD else _ORDER[x] for x in t)))
+
+
 def mask_capped(frame: StereoFrame, tokens) -> list[str]:
     """``tokens`` with every element of a multi-member symmetry class set to ``?`` when the
     automorphism cap was hit, else unchanged.

@@ -65,7 +65,9 @@ def species_structure_search_get(
         description=(
             "Exact mode with query_smiles: return only entries whose stereo "
             "descriptor matches the stereo marks of the query (C/C=C/C finds "
-            "the E entries). Species identity itself is stereo-blind."
+            "the E entries). A double bond of another resonance form, single "
+            "in the query's drawing, matches any configuration. Species "
+            "identity itself is stereo-blind."
         ),
     ),
     min_review_status: RecordReviewStatus | None = Query(None),
