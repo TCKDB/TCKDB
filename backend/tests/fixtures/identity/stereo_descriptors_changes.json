@@ -9,7 +9,8 @@
    "descriptor": null,
    "resolution": null,
    "stereo_smiles": null
-  }
+  },
+  "reason": "partial_bond"
  },
  "corpus#229:C/C=C1/C=CC=C[CH]1": {
   "new": {
@@ -21,7 +22,8 @@
    "descriptor": "Z",
    "resolution": "resolved",
    "stereo_smiles": "C/C=C1/[CH]C=CC=C1"
-  }
+  },
+  "reason": "ring_flip"
  },
  "corpus#362:C=C[CH-]C=C[CH-]C=C": {
   "new": {
@@ -33,7 +35,8 @@
    "descriptor": "?,?,?",
    "resolution": "unresolved",
    "stereo_smiles": null
-  }
+  },
+  "reason": "partial_bond"
  },
  "corpus#366:C=C[C](C)[13CH3]": {
   "new": {
@@ -45,7 +48,8 @@
    "descriptor": null,
    "resolution": null,
    "stereo_smiles": null
-  }
+  },
+  "reason": "partial_bond"
  },
  "corpus#456:CC/C=C/[CH]C": {
   "new": {
@@ -57,7 +61,8 @@
    "descriptor": "E",
    "resolution": "resolved",
    "stereo_smiles": "C[CH]/C=C/CC"
-  }
+  },
+  "reason": "partial_bond"
  },
  "corpus#664:CCC=C[CH]C": {
   "new": {
@@ -69,7 +74,8 @@
    "descriptor": "?",
    "resolution": "unresolved",
    "stereo_smiles": null
-  }
+  },
+  "reason": "partial_bond"
  },
  "corpus#780:C[C]([13CH3])C=O": {
   "new": {
@@ -81,6 +87,670 @@
    "descriptor": null,
    "resolution": null,
    "stereo_smiles": null
-  }
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/diisopropylallyl-@-@#0": {
+  "new": {
+   "descriptor": "?,R,R,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?,S,S",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/diisopropylallyl-@-@@#0": {
+  "new": {
+   "descriptor": "?,R,S,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?,R,S",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/dimethylcyclopentenyl-@-@#0": {
+  "new": {
+   "descriptor": "R,R",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1[CH]C=C[C@@H]1C"
+  },
+  "old": {
+   "descriptor": "S,S",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+  },
+  "reason": "centres_exchanged"
+ },
+ "stereo_golden/dimethylcyclopentenyl-@-@#1": {
+  "new": {
+   "descriptor": "R,R",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1[CH]C=C[C@@H]1C"
+  },
+  "old": {
+   "descriptor": "S,S",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+  },
+  "reason": "centres_exchanged"
+ },
+ "stereo_golden/dimethylcyclopentenyl-@@-@@#0": {
+  "new": {
+   "descriptor": "R,R",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1[CH]C=C[C@@H]1C"
+  },
+  "old": {
+   "descriptor": "S,S",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+  },
+  "reason": "centres_exchanged"
+ },
+ "stereo_golden/dimethylcyclopentenyl-@@-@@#1": {
+  "new": {
+   "descriptor": "R,R",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "S,S",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+  },
+  "reason": "centres_exchanged"
+ },
+ "stereo_golden/dimethylcyclopentenyl-@@-@@#2": {
+  "new": {
+   "descriptor": "R,R",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1[CH]C=C[C@@H]1C"
+  },
+  "old": {
+   "descriptor": "S,S",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+  },
+  "reason": "centres_exchanged"
+ },
+ "stereo_golden/dimethylcyclopentenyl-@@-@@#3": {
+  "new": {
+   "descriptor": "R,R",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1[CH]C=C[C@@H]1C"
+  },
+  "old": {
+   "descriptor": "S,S",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+  },
+  "reason": "centres_exchanged"
+ },
+ "stereo_golden/fluorocyclohexadienyl-propenyl@#0": {
+  "new": {
+   "descriptor": "E,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,R",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/fluorocyclohexadienyl-propenyl@#1": {
+  "new": {
+   "descriptor": "E,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,S",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/C1=C[CH][C@H](F)C=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/fluorocyclohexadienyl-propenyl@@#0": {
+  "new": {
+   "descriptor": "E,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,R",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/fluorocyclohexadienyl-propenyl@@#1": {
+  "new": {
+   "descriptor": "E,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,R",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/hydroxycyclohexadienyl@#0": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "R",
+   "resolution": "resolved",
+   "stereo_smiles": "O[C@@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/hydroxycyclohexadienyl@#1": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/hydroxycyclohexadienyl@#2": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "R",
+   "resolution": "resolved",
+   "stereo_smiles": "O[C@@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/hydroxycyclohexadienyl@#3": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "R",
+   "resolution": "resolved",
+   "stereo_smiles": "O[C@@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/hydroxycyclohexadienyl@@#0": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "R",
+   "resolution": "resolved",
+   "stereo_smiles": "O[C@@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/hydroxycyclohexadienyl@@#1": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/hydroxycyclohexadienyl@@#2": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "S",
+   "resolution": "resolved",
+   "stereo_smiles": "O[C@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/hydroxycyclohexadienyl@@#3": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "S",
+   "resolution": "resolved",
+   "stereo_smiles": "O[C@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/methylcyclohexadienyl@#0": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "R",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/methylcyclohexadienyl@#1": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/methylcyclohexadienyl@#2": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "R",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/methylcyclohexadienyl@#3": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "R",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/methylcyclohexadienyl@@#0": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "R",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/methylcyclohexadienyl@@#1": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "?",
+   "resolution": "unresolved",
+   "stereo_smiles": null
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/methylcyclohexadienyl@@#2": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "S",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/methylcyclohexadienyl@@#3": {
+  "new": {
+   "descriptor": null,
+   "resolution": null,
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "S",
+   "resolution": "resolved",
+   "stereo_smiles": "C[C@H]1[CH]C=CC=C1"
+  },
+  "reason": "centre_turned_alone"
+ },
+ "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-ctttctct#0": {
+  "new": {
+   "descriptor": "E,Z,E,E,Z,E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,Z,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-ctttctct#1": {
+  "new": {
+   "descriptor": "E,Z,E,E,Z,E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,Z,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-ctttctct#2": {
+  "new": {
+   "descriptor": "E,Z,?,E,?,?,E,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,Z,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-ctttctct#3": {
+  "new": {
+   "descriptor": "E,Z,?,?,?,?,E,E",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "Z,E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\[CH]/C=C/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-tttttttt#0": {
+  "new": {
+   "descriptor": "E,E,E,E,E,E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/C=C/[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-tttttttt#1": {
+  "new": {
+   "descriptor": "E,E,E,E,E,E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/C=C/[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-tttttttt#2": {
+  "new": {
+   "descriptor": "E,E,E,E,?,?,?,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/C=C/[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-tttttttt#3": {
+  "new": {
+   "descriptor": "E,E,E,?,?,?,?,E",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/[CH]/C=C/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-cctttt#0": {
+  "new": {
+   "descriptor": "E,Z,E,E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-cctttt#1": {
+  "new": {
+   "descriptor": "E,Z,E,E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-cctttt#2": {
+  "new": {
+   "descriptor": "E,Z,?,?,?,E",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "Z,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-cctttt#3": {
+  "new": {
+   "descriptor": "E,Z,E,?,?,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-ctttct#0": {
+  "new": {
+   "descriptor": "E,Z,E,Z,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-ctttct#1": {
+  "new": {
+   "descriptor": "E,Z,E,Z,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-ctttct#2": {
+  "new": {
+   "descriptor": "E,Z,?,?,?,E",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "Z,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-ctttct#3": {
+  "new": {
+   "descriptor": "E,Z,E,?,?,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-tttttt#0": {
+  "new": {
+   "descriptor": "E,E,E,E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-tttttt#1": {
+  "new": {
+   "descriptor": "E,E,E,E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-tttttt#2": {
+  "new": {
+   "descriptor": "E,E,E,?,?,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-tttttt#3": {
+  "new": {
+   "descriptor": "E,E,E,?,?,?",
+   "resolution": "partial",
+   "stereo_smiles": null
+  },
+  "old": {
+   "descriptor": "E,E,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C/[CH]/C=C/C=C/C"
+  },
+  "reason": "partial_bond"
+ },
+ "stereo_golden/tetraene-C/C=C\\C=C/C=C/C=C/C#2": {
+  "new": {
+   "descriptor": "E,Z,E,Z",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C/C=C/C=C/C"
+  },
+  "old": {
+   "descriptor": "E,Z,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "reason": "tied_order"
+ },
+ "stereo_golden/tetraene-C/C=C\\C=C\\C=C/C=C/C#2": {
+  "new": {
+   "descriptor": "E,Z,Z,E",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C\\C=C/C=C/C"
+  },
+  "old": {
+   "descriptor": "E,Z,E,Z",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "reason": "tied_order"
+ },
+ "stereo_golden/tetraene-label#0": {
+  "new": {
+   "descriptor": "E,Z,E,Z",
+   "resolution": "resolved",
+   "stereo_smiles": "C/C=C\\C=C/C=C/C=C/C"
+  },
+  "old": {
+   "descriptor": "E,Z,E,Z",
+   "resolution": "resolved",
+   "stereo_smiles": null
+  },
+  "reason": "tied_order"
  }
 }

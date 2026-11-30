@@ -1,0 +1,564 @@
+[
+ {
+  "id": "stereo_golden/hydroxycyclohexadienyl@",
+  "description": "hydroxycyclohexadienyl: a centre the ring mirror turns over alone, marks, geometry and label",
+  "inputs": [
+   {
+    "smiles": "O[C@H]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "O[C@H]1C=C[CH]C=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "O[CH]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "14\n\nH 1.57909 1.27792 -1.08471\nH -2.28468 -1.10332 0.77280\nO 2.12676 -0.58872 0.72905\nH -0.54280 2.28401 -1.04510\nC 0.74598 0.72053 -0.66556\nC -0.42135 1.30294 -0.65604\nC -1.40835 -0.61194 0.37214\nH 1.42072 -1.22848 -1.03456\nH 1.98898 0.22829 1.28174\nH -2.55328 1.06199 -0.08580\nC -1.57943 0.60421 -0.10565\nC 1.03765 -0.63274 -0.15614\nH 0.02906 -1.97246 1.27511\nC -0.13835 -1.34222 0.40273\n"
+    }
+   },
+   {
+    "smiles": "O[CH]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ],
+  "stereo_labels": [
+   null,
+   null,
+   null,
+   "R"
+  ]
+ },
+ {
+  "id": "stereo_golden/hydroxycyclohexadienyl@@",
+  "description": "hydroxycyclohexadienyl: a centre the ring mirror turns over alone, marks, geometry and label",
+  "inputs": [
+   {
+    "smiles": "O[C@@H]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "O[C@@H]1C=C[CH]C=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "O[CH]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "14\n\nH 1.46658 1.67975 -0.22682\nH -2.28392 -1.43964 0.10757\nO 2.01939 -0.87619 -0.68118\nH -0.76860 2.42152 -0.62496\nC 0.65466 0.94752 -0.14134\nC -0.55421 1.39720 -0.36783\nC -1.41102 -0.76750 0.04212\nH 1.52780 -0.38545 1.21942\nH 2.89437 -0.57611 -0.36238\nH -2.66627 0.82682 -0.45201\nC -1.67765 0.47577 -0.27064\nC 1.04074 -0.42479 0.21327\nH -0.13679 -1.93068 1.23620\nC -0.10506 -1.34822 0.30859\n"
+    }
+   },
+   {
+    "smiles": "O[CH]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ],
+  "stereo_labels": [
+   null,
+   null,
+   null,
+   "S"
+  ]
+ },
+ {
+  "id": "stereo_golden/methylcyclohexadienyl@",
+  "description": "methylcyclohexadienyl: a centre the ring mirror turns over alone, marks, geometry and label",
+  "inputs": [
+   {
+    "smiles": "C[C@H]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C[C@H]1C=C[CH]C=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C[CH]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "16\n\nC 0.32789 -1.02880 -0.75377\nH 1.07837 0.87689 -1.29312\nC 1.97012 0.28438 0.54845\nH -2.27688 1.40640 0.93418\nC -0.32140 1.11113 0.25100\nC -1.55844 0.73508 0.46877\nC -1.05569 -1.37483 -0.48179\nH 2.83271 0.00025 -0.06655\nH 1.77764 -0.45514 1.35987\nH 0.73095 -1.39987 -1.71445\nH -0.07394 2.13739 0.56977\nC 0.74796 0.33070 -0.35841\nH -1.39720 -2.37750 -0.76413\nH -2.96950 -0.92104 0.24970\nH 2.15678 1.27993 0.97232\nC -1.96935 -0.60498 0.07816\n"
+    }
+   },
+   {
+    "smiles": "C[CH]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ],
+  "stereo_labels": [
+   null,
+   null,
+   null,
+   "R"
+  ]
+ },
+ {
+  "id": "stereo_golden/methylcyclohexadienyl@@",
+  "description": "methylcyclohexadienyl: a centre the ring mirror turns over alone, marks, geometry and label",
+  "inputs": [
+   {
+    "smiles": "C[C@@H]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C[C@@H]1C=C[CH]C=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C[CH]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "16\n\nC 0.25100 -1.28863 -0.25110\nH 0.88699 -0.56146 1.64231\nC 1.98082 0.45642 0.11155\nH -2.25604 1.70456 0.41039\nC -0.37711 0.85668 0.74193\nC -1.57604 0.88254 0.22494\nC -1.08636 -1.19296 -0.78816\nH 2.11624 0.29586 -0.99224\nH 2.82212 -0.08981 0.58573\nH 1.02135 -1.65044 -0.95675\nH -0.11898 1.73138 1.37514\nC 0.66320 -0.15968 0.60127\nH -1.43259 -2.02282 -1.43390\nH -2.95596 -0.23263 -1.04891\nH 2.03567 1.50756 0.39318\nC -1.97433 -0.23655 -0.61539\n"
+    }
+   },
+   {
+    "smiles": "C[CH]1[CH]C=CC=C1",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ],
+  "stereo_labels": [
+   null,
+   null,
+   null,
+   "S"
+  ]
+ },
+ {
+  "id": "stereo_golden/dimethylcyclopentenyl-@-@",
+  "description": "two ring centres a resonance symmetry exchanges, marks, geometry and label",
+  "inputs": [
+   {
+    "smiles": "C[C@H]1[CH]C=C[C@H]1C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C[C@@H]1[CH]C=C[C@@H]1C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "CC1[CH]C=CC1C",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "18\n\nH -1.00621 0.32688 -1.55307\nH -0.12908 -3.05743 0.58035\nH 1.93380 1.78471 -0.77442\nH -0.97085 0.96470 1.45363\nC -1.35682 1.02970 0.42172\nC 1.41082 1.29226 0.06804\nH 0.68478 1.99747 0.50656\nC -0.12889 -2.00727 0.29570\nH 2.20420 0.99631 0.78885\nC -1.10839 -1.34948 -0.31308\nH 1.19508 -0.30547 -1.37758\nH 1.99505 -1.59589 0.39660\nH -2.44733 0.75135 0.47559\nH -2.04830 -1.83742 -0.59383\nC -0.70000 0.06524 -0.51718\nH -1.33697 2.04357 -0.01004\nC 1.02892 -1.11229 0.56185\nC 0.78019 0.01307 -0.40972\n"
+    }
+   },
+   {
+    "smiles": "CC1[CH]C=CC1C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ],
+  "stereo_labels": [
+   null,
+   null,
+   null,
+   "R,R"
+  ]
+ },
+ {
+  "id": "stereo_golden/dimethylcyclopentenyl-@-@@",
+  "description": "two ring centres a resonance symmetry exchanges, marks, geometry and label",
+  "inputs": [
+   {
+    "smiles": "C[C@H]1[CH]C=C[C@@H]1C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C[C@H]1[CH]C=C[C@@H]1C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "CC1[CH]C=CC1C",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "18\n\nH -0.52177 0.06596 1.48201\nH 0.04124 -3.14301 -0.35764\nH 2.44749 1.22970 -0.44918\nH -1.90744 1.78020 0.73293\nC -1.63059 1.09013 -0.10714\nC 1.56377 1.20958 0.24145\nH 1.06913 2.18443 0.17347\nC 0.01433 -2.08175 -0.09266\nH 1.94246 0.97362 1.24020\nC -1.08800 -1.34037 0.00633\nH 0.60477 0.03291 -1.35305\nH 2.11967 -1.56755 -0.30726\nH -2.55204 0.60111 -0.49659\nH -2.11007 -1.66611 -0.15693\nC -0.66984 0.04302 0.38778\nH -1.22742 1.73012 -0.89443\nC 1.22110 -1.24888 0.21291\nC 0.68320 0.10690 -0.26221\n"
+    }
+   },
+   {
+    "smiles": "CC1[CH]C=CC1C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ],
+  "stereo_labels": [
+   null,
+   null,
+   null,
+   "R,S"
+  ]
+ },
+ {
+  "id": "stereo_golden/dimethylcyclopentenyl-@@-@",
+  "description": "two ring centres a resonance symmetry exchanges, marks, geometry and label",
+  "inputs": [
+   {
+    "smiles": "C[C@@H]1[CH]C=C[C@H]1C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C[C@@H]1[CH]C=C[C@H]1C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "CC1[CH]C=CC1C",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "18\n\nH -0.56234 0.47425 -1.37146\nH -0.04220 -3.18098 -0.38040\nH 2.53828 0.88215 -0.46331\nH -1.46216 1.02240 1.51775\nC -1.58375 1.02997 0.42656\nC 1.56429 1.21621 -0.01111\nH 1.82471 1.76442 0.92176\nC -0.01070 -2.09621 -0.38012\nH 1.00834 1.88119 -0.68187\nC -1.08423 -1.29967 -0.31770\nH 0.66166 -0.17402 1.36712\nH 2.09819 -1.65337 -0.01586\nH -2.63526 0.78632 0.10718\nH -2.10942 -1.65111 -0.26023\nC -0.68073 0.12587 -0.33789\nH -1.42654 2.07623 0.03398\nC 1.19218 -1.22957 -0.44671\nC 0.70969 0.02591 0.29229\n"
+    }
+   },
+   {
+    "smiles": "CC1[CH]C=CC1C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ],
+  "stereo_labels": [
+   null,
+   null,
+   null,
+   "S,R"
+  ]
+ },
+ {
+  "id": "stereo_golden/dimethylcyclopentenyl-@@-@@",
+  "description": "two ring centres a resonance symmetry exchanges, marks, geometry and label",
+  "inputs": [
+   {
+    "smiles": "C[C@@H]1[CH]C=C[C@@H]1C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C[C@@H]1C=C[CH][C@@H]1C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "CC1[CH]C=CC1C",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "18\n\nH -1.05385 -0.08841 1.64494\nH -0.18326 -2.93583 -1.11215\nH 1.58981 1.27907 -0.98987\nH -1.64868 1.83574 0.55807\nC -1.29088 1.06768 -0.15653\nC 1.39637 1.19464 0.08250\nH 0.76278 2.03637 0.48639\nC -0.11443 -2.01330 -0.57882\nH 2.39216 1.36518 0.58662\nC -1.14848 -1.33828 -0.08669\nH 1.19776 -0.28315 1.56492\nH 1.86042 -1.21270 -1.06647\nH -2.22134 0.73172 -0.69157\nH -2.17142 -1.63877 -0.16637\nC -0.68933 -0.09774 0.59603\nH -0.60984 1.49075 -0.92349\nC 1.12721 -1.29487 -0.27515\nC 0.80499 -0.09808 0.52766\n"
+    }
+   },
+   {
+    "smiles": "CC1[CH]C=CC1C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ],
+  "stereo_labels": [
+   null,
+   null,
+   null,
+   "S,S"
+  ]
+ },
+ {
+  "id": "stereo_golden/fluorocyclohexadienyl-propenyl@",
+  "description": "a centre the ring mirror turns beside an exocyclic partial bond",
+  "inputs": [
+   {
+    "smiles": "F[C@H]1[CH]C=C(/C=C/C)C=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "FC1[CH]C=C(C=CC)C=C1",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "20\n\nC -0.76818 -0.29799 0.94913\nC -0.90213 0.44869 -1.30803\nC 2.15878 -0.15231 0.54471\nC 1.31993 0.16229 -0.41579\nH 3.88618 0.45656 -0.60057\nH 4.12117 0.50517 1.16088\nC -2.36227 0.44256 -1.30731\nH -0.39196 0.75075 -2.21417\nF -3.78154 1.10348 0.39927\nC -3.01409 0.02042 -0.03983\nH 1.75952 0.47678 -1.36035\nH -3.76017 -0.79224 -0.21848\nH -2.54639 -0.65060 1.99267\nC -2.09705 -0.33811 1.05426\nH 1.78986 -0.46647 1.48911\nH -2.78100 -0.02230 -2.22046\nC -0.13018 0.11402 -0.28771\nH 4.07236 -1.10551 0.24517\nH -0.21388 -0.58271 1.81588\nC 3.64104 -0.07247 0.32161\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/fluorocyclohexadienyl-propenyl@@",
+  "description": "a centre the ring mirror turns beside an exocyclic partial bond",
+  "inputs": [
+   {
+    "smiles": "F[C@@H]1[CH]C=C(/C=C/C)C=C1",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "FC1[CH]C=C(C=CC)C=C1",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "20\n\nC -0.69785 -0.71601 0.77893\nC -1.00786 0.69300 -1.09207\nC 2.14275 0.13091 0.60856\nC 1.25015 0.57287 -0.22906\nH 3.78365 1.18049 1.43186\nH 3.77820 1.14381 -0.36742\nC -2.43129 0.42836 -1.20778\nH -0.56546 1.38903 -1.82851\nF -3.40171 -1.64593 -0.92997\nC -2.97857 -0.50418 -0.20654\nH 1.59527 1.27065 -0.99841\nH -3.89821 -0.11519 0.30740\nH -2.33180 -1.70142 1.50408\nC -1.97665 -0.99647 0.72882\nH 1.86283 -0.55168 1.37932\nH -2.67702 0.21099 -2.26727\nC -0.16459 0.20439 -0.21133\nH 4.20469 -0.37686 0.51985\nH -0.06406 -1.16133 1.53919\nC 3.57750 0.54455 0.54033\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/diisopropylallyl-@-@",
+  "description": "centres beside an allyl whose letters turn between forms",
+  "inputs": [
+   {
+    "smiles": "CC(C)[C@H](C)C=C[CH][C@H](C)C(C)C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/diisopropylallyl-@-@@",
+  "description": "centres beside an allyl whose letters turn between forms",
+  "inputs": [
+   {
+    "smiles": "CC(C)[C@H](C)C=C[CH][C@@H](C)C(C)C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-ctttct",
+  "description": "tied partial bonds of a polyenyl, both ends, marks and geometry",
+  "inputs": [
+   {
+    "smiles": "CC=C[CH]C=CC=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "22\n\nH -4.23351 2.23740 -2.32453\nH 5.40037 -0.25192 -1.09003\nH 4.95920 0.91586 0.24092\nH -2.19524 0.49118 -0.83354\nH -4.44726 2.14592 -0.53270\nH 2.27734 1.10843 -1.89228\nH -2.07615 3.19909 -2.17552\nC -0.28227 2.11285 -1.59820\nH -4.56119 0.63041 -1.46069\nH 1.45295 -1.07592 0.02172\nH 0.34576 2.88655 -1.96905\nC -4.06195 1.60807 -1.42761\nC -1.72239 2.28672 -1.71502\nC 4.56569 0.29706 -0.59402\nC 3.47853 -0.62049 -0.16148\nC 2.18682 -0.35473 -0.32078\nC 0.27971 1.04025 -1.05376\nH -0.34631 0.22788 -0.66367\nH 3.79029 -1.55430 0.30877\nC 1.75761 0.90902 -0.95732\nH 4.18496 1.02660 -1.34778\nC -2.59276 1.38904 -1.28775\n"
+    }
+   },
+   {
+    "smiles": "CC=CC=C[CH]C=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "22\n\nH -4.44726 2.14592 -0.53270\nH 3.79029 -1.55430 0.30877\nH -2.19524 0.49118 -0.83354\nH -4.23351 2.23740 -2.32453\nH 4.18496 1.02660 -1.34778\nH 1.45295 -1.07592 0.02172\nC 0.27971 1.04025 -1.05376\nC -1.72239 2.28672 -1.71502\nC 1.75761 0.90902 -0.95732\nH -0.34631 0.22788 -0.66367\nC -0.28227 2.11285 -1.59820\nC 3.47853 -0.62049 -0.16148\nC 2.18682 -0.35473 -0.32078\nH -2.07615 3.19909 -2.17552\nH 4.95920 0.91586 0.24092\nC -2.59276 1.38904 -1.28775\nH 2.27734 1.10843 -1.89228\nC 4.56569 0.29706 -0.59402\nH 0.34576 2.88655 -1.96905\nH 5.40037 -0.25192 -1.09003\nC -4.06195 1.60807 -1.42761\nH -4.56119 0.63041 -1.46069\n"
+    }
+   },
+   {
+    "smiles": "C/C=C\\[CH]/C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C/C=C\\C=C\\[CH]/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-cctttt",
+  "description": "tied partial bonds of a polyenyl, both ends, marks and geometry",
+  "inputs": [
+   {
+    "smiles": "CC=C[CH]C=CC=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "22\n\nH 5.57725 5.21594 -3.59565\nH 5.40037 -0.25192 -1.09003\nH 4.95920 0.91586 0.24092\nH 2.54552 5.29066 -3.11610\nH 4.99074 6.53920 -2.51413\nH 0.99287 1.43102 -0.38571\nH 4.78949 3.49361 -2.17639\nC 2.69629 2.94750 -1.94954\nH 4.38515 6.50575 -4.18836\nH 1.45295 -1.07592 0.02172\nH 1.69753 3.26535 -2.12850\nC 4.71218 5.86746 -3.35662\nC 3.77827 3.82812 -2.36386\nC 4.56569 0.29706 -0.59402\nC 3.47853 -0.62049 -0.16148\nC 2.18682 -0.35473 -0.32078\nC 2.89725 1.77374 -1.36252\nH 3.91834 1.42292 -1.16672\nH 3.79029 -1.55430 0.30877\nC 1.75761 0.90902 -0.95732\nH 4.18496 1.02660 -1.34778\nC 3.57266 4.99546 -2.94779\n"
+    }
+   },
+   {
+    "smiles": "CC=CC=C[CH]C=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "22\n\nH 4.99074 6.53920 -2.51413\nH 3.79029 -1.55430 0.30877\nH 2.54552 5.29066 -3.11610\nH 5.57725 5.21594 -3.59565\nH 4.18496 1.02660 -1.34778\nH 1.45295 -1.07592 0.02172\nC 2.89725 1.77374 -1.36252\nC 3.77827 3.82812 -2.36386\nC 1.75761 0.90902 -0.95732\nH 3.91834 1.42292 -1.16672\nC 2.69629 2.94750 -1.94954\nC 3.47853 -0.62049 -0.16148\nC 2.18682 -0.35473 -0.32078\nH 4.78949 3.49361 -2.17639\nH 4.95920 0.91586 0.24092\nC 3.57266 4.99546 -2.94779\nH 0.99287 1.43102 -0.38571\nC 4.56569 0.29706 -0.59402\nH 1.69753 3.26535 -2.12850\nH 5.40037 -0.25192 -1.09003\nC 4.71218 5.86746 -3.35662\nH 4.38515 6.50575 -4.18836\n"
+    }
+   },
+   {
+    "smiles": "C/C=C\\[CH]/C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C/C=C\\C=C\\[CH]/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/polyenyl-CC=C[CH]C=CC=CC-tttttt",
+  "description": "tied partial bonds of a polyenyl, both ends, marks and geometry",
+  "inputs": [
+   {
+    "smiles": "CC=C[CH]C=CC=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "22\n\nH -5.07774 -0.83788 -0.81554\nH 5.40037 -0.25192 -1.09003\nH 4.95920 0.91586 0.24092\nH -3.47876 -2.88833 0.81720\nH -5.44827 -0.88755 0.95222\nH 1.33166 -1.66056 1.15642\nH -2.81191 -0.24038 -0.48341\nC -1.27165 -1.60275 0.22564\nH -5.73166 -2.36716 0.00282\nH 1.89330 0.57785 -0.78998\nH -1.09950 -2.54108 0.69516\nC -5.08429 -1.48389 0.08590\nC -2.64996 -1.19675 -0.00512\nC 4.56569 0.29706 -0.59402\nC 3.47853 -0.62049 -0.16148\nC 2.18682 -0.35473 -0.32078\nC -0.22650 -0.86081 -0.12061\nH -0.37733 0.11140 -0.60650\nH 3.79029 -1.55430 0.30877\nC 1.16413 -1.31976 0.13670\nH 4.18496 1.02660 -1.34778\nC -3.68662 -1.93912 0.34151\n"
+    }
+   },
+   {
+    "smiles": "CC=CC=C[CH]C=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "22\n\nH -5.44827 -0.88755 0.95222\nH 3.79029 -1.55430 0.30877\nH -3.47876 -2.88833 0.81720\nH -5.07774 -0.83788 -0.81554\nH 4.18496 1.02660 -1.34778\nH 1.89330 0.57785 -0.78998\nC -0.22650 -0.86081 -0.12061\nC -2.64996 -1.19675 -0.00512\nC 1.16413 -1.31976 0.13670\nH -0.37733 0.11140 -0.60650\nC -1.27165 -1.60275 0.22564\nC 3.47853 -0.62049 -0.16148\nC 2.18682 -0.35473 -0.32078\nH -2.81191 -0.24038 -0.48341\nH 4.95920 0.91586 0.24092\nC -3.68662 -1.93912 0.34151\nH 1.33166 -1.66056 1.15642\nC 4.56569 0.29706 -0.59402\nH -1.09950 -2.54108 0.69516\nH 5.40037 -0.25192 -1.09003\nC -5.08429 -1.48389 0.08590\nH -5.73166 -2.36716 0.00282\n"
+    }
+   },
+   {
+    "smiles": "C/C=C/[CH]/C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C/C=C/[CH]/C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-ctttctct",
+  "description": "tied partial bonds of a polyenyl, both ends, marks and geometry",
+  "inputs": [
+   {
+    "smiles": "CC=CC=C[CH]C=CC=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "26\n\nH 1.72549 -2.36098 -3.84247\nH -4.09387 1.57986 0.54327\nH 4.02515 -1.75645 -4.73309\nH 0.16413 1.33282 -0.31221\nH -4.17423 0.19614 1.69297\nC -4.69163 -0.23621 -0.36315\nC 1.27773 -0.32911 -1.17019\nH -0.09165 -1.38119 -2.36955\nC 0.18151 0.22542 -0.32876\nC 4.31214 -2.00262 -3.67803\nC 1.99098 -1.70364 -3.02518\nH 4.27728 -3.11955 -3.58232\nH -1.05709 -0.98580 -1.74841\nH -5.59110 -0.65238 -0.79640\nH -2.28265 0.64263 0.49306\nH 5.29023 -1.58251 -3.42100\nH 3.52358 -0.75415 -1.97695\nC -4.68636 0.67485 0.81133\nH 2.32472 -0.10598 -1.00293\nC -3.52173 -0.55029 -0.90294\nC -1.10091 -0.32306 -0.88855\nH -3.46122 -1.21263 -1.76419\nH -5.70940 0.95631 1.11816\nC -2.28106 -0.01284 -0.35256\nC 3.26255 -1.41142 -2.79467\nC 0.94708 -1.13991 -2.17790\n"
+    }
+   },
+   {
+    "smiles": "CC=C[CH]C=CC=CC=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "26\n\nC -3.52173 -0.55029 -0.90294\nC 4.31214 -2.00262 -3.67803\nC -1.10091 -0.32306 -0.88855\nH -5.70940 0.95631 1.11816\nC 3.26255 -1.41142 -2.79467\nH -4.17423 0.19614 1.69297\nH 4.02515 -1.75645 -4.73309\nH 3.52358 -0.75415 -1.97695\nH 0.16413 1.33282 -0.31221\nH 5.29023 -1.58251 -3.42100\nC 1.27773 -0.32911 -1.17019\nC -2.28106 -0.01284 -0.35256\nH -1.05709 -0.98580 -1.74841\nH -3.46122 -1.21263 -1.76419\nH 1.72549 -2.36098 -3.84247\nC 0.18151 0.22542 -0.32876\nC -4.69163 -0.23621 -0.36315\nC 0.94708 -1.13991 -2.17790\nH -5.59110 -0.65238 -0.79640\nC -4.68636 0.67485 0.81133\nH -2.28265 0.64263 0.49306\nH -0.09165 -1.38119 -2.36955\nH -4.09387 1.57986 0.54327\nH 4.27728 -3.11955 -3.58232\nC 1.99098 -1.70364 -3.02518\nH 2.32472 -0.10598 -1.00293\n"
+    }
+   },
+   {
+    "smiles": "C/C=C\\C=C\\[CH]/C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C/C=C\\[CH]/C=C/C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-tttttttt",
+  "description": "tied partial bonds of a polyenyl, both ends, marks and geometry",
+  "inputs": [
+   {
+    "smiles": "CC=CC=C[CH]C=CC=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "26\n\nH 1.75535 -3.21393 -4.94602\nH -4.09387 1.57986 0.54327\nH 3.31547 -4.94550 -5.95341\nH -2.68175 -3.64843 -3.58185\nH -4.17423 0.19614 1.69297\nC -4.69163 -0.23621 -0.36315\nC -0.75146 -2.80368 -4.12830\nH -1.17112 -4.08927 -5.73818\nC -2.19745 -2.67571 -3.79677\nC 2.78742 -4.62894 -6.88993\nC 0.99502 -3.72678 -5.51998\nH 3.19033 -3.61948 -7.16663\nH -1.36107 -1.35651 -2.19154\nH -5.59110 -0.65238 -0.79640\nH -4.33322 -1.85800 -2.49622\nH 2.90805 -5.36986 -7.68723\nH 0.57751 -5.00187 -7.11655\nC -4.68636 0.67485 0.81133\nH 0.03136 -2.30230 -3.57174\nC -3.52173 -0.55029 -0.90294\nC -2.27989 -1.76081 -2.60724\nH -2.59278 -0.15358 -0.49820\nH -5.70940 0.95631 1.11816\nC -3.45116 -1.43976 -2.05830\nC 1.34038 -4.49113 -6.54561\nC -0.41031 -3.57535 -5.16288\n"
+    }
+   },
+   {
+    "smiles": "CC=C[CH]C=CC=CC=CC",
+    "charge": 0,
+    "multiplicity": 2,
+    "geometry": {
+     "xyz_text": "26\n\nC -3.52173 -0.55029 -0.90294\nC 2.78742 -4.62894 -6.88993\nC -2.27989 -1.76081 -2.60724\nH -5.70940 0.95631 1.11816\nC 1.34038 -4.49113 -6.54561\nH -4.17423 0.19614 1.69297\nH 3.31547 -4.94550 -5.95341\nH 0.57751 -5.00187 -7.11655\nH -2.68175 -3.64843 -3.58185\nH 2.90805 -5.36986 -7.68723\nC -0.75146 -2.80368 -4.12830\nC -3.45116 -1.43976 -2.05830\nH -1.36107 -1.35651 -2.19154\nH -2.59278 -0.15358 -0.49820\nH 1.75535 -3.21393 -4.94602\nC -2.19745 -2.67571 -3.79677\nC -4.69163 -0.23621 -0.36315\nC -0.41031 -3.57535 -5.16288\nH -5.59110 -0.65238 -0.79640\nC -4.68636 0.67485 0.81133\nH -4.33322 -1.85800 -2.49622\nH -1.17112 -4.08927 -5.73818\nH -4.09387 1.57986 0.54327\nH 3.19033 -3.61948 -7.16663\nC 0.99502 -3.72678 -5.51998\nH 0.03136 -2.30230 -3.57174\n"
+    }
+   },
+   {
+    "smiles": "C/C=C/C=C/[CH]/C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   },
+   {
+    "smiles": "C/C=C/[CH]/C=C/C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 2
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/tetraene-C/C=C\\C=C/C=C/C=C/C",
+  "description": "tied double bonds of a tetraene written from different roots",
+  "inputs": [
+   {
+    "smiles": "C/C=C\\C=C/C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 1
+   },
+   {
+    "smiles": "C(=C\\C=C/C)\\C=C\\C=C\\C",
+    "charge": 0,
+    "multiplicity": 1
+   },
+   {
+    "smiles": "C(/C=C\\C=C/C)=C\\C=C\\C",
+    "charge": 0,
+    "multiplicity": 1
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/tetraene-C/C=C\\C=C\\C=C/C=C/C",
+  "description": "tied double bonds of a tetraene written from different roots",
+  "inputs": [
+   {
+    "smiles": "C/C=C\\C=C\\C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 1
+   },
+   {
+    "smiles": "C(=C/C=C\\C)\\C=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 1
+   },
+   {
+    "smiles": "C(/C=C/C=C\\C)=C/C=C/C",
+    "charge": 0,
+    "multiplicity": 1
+   }
+  ]
+ },
+ {
+  "id": "stereo_golden/tetraene-label",
+  "description": "a label on a tetraene written from the middle",
+  "inputs": [
+   {
+    "smiles": "C(C=CC=CC)=CC=CC",
+    "charge": 0,
+    "multiplicity": 1
+   },
+   {
+    "smiles": "CC=CC=CC=CC=CC",
+    "charge": 0,
+    "multiplicity": 1
+   }
+  ],
+  "stereo_labels": [
+   "E,Z,E,Z",
+   "E,Z,E,Z"
+  ]
+ }
+]
