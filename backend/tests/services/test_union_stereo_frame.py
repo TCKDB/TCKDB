@@ -389,9 +389,9 @@ def test_a_centre_whose_cip_letter_turns_between_resonance_forms_gives_one_key_p
 def test_the_swapped_letter_of_a_turned_centre_is_recorded_on_the_frame():
     smiles = CENTRE_SMILES.format(a="@", b="@")
     entry = entry_frame(Chem.MolFromSmiles(smiles), Chem.MolFromSmiles(CENTRE_SMILES.format(a="", b="")), 2)
-    flips = entry.frame.cache.get("perm_flips", {})
-    assert flips and any(any(turned) for turned in flips.values())
-    assert any(entry.frame.elements[i].kind == "tetrahedral" for turned in flips.values() for i, hit in enumerate(turned) if hit)
+    flips = [turned for _perm, turned in stereo.element_symmetries(entry.frame) if turned]
+    assert flips
+    assert any(entry.frame.elements[i].kind == "tetrahedral" for turned in flips for i, hit in enumerate(turned) if hit)
 
 
 def test_a_partial_bond_is_read_on_the_best_ranked_form_where_it_is_double():
@@ -455,3 +455,46 @@ def test_a_species_whose_union_frame_has_an_element_is_stored_as_ez_isomer(db_se
     species = resolve_species(db_session, _payload("C[CH]c1ccccc1C"))
     assert species.stereo_kind.value == "ez_isomer"
     assert resolve_species(db_session, _payload("C[CH]c1ccccc1")).stereo_kind.value == "achiral"
+
+
+# ---------------------------------------------------------------------------
+# Automorphisms that fix every element and turn some letters
+# ---------------------------------------------------------------------------
+
+FIXED = "F[C{tag}H]1[CH]C=C(C=CC)C=C1"
+FIXED_TORSIONS = ((3, 4, 5, 6), (4, 5, 6, 7))
+
+
+def _fixed_drawings():
+    base = Chem.MolFromSmiles(FIXED.format(tag=""))
+    forms, _capped = resonance_forms(base)
+    out = set()
+    for form in forms:
+        out.update(smiles_orders(Chem.MolToSmiles(form), 3))
+    return sorted(out)
+
+
+@pytest.mark.parametrize("tag", ["@", "@@"])
+@pytest.mark.parametrize("tail", [0.0, 180.0])
+def test_a_fixed_centre_beside_a_turned_ring_reads_one_key_over_atom_orders_and_drawings(tag, tail):
+    stored = FIXED.format(tag="")
+    for exo in (0.0, 180.0):
+        keys = set()
+        for seed in (3, 7):
+            for order in (0, 1, 2, 3):
+                payload = geometry(
+                    FIXED.format(tag=tag), [(FIXED_TORSIONS[0], exo), (FIXED_TORSIONS[1], tail)], seed=seed, order=order
+                )
+                for drawing in _fixed_drawings():
+                    keys.add(_key(drawing, 0, 2, geometries=[payload], stored=stored))
+        assert len(keys) == 1, (exo, sorted(keys, key=str))
+
+
+def test_each_symmetry_of_a_union_frame_is_kept_with_its_own_turned_letters():
+    stored = Chem.MolFromSmiles(FIXED.format(tag=""))
+    frame = entry_frame(stored, stored, 2).frame
+    symmetries = stereo.element_symmetries(frame)
+    identity = tuple(range(len(frame.elements)))
+    assert (identity, None) in symmetries
+    assert len(set(symmetries)) == len(symmetries)
+    assert any(perm == identity and flips for perm, flips in symmetries)

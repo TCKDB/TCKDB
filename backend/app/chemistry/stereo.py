@@ -811,13 +811,31 @@ def element_permutations(frame: StereoFrame) -> tuple[tuple[int, ...], ...]:
     return frame.cache["perms"]
 
 
+#: An element permutation and the letters it turns over (``None`` when it turns none).
+ElementSymmetry = tuple[tuple[int, ...], tuple[bool, ...] | None]
+
+
+def element_symmetries(frame: StereoFrame) -> tuple[ElementSymmetry, ...]:
+    """Every distinct ``(perm, flips)`` some automorphism induces; the identity ``(identity, None)`` is always present.
+
+    Only a union frame turns letters (:mod:`app.chemistry.stereo_union`), and there one permutation can come with
+    several flip patterns. Elsewhere each permutation of :func:`element_permutations` comes once, with ``None``.
+    """
+
+    cached = frame.cache.get("symmetries")
+    if cached is None:
+        cached = tuple((perm, None) for perm in element_permutations(frame))
+        frame.cache["symmetries"] = cached
+    return cached
+
+
 _FLIPPED = {"E": "Z", "Z": "E", "e": "z", "z": "e", "R": "S", "S": "R"}
 
 
-def permute_tokens(frame: StereoFrame, tokens, perm: tuple[int, ...]) -> tuple[str, ...]:
-    """``tokens`` read through ``perm``; a letter the automorphism turns over (a union frame only) is swapped."""
+def permute_tokens(tokens, symmetry: ElementSymmetry) -> tuple[str, ...]:
+    """``tokens`` read through the symmetry's permutation, with each letter it turns over swapped."""
 
-    flips = frame.cache.get("perm_flips", {}).get(perm)
+    perm, flips = symmetry
     out = [tokens[perm[i]] for i in range(len(perm))]
     if flips:
         out = [_FLIPPED.get(t, t) if flips[i] else t for i, t in enumerate(out)]
@@ -852,8 +870,8 @@ def canonical_tokens(frame: StereoFrame, tokens) -> tuple[str, ...]:
     tokens = mask_capped(frame, tokens)
     best: tuple[str, ...] | None = None
     best_key: tuple[int, ...] | None = None
-    for perm in element_permutations(frame):
-        candidate = permute_tokens(frame, tokens, perm)
+    for symmetry in element_symmetries(frame):
+        candidate = permute_tokens(tokens, symmetry)
         key = _order_key(candidate)
         if best_key is None or key < best_key:
             best, best_key = candidate, key
@@ -1756,10 +1774,10 @@ def _alignments(frame: StereoFrame, tokens, isomers) -> list[tuple[str, ...]]:
 
     aligned = []
     tokens = mask_capped(frame, tokens)
-    perms = element_permutations(frame)
+    symmetries = element_symmetries(frame)
     for vector, _mol in isomers:
-        for perm in perms:
-            u = permute_tokens(frame, vector, perm)
+        for symmetry in symmetries:
+            u = permute_tokens(vector, symmetry)
             if all(t == UNKNOWN or t == x for t, x in zip(tokens, u, strict=True)):
                 aligned.append(u)
     return aligned
@@ -1983,8 +2001,8 @@ def merge_sources(frame: StereoFrame, current: list[str], incoming: list[str], *
 
     best_agree = -1
     results: dict[tuple[str, ...], list[str]] = {}
-    for perm in element_permutations(frame):
-        u = list(permute_tokens(frame, incoming, perm))
+    for symmetry in element_symmetries(frame):
+        u = list(permute_tokens(incoming, symmetry))
         if any(c != UNKNOWN and x != UNKNOWN and c != x for c, x in zip(current, u, strict=True)):
             continue
         agree = sum(1 for c, x in zip(current, u, strict=True) if c != UNKNOWN and c == x)

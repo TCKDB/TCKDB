@@ -394,13 +394,15 @@ def entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> EntryF
         frame = dataclasses.replace(base, elements=elements, cache={})
         found = _permutations(frame, skeleton, ranks, start, signatures, forms_of)
         if found is None:
-            perms, flips = (tuple(range(len(elements))),), {}
+            perms = (tuple(range(len(elements))),)
+            symmetries: tuple[stereo.ElementSymmetry, ...] = ((perms[0], None),)
             frame.cache["capped"] = True
         else:
-            perms, flips = found
+            perms, symmetries = found
         fixed_turned = {
             i
-            for perm, turned in flips.items()
+            for perm, turned in symmetries
+            if turned
             for i, hit in enumerate(turned)
             if hit and perm[i] == i and elements[i].kind == stereo.PARTIAL_BOND
         }
@@ -413,7 +415,7 @@ def entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> EntryF
         drawn, {e.atoms: references[e.atoms] for e in partial}, {e.atoms: constitutions[e.atoms] for e in partial}
     )
     frame.cache["perms"] = perms
-    frame.cache["perm_flips"] = flips
+    frame.cache["symmetries"] = symmetries
     entry.frame = frame
     entry.union_pairs = tuple(e.atoms for e in partial)
     return entry
@@ -502,8 +504,9 @@ def _turns_centre(form: Chem.Mol, other: Chem.Mol, atom: int) -> bool:
 def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: tuple, signatures: set, forms_of: dict):
     """Element permutations of the skeleton automorphisms that map the resonance set onto itself, and which letters turn.
 
-    ``flips[perm][i]`` is true when the letter read at element ``i`` is the opposite one on the image form
-    (see :func:`app.chemistry.stereo.permute_tokens`). ``None`` past the cap.
+    Returns the distinct permutations and the distinct ``(perm, flips)`` pairs, the identity with ``None`` among them.
+    ``flips[i]`` is true when the letter read at element ``i`` is the opposite one on the image form (see
+    :func:`app.chemistry.stereo.permute_tokens`). ``None`` past the cap.
     """
 
     colored = Chem.RWMol(skeleton)
@@ -517,7 +520,7 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
     n = len(frame.elements)
     identity = tuple(range(n))
     perms: set[tuple[int, ...]] = {identity}
-    flips: dict[tuple[int, ...], tuple[bool, ...]] = {}
+    symmetries: set[stereo.ElementSymmetry] = {(identity, None)}
     for sigma in matches:
         if _permuted(start, sigma) not in signatures:
             continue
@@ -549,9 +552,8 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
                     turned.append(_turns_centre(moved, other, target.atoms[0]))
                 else:
                     turned.append(_turns(moved, other, target.atoms))
-            if any(turned):
-                flips.setdefault(perm, tuple(turned))
-    return tuple(sorted(perms)), flips
+            symmetries.add((perm, tuple(turned) if any(turned) else None))
+    return tuple(sorted(perms)), tuple(sorted(symmetries, key=lambda s: (s[0], s[1] or ())))
 
 
 def label_tokens(entry: EntryFrame, label: str) -> list[str]:
