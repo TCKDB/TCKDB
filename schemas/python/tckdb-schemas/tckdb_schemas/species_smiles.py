@@ -8,6 +8,7 @@ species, so such text is refused before RDKit sees it.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 
 from tckdb_schemas.coded_error import CodedValidationError
 
@@ -24,11 +25,40 @@ _MAX_CHARGE = 118
 #: A bracket atom holds at most a few hydrogens; three digits reach RDKit's 8-bit wrap.
 _MAX_HYDROGEN_COUNT = 99
 
-_BRACKET = re.compile(r"\[([^\]]*)\]")
-_CHARGE = re.compile(r"(?:([+-])(\d+)|([+-]+))$")
-_CLASS = re.compile(r":\d+$")
 _HYDROGENS = re.compile(r"H(\d+)")
 _ATOMIC_NUMBER_ZERO = re.compile(r"#0+(?!\d)")
+
+
+def _bracket_bodies(value: str) -> Iterator[tuple[int, str]]:
+    """Yield ``(offset, body)`` for each ``[...]`` atom in one left-to-right pass."""
+
+    position = 0
+    while (opening := value.find("[", position)) >= 0:
+        closing = value.find("]", opening + 1)
+        if closing < 0:
+            return
+        yield opening + 1, value[opening + 1 : closing]
+        position = closing + 1
+
+
+def _written_charge(body: str) -> tuple[int, int] | None:
+    """``(magnitude, offset)`` of the charge closing a bracket body (``+N``, ``-N`` or a run of signs)."""
+
+    head, colon, atom_class = body.rpartition(":")
+    if colon and atom_class.isdigit():
+        body = head
+    end = len(body)
+    digits = end
+    while digits and body[digits - 1].isdigit():
+        digits -= 1
+    if digits < end:
+        if digits and body[digits - 1] in "+-":
+            return int(body[digits:]), digits - 1
+        return None
+    signs = end
+    while signs and body[signs - 1] in "+-":
+        signs -= 1
+    return (end - signs, signs) if signs < end else None
 
 
 def _refuse(problem: str, position: int) -> CodedValidationError:
@@ -71,9 +101,7 @@ def check_species_smiles(value: str, *, allow_wildcard: bool = False, allow_labe
         elif char not in _ALPHABET and not (allow_label and char.isascii() and char.isprintable() and char != "~"):
             raise _refuse("outside_alphabet", index)
 
-    for match in _BRACKET.finditer(value):
-        body = match.group(1)
-        start = match.start(1)
+    for start, body in _bracket_bodies(value):
         digits = len(body) - len(body.lstrip("0123456789"))
         if digits > _MAX_ISOTOPE_DIGITS:
             raise _refuse("isotope_out_of_range", start)
@@ -83,9 +111,7 @@ def check_species_smiles(value: str, *, allow_wildcard: bool = False, allow_labe
         for hydrogens in _HYDROGENS.finditer(body):
             if int(hydrogens.group(1)) > _MAX_HYDROGEN_COUNT:
                 raise _refuse("hydrogen_count_out_of_range", start + hydrogens.start(1))
-        charge = _CHARGE.search(_CLASS.sub("", body))
-        if charge:
-            magnitude = int(charge.group(2)) if charge.group(2) else len(charge.group(3))
-            if magnitude > _MAX_CHARGE:
-                raise _refuse("charge_out_of_range", start + charge.start())
+        charge = _written_charge(body)
+        if charge and charge[0] > _MAX_CHARGE:
+            raise _refuse("charge_out_of_range", start + charge[1])
     return value

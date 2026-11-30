@@ -90,3 +90,33 @@ def test_label_mode_still_refuses_what_rdkit_misreads(smiles: str) -> None:
 
 def test_atomic_number_zero_allowed_for_queries() -> None:
     assert check_species_smiles("[#0]C", allow_wildcard=True) == "[#0]C"
+
+
+@pytest.mark.parametrize(
+    "smiles",
+    ["[" * 200_000, "[" + "\\[" * 100_000, "[" + "+" * 200_000 + "x]", "[C" + ":1" * 100_000 + "]"],
+    ids=["unclosed", "nested-unclosed", "sign-run", "class-run"],
+)
+def test_bracket_scan_is_linear_in_the_input(smiles: str) -> None:
+    import time
+
+    started = time.perf_counter()
+    try:
+        check_species_smiles(smiles, allow_label=True)
+    except CodedValidationError:
+        pass
+    assert time.perf_counter() - started < 2.0
+
+
+@pytest.mark.parametrize(
+    ("smiles", "position"), [("[C+119]", 2), ("[C-119:3]", 2), ("[C" + "+" * 119 + "]", 2), ("[C+-+119]", 4)]
+)
+def test_charge_is_read_from_the_end_of_the_bracket(smiles: str, position: int) -> None:
+    with pytest.raises(CodedValidationError) as excinfo:
+        check_species_smiles(smiles)
+    assert excinfo.value.context == {"problem": "charge_out_of_range", "position": position}
+
+
+@pytest.mark.parametrize("smiles", ["[C+118]", "[C:12]", "[NH4+:5]", "[O--]", "[Fe+3]", "[CH3-]"])
+def test_written_charges_in_range_pass(smiles: str) -> None:
+    assert check_species_smiles(smiles) == smiles
