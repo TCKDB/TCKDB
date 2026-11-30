@@ -458,6 +458,39 @@ def test_a_species_whose_union_frame_has_an_element_is_stored_as_ez_isomer(db_se
 
 
 # ---------------------------------------------------------------------------
+# Elements an automorphism turns over together
+# ---------------------------------------------------------------------------
+
+BIS = "C[CH]c1ccc([CH]C)cc1"
+BIS_TORSIONS = ((0, 1, 2, 3), (7, 6, 5, 4))
+
+
+def _bis_keys(first, second):
+    keys = set()
+    for seed in (3, 5):
+        for order in (0, 1, 2):
+            payload = geometry(BIS, [(BIS_TORSIONS[0], first), (BIS_TORSIONS[1], second)], seed=seed, order=order)
+            keys.add(_key(BIS, 0, 3, geometries=[payload]))
+    return keys
+
+
+def test_bonds_an_automorphism_turns_over_together_stay_elements():
+    """Syn and anti of the triplet bis-radical are two entries: the ring flip turns both exo bonds at once."""
+
+    syn, anti = _bis_keys(0.0, 0.0), _bis_keys(0.0, 180.0)
+    assert len(syn) == 1 and len(anti) == 1, (syn, anti)
+    assert syn == _bis_keys(180.0, 180.0) and anti == _bis_keys(180.0, 0.0)
+    assert syn != anti
+    assert all(descriptor and "?" not in descriptor for descriptor, _ in syn | anti), (syn, anti)
+
+
+def test_a_bond_an_automorphism_turns_over_alone_is_dropped():
+    smiles = "C[CH]c1ccc(C)cc1"
+    mol = Chem.MolFromSmiles(smiles)
+    assert entry_frame(mol, mol, 2).union_pairs == ()
+
+
+# ---------------------------------------------------------------------------
 # Automorphisms that fix every element and turn some letters
 # ---------------------------------------------------------------------------
 

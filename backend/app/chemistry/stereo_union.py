@@ -393,18 +393,22 @@ def entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> EntryF
         elements = (*base.elements, *partial)
         frame = dataclasses.replace(base, elements=elements, cache={})
         found = _permutations(frame, skeleton, ranks, start, signatures, forms_of)
+        identity = tuple(range(len(elements)))
         if found is None:
-            perms = (tuple(range(len(elements))),)
-            symmetries: tuple[stereo.ElementSymmetry, ...] = ((perms[0], None),)
+            perms = (identity,)
+            symmetries: tuple[stereo.ElementSymmetry, ...] = ((identity, None),)
             frame.cache["capped"] = True
         else:
             perms, symmetries = found
+        # A partial bond some symmetry turns over while fixing every element and turning no other letter has no
+        # configuration of its own. One turned jointly with others stays: the orbit minimum pairs the configurations.
         fixed_turned = {
-            i
+            turned.index(True)
             for perm, turned in symmetries
             if turned
-            for i, hit in enumerate(turned)
-            if hit and perm[i] == i and elements[i].kind == stereo.PARTIAL_BOND
+            and turned.count(True) == 1
+            and perm == identity
+            and elements[turned.index(True)].kind == stereo.PARTIAL_BOND
         }
         if not fixed_turned:
             break
