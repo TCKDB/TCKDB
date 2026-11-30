@@ -1736,7 +1736,12 @@ def _build_entry_record(
     availability: SpeciesEntryAvailability,
     section_ids: dict[str, SpeciesEntrySectionIds],
 ) -> SpeciesEntryScientificRecord:
-    elements = stereo_elements(entry.species.smiles, entry.species.multiplicity, entry.stereo_descriptor)
+    elements = stereo_elements(
+        entry.species.smiles,
+        entry.species.multiplicity,
+        entry.stereo_descriptor,
+        isotopic=entry.isotope_key is not None,
+    )
     stated_on_single = any(e["drawn_single"] and e["token"] not in (UNKNOWN, NOT_STEREOGENIC) for e in elements)
     return SpeciesEntryScientificRecord(
         species_entry_id=entry.id,

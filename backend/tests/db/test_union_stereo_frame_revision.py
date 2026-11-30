@@ -191,3 +191,19 @@ def test_entry_geometries_reads_only_final_and_initial(scratch_db):
             _geometry(conn, _calculation(conn, entry, kind), xyz_of(SMILES, [(TORSIONS[0], 0.0)], seed=seed), role)
     with Session(engine) as session:
         assert [xyz for xyz, _isotopes in _entry_geometries(session, entry)] == [kept]
+
+
+def test_plan_stops_on_a_species_whose_stereo_kind_would_change(scratch_db):
+    """A drawing with no element of its own whose resonance set has one: achiral becomes ez_isomer."""
+    from app.services.union_stereo_migration import plan_union_stereo
+
+    engine, env = scratch_db
+    _alembic("upgrade", IDENTITY_REVISION, env)
+    with engine.begin() as conn:
+        smiles = "C[CH]c1ccccc1C"
+        species = _species(conn, smiles, "ZZZZZZZZZZZZZZ-UHFFFAOYSA-N", 2, identity_key=True)
+        _entry_with_stereo(conn, species, smiles, None)
+        ref = conn.scalar(text("SELECT public_ref FROM species WHERE id = :i"), {"i": species})
+    with Session(engine) as session:
+        plan = plan_union_stereo(session)
+    assert any(ref in stop and "achiral to ez_isomer" in stop for stop in plan.stops), plan.stops

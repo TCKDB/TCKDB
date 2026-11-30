@@ -54,6 +54,7 @@ from app.chemistry.species import (
     display_identity,
     drawn_identity_mol_from_smiles,
     identity_mol_from_smiles,
+    union_extra_bonds,
 )
 from app.schemas.fragments.geometry import GeometryPayload
 from app.services.conformer_basin_moves import REASSIGNMENT_REPAIR_COLUMNS
@@ -376,7 +377,7 @@ def _plan_entry(
     )
     try:
         entry = stereo_union.entry_frame(drawn, display, row.multiplicity)
-        entry.refuse_stray_marks()
+        stereo_union.refuse_stray_marks(entry)
     except CodedValueError as exc:
         return replace(base, blocked=f"its stereo marks cannot be carried onto the stored drawing {Chem.MolToSmiles(display)} ({exc})")
     if not base.drawing_changed:
@@ -440,7 +441,7 @@ def plan_species_identity_key(session: Session) -> ResonancePlan:
         survivor = next((r for r in group if r.smiles == plan.new_key[r.id][1]), group[0])
         losers = tuple(r for r in group if r.id != survivor.id)
         display = plan.new_key[survivor.id][1]
-        kind = classify_stereo_kind(identity_mol_from_smiles(display))[0].value
+        kind = classify_stereo_kind(identity_mol_from_smiles(display), union_extra_bonds(display, multiplicity))[0].value
         plan.groups.append(SpeciesGroup(key, display, charge, multiplicity, kind, survivor, losers))
         grouped.update(r.id for r in group)
     for row_id, (_key, display, inchi_key) in plan.new_key.items():
@@ -714,7 +715,7 @@ class _Merger:
             )
             self.report.species_merged += 1
         for row, smiles, key in plan.renames:
-            kind = classify_stereo_kind(identity_mol_from_smiles(smiles))[0].value
+            kind = classify_stereo_kind(identity_mol_from_smiles(smiles), union_extra_bonds(smiles, row.multiplicity))[0].value
             self.s.execute(
                 text(
                     "UPDATE species SET smiles = :smiles, inchi_key = :key, stereo_kind = CAST(:kind AS stereo_kind) "

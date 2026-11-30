@@ -65,6 +65,42 @@ def test_one_key_per_isomer_over_atom_orders(name, smiles, torsions, charge, mul
         assert len(keys) == 1, (label, sorted(keys, key=str))
 
 
+ISOTOPIC_DRAWINGS = ["C[CH]C=C[13CH3]", "CC=C[CH][13CH3]"]
+
+
+def test_one_key_per_isotopic_isomer_over_drawings_and_atom_orders():
+    """Only one end of 1,3-dimethylallyl is 13C: the four isomers keep four keys whatever the drawing."""
+
+    keys_of = {}
+    for label, angles in backbone_isomers("C[CH]C=CC", [(0, 1, 2, 3), (1, 2, 3, 4)]):
+        keys = set()
+        for drawing in ISOTOPIC_DRAWINGS:
+            for text in smiles_orders(drawing, count=4):
+                for order in range(4):
+                    keys.add(
+                        _key(
+                            text,
+                            0,
+                            2,
+                            geometries=[geometry(drawing, angles, order=order, isotopes={4: 13})],
+                            stored="C[CH]C=CC",
+                        )
+                    )
+        assert len(keys) == 1, (label, sorted(keys, key=str))
+        keys_of[label] = next(iter(keys))
+    assert len(set(keys_of.values())) == 4, keys_of
+    assert keys_of["t/c"] != keys_of["c/t"]
+
+
+@pytest.mark.parametrize(
+    ("near", "far"),
+    [("C/C=C/[CH][13CH3]", "C[CH]/C=C/[13CH3]")],
+)
+def test_marks_on_the_two_ends_of_an_isotopic_allyl_are_different_entries(near, far):
+    stored = "C[CH]C=CC"
+    assert _key(near, 0, 2, stored=stored) != _key(far, 0, 2, stored=stored)
+
+
 # ---------------------------------------------------------------------------
 # 2. Invariance over every connected drawing and every route
 # ---------------------------------------------------------------------------
@@ -285,11 +321,128 @@ def test_s_cis_and_s_trans_are_one_entry(smiles, torsions, deposit, mult):
 # ---------------------------------------------------------------------------
 
 
-def test_w_and_sickle_conformers_of_one_entry_are_refused():
+@pytest.mark.parametrize("backbone", [(0.0, 0.0), (180.0, 180.0)], ids=["u", "w"])
+def test_u_and_w_conformers_are_refused_beside_a_sickle(backbone):
     smiles = "[CH2]C=CC=C"
     torsions = [(0, 1, 2, 3), (1, 2, 3, 4)]
-    w = geometry(smiles, [(torsions[0], 0.0), (torsions[1], 0.0)])
+    w = geometry(smiles, [(torsions[0], backbone[0]), (torsions[1], backbone[1])])
     sickle = geometry(smiles, [(torsions[0], 0.0), (torsions[1], 180.0)])
     with pytest.raises(CodedValueError) as raised:
         _key(smiles, geometries=[w, sickle])
     assert raised.value.code == stereo.W_SPECIES_STEREO_CONTRADICTION
+
+
+# ---------------------------------------------------------------------------
+# Read: elements of an isotopically labelled entry
+# ---------------------------------------------------------------------------
+
+
+def test_an_isotopic_entry_of_a_symmetric_drawing_names_no_element():
+    from app.services.scientific_read.species_identity import stereo_elements
+
+    assert stereo_elements("C[CH]C=CC", 2, "E,?")
+    assert stereo_elements("C[CH]C=CC", 2, "E,?", isotopic=True) == []
+    assert stereo_elements("C[CH]C=CCC", 2, "E,?", isotopic=True)
+
+
+# ---------------------------------------------------------------------------
+# A centre whose letter depends on the resonance form it is read on
+# ---------------------------------------------------------------------------
+
+CENTRE_SMILES = "CC(C)[C{a}H](C)C=C[CH][C{b}H](C)C(C)C"
+
+
+def _forms_smiles(smiles):
+    base = Chem.MolFromSmiles(smiles)
+    forms, _capped = resonance_forms(base)
+    out = set()
+    for form in forms:
+        out.add(Chem.MolToSmiles(form))
+        for root in range(form.GetNumAtoms()):
+            out.add(Chem.MolToSmiles(form, rootedAtAtom=root, canonical=False))
+    return out
+
+
+def test_a_centre_whose_cip_letter_turns_between_resonance_forms_gives_one_key_per_molecule():
+    """Four tag pairs, three molecules (the two same-sense pairs are one meso form); every drawing of one agrees."""
+
+    stored = CENTRE_SMILES.format(a="", b="")
+    keys_of = {}
+    for a in ("@", "@@"):
+        for b in ("@", "@@"):
+            keys = {_key(text, 0, 2, stored=stored) for text in _forms_smiles(CENTRE_SMILES.format(a=a, b=b))}
+            assert len(keys) == 1, (a, b, sorted(keys, key=str))
+            keys_of[(a, b)] = next(iter(keys))
+    assert keys_of[("@", "@")] == keys_of[("@@", "@@")]
+    assert len(set(keys_of.values())) == 3, keys_of
+
+
+def test_the_swapped_letter_of_a_turned_centre_is_recorded_on_the_frame():
+    smiles = CENTRE_SMILES.format(a="@", b="@")
+    entry = entry_frame(Chem.MolFromSmiles(smiles), Chem.MolFromSmiles(CENTRE_SMILES.format(a="", b="")), 2)
+    flips = entry.frame.cache.get("perm_flips", {})
+    assert flips and any(any(turned) for turned in flips.values())
+    assert any(entry.frame.elements[i].kind == "tetrahedral" for turned in flips.values() for i, hit in enumerate(turned) if hit)
+
+
+def test_a_partial_bond_is_read_on_the_best_ranked_form_where_it_is_double():
+    from rdkit.Geometry import Point3D
+
+    from app.chemistry import resonance as res
+    from app.chemistry import stereo_union
+
+    smiles = "CCC=C(C(C)C)C=C[CH]C"
+    bond = (2, 3)
+    base = Chem.MolFromSmiles(smiles)
+    forms, _capped = resonance_forms(base)
+    holding = [stereo.constitution_mol(f) for f in forms if f.GetBondBetweenAtoms(*bond).GetBondTypeAsDouble() == 2]
+    assert len(holding) == 2
+    descriptors = {}
+    for angle in (180.0, 0.0):
+        payload = geometry(smiles, [((1, 2, 3, 7), angle), ((3, 7, 8, 9), 180.0)])
+        lines = payload.xyz_text.strip().splitlines()[2:]
+        points = [Point3D(*(float(v) for v in line.split()[1:])) for line in lines]
+        letters = [stereo_union._letter(form, points, bond) for form in holding]
+        assert set(letters) == {"E", "Z"}, letters  # the two forms read the same geometry as opposite letters
+        best = min(
+            (form for form in forms if form.GetBondBetweenAtoms(*bond).GetBondTypeAsDouble() == 2), key=res._rank
+        )
+        expected = stereo_union._letter(stereo.constitution_mol(best), points, bond)
+        descriptors[angle] = (_key(smiles, 0, 2, geometries=[payload], stored=smiles)[0].split(","), expected)
+    (turned_180, expected_180), (turned_0, expected_0) = descriptors[180.0], descriptors[0.0]
+    (position,) = [i for i, (a, b) in enumerate(zip(turned_180, turned_0, strict=True)) if a != b]
+    assert (turned_180[position], turned_0[position]) == (expected_180, expected_0)
+
+
+@pytest.mark.parametrize("smiles", ["C/C=C/C", "C[C@H](O)/C=C/C", "CC=C", "C1CCCCC1", "C/C=C/C=C/C"])
+def test_unaffected_species_take_the_display_path(smiles):
+    mol = Chem.MolFromSmiles(smiles)
+    entry = entry_frame(mol, mol, 1)
+    assert entry.union_pairs == ()
+    assert "union" not in entry.frame.cache
+    assert [e.kind for e in entry.frame.elements] == [e.kind for e in stereo.frame_from_mol(mol).elements]
+
+
+@pytest.mark.parametrize(
+    ("smiles", "multiplicity", "expected"),
+    [
+        ("C[CH]c1ccccc1C", 2, "ez_isomer"),
+        ("C[CH]c1ccccc1", 2, "achiral"),
+        ("CC=C[CH]C", 2, "ez_isomer"),
+        ("C[C@H](O)[CH]c1ccccc1C", 2, "diastereomer"),
+    ],
+)
+def test_species_stereo_kind_counts_the_elements_of_the_resonance_set(smiles, multiplicity, expected):
+    from app.chemistry.species import classify_stereo_kind, identity_mol_from_smiles, union_extra_bonds
+
+    ident = stereo.constitution_mol(identity_mol_from_smiles(smiles))
+    kind, _label = classify_stereo_kind(ident, union_extra_bonds(smiles, multiplicity))
+    assert kind.value == expected
+
+
+def test_a_species_whose_union_frame_has_an_element_is_stored_as_ez_isomer(db_session):
+    from app.services.species_resolution import resolve_species
+
+    species = resolve_species(db_session, _payload("C[CH]c1ccccc1C"))
+    assert species.stereo_kind.value == "ez_isomer"
+    assert resolve_species(db_session, _payload("C[CH]c1ccccc1")).stereo_kind.value == "achiral"

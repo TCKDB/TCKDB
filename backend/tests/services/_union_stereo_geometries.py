@@ -12,6 +12,15 @@ from rdkit.Chem import rdMolTransforms as T
 from app.schemas.fragments.geometry import GeometryPayload
 
 
+def atom_order(count: int, order: int) -> list[int]:
+    """The atom indices of an ``count``-atom molecule in the file order of the shuffle ``order`` (0 keeps them)."""
+
+    index = list(range(count))
+    if order:
+        random.Random(order).shuffle(index)
+    return index
+
+
 def xyz_of(smiles: str, torsions: list[tuple[tuple[int, int, int, int], float]], *, seed: int = 3, order: int = 0) -> str:
     """XYZ block of ``smiles`` with each ``(atoms, degrees)`` torsion set, atoms listed in the shuffle ``order``."""
 
@@ -23,9 +32,7 @@ def xyz_of(smiles: str, torsions: list[tuple[tuple[int, int, int, int], float]],
         T.SetDihedralDeg(conf, a, b, c, d, angle)
         measured = T.GetDihedralDeg(conf, a, b, c, d)
         assert abs(((measured - angle + 180) % 360) - 180) < 5, (smiles, (a, b, c, d), measured)
-    index = list(range(mol.GetNumAtoms()))
-    if order:
-        random.Random(order).shuffle(index)
+    index = atom_order(mol.GetNumAtoms(), order)
     lines = [str(len(index)), ""]
     for i in index:
         p = conf.GetAtomPosition(i)
@@ -33,8 +40,18 @@ def xyz_of(smiles: str, torsions: list[tuple[tuple[int, int, int, int], float]],
     return "\n".join(lines) + "\n"
 
 
-def geometry(smiles: str, torsions, *, seed: int = 3, order: int = 0) -> GeometryPayload:
-    return GeometryPayload(xyz_text=xyz_of(smiles, torsions, seed=seed, order=order))
+def geometry(
+    smiles: str, torsions, *, seed: int = 3, order: int = 0, isotopes: dict[int, int] | None = None
+) -> GeometryPayload:
+    """``isotopes`` maps an atom index of ``smiles`` (hydrogens last) to its mass number."""
+
+    xyz = xyz_of(smiles, torsions, seed=seed, order=order)
+    labelled = None
+    if isotopes:
+        count = Chem.AddHs(Chem.MolFromSmiles(smiles)).GetNumAtoms()
+        file_index = {atom: i + 1 for i, atom in enumerate(atom_order(count, order))}
+        labelled = {file_index[atom]: mass for atom, mass in isotopes.items()}
+    return GeometryPayload(xyz_text=xyz, isotopes=labelled)
 
 
 def backbone_isomers(smiles: str, torsions: list[tuple[int, int, int, int]]):

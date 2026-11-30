@@ -275,14 +275,44 @@ def _drawing_elements(smiles: str, multiplicity: int) -> tuple[tuple[str, tuple[
     return tuple(out)
 
 
-def stereo_elements(smiles: str, multiplicity: int, descriptor: str | None) -> list[dict]:
-    """The element each token of ``descriptor`` names on the drawing ``smiles``; empty when the counts differ."""
+@lru_cache(maxsize=4096)
+def _elements_are_ambiguous(smiles: str, multiplicity: int) -> bool:
+    """Whether a symmetry of the drawing's skeleton moves one of its stereo elements onto another atom pair."""
+
+    from app.chemistry import stereo_union
+    from app.chemistry.species import drawn_identity_mol_from_smiles
+
+    try:
+        drawn = drawn_identity_mol_from_smiles(smiles)
+    except ValueError:
+        return False
+    skeleton, heavy = stereo_union._heavy_skeleton(drawn)
+    position = {atom: i for i, atom in enumerate(heavy)}
+    pairs = [
+        frozenset(position[a] for a in atoms)
+        for _kind, atoms, _single in _drawing_elements(smiles, multiplicity)
+        if len(atoms) == 2 and all(a in position for a in atoms)
+    ]
+    for sigma in skeleton.GetSubstructMatches(skeleton, uniquify=False, maxMatches=5000):
+        if any(frozenset(sigma[a] for a in pair) != pair for pair in pairs):
+            return True
+    return False
+
+
+def stereo_elements(smiles: str, multiplicity: int, descriptor: str | None, *, isotopic: bool = False) -> list[dict]:
+    """The element each token of ``descriptor`` names on the drawing ``smiles``; empty when the counts differ.
+
+    The drawing carries no isotopes, so for an isotopically labelled entry a symmetry of the drawing can put a token on
+    the mirror image of the bond it names there: no element is named then.
+    """
 
     if descriptor is None:
         return []
     tokens = descriptor.split(",")
     elements = _drawing_elements(smiles, multiplicity)
     if len(elements) != len(tokens):
+        return []
+    if isotopic and _elements_are_ambiguous(smiles, multiplicity):
         return []
     return [
         {"position": i, "token": token, "kind": kind, "atoms": list(atoms), "drawn_single": single}

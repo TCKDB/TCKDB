@@ -811,7 +811,7 @@ def element_permutations(frame: StereoFrame) -> tuple[tuple[int, ...], ...]:
     return frame.cache["perms"]
 
 
-_FLIPPED = {"E": "Z", "Z": "E", "e": "z", "z": "e"}
+_FLIPPED = {"E": "Z", "Z": "E", "e": "z", "z": "e", "R": "S", "S": "R"}
 
 
 def permute_tokens(frame: StereoFrame, tokens, perm: tuple[int, ...]) -> tuple[str, ...]:

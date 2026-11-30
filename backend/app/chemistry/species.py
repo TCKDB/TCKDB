@@ -359,6 +359,7 @@ def derive_unmapped_smiles(smiles: str) -> str:
 
 def classify_stereo_kind(
     mol: Chem.Mol,
+    extra_bonds: int = 0,
 ) -> tuple[StereoKind, str | None]:
     """Classify stereochemistry kind from molecular graph topology.
 
@@ -371,14 +372,16 @@ def classify_stereo_kind(
     the SMILES specifies it.
 
     :param mol: Sanitized RDKit molecule.
+    :param extra_bonds: E/Z elements the molecule has beyond its own drawing (the partial double bonds of its
+        resonance set, :func:`species_stereo_kind`).
     :returns: ``(stereo_kind, stereo_label)`` tuple.
     """
 
     kinds = [element.kind for element in stereo.frame_from_mol(mol).elements]
     chiral = sum(1 for kind in kinds if kind in ("tetrahedral", "axial"))
-    bonds = len(kinds) - chiral
+    bonds = len(kinds) - chiral + extra_bonds
 
-    if not kinds:
+    if not kinds and not extra_bonds:
         return StereoKind.achiral, None
 
     # Both chiral elements and E/Z bonds, or several chiral elements → diastereomer
@@ -397,6 +400,16 @@ def classify_stereo_kind(
 
     # E/Z only
     return StereoKind.ez_isomer, None
+
+
+def union_extra_bonds(display_smiles: str, multiplicity: int) -> int:
+    """The E/Z elements a species stored as ``display_smiles`` has beyond its drawing: the partial double bonds of its
+    connected resonance set (:mod:`app.chemistry.stereo_union`)."""
+
+    from app.chemistry import stereo_union
+
+    display = drawn_identity_mol_from_smiles(display_smiles)
+    return len(stereo_union.entry_frame(display, display, multiplicity).union_pairs)
 
 
 def derive_stereo_label_from_3d(smiles: str, xyz_text: str) -> str | None:

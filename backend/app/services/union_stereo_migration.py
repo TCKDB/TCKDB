@@ -3,7 +3,7 @@
 An entry's stereo is read against its species' stored drawing and the partial double bonds of that drawing's connected
 resonance set (:mod:`app.chemistry.stereo_union`). A species that gains such an element gets a longer descriptor for
 every entry that has stereo or geometry to read; an entry that has a stereo frame is read again on the stored drawing
-too. The plan is SELECT only; the step stops, with the public refs, on a
+too. The plan is SELECT only; the step stops, with the public refs, on a species whose stereo kind would change, on a
 contradiction between an entry's geometries and marks, on a stated letter the new descriptor would lose, and on entries
 that would then share a key.
 """
@@ -18,7 +18,12 @@ from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError
 from app.chemistry import stereo, stereo_union
-from app.chemistry.species import drawn_identity_mol_from_smiles
+from app.chemistry.species import (
+    classify_stereo_kind,
+    drawn_identity_mol_from_smiles,
+    identity_mol_from_smiles,
+    strip_isotopes,
+)
 from app.services.identity_merge import BlockedMerge, MergeReport, _Catalogue, _entry_geometries, _Repairs
 
 _REASON = (
@@ -67,7 +72,7 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
     frame_column = "e.stereo_frame_smiles" if has_frame else "NULL::text AS stereo_frame_smiles"
     species_rows = session.execute(
         text(
-            "SELECT id, smiles, multiplicity FROM species WHERE kind::text = 'molecule' "
+            "SELECT id, public_ref, smiles, multiplicity, stereo_kind::text AS stereo_kind FROM species WHERE kind::text = 'molecule' "
             "AND merged_into_species_id IS NULL ORDER BY id"
         )
     ).all()
@@ -88,6 +93,14 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
         except ValueError:
             continue
         plan.examined += len(entries)
+        extra = len(stereo_union.entry_frame(display, display, species.multiplicity).union_pairs)
+        if extra:
+            ident = stereo.constitution_mol(strip_isotopes(identity_mol_from_smiles(species.smiles)))
+            before, after = classify_stereo_kind(ident)[0], classify_stereo_kind(ident, extra)[0]
+            if before != after:
+                plan.stops.append(
+                    f"species {species.public_ref}: its stereo kind would change from {before.value} to {after.value}"
+                )
         keyed: dict[tuple, list[str]] = defaultdict(list)
         check_keys = False
         for row in entries:
@@ -97,7 +110,7 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
                 drawn = drawn_identity_mol_from_smiles(row.mol_smiles)
                 entry = stereo_union.entry_frame(drawn, display, species.multiplicity)
                 if entry.union_pairs or row.stereo_frame_smiles is not None:
-                    entry.refuse_stray_marks()
+                    stereo_union.refuse_stray_marks(entry)
                     resolved = stereo.resolve_stereo(entry.frame, geometries=_entry_geometries(session, row.id))
                     if _letters(row.stereo_descriptor) - _letters(resolved.descriptor):
                         plan.stops.append(
@@ -125,7 +138,7 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
                 check_keys = True  # the key loses its frame, so entries that differed only by it now collide
             if change is not None:
                 plan.changes.append(change)
-            keyed[(descriptor, row.kind, row.esk, row.electronic_state_label, row.term_symbol, row.isotope_key)].append(
+            keyed[(descriptor, row.esk, row.electronic_state_label, row.term_symbol, row.isotope_key)].append(
                 row.public_ref
             )
         if check_keys:

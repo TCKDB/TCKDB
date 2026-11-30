@@ -27,6 +27,7 @@ from app.chemistry.species import (
     isotope_substitutions,
     species_identity_key_of,
     strip_isotopes,
+    union_extra_bonds,
 )
 from app.db.models.common import MoleculeKind, StereoKind, StereoResolution
 from app.db.models.species import Species, SpeciesEntry, identity_key_is
@@ -160,7 +161,12 @@ def resolve_species(
             ident_mol = stereo.constitution_mol(
                 strip_isotopes(identity_mol_from_smiles(payload.smiles))
             )
-            stereo_kind, _auto_label = classify_stereo_kind(ident_mol)
+            extra = (
+                union_extra_bonds(canonical_smiles, payload.multiplicity)
+                if payload.molecule_kind == MoleculeKind.molecule
+                else 0
+            )
+            stereo_kind, _auto_label = classify_stereo_kind(ident_mol, extra)
 
     # Identity is (identity key, charge, multiplicity), stereo-blind. smiles is the display drawing and inchi_key the
     # standard InChIKey of it: neither is the dedup key (the InChIKey cannot tell spin states apart and merges some
@@ -558,7 +564,7 @@ def _entry_frame_of(
         if representative is not drawn and not stereo.frame_from_mol(drawn).elements:
             _refuse_label_on_other_resonance_form(representative, label)
     entry = stereo_union.entry_frame(drawn, _display_mol(payload, display_smiles), payload.multiplicity)
-    entry.refuse_stray_marks()
+    stereo_union.refuse_stray_marks(entry)
     return entry
 
 

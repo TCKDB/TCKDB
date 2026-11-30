@@ -1368,6 +1368,14 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - The body's `context` names the things involved.
 - Message: "species_entry.stereo_label does not fit the molecule: {problem}. Tokens are R, S, r, s, E, Z, e, z, Ra, Sa, - (not stereogenic here) or ? (unknown), one per stereo element in canonical order; this molecule's elements are, in order: {expected}."
 
+<a id="c-species-stereo-on-non-element-bond"></a>
+
+#### `species_stereo_on_non_element_bond`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/chemistry/stereo_union.py`.
+- The body's `context` names the things involved.
+- Message: 'A stereo mark of the SMILES sits on a bond that is not a stereo element of the stored drawing of this species, and the SMILES is not a resonance form of that drawing, so the mark cannot be carried onto it. Deposit the stored drawing, or a form of it, with its own marks.'
+
 <a id="c-statmech-calculation-key-undeclared"></a>
 
 #### `statmech_calculation_key_undeclared`
@@ -2137,7 +2145,6 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `species_name_duplicate` (409)
 - `species_name_invalid` (422)
 - `species_name_query_invalid` (422)
-- `species_stereo_on_non_element_bond` (422)
 - `state_conflict` (409)
 - `statmech_selection_bound_exceeded` (422)
 - `statmech_selection_scope_owner_mismatch` (422)
