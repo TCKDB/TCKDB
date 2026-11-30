@@ -543,7 +543,6 @@ the gap.
 | `stereo_descriptor` | TEXT | yes | — | — | — | ``stereo_descriptor`` is the stereo key: one comma-separated token per potential stereo element, ordered by canonical atom rank. Tokens: ``R`` ``S`` (centre), ``r`` ``s`` (pseudo-asymmetric centre), ``E`` ``Z`` (double bond, or an odd cumulene), ``e`` ``z`` (pseudo-asymmetric double bond), ``Ra`` ``Sa`` (the axis of an allene or any even cumulene; ``Ra`` is IUPAC ``M``, a negative torsion between the two CIP-higher substituents, and ``Sa`` is ``P``), ``-`` (not stereogenic in this configuration) and ``?`` (unknown, or not representable). An allene's token is read from geometry or from the chirality mark in the SMILES; an odd cumulene's from geometry only; ``NULL`` only for an achiral species. |
 | `stereo_resolution` | StereoResolution (enum) | yes | — | — | `resolved`, `partial`, `unresolved` | not documented |
 | `stereo_smiles` | TEXT | yes | — | — | — | not documented |
-| `stereo_frame_smiles` | TEXT | yes | — | — | — | not documented |
 | `merged_into_species_entry_id` | BIGINT | yes | — | species_entry.id | — | not documented |
 | `electronic_state_kind` | SpeciesEntryStateKind (enum) | no | ground | — | `ground`, `excited` | not documented |
 | `electronic_state_label` | VARCHAR(8) | yes | — | — | — | not documented |

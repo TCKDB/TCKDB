@@ -330,6 +330,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'species_handle_conflict': _R02,
     'species_key_undeclared': _R11,
     'species_stereo_label_invalid': _R18,
+    'species_stereo_on_non_element_bond': "A stereo mark on a bond the stored drawing has no element for; input that cannot be carried onto the drawing, not a result.",
     'state_conflict': 'Generic state conflict category (SQLSTATE).',
     'statmech_calculation_key_undeclared': _R11,
     'statmech_model_declaration_invalid': _R09,

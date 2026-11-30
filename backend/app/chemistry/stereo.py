@@ -46,7 +46,8 @@ One string per configuration (injective)
 ----------------------------------------
 Elements are ordered by canonical atom rank of the stereo-*stripped*
 constitution (``CanonicalRankAtoms`` without tie-breaking), so the order is the
-same whether the input carried stereo marks or not. Two configurations are the
+same whether the input carried stereo marks or not; elements of equal rank go by one
+tie-broken canonical labelling, so two atom orders differ by an automorphism. Two configurations are the
 same entry exactly when a graph automorphism of the constitution maps one onto the
 other, so the descriptor is the **lexicographically smallest token string over
 every automorphism** (a mirror image is not an automorphism: enantiomers stay
@@ -57,7 +58,8 @@ cap the elements that belong to a symmetry class of more than one are stated as
 ``?`` (and flagged ``symmetry`` in :attr:`ResolvedStereo.unrepresented`), whichever
 the source says: this lumps real isomers into one entry, but it is deterministic,
 so one configuration never receives two strings. Elements that are alone in their
-class are unaffected.
+class are unaffected. A union frame (:mod:`app.chemistry.stereo_union`) has known
+exceptions, listed there.
 
 Sources and how they combine
 ----------------------------
@@ -169,6 +171,8 @@ R_ALLENE_DEPENDENT = "allene_dependent"
 R_AXIAL_MARKS = "axial_marks"
 R_CUMULENE_MARKS = "cumulene_marks"
 R_SYMMETRY = "symmetry"
+#: Too many resonance forms to find the partial double bonds (:data:`app.chemistry.resonance.MAX_FORMS`).
+R_RESONANCE_CAPPED = "resonance_capped"
 
 #: Above this many potential elements the stereoisomer enumeration is skipped:
 #: ``-`` is not deduced, a supplied label is not tested for realisability and
@@ -194,6 +198,13 @@ _CUMULENE = "cumulene"
 _ALLENE_DEPENDENT = "allene_dependent"
 #: Chain elements (anchored at the two chain ends, read from geometry only).
 _CHAIN_KINDS = frozenset({_AXIAL, _CUMULENE})
+
+#: A bond single in the species' display drawing that is a stereogenic double bond in another form of its connected
+#: resonance set (:mod:`app.chemistry.stereo_union`). It takes ``E``/``Z`` like a double bond, read on a form where it is double.
+PARTIAL_BOND = "partial_bond"
+
+#: Kinds RDKit cannot enumerate: the enumeration crosses them with their two values.
+_CROSSED_KINDS = _CHAIN_KINDS | {PARTIAL_BOND}
 #: A cyclic allene in a ring of at most this size is never read: no QM geometry has been checked for it (a ring of
 #: four or five atoms may not even have the allene as a minimum). Rings of 6, 7 and 8 are read.
 _SMALL_RING_MAX = 5
@@ -301,7 +312,8 @@ class ResolvedStereo:
     :param unrepresented: Why some ``?`` cannot be settled by the data in hand:
         ``axial_small_ring``, ``allene_dependent``, ``cumulene_tied_end``, ``axial_marks``,
         ``cumulene_marks``, ``symmetry`` (a symmetry class past the automorphism
-        cap). Empty when every ``?`` is an element the data left unknown.
+        cap), ``resonance_capped`` (partial double bonds not found). Empty when every ``?`` is an element the
+        data left unknown.
     :param unknown_elements: How many ``?`` are elements the data could settle.
     """
 
@@ -313,9 +325,6 @@ class ResolvedStereo:
     #: Past the automorphism cap only: the tokens the first informative source gave at the positions that were then
     #: stated as ``?`` (``?`` elsewhere). The migration compares them before it lets two such entries merge.
     evidence: tuple[str, ...] = ()
-    #: Canonical stereo-free SMILES of the drawing the descriptor is written against; ``None`` when that is the
-    #: species' stored form or there is no descriptor.
-    frame_smiles: str | None = None
 
     @property
     def label(self) -> str | None:
@@ -729,7 +738,9 @@ def frame_from_mol(marked: Chem.Mol) -> StereoFrame:
     taken = {frozenset(e.atoms) for e in dependent}
     found = [e for e in found if e.kind in _CHAIN_KINDS or frozenset(e.atoms) not in taken]
     found.extend(dependent)
-    found.sort(key=lambda element: (element.key, element.atoms))
+    # Ties go by one tie-broken canonical labelling, so two atom orders of a molecule differ by an automorphism.
+    tied = list(Chem.CanonicalRankAtoms(constitution, breakTies=True, includeChirality=False))
+    found.sort(key=lambda element: (element.key, tuple(sorted(tied[a] for a in element.atoms))))
     return StereoFrame(
         marked=marked,
         constitution=constitution,
@@ -737,6 +748,36 @@ def frame_from_mol(marked: Chem.Mol) -> StereoFrame:
         elements=tuple(found),
         marked_index=marked_index,
     )
+
+
+def canonical_atom_order(mol: Chem.Mol) -> list[int]:
+    """``mol``'s atom indices in the tie-broken canonical order of its stereo-free constitution, dropped hydrogens last.
+
+    A molecule renumbered by it (:func:`renumbered`) is the same object whatever atom order it was written in.
+    """
+
+    tagged = Chem.Mol(mol)
+    for atom in tagged.GetAtoms():
+        atom.SetIntProp("_order_idx", atom.GetIdx())
+    constitution = constitution_mol(tagged)
+    ranks = list(Chem.CanonicalRankAtoms(constitution, breakTies=True, includeChirality=False))
+    kept = [constitution.GetAtomWithIdx(i).GetIntProp("_order_idx") for i in sorted(range(len(ranks)), key=ranks.__getitem__)]
+    position = {atom: i for i, atom in enumerate(kept)}
+
+    def after(index: int) -> tuple[int, int]:
+        bound = [position[n.GetIdx()] for n in mol.GetAtomWithIdx(index).GetNeighbors() if n.GetIdx() in position]
+        return (min(bound, default=len(kept)), index)
+
+    return kept + sorted((i for i in range(mol.GetNumAtoms()) if i not in position), key=after)
+
+
+def renumbered(mol: Chem.Mol, order: list[int]) -> Chem.Mol:
+    """``mol`` with atom ``order[i]`` as atom ``i``, its molecule properties kept."""
+
+    out = Chem.RenumberAtoms(mol, order)
+    for key in mol.GetPropNames(includePrivate=True):
+        out.SetProp(key, mol.GetProp(key))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -807,8 +848,50 @@ def element_permutations(frame: StereoFrame) -> tuple[tuple[int, ...], ...]:
     return frame.cache["perms"]
 
 
+#: An element permutation and the letters it turns over (``None`` when it turns none).
+ElementSymmetry = tuple[tuple[int, ...], tuple[bool, ...] | None]
+
+
+def element_symmetries(frame: StereoFrame) -> tuple[ElementSymmetry, ...]:
+    """Every distinct ``(perm, flips)`` some automorphism induces; the identity ``(identity, None)`` is always present.
+
+    Only a union frame turns letters (:mod:`app.chemistry.stereo_union`), and there one permutation can come with
+    several flip patterns. Elsewhere each permutation of :func:`element_permutations` comes once, with ``None``.
+    """
+
+    cached = frame.cache.get("symmetries")
+    if cached is None:
+        cached = tuple((perm, None) for perm in element_permutations(frame))
+        frame.cache["symmetries"] = cached
+    return cached
+
+
+_FLIPPED = {"E": "Z", "Z": "E", "e": "z", "z": "e", "R": "S", "S": "R"}
+
+
+def permute_tokens(tokens, symmetry: ElementSymmetry) -> tuple[str, ...]:
+    """``tokens`` read through the symmetry's permutation, with each letter it turns over swapped."""
+
+    perm, flips = symmetry
+    out = [tokens[perm[i]] for i in range(len(perm))]
+    if flips:
+        out = [_FLIPPED.get(t, t) if flips[i] else t for i, t in enumerate(out)]
+    return tuple(out)
+
+
 def _order_key(tokens) -> tuple[int, ...]:
     return tuple(_ORDER[t] for t in tokens)
+
+
+#: A query position that matches any token (an element the query's drawing has nothing to mark on).
+WILDCARD = "*"
+
+
+def token_orbit(frame: StereoFrame, tokens) -> tuple[tuple[str, ...], ...]:
+    """Every distinct image of ``tokens`` under the frame's symmetries; a :data:`WILDCARD` moves with its position."""
+
+    images = {permute_tokens(tokens, symmetry) for symmetry in element_symmetries(frame)}
+    return tuple(sorted(images, key=lambda t: tuple(-1 if x == WILDCARD else _ORDER[x] for x in t)))
 
 
 def mask_capped(frame: StereoFrame, tokens) -> list[str]:
@@ -823,10 +906,15 @@ def mask_capped(frame: StereoFrame, tokens) -> list[str]:
     element_permutations(frame)
     if not frame.cache.get("capped"):
         return list(tokens)
-    counts: dict = {}
-    for element in frame.elements:
-        counts[element.key] = counts.get(element.key, 0) + 1
-    return [t if counts[e.key] == 1 else UNKNOWN for t, e in zip(tokens, frame.elements, strict=True)]
+    classes = symmetry_classes(frame)
+    counts = Counter(classes)
+    return [t if counts[c] == 1 else UNKNOWN for t, c in zip(tokens, classes, strict=True)]
+
+
+def symmetry_classes(frame: StereoFrame) -> list:
+    """A class per element that every automorphism keeps: its key, or the frame's own classes when it sets them."""
+
+    return list(frame.cache.get("classes") or (e.key for e in frame.elements))
 
 
 def canonical_tokens(frame: StereoFrame, tokens) -> tuple[str, ...]:
@@ -835,8 +923,8 @@ def canonical_tokens(frame: StereoFrame, tokens) -> tuple[str, ...]:
     tokens = mask_capped(frame, tokens)
     best: tuple[str, ...] | None = None
     best_key: tuple[int, ...] | None = None
-    for perm in element_permutations(frame):
-        candidate = tuple(tokens[perm[i]] for i in range(len(tokens)))
+    for symmetry in element_symmetries(frame):
+        candidate = permute_tokens(tokens, symmetry)
         key = _order_key(candidate)
         if best_key is None or key < best_key:
             best, best_key = candidate, key
@@ -886,6 +974,8 @@ def mark_tokens(frame: StereoFrame) -> list[str]:
             tokens.append(UNKNOWN)
         elif element.kind == _TETRAHEDRAL:
             tokens.append(_atom_token(marked.GetAtomWithIdx(frame.marked_index[element.atoms[0]])))
+        elif element.kind == PARTIAL_BOND:
+            tokens.append(frame.cache["union"].mark_token(frame, element))
         else:
             begin, end = (frame.marked_index[index] for index in element.atoms)
             tokens.append(_bond_token(marked.GetBondBetweenAtoms(begin, end)))
@@ -981,6 +1071,10 @@ def geometry_mol(
         # checks have already reconciled it with the file), and CIP ranks by mass.
         for template_atom in template.GetAtoms():
             mol.GetAtomWithIdx(mapping[template_atom.GetIdx()]).SetIsotope(template_atom.GetIsotope())
+        if mol.GetNumAtoms() == len(mapping):
+            # Labelled in the frame's atom order, not the file's: the labeller's letters can depend on atom order.
+            mol = Chem.RenumberAtoms(mol, list(mapping))
+            mapping = tuple(range(len(mapping)))
         Chem.AssignStereochemistryFrom3D(mol)
         rdCIPLabeler.AssignCIPLabels(mol)
         return mol, tuple(mapping)
@@ -1523,7 +1617,10 @@ def _raw_to_constitution(raw: Chem.Mol, frame: StereoFrame) -> dict[int, int] | 
         raw_constitution = constitution_mol(clean)
     except (ValueError, RuntimeError):
         return None
-    match = _skeleton(raw_constitution).GetSubstructMatch(_skeleton(frame.constitution))
+    # Bond orders first: a skeleton match can turn a ring and put the text's allene centre on another atom.
+    match = raw_constitution.GetSubstructMatch(frame.constitution)
+    if len(match) != frame.constitution.GetNumAtoms():
+        match = _skeleton(raw_constitution).GetSubstructMatch(_skeleton(frame.constitution))
     if len(match) != frame.constitution.GetNumAtoms():
         return None
     to_constitution = {m: i for i, m in enumerate(match)}
@@ -1563,9 +1660,14 @@ def geometry_tokens(
             tokens.append(UNKNOWN)  # a centre with readable arms is filled below, once the axes are known
         elif element.kind == _TETRAHEDRAL:
             tokens.append(_atom_token(mol.GetAtomWithIdx(mapping[element.atoms[0]])))
+        elif element.kind == PARTIAL_BOND:
+            tokens.append(UNKNOWN)  # read below, with the double bonds, on the forms where the bond is double
         else:
             begin, end = element.atoms
             tokens.append(_bond_token(mol.GetBondBetweenAtoms(mapping[begin], mapping[end])))
+    union = frame.cache.get("union")
+    if union is not None:
+        union.read_geometry(frame, mol, mapping, tokens)
     slot = _chain_slots(frame)
     for i, element in enumerate(frame.elements):
         if element.kind == _ALLENE_DEPENDENT and element.arms:
@@ -1655,7 +1757,7 @@ def _full_tokens(frame: StereoFrame, iso_h: Chem.Mol) -> list[str]:
             specified[("D", frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx())))] = is_specified
     tokens: list[str] = []
     for element in frame.elements:
-        if element.kind in _CHAIN_KINDS or element.kind == _ALLENE_DEPENDENT:
+        if element.kind in _CROSSED_KINDS or element.kind == _ALLENE_DEPENDENT:
             tokens.append(UNKNOWN)
             continue
         if element.kind == _TETRAHEDRAL:
@@ -1700,11 +1802,12 @@ def stereoisomers(frame: StereoFrame) -> list[tuple[tuple[str, ...], Chem.Mol]] 
     options = StereoEnumerationOptions(
         onlyUnassigned=True, unique=True, tryEmbedding=False, maxIsomers=2 ** (max(n, potential) + 1)
     )
-    slots = [i for i, e in enumerate(frame.elements) if e.kind in _CHAIN_KINDS]
+    slots = [i for i, e in enumerate(frame.elements) if e.kind in _CROSSED_KINDS]
     choices = [_chain_choices(frame.elements[i]) for i in slots]
     slot_of = _chain_slots(frame)
     pseudo = [i for i, e in enumerate(frame.elements) if e.kind == _ALLENE_DEPENDENT and e.arms]
     seen: dict[tuple[str, ...], Chem.Mol] = {}
+    every: dict[tuple[str, ...], list[Chem.Mol]] = {}  # a resonance symmetry can give one vector several isomers
     try:
         for iso in EnumerateStereoisomers(frame.constitution_h, options=options):
             base = _full_tokens(frame, iso)
@@ -1719,11 +1822,15 @@ def stereoisomers(frame: StereoFrame) -> list[tuple[tuple[str, ...], Chem.Mol]] 
                 for picks in itertools.product(*centre_options):
                     for i, value in zip(pseudo, picks, strict=True):
                         tokens[i] = value
-                    seen.setdefault(canonical_tokens(frame, tokens), iso)
+                    vector = canonical_tokens(frame, tokens)
+                    seen.setdefault(vector, iso)
+                    if all(other is not iso for other in every.setdefault(vector, [])):
+                        every[vector].append(iso)
     except (ValueError, RuntimeError):
         frame.cache["isomers"] = None
         return None
     frame.cache["isomers"] = list(seen.items())
+    frame.cache["isomer_sets"] = every
     return frame.cache["isomers"]
 
 
@@ -1732,10 +1839,10 @@ def _alignments(frame: StereoFrame, tokens, isomers) -> list[tuple[str, ...]]:
 
     aligned = []
     tokens = mask_capped(frame, tokens)
-    perms = element_permutations(frame)
+    symmetries = element_symmetries(frame)
     for vector, _mol in isomers:
-        for perm in perms:
-            u = tuple(vector[perm[i]] for i in range(len(vector)))
+        for symmetry in symmetries:
+            u = permute_tokens(vector, symmetry)
             if all(t == UNKNOWN or t == x for t, x in zip(tokens, u, strict=True)):
                 aligned.append(u)
     return aligned
@@ -1867,6 +1974,7 @@ def parse_supplied_label(frame: StereoFrame, label: str) -> list[str]:
             _AXIAL: AXIAL_TOKENS,
             _CUMULENE: CUMULENE_TOKENS,
             _ALLENE_DEPENDENT: frozenset({"r", "s"}),
+            PARTIAL_BOND: CUMULENE_TOKENS,
         }[element.kind]
         extra = (
             (UNKNOWN, NOT_STEREOGENIC)
@@ -1901,6 +2009,7 @@ def _element_noun(element: StereoElement) -> str:
         _DOUBLE_BOND: "a double bond",
         _AXIAL: "an allene axis (Ra or Sa)",
         _CUMULENE: "a cumulene (E or Z)",
+        PARTIAL_BOND: "a partial double bond (E or Z)",
     }[element.kind]
 
 
@@ -1918,6 +2027,7 @@ def _kind_text(element: StereoElement) -> str:
         _DOUBLE_BOND: "E/Z",
         _AXIAL: "Ra/Sa",
         _CUMULENE: "E/Z",
+        PARTIAL_BOND: "E/Z",
     }[element.kind]
 
 
@@ -1954,11 +2064,10 @@ def merge_sources(frame: StereoFrame, current: list[str], incoming: list[str], *
         agrees, or when the best alignments give different configurations.
     """
 
-    n = len(current)
     best_agree = -1
     results: dict[tuple[str, ...], list[str]] = {}
-    for perm in element_permutations(frame):
-        u = [incoming[perm[i]] for i in range(n)]
+    for symmetry in element_symmetries(frame):
+        u = list(permute_tokens(incoming, symmetry))
         if any(c != UNKNOWN and x != UNKNOWN and c != x for c, x in zip(current, u, strict=True)):
             continue
         agree = sum(1 for c, x in zip(current, u, strict=True) if c != UNKNOWN and c == x)
@@ -2000,6 +2109,7 @@ def resolve_stereo(
     geometries=(),
     supplied_label: str | None = None,
     use_marks: bool = True,
+    supplied_tokens: list[str] | None = None,
 ) -> ResolvedStereo:
     """Resolve an entry's stereo from every geometry, then marks, then a label.
 
@@ -2010,13 +2120,14 @@ def resolve_stereo(
         contradiction.
     :param supplied_label: A depositor's descriptor-vocabulary label, if any.
     :param use_marks: Read the marks of ``frame.marked``.
+    :param supplied_tokens: A label already read onto ``frame``'s elements, used in place of ``supplied_label``.
     :raises CodedValueError: On a contradiction, an unfit label or unsupported stereo.
     """
 
     if not frame.is_stereo_capable:
         if supplied_label is not None:
             parse_supplied_label(frame, supplied_label)  # raises: nothing to label
-        return ResolvedStereo(None, None, None)
+        return ResolvedStereo(None, None, None, (R_RESONANCE_CAPPED,) if frame.cache.get("resonance_capped") else ())
 
     named: list[tuple[str, list[str]]] = []
     raw_sources: list[list[str]] = []
@@ -2031,7 +2142,10 @@ def resolve_stereo(
         marks = mark_tokens(frame)
         raw_sources.append(marks)
         named.append(("SMILES stereo marks", mask_capped(frame, marks)))
-    if supplied_label is not None:
+    if supplied_tokens is not None:
+        raw_sources.append(supplied_tokens)
+        named.append(("supplied stereo_label", mask_capped(frame, supplied_tokens)))
+    elif supplied_label is not None:
         label_tokens = parse_supplied_label(frame, supplied_label)
         raw_sources.append(label_tokens)
         named.append(("supplied stereo_label", mask_capped(frame, label_tokens)))
@@ -2093,9 +2207,9 @@ def _refuse_disagreement_past_the_cap(frame: StereoFrame, sources: list[tuple[st
     if not frame.cache.get("capped"):
         return
     classes: dict = {}
-    for i, element in enumerate(frame.elements):
+    for i, key in enumerate(symmetry_classes(frame)):
         if mask[i] == UNKNOWN:
-            classes.setdefault(element.key, []).append(i)
+            classes.setdefault(key, []).append(i)
     for a in range(len(sources)):
         for b in range(a + 1, len(sources)):
             (first, ta), (second, tb) = sources[a], sources[b]
@@ -2163,13 +2277,14 @@ def finish(frame: StereoFrame, tokens, *, with_smiles: bool = True) -> ResolvedS
     for e in frame.elements:
         if e.reason and e.reason not in reasons:
             reasons.append(e.reason)
+    if frame.cache.get("resonance_capped"):
+        reasons.append(R_RESONANCE_CAPPED)
     reasons.sort()
     stated_unknown = 0
     if frame.cache.get("capped"):
-        counts: dict = {}
-        for e in frame.elements:
-            counts[e.key] = counts.get(e.key, 0) + 1
-        masked = [e for e in frame.elements if counts[e.key] > 1 and not e.never_settled]
+        classes = symmetry_classes(frame)
+        counts = Counter(classes)
+        masked = [e for e, c in zip(frame.elements, classes, strict=True) if counts[c] > 1 and not e.never_settled]
         if masked:
             reasons.append(R_SYMMETRY)
         stated_unknown = len(masked)
@@ -2194,23 +2309,21 @@ def descriptor_of_mol(mol: Chem.Mol) -> str | None:
 def stereo_smiles_for(frame: StereoFrame, tokens) -> str | None:
     """Canonical isomeric SMILES (isotopes stripped) of the configuration ``tokens`` name.
 
-    Derived from the tokens alone, by finding the constitution's stereoisomer that
-    has them, so it does not depend on which source supplied the configuration.
-    ``None`` when no isomer matches, when the SMILES would not round-trip to the
-    same descriptor (stripping isotopes can remove the stereo of an isotopically
-    chiral centre), or when the molecule has too many elements to enumerate.
+    Derived from the tokens alone: the smallest SMILES, over the constitution's stereoisomers that have them, that
+    reads back to the same descriptor. A resonance symmetry can give one configuration several such drawings, so the
+    choice does not depend on which source or which drawing supplied the configuration. ``None`` when no drawing
+    reads back (stripping isotopes can remove the stereo of an isotopically chiral centre), or when the molecule has
+    too many elements to enumerate.
     """
 
-    if any(e.kind in _CHAIN_KINDS or e.kind == _ALLENE_DEPENDENT for e in frame.elements):
+    if any(e.kind in _CROSSED_KINDS or e.kind == _ALLENE_DEPENDENT for e in frame.elements):
         return None  # a SMILES cannot carry an allene axis or a cumulene's cis/trans through RDKit
-    isomers = stereoisomers(frame)
-    if not isomers:
+    if not stereoisomers(frame):
         return None
     target = canonical_tokens(frame, tokens)
     descriptor = ",".join(target)
-    for vector, iso_h in isomers:
-        if vector != target:
-            continue
+    found: set[str] = set()
+    for iso_h in frame.cache["isomer_sets"].get(target, ()):
         for candidate in (Chem.RemoveHs(iso_h), iso_h):
             stripped = Chem.Mol(candidate)
             for atom in stripped.GetAtoms():
@@ -2221,11 +2334,11 @@ def stereo_smiles_for(frame: StereoFrame, tokens) -> str | None:
                 continue
             try:
                 if descriptor_of_mol(reparsed) == descriptor:
-                    return smiles
+                    found.add(smiles)
+                    break
             except CodedValueError:
                 continue
-        return None
-    return None
+    return min(found) if found else None
 
 
 # ---------------------------------------------------------------------------

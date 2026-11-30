@@ -4147,7 +4147,6 @@ Table species_entry {
   stereo_descriptor text
   stereo_resolution StereoResolution
   stereo_smiles text
-  stereo_frame_smiles text
   merged_into_species_entry_id bigint [ref: > species_entry.id]
   electronic_state_kind SpeciesEntryStateKind [not null, default: 'ground']
   electronic_state_label string
@@ -4164,7 +4163,7 @@ Table species_entry {
     public_ref [unique, name: 'ix_species_entry_public_ref']
     species_id [name: 'ix_species_entry_species_id']
     stereo_smiles [name: 'ix_species_entry_stereo_smiles']
-    (species_id, stereo_descriptor, stereo_frame_smiles, electronic_state_kind, electronic_state_label, term_symbol, isotope_key) [unique, name: 'uq_species_entry_species_id']
+    (species_id, stereo_descriptor, electronic_state_kind, electronic_state_label, term_symbol, isotope_key) [unique, name: 'uq_species_entry_species_id']
   }
 
   checks {

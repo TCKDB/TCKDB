@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.216.0 - 2026-11-30
+
+`RejectionCode` gains `SPECIES_STEREO_ON_NON_ELEMENT_BOND`. No client behaviour changed.
+
 ## 0.215.0 - 2026-11-29
 
 `RejectionCode` gains `SPECIES_SMILES_INVALID`. The client's species payloads refuse the SMILES the server refuses, through `tckdb-schemas` 0.178.0, and the `tckdb-schemas` requirement is widened to `>=0.158,<0.179`.

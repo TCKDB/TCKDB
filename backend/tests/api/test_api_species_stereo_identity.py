@@ -246,6 +246,58 @@ def test_isomeric_search_finds_only_the_matching_entry(client: TestClient, db_se
     }
 
 
+def test_isomeric_search_reads_the_query_on_the_species_frame(client: TestClient, db_session) -> None:
+    """A species with a partial double bond has an element the query's own drawing does not name."""
+    from tests.services._union_stereo_geometries import xyz_of
+
+    stored = {
+        label: _resolve(db_session, smiles, multiplicity=2)
+        for label, smiles in {"?,E": "CC/C=C/[CH]C", "?,Z": "CC/C=C\\[CH]C", "?,?": "CCC=C[CH]C"}.items()
+    }
+    smiles = "CC=C[CH]CC"
+    both = {
+        label: _resolve(
+            db_session, smiles, multiplicity=2, xyz=xyz_of(smiles, [((0, 1, 2, 3), a), ((1, 2, 3, 4), b)])
+        )
+        for label, (a, b) in {"E,E": (180.0, 180.0), "Z,E": (0.0, 180.0)}.items()
+    }
+    assert {e.species_id for e in (*stored.values(), *both.values())} == {stored["?,E"].species_id}
+    assert {label: e.stereo_descriptor for label, e in (*stored.items(), *both.items())} == {
+        label: label for label in (*stored, *both)
+    }
+
+    def hits(query: str) -> set[str]:
+        return {r["species_entry_ref"] for r in _hits(client, query_smiles=query, isomeric=True)}
+
+    assert hits("CC/C=C/[CH]C") == {stored["?,E"].public_ref, both["E,E"].public_ref, both["Z,E"].public_ref}
+    assert hits("CC/C=C\\[CH]C") == {stored["?,Z"].public_ref}
+    assert hits("CCC=C[CH]C") == {stored["?,?"].public_ref}
+
+
+def test_isomeric_search_leaves_a_bond_the_query_cannot_mark_open(client: TestClient, db_session) -> None:
+    """``C[CH]/C=C/C`` marks one bond of the allyl; the other is single in that drawing, so any letter matches there."""
+    from tests.services._union_stereo_geometries import xyz_of
+
+    smiles = "C[CH]C=CC"
+    entries = {
+        label: _resolve(
+            db_session, smiles, multiplicity=2, xyz=xyz_of(smiles, [((0, 1, 2, 3), a), ((1, 2, 3, 4), b)])
+        )
+        for label, (a, b) in {"E,E": (180.0, 180.0), "E,Z": (180.0, 0.0), "Z,Z": (0.0, 0.0)}.items()
+    }
+    open_entry = _resolve(db_session, smiles, multiplicity=2)
+    assert {label: e.stereo_descriptor for label, e in entries.items()} == {label: label for label in entries}
+    assert open_entry.stereo_descriptor == "?,?"
+
+    def hits(query: str) -> set[str]:
+        return {r["species_entry_ref"] for r in _hits(client, query_smiles=query, isomeric=True)}
+
+    assert hits("C[CH]/C=C/C") == {entries["E,E"].public_ref, entries["E,Z"].public_ref}
+    assert hits("C[CH]/C=C\\C") == {entries["E,Z"].public_ref, entries["Z,Z"].public_ref}
+    assert hits("C/C=C/[CH]C") == hits("C[CH]/C=C/C")
+    assert hits("C[CH]C=CC") == {open_entry.public_ref}
+
+
 def test_the_entry_label_says_an_unresolved_or_partial_entry_is_so(client: TestClient, db_session) -> None:
     """``species_entry_label`` is built from the descriptor and resolution, not the NULL display label."""
     entries = _seed_2_butene(db_session)
@@ -296,3 +348,31 @@ def test_reads_flag_a_small_ring_allene_as_not_represented_and_a_plain_unknown_a
         "/api/v1/scientific/species/search", params={"species_entry_ref": allene.public_ref}
     ).json()["records"][0]["entries"]
     assert species[0]["stereo_not_represented"] == ["axial_small_ring"]
+
+
+def _entry_record(client: TestClient, ref: str) -> dict:
+    response = client.get("/api/v1/scientific/species/search", params={"species_entry_ref": ref})
+    assert response.status_code == 200, response.text
+    return response.json()["records"][0]["entries"][0]
+
+
+def test_entry_read_names_each_token_element(client: TestClient, db_session) -> None:
+    """Each descriptor token names its element on ``species.smiles``; a partial bond is drawn single; no frame suffix."""
+    stated = _resolve(db_session, "CC/C=C/[CH]C", multiplicity=2)
+    plain = _resolve(db_session, "CC=CC", multiplicity=1)
+    db_session.flush()
+
+    hit = _entry_record(client, stated.public_ref)
+    assert hit["stereo_descriptor"] == "?,E"
+    assert hit["species_entry_label"] == "?,E partial"
+    assert " on " not in hit["species_entry_label"]
+    assert hit["stereo_smiles"] is None
+    elements = hit["stereo_elements"]
+    assert [(e["position"], e["token"], e["kind"], e["drawn_single"]) for e in elements] == [
+        (1, "?", "double_bond", False),
+        (2, "E", "partial_bond", True),
+    ]
+    assert all(len(e["atoms"]) == 2 for e in elements)
+
+    simple = _entry_record(client, plain.public_ref)
+    assert [(e["kind"], e["drawn_single"]) for e in simple["stereo_elements"]] == [("double_bond", False)]

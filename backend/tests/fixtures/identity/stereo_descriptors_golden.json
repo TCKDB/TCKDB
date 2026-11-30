@@ -1,0 +1,7071 @@
+{
+"charge/declared_neutral_ammonium_rejected#0": {
+"error": "species_smiles_charge_mismatch"
+},
+"charge/declared_neutral_hydroxide_rejected#0": {
+"error": "species_smiles_charge_mismatch"
+},
+"charge/hydroxide_vs_hydroxyl#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"charge/hydroxide_vs_hydroxyl#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"charge/methyl_radical_vs_methyl_cation#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"charge/methyl_radical_vs_methyl_cation#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"charge/n_oxide_two_encodings#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"charge/n_oxide_two_encodings#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"charge/same_ion_two_notations#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"charge/same_ion_two_notations#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"conformers/benzene_geometries#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"conformers/benzene_geometries#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"conformers/e_2_pentene_rotamers#0": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/CC"
+},
+"conformers/e_2_pentene_rotamers#1": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/CC"
+},
+"conformers/e_crotyl_radical_rotamers#0": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C/C"
+},
+"conformers/e_crotyl_radical_rotamers#1": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C/C"
+},
+"conformers/ethanol_conformers#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"conformers/ethanol_conformers#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#0:BC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1000:SC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1001:SCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1002:SI": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1003:SPCF": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1004:SS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1005:[#1][CH2][CH2][CH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1006:[#6]O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1007:[12CH3]O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1008:[12C]C=[C@]=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1009:[13CH2]=C(C)[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#100:C(=[C@@]=CCl)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1010:[13CH2]C(C)=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1011:[13CH3]O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1012:[13CH3]O[2H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1013:[13CH3][13CH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1014:[13CH4]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1015:[1H]C(F)=C=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1016:[1H]C(F)=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1017:[1H]C(F)=[C@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1018:[1H]C([1H])([1H])O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1019:[1H]CO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#101:C(=[C@@]=CF)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1020:[1H]OCC(F)=[C@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1021:[1H]O[12CH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1022:[2H]C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1023:[2H]C(=[C@@]=C(Cl)[H])F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1024:[2H]C(=[C@@]=C([H])Cl)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1025:[2H]C(=[C@]=C(Cl)[H])F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1026:[2H]C(=[C@]=C([H])Cl)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1027:[2H]C(F)=[C@@]=C([H])Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1028:[2H]C(F)=[C@]=C([H])Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1029:[2H]C([1H])=[C@]=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#102:C(=[C@@]=CF)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1030:[2H]C([2H])([2H])C([2H])([2H])O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1031:[2H]C([2H])([2H])C([2H])([2H])O[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1032:[2H]C([2H])([2H])O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1033:[2H]C([2H])([2H])[2H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1034:[2H]C([2H])([2H])[C@@H](C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1035:[2H]C([2H])([2H])[C@@H](C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1036:[2H]C([2H])([2H])[C@@H](C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1037:[2H]C([2H])([2H])[C@@H](C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1038:[2H]C([2H])([2H])[C@H](C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1039:[2H]C([2H])([2H])[C@H](C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#103:C(=[C@@]=C[2H])C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1040:[2H]C([2H])([2H])[C@H](C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1041:[2H]C([2H])([2H])[C@H](C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1042:[2H]C([2H])=C([2H])[2H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1043:[2H]C([2H])[2H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1044:[2H]C=C=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1045:[2H]C=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1046:[2H]C=CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1047:[2H]C=[C@@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1048:[2H]C=[C@]=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1049:[2H]CCO[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#104:C(=[C@]=C(Cl)F)Br": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1050:[2H]CO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1051:[2H]Cl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1052:[2H]O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1053:[2H]OC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1054:[2H]OCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1055:[2H]O[2H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1056:[2H]O[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1057:[2H][C]([2H])[2H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1058:[3H]C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1059:[C-]#[O+]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#105:C(=[C@]=C(F)Cl)Br": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1060:[C@@H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1061:[C@@H](C)(C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1062:[C@@H](C)(C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1063:[C@@H](C)(C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1064:[C@@H](C)(C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1065:[C@@H](Cl)(C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1066:[C@@H](Cl)(C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1067:[C@@H](Cl)(C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1068:[C@@H](Cl)(C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1069:[C@@H](F)(Cl)Br": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "F[C@H](Cl)Br"
+},
+"corpus#106:C(=[C@]=CC(C)C)O": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1070:[C@@H](F)(Cl)[CH2]": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "[CH2][C@H](F)Cl"
+},
+"corpus#1071:[C@@H](O)(C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1072:[C@@H](O)(C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1073:[C@@H](O)(C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1074:[C@@H](O)(C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1075:[C@@H]([2H])(C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1076:[C@@H]([2H])(C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1077:[C@@H]([2H])(C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1078:[C@@H]([2H])(C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1079:[C@@](=C(C)Cl)=C([H])F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#107:C(=[C@]=CC(C)O)C": {
+"descriptor": "Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#1080:[C@@](=C(C)F)=C(Cl)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1081:[C@@](=C(C)O)=C(Br)N": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1082:[C@@](=C(Cl)C)=C(F)[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1083:[C@@](=C(Cl)C)=C([H])F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1084:[C@@](=C(Cl)[H])=C(F)[2H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1085:[C@@](=C(Cl)[H])=C(F)[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1086:[C@@](=C(Cl)[H])=C([H])F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1087:[C@@](=C(F)C)=C(C)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1088:[C@@](=C(F)C)=C(Cl)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1089:[C@@](=C(O)C)=C(Br)N": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#108:C(=[C@]=CC(O)C)C": {
+"descriptor": "Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#1090:[C@@](=C(O)C)=C(N)Br": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1091:[C@@](=C([H])Cl)=C(F)[2H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1092:[C@@](=C([H])Cl)=C(F)[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1093:[C@@](=C([H])Cl)=C([2H])F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1094:[C@@](=CBr)=C(Cl)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1095:[C@@](=CBr)=C(F)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1096:[C@@](=CC(C)C)=CO": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1097:[C@@](=CC(O)C)=CC": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#1098:[C@@](=CC)=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1099:[C@@](=CC)=CC(C)O": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#109:C(=[C@]=CC)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#10:Br-O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1100:[C@@](=CC)=CF": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1101:[C@@](=CF)=CCl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1102:[C@@](=CO)=CC(C)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1103:[C@@](=C[2H])=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1104:[C@@]=1=C(CCCCCCCCC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1105:[C@@]=1=CCCCCCCCCC1F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1106:[C@H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1107:[C@H](C)(C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1108:[C@H](C)(C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1109:[C@H](C)(C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#110:C(=[C@]=CC)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1110:[C@H](C)(C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1111:[C@H](Cl)(C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1112:[C@H](Cl)(C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1113:[C@H](Cl)(C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1114:[C@H](Cl)(C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1115:[C@H](F)(Cl)Br": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "F[C@@H](Cl)Br"
+},
+"corpus#1116:[C@H](F)(Cl)[CH2]": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "[CH2][C@@H](F)Cl"
+},
+"corpus#1117:[C@H](O)(C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1118:[C@H](O)(C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1119:[C@H](O)(C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#111:C(=[C@]=CC)[2H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1120:[C@H](O)(C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1121:[C@H]([2H])(C=[C@@]=CC)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1122:[C@H]([2H])(C=[C@@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1123:[C@H]([2H])(C=[C@]=CC)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1124:[C@H]([2H])(C=[C@]=CC)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1125:[C@](=C(C)Cl)=C([H])F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1126:[C@](=C(C)F)=C(Cl)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1127:[C@](=C(C)O)=C(Br)N": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1128:[C@](=C(C)[H])=C([C@](C(=[C@]=C([H])C)[H])(C)F)[H]": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1129:[C@](=C(Cl)C)=C(F)[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#112:C(=[C@]=CCl)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1130:[C@](=C(Cl)C)=C([H])F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1131:[C@](=C(Cl)[H])=C(F)[2H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1132:[C@](=C(Cl)[H])=C(F)[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1133:[C@](=C(Cl)[H])=C([H])F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1134:[C@](=C(F)C)=C(C)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1135:[C@](=C(F)C)=C(Cl)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1136:[C@](=C(O)C)=C(Br)N": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1137:[C@](=C(O)C)=C(N)Br": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1138:[C@](=C([H])Cl)=C(F)[2H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1139:[C@](=C([H])Cl)=C(F)[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#113:C(=[C@]=CF)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1140:[C@](=C([H])Cl)=C([2H])F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1141:[C@](=CBr)=C(Cl)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1142:[C@](=CBr)=C(F)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1143:[C@](=CC(C)C)=CO": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1144:[C@](=CC(O)C)=CC": {
+"descriptor": "Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#1145:[C@](=CC)=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1146:[C@](=CC)=CC(C)O": {
+"descriptor": "Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#1147:[C@](=CC)=CF": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1148:[C@](=CF)=CCl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1149:[C@](=CO)=CC(C)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#114:C(=[C@]=CF)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1150:[C@](=C[2H])=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1151:[C@]=1=C(CCCCCCCCC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1152:[C@]=1=CCCCCCCCCC1F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1153:[CH2+]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1154:[CH2+]C=C=CC(C=C=C[CH2-])C=C=C[CH2-]": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1155:[CH2-]C=C[CH2-]": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1156:[CH2-][N+]#N": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1157:[CH2]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1158:[CH2]/C=C/C": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C/C"
+},
+"corpus#1159:[CH2]/C=C\\C": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C\\C"
+},
+"corpus#115:C(=[C@]=C[2H])C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1160:[CH2]/C=C\\\\C": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C\\C"
+},
+"corpus#1161:[CH2]C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1162:[CH2]C#C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1163:[CH2]C(C)=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1164:[CH2]C(C)CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1165:[CH2]C(C)O": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1166:[CH2]C(F)Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1167:[CH2]C=C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1168:[CH2]C=C(C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1169:[CH2]C=C(C)[13CH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#116:C(Br)(=[C@@]=C(O)C)N": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1170:[CH2]C=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1171:[CH2]C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1172:[CH2]C=C[CH3]": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1173:[CH2]CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1174:[CH2]CCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1175:[CH2]CN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1176:[CH2]CO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1177:[CH2][2H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1178:[CH3+]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1179:[CH3-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#117:C(Br)(=[C@]=C(O)C)N": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1180:[CH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1181:[CH3].[OH2]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1182:[CH3][CH2][CH2][CH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1183:[CH4]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1184:[CH]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1185:[CH](C)=[C@@]=[CH]F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1186:[CH](C)=[C@]=[CH]F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1187:[CH](C=C=C[CH2-])(C=C=C[CH2-])C=C=C[CH2+]": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1188:[CH](F)(Cl)Br": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1189:[CH](F)(Cl)[CH2]": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#118:C(Br)(N)=[C@@]=C(C)O": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1190:[CH]=C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1191:[CH]=C=C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1192:[CH]=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1193:[CH]=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1194:[C]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1195:[C](F)=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1196:[C]C=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1197:[C]O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1198:[Cl-].[Na+]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1199:[Cl]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#119:C(Br)(N)=[C@]=C(C)O": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#11:BrC(=[C@@]=C(O)C)N": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1200:[H]/C(F)=C/Cl": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "F/C=C\\Cl"
+},
+"corpus#1201:[H]/C(F)=C=C=C/Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1202:[H]/N=N/[H]": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "[H]/N=N/[H]"
+},
+"corpus#1203:[H]/N=N\\[H]": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[H]/N=N\\[H]"
+},
+"corpus#1204:[H]/N=N\\\\[H]": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[H]/N=N\\[H]"
+},
+"corpus#1205:[H]C(=[C@@]=C(C)[H])[C@@](C([H])=[C@]=C(C)[H])(C)F": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1206:[H]C(=[C@@]=C(C)[H])[C@](C([H])=[C@@]=C(C)[H])(C)F": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1207:[H]C(=[C@@]=C(C)[H])[C@](C([H])=[C@]=C(C)[H])(C)F": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1208:[H]C(=[C@@]=C(Cl)C)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1209:[H]C(=[C@@]=C(Cl)[H])F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#120:C(C(C)C)=[C@@]=CO": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1210:[H]C(=[C@@]=C([H])Cl)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1211:[H]C(=[C@]=C(C)[H])[C@@](C([H])=[C@@]=C(C)[H])(C)F": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1212:[H]C(=[C@]=C(C)[H])[C@@](C([H])=[C@]=C(C)[H])(C)F": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1213:[H]C(=[C@]=C(C)[H])[C@](C([H])=[C@@]=C(C)[H])(C)F": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1214:[H]C(=[C@]=C(C)[H])[C@](C([H])=[C@]=C(C)[H])(C)F": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1215:[H]C(=[C@]=C(C)[H])[C@](C([H])=[C@]=C(C)[H])(C)[H]": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1216:[H]C(=[C@]=C(C)[H])[C@](C([H])=[C@]=C(C)[H])(O)[H]": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1217:[H]C(=[C@]=C(Cl)C)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1218:[H]C(=[C@]=C(Cl)[H])F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1219:[H]C(=[C@]=C([H])Cl)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#121:C(C(C)C)=[C@]=CO": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1220:[H]C(F)=[C@@]=C(C)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1221:[H]C(F)=[C@@]=C(Cl)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1222:[H]C(F)=[C@@]=C(Cl)[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1223:[H]C(F)=[C@]=C(C)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1224:[H]C(F)=[C@]=C(Cl)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1225:[H]C(F)=[C@]=C(Cl)[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1226:[H]C(F)=[C@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1227:[H][C@](C([H])=[C@]=C([H])C)(C)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1228:[H][C@](C([H])=[C@]=C([H])C)(O)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#1229:[H][N+]([H])([H])[H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#122:C(C(C)O)=[C@@]=CC": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#1230:[H]\\\\C(F)=C=C=C/Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1231:[N-]=[N+]=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1232:[N-]=[N+]=[N-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1233:[N-]=[NH2+]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1234:[NH2]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1235:[NH3+]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1236:[NH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1237:[NH4+]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1238:[NH]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1239:[N]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#123:C(C(C)O)=[C@]=CC": {
+"descriptor": "Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#1240:[N]#[N]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1241:[N]=NCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1242:[Na+]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1243:[Na+].[Cl-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1244:[Ne]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1245:[O-2]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1246:[O-][O+]=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1247:[OH-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1248:[OH2]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1249:[OH]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#124:C(C(O)C)=[C@@]=CC": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#1250:[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1251:[O]O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1252:[O][O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1253:[SiH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#1254:[Si]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#125:C(C(O)C)=[C@]=CC": {
+"descriptor": "Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#126:C(C)=[C@@]=C(F)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#127:C(C)=[C@@]=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#128:C(C)=[C@@]=CF": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#129:C(C)=[C@@]=C[C@@H](C)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#12:BrC(=[C@]=C(O)C)N": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#130:C(C)=[C@@]=C[C@@H](C)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#131:C(C)=[C@@]=C[C@@H](Cl)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#132:C(C)=[C@@]=C[C@@H](Cl)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#133:C(C)=[C@@]=C[C@@H](O)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#134:C(C)=[C@@]=C[C@@H](O)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#135:C(C)=[C@@]=C[C@@H]([2H])C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#136:C(C)=[C@@]=C[C@@H]([2H])C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#137:C(C)=[C@@]=C[C@H](C)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#138:C(C)=[C@@]=C[C@H](C)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#139:C(C)=[C@@]=C[C@H](Cl)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#13:BrC(N)=[C@@]=C(C)O": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#140:C(C)=[C@@]=C[C@H](Cl)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#141:C(C)=[C@@]=C[C@H](O)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#142:C(C)=[C@@]=C[C@H](O)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#143:C(C)=[C@@]=C[C@H]([2H])C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#144:C(C)=[C@@]=C[C@H]([2H])C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#145:C(C)=[C@]=C(F)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#146:C(C)=[C@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#147:C(C)=[C@]=CF": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#148:C(C)=[C@]=C[C@@H](C)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#149:C(C)=[C@]=C[C@@H](C)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#14:BrC(N)=[C@@]=C(O)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#150:C(C)=[C@]=C[C@@H](Cl)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#151:C(C)=[C@]=C[C@@H](Cl)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#152:C(C)=[C@]=C[C@@H](O)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#153:C(C)=[C@]=C[C@@H](O)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#154:C(C)=[C@]=C[C@@H]([2H])C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#155:C(C)=[C@]=C[C@@H]([2H])C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#156:C(C)=[C@]=C[C@H](C)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#157:C(C)=[C@]=C[C@H](C)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#158:C(C)=[C@]=C[C@H](Cl)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#159:C(C)=[C@]=C[C@H](Cl)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#15:BrC(N)=[C@]=C(C)O": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#160:C(C)=[C@]=C[C@H](O)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#161:C(C)=[C@]=C[C@H](O)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#162:C(C)=[C@]=C[C@H]([2H])C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#163:C(C)=[C@]=C[C@H]([2H])C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#164:C(C=C=CC)(C=C=CC)(C=C=CC)C=C=CC": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#165:C(CC)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#166:C(Cl)(=[C@@]=C(F)C)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#167:C(Cl)(=[C@]=C(F)C)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#168:C(Cl)(C)=[C@@]=C(C)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#169:C(Cl)(C)=[C@]=C(C)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#16:BrC(N)=[C@]=C(O)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#170:C(Cl)(F)=[C@@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#171:C(Cl)(F)=[C@]=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#172:C(F)(=[C@@]=C(Cl)[H])[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#173:C(F)(=[C@@]=C([H])Cl)[2H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#174:C(F)(=[C@@]=CC)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#175:C(F)(=[C@]=C(Cl)[H])[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#176:C(F)(=[C@]=C([H])Cl)[2H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#177:C(F)(=[C@]=CC)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#178:C(F)(C)=C=C(C)Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#179:C(F)(Cl)=C=CBr": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#17:BrC=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#180:C(F)(Cl)=[C@@]=CBr": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#181:C(F)(Cl)=[C@]=CBr": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#182:C(F)(Cl)Br": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#183:C(F)([2H])=[C@@]=C(Cl)[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#184:C(F)([2H])=[C@]=C(Cl)[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#185:C(F)([H])=[C@@]=C([H])Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#186:C(F)([H])=[C@]=C([H])Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#187:C(F)=[C@@]=CCl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#188:C(F)=[C@]=CCl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#189:C(O)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#18:BrC=CCC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#190:C([2H])([2H])[2H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#191:C([2H])=[C@@]=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#192:C([2H])=[C@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#193:C([C@@H](C([2H])([2H])[2H])C=[C@@]=CC)=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#194:C([C@@H](C([2H])([2H])[2H])C=[C@@]=CC)=[C@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#195:C([C@@H](C([2H])([2H])[2H])C=[C@]=CC)=[C@@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#196:C([C@@H](C([2H])([2H])[2H])C=[C@]=CC)=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#197:C([C@H](C([2H])([2H])[2H])C=[C@@]=CC)=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#198:C([C@H](C([2H])([2H])[2H])C=[C@@]=CC)=[C@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#199:C([C@H](C([2H])([2H])[2H])C=[C@]=CC)=[C@@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#19:BrC=CCCCO": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#1:BN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#200:C([C@H](C([2H])([2H])[2H])C=[C@]=CC)=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#201:C([H])(=[C@@]=C(Cl)C)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#202:C([H])(=[C@]=C(Cl)C)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#203:C([H])(F)=[C@@]=C(C)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#204:C([H])(F)=[C@]=C(C)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#205:C(\\\\F)=C/Cl": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "F/C=C/Cl"
+},
+"corpus#206:C(\\\\F)=C=C=C/Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#207:C-C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#208:C-Cl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#209:C-F": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#20:BrC=CCCO": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#210:C-N": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#211:C-O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#212:C-S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#213:C/C(F)=C(Cl)/C": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C/C(F)=C(/C)Cl"
+},
+"corpus#214:C/C(F)=C(Cl)\\\\C": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C(F)=C(\\C)Cl"
+},
+"corpus#215:C/C(F)=C=C=C(Cl)/C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#216:C/C(F)=C=C=C(Cl)\\\\C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#217:C/C=C(/[C@H](C)O)[C@@H](C)O": {
+"descriptor": "z,R,S",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C(/[C@H](C)O)[C@@H](C)O"
+},
+"corpus#218:C/C=C/C": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C"
+},
+"corpus#219:C/C=C/C(O)C(O)/C=C/C": {
+"descriptor": "E,E,?,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#21:BrC=[C@@]=C(Cl)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#220:C/C=C/C=C/C": {
+"descriptor": "E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C=C/C"
+},
+"corpus#221:C/C=C/C=C/C=C/C=C/C": {
+"descriptor": "E,E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C=C/C=C/C=C/C"
+},
+"corpus#222:C/C=C/C=C/C=C/C=C\\\\C": {
+"descriptor": "E,Z,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\C=C\\C=C\\C"
+},
+"corpus#223:C/C=C/C=C=CC(C)C=C=C/C=C/C": {
+"descriptor": "?,?,E,E,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#224:C/C=C/C=CC": {
+"descriptor": "E,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#225:C/C=C/C=CC=CC=CC": {
+"descriptor": "E,?,?,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#226:C/C=C/C=C\\\\C": {
+"descriptor": "E,Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\C"
+},
+"corpus#227:C/C=C/[C@H](O)C": {
+"descriptor": "E,R",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/[C@@H](C)O"
+},
+"corpus#228:C/C=C/[CH2]": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C/C"
+},
+"corpus#229:C/C=C1/C=CC=C[CH]1": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C1/[CH]C=CC=C1"
+},
+"corpus#22:BrC=[C@]=C(Cl)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#230:C/C=C=C=C/C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#231:C/C=C=C=C=C=C/C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#232:C/C=C=C=C=C=C\\\\C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#233:C/C=C=C=C\\\\C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#234:C/C=C\\C": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C"
+},
+"corpus#235:C/C=C\\[CH2]": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C\\C"
+},
+"corpus#236:C/C=C\\\\C": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C"
+},
+"corpus#237:C/C=C\\\\C=C/C": {
+"descriptor": "Z,Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C/C"
+},
+"corpus#238:C/C=C\\\\C=C\\\\C": {
+"descriptor": "E,Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\C"
+},
+"corpus#239:C/C=C\\\\[CH2]": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C\\C"
+},
+"corpus#23:BrCCCCCCCCCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#240:C1(Cl)=[C@@]=C(F)CCCCCCCC1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#241:C1(Cl)=[C@]=C(F)CCCCCCCC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#242:C12(C=C=CCCCC=C=C1)C=C=CCCCC=C=C2": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#243:C12(CCCCC=C=CCCCC1)CCCCC=C=CCCCC2": {
+"descriptor": "?,?,-",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#244:C12=C=C(CC1)CCCC2": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#245:C1=C2CCCCC=1CC2": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#246:C1=C=C(C)CC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#247:C1=C=C(C)CCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#248:C1=C=C(C)CCCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#249:C1=C=C(C)CCCCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#24:BrCCCCCCCCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#250:C1=C=C(O)CC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#251:C1=C=C(O)CCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#252:C1=C=C(O)CCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#253:C1=C=CC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#254:C1=C=CC2(CC2)C1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#255:C1=C=CC2CCCC2C1": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#256:C1=C=CC2CCCCC21": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#257:C1=C=CCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#258:C1=C=CCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#259:C1=C=CCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#25:BrCCCCCCCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#260:C1=C=CCCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#261:C1=C=CCCCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#262:C1=C=CCCCCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#263:C1=CC2CCCCC2C=1": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#264:C1=CCC2(C=1)CC2": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#265:C1=CCC2CCCC2C=1": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#266:C1=CCC=1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#267:C1=CCCC=1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#268:C1=CCCCC=1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#269:C1=CCCCC=C=CC2(C=1)C=C=CCCCC=C=C2": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#26:BrCCCCCCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#270:C1=CCCCCC2(CCCCC=1)CCCCC=C=CCCCC2": {
+"descriptor": "?,?,-",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#271:C1=CCCCCC=1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#272:C1=CCCCCCC=1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#273:C1=CCCCCCCC=1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#274:C1=CCCCCCCCC=1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#275:C1=[C@@]=C(F)CCCCCCCC1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#276:C1=[C@@]=CC2CCCCC21": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#277:C1=[C@@]=CCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#278:C1=[C@@]=CCCC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#279:C1=[C@]=C(C)CC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#27:BrCCCCCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#280:C1=[C@]=C(F)CCC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#281:C1=[C@]=C(F)CCCCCCCC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#282:C1=[C@]=CC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#283:C1=[C@]=CCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#284:C1=[C@]=CCCC1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#285:C1C(=[C@@]=CCCCCCCC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#286:C1C(=[C@]=CCCCCCCC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#287:C1C(Cl)=[C@@]=C(CCCCCCC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#288:C1C(Cl)=[C@]=C(CCCCCCC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#289:C1C(F)=[C@@]=CCCCCCCC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#28:BrCCCCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#290:C1C(F)=[C@]=CCCCCCCC1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#291:C1CC(=[C@@]=C(Cl)CCCCCC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#292:C1CC(=[C@]=C(Cl)CCCCCC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#293:C1CC(F)=[C@@]=CCCCCCC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#294:C1CC(F)=[C@]=CCCCCCC1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#295:C1CC1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#296:C1CC=[C@@]=C(CCCCCC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#297:C1CC=[C@]=C(CCCCCC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#298:C1CCC(=[C@@]=CCCCCC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#299:C1CCC(=[C@]=CCCCCC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#29:BrCCCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#2:BO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#300:C1CCCC(=[C@@]=C(CCCC1)F)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#301:C1CCCC(=[C@@]=C(F)CCCC1)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#302:C1CCCC(=[C@]=C(CCCC1)F)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#303:C1CCCC(=[C@]=C(F)CCCC1)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#304:C1CCCC(F)=[C@@]=CCCCC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#305:C1CCCC(F)=[C@]=CCCCC1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#306:C1CCCC=[C@@]=C(F)CCCC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#307:C1CCCC=[C@]=C(F)CCCC1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#308:C1CCCCC(=[C@@]=C(CCC1)F)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#309:C1CCCCC(=[C@@]=CCCC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#30:BrCCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#310:C1CCCCC(=[C@]=C(CCC1)F)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#311:C1CCCCC(=[C@]=CCCC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#312:C1CCCCC=[C@@]=C(CCC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#313:C1CCCCC=[C@]=C(CCC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#314:C1CCCCCC(=[C@@]=C(F)CC1)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#315:C1CCCCCC(=[C@@]=CCC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#316:C1CCCCCC(=[C@]=C(F)CC1)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#317:C1CCCCCC(=[C@]=CCC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#318:C1CCCCCC(Cl)=[C@@]=C(CC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#319:C1CCCCCC(Cl)=[C@@]=C(F)CC1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#31:BrCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#320:C1CCCCCC(Cl)=[C@]=C(CC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#321:C1CCCCCC(Cl)=[C@]=C(F)CC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#322:C1CCCCCC=[C@@]=C(CC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#323:C1CCCCCC=[C@]=C(CC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#324:C1CCCCCCC(=[C@@]=C(Cl)C1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#325:C1CCCCCCC(=[C@@]=CC1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#326:C1CCCCCCC(=[C@]=C(Cl)C1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#327:C1CCCCCCC(=[C@]=CC1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#328:C1CCCCCCC=[C@@]=C(C1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#329:C1CCCCCCC=[C@]=C(C1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#32:BrCCCCCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#330:C1CCCCCCCC(=[C@@]=C1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#331:C1CCCCCCCC(=[C@@]=C1Cl)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#332:C1CCCCCCCC(=[C@]=C1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#333:C1CCCCCCCC(=[C@]=C1Cl)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#334:C1CCCCCCCC(F)=[C@@]=C1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#335:C1CCCCCCCC(F)=[C@]=C1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#336:C1CCCCCCCC=[C@@]=C1F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#337:C1CCCCCCCC=[C@]=C1F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#338:C=1(CCCCCCCCC=[C@@]1)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#339:C=1(CCCCCCCCC=[C@]1)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#33:BrCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#340:C=1(F)CCCCCCCCC(=[C@@]1)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#341:C=1(F)CCCCCCCCC(=[C@]1)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#342:C=1(F)CCCCCCCCC(Cl)=[C@@]1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#343:C=1(F)CCCCCCCCC(Cl)=[C@]1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#344:C=C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#345:C=C(C)O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#346:C=C(C)[O-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#347:C=C(C)[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#348:C=C/C=C/C": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C=C/C=C/C"
+},
+"corpus#349:C=C/C=C\\C": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "C=C/C=C\\C"
+},
+"corpus#34:BrCCCCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#350:C=C/C=C\\\\C": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "C=C/C=C\\C"
+},
+"corpus#351:C=C1C=C[CH]C=C1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#352:C=C1[CH]C=CC=C1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#353:C=C=C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#354:C=C=C=CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#355:C=C=CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#356:C=C=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#357:C=CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#358:C=CC(Cl)Br": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#359:C=CC=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#35:BrCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#360:C=CCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#361:C=CO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#362:C=C[CH-]C=C[CH-]C=C": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#363:C=C[CH2]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#364:C=C[CH]C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#365:C=C[C](C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#366:C=C[C](C)[13CH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#367:C=C[C]=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#368:C=N": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#369:C=NO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#36:BrCCCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#370:C=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#371:C=S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#372:C=[N+]=[N-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#373:CB": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#374:CBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#375:CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#376:CC#C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#377:CC#N": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#378:CC(=O)CO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#379:CC(=O)O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#37:BrCCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#380:CC(=O)[CH]C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#381:CC(=O)[O-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#382:CC(=[C@@]=C(C)F)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#383:CC(=[C@@]=C(F)C)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#384:CC(=[C@]=C(C)F)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#385:CC(=[C@]=C(F)C)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#386:CC(=[NH2+])[O-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#387:CC(Br)C(Br)C": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#388:CC(Br)C(C)Br": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#389:CC(C)(C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#38:BrCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#390:CC(C)(C)C(C)(C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#391:CC(C)(C)O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#392:CC(C)=C=C(C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#393:CC(C)=C=C(C)Cl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#394:CC(C)=C[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#395:CC(C)=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#396:CC(C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#397:CC(C)C(C)C=C=CC": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#398:CC(C)C=C=CO": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#399:CC(C)C=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#39:BrCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#3:BON": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#400:CC(C)CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#401:CC(C)CO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#402:CC(C)O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#403:CC(Cl)=C=C(C(C)O)C(C)O": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#404:CC(Cl)=C=C(F)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#405:CC(Cl)=C=C=C(C(C)O)C(C)O": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#406:CC(Cl)=C=CF": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#407:CC(Cl)=[C@@]=C(F)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#408:CC(Cl)=[C@]=C(F)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#409:CC(Cl)C(C(C)Cl)=C(C(C)O)C(C)O": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#40:BrCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#410:CC(Cl)CO": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#411:CC(F)(F)CC(C)(F)F": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#412:CC(F)(F)CC(F)(F)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#413:CC(F)=C(C)Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#414:CC(F)=C=C(C)Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#415:CC(F)=C=C=C(C)Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#416:CC(F)=C=C=C(Cl)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#417:CC(F)=C=C=CCl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#418:CC(F)=CCl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#419:CC(F)Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#41:C#C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#420:CC(N)=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#421:CC(O)=C=C(N)Br": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#422:CC(O)C(=C(C(C)Cl)C(C)Cl)C(C)O": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#423:CC(O)C(=C=C(C(C)O)C(C)O)C(C)O": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#424:CC(O)C(=CC)C(C)O": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#425:CC(O)C(C(C)O)=C=C(C(C)O)C(C)O": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#426:CC(O)C(C(C)O)=C=C(C)Cl": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#427:CC(O)C(C(C)O)=C=C=C(C)Cl": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#428:CC(O)C(C=C=CC)(C=C=CC)C(C)O": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#429:CC(O)C(O)C(C)O": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#42:C#CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#430:CC(O)C(O)C(O)C(C)O": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#431:CC(O)C(O)C(O)C(O)C(C)O": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#432:CC(O)C(O)C(O)C(O)C(O)C(O)C(O)C(O)C(O)C(C)O": {
+"descriptor": "?,?,?,?,?,?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#433:CC(O)C=C=CC(C)C=C=CC(C)O": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#434:CC(O)C=CC(C)O": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#435:CC(O)CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#436:CC(O)S": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#437:CC(S)O": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#438:CC([2H])O": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#439:CC([H])=[C@@]=C([H])[C@@](C)(F)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#43:C#CC#C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#440:CC([H])=[C@@]=C([H])[C@](C)(F)C([H])=[C@@]=C([H])C": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#441:CC([H])=[C@@]=C([H])[C@](C)(F)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#442:CC([H])=[C@]=C([H])[C@@](C)(F)C([H])=[C@@]=C([H])C": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#443:CC([H])=[C@]=C([H])[C@@](C)(F)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#444:CC([H])=[C@]=C([H])[C@](C)(F)C([H])=[C@@]=C([H])C": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#445:CC([H])=[C@]=C([H])[C@](C)(F)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#446:CC([H])=[C@]=C([H])[C@](C)([H])C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#447:CC([H])=[C@]=C([H])[C@](O)([H])C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#448:CC([H])=[C]=C([H])[C](C)(F)C([H])=[C]=C([H])C": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#449:CC([H])=[C]=C([H])[C](C)([H])C([H])=[C]=C([H])C": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#44:C#CC#CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#450:CC([H])=[C]=C([H])[C](Cl)([H])C([H])=[C]=C([H])C": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#451:CC([H])=[C]=C([H])[C](O)([H])C([H])=[C]=C([H])C": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#452:CC([H])=[C]=C([H])[C]([2H])([H])C([H])=[C]=C([H])C": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#453:CC([O-])=[NH2+]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#454:CC/C=C/C": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/CC"
+},
+"corpus#455:CC/C=C/CC": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "CC/C=C/CC"
+},
+"corpus#456:CC/C=C/[CH]C": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C[CH]/C=C/CC"
+},
+"corpus#457:CC/C=C\\\\CC": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "CC/C=C\\CC"
+},
+"corpus#458:CC1=C=CCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#459:CC1=C=CCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#45:C#CC#CCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#460:CC1=C=CCCCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#461:CC1=C=CCCCCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#462:CC1C=C=CCCCCC=C=C1": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#463:CC1CC(C)CC(C)C1": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#464:CC1CCC(C=CF)CC1": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#465:CC1CCCCC=C=CCCCC1": {
+"descriptor": "?,-",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#466:CC=C(C(C)C)C1CC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#467:CC=C(C(C)O)C(C)O": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#468:CC=C(C)C(C)(C)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#469:CC=C(C)[O]": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#46:C#CC#CCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#470:CC=C(C1CC1)C(C)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#471:CC=C(Cl)C(C)(Cl)Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#472:CC=C(Cl)C(Cl)(Cl)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#473:CC=C=C(F)CO": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#474:CC=C=C(F)Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#475:CC=C=C=C=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#476:CC=C=C=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#477:CC=C=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#478:CC=C=C=CF": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#479:CC=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#47:C#CC#CCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#480:CC=C=CC(=C=C(C)Cl)C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#481:CC=C=CC(=CC)C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#482:CC=C=CC(C([2H])([2H])[2H])C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#483:CC=C=CC(C)(C)C=C=CC": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#484:CC=C=CC(C)(F)C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#485:CC=C=CC(C)(O)C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#486:CC=C=CC(C)=C=C(C)Cl": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#487:CC=C=CC(C)C(C)C": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#488:CC=C=CC(C)C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#489:CC=C=CC(C)O": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#48:C#CC#CCOC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#490:CC=C=CC(C=C=CC([2H])([2H])[2H])C=C=CC": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#491:CC=C=CC(C=C=CC)(C(C)O)C(C)O": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#492:CC=C=CC(C=C=CC)(C)O": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#493:CC=C=CC(C=C=CC)(C=C=CC)C=C=CC": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#494:CC=C=CC(C=C=CC)(C=C=CCC)C=C=CCC": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#495:CC=C=CC(C=C=CC)(CC)CC": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#496:CC=C=CC(C=C=CC)=C(C(C)O)C(C)O": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#497:CC=C=CC(C=C=CC)=C(C)C": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#498:CC=C=CC(C=C=CC)=C=C(C)Cl": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#499:CC=C=CC(C=C=CC)=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#49:C#CCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#4:BS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#500:CC=C=CC(C=C=CC)C=C=CC": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#501:CC=C=CC(C=C=CC)[N+](C)(C)C": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#502:CC=C=CC(C=C=C[13CH3])C=C=CC": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#503:CC=C=CC(Cl)C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#504:CC=C=CC(F)C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#505:CC=C=CC(O)(C=C=CC([2H])([2H])[2H])C=C=CC": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#506:CC=C=CC(O)(C=C=CC)C=C=CC": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#507:CC=C=CC(O)(C=C=C[13CH3])C=C=CC": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#508:CC=C=CC(O)C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#509:CC=C=CC([2H])C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#50:C#CCC#CC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#510:CC=C=CC([N+](C)(C)C)C=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#511:CC=C=CC1(C=C=CC)CCCCC1": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#512:CC=C=CC=C=CC": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#513:CC=C=CC=CC": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#514:CC=C=CCC=C=CC": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#515:CC=C=CF": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#516:CC=C=C[C@H](C)O": {
+"descriptor": "?,S",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#517:CC=C=[13CH]C(C)[13CH]=C=CC": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#518:CC=C=[C@@]=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#519:CC=C=[C@]=C=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#51:C#CCC#CCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#520:CC=CBr": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#521:CC=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#522:CC=CC(C)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#523:CC=CC(C)O": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#524:CC=CC(F)Cl": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#525:CC=CC(O)C(O)C=CC": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#526:CC=CC=C=CC(C)C=C=CC=CC": {
+"descriptor": "?,?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#527:CC=CC=CC": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#528:CC=CC=CC=CC=CC": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#529:CC=CCC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#52:C#CCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#530:CC=CF": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#531:CC=C[CH2]": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#532:CC=N": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#533:CC=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#534:CC=S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#535:CC=[C@@]=C%10.CC=[C@@]=C%11.[C@@H]%10%11C": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#536:CC=[C@@]=C%10.CC=[C@@]=C%11.[C@@H]%10%11Cl": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#537:CC=[C@@]=C%10.CC=[C@@]=C%11.[C@@H]%10%11O": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#538:CC=[C@@]=C%10.CC=[C@@]=C%11.[C@@H]%10%11[2H]": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#539:CC=[C@@]=C%10.CC=[C@@]=C%11.[C@H]%10%11C": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#53:C#CCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#540:CC=[C@@]=C%10.CC=[C@@]=C%11.[C@H]%10%11Cl": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#541:CC=[C@@]=C%10.CC=[C@@]=C%11.[C@H]%10%11O": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#542:CC=[C@@]=C%10.CC=[C@@]=C%11.[C@H]%10%11[2H]": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#543:CC=[C@@]=C%10.CC=[C@]=C%11.[C@@H]%10%11C": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#544:CC=[C@@]=C%10.CC=[C@]=C%11.[C@@H]%10%11Cl": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#545:CC=[C@@]=C%10.CC=[C@]=C%11.[C@@H]%10%11O": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#546:CC=[C@@]=C%10.CC=[C@]=C%11.[C@@H]%10%11[2H]": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#547:CC=[C@@]=C%10.CC=[C@]=C%11.[C@H]%10%11C": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#548:CC=[C@@]=C%10.CC=[C@]=C%11.[C@H]%10%11Cl": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#549:CC=[C@@]=C%10.CC=[C@]=C%11.[C@H]%10%11O": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#54:C#CCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#550:CC=[C@@]=C%10.CC=[C@]=C%11.[C@H]%10%11[2H]": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#551:CC=[C@@]=C(Cl)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#552:CC=[C@@]=C(F)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#553:CC=[C@@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#554:CC=[C@@]=CC(C)O": {
+"descriptor": "Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#555:CC=[C@@]=CC(O)C": {
+"descriptor": "Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#556:CC=[C@@]=CF": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#557:CC=[C@@]=C[2H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#558:CC=[C@@]=C[C@@H](C([2H])([2H])[2H])C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#559:CC=[C@@]=C[C@@H](C([2H])([2H])[2H])C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#55:C#CCCNC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#560:CC=[C@@]=C[C@@H](C)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#561:CC=[C@@]=C[C@@H](C)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#562:CC=[C@@]=C[C@@H](C=[C@@]=CC)C": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#563:CC=[C@@]=C[C@@H](C=[C@@]=CC)Cl": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#564:CC=[C@@]=C[C@@H](C=[C@@]=CC)O": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#565:CC=[C@@]=C[C@@H](C=[C@@]=CC)[2H]": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#566:CC=[C@@]=C[C@@H](C=[C@]=CC)C": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#567:CC=[C@@]=C[C@@H](C=[C@]=CC)Cl": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#568:CC=[C@@]=C[C@@H](C=[C@]=CC)O": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#569:CC=[C@@]=C[C@@H](C=[C@]=CC)[2H]": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#56:C#CCCNCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#570:CC=[C@@]=C[C@@H](Cl)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#571:CC=[C@@]=C[C@@H](Cl)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#572:CC=[C@@]=C[C@@H](O)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#573:CC=[C@@]=C[C@@H](O)C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#574:CC=[C@@]=C[C@@H]([2H])C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#575:CC=[C@@]=C[C@@H]([2H])C=[C@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#576:CC=[C@@]=C[C@H](C([2H])([2H])[2H])C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#577:CC=[C@@]=C[C@H](C([2H])([2H])[2H])C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#578:CC=[C@@]=C[C@H](C)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#579:CC=[C@@]=C[C@H](C)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#57:C#CCCNCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#580:CC=[C@@]=C[C@H](C=[C@@]=CC)C": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#581:CC=[C@@]=C[C@H](C=[C@@]=CC)Cl": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#582:CC=[C@@]=C[C@H](C=[C@@]=CC)O": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#583:CC=[C@@]=C[C@H](C=[C@@]=CC)[2H]": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#584:CC=[C@@]=C[C@H](C=[C@]=CC)C": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#585:CC=[C@@]=C[C@H](C=[C@]=CC)Cl": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#586:CC=[C@@]=C[C@H](C=[C@]=CC)O": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#587:CC=[C@@]=C[C@H](C=[C@]=CC)[2H]": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#588:CC=[C@@]=C[C@H](Cl)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#589:CC=[C@@]=C[C@H](Cl)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#58:C#CCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#590:CC=[C@@]=C[C@H](O)C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#591:CC=[C@@]=C[C@H](O)C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#592:CC=[C@@]=C[C@H]([2H])C=[C@@]=CC": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#593:CC=[C@@]=C[C@H]([2H])C=[C@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#594:CC=[C@AL1]=CCC=C=CC": {
+"descriptor": "?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#595:CC=[C@]=C%10.CC=[C@@]=C%11.[C@@H]%10%11C": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#596:CC=[C@]=C%10.CC=[C@@]=C%11.[C@@H]%10%11Cl": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#597:CC=[C@]=C%10.CC=[C@@]=C%11.[C@@H]%10%11O": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#598:CC=[C@]=C%10.CC=[C@@]=C%11.[C@@H]%10%11[2H]": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#599:CC=[C@]=C%10.CC=[C@@]=C%11.[C@H]%10%11C": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#59:C#CCNC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#5:BSN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#600:CC=[C@]=C%10.CC=[C@@]=C%11.[C@H]%10%11Cl": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#601:CC=[C@]=C%10.CC=[C@@]=C%11.[C@H]%10%11O": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#602:CC=[C@]=C%10.CC=[C@@]=C%11.[C@H]%10%11[2H]": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#603:CC=[C@]=C%10.CC=[C@]=C%11.[C@@H]%10%11C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#604:CC=[C@]=C%10.CC=[C@]=C%11.[C@@H]%10%11Cl": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#605:CC=[C@]=C%10.CC=[C@]=C%11.[C@@H]%10%11O": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#606:CC=[C@]=C%10.CC=[C@]=C%11.[C@@H]%10%11[2H]": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#607:CC=[C@]=C%10.CC=[C@]=C%11.[C@H]%10%11C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#608:CC=[C@]=C%10.CC=[C@]=C%11.[C@H]%10%11Cl": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#609:CC=[C@]=C%10.CC=[C@]=C%11.[C@H]%10%11O": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#60:C#CCNCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#610:CC=[C@]=C%10.CC=[C@]=C%11.[C@H]%10%11[2H]": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#611:CC=[C@]=C(Cl)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#612:CC=[C@]=C(F)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#613:CC=[C@]=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#614:CC=[C@]=CC(C)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#615:CC=[C@]=CC(C)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#616:CC=[C@]=CC(C)O": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#617:CC=[C@]=CC(O)C": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#618:CC=[C@]=CCC=C=CC": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#619:CC=[C@]=CF": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#61:C#CCNCNC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#620:CC=[C@]=C[2H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#621:CC=[C@]=C[C@@H](C([2H])([2H])[2H])C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#622:CC=[C@]=C[C@@H](C([2H])([2H])[2H])C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#623:CC=[C@]=C[C@@H](C)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#624:CC=[C@]=C[C@@H](C)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#625:CC=[C@]=C[C@@H](C=[C@@]=CC)C": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#626:CC=[C@]=C[C@@H](C=[C@@]=CC)Cl": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#627:CC=[C@]=C[C@@H](C=[C@@]=CC)O": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#628:CC=[C@]=C[C@@H](C=[C@@]=CC)[2H]": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#629:CC=[C@]=C[C@@H](C=[C@]=CC)C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#62:C#CCNCNCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#630:CC=[C@]=C[C@@H](C=[C@]=CC)Cl": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#631:CC=[C@]=C[C@@H](C=[C@]=CC)O": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#632:CC=[C@]=C[C@@H](C=[C@]=CC)[2H]": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#633:CC=[C@]=C[C@@H](Cl)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#634:CC=[C@]=C[C@@H](Cl)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#635:CC=[C@]=C[C@@H](O)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#636:CC=[C@]=C[C@@H](O)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#637:CC=[C@]=C[C@@H]([2H])C=[C@@]=CC": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#638:CC=[C@]=C[C@@H]([2H])C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#639:CC=[C@]=C[C@H](C([2H])([2H])[2H])C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#63:C#CCNCNCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#640:CC=[C@]=C[C@H](C([2H])([2H])[2H])C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#641:CC=[C@]=C[C@H](C)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#642:CC=[C@]=C[C@H](C)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#643:CC=[C@]=C[C@H](C=[C@@]=CC)C": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#644:CC=[C@]=C[C@H](C=[C@@]=CC)Cl": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#645:CC=[C@]=C[C@H](C=[C@@]=CC)O": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#646:CC=[C@]=C[C@H](C=[C@@]=CC)[2H]": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#647:CC=[C@]=C[C@H](C=[C@]=CC)C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#648:CC=[C@]=C[C@H](C=[C@]=CC)Cl": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#649:CC=[C@]=C[C@H](C=[C@]=CC)O": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#64:C#CCNCNCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#650:CC=[C@]=C[C@H](C=[C@]=CC)[2H]": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#651:CC=[C@]=C[C@H](Cl)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#652:CC=[C@]=C[C@H](Cl)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#653:CC=[C@]=C[C@H](O)C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#654:CC=[C@]=C[C@H](O)C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#655:CC=[C@]=C[C@H]([2H])C=[C@@]=CC": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#656:CC=[C@]=C[C@H]([2H])C=[C@]=CC": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#657:CC=[CH]": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#658:CC=[C]F": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#659:CCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#65:C#CCNCNCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#660:CCC(C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#661:CCC(C)O": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#662:CCC=CBr": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#663:CCC=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#664:CCC=C[CH]C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#665:CCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#666:CCCC=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#667:CCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#668:CCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#669:CCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#66:C#CCNCNCCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#670:CCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#671:CCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#672:CCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#673:CCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#674:CCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#675:CCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#676:CCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#677:CCCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#678:CCCCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#679:CCCCCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#67:C#CCNCNCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#680:CCCCCCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#681:CCCCCCCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#682:CCCCCCCCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#683:CCCCCCCCCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#684:CCCCCCCCCCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#685:CCCCCCCCCCCCCCCCCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#686:CCCCCCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#687:CCCCCCCOCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#688:CCCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#689:CCCCCCOCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#68:C#CCNCNCCNC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#690:CCCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#691:CCCCCOCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#692:CCCCF": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#693:CCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#694:CCCCOCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#695:CCCF": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#696:CCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#697:CCCN=[N]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#698:CCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#699:CCCOCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#69:C#CCNNC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#6:BSPC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#700:CCCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#701:CCF": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#702:CCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#703:CCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#704:CCOC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#705:CCOCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#706:CCOCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#707:CCOCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#708:CCOCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#709:CCOCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#70:C#CCNO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#710:CCOCCCCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#711:CCOO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#712:CCO[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#713:CCS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#714:CC[CH2]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#715:CCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#716:CF": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#717:CI": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#718:CIC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#719:CIS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#71:C#CCNOC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#720:CN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#721:CN=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#722:CNF": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#723:CNI": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#724:CNS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#725:CO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#726:COC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#727:COCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#728:COCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#729:CON": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#72:C#CCNOCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#730:CONF": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#731:COO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#732:CO[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#733:CP": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#734:CPC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#735:CS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#736:CS(=O)(=O)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#737:CS(C)(=O)=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#738:CSC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#739:CSSB": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#73:C#CCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#740:CSSS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#741:C[C@@H](Cl)CO": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H](Cl)CO"
+},
+"corpus#742:C[C@@H](F)Cl": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H](F)Cl"
+},
+"corpus#743:C[C@@H](O)/C=C/C": {
+"descriptor": "E,R",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/[C@@H](C)O"
+},
+"corpus#744:C[C@@H](O)CC": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "CC[C@@H](C)O"
+},
+"corpus#745:C[C@@H]([2H])O": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#746:C[C@@](C([H])=[C@@]=C([H])C)(C(=[C@]=C([H])C)[H])F": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#747:C[C@@](C([H])=[C@]=C([H])C)(C(=[C@@]=C([H])C)[H])F": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#748:C[C@@](C([H])=[C@]=C([H])C)(C(=[C@]=C([H])C)[H])F": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#749:C[C@H](Br)[C@@H](Br)C": {
+"descriptor": "S,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H](Br)[C@H](C)Br"
+},
+"corpus#74:C#CCOC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#750:C[C@H](Br)[C@H](Br)C": {
+"descriptor": "R,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H](Br)[C@@H](C)Br"
+},
+"corpus#751:C[C@H](Cl)CO": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H](Cl)CO"
+},
+"corpus#752:C[C@H](F)Cl": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H](F)Cl"
+},
+"corpus#753:C[C@H](O)/C=C/C": {
+"descriptor": "E,S",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/[C@H](C)O"
+},
+"corpus#754:C[C@H](O)C(O)C(C)O": {
+"descriptor": "S,?,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#755:C[C@H](O)C(O)[C@@H](C)O": {
+"descriptor": "R,S,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#756:C[C@H](O)C(O)[C@H](C)O": {
+"descriptor": "S,S,-",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H](O)C(O)[C@H](C)O"
+},
+"corpus#757:C[C@H](O)CC": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "CC[C@H](C)O"
+},
+"corpus#758:C[C@H](O)[C@@H](O)[C@@H](C)O": {
+"descriptor": "R,S,r",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H](O)[C@@H](O)[C@@H](C)O"
+},
+"corpus#759:C[C@H](O)[CH2]": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "[CH2][C@H](C)O"
+},
+"corpus#75:C#CCOCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#760:C[C@H]([2H])O": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#761:C[C@H]([CH2])CC": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "[CH2][C@@H](C)CC"
+},
+"corpus#762:C[C@H]1C[C@@H](C)C[C@@H](C)C1": {
+"descriptor": "s,s,s",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H]1C[C@@H](C)C[C@@H](C)C1"
+},
+"corpus#763:C[C@H]1C[C@H](C)C[C@@H](C)C1": {
+"descriptor": "r,?,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#764:C[C@](C([H])=[C@@]=C([H])C)(C(=[C@@]=C([H])C)[H])F": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#765:C[C@](C([H])=[C@@]=C([H])C)(C(=[C@]=C([H])C)[H])F": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#766:C[C@](C([H])=[C@]=C([H])C)(C(=[C@@]=C([H])C)[H])F": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#767:C[C@](C([H])=[C@]=C([H])C)(C(=[C@]=C([H])C)[H])F": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#768:C[C@](C([H])=[C@]=C([H])C)(C(=[C@]=C([H])C)[H])[H]": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#769:C[CH2]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#76:C#CCOCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#770:C[CH]=[C@@]=[CH]C(C)O": {
+"descriptor": "Sa,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#771:C[CH]=[C@]=[CH]C(C)O": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#772:C[CH]=[CH]C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#773:C[CH]C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#774:C[CH]OO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#775:C[C](C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#776:C[C](C)C=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#777:C[C](F)Cl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#778:C[C](O)S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#779:C[C](S)O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#77:C#CCONC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#780:C[C]([13CH3])C=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#781:C[C]=CC": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#782:C[IH]C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#783:C[IH]S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#784:C[N+](=O)[O-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#785:C[N+](C)(C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#786:C[NH]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#787:C[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#788:C\\\\C=C\\\\C": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C"
+},
+"corpus#789:Cl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#78:C#CCONCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#790:Cl-Cl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#791:Cl-F": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#792:Cl-N": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#793:Cl-O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#794:Cl-S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#795:Cl/C=C/F": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "F/C=C/Cl"
+},
+"corpus#796:Cl/C=C=C=C/F": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#797:Cl/C=C=C=C=C=C/F": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#798:Cl/C=C=C=C\\\\F": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#799:ClBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#79:C#CCONOC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#7:BSSC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#800:ClC(=[C@@]=C(F)C)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#801:ClC(=[C@@]=CC)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#802:ClC(=[C@]=C(F)C)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#803:ClC(=[C@]=CC)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#804:ClC(C)=[C@@]=C(C)F": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#805:ClC(C)=[C@@]=C(F)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#806:ClC(C)=[C@]=C(C)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#807:ClC(C)=[C@]=C(F)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#808:ClC=[C@@]=CF": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#809:ClC=[C@]=CF": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#80:C#CCONOCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#810:ClCC=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#811:ClCCCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#812:ClCCN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#813:ClCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#814:ClCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#815:F-O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#816:F-S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#817:F/C=C/C": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/F"
+},
+"corpus#818:F/C=C/Cl": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "F/C=C/Cl"
+},
+"corpus#819:F/C=C=C=C/Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#81:C#CCONOOC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#820:F/C=C=C=C=C=C/Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#821:F/C=C=C=C=C=C\\\\Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#822:F/C=C=C=CCl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#823:F/C=C=C=C\\\\Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#824:F/C=C\\C": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\F"
+},
+"corpus#825:F/C=C\\\\C": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\F"
+},
+"corpus#826:F/C=C\\\\Cl": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "F/C=C\\Cl"
+},
+"corpus#827:FC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#828:FC(/C)=C/Cl": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C/C(F)=C\\Cl"
+},
+"corpus#829:FC(/C)=C=C=C/Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#82:C#CN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#830:FC(=[C@@]=C(C)Cl)[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#831:FC(=[C@@]=C(Cl)C)[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#832:FC(=[C@@]=C(Cl)[H])[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#833:FC(=[C@@]=C([H])Cl)[2H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#834:FC(=[C@@]=CBr)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#835:FC(=[C@@]=CC)Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#836:FC(=[C@]=C(C)Cl)[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#837:FC(=[C@]=C(Cl)C)[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#838:FC(=[C@]=C(Cl)[H])[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#839:FC(=[C@]=C([H])Cl)[2H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#83:C#CO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#840:FC(=[C@]=CBr)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#841:FC(=[C@]=CC)Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#842:FC(C)=C=C(Cl)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#843:FC(Cl)=C=CBr": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#844:FC(Cl)=[C@@]=CBr": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#845:FC(Cl)=[C@]=CBr": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#846:FC(Cl)Br": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#847:FC(F)": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#848:FC([2H])=[C@@]=C(Cl)[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#849:FC([2H])=[C@@]=C([H])Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#84:C#CONCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#850:FC([2H])=[C@]=C(Cl)[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#851:FC([2H])=[C@]=C([H])Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#852:FC([H])=[C@@]=C(Cl)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#853:FC([H])=[C@@]=C(Cl)[H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#854:FC([H])=[C@@]=C([H])Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#855:FC([H])=[C@]=C(Cl)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#856:FC([H])=[C@]=C(Cl)[H]": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#857:FC([H])=[C@]=C([H])Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#858:FC1=C=C(Cl)CCCCCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#859:FC1=C=CCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#85:C#N": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#860:FC1=C=CCCCCCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#861:FC1=C=N[N]N=N1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#862:FC1=C=[NH+][N-]N=N1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#863:FC1=[C@@]=CCCCCCCCC1": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#864:FC1=[C@]=CCCCCCCCC1": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#865:FC=C=C=C/Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#866:FC=C=C=C=C=CCl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#867:FC=C=C=CCl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#868:FC=C=CCl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#869:FC=CC1CCC(C)CC1": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#86:C%(10)=[C@]=C(F)CCCCCCCC%(10)": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#870:FC=CCl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#871:FC=[C@@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#872:FC=[C@@]=CCl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#873:FC=[C@]=CC": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#874:FC=[C@]=CCl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#875:FCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#876:FCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#877:FCCCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#878:FCF": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#879:FCPS": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#87:C%10=[C@]=C(F)CCCCCCCC%10": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#880:FCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#881:FS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#882:F[C@@](C([H])=[C@@]=C([H])C)(C)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#883:F[C@@](C([H])=[C@]=C([H])C)(C)C([H])=[C@@]=C([H])C": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#884:F[C@@](C([H])=[C@]=C([H])C)(C)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#885:F[C@](C([H])=[C@@]=C([H])C)(C)C([H])=[C@@]=C([H])C": {
+"descriptor": "Sa,Sa,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#886:F[C@](C([H])=[C@@]=C([H])C)(C)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Sa,s",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#887:F[C@](C([H])=[C@]=C([H])C)(C)C([H])=[C@@]=C([H])C": {
+"descriptor": "Ra,Sa,r",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#888:F[C@](C([H])=[C@]=C([H])C)(C)C([H])=[C@]=C([H])C": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#889:F[CH]=[C@@]=[CH]Cl": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#88:C(/F)=C=C=C/Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#890:F[CH]=[C@]=[CH]Cl": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#891:Fc1ccc(Cl)cc1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#892:IC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#893:IN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#894:INC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#895:IS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#896:N#CC[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#897:N#N": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#898:N#[N+][O-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#899:N-N": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#89:C(/F)=C=C=C=C=C/Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#8:Br-C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#900:N-O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#901:N=CO": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#902:N=N": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#903:N=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#904:NB": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#905:NC(=[C@@]=C(C)O)Br": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#906:NC(=[C@@]=C(O)C)Br": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#907:NC(=[C@]=C(C)O)Br": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#908:NC(=[C@]=C(O)C)Br": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#909:NC(Br)=[C@@]=C(O)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#90:C(/F)=C=C=C\\\\Cl": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#910:NC(Br)=[C@AL1]=C(O)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#911:NC(Br)=[C@AL2]=C(O)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#912:NC(Br)=[C@TH1]=C(O)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#913:NC(Br)=[C@TH2]=C(O)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#914:NC(Br)=[C@]=C(O)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#915:NC=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#916:NCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#917:NCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#918:NCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#919:NCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#91:C(=C=C(C)Cl)(C)F": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#920:NCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#921:NCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#922:NCCCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#923:NCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#924:NI": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#925:NN": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#926:NO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#927:NOB": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#928:NOC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#929:NOOBS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#92:C(=[C@@]=C(Cl)F)Br": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#930:NOOP": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#931:NO[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#932:NP": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#933:NS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#934:NSB": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#935:NSP": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#936:O-O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#937:O-S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#938:O.[CH3]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#939:O=C1C=CC=C[CH]1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#93:C(=[C@@]=C(F)Cl)Br": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#940:O=C1[CH]C=CC=C1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#941:O=C=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#942:O=CC(Cl)(Cl)Cl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#943:O=CC=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#944:O=CCCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#945:O=O": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#946:O=S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#947:O=[O+][O-]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#948:OB": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#949:OBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#94:C(=[C@@]=CC(C)C)O": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#950:OC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#951:OC(C)C": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#952:OC(C)C=CC(O)C": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#953:OC1=C=CCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#954:OC1=C=CCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#955:OC1=C=CCCCC1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#956:OC1C=C=CCCCCCCC=C=C1": {
+"descriptor": "?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#957:OC=C=CC(C)C": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#958:OC=[C@@]=CC(C)C": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#959:OC=[C@]=CC(C)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#95:C(=[C@@]=CC(C)O)C": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#960:OCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#961:OCC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#962:OCC(F)=[C@]=CC": {
+"descriptor": "Sa",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#963:OCC(O)C(O)C(O)C(O)CO": {
+"descriptor": "?,?,?,?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#964:OCCC=CBr": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#965:OCCCC=CBr": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"corpus#966:OCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#967:OCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#968:OCCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#969:OCCCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#96:C(=[C@@]=CC(O)C)C": {
+"descriptor": "Ra,?",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"corpus#970:OCCCCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#971:OCCCCCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#972:OCCCCCCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#973:OCCCCCCCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#974:OCCCCCCCCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#975:OCCCCCCCCCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#976:OCCCCCCCCCCCCCCCBr": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#977:OCCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#978:OCCCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#979:OCCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#97:C(=[C@@]=CC)C": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#980:OCO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#981:OC[2H]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#982:OC[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO": {
+"descriptor": "R,S,S,R",
+"resolution": "resolved",
+"stereo_smiles": "OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO"
+},
+"corpus#983:OC[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO": {
+"descriptor": "R,S,R,S",
+"resolution": "resolved",
+"stereo_smiles": "OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO"
+},
+"corpus#984:OCl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#985:OF": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#986:ON": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#987:ONS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#988:OO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#989:OOO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#98:C(=[C@@]=CC)F": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#990:OP": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#991:OS": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#992:OSP": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#993:O[C@](C([H])=[C@]=C([H])C)(C(=[C@]=C([H])C)[H])[H]": {
+"descriptor": "Ra,Ra,-",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#994:O[O]": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#995:PC": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#996:PO": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#997:S-S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#998:S=S": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#999:SB": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"corpus#99:C(=[C@@]=CC)[2H]": {
+"descriptor": "Ra",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"corpus#9:Br-Cl": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/atom_order_independent_key#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/atom_order_independent_key#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/carbon_13_methanol_vs_unlabelled#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/carbon_13_methanol_vs_unlabelled#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/consistent_labelled_geometry#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/consistent_labelled_geometry#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/explicit_standard_isotope_dedupes#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/explicit_standard_isotope_dedupes#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/geometry_contradicts_identity_rejected#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/geometry_isotopes_without_identity_rejected#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/isotopomers_ch2d_oh_vs_ch3_od#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/isotopomers_ch2d_oh_vs_ch3_od#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/methanol_d3_vs_unlabelled#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/methanol_d3_vs_unlabelled#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/misplaced_deuterium_accepted_known_limitation#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/misplaced_deuterium_accepted_known_limitation#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"isotopologues/unknown_isotope_rejected#0": {
+"error": "ValueError"
+},
+"resonance/acetonyl_vs_enoxy#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/acetonyl_vs_enoxy#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/allyl#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/allyl#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/carbon_monoxide#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/carbon_monoxide#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/diazomethane#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/diazomethane#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/dioxygen_triplet#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/dioxygen_triplet#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/ethene_diradical#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/ethene_diradical#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/i_c4h5#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/i_c4h5#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/isobutanal_radical_vs_enoxy#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/isobutanal_radical_vs_enoxy#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/n_c4h5_vs_i_c4h5#0": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"resonance/n_c4h5_vs_i_c4h5#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/nitrous_oxide#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/nitrous_oxide#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/protonated_acetone#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/protonated_acetone#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"resonance/protonation_site_moved#0": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"resonance/protonation_site_moved#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/dioxygen_triplet_vs_singlet#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/dioxygen_triplet_vs_singlet#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/dioxygen_two_drawings_same_multiplicity#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/dioxygen_two_drawings_same_multiplicity#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/imidogen_singlet_vs_triplet#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/imidogen_singlet_vs_triplet#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/methylene_singlet_vs_triplet#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/methylene_singlet_vs_triplet#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/same_multiplicity_dedupes#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"spin/same_multiplicity_dedupes#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"stereo/2_butene_cis_vs_trans#0": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C"
+},
+"stereo/2_butene_cis_vs_trans#1": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C"
+},
+"stereo/chfclbr_enantiomers#0": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "F[C@H](Cl)Br"
+},
+"stereo/chfclbr_enantiomers#1": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "F[C@@H](Cl)Br"
+},
+"stereo/crotyl_radical_e_vs_z#0": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C/C"
+},
+"stereo/crotyl_radical_e_vs_z#1": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[CH2]/C=C\\C"
+},
+"stereo/diazene_cis_vs_trans#0": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[H]/N=N\\[H]"
+},
+"stereo/diazene_cis_vs_trans#1": {
+"descriptor": "E",
+"resolution": "resolved",
+"stereo_smiles": "[H]/N=N/[H]"
+},
+"stereo/labelled_vs_unlabelled_deposit#0": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[H]/N=N\\[H]"
+},
+"stereo/labelled_vs_unlabelled_deposit#1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"stereo/same_configuration_redeposited#0": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[H]/N=N\\[H]"
+},
+"stereo/same_configuration_redeposited#1": {
+"descriptor": "Z",
+"resolution": "resolved",
+"stereo_smiles": "[H]/N=N\\[H]"
+},
+"stereo_golden/diisopropylallyl-@-@#0": {
+"descriptor": "?,S,S",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"stereo_golden/diisopropylallyl-@-@@#0": {
+"descriptor": "?,R,S",
+"resolution": "partial",
+"stereo_smiles": null
+},
+"stereo_golden/dimethylcyclopentenyl-@-@#0": {
+"descriptor": "S,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@-@#1": {
+"descriptor": "S,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@-@#2": {
+"descriptor": "R,R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=C[C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@-@#3": {
+"descriptor": "R,R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=C[C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@-@@#0": {
+"descriptor": "S,R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H]1[CH]C=C[C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@-@@#1": {
+"descriptor": "S,R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H]1[CH]C=C[C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@-@@#2": {
+"descriptor": "S,R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H]1[CH]C=C[C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@-@@#3": {
+"descriptor": "R,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=C[C@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@@-@#0": {
+"descriptor": "R,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=C[C@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@@-@#1": {
+"descriptor": "R,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=C[C@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@@-@#2": {
+"descriptor": "R,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=C[C@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@@-@#3": {
+"descriptor": "S,R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H]1[CH]C=C[C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@@-@@#0": {
+"descriptor": "S,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@@-@@#1": {
+"descriptor": "S,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@@-@@#2": {
+"descriptor": "S,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+},
+"stereo_golden/dimethylcyclopentenyl-@@-@@#3": {
+"descriptor": "S,S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1C=C[CH][C@@H]1C"
+},
+"stereo_golden/fluorocyclohexadienyl-propenyl@#0": {
+"descriptor": "E,R",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
+},
+"stereo_golden/fluorocyclohexadienyl-propenyl@#1": {
+"descriptor": "E,S",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C1=C[CH][C@H](F)C=C1"
+},
+"stereo_golden/fluorocyclohexadienyl-propenyl@@#0": {
+"descriptor": "E,R",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
+},
+"stereo_golden/fluorocyclohexadienyl-propenyl@@#1": {
+"descriptor": "E,R",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
+},
+"stereo_golden/hydroxycyclohexadienyl@#0": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "O[C@@H]1[CH]C=CC=C1"
+},
+"stereo_golden/hydroxycyclohexadienyl@#1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"stereo_golden/hydroxycyclohexadienyl@#2": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "O[C@@H]1[CH]C=CC=C1"
+},
+"stereo_golden/hydroxycyclohexadienyl@#3": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "O[C@@H]1[CH]C=CC=C1"
+},
+"stereo_golden/hydroxycyclohexadienyl@@#0": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "O[C@@H]1[CH]C=CC=C1"
+},
+"stereo_golden/hydroxycyclohexadienyl@@#1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"stereo_golden/hydroxycyclohexadienyl@@#2": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "O[C@H]1[CH]C=CC=C1"
+},
+"stereo_golden/hydroxycyclohexadienyl@@#3": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "O[C@H]1[CH]C=CC=C1"
+},
+"stereo_golden/methylcyclohexadienyl@#0": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=CC=C1"
+},
+"stereo_golden/methylcyclohexadienyl@#1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"stereo_golden/methylcyclohexadienyl@#2": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=CC=C1"
+},
+"stereo_golden/methylcyclohexadienyl@#3": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=CC=C1"
+},
+"stereo_golden/methylcyclohexadienyl@@#0": {
+"descriptor": "R",
+"resolution": "resolved",
+"stereo_smiles": "C[C@@H]1[CH]C=CC=C1"
+},
+"stereo_golden/methylcyclohexadienyl@@#1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"stereo_golden/methylcyclohexadienyl@@#2": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H]1[CH]C=CC=C1"
+},
+"stereo_golden/methylcyclohexadienyl@@#3": {
+"descriptor": "S",
+"resolution": "resolved",
+"stereo_smiles": "C[C@H]1[CH]C=CC=C1"
+},
+"stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-ctttctct#0": {
+"descriptor": "E,Z,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-ctttctct#1": {
+"descriptor": "E,Z,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-ctttctct#2": {
+"descriptor": "E,Z,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-ctttctct#3": {
+"descriptor": "Z,E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\[CH]/C=C/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-tttttttt#0": {
+"descriptor": "E,E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C=C/[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-tttttttt#1": {
+"descriptor": "E,E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C=C/[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-tttttttt#2": {
+"descriptor": "E,E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/C=C/[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=CC=C[CH]C=CC=CC-tttttttt#3": {
+"descriptor": "E,E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/[CH]/C=C/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-cctttt#0": {
+"descriptor": "E,Z,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-cctttt#1": {
+"descriptor": "E,Z,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-cctttt#2": {
+"descriptor": "Z,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-cctttt#3": {
+"descriptor": "E,Z,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-ctttct#0": {
+"descriptor": "E,Z,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-ctttct#1": {
+"descriptor": "E,Z,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-ctttct#2": {
+"descriptor": "Z,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-ctttct#3": {
+"descriptor": "E,Z,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\[CH]/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-tttttt#0": {
+"descriptor": "E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-tttttt#1": {
+"descriptor": "E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-tttttt#2": {
+"descriptor": "E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/[CH]/C=C/C=C/C"
+},
+"stereo_golden/polyenyl-CC=C[CH]C=CC=CC-tttttt#3": {
+"descriptor": "E,E,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C/[CH]/C=C/C=C/C"
+},
+"stereo_golden/tetraene-C/C=C\\C=C/C=C/C=C/C#0": {
+"descriptor": "E,Z,E,Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C/C=C/C=C/C"
+},
+"stereo_golden/tetraene-C/C=C\\C=C/C=C/C=C/C#1": {
+"descriptor": "E,Z,E,Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C/C=C/C=C/C"
+},
+"stereo_golden/tetraene-C/C=C\\C=C/C=C/C=C/C#2": {
+"descriptor": "E,Z,Z,E",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"stereo_golden/tetraene-C/C=C\\C=C\\C=C/C=C/C#0": {
+"descriptor": "E,Z,Z,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\C=C/C=C/C"
+},
+"stereo_golden/tetraene-C/C=C\\C=C\\C=C/C=C/C#1": {
+"descriptor": "E,Z,Z,E",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C\\C=C/C=C/C"
+},
+"stereo_golden/tetraene-C/C=C\\C=C\\C=C/C=C/C#2": {
+"descriptor": "E,Z,E,Z",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"stereo_golden/tetraene-label#0": {
+"descriptor": "E,Z,E,Z",
+"resolution": "resolved",
+"stereo_smiles": null
+},
+"stereo_golden/tetraene-label#1": {
+"descriptor": "E,Z,E,Z",
+"resolution": "resolved",
+"stereo_smiles": "C/C=C\\C=C/C=C/C=C/C"
+},
+"tautomers/2_pyridone_vs_2_hydroxypyridine#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/2_pyridone_vs_2_hydroxypyridine#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/acetaldehyde_vs_vinyl_alcohol#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/acetaldehyde_vs_vinyl_alcohol#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/acetone_vs_propen_2_ol#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/acetone_vs_propen_2_ol#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/formamide_vs_formimidic_acid#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/formamide_vs_formimidic_acid#1": {
+"descriptor": "?",
+"resolution": "unresolved",
+"stereo_smiles": null
+},
+"tautomers/nitrosomethane_vs_formaldoxime#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/nitrosomethane_vs_formaldoxime#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/notation_variants_are_one_species#0": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/notation_variants_are_one_species#1": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+},
+"tautomers/notation_variants_are_one_species#2": {
+"descriptor": null,
+"resolution": null,
+"stereo_smiles": null
+}
+}

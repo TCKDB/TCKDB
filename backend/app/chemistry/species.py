@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from rdkit import Chem
 from rdkit.Chem import inchi
@@ -359,6 +359,7 @@ def derive_unmapped_smiles(smiles: str) -> str:
 
 def classify_stereo_kind(
     mol: Chem.Mol,
+    kinds: Sequence[str] | None = None,
 ) -> tuple[StereoKind, str | None]:
     """Classify stereochemistry kind from molecular graph topology.
 
@@ -371,10 +372,13 @@ def classify_stereo_kind(
     the SMILES specifies it.
 
     :param mol: Sanitized RDKit molecule.
+    :param kinds: The kinds of the species' stereo elements when they are not ``mol``'s own
+        (:func:`species_stereo_kinds`).
     :returns: ``(stereo_kind, stereo_label)`` tuple.
     """
 
-    kinds = [element.kind for element in stereo.frame_from_mol(mol).elements]
+    if kinds is None:
+        kinds = [element.kind for element in stereo.frame_from_mol(mol).elements]
     chiral = sum(1 for kind in kinds if kind in ("tetrahedral", "axial"))
     bonds = len(kinds) - chiral
 
@@ -397,6 +401,17 @@ def classify_stereo_kind(
 
     # E/Z only
     return StereoKind.ez_isomer, None
+
+
+def species_stereo_kinds(display_smiles: str, multiplicity: int) -> tuple[str, ...]:
+    """The kinds of the stereo elements of a species stored as ``display_smiles``: those of its entry frame
+    (:mod:`app.chemistry.stereo_union`), with the partial double bonds of its resonance set and without an element a
+    resonance symmetry turns over alone."""
+
+    from app.chemistry import stereo_union
+
+    display = drawn_identity_mol_from_smiles(display_smiles)
+    return tuple(e.kind for e in stereo_union.entry_frame(display, display, multiplicity).elements)
 
 
 def derive_stereo_label_from_3d(smiles: str, xyz_text: str) -> str | None:

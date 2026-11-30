@@ -24,7 +24,9 @@ this guarantee the day it is written rather than the day someone notices.
 
 from __future__ import annotations
 
-from sqlalchemy import case, func, literal
+from functools import lru_cache
+
+from sqlalchemy import case, literal
 from tckdb_schemas.electronic_state import canonical_electronic_state_label, canonical_term_symbol
 
 from app.db.models.common import SpeciesEntryStateKind, StereoResolution
@@ -32,8 +34,7 @@ from app.db.models.species import SpeciesEntry
 
 #: SQL counterpart of :func:`stereo_display`, for queries that select the label inputs by column
 #: (``STEREO_DISPLAY.label("stereo_display")``): the descriptor, with `` partial`` or `` unresolved``
-#: after it when an element is unknown, and the stored ``stereo_label`` when there is no descriptor. An entry whose
-#: descriptor is written against another resonance form names it (`` on <frame>``), as that form is part of its key.
+#: after it when an element is unknown, and the stored ``stereo_label`` when there is no descriptor.
 _STEREO_TEXT = case(
     (SpeciesEntry.stereo_descriptor.is_(None), SpeciesEntry.stereo_label),
     (
@@ -46,10 +47,10 @@ _STEREO_TEXT = case(
     ),
     else_=SpeciesEntry.stereo_descriptor,
 )
-STEREO_DISPLAY = _STEREO_TEXT + func.coalesce(literal(" on ") + SpeciesEntry.stereo_frame_smiles, literal(""))
+STEREO_DISPLAY = _STEREO_TEXT
 
 
-def stereo_display(descriptor: str | None, resolution, label: str | None, frame: str | None = None) -> str | None:
+def stereo_display(descriptor: str | None, resolution, label: str | None) -> str | None:
     """The stereo part of an entry's discriminator label.
 
     ``stereo_label`` is NULL while an entry's stereo is wholly unknown, so a label built from it alone
@@ -61,12 +62,11 @@ def stereo_display(descriptor: str | None, resolution, label: str | None, frame:
     if descriptor is None:
         return label
     value = getattr(resolution, "value", resolution)
-    on = f" on {frame}" if frame else ""
     if value == "unresolved":
-        return f"{descriptor} unresolved{on}"
+        return f"{descriptor} unresolved"
     if value == "partial":
-        return f"{descriptor} partial{on}"
-    return f"{descriptor}{on}"
+        return f"{descriptor} partial"
+    return descriptor
 
 #: The display counterparts of the columns of ``uq_species_entry_species_id`` other than
 #: ``species_id``. ``stereo_label`` is the display text of the key column ``stereo_descriptor``:
@@ -161,9 +161,7 @@ def species_entry_label_for(entry) -> str | None:
         stereo_label=(
             entry.stereo_display
             if hasattr(entry, "stereo_display")  # a selected row, labelled by the query
-            else stereo_display(
-                entry.stereo_descriptor, entry.stereo_resolution, entry.stereo_label, entry.stereo_frame_smiles
-            )
+            else stereo_display(entry.stereo_descriptor, entry.stereo_resolution, entry.stereo_label)
         ),
         electronic_state_kind=entry.electronic_state_kind,
         electronic_state_label=entry.electronic_state_label,
@@ -253,3 +251,71 @@ __all__ = [
     "species_entry_label",
     "species_entry_label_for",
 ]
+
+
+@lru_cache(maxsize=4096)
+def _drawing_elements(smiles: str, multiplicity: int) -> tuple[tuple[str, tuple[int, ...], bool], ...]:
+    """``(kind, atoms, drawn single)`` of each stereo element of a species' drawing, in descriptor order."""
+
+    from app.chemistry import stereo_union
+    from app.chemistry.species import drawn_identity_mol_from_smiles
+
+    try:
+        drawn = drawn_identity_mol_from_smiles(smiles)
+        entry = stereo_union.entry_frame(drawn, drawn, multiplicity)
+    except ValueError:
+        return ()
+    out = []
+    for element in entry.elements:
+        atoms = entry.deposit_atoms(element)
+        single = False
+        if len(atoms) == 2:
+            bond = drawn.GetBondBetweenAtoms(*atoms)
+            single = bond is None or bond.GetBondTypeAsDouble() == 1.0
+        out.append((element.kind, atoms, single))
+    return tuple(out)
+
+
+@lru_cache(maxsize=4096)
+def _elements_are_ambiguous(smiles: str, multiplicity: int) -> bool:
+    """Whether a symmetry of the drawing's skeleton moves one of its stereo elements onto another atom or atom pair."""
+
+    from app.chemistry import stereo_union
+    from app.chemistry.species import drawn_identity_mol_from_smiles
+
+    try:
+        drawn = drawn_identity_mol_from_smiles(smiles)
+    except ValueError:
+        return False
+    skeleton, heavy = stereo_union._heavy_skeleton(drawn)
+    position = {atom: i for i, atom in enumerate(heavy)}
+    groups = [
+        frozenset(position[a] for a in atoms)
+        for _kind, atoms, _single in _drawing_elements(smiles, multiplicity)
+        if atoms and all(a in position for a in atoms)
+    ]
+    for sigma in skeleton.GetSubstructMatches(skeleton, uniquify=False, maxMatches=5000):
+        if any(frozenset(sigma[a] for a in group) != group for group in groups):
+            return True
+    return False
+
+
+def stereo_elements(smiles: str, multiplicity: int, descriptor: str | None, *, isotopic: bool = False) -> list[dict]:
+    """The element each token of ``descriptor`` names on the drawing ``smiles``; empty when the counts differ.
+
+    The drawing carries no isotopes, so for an isotopically labelled entry a symmetry of the drawing can put a token on
+    the mirror image of the bond it names there: no element is named then.
+    """
+
+    if descriptor is None:
+        return []
+    tokens = descriptor.split(",")
+    elements = _drawing_elements(smiles, multiplicity)
+    if len(elements) != len(tokens):
+        return []
+    if isotopic and _elements_are_ambiguous(smiles, multiplicity):
+        return []
+    return [
+        {"position": i, "token": token, "kind": kind, "atoms": list(atoms), "drawn_single": single}
+        for i, (token, (kind, atoms, single)) in enumerate(zip(tokens, elements, strict=True), 1)
+    ]

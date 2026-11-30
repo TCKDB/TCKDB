@@ -31,7 +31,7 @@ from tckdb_schemas.species_smiles import check_species_smiles
 from app.api.error_contract import CodedValueError
 from app.chemistry.identity_key import identity_key_of_smiles
 from app.chemistry.species import identity_mol_from_smiles, strip_isotopes
-from app.chemistry.stereo import constitution_mol, descriptor_of_mol
+from app.chemistry.stereo import constitution_mol
 from app.schemas.reads.scientific_structure_search import (
     StructureQueryKind,
     StructureSearchMode,
@@ -117,22 +117,32 @@ def identity_key_of_query(smiles: str) -> str:
     return identity_key_of_smiles(smiles) or smiles
 
 
-def entry_stereo_descriptor_of_query(kind: StructureQueryKind, value: str) -> str | None:
-    """The entry stereo descriptor a SMILES query's marks specify, if any.
+def entry_stereo_patterns_of_query(
+    kind: StructureQueryKind,
+    value: str,
+    *,
+    display_smiles: str,
+    charge: int = 0,
+    multiplicity: int | None = None,
+) -> tuple[tuple[str, ...], ...] | None:
+    """The entry stereo descriptors a SMILES query names on a species, as token patterns.
 
-    Used by the entry-level isomeric search: ``C/C=C/C`` names ``E``. ``None``
-    when the query is not a SMILES, carries no stereo-capable element, or
-    cannot be parsed.
+    Used by the entry-level isomeric search: on 2-butene ``C/C=C/C`` names ``E``. The marks are read on the species'
+    own frame (its stored drawing ``display_smiles``, ``charge``, ``multiplicity``), the one its entries' descriptors
+    are written on. A partial double bond the query's drawing has as a single bond cannot be marked there, so its
+    position is :data:`~app.chemistry.stereo.WILDCARD`; an element the drawing could mark but leaves unmarked stays
+    ``?``. One pattern per symmetry image (:func:`app.services.species_resolution.query_stereo_patterns`). ``None``
+    when the query is not a SMILES, the species carries no stereo element, or the query cannot be read.
     """
     if kind is not StructureQueryKind.smiles:
         return None
+    from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
+    from app.services.species_resolution import query_stereo_patterns
+
     try:
-        mol = identity_mol_from_smiles(value)
-    except ValueError:
-        return None
-    try:
-        return descriptor_of_mol(mol)
-    except CodedValueError:
+        payload = SpeciesEntryIdentityPayload(smiles=value, charge=charge, multiplicity=multiplicity or 1)
+        return query_stereo_patterns(payload, display_smiles=display_smiles)
+    except (CodedValueError, ValueError):
         return None
 
 
@@ -202,7 +212,7 @@ def inchi_key_from_query(
 __all__ = [
     "MODE_QUERY_KIND_RULES",
     "enforce_mode_query_compatibility",
-    "entry_stereo_descriptor_of_query",
+    "entry_stereo_patterns_of_query",
     "identity_key_of_query",
     "inchi_key_from_query",
     "parse_inchi_to_canonical_smiles",

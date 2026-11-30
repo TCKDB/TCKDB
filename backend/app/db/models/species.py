@@ -215,11 +215,6 @@ class SpeciesEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     #: sigma-vinyl radical's E/Z cannot be, so this is NULL there. Not the key.
     stereo_smiles: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
-    #: Canonical stereo-free SMILES of the drawing ``stereo_descriptor`` is written against; ``NULL`` when that is the
-    #: species' stored form or there is no descriptor. Part of the key: one descriptor can name different bonds on
-    #: different drawings.
-    stereo_frame_smiles: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-
     #: The entry this row was merged into, or ``NULL`` for a live row.
     #: Two entries that name one configuration of one species are one entry. The
     #: row that loses is KEPT -- public ref, reviews, machine reviews, release
@@ -320,7 +315,6 @@ class SpeciesEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
             "uq_species_entry_species_id",
             "species_id",
             "stereo_descriptor",
-            "stereo_frame_smiles",
             "electronic_state_kind",
             "electronic_state_label",
             "term_symbol",

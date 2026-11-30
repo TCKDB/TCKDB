@@ -206,7 +206,7 @@ def test_a_drawn_mark_that_contradicts_the_geometry_is_still_refused():
         resolve_entry_stereo(payload, [GeometryPayload(xyz_text=_hexenyl_geometry(trans=False))])
     assert raised.value.code == "species_stereo_contradiction"
     agreeing = resolve_entry_stereo(payload, [GeometryPayload(xyz_text=_hexenyl_geometry(trans=True))])
-    assert agreeing.descriptor == "E"
+    assert agreeing.descriptor == "E,E"
     assert agreeing.unrepresented == ()
 
 
@@ -249,11 +249,11 @@ def test_a_label_on_a_drawing_sharing_an_element_with_the_stored_form_stays_on_i
 
     drawn = "FC(C(C)C)C=C[CH]C"
     resolved = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles=drawn, charge=0, multiplicity=2, stereo_label="?,R"))
-    assert resolved.label == "?,R"
-    assert resolved.frame_smiles == Chem.MolToSmiles(Chem.MolFromSmiles(drawn), isomericSmiles=False)
-    assert _centre_letter(resolved, Chem.MolFromSmiles(drawn)) == "R"
+    assert resolved.descriptor == "?,S,?"
     marked = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="F[C@H](C(C)C)C=C[CH]C", charge=0, multiplicity=2))
-    assert "R" in marked.descriptor.split(",") or "S" in marked.descriptor.split(",")
+    other = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="F[C@@H](C(C)C)C=C[CH]C", charge=0, multiplicity=2))
+    assert resolved.descriptor == marked.descriptor
+    assert other.descriptor != marked.descriptor
 
 
 def test_a_label_on_a_drawing_sharing_an_element_is_stored_on_its_entry(db_session):
@@ -263,8 +263,8 @@ def test_a_label_on_a_drawing_sharing_an_element_is_stored_on_its_entry(db_sessi
         db_session, SpeciesEntryIdentityPayload(smiles="FC(C(C)C)C=C[CH]C", charge=0, multiplicity=2, stereo_label="?,R")
     )
     db_session.flush()
-    assert labelled.stereo_label == "?,R"
-    assert "R" in labelled.stereo_descriptor.split(",")
+    assert labelled.stereo_label == "?,S,?"
+    assert "S" in labelled.stereo_descriptor.split(",")
     marked = resolve_species_entry(
         db_session, SpeciesEntryIdentityPayload(smiles="F[C@H](C(C)C)C=C[CH]C", charge=0, multiplicity=2)
     )
@@ -280,7 +280,7 @@ def test_an_unknown_label_and_a_label_on_the_stored_form_are_accepted():
     resolved = resolve_entry_stereo(
         SpeciesEntryIdentityPayload(smiles=stored, charge=0, multiplicity=2, stereo_label="E")
     )
-    assert resolved.label == "E"
+    assert resolved.label == "E,?"
 
 
 @pytest.mark.parametrize(
@@ -326,10 +326,9 @@ def test_marks_on_a_bond_the_stored_form_makes_single_survive(db_session):
     e = _entry(db_session, "CC/C=C/[CH]C")
     z = _entry(db_session, "CC/C=C\\[CH]C")
     other = _entry(db_session, "CC[CH]/C=C/C")
-    assert (e.stereo_descriptor, z.stereo_descriptor, other.stereo_descriptor) == ("E", "Z", "E")
+    assert (e.stereo_descriptor, z.stereo_descriptor, other.stereo_descriptor) == ("?,E", "?,Z", "E,?")
     assert len({e.id, z.id, other.id}) == 3
     assert len({e.species_id, z.species_id, other.species_id}) == 1
-    assert e.stereo_frame_smiles and z.stereo_frame_smiles and other.stereo_frame_smiles is None
     assert _entry(db_session, "CC/C=C/[CH]C").id == e.id
     assert _entry(db_session, "CC[CH]/C=C/C").id == other.id
 
@@ -337,18 +336,23 @@ def test_marks_on_a_bond_the_stored_form_makes_single_survive(db_session):
 def test_e_and_z_entries_round_trip_through_find_species_entry(db_session):
     from app.services.species_resolution import find_species_entry, resolve_entry_stereo
 
-    for smiles in ("CC/C=C/[CH]C", "CC/C=C\\[CH]C", "C/C=C1/C=CC=C[CH]1"):
+    for smiles in ("CC/C=C/[CH]C", "CC/C=C\\[CH]C"):
         payload = _payload(smiles, 2)
         entry = _entry(db_session, smiles)
         found = find_species_entry(db_session, entry.species, payload, resolve_entry_stereo(payload))
         assert found is not None and found.id == entry.id
-        assert entry.stereo_descriptor in ("E", "Z")
+        assert any(token in ("E", "Z") for token in entry.stereo_descriptor.split(","))
+    # the quinoid drawing of a symmetric ring has no E/Z of its own, so it finds the entry of the aromatic drawing
+    aromatic = _entry(db_session, "C[CH]c1ccccc1")
+    payload = _payload("C/C=C1/C=CC=C[CH]1", 2)
+    found = find_species_entry(db_session, aromatic.species, payload, resolve_entry_stereo(payload))
+    assert found is not None and found.id == aromatic.id and aromatic.stereo_descriptor is None
 
 
 def test_no_path_maps_a_supplied_mark_to_unknown():
     from app.services.species_resolution import resolve_entry_stereo
 
-    for smiles, expected in [("CC/C=C/[CH]C", "E"), ("CC/C=C\\[CH]C", "Z"), ("C/C=C/[O]", "E")]:
+    for smiles, expected in [("CC/C=C/[CH]C", "?,E"), ("CC/C=C\\[CH]C", "?,Z"), ("C/C=C/[O]", "E")]:
         assert resolve_entry_stereo(_payload(smiles, 2)).descriptor == expected
 
 
@@ -356,29 +360,22 @@ def test_label_on_the_drawn_form_is_accepted_when_it_is_the_entry_drawing():
     from app.services.species_resolution import resolve_entry_stereo
 
     resolved = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="CCC=C[CH]C", charge=0, multiplicity=2, stereo_label="E"))
-    assert resolved.label == "E"
-    assert resolved.frame_smiles == Chem.MolToSmiles(Chem.MolFromSmiles("CCC=C[CH]C"), isomericSmiles=False)
-
-
-def _frame(smiles: str) -> str:
-    return Chem.MolToSmiles(Chem.MolFromSmiles(smiles), isomericSmiles=False)
+    assert resolved.label == "?,E"
 
 
 @pytest.mark.parametrize("closed_first", [True, False])
-def test_drawings_the_enumerator_does_not_connect_keep_their_letters_apart(db_session, closed_first):
-    # One species by key; the E of the closed-shell drawing is on C2=C3, the E of the diradical drawing on C3=C4.
-    order = ["C/C=C/C=C", "C[CH]/C=C/[CH2]"] if closed_first else ["C[CH]/C=C/[CH2]", "C/C=C/C=C"]
-    first, second = (_entry(db_session, s, 1) for s in order)
-    assert first.species_id == second.species_id
-    assert (first.stereo_descriptor, second.stereo_descriptor) == ("E", "E")
-    assert first.id != second.id
-    assert first.stereo_frame_smiles is None
-    assert second.stereo_frame_smiles == _frame(order[1])
-    assert _entry(db_session, order[0], 1).id == first.id
-    assert _entry(db_session, order[1], 1).id == second.id
+def test_a_letter_on_a_bond_the_stored_drawing_does_not_have_is_refused(db_session, closed_first):
+    from app.api.error_contract import CodedValueError
+
+    closed, diradical = "C/C=C/C=C", "C[CH]/C=C/[CH2]"
+    if closed_first:
+        assert _entry(db_session, closed, 1).stereo_descriptor == "E"
+    with pytest.raises(CodedValueError) as raised:
+        _entry(db_session, diradical, 1)
+    assert raised.value.code == "species_stereo_on_non_element_bond"
 
 
-def test_dry_run_preview_reads_the_frame_against_the_stored_form(db_session):
+def test_dry_run_preview_refuses_a_letter_on_a_bond_the_stored_drawing_does_not_have(db_session):
     from app.services.contribution_bundle_dry_run import _preview_species_entry_identity
 
     _entry(db_session, "C/C=C/C=C", 1)
@@ -388,14 +385,13 @@ def test_dry_run_preview_reads_the_frame_against_the_stored_form(db_session):
         return [i.action.value for i in items]
 
     assert preview("C/C=C/C=C") == ["would_reuse", "would_reuse"]
-    assert preview("C[CH]/C=C/[CH2]") == ["would_reuse", "would_create"]
+    assert preview("C[CH]/C=C/[CH2]") == ["would_reuse", "error"]
 
 
 @pytest.mark.parametrize("smiles", ["[2H]C/C=C/C", "[H]/N=N\\[H]"])
-def test_an_isotope_label_or_a_stereo_hydrogen_leaves_the_frame_on_the_stored_form(db_session, smiles):
+def test_an_isotope_label_or_a_stereo_hydrogen_keeps_the_descriptor(db_session, smiles):
     entry = _entry(db_session, smiles, 1)
     assert entry.stereo_descriptor in ("E", "Z")
-    assert entry.stereo_frame_smiles is None
 
 
 def test_unconnected_drawings_without_stereo_share_one_entry(db_session):
@@ -403,7 +399,7 @@ def test_unconnected_drawings_without_stereo_share_one_entry(db_session):
     diradical = _entry(db_session, "[O][O]", 1)
     assert closed.species_id == diradical.species_id
     assert closed.id == diradical.id
-    assert closed.stereo_descriptor is None and closed.stereo_frame_smiles is None
+    assert closed.stereo_descriptor is None
 
 
 @pytest.mark.parametrize("drawing", ["C=C[CH]/C=C/C", "[CH2]C=C/C=C/C"])
@@ -411,7 +407,7 @@ def test_a_connected_drawing_with_the_same_mark_finds_the_stored_form_entry(db_s
     stored = _entry(db_session, "[CH2]C=C/C=C/C")
     other = _entry(db_session, drawing)
     assert stored.species.smiles == "[CH2]C=CC=CC"
-    assert (stored.stereo_descriptor, stored.stereo_frame_smiles) == ("?,E", None)
+    assert stored.stereo_descriptor == "?,E,?"
     assert other.id == stored.id
 
 
@@ -452,4 +448,81 @@ def test_an_allene_mark_on_a_radical_drawing_survives_the_display_form():
 
     marked = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="[12C]C=[C@]=CC", charge=0, multiplicity=3))
     plain = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="CC=[C@]=CC", charge=0, multiplicity=1))
-    assert marked.descriptor == plain.descriptor == "Ra"
+    assert (marked.descriptor, plain.descriptor) == ("Ra", "Ra")
+
+
+def _cation_display(smiles: str) -> str:
+    return canonical_species_identity(_payload(smiles, 1, 1))[0]
+
+
+def _cumulated_ring_heteroatoms(mol: Chem.Mol) -> list[int]:
+    return [
+        a.GetIdx()
+        for a in mol.GetAtoms()
+        if a.IsInRing() and a.GetAtomicNum() != 6 and sum(b.GetBondTypeAsDouble() == 2 for b in a.GetBonds()) > 1
+    ]
+
+
+@pytest.mark.parametrize(
+    ("smiles", "display"),
+    [
+        ("[CH2+]c1cccnc1", "[CH2+]c1cccnc1"),
+        ("C[CH+]c1cccnc1", "C[CH+]c1cccnc1"),
+        ("C[CH+]C=Cc1cccnc1", "CC=C[CH+]c1cccnc1"),
+        ("[CH2+]c1cncnc1", "[CH2+]c1cncnc1"),
+        ("[CH2+]c1ncco1", "[CH2+]c1ncco1"),
+        ("[CH2+]c1nccs1", "[CH2+]c1nccs1"),
+        ("C[CH+]c1nccs1", "C[CH+]c1nccs1"),
+    ],
+)
+def test_a_pyridine_type_ring_nitrogen_never_donates(smiles, display):
+    from app.chemistry import stereo_union
+    from app.chemistry.resonance import resonance_forms
+    from app.chemistry.species import drawn_identity_mol_from_smiles
+
+    assert _cation_display(smiles) == display
+    forms, capped = resonance_forms(Chem.MolFromSmiles(smiles))
+    assert not capped and not any(_cumulated_ring_heteroatoms(f) for f in forms)
+    entry = stereo_union.entry_frame(drawn_identity_mol_from_smiles(smiles), drawn_identity_mol_from_smiles(display), 1)
+    kinds = [e.kind for e in entry.elements]
+    assert "axial" not in kinds
+    if smiles.startswith("[CH2+]"):
+        assert kinds == []
+
+
+@pytest.mark.parametrize(
+    ("smiles", "display"),
+    [
+        ("[CH2+]c1ccco1", "C=C1C=CC=[O+]1"),
+        ("[CH2+]c1cccs1", "C=C1C=CC=[S+]1"),
+        ("[CH2+]c1ccc[nH]1", "C=C1C=CC=[NH+]1"),
+        ("C[CH+]c1ccc(OC)cc1", "CC=C1C=CC(=[O+]C)C=C1"),
+        # Oxazole, benzoxazole and imidazole: the ring O or NH donates, the pyridine-type N does not.
+        ("[CH2+]c1cnco1", "C=C1C=NC=[O+]1"),
+        ("[CH2+]c1ccc2ncoc2c1", "C=c1ccc2c(c1)[O+]=CN=2"),
+        ("[CH2+]c1cnc[nH]1", "C=C1C=NC=[NH+]1"),
+    ],
+)
+def test_a_pi_lone_pair_still_donates(smiles, display):
+    assert _cation_display(smiles) == display
+    assert not _cumulated_ring_heteroatoms(Chem.MolFromSmiles(display))
+
+
+def test_display_drawings_differ_from_main_only_where_listed():
+    import json
+    from pathlib import Path
+
+    from app.chemistry.species import species_identity_key_of
+
+    data = json.loads((Path(__file__).parents[1] / "fixtures" / "resonance_display_vs_main.json").read_text())
+    assert len(data["rows"]) == 403
+    differences, keys = {}, []
+    for smiles, charge, multiplicity, main_display, main_key in data["rows"]:
+        payload = _payload(smiles, multiplicity, charge)
+        display = canonical_species_identity(payload)[0]
+        if display != main_display:
+            differences[f"{smiles}|{charge}|{multiplicity}"] = display
+        if str(species_identity_key_of(payload)) != main_key:
+            keys.append(smiles)
+    assert differences == {k: v[0] for k, v in data["differences"].items()}
+    assert keys == []

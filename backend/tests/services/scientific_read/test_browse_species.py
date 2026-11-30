@@ -1194,6 +1194,7 @@ _ENTRY_RECORD_FIELDS = {
     "stereo_resolution",
     "stereo_smiles",
     "stereo_not_represented",
+    "stereo_elements",
     "electronic_state_label",
     "term_symbol",
     "isotope_key",

@@ -190,9 +190,10 @@ class ScientificSpeciesStructureSearchRequest(BaseModel):
         default=None, ge=0.0, le=1.0
     )
     #: Entry-level isomeric search (``exact`` mode with ``query_smiles``): keep
-    #: only the entries whose stereo descriptor equals the one the query's
+    #: only the entries whose stereo descriptor fits the one the query's
     #: stereo marks specify, so ``C/C=C/C`` finds the E entries of 2-butene and
-    #: not the Z or unresolved ones. Species identity is stereo-blind,
+    #: not the Z or unresolved ones. A bond the query's drawing has as a single
+    #: bond matches any letter. Species identity is stereo-blind,
     #: so without it every stereo entry of the species is returned.
     isomeric: bool = False
 

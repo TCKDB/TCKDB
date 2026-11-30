@@ -56,10 +56,11 @@ def _seeded(engine, env):
         ids["hexenyl_entry"] = _entry_with_stereo(conn, hexenyl, "CC/C=C/[CH]C", "E")
         ids["hexenyl"] = hexenyl
         ids["extra_entry"] = _entry(conn, ids["alkyl"], "C[C](C)C=O")
+        ids["tolylethyl"] = _species(conn, "C[CH]c1ccccc1C", "XXXXXXXXXXXXXX-UHFFFAOYSA-N", 2)
     return ids
 
 
-def test_report_names_renames_groups_and_stereo_that_stays_on_its_drawing(scratch_db):
+def test_report_names_renames_groups_and_stereo_changes(scratch_db):
     engine, env = scratch_db
     ids = _seeded(engine, env)
     done = _run(env, "--json")
@@ -73,7 +74,9 @@ def test_report_names_renames_groups_and_stereo_that_stays_on_its_drawing(scratc
     assert group["reactions"] == 2
     assert group["survivor"] == ids["acetonyl"]
     assert "capped" not in report
-    assert any(e["entry_id"] == ids["hexenyl_entry"] and e["stays_on_own_drawing"] for e in report["entry_stereo"])
+    assert any(e["entry_id"] == ids["hexenyl_entry"] and e["descriptor"] == "?,E" for e in report["entry_stereo"])
+    kinds = {(k["old_kind"], k["kind"]) for k in report["union_stereo"]["kind_changes"]}
+    assert ("achiral", "ez_isomer") in kinds, report["union_stereo"]
 
 
 def test_preflight_changes_nothing(scratch_db):
@@ -131,7 +134,7 @@ def test_groups_are_keyed_on_the_identity_key_with_counts_and_a_to_a_blocks_are_
     assert "renames" in report and "entry_stereo" in report
 
 
-def test_an_entry_of_a_merged_species_drawn_in_another_form_is_listed_on_its_own_drawing(scratch_db):
+def test_an_entry_whose_letter_cannot_be_carried_is_listed_as_blocked(scratch_db):
     engine, env = scratch_db
     _alembic("upgrade", PREVIOUS, env)
     with engine.begin() as conn:
@@ -140,10 +143,10 @@ def test_an_entry_of_a_merged_species_drawn_in_another_form_is_listed_on_its_own
         _entry_with_stereo(conn, closed, "C/C=C/C=C", "E")
         moved = _entry_with_stereo(conn, diradical, "C[CH]/C=C/[CH2]", "E")
     done = _run(env, "--json")
-    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.returncode == 2, done.stdout + done.stderr
     report = json.loads(done.stdout)
     listed = [e for e in report["entry_stereo"] if e["entry_id"] == moved]
-    assert listed and listed[0]["stays_on_own_drawing"] and listed[0]["descriptor"] == "E"
+    assert listed and listed[0]["blocked"]
 
 
 def test_preflight_and_migration_call_the_same_plan_function(scratch_db, monkeypatch):

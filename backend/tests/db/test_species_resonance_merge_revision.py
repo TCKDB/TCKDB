@@ -7,7 +7,6 @@ nothing is deleted, merged rows forward, results and reactions reach the survivo
 from __future__ import annotations
 
 import pytest
-from rdkit import Chem
 from sqlalchemy import text
 
 from tests.db._migration_chain import script_directory
@@ -153,7 +152,7 @@ def test_entry_that_gains_a_stereo_element_is_read_again_and_a_reupload_finds_it
         assert session.scalar(text("SELECT count(*) FROM species_entry")) == 1
 
 
-def test_stored_stereo_letter_on_a_bond_the_stored_form_makes_single_is_kept_on_its_own_drawing(scratch_db):
+def test_stored_stereo_letter_on_a_bond_the_stored_form_makes_single_is_read_on_the_stored_drawing(scratch_db):
     engine, env = scratch_db
     _alembic("upgrade", PREVIOUS, env)
     with engine.begin() as conn:
@@ -162,11 +161,8 @@ def test_stored_stereo_letter_on_a_bond_the_stored_form_makes_single_is_kept_on_
     done = _alembic("upgrade", REVISION, env, check=False)
     assert done.returncode == 0, done.stderr[-3000:]
     with engine.connect() as conn:
-        row = conn.execute(
-            text("SELECT stereo_descriptor, stereo_frame_smiles FROM species_entry WHERE id = :i"), {"i": eid}
-        ).one()
-        assert row.stereo_descriptor == "E"
-        assert row.stereo_frame_smiles == Chem.MolToSmiles(Chem.MolFromSmiles("CCC=C[CH]C"), isomericSmiles=False)
+        row = conn.execute(text("SELECT stereo_descriptor FROM species_entry WHERE id = :i"), {"i": eid}).one()
+        assert row.stereo_descriptor == "?,E"
 
 
 def test_the_data_revision_leaves_the_submitted_drawing_untouched(scratch_db):
@@ -198,39 +194,25 @@ def test_identity_key_is_backfilled_not_null_and_unique_over_live_rows(scratch_d
         definition = conn.execute(text("SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_species_identity'")).scalar()
         assert "identity_inchi_fixedh_md5, charge, multiplicity" in definition
         assert "merged_into_species_id IS NULL" in definition
-        frame = conn.execute(text("SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_species_entry_species_id'")).scalar()
-        assert "stereo_frame_smiles" in frame and "NULLS NOT DISTINCT" in frame
+        key = conn.execute(text("SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_species_entry_species_id'")).scalar()
+        assert "stereo_frame_smiles" in key and "NULLS NOT DISTINCT" in key
 
 
-def test_stereo_entries_of_unconnected_drawings_stay_apart_when_their_species_merge(scratch_db):
-    # One key at multiplicity 1; each entry's E is read on its own drawing: C2=C3 closed-shell, C3=C4 diradical.
+def test_a_letter_that_cannot_be_carried_onto_the_stored_drawing_stops_the_migration(scratch_db):
+    # One key at multiplicity 1; the E of the diradical entry is on C3=C4, a bond the closed-shell drawing does not have.
     engine, env = scratch_db
     _alembic("upgrade", PREVIOUS, env)
     with engine.begin() as conn:
         closed = _species(conn, "C=CC=CC", "PMJHHCWVYXUKFD-UHFFFAOYSA-N", 1)
         diradical = _species(conn, "[CH2]C=C[CH]C", "XXXXXXXXXXXXXX-UHFFFAOYSA-N", 1)
-        e_closed = _entry_with_stereo(conn, closed, "C/C=C/C=C", "E")
-        e_diradical = _entry_with_stereo(conn, diradical, "C[CH]/C=C/[CH2]", "E")
+        _entry_with_stereo(conn, closed, "C/C=C/C=C", "E")
+        stuck = _entry_with_stereo(conn, diradical, "C[CH]/C=C/[CH2]", "E")
+        ref = _value(conn, "SELECT public_ref FROM species_entry WHERE id = :i", i=stuck)
     done = _alembic("upgrade", REVISION, env, check=False)
-    assert done.returncode == 0, done.stderr[-3000:]
+    assert done.returncode != 0
+    assert ref in done.stderr
     with engine.connect() as conn:
-        assert _value(conn, "SELECT merged_into_species_id FROM species WHERE id = :i", i=diradical) == closed
-        rows = {
-            r.id: r
-            for r in conn.execute(
-                text(
-                    "SELECT id, species_id, stereo_descriptor, stereo_frame_smiles, merged_into_species_entry_id "
-                    "FROM species_entry"
-                )
-            )
-        }
-        assert rows[e_closed].merged_into_species_entry_id is None
-        assert rows[e_diradical].merged_into_species_entry_id is None
-        assert rows[e_diradical].species_id == closed
-        assert (rows[e_closed].stereo_descriptor, rows[e_closed].stereo_frame_smiles) == ("E", None)
-        assert (rows[e_diradical].stereo_descriptor, rows[e_diradical].stereo_frame_smiles) == (
-            "E", Chem.MolToSmiles(Chem.MolFromSmiles("C[CH]C=C[CH2]"), isomericSmiles=False),
-        )
+        assert _value(conn, "SELECT count(*) FROM species WHERE merged_into_species_id IS NOT NULL") == 0
 
 
 def test_merges_beyond_the_enumerator_by_key(scratch_db):
