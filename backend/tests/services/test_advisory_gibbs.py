@@ -400,7 +400,9 @@ REASON_CASES = [
     ("isotope_labelled_species_out_of_scope", {"enthalpy_reference_kind": DECLARED, "points": [_POINT]},
      ("[2H]C([2H])([2H])[2H]", 0, 1), None, {"point": "isotope_labelled_species_out_of_scope"}),
     ("unusable_species_composition", {"enthalpy_reference_kind": DECLARED, "points": [_POINT]},
-     ("*C", 0, 1), None, {"point": "unusable_species_composition"}),
+     # The upload path refuses a wildcard; this models a species row stored before it did.
+     ("C", 0, 1), lambda t: setattr(t.species_entry.species, "smiles", "*C"),
+     {"point": "unusable_species_composition"}),
     ("phase_not_recorded",
      {"enthalpy_reference_kind": DECLARED, "scientific_origin": "experimental", "points": [_POINT]},
      ("C", 0, 1), None, {"point": "phase_not_recorded"}),

@@ -279,22 +279,9 @@ def test_drawn_mol_is_unchanged_by_key():
     assert Chem.MolToSmiles(mol) == before
 
 
-def test_a_structure_inchi_cannot_encode_is_keyed_on_its_display_form(db_session):
-    from app.chemistry.species import display_identity
-
+def test_a_wildcard_drawing_names_no_species(db_session):
     for smiles in ("*C", "*C=C[O]", "*[CH]C=O"):
-        assert identity_key_of_smiles(smiles) == "smiles:" + display_identity(smiles)[0], smiles
-    species = resolve_species(db_session, _payload("*C", 1))
-    assert species.identity_inchi_fixedh == identity_key_of_smiles("*C")
-
-
-def test_two_drawings_of_a_structure_inchi_cannot_encode_resolve_to_one_species(db_session):
-    from app.services.species_resolution import resolve_species_entry
-
-    first = resolve_species(db_session, _payload("*C=C[O]", 2))
-    second = resolve_species(db_session, _payload("*[CH]C=O", 2))
-    assert second.id == first.id
-    assert find_species(db_session, _payload("*[CH]C=O", 2)).id == first.id
-    entry = resolve_species_entry(db_session, _payload("*[CH]C=O", 2))
-    db_session.flush()
-    assert entry.species_id == first.id
+        assert identity_key_of_smiles(smiles) == "", smiles
+        with pytest.raises(ValueError) as info:
+            resolve_species(db_session, SpeciesEntryIdentityPayload.model_construct(smiles=smiles, charge=0, multiplicity=1))
+        assert info.value.code == "species_smiles_invalid"

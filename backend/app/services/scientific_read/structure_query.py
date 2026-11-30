@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from rdkit import Chem
 from rdkit.Chem import inchi as _inchi
+from tckdb_schemas.species_smiles import check_species_smiles
 
 from app.api.error_contract import CodedValueError
 from app.chemistry.identity_key import identity_key_of_smiles
@@ -78,6 +79,13 @@ def parse_smiles_to_canonical(smiles: str) -> str:
     Used to normalize callers' inputs before binding into SQL so the
     cartridge sees a parseable molecule we already validated client-side.
     """
+    try:
+        check_species_smiles(smiles, allow_wildcard=True)
+    except ValueError:
+        raise ValueError(
+            "invalid_structure_query: the SMILES supplied as query_smiles "
+            "has whitespace, a character outside the SMILES alphabet or an out-of-range number."
+        ) from None
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         raise ValueError(
@@ -105,6 +113,7 @@ def identity_key_of_query(smiles: str) -> str:
     key of its own text, the key a species stored under a label rather than a structure holds, so it matches nothing
     else.
     """
+    check_species_smiles(smiles, allow_label=True)
     return identity_key_of_smiles(smiles) or smiles
 
 

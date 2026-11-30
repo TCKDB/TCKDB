@@ -55,7 +55,7 @@ def species_identity_key(constitution: Chem.Mol) -> str:
     with rdBase.BlockLogs():
         key = Chem.MolToInchi(skeleton.GetMol(), options=_OPTIONS)
     if not key:
-        # InChI cannot encode every structure (a dummy atom): the display form is the key, never "".
+        # InChI cannot encode every structure: the display form is the key, never "".
         from app.chemistry.resonance import resonance_representative
 
         return "smiles:" + Chem.MolToSmiles(stereo.constitution_mol(resonance_representative(constitution)))
