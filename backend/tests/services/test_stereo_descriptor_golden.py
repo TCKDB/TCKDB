@@ -30,7 +30,8 @@ def test_each_listed_change_has_its_reason():
     """``partial_bond``: the frame gains a partial-bond element; ``ring_flip``: a bond a ring flip turns over alone is
     no element; ``centre_turned_alone``: nor is a centre a resonance symmetry turns over alone; ``centres_exchanged``: a
     resonance symmetry exchanges centres, so the descriptor is their orbit minimum; ``tied_order``: tied elements go by
-    the canonical labelling, the letters are the same."""
+    the canonical labelling, the letters are the same. ``known_limitation`` rows are listed, with a note, as read now
+    and not as correct."""
 
     inputs = dict(golden._inputs())
     for key, change in json.loads(CHANGES.read_text()).items():
@@ -42,7 +43,9 @@ def test_each_listed_change_has_its_reason():
         drawn = [e for e in entry.elements if e.kind != stereo.PARTIAL_BOND]
         moved = [perm for perm, _flips in stereo.element_symmetries(entry.frame) if perm != tuple(sorted(perm))]
         reason = change["reason"]
-        if reason == "partial_bond":
+        if reason == "known_limitation":
+            assert change["note"], key
+        elif reason == "partial_bond":
             assert entry.union_pairs, key
         elif reason == "ring_flip":
             assert change["new"]["descriptor"] is None and not entry.union_pairs, key

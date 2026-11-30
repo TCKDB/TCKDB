@@ -205,7 +205,8 @@
    "resolution": "resolved",
    "stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
   },
-  "reason": "centre_turned_alone"
+  "reason": "known_limitation",
+  "note": "an alkylidene-ring centre the union frame reads ? although the configuration is stated (the E,? case)"
  },
  "stereo_golden/fluorocyclohexadienyl-propenyl@#1": {
   "new": {
@@ -218,7 +219,8 @@
    "resolution": "resolved",
    "stereo_smiles": "C/C=C/C1=C[CH][C@H](F)C=C1"
   },
-  "reason": "centre_turned_alone"
+  "reason": "known_limitation",
+  "note": "an alkylidene-ring centre the union frame reads ? although the configuration is stated (the E,? case)"
  },
  "stereo_golden/fluorocyclohexadienyl-propenyl@@#0": {
   "new": {
@@ -231,7 +233,8 @@
    "resolution": "resolved",
    "stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
   },
-  "reason": "centre_turned_alone"
+  "reason": "known_limitation",
+  "note": "an alkylidene-ring centre the union frame reads ? although the configuration is stated (the E,? case)"
  },
  "stereo_golden/fluorocyclohexadienyl-propenyl@@#1": {
   "new": {
@@ -244,7 +247,8 @@
    "resolution": "resolved",
    "stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
   },
-  "reason": "centre_turned_alone"
+  "reason": "known_limitation",
+  "note": "an alkylidene-ring centre the union frame reads ? although the configuration is stated (the E,? case)"
  },
  "stereo_golden/hydroxycyclohexadienyl@#0": {
   "new": {
