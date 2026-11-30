@@ -652,6 +652,23 @@ def test_ring_centres_a_resonance_symmetry_exchanges_give_one_key_per_configurat
     assert len({next(iter(k)) for k in keys_of.values()}) == 3, keys_of
 
 
+@pytest.mark.parametrize(("a", "b"), [("@@", "@@"), ("@", "@"), ("@", "@@"), ("@@", "@")])
+def test_the_stereo_smiles_of_a_ring_configuration_does_not_depend_on_the_drawing(a, b):
+    stored = RING.format(a="", b="")
+    display = canonical_species_identity(_payload(stored))[0]
+    drawings, payload = _marked_drawings(RING.format(a=a, b=b))
+    seen = set()
+    for drawing in drawings:
+        for geometries in ([], [payload]):
+            resolved = resolve_entry_stereo(_payload(drawing), geometries, display_smiles=display)
+            seen.add((resolved.descriptor, resolved.stereo_smiles))
+    assert len(seen) == 1, sorted(seen, key=str)
+    descriptor, smiles = seen.pop()
+    assert "?" not in descriptor and smiles is not None
+    again = resolve_entry_stereo(_payload(smiles), [], display_smiles=display)
+    assert (again.descriptor, again.stereo_smiles) == (descriptor, smiles)
+
+
 # ---------------------------------------------------------------------------
 # The CIP labeller and the resonance enumerator see one atom order
 # ---------------------------------------------------------------------------

@@ -159,7 +159,7 @@
   "new": {
    "descriptor": "R,R",
    "resolution": "resolved",
-   "stereo_smiles": null
+   "stereo_smiles": "C[C@@H]1[CH]C=C[C@@H]1C"
   },
   "old": {
    "descriptor": "S,S",

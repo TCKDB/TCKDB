@@ -58,7 +58,8 @@ cap the elements that belong to a symmetry class of more than one are stated as
 ``?`` (and flagged ``symmetry`` in :attr:`ResolvedStereo.unrepresented`), whichever
 the source says: this lumps real isomers into one entry, but it is deterministic,
 so one configuration never receives two strings. Elements that are alone in their
-class are unaffected.
+class are unaffected. A union frame (:mod:`app.chemistry.stereo_union`) has known
+exceptions, listed there.
 
 Sources and how they combine
 ----------------------------
@@ -1806,6 +1807,7 @@ def stereoisomers(frame: StereoFrame) -> list[tuple[tuple[str, ...], Chem.Mol]] 
     slot_of = _chain_slots(frame)
     pseudo = [i for i, e in enumerate(frame.elements) if e.kind == _ALLENE_DEPENDENT and e.arms]
     seen: dict[tuple[str, ...], Chem.Mol] = {}
+    every: dict[tuple[str, ...], list[Chem.Mol]] = {}  # a resonance symmetry can give one vector several isomers
     try:
         for iso in EnumerateStereoisomers(frame.constitution_h, options=options):
             base = _full_tokens(frame, iso)
@@ -1820,11 +1822,15 @@ def stereoisomers(frame: StereoFrame) -> list[tuple[tuple[str, ...], Chem.Mol]] 
                 for picks in itertools.product(*centre_options):
                     for i, value in zip(pseudo, picks, strict=True):
                         tokens[i] = value
-                    seen.setdefault(canonical_tokens(frame, tokens), iso)
+                    vector = canonical_tokens(frame, tokens)
+                    seen.setdefault(vector, iso)
+                    if all(other is not iso for other in every.setdefault(vector, [])):
+                        every[vector].append(iso)
     except (ValueError, RuntimeError):
         frame.cache["isomers"] = None
         return None
     frame.cache["isomers"] = list(seen.items())
+    frame.cache["isomer_sets"] = every
     return frame.cache["isomers"]
 
 
@@ -2303,23 +2309,21 @@ def descriptor_of_mol(mol: Chem.Mol) -> str | None:
 def stereo_smiles_for(frame: StereoFrame, tokens) -> str | None:
     """Canonical isomeric SMILES (isotopes stripped) of the configuration ``tokens`` name.
 
-    Derived from the tokens alone, by finding the constitution's stereoisomer that
-    has them, so it does not depend on which source supplied the configuration.
-    ``None`` when no isomer matches, when the SMILES would not round-trip to the
-    same descriptor (stripping isotopes can remove the stereo of an isotopically
-    chiral centre), or when the molecule has too many elements to enumerate.
+    Derived from the tokens alone: the smallest SMILES, over the constitution's stereoisomers that have them, that
+    reads back to the same descriptor. A resonance symmetry can give one configuration several such drawings, so the
+    choice does not depend on which source or which drawing supplied the configuration. ``None`` when no drawing
+    reads back (stripping isotopes can remove the stereo of an isotopically chiral centre), or when the molecule has
+    too many elements to enumerate.
     """
 
     if any(e.kind in _CROSSED_KINDS or e.kind == _ALLENE_DEPENDENT for e in frame.elements):
         return None  # a SMILES cannot carry an allene axis or a cumulene's cis/trans through RDKit
-    isomers = stereoisomers(frame)
-    if not isomers:
+    if not stereoisomers(frame):
         return None
     target = canonical_tokens(frame, tokens)
     descriptor = ",".join(target)
-    for vector, iso_h in isomers:
-        if vector != target:
-            continue
+    found: set[str] = set()
+    for iso_h in frame.cache["isomer_sets"].get(target, ()):
         for candidate in (Chem.RemoveHs(iso_h), iso_h):
             stripped = Chem.Mol(candidate)
             for atom in stripped.GetAtoms():
@@ -2330,11 +2334,11 @@ def stereo_smiles_for(frame: StereoFrame, tokens) -> str | None:
                 continue
             try:
                 if descriptor_of_mol(reparsed) == descriptor:
-                    return smiles
+                    found.add(smiles)
+                    break
             except CodedValueError:
                 continue
-        return None
-    return None
+    return min(found) if found else None
 
 
 # ---------------------------------------------------------------------------
