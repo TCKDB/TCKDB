@@ -59,7 +59,9 @@ from typing import Any, Protocol, runtime_checkable
 from pydantic import ValidationError
 from tckdb_schemas.fragments.version import VersionRef
 
+from app.db.models.app_user import AppUser
 from app.db.models.common import (
+    AppUserRole,
     SubmissionActorKind,
     SubmissionAuditEventKind,
     SubmissionRecordType,
@@ -184,6 +186,17 @@ class MachineReviewAuditProjection:
     result: MachineReviewResult | None = None
     provider: str | None = None
     audit_event_id: int | None = None
+
+
+def failure_text_withheld(status: MachineReviewStatus | str | None, viewer: AppUser) -> bool:
+    """True when ``viewer`` must not read the stored text of a run with ``status``.
+
+    A failed run's stored summary is exception text that can quote model output, so only an administrator
+    reads it. ``status`` is the enum or its raw payload string; an unknown string is not a failed run.
+    """
+    if viewer.role is AppUserRole.admin:
+        return False
+    return getattr(status, "value", status) == MachineReviewStatus.machine_review_failed.value
 
 
 def event_is_machine_review(event: SubmissionAuditEventLike) -> bool:
