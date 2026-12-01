@@ -1527,16 +1527,26 @@ describe("filters", () => {
 
     it("a submission outside the list the filter offers is still selectable", async () => {
         meIs(admin)
+        let release: () => void = () => {}
+        const held = new Promise<void>((resolve) => {
+            release = resolve
+        })
         server.use(
-            http.get("/api/v1/submissions/:id", ({ params }) =>
-                HttpResponse.json(fx.submission({ id: Number(params.id), public_ref: "sub_old_one" })),
-            ),
+            http.get("/api/v1/submissions/:id", async ({ params }) => {
+                await held
+                return HttpResponse.json(fx.submission({ id: Number(params.id), public_ref: "sub_old_one" }))
+            }),
         )
         recordQueue([])
         renderPage("/admin/curator-queue?submission=777")
         const select = await screen.findByRole("combobox", { name: "Submission" })
         await waitFor(() => expect(select).toHaveValue("777"))
-        expect(within(select).getByRole("option", { name: /sub_old_one/ })).toBeInTheDocument()
+        // Until the submission arrives it is offered under a placeholder label, already selected.
+        expect(within(select).getByRole("option", { name: "this submission" })).toBeInTheDocument()
+
+        release()
+        expect(await within(select).findByRole("option", { name: /sub_old_one/ })).toBeInTheDocument()
+        expect(select).toHaveValue("777")
     })
 
     it("a record in the address is a removable chip and is sent with its type", async () => {
