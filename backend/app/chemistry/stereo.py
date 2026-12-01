@@ -866,7 +866,7 @@ def element_symmetries(frame: StereoFrame) -> tuple[ElementSymmetry, ...]:
     return cached
 
 
-_FLIPPED = {"E": "Z", "Z": "E", "e": "z", "z": "e", "R": "S", "S": "R"}
+_FLIPPED = {"E": "Z", "Z": "E", "e": "z", "z": "e", "R": "S", "S": "R", "r": "s", "s": "r"}
 
 
 def permute_tokens(tokens, symmetry: ElementSymmetry) -> tuple[str, ...]:
@@ -984,6 +984,30 @@ def mark_tokens(frame: StereoFrame) -> list[str]:
         if element.kind == _ALLENE_DEPENDENT and element.arms:
             tokens[i] = pseudo_mark_token(frame, element, tuple(tokens[slot[arm]] for arm in element.arms))
     return tokens
+
+
+def lowest_ends(mol: Chem.Mol, a: int, b: int) -> tuple[int, int] | None:
+    """The lowest-numbered neighbour of ``a`` other than ``b`` and of ``b`` other than ``a``.
+
+    ``None`` if either end has no other neighbour.
+    """
+
+    near = [n.GetIdx() for n in mol.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() != b]
+    far = [n.GetIdx() for n in mol.GetAtomWithIdx(b).GetNeighbors() if n.GetIdx() != a]
+    return (min(near), min(far)) if near and far else None
+
+
+def set_cis_trans(mol: Chem.RWMol, a: int, b: int, cis: bool) -> bool:
+    """Mark the double bond ``a``-``b`` of ``mol`` with its :func:`lowest_ends` cis (or trans); false if it cannot."""
+
+    bond = mol.GetBondBetweenAtoms(a, b)
+    ends = lowest_ends(mol, a, b)
+    if bond is None or bond.GetBondType() != Chem.BondType.DOUBLE or ends is None:
+        return False
+    near, far = ends
+    bond.SetStereoAtoms(*((near, far) if bond.GetBeginAtomIdx() == a else (far, near)))
+    bond.SetStereo(Chem.BondStereo.STEREOCIS if cis else Chem.BondStereo.STEREOTRANS)
+    return True
 
 
 def _xyz_block(xyz_text: str) -> str:
@@ -1649,6 +1673,16 @@ def geometry_tokens(
     if perceived is None:
         return None
     mol, mapping = perceived
+    tokens = _read_geometry(frame, mol, mapping)
+    return _state_placement_ambiguity(frame, mol, mapping, tokens)
+
+
+def _read_geometry(frame: StereoFrame, mol: Chem.Mol, mapping) -> list[str]:
+    """One token per element, read from the perceived molecule ``mol``.
+
+    ``mapping`` gives each constitution_h atom's image in it.
+    """
+
     tokens: list[str] = []
     for element in frame.elements:
         if element.kind in _CHAIN_KINDS:
@@ -1678,6 +1712,112 @@ def geometry_tokens(
             except (ValueError, RuntimeError, KeyError):
                 tokens[i] = UNKNOWN
     return tokens
+
+
+def _atom_state(atom: Chem.Atom) -> tuple[int, int]:
+    return atom.GetFormalCharge(), atom.GetNumRadicalElectrons()
+
+
+def _placements(frame: StereoFrame) -> tuple[tuple[int, ...], ...]:
+    """Permutations of the ``constitution_h`` atoms that move the charges and radicals onto other skeleton atoms.
+
+    A geometry has no charges or radicals, so it fits the graph under every automorphism of the skeleton (element,
+    isotope, hydrogen count and connectivity); this lists one per distinct placement of the charges and radicals
+    other than the stored one. Empty when the placement is fixed, or past the automorphism cap.
+    """
+
+    cached = frame.cache.get("placements")
+    if cached is not None:
+        return cached
+    frame.cache["placements"] = ()
+    constitution = frame.constitution
+    count = constitution.GetNumAtoms()
+    states = [_atom_state(a) for a in constitution.GetAtoms()]
+    if len(set(states)) == 1:
+        return ()
+    colored = Chem.RWMol()
+    for atom in constitution.GetAtoms():
+        colour = Chem.Atom(atom.GetAtomicNum())
+        colour.SetNoImplicit(True)
+        colour.SetIsotope((atom.GetIsotope() * 8 + atom.GetTotalNumHs() + 1) * 64)
+        colored.AddAtom(colour)
+    for bond in constitution.GetBonds():
+        colored.AddBond(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), Chem.BondType.SINGLE)
+    query = colored.GetMol()
+    classes: dict[int, set] = {}
+    for rank, state in zip(Chem.CanonicalRankAtoms(query, breakTies=False), states, strict=True):
+        classes.setdefault(rank, set()).add(state)
+    if all(len(seen) == 1 for seen in classes.values()):
+        return ()
+    matches = query.GetSubstructMatches(query, uniquify=False, useChirality=False, maxMatches=_AUTOMORPHISM_CAP)
+    if len(matches) >= _AUTOMORPHISM_CAP:
+        return ()
+    constitution_h = frame.constitution_h
+    added = [
+        sorted(n.GetIdx() for n in constitution_h.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() >= count)
+        for a in range(count)
+    ]
+    identity = tuple(sorted(enumerate(states)))
+    seen_states = {identity}
+    found: list[tuple[int, ...]] = []
+    for match in matches:
+        image = tuple(sorted((match[a], state) for a, state in enumerate(states)))
+        if image in seen_states:
+            continue
+        seen_states.add(image)
+        permutation = list(range(constitution_h.GetNumAtoms()))
+        for a, target in enumerate(match):
+            permutation[a] = target
+            for own, moved in zip(added[a], added[target], strict=True):
+                permutation[own] = moved
+        found.append(tuple(permutation))
+    frame.cache["placements"] = tuple(found)
+    return frame.cache["placements"]
+
+
+def _state_placement_ambiguity(frame: StereoFrame, mol: Chem.Mol, mapping, tokens: list[str]) -> list[str]:
+    """``tokens`` with ``?`` where the geometry reads differently under another placement of the charges and radicals.
+
+    The coordinates carry no charge or radical, so a skeleton that only these tell apart fits the stored drawing
+    both ways round; an element the two readings give different letters is not stated.
+    """
+
+    if not frame.elements or mol.GetNumAtoms() != frame.constitution_h.GetNumAtoms():
+        return tokens
+    if tuple(mapping) != tuple(range(len(mapping))):
+        return tokens
+    placements = _placements(frame)
+    if not placements:
+        return tokens
+    reference = canonical_tokens(frame, tokens)
+    symmetries = element_symmetries(frame)
+    coordinates = mol.GetConformer()
+    out = list(tokens)
+    for permutation in placements:
+        moved = Chem.Mol(mol)
+        Chem.RemoveStereochemistry(moved)
+        moved.RemoveAllConformers()
+        conformer = Chem.Conformer(moved.GetNumAtoms())
+        for i, source in enumerate(permutation):
+            conformer.SetAtomPosition(i, coordinates.GetAtomPosition(source))
+        moved.AddConformer(conformer, assignId=True)
+        try:
+            Chem.AssignStereochemistryFrom3D(moved)
+            rdCIPLabeler.AssignCIPLabels(moved)
+        except (ValueError, RuntimeError):
+            continue
+        other = _read_geometry(frame, moved, tuple(range(len(mapping))))
+        if canonical_tokens(frame, other) == reference:
+            continue
+        best: tuple[int, tuple[str, ...]] | None = None
+        for symmetry in symmetries:
+            image = permute_tokens(other, symmetry)
+            apart = sum(1 for a, b in zip(tokens, image, strict=True) if UNKNOWN not in (a, b) and a != b)
+            if best is None or apart < best[0]:
+                best = (apart, image)
+        assert best is not None
+        out = [t if t == x or x == UNKNOWN else UNKNOWN for t, x in zip(out, best[1], strict=True)]
+    return out
 
 
 def _chain_slots(frame: StereoFrame) -> dict[tuple[int, ...], int]:
@@ -1772,6 +1912,53 @@ def _full_tokens(frame: StereoFrame, iso_h: Chem.Mol) -> list[str]:
     return tokens
 
 
+def _dependent_variants(frame: StereoFrame, tokens: list[str]) -> list[list[str]]:
+    """``tokens`` with each bond its end's partial bonds decide (``frame.cache["dependent"]``) taken at its options.
+
+    Equal partial bonds leave such a bond not stereogenic where the display's own arms tie, and any letter where they
+    differ; unequal ones give it ``E`` or ``Z``.
+    """
+
+    dependent = frame.cache.get("dependent")
+    if not dependent:
+        return [tokens]
+    choices: list[tuple[str, ...]] = []
+    for i, first, second, *_rest in dependent:
+        differ = tokens[first] != tokens[second]
+        if frame.elements[i].kind == PARTIAL_BOND:
+            choices.append(("E", "Z") if differ else (NOT_STEREOGENIC, "E", "Z"))
+        elif tokens[i] in ("E", "Z"):
+            choices.append((tokens[i],))
+        else:
+            choices.append(("E", "Z") if differ else (NOT_STEREOGENIC,))
+    out = []
+    for picks in itertools.product(*choices):
+        variant = list(tokens)
+        for (i, *_rest), value in zip(dependent, picks, strict=True):
+            variant[i] = value
+        out.append(variant)
+    return out
+
+
+def _joint_isomers(frame: StereoFrame, isomers):
+    """``isomers``, each once more for every cis/trans assignment of the frame's joint bonds.
+
+    A joint bond (``frame.cache["joint"]``, element indices) is one the labeller reads only once the other joint bonds
+    are configured, so the enumeration of the constitution leaves it unspecified.
+    """
+
+    joint = frame.cache.get("joint", ())
+    for iso in isomers:
+        if not joint:
+            yield iso
+            continue
+        for senses in itertools.product((True, False), repeat=len(joint)):
+            configured = Chem.RWMol(iso)
+            for i, cis in zip(joint, senses, strict=True):
+                set_cis_trans(configured, frame.elements[i].atoms[0], frame.elements[i].atoms[1], cis)
+            yield configured.GetMol()
+
+
 def _chain_choices(element: StereoElement) -> tuple[str, ...]:
     """The values a chain element takes across the constitution's stereoisomers."""
 
@@ -1809,7 +1996,7 @@ def stereoisomers(frame: StereoFrame) -> list[tuple[tuple[str, ...], Chem.Mol]] 
     seen: dict[tuple[str, ...], Chem.Mol] = {}
     every: dict[tuple[str, ...], list[Chem.Mol]] = {}  # a resonance symmetry can give one vector several isomers
     try:
-        for iso in EnumerateStereoisomers(frame.constitution_h, options=options):
+        for iso in _joint_isomers(frame, EnumerateStereoisomers(frame.constitution_h, options=options)):
             base = _full_tokens(frame, iso)
             for combo in itertools.product(*choices):
                 tokens = list(base)
@@ -1822,10 +2009,11 @@ def stereoisomers(frame: StereoFrame) -> list[tuple[tuple[str, ...], Chem.Mol]] 
                 for picks in itertools.product(*centre_options):
                     for i, value in zip(pseudo, picks, strict=True):
                         tokens[i] = value
-                    vector = canonical_tokens(frame, tokens)
-                    seen.setdefault(vector, iso)
-                    if all(other is not iso for other in every.setdefault(vector, [])):
-                        every[vector].append(iso)
+                    for variant in _dependent_variants(frame, tokens):
+                        vector = canonical_tokens(frame, variant)
+                        seen.setdefault(vector, iso)
+                        if all(other is not iso for other in every.setdefault(vector, [])):
+                            every[vector].append(iso)
     except (ValueError, RuntimeError):
         frame.cache["isomers"] = None
         return None
@@ -1941,8 +2129,11 @@ def translate_cis_trans(frame: StereoFrame, word: str) -> list[str] | None:
 # ---------------------------------------------------------------------------
 
 
-def parse_supplied_label(frame: StereoFrame, label: str) -> list[str]:
+def parse_supplied_label(frame: StereoFrame, label: str, *, realizable_on: StereoFrame | None = None) -> list[str]:
     """Validate a supplied label against the molecule it labels.
+
+    ``realizable_on`` is a frame whose leading elements are ``frame``'s: the label is checked for a stereoisomer there
+    (the other elements ``?``), where the readings of the union frame apply.
 
     :raises CodedValueError: ``species_stereo_label_invalid`` when the label does
         not have one token per stereo element, a token of the wrong kind for its
@@ -1986,7 +2177,10 @@ def parse_supplied_label(frame: StereoFrame, label: str) -> list[str]:
                 f"token {position} ({token!r}) cannot label {_element_noun(element)}",
                 expected,
             )
-    if is_realizable(frame, tokens) is False:
+    target, checked = frame, tokens
+    if realizable_on is not None:
+        target, checked = realizable_on, [*tokens, *([UNKNOWN] * (len(realizable_on.elements) - len(tokens)))]
+    if is_realizable(target, checked) is False:
         raise _label_invalid(
             "the label names a configuration that no stereoisomer of this molecule has (for example a "
             "label for an element that is not stereogenic in the configuration the other tokens fix)",
