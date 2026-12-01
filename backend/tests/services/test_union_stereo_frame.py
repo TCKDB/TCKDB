@@ -441,6 +441,9 @@ def test_unaffected_species_take_the_display_path(smiles):
         ("C[C@H](O)[CH]c1ccccc1C", 2, "diastereomer"),
         ("OC1[CH]C=CC=C1", 2, "achiral"),
         ("CC1[CH]C=CC1C", 2, "diastereomer"),
+        ("CC=C1CCC(F)CC1", 1, "enantiomer"),
+        ("FC1[CH]C=C(C=CC)C=C1", 2, "diastereomer"),
+        ("CC=[C]C=CC", 2, "diastereomer"),
     ],
 )
 def test_species_stereo_kind_counts_the_elements_of_the_resonance_set(smiles, multiplicity, expected):
@@ -536,9 +539,98 @@ def test_each_symmetry_of_a_union_frame_is_kept_with_its_own_turned_letters():
     assert {perm for perm, flips in symmetries if flips} == {perm for perm, _flips in symmetries}
 
 
-def test_a_centre_the_ring_flip_turns_over_alone_beside_a_partial_bond_is_no_element():
+def test_a_centre_the_ring_flip_turns_over_alone_beside_a_ring_axis_is_no_element():
     stored = Chem.MolFromSmiles(FIXED.format(tag=""))
-    assert [e.kind for e in entry_frame(stored, stored, 2).elements] == ["double_bond", "partial_bond"]
+    assert [e.kind for e in entry_frame(stored, stored, 2).elements] == ["double_bond", "axial"]
+
+
+def test_exo_rotamers_of_a_fixed_centre_are_two_axis_configurations():
+    """The C-F configuration and the exo rotamer are one axis: flipping either flips ``Ra``/``Sa``, flipping both keeps it."""
+
+    stored = FIXED.format(tag="")
+    read: dict[tuple[str, float], str] = {}
+    for tag in ("@", "@@"):
+        for exo in (0.0, 180.0):
+            keys = set()
+            runs = [(3, order) for order in range(10)] + [(7, order) for order in range(3)]
+            for seed, order in runs:
+                payload = geometry(
+                    FIXED.format(tag=tag), [(FIXED_TORSIONS[0], exo), (FIXED_TORSIONS[1], 180.0)], seed=seed, order=order
+                )
+                for drawing in _fixed_drawings():
+                    keys.add(_key(drawing, 0, 2, geometries=[payload], stored=stored))
+            assert len(keys) == 1, (tag, exo, sorted(keys, key=str))
+            read[(tag, exo)] = keys.pop()[0]
+    assert all(set(descriptor.split(",")) <= {"E", "Ra", "Sa"} for descriptor in read.values()), read
+    assert all(descriptor.split(",")[1] in ("Ra", "Sa") for descriptor in read.values()), read
+    assert read[("@", 0.0)] != read[("@", 180.0)]
+    assert read[("@", 0.0)] != read[("@@", 0.0)]
+    assert read[("@", 0.0)] == read[("@@", 180.0)]
+    assert read[("@", 180.0)] == read[("@@", 0.0)]
+
+
+def test_an_axis_of_a_ring_form_gives_the_same_resonance_rank_and_display():
+    from app.chemistry import resonance
+
+    assert canonical_species_identity(_payload(FIXED.format(tag=""), 0, 2))[0] == "CC=CC1=C[CH]C(F)C=C1"
+    forms, _capped = resonance_forms(Chem.MolFromSmiles(FIXED.format(tag="")))
+    by_smiles = {Chem.MolToSmiles(f): resonance._rank(f) for f in forms}
+    assert by_smiles["C[CH]C=C1C=CC(F)C=C1"][4] == by_smiles["CC=CC1=C[CH]C(F)C=C1"][4] == -2
+    assert by_smiles["CC=CC1=C[CH]C(F)C=C1"] < by_smiles["C[CH]C=C1C=CC(F)C=C1"]
+
+
+# ---------------------------------------------------------------------------
+# An allene axis that exists only in another resonance form
+# ---------------------------------------------------------------------------
+
+ALLENE_FORM = "C[CH]C=C=CC"
+ALLENE_DEPOSITS = ["CC=[C]C=CC", ALLENE_FORM]
+
+
+def _allene_form_mol(torsion, seed=3):
+    """The allene form of ``CC=[C]C=CC`` with the given axis torsion and its radical end planar and trans."""
+
+    from rdkit.Chem import rdMolTransforms
+
+    from tests.services import _cumulene_fixtures as fx
+
+    mol = fx.build(ALLENE_FORM, torsion, seed=seed)
+    rdMolTransforms.SetDihedralDeg(mol.GetConformer(), 3, 2, 1, 0, 180.0)
+    return mol
+
+
+def test_the_two_enantiomers_of_an_axis_in_another_form_are_two_keys_over_atom_orders_and_drawings():
+    from tests.services import _cumulene_fixtures as fx
+
+    stored = "CC=[C]C=CC"
+    found = {}
+    for name, base in (("M", _allene_form_mol(-90.0)), ("P", fx.mirror(_allene_form_mol(-90.0)))):
+        keys = set()
+        for order in range(10):
+            xyz = fx.xyz(fx.renumbered(fx.rotated(base, order), order))
+            payload = GeometryPayload(xyz_text=xyz)
+            for deposit in [*ALLENE_DEPOSITS, *smiles_orders(stored, 2)]:
+                keys.add(_key(deposit, 0, 2, geometries=[payload], stored=stored))
+        assert len(keys) == 1, (name, sorted(keys, key=str))
+        found[name] = keys.pop()[0]
+    tokens = {name: descriptor.split(",") for name, descriptor in found.items()}
+    assert len(tokens["M"]) == len(tokens["P"]) == 3
+    assert [t for t in tokens["M"] if t in ("Ra", "Sa")] == ["Ra"]
+    assert [t for t in tokens["P"] if t in ("Ra", "Sa")] == ["Sa"]
+    assert [t for t in tokens["M"] if t not in ("Ra", "Sa")] == [t for t in tokens["P"] if t not in ("Ra", "Sa")]
+
+
+def test_an_axis_of_another_form_is_an_element_and_a_flat_geometry_leaves_it_unknown():
+    from tests.services import _cumulene_fixtures as fx
+
+    stored = Chem.MolFromSmiles("CC=[C]C=CC")
+    assert sorted(e.kind for e in entry_frame(stored, stored, 2).elements) == ["axial", "double_bond", "double_bond"]
+    flat = GeometryPayload(xyz_text=fx.xyz(_allene_form_mol(0.0)))
+    twisted = GeometryPayload(xyz_text=fx.xyz(_allene_form_mol(-90.0)))
+    read = _key("CC=[C]C=CC", 0, 2, geometries=[twisted])[0].split(",")
+    flat_read = _key("CC=[C]C=CC", 0, 2, geometries=[flat])[0].split(",")
+    assert read.count("Ra") == 1
+    assert flat_read[read.index("Ra")] == "?"
 
 
 # ---------------------------------------------------------------------------
