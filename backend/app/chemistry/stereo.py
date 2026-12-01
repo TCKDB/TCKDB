@@ -866,7 +866,7 @@ def element_symmetries(frame: StereoFrame) -> tuple[ElementSymmetry, ...]:
     return cached
 
 
-_FLIPPED = {"E": "Z", "Z": "E", "e": "z", "z": "e", "R": "S", "S": "R"}
+_FLIPPED = {"E": "Z", "Z": "E", "e": "z", "z": "e", "R": "S", "S": "R", "r": "s", "s": "r"}
 
 
 def permute_tokens(tokens, symmetry: ElementSymmetry) -> tuple[str, ...]:

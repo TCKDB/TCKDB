@@ -20,6 +20,7 @@ element and no symmetry keeps the display frame unchanged.
 from __future__ import annotations
 
 import dataclasses
+import itertools
 from dataclasses import dataclass
 
 from rdkit import Chem
@@ -518,11 +519,17 @@ def _bond_letter(mol: Chem.Mol, a: int, b: int, near: int, far: int) -> str:
     """The CIP letter of the double bond ``a``-``b`` of ``mol`` when ``near`` (on ``a``) and ``far`` (on ``b``) are cis."""
 
     work = Chem.RWMol(mol)
+    return _cis_letter(work, a, b, near, far, True)
+
+
+def _cis_letter(work: Chem.RWMol, a: int, b: int, near: int, far: int, cis: bool) -> str:
+    """:func:`_bond_letter` on ``work``, which may carry other configured elements; ``cis`` false puts them trans."""
+
     bond = work.GetBondBetweenAtoms(a, b)
     if bond is None or bond.GetBondType() != Chem.BondType.DOUBLE:
         return stereo.UNKNOWN
     bond.SetStereoAtoms(*((near, far) if bond.GetBeginAtomIdx() == a else (far, near)))
-    bond.SetStereo(Chem.BondStereo.STEREOCIS)
+    bond.SetStereo(Chem.BondStereo.STEREOCIS if cis else Chem.BondStereo.STEREOTRANS)
     probe = work.GetMol()
     try:
         rdCIPLabeler.AssignCIPLabels(probe)
@@ -531,52 +538,143 @@ def _bond_letter(mol: Chem.Mol, a: int, b: int, near: int, far: int) -> str:
     return stereo._bond_token(probe.GetBondBetweenAtoms(a, b))
 
 
-def _turns(form: Chem.Mol, other: Chem.Mol, back: list[int], atoms: tuple[int, ...]) -> bool:
-    """Whether the same geometry about the bond ``atoms`` of ``other`` reads as the opposite letter on the image of
-    ``form`` under the automorphism whose inverse is ``back``.
+def _ends(mol: Chem.Mol, a: int, b: int) -> tuple[int, int] | None:
+    """The lowest neighbour of ``a`` other than ``b`` and of ``b`` other than ``a``."""
+
+    near = [n.GetIdx() for n in mol.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() != b]
+    far = [n.GetIdx() for n in mol.GetAtomWithIdx(b).GetNeighbors() if n.GetIdx() != a]
+    return (min(near), min(far)) if near and far else None
+
+
+def _plain_bond_letters(form: Chem.Mol, other: Chem.Mol, back: list[int], atoms: tuple[int, ...]) -> tuple[str, str] | None:
+    """The letters of the same geometry about the bond ``atoms`` of ``other`` and on the image of ``form`` under the
+    automorphism whose inverse is ``back``, each with only that bond configured.
 
     The image is read on ``form`` itself, at the atoms ``back`` sends the bond to: the labeller then sees one atom
-    order per molecule, which keeps its letters consistent where they depend on atom order.
+    order per molecule, which keeps its letters consistent where they depend on atom order. The letters are opposite
+    when the automorphism turns the bond's letter over.
     """
 
     a, b = atoms
-    near = [n.GetIdx() for n in other.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() != b]
-    far = [n.GetIdx() for n in other.GetAtomWithIdx(b).GetNeighbors() if n.GetIdx() != a]
-    if not near or not far:
-        return False
-    first, second = min(near), min(far)
-    letters = (
+    ends = _ends(other, a, b)
+    if ends is None:
+        return None
+    first, second = ends
+    return (
         _bond_letter(form, back[a], back[b], back[first], back[second]),
         _bond_letter(other, a, b, first, second),
     )
-    return letters[0] in ("E", "Z") and letters[1] in ("E", "Z") and letters[0] != letters[1]
 
 
-def _centre_letter(mol: Chem.Mol, atom: int, sequence: list[int]) -> str:
-    """The CIP letter of the centre ``atom`` when its neighbours, in the order ``sequence``, run counter-clockwise."""
+def _opposite(letters: tuple[str, str], alphabet: str) -> bool:
+    return letters[0] in alphabet and letters[1] in alphabet and letters[0].upper() != letters[1].upper()
 
-    work = Chem.RWMol(mol)
+
+def _set_centre(work: Chem.RWMol, atom: int, sequence: list[int], counter_clockwise: bool = True) -> None:
+    """Tag ``atom`` so its neighbours, in the order ``sequence``, run counter-clockwise (or clockwise)."""
+
     centre = work.GetAtomWithIdx(atom)
     actual = [sequence.index(b.GetOtherAtomIdx(atom)) for b in centre.GetBonds()]
     swaps = sum(1 for i in range(len(actual)) for j in range(i + 1, len(actual)) if actual[i] > actual[j])
-    odd = swaps % 2 == 1
-    centre.SetChiralTag(Chem.ChiralType.CHI_TETRAHEDRAL_CW if odd else Chem.ChiralType.CHI_TETRAHEDRAL_CCW)
+    ccw = (swaps % 2 == 0) == counter_clockwise
+    centre.SetChiralTag(Chem.ChiralType.CHI_TETRAHEDRAL_CCW if ccw else Chem.ChiralType.CHI_TETRAHEDRAL_CW)
+
+
+def _label_centre(work: Chem.RWMol, atom: int, legacy: bool = True) -> str:
+    """The letter of ``atom``; ``legacy`` first cleans tags the legacy perception drops (it also drops those that
+    only other configured elements make real)."""
+
     probe = work.GetMol()
     try:
-        Chem.AssignStereochemistry(probe, cleanIt=True, force=True)
+        if legacy:
+            Chem.AssignStereochemistry(probe, cleanIt=True, force=True)
         rdCIPLabeler.AssignCIPLabels(probe)
     except (ValueError, RuntimeError):
         return stereo.UNKNOWN
     return stereo._atom_token(probe.GetAtomWithIdx(atom))
 
 
-def _turns_centre(form: Chem.Mol, other: Chem.Mol, back: list[int], atom: int) -> bool:
-    """Whether the same arrangement about the centre ``atom`` of ``other`` reads as the opposite letter on the image of
-    ``form`` under the automorphism whose inverse is ``back`` (read on ``form`` itself, as in :func:`_turns`)."""
+def _centre_letter(mol: Chem.Mol, atom: int, sequence: list[int]) -> str:
+    """The CIP letter of the centre ``atom`` when its neighbours, in the order ``sequence``, run counter-clockwise."""
 
+    work = Chem.RWMol(mol)
+    _set_centre(work, atom, sequence)
+    return _label_centre(work, atom)
+
+
+def _plain_centre_letters(form: Chem.Mol, other: Chem.Mol, back: list[int], atom: int) -> tuple[str, str]:
     sequence = sorted(n.GetIdx() for n in other.GetAtomWithIdx(atom).GetNeighbors())
-    letters = (_centre_letter(form, back[atom], [back[n] for n in sequence]), _centre_letter(other, atom, sequence))
-    return all(t in ("R", "S") for t in letters) and letters[0] != letters[1]
+    return _centre_letter(form, back[atom], [back[n] for n in sequence]), _centre_letter(other, atom, sequence)
+
+
+#: Other elements configured at once when a letter needs them to be told (their senses decide what outranks what).
+_CONFIGURED_CAP = 4
+
+
+def _usable(kind: str, atoms: tuple[int, ...], form: Chem.Mol, other: Chem.Mol, back: list[int]) -> bool:
+    if kind == "tetrahedral":
+        return other.GetAtomWithIdx(atoms[0]).GetDegree() >= 3 and form.GetAtomWithIdx(back[atoms[0]]).GetDegree() >= 3
+    a, b = atoms
+    bond, image = other.GetBondBetweenAtoms(a, b), form.GetBondBetweenAtoms(back[a], back[b])
+    return (
+        bond is not None
+        and image is not None
+        and bond.GetBondType() == image.GetBondType() == Chem.BondType.DOUBLE
+        and _ends(other, a, b) is not None
+        and _ends(form, back[a], back[b]) is not None
+    )
+
+
+def _configure(work: Chem.RWMol, kind: str, atoms: tuple[int, ...], other: Chem.Mol, back: list[int] | None, sense: bool) -> None:
+    """Fix the element ``atoms`` of ``other`` in ``work``, or its image through ``back`` when given."""
+
+    image = (lambda i: i) if back is None else (lambda i: back[i])
+    if kind == "tetrahedral":
+        sequence = sorted(n.GetIdx() for n in other.GetAtomWithIdx(atoms[0]).GetNeighbors())
+        _set_centre(work, image(atoms[0]), [image(n) for n in sequence], sense)
+        return
+    a, b = atoms
+    ends = _ends(other, a, b)
+    assert ends is not None
+    bond = work.GetBondBetweenAtoms(image(a), image(b))
+    near, far = image(ends[0]), image(ends[1])
+    bond.SetStereoAtoms(*((near, far) if bond.GetBeginAtomIdx() == image(a) else (far, near)))
+    bond.SetStereo(Chem.BondStereo.STEREOCIS if sense else Chem.BondStereo.STEREOTRANS)
+
+
+def _configured_letters(
+    form: Chem.Mol, other: Chem.Mol, back: list[int], target: tuple[str, tuple[int, ...]], others
+) -> tuple[str, str]:
+    """The letters of ``target`` (``kind``, ``atoms``) of ``other`` and at its image on ``form`` with ``others`` (up to
+    :data:`_CONFIGURED_CAP` of the frame's other elements) configured the same on both, the first of their
+    senses (in a fixed order) at which both letters are defined."""
+
+    kind, atoms = target
+    usable = [(k, a) for k, a in others if _usable(k, a, form, other, back)][:_CONFIGURED_CAP]
+    last = (stereo.UNKNOWN, stereo.UNKNOWN)
+    alphabet = "RSrs" if kind == "tetrahedral" else "EZ"
+    for senses in itertools.product((True, False), repeat=len(usable)):
+        here, there = Chem.RWMol(other), Chem.RWMol(form)
+        for (k, a), sense in zip(usable, senses, strict=True):
+            _configure(here, k, a, other, None, sense)
+            _configure(there, k, a, other, back, sense)
+        if kind == "tetrahedral":
+            sequence = sorted(n.GetIdx() for n in other.GetAtomWithIdx(atoms[0]).GetNeighbors())
+            _set_centre(here, atoms[0], sequence)
+            _set_centre(there, back[atoms[0]], [back[n] for n in sequence])
+            letters = (_label_centre(there, back[atoms[0]], not usable), _label_centre(here, atoms[0], not usable))
+        else:
+            a, b = atoms
+            ends = _ends(other, a, b)
+            assert ends is not None
+            letters = (
+                _cis_letter(there, back[a], back[b], back[ends[0]], back[ends[1]], True),
+                _cis_letter(here, a, b, ends[0], ends[1], True),
+            )
+        last = letters
+        if letters[0] in alphabet and letters[1] in alphabet:
+            return letters
+    return last
 
 
 def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: tuple, signatures: set, forms_of: dict):
@@ -621,7 +719,7 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
     perms: set[tuple[int, ...]] = {identity}
     symmetries: set[stereo.ElementSymmetry] = {(identity, None)}
     seen: set[tuple[int, ...]] = set()
-    turns: dict[tuple, bool] = {}
+    turns: dict[tuple, tuple[str, str] | None] = {}
     for sigma in matches:
         restricted = tuple(sigma[a] for a in active_atoms)
         if restricted in seen:
@@ -654,12 +752,24 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
                     continue
                 reach = [*target.atoms, *(n for a in target.atoms for n in neighbours[a])]
                 key = (slot[id(form)], slot[id(other)], perm[i], tuple(order[a] for a in reach))
+                centre = element.kind == "tetrahedral" and target.kind == "tetrahedral"
+                alphabet = "RSrs" if centre else "EZ"
                 if key not in turns:
-                    if element.kind == "tetrahedral" and target.kind == "tetrahedral":
-                        turns[key] = _turns_centre(form, other, order, target.atoms[0])
-                    else:
-                        turns[key] = _turns(form, other, order, target.atoms)
-                turned.append(turns[key])
+                    turns[key] = (
+                        _plain_centre_letters(form, other, order, target.atoms[0])
+                        if centre
+                        else _plain_bond_letters(form, other, order, target.atoms)
+                    )
+                letters = turns[key]
+                if letters is not None and not all(t in alphabet for t in letters):
+                    others = [
+                        (e.kind, e.atoms)
+                        for j, e in enumerate(frame.elements)
+                        if j != perm[i] and e.kind in ("tetrahedral", "double_bond")
+                    ]
+                    if others:
+                        letters = _configured_letters(form, other, order, (target.kind, target.atoms), others)
+                turned.append(letters is not None and _opposite(letters, alphabet))
             symmetries.add((perm, tuple(turned) if any(turned) else None))
     return tuple(sorted(perms)), tuple(sorted(symmetries, key=lambda s: (s[0], s[1] or ())))
 
