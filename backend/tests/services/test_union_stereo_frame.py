@@ -878,3 +878,44 @@ def test_a_label_on_the_deposit_of_the_other_form_names_the_axis(token):
     assert descriptor.count(token) == 1
     assert len(descriptor) == 3
 
+
+
+def test_an_isomeric_query_on_an_axis_of_another_form_has_a_wildcard_there():
+    from app.services.species_resolution import query_stereo_patterns
+
+    stored = "CC=[C]C=CC"
+    kinds = [e.kind for e in entry_frame(Chem.MolFromSmiles(stored), Chem.MolFromSmiles(stored), 2).elements]
+    assert kinds.count("axial") == 1
+    axis = kinds.index("axial")
+    for query in ("C[CH]C=[C@]=CC", "CC=[C]C=CC"):
+        patterns = query_stereo_patterns(_payload(query), display_smiles=stored)
+        assert patterns is not None and all(p[axis] == stereo.WILDCARD for p in patterns), (query, patterns)
+
+
+def _bent_vinyl_form(angle, torsion, seed=3):
+    """The allene form of ``CC=[C]C=CC`` with its middle carbon bent to ``angle`` degrees and the twist ``torsion`` about the bond to the radical end."""
+
+    from rdkit.Chem import rdMolTransforms
+
+    mol = _allene_form_mol(-90.0, seed=seed)
+    conformer = mol.GetConformer()
+    rdMolTransforms.SetAngleDeg(conformer, 4, 3, 2, angle)
+    rdMolTransforms.SetDihedralDeg(conformer, 4, 3, 2, 1, torsion)
+    return mol
+
+
+@pytest.mark.parametrize("torsion", [35.0, -35.0, 160.0, -160.0])
+def test_a_bent_sigma_radical_reads_no_axis_whatever_its_twist(torsion):
+    from tests.services import _cumulene_fixtures as fx
+
+    payload = GeometryPayload(xyz_text=fx.xyz(_bent_vinyl_form(135.0, torsion)))
+    descriptor = _key("CC=[C]C=CC", 0, 2, geometries=[payload])[0].split(",")
+    assert "Ra" not in descriptor and "Sa" not in descriptor, descriptor
+
+
+def test_two_twisted_conformers_of_a_bent_sigma_radical_are_no_contradiction():
+    from tests.services import _cumulene_fixtures as fx
+
+    payloads = [GeometryPayload(xyz_text=fx.xyz(_bent_vinyl_form(135.0, t))) for t in (35.0, -35.0)]
+    descriptor = _key("CC=[C]C=CC", 0, 2, geometries=payloads)[0].split(",")
+    assert "Ra" not in descriptor and "Sa" not in descriptor, descriptor

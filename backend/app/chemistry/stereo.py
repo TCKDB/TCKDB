@@ -101,7 +101,7 @@ constitutionally equal arms that each hold one allene axis (``CC=C=CC(C)C=C=CC``
 equal, ``r`` or ``s`` when they differ, because an ``Ra`` arm outranks an ``Sa`` arm (IUPAC 2013 P-92.5, Rule 5); see
 :func:`pseudo_geometry_token`.
 
-An alkylidene ring has an axis of the same kind: an exocyclic double bond whose ring end has two equal ring arms,
+An alkylidene ring of four or six atoms has an axis of the same kind: an exocyclic double bond whose ring end has two equal ring arms,
 and a centre opposite it with two equal ring arms (``CC=C1CCC(F)CC1``). The bond and the centre are then one axial
 element from the centre to the exo atom, ``Ra`` for a negative torsion between the CIP-higher substituents of its two
 ends, and it is read from geometry only.
@@ -714,6 +714,10 @@ def unrepresented_stereo_kinds(smiles: str) -> tuple[str, ...]:
     return tuple(r for r in (R_AXIAL_SMALL_RING, R_ALLENE_DEPENDENT, R_CUMULENE_TIED_END) if r in reasons)
 
 
+#: Ring sizes whose centre-to-exo torsion follows the configuration (larger rings fold it either way).
+_RING_AXIS_SIZES = (4, 6)
+
+
 def _ring_axes(mol_h: Chem.Mol, ranks_h: list[int], ranks: list[int], found: list[StereoElement]) -> list[StereoElement]:
     """``found`` with each alkylidene-ring pair (exo double bond, opposite centre) replaced by one axial element.
 
@@ -737,7 +741,7 @@ def _ring_axes(mol_h: Chem.Mol, ranks_h: list[int], ranks: list[int], found: lis
             found_axes = []
             for ring in (r for r in rings if x in r):
                 size, at = len(ring), ring.index(x)
-                if size % 2 or mol_h.GetAtomWithIdx(x).GetDegree() != 3:
+                if size not in _RING_AXIS_SIZES or mol_h.GetAtomWithIdx(x).GetDegree() != 3:
                     continue
                 arms = (ring[(at - 1) % size], ring[(at + 1) % size])
                 z = ring[(at + size // 2) % size]
@@ -2292,6 +2296,8 @@ def _element_noun(element: StereoElement) -> str:
         return "a cumulated chain with stereo-bearing arms at one end (only '?')"
     if element.never_settled:
         return f"a cyclic allene in a ring of {_SMALL_RING_MAX} or fewer (only '?')"
+    if element.kind == _AXIAL and element.ring_arms:
+        return "an alkylidene-ring axis (Ra or Sa)"
     return {
         _TETRAHEDRAL: "a tetrahedral centre",
         _DOUBLE_BOND: "a double bond",

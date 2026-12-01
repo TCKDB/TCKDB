@@ -24,8 +24,10 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import math
 from dataclasses import dataclass
 
+import numpy as np
 from rdkit import Chem
 from rdkit.Chem import rdCIPLabeler, rdMolTransforms
 from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions
@@ -257,11 +259,32 @@ def _with_coordinates(constitution: Chem.Mol, coordinates) -> Chem.Mol | None:
     return with_h
 
 
+#: An allene axis of another resonance form is read only when each cumulated middle atom is this close to linear
+#: (degrees); a bent sigma radical has a conformational twist, not an axis.
+_AXIS_MIN_ANGLE = 165.0
+
+
+def _is_linear(positions, chain: tuple[int, ...]) -> bool:
+    """Whether every interior atom of ``chain`` has a bond angle of at least :data:`_AXIS_MIN_ANGLE`."""
+
+    for before, middle, after in zip(chain, chain[1:], chain[2:], strict=False):
+        a, b = positions[before] - positions[middle], positions[after] - positions[middle]
+        norm = float(np.linalg.norm(a) * np.linalg.norm(b))
+        if norm < 1e-6:
+            return False
+        angle = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(a, b)) / norm))))
+        if angle < _AXIS_MIN_ANGLE:
+            return False
+    return True
+
+
 def _axis_letter(constitution: Chem.Mol, coordinates, element: stereo.StereoElement) -> str:
     """``Ra``/``Sa`` of the axis ``element`` read on the form ``constitution`` where it exists."""
 
     with_h = _with_coordinates(constitution, coordinates)
     if with_h is None:
+        return stereo.UNKNOWN
+    if not element.ring_arms and not _is_linear(with_h.GetConformer().GetPositions(), element.chain):
         return stereo.UNKNOWN
     try:
         return stereo.chain_geometry_token(element, with_h, range(with_h.GetNumAtoms()))
@@ -1029,7 +1052,7 @@ def query_tokens(entry: EntryFrame) -> list[str]:
     markable = set()
     for element in stereo.frame_from_mol(entry.drawn).elements:
         slot = position.get(_slot_key(element), position.get((stereo.PARTIAL_BOND, element.atoms)))
-        if slot is not None:
+        if slot is not None and not (frame.elements[slot].ring_arms or frame.elements[slot].other_form):
             markable.add(slot)
     return [stereo.WILDCARD if t == stereo.UNKNOWN and i not in markable else t for i, t in enumerate(tokens)]
 

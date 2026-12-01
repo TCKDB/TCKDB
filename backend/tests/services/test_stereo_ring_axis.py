@@ -63,11 +63,21 @@ def _by_volume(mol: Chem.Mol) -> str:
 
 
 def _configuration(mol: Chem.Mol) -> int:
-    """+1 or -1: a ring-flip-proof invariant of the configuration (the centre's local chirality times the exo cis/trans)."""
+    """+1 or -1: a ring-flip-proof invariant of the configuration (the centre's local chirality times the exo cis/trans).
+
+    The exo atom is atom 1, the ring end atom 2 and the methyl (or oxime O) atom 0; the centre carries the only F.
+    """
 
     p = mol.GetConformer().GetPositions()
-    local = np.sign(_volume(p[ARM1] - p[CENTRE], p[ARM2] - p[CENTRE], p[F] - p[CENTRE], np.zeros(3)))
-    a, b, c, d = (p[i] for i in (CH3, EXO, END, S1))
+    f = next(a.GetIdx() for a in mol.GetAtoms() if a.GetSymbol() == "F")
+    centre = next(n.GetIdx() for n in mol.GetAtomWithIdx(f).GetNeighbors())
+    s1 = min(n.GetIdx() for n in mol.GetAtomWithIdx(END).GetNeighbors() if n.IsInRing())
+    distance = Chem.GetDistanceMatrix(mol)
+    arm1, arm2 = sorted(
+        (n.GetIdx() for n in mol.GetAtomWithIdx(centre).GetNeighbors() if n.IsInRing()), key=lambda i: distance[i][s1]
+    )
+    local = np.sign(_volume(p[arm1] - p[centre], p[arm2] - p[centre], p[f] - p[centre], np.zeros(3)))
+    a, b, c, d = (p[i] for i in (CH3, EXO, END, s1))
     b1, b2, b3 = b - a, c - b, d - c
     angle = np.degrees(np.arctan2(np.dot(np.cross(np.cross(b1, b2), np.cross(b2, b3)), b2 / np.linalg.norm(b2)),
                                   np.dot(np.cross(b1, b2), np.cross(b2, b3))))
@@ -97,8 +107,9 @@ def test_the_ring_axis_token_is_the_signed_volume_rule_of_its_tetrahedron():
             assert _read(variant) == _by_volume(variant)
 
 
-def test_the_ring_axis_token_is_one_per_configuration_over_chair_and_boat_conformers():
-    mol = Chem.AddHs(Chem.MolFromSmiles(SMILES))
+@pytest.mark.parametrize("smiles", [SMILES, "CC=C1CC(F)C1", "CC=C1C=CC(F)C=C1", "ON=C1CCC(F)CC1"])
+def test_the_ring_axis_token_is_one_per_configuration_over_every_ring_conformer(smiles):
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
     ids = list(AllChem.EmbedMultipleConfs(mol, 60, randomSeed=11))
     AllChem.MMFFOptimizeMoleculeConfs(mol, maxIters=500)
     by_configuration: dict[int, set[str]] = {1: set(), -1: set()}
@@ -106,13 +117,13 @@ def test_the_ring_axis_token_is_one_per_configuration_over_chair_and_boat_confor
         single = Chem.Mol(mol, confId=conformer)
         single.RemoveAllConformers()
         single.AddConformer(mol.GetConformer(conformer), assignId=True)
-        by_configuration[_configuration(single)].add(_read(single))
+        by_configuration[_configuration(single)].add(_read(single, smiles))
     assert by_configuration[1] and by_configuration[-1], by_configuration
     assert by_configuration[1] | by_configuration[-1] == {"Ra", "Sa"}
-    assert len(by_configuration[1]) == len(by_configuration[-1]) == 1
+    assert len(by_configuration[1]) == len(by_configuration[-1]) == 1, by_configuration
 
 
-@pytest.mark.parametrize("smiles", ["CC=C1CCC(CC)CC1", "CC=C1CC(F)C1", "CC=C1CCCC(F)CCC1", "CC=C1CCC(C)(CC)CC1", "ON=C1CCC(F)CC1"])
+@pytest.mark.parametrize("smiles", ["CC=C1CCC(CC)CC1", "CC=C1CC(F)C1", "CC=C1CCC(C)(CC)CC1", "ON=C1CCC(F)CC1"])
 def test_other_alkylidene_rings_with_a_far_centre_read_ra_and_sa(smiles):
     frame = _frame(smiles)
     assert [e.kind for e in frame.elements] == ["axial"]
@@ -120,13 +131,14 @@ def test_other_alkylidene_rings_with_a_far_centre_read_ra_and_sa(smiles):
     assert {_read(base, smiles), _read(fx.mirror(base), smiles)} == {"Ra", "Sa"}
 
 
-@pytest.mark.parametrize("smiles", ["CC=C1CCC(F)C1", "C=C1CCC(F)CC1", "CC=C1CCCCC1"])
+@pytest.mark.parametrize("smiles", ["CC=C1CCC(F)C1", "C=C1CCC(F)CC1", "CC=C1CCCCC1", "CC=C1CCCC(F)CCC1", "CC=C1CCCCC(F)CCCC1"])
 def test_an_alkylidene_ring_without_an_axis_keeps_its_own_elements(smiles):
     assert "axial" not in [e.kind for e in _frame(smiles).elements]
 
 
-def test_a_ring_axis_stated_in_the_smiles_marks_is_unknown_not_resolved():
-    resolved = stereo.resolve_stereo(_frame(), geometries=[])
+@pytest.mark.parametrize("smiles", ["C/C=C1/CC[C@H](F)CC1", "C/C=C1/CC[C@@H](F)CC1"])
+def test_a_ring_axis_stated_in_the_smiles_marks_is_unknown_not_resolved(smiles):
+    resolved = stereo.resolve_stereo(_frame(smiles), geometries=[])
     assert resolved.descriptor == "?"
 
 
@@ -152,3 +164,23 @@ def test_a_centre_with_two_carbon_substituents_ranks_them_by_cip():
 @pytest.mark.parametrize("smiles", ["CC=C1C(C)CC(F)(Cl)CC1C", "CC=C1C(C(C)F)CC(F)(Cl)CC1C(C)F"])
 def test_a_ring_that_carries_other_stereo_keeps_its_own_elements(smiles):
     assert "axial" not in [e.kind for e in _frame(smiles).elements]
+
+
+def test_a_wrong_letter_at_a_ring_axis_is_refused_naming_a_ring_axis():
+    from app.api.error_contract import CodedValueError
+
+    with pytest.raises(CodedValueError) as excinfo:
+        stereo.resolve_stereo(_frame(), geometries=[], supplied_label="R")
+    assert "alkylidene-ring axis (Ra or Sa)" in str(excinfo.value)
+    assert "allene" not in str(excinfo.value).split("cannot label")[1].split(".")[0]
+
+
+def test_an_isomeric_query_on_a_ring_axis_has_a_wildcard_there():
+    from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
+    from app.services.species_resolution import query_stereo_patterns
+
+    for query in ("C/C=C1/CC[C@H](F)CC1", SMILES):
+        patterns = query_stereo_patterns(
+            SpeciesEntryIdentityPayload(smiles=query, charge=0, multiplicity=1), display_smiles=SMILES
+        )
+        assert patterns == ((stereo.WILDCARD,),), (query, patterns)
