@@ -237,6 +237,29 @@ def test_a_ref_does_not_skip_the_refusal(db_session, client):
     assert resp.status_code == 422, resp.text
 
 
+@pytest.mark.parametrize(
+    "handle",
+    [
+        "species_ref=spc_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "species_ref={species_ref}",
+        "species_entry_ref={entry_ref}",
+        "species_id={species_id}",
+        "species_entry_id={entry_id}",
+    ],
+)
+def test_a_handle_does_not_skip_the_calculations_refusal(db_session, client, handle):
+    radical = _entry(db_session, "[OH]", multiplicity=2)
+    handle = handle.format(
+        species_ref=radical.species.public_ref,
+        entry_ref=radical.public_ref,
+        species_id=radical.species.id,
+        entry_id=radical.id,
+    )
+    resp = client.get(f"{CALC_SEARCH}?{_qs('[OH-]', charge=0)}&{handle}")
+    assert resp.status_code == 422, resp.text
+    assert "species_smiles_charge_mismatch" in resp.text
+
+
 # ---------------------------------------------------------------------------
 # Reactions
 # ---------------------------------------------------------------------------

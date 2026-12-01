@@ -149,6 +149,7 @@ from app.services.scientific_read.species import search_species
 from app.services.scientific_read.species_identity import (
     species_entry_label_for,
 )
+from app.services.scientific_read.structure_query import query_identity_and_charge
 from app.services.software_resolution import software_name_clause, workflow_tool_name_clause
 
 _LEGAL_INCLUDE_TOKENS: set[str] = {
@@ -245,6 +246,8 @@ def search_species_calculations(
         endpoint="/scientific/species-calculations/search",
     )
     _validate_ranking(request)
+    if request.smiles is not None:
+        query_identity_and_charge(request.smiles, charge=request.charge)
 
     # Reconcile species_id+species_ref, species_entry_id+
     # species_entry_ref, and level_of_theory_id+level_of_theory_ref.
