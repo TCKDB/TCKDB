@@ -33,7 +33,6 @@ from app.chemistry.identity_key import identity_key_of_smiles
 from app.chemistry.species import (
     drawn_identity_mol_from_smiles,
     formal_charge,
-    identity_mol_from_smiles,
     strip_isotopes,
 )
 from app.chemistry.stereo import constitution_mol
