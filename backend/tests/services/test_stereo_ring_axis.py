@@ -112,7 +112,7 @@ def test_the_ring_axis_token_is_one_per_configuration_over_chair_and_boat_confor
     assert len(by_configuration[1]) == len(by_configuration[-1]) == 1
 
 
-@pytest.mark.parametrize("smiles", ["CC=C1CCC(CC)CC1", "CC=C1CC(F)C1", "CC=C1CCC(F)CCC1"])
+@pytest.mark.parametrize("smiles", ["CC=C1CCC(CC)CC1", "CC=C1CC(F)C1", "CC=C1CCCC(F)CCC1", "CC=C1CCC(C)(CC)CC1", "ON=C1CCC(F)CC1"])
 def test_other_alkylidene_rings_with_a_far_centre_read_ra_and_sa(smiles):
     frame = _frame(smiles)
     assert [e.kind for e in frame.elements] == ["axial"]
@@ -133,3 +133,17 @@ def test_a_ring_axis_stated_in_the_smiles_marks_is_unknown_not_resolved():
 def test_a_ring_axis_label_may_be_ra_sa_or_unknown():
     for label in ("Ra", "Sa", "?"):
         assert stereo.resolve_stereo(_frame(), geometries=[], supplied_label=label).descriptor == label
+
+
+def test_a_centre_with_two_carbon_substituents_ranks_them_by_cip():
+    """``CC=C1CCC(C)(CC)CC1``: the ethyl outranks the methyl, so the axis follows (ethyl, methyl, exo methyl, H)."""
+
+    smiles = "CC=C1CCC(C)(CC)CC1"
+    methyl, ethyl = 6, 7
+    for seed in (3, 5):
+        mol = _embedded(seed, smiles)
+        for variant in (mol, fx.mirror(mol)):
+            p = variant.GetConformer().GetPositions()
+            h_exo = next(n.GetIdx() for n in variant.GetAtomWithIdx(EXO).GetNeighbors() if n.GetAtomicNum() == 1)
+            ra = (_volume(p[ethyl], p[methyl], p[CH3], p[h_exo]) > 0) == _ra_volume_is_positive()
+            assert _read(variant, smiles) == ("Ra" if ra else "Sa")
