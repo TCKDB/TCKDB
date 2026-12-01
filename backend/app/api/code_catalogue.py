@@ -1293,9 +1293,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/api/errors.py",
             note=(
                 "The operational-error handler's fallback_code, and it is unreachable: that handler always passes an "
-                "explicit code (database_unavailable; query_timeout on SQLSTATE 57014; record_immutable on 55000), and error_envelope reads "
-                "the fallback only when code is falsy. Listed because a future edit that stops setting code would "
-                "emit it, and an enumeration that omits a fallback goes stale silently."
+                "explicit code (database_unavailable; query_timeout on SQLSTATE 57014; record_immutable on 55000), "
+                "and error_envelope reads the fallback only when code is falsy. Listed because a future edit that "
+                "stops setting code would emit it, and an enumeration that omits a fallback goes stale silently."
             )),
     ApiCode("database_request_failed", 500, Surface.response_literal,
             "backend/app/api/errors.py",

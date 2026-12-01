@@ -893,7 +893,8 @@ def _database_error_handler(request: Request, exc: DBAPIError) -> JSONResponse:
     """500 ``database_request_failed``: the database refused, and it is not ours to retry.
 
     The catch-all for a driver error that is neither an ``IntegrityError``
-    (409) nor an ``OperationalError`` (503): a deferred trigger raising
+    (409) nor an ``OperationalError`` (503, or 409 ``record_immutable`` on a
+    guard's 55000): a deferred trigger raising
     (``P0001``), a ``DataError`` such as ``22023`` at commit, a
     ``ProgrammingError`` from a schema that has drifted. Starlette dispatches
     by MRO, so the two handlers above still win for their own classes. Before

@@ -1353,7 +1353,11 @@ class TestFailedRunTextWithheld:
             assert warning["summary"] == "Configured warning"
             assert warning["details_json"]["summary"] == "Configured warning"
             assert warning["details_json"]["findings"][0]["message"] == "Missing source artifact summary."
-            untouched = [e for e in events if e["details_json"] is None or e["details_json"]["status"] != "machine_review_failed"]
+            untouched = [
+                e
+                for e in events
+                if e["details_json"] is None or e["details_json"]["status"] != "machine_review_failed"
+            ]
             assert untouched == [e for e in admin_events if e["id"] in {u["id"] for u in untouched}]
             assert len(untouched) == len(admin_events) - 1
 
