@@ -127,6 +127,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'electronic_state_label_invalid': _R18,
     'email_taken': _R04,
     'species_smiles_invalid': _R18,
+    'species_smiles_hydrogen_folded': _R18,
     'energy_correction_scheme_frequency_level_not_applicable': _R13,
     'energy_correction_scheme_frequency_level_without_energy_level': _R13,
     'energy_correction_scheme_identity_conflict': _R13,

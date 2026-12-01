@@ -15,6 +15,7 @@ from app.chemistry.geometry import resolve_element_symbol
 from app.chemistry.identity_key import ELECTRON_IDENTITY_KEY, species_identity_key
 from app.chemistry.isotopes import normalize_isotope, validate_isotope
 from app.chemistry.resonance import resonance_representative
+from app.chemistry.smiles_reading import mol_from_smiles
 from app.db.models.common import MoleculeKind, StereoKind
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.scientific_checks import (
@@ -126,7 +127,7 @@ def drawn_identity_mol_from_smiles(smiles: str) -> Chem.Mol:
     """The identity molecule exactly as drawn: :func:`identity_mol_from_smiles` before the display step."""
 
     check_species_smiles(smiles)
-    mol = Chem.MolFromSmiles(smiles)
+    mol = mol_from_smiles(smiles)
     if mol is None:
         raise ValueError("RDKit failed to parse species_entry.smiles")
     check_no_wildcard_atom(mol)
@@ -274,7 +275,7 @@ def element_counts_from_smiles(smiles: str) -> Counter[str]:
     :raises ValueError: If RDKit cannot parse the SMILES string.
     """
 
-    mol = Chem.MolFromSmiles(smiles)
+    mol = mol_from_smiles(smiles)
     if mol is None:
         raise ValueError(f"RDKit failed to parse SMILES: {smiles}")
     mol = Chem.AddHs(mol)
@@ -305,7 +306,7 @@ def species_smiles_has_any_bonds(smiles: str) -> bool:
     :raises ValueError: If RDKit cannot parse the SMILES string.
     """
 
-    mol = Chem.MolFromSmiles(smiles)
+    mol = mol_from_smiles(smiles)
     if mol is None:
         raise ValueError(f"RDKit failed to parse SMILES: {smiles}")
     mol = Chem.AddHs(mol)
@@ -349,7 +350,7 @@ def derive_unmapped_smiles(smiles: str) -> str:
     :raises ValueError: If RDKit cannot parse the SMILES.
     """
 
-    mol = Chem.MolFromSmiles(smiles)
+    mol = mol_from_smiles(smiles)
     if mol is None:
         raise ValueError(f"RDKit failed to parse SMILES: {smiles}")
     for atom in mol.GetAtoms():

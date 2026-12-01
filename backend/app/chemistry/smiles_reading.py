@@ -1,0 +1,128 @@
+"""The one place a depositor's SMILES text becomes a molecule.
+
+RDKit's default reading removes hydrogens before it checks the text, so a charge, a dative or a double bond
+written on a hydrogen can vanish: ``C[H+]`` reads as methane. :func:`mol_from_smiles` reads the text the default
+way and refuses it when a second reading that keeps its hydrogens shows the default one lost something.
+"""
+
+from __future__ import annotations
+
+import functools
+from collections import Counter
+from typing import Any
+
+from rdkit import Chem, rdBase
+
+from app.api.error_contract import CodedValueError
+
+#: Raised when the default RDKit reading of a SMILES drops a stated hydrogen charge, bond or atom.
+W_SMILES_HYDROGEN_FOLDED = "species_smiles_hydrogen_folded"
+
+_CACHE_SIZE = 4096
+
+_AtomKey = tuple[str, int, int]
+_BondKey = tuple[str, tuple[str, str]]
+
+
+def _read(smiles: str, *, remove_hs: bool, sanitize: bool = True) -> Chem.Mol | None:
+    params = Chem.SmilesParserParams()
+    params.removeHs = remove_hs
+    params.sanitize = sanitize
+    with rdBase.BlockLogs():
+        return Chem.MolFromSmiles(smiles, params)
+
+
+def _atom_keys(mol: Chem.Mol) -> Counter[_AtomKey]:
+    return Counter((a.GetSymbol(), a.GetFormalCharge(), a.GetIsotope()) for a in mol.GetAtoms())
+
+
+def _hydrogen_bond_keys(mol: Chem.Mol) -> Counter[_BondKey]:
+    keys: Counter[_BondKey] = Counter()
+    for bond in mol.GetBonds():
+        ends = (bond.GetBeginAtom().GetSymbol(), bond.GetEndAtom().GetSymbol())
+        if "H" in ends:
+            keys[(bond.GetBondType().name.lower(), (min(ends), max(ends)))] += 1
+    return keys
+
+
+def _hydrogen_charges(atoms: Counter[_AtomKey]) -> list[int]:
+    return sorted(charge for (symbol, charge, _), n in atoms.items() if symbol == "H" and charge for _ in range(n))
+
+
+def _hydrogen_count(atoms: Counter[_AtomKey]) -> int:
+    return sum(n for (symbol, _, _), n in atoms.items() if symbol == "H")
+
+
+def _non_single(bonds: Counter[_BondKey]) -> list[str]:
+    return sorted({kind for (kind, _), n in bonds.items() if n and kind != "single"})
+
+
+@functools.lru_cache(maxsize=_CACHE_SIZE)
+def _fold_report(smiles: str) -> dict[str, Any] | None:
+    """What the default reading of *smiles* drops, or ``None`` when it drops nothing or the text is unreadable."""
+
+    folded = _read(smiles, remove_hs=True)
+    if folded is None:
+        return None
+    kept = _read(smiles, remove_hs=False)
+    if kept is None:
+        stated = _read(smiles, remove_hs=False, sanitize=False)
+        if stated is None:
+            return {
+                "readable_with_hydrogens": False,
+                "hydrogen_charges": [],
+                "hydrogen_bonds": [],
+                "hydrogen_atoms_dropped": 0,
+            }
+        return {
+            "readable_with_hydrogens": False,
+            "hydrogen_charges": _hydrogen_charges(_atom_keys(stated)),
+            "hydrogen_bonds": _non_single(_hydrogen_bond_keys(stated)),
+            "hydrogen_atoms_dropped": 0,
+        }
+    kept, folded = Chem.AddHs(kept), Chem.AddHs(folded)
+    kept_atoms, folded_atoms = _atom_keys(kept), _atom_keys(folded)
+    kept_bonds, folded_bonds = _hydrogen_bond_keys(kept), _hydrogen_bond_keys(folded)
+    if kept_atoms == folded_atoms and kept_bonds == folded_bonds:
+        return None
+    return {
+        "readable_with_hydrogens": True,
+        "hydrogen_charges": _hydrogen_charges(kept_atoms - folded_atoms),
+        "hydrogen_bonds": _non_single(kept_bonds - folded_bonds),
+        "hydrogen_atoms_dropped": max(0, _hydrogen_count(kept_atoms) - _hydrogen_count(folded_atoms)),
+    }
+
+
+def _lost(report: dict[str, Any]) -> str:
+    parts: list[str] = []
+    if report["hydrogen_charges"]:
+        parts.append("a formal charge on a hydrogen atom")
+    if report["hydrogen_bonds"]:
+        parts.append("a " + " or ".join(f"{kind} bond" for kind in report["hydrogen_bonds"]) + " to a hydrogen atom")
+    if report["hydrogen_atoms_dropped"]:
+        parts.append("a hydrogen atom")
+    return " and ".join(parts) if parts else "a hydrogen written explicitly"
+
+
+def mol_from_smiles(smiles: str) -> Chem.Mol | None:
+    """RDKit's default reading of *smiles*, or ``None`` when RDKit cannot read it.
+
+    :raises CodedValueError: ``species_smiles_hydrogen_folded`` when a reading that keeps explicit hydrogens shows
+        the default one dropped a charge, a non-single bond or an atom on a hydrogen. The context holds
+        ``readable_with_hydrogens``, ``hydrogen_charges``, ``hydrogen_bonds`` and ``hydrogen_atoms_dropped``; the
+        text is never echoed.
+    """
+
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return None
+    report = _fold_report(smiles)
+    if report is not None:
+        raise CodedValueError(
+            W_SMILES_HYDROGEN_FOLDED,
+            f"RDKit's default reading of the SMILES drops {_lost(report)} that the text states, so the structure "
+            "stored would not be the one written. Write each such hydrogen inside its neighbour's bracket atom.",
+            context={key: list(value) if isinstance(value, list) else value for key, value in report.items()},
+            message_prefix=False,
+        )
+    return mol

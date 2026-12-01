@@ -14,6 +14,7 @@ from app.chemistry import resonance, stereo, stereo_union
 from app.chemistry.geometry import parse_xyz, resolve_element_symbol
 from app.chemistry.isotopes import render_isotope_substitutions
 from app.chemistry.resonance import resonance_representative
+from app.chemistry.smiles_reading import mol_from_smiles
 from app.chemistry.species import (
     canonical_isotope_key,
     canonical_species_identity,
@@ -697,6 +698,10 @@ def resolve_species_entry(
     # ``unmapped_smiles`` (nothing for the RDKit cartridge to hold, and nothing
     # a structure search should ever return).
     isotope_key = None if is_electron(payload) else canonical_isotope_key(payload.smiles)
+
+    # A supplied label is stored as sent, so a fold in it is refused; an unreadable one stays accepted.
+    if payload.unmapped_smiles is not None:
+        mol_from_smiles(payload.unmapped_smiles)
 
     species_entry = find_species_entry(session, species, payload, resolved_stereo)
     if species_entry is None:
