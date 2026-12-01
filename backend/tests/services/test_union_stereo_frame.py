@@ -870,3 +870,11 @@ def test_a_resonance_enumeration_past_its_cap_says_why(monkeypatch):
     assert warning is not None and warning.code == stereo.W_SPECIES_ENTRY_STEREO_NOT_REPRESENTED
     with_centre = resolve_entry_stereo(_payload("C[C@H](O)[CH]c1ccccc1C"), [], display_smiles="CC(O)[CH]c1ccccc1C")
     assert stereo.R_RESONANCE_CAPPED in with_centre.unrepresented
+
+
+@pytest.mark.parametrize("token", ["Ra", "Sa"])
+def test_a_label_on_the_deposit_of_the_other_form_names_the_axis(token):
+    descriptor = _key(ALLENE_FORM, 0, 2, label=token, stored="CC=[C]C=CC")[0].split(",")
+    assert descriptor.count(token) == 1
+    assert len(descriptor) == 3
+

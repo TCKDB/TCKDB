@@ -206,12 +206,12 @@
    "stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
   },
   "reason": "known_limitation",
-  "note": "an alkylidene-ring centre the union frame reads ? although the configuration is stated (the E,? case)"
+  "note": "the SMILES states the centre and the propenyl, not the exo rotamer, so the axis is not stated"
  },
  "stereo_golden/fluorocyclohexadienyl-propenyl@#1": {
   "new": {
-   "descriptor": "E,?",
-   "resolution": "partial",
+   "descriptor": "E,Sa",
+   "resolution": "resolved",
    "stereo_smiles": null
   },
   "old": {
@@ -219,8 +219,7 @@
    "resolution": "resolved",
    "stereo_smiles": "C/C=C/C1=C[CH][C@H](F)C=C1"
   },
-  "reason": "known_limitation",
-  "note": "an alkylidene-ring centre the union frame reads ? although the configuration is stated (the E,? case)"
+  "reason": "union_axis"
  },
  "stereo_golden/fluorocyclohexadienyl-propenyl@@#0": {
   "new": {
@@ -234,12 +233,12 @@
    "stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
   },
   "reason": "known_limitation",
-  "note": "an alkylidene-ring centre the union frame reads ? although the configuration is stated (the E,? case)"
+  "note": "the SMILES states the centre and the propenyl, not the exo rotamer, so the axis is not stated"
  },
  "stereo_golden/fluorocyclohexadienyl-propenyl@@#1": {
   "new": {
-   "descriptor": "E,?",
-   "resolution": "partial",
+   "descriptor": "E,Ra",
+   "resolution": "resolved",
    "stereo_smiles": null
   },
   "old": {
@@ -247,8 +246,7 @@
    "resolution": "resolved",
    "stereo_smiles": "C/C=C/C1=C[CH][C@@H](F)C=C1"
   },
-  "reason": "known_limitation",
-  "note": "an alkylidene-ring centre the union frame reads ? although the configuration is stated (the E,? case)"
+  "reason": "union_axis"
  },
  "stereo_golden/hydroxycyclohexadienyl@#0": {
   "new": {
