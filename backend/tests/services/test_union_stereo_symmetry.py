@@ -63,14 +63,21 @@ def _one(keys):
 # ---------------------------------------------------------------------------
 
 
-def test_quinoid_exo_bonds_syn_and_anti_are_two_keys_over_atom_orders():
+@pytest.mark.parametrize(
+    ("smiles", "mult", "first", "second"),
+    [
+        ("C[CH]c1ccc(C=C)cc1", 2, (0, 1, 2, 3), (7, 6, 5, 4)),
+        ("CC=C1C=CC(=CC)C=C1", 1, (0, 1, 2, 3), (7, 6, 5, 4)),
+    ],
+    ids=["radical", "closed shell"],
+)
+def test_quinoid_exo_bonds_syn_and_anti_are_two_keys_over_atom_orders(smiles, mult, first, second):
     """The ring flip turns both exocyclic bonds at once, so syn and anti are two configurations, each one key."""
 
-    smiles = "C[CH]c1ccc(C=C)cc1"
     by_class = {"syn": set(), "anti": set()}
     for benzylic, vinyl in itertools.product((0.0, 180.0), repeat=2):
         label = "syn" if benzylic == vinyl else "anti"
-        by_class[label] |= _keys(smiles, 0, 2, [((0, 1, 2, 3), benzylic), ((7, 6, 5, 4), vinyl)])
+        by_class[label] |= _keys(smiles, 0, mult, [(first, benzylic), (second, vinyl)])
     syn, anti = _one(by_class["syn"]), _one(by_class["anti"])
     assert syn != anti
 

@@ -440,6 +440,12 @@ def _entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> Entry
         entry.frame = dataclasses.replace(base, cache={"resonance_capped": True})
         return entry
     if len(forms) <= 1:
+        joint = list(_joint_bonds(base))
+        if joint:
+            frame = dataclasses.replace(base, cache={})
+            frame.cache["union"] = UnionReader(drawn, {}, {}, (), tuple(base.elements[i].atoms for i in joint))
+            frame.cache["joint"] = tuple(joint)
+            entry.frame = frame
         return entry
     form_pairs = []
     for plain in plain_forms:

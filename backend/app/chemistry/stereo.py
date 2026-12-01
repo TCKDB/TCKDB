@@ -1776,7 +1776,9 @@ def _state_placement_ambiguity(frame: StereoFrame, mol: Chem.Mol, mapping, token
     both ways round; an element the two readings give different letters is not stated.
     """
 
-    if mol.GetNumAtoms() != frame.constitution_h.GetNumAtoms() or tuple(mapping) != tuple(range(len(mapping))):
+    if not frame.elements or mol.GetNumAtoms() != frame.constitution_h.GetNumAtoms():
+        return tokens
+    if tuple(mapping) != tuple(range(len(mapping))):
         return tokens
     placements = _placements(frame)
     if not placements:
