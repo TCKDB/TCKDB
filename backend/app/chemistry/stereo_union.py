@@ -24,7 +24,8 @@ import itertools
 from dataclasses import dataclass
 
 from rdkit import Chem
-from rdkit.Chem import rdCIPLabeler
+from rdkit.Chem import rdCIPLabeler, rdMolTransforms
+from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions
 
 from app.api.error_contract import CodedValueError
 from app.chemistry import resonance, stereo
@@ -33,6 +34,10 @@ from app.chemistry import resonance, stereo
 W_SPECIES_STEREO_ON_NON_ELEMENT_BOND = "species_stereo_on_non_element_bond"
 
 _MATCH_CAP = 5000
+
+#: A bond is read cis below the first torsion (degrees) and trans above the second; between them it is not read.
+_TORSION_CIS = 60.0
+_TORSION_TRANS = 120.0
 
 
 def _heavy_skeleton(mol: Chem.Mol) -> tuple[Chem.Mol, list[int]]:
@@ -229,10 +234,17 @@ def _skeleton_of(constitution: Chem.Mol) -> Chem.Mol:
     return skeleton.GetMol()
 
 
-def _letter(constitution: Chem.Mol, coordinates, atoms: tuple[int, ...], outranking: int | None = None) -> str:
+def _letter(
+    constitution: Chem.Mol,
+    coordinates,
+    atoms: tuple[int, ...],
+    outranking: int | None = None,
+    joint: tuple[tuple[int, ...], ...] = (),
+) -> str:
     """The CIP letter of the bond ``atoms`` of ``constitution`` with the given hydrogen-explicit coordinates.
 
-    ``outranking`` is an atom whose mass number is raised by one, so that it outranks the atom it ties with.
+    ``outranking`` is an atom whose mass number is raised by one, so that it outranks the atom it ties with. The
+    ``joint`` bonds the perception left unspecified are marked cis or trans from their torsion before the labelling.
     """
 
     if outranking is not None:
@@ -250,6 +262,16 @@ def _letter(constitution: Chem.Mol, coordinates, atoms: tuple[int, ...], outrank
     with_h.AddConformer(conformer, assignId=True)
     try:
         Chem.AssignStereochemistryFrom3D(with_h)
+        marked = Chem.RWMol(with_h)
+        for pair in joint:
+            bond = marked.GetBondBetweenAtoms(*pair)
+            ends = stereo.lowest_ends(marked, pair[0], pair[1])
+            if bond is None or ends is None or bond.GetStereo() != Chem.BondStereo.STEREONONE:
+                continue
+            torsion = abs(rdMolTransforms.GetDihedralDeg(marked.GetConformer(), ends[0], pair[0], pair[1], ends[1]))
+            if torsion < _TORSION_CIS or torsion > _TORSION_TRANS:
+                stereo.set_cis_trans(marked, pair[0], pair[1], torsion < _TORSION_CIS)
+        with_h = marked.GetMol()
         rdCIPLabeler.AssignCIPLabels(with_h)
     except (ValueError, RuntimeError):
         return stereo.UNKNOWN
@@ -283,12 +305,14 @@ class UnionReader:
     :param constitutions: Per partial bond, that form's constitution (the frame's atom order).
     :param dependent: Per bond that only two partial bonds at one end tell apart (:func:`_dependent_bonds`), its
         element, the elements of those two partial bonds, their other atoms and the form it is read on.
+    :param joint: The display double bonds the labeller reads only with the others configured (:func:`_joint_bonds`).
     """
 
     marks: Chem.Mol
     references: dict[tuple[int, ...], Chem.Mol]
     constitutions: dict[tuple[int, ...], Chem.Mol]
     dependent: tuple[tuple[int, int, int, int, int, Chem.Mol], ...] = ()
+    joint: tuple[tuple[int, ...], ...] = ()
 
     def mark_token(self, frame: stereo.StereoFrame, element: stereo.StereoElement) -> str:
         carried = _with_marks(self.references[element.atoms], self.marks)
@@ -308,7 +332,7 @@ class UnionReader:
             if element.kind == stereo.PARTIAL_BOND:
                 tokens[i] = _letter(self.constitutions[element.atoms], coordinates, element.atoms)
             elif element.kind == "double_bond":
-                tokens[i] = _letter(frame.constitution, coordinates, element.atoms)
+                tokens[i] = _letter(frame.constitution, coordinates, element.atoms, joint=self.joint)
         for i, first, second, arm_first, arm_second, form in self.dependent:
             if tokens[i] != stereo.UNKNOWN or stereo.UNKNOWN in (tokens[first], tokens[second]):
                 continue
@@ -482,24 +506,72 @@ def _entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> Entry
         n = len(kept)
         kept = [e for i, e in enumerate(elements[:n]) if i not in fixed_turned]
         partial = [e for i, e in enumerate(elements[n:], n) if i not in fixed_turned]
-    if not partial and tuple(kept) == base.elements and len(perms) == 1 and len(symmetries) == 1:
+    joint = [i for i in _joint_bonds(base) if base.elements[i] in kept]
+    if not partial and not joint and tuple(kept) == base.elements and len(perms) == 1 and len(symmetries) == 1:
         if frame.cache.get("capped"):
             entry.frame = dataclasses.replace(base, cache=frame.cache)
         return entry
-    if partial:
-        dependent = _dependent_bonds(frame.elements, forms_of)
+    if partial or joint:
+        dependent = _dependent_bonds(frame.elements, forms_of) if partial else ()
+        joint_atoms = tuple(base.elements[i].atoms for i in joint)
         frame.cache["union"] = UnionReader(
             drawn,
             {e.atoms: references[e.atoms] for e in partial},
             {e.atoms: constitutions[e.atoms] for e in partial},
             dependent,
+            joint_atoms,
         )
         frame.cache["dependent"] = tuple(d[:3] for d in dependent)
+        frame.cache["joint"] = tuple(i for i, e in enumerate(frame.elements) if e.atoms in joint_atoms and e.kind == "double_bond")
     frame.cache["perms"] = perms
     frame.cache["symmetries"] = symmetries
     entry.frame = frame
     entry.union_pairs = tuple(e.atoms for e in partial)
     return entry
+
+
+def _joint_bonds(base: stereo.StereoFrame) -> tuple[int, ...]:
+    """Display double bonds that tie two neighbours at an end, that no stereoisomer the constitution enumerates lets the
+    labeller read, and that it reads once the other elements are configured (the exocyclic bonds of a quinoid ring:
+    each is told only by the others).
+    """
+
+    form = base.constitution
+    ranks = list(Chem.CanonicalRankAtoms(form, breakTies=False))
+    tied = []
+    for i, e in enumerate(base.elements):
+        if e.kind != "double_bond" or stereo.lowest_ends(form, *e.atoms) is None:
+            continue
+        for atom, other in (e.atoms, e.atoms[::-1]):
+            near = [n.GetIdx() for n in form.GetAtomWithIdx(atom).GetNeighbors() if n.GetIdx() != other]
+            if len(near) == 2 and ranks[near[0]] == ranks[near[1]]:
+                tied.append(i)
+                break
+    if not tied or len(base.elements) > stereo._ENUMERATION_CAP:
+        return ()
+    unread = set(tied)
+    options = StereoEnumerationOptions(
+        onlyUnassigned=True, unique=True, tryEmbedding=False, maxIsomers=2 ** (len(base.elements) + 1)
+    )
+    try:
+        for iso in EnumerateStereoisomers(base.constitution_h, options=options):
+            labelled = Chem.Mol(iso)
+            rdCIPLabeler.AssignCIPLabels(labelled)
+            unread = {i for i in unread if stereo._bond_token(labelled.GetBondBetweenAtoms(*base.elements[i].atoms)) not in "EZ"}
+    except (ValueError, RuntimeError):
+        return ()
+    identity = list(range(form.GetNumAtoms()))
+    others = [(e.kind, e.atoms) for e in base.elements if e.kind in ("tetrahedral", "double_bond")]
+    return tuple(
+        i
+        for i in sorted(unread)
+        if all(
+            t in "EZ"
+            for t in _configured_letters(
+                form, form, identity, ("double_bond", base.elements[i].atoms), [o for o in others if o[1] != base.elements[i].atoms]
+            )
+        )
+    )
 
 
 def _dependent_bonds(
@@ -592,14 +664,6 @@ def _cis_letter(work: Chem.RWMol, a: int, b: int, near: int, far: int, cis: bool
     return stereo._bond_token(probe.GetBondBetweenAtoms(a, b))
 
 
-def _ends(mol: Chem.Mol, a: int, b: int) -> tuple[int, int] | None:
-    """The lowest neighbour of ``a`` other than ``b`` and of ``b`` other than ``a``."""
-
-    near = [n.GetIdx() for n in mol.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() != b]
-    far = [n.GetIdx() for n in mol.GetAtomWithIdx(b).GetNeighbors() if n.GetIdx() != a]
-    return (min(near), min(far)) if near and far else None
-
-
 def _plain_bond_letters(form: Chem.Mol, other: Chem.Mol, back: list[int], atoms: tuple[int, ...]) -> tuple[str, str] | None:
     """The letters of the same geometry about the bond ``atoms`` of ``other`` and on the image of ``form`` under the
     automorphism whose inverse is ``back``, each with only that bond configured.
@@ -610,7 +674,7 @@ def _plain_bond_letters(form: Chem.Mol, other: Chem.Mol, back: list[int], atoms:
     """
 
     a, b = atoms
-    ends = _ends(other, a, b)
+    ends = stereo.lowest_ends(other, a, b)
     if ends is None:
         return None
     first, second = ends
@@ -674,8 +738,8 @@ def _usable(kind: str, atoms: tuple[int, ...], form: Chem.Mol, other: Chem.Mol, 
         bond is not None
         and image is not None
         and bond.GetBondType() == image.GetBondType() == Chem.BondType.DOUBLE
-        and _ends(other, a, b) is not None
-        and _ends(form, back[a], back[b]) is not None
+        and stereo.lowest_ends(other, a, b) is not None
+        and stereo.lowest_ends(form, back[a], back[b]) is not None
     )
 
 
@@ -688,7 +752,7 @@ def _configure(work: Chem.RWMol, kind: str, atoms: tuple[int, ...], other: Chem.
         _set_centre(work, image(atoms[0]), [image(n) for n in sequence], sense)
         return
     a, b = atoms
-    ends = _ends(other, a, b)
+    ends = stereo.lowest_ends(other, a, b)
     assert ends is not None
     bond = work.GetBondBetweenAtoms(image(a), image(b))
     near, far = image(ends[0]), image(ends[1])
@@ -719,7 +783,7 @@ def _configured_letters(
             letters = (_label_centre(there, back[atoms[0]], not usable), _label_centre(here, atoms[0], not usable))
         else:
             a, b = atoms
-            ends = _ends(other, a, b)
+            ends = stereo.lowest_ends(other, a, b)
             assert ends is not None
             letters = (
                 _cis_letter(there, back[a], back[b], back[ends[0]], back[ends[1]], True),

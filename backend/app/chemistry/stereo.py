@@ -986,6 +986,27 @@ def mark_tokens(frame: StereoFrame) -> list[str]:
     return tokens
 
 
+def lowest_ends(mol: Chem.Mol, a: int, b: int) -> tuple[int, int] | None:
+    """The lowest-numbered neighbour of ``a`` other than ``b`` and of ``b`` other than ``a``; ``None`` if an end has none."""
+
+    near = [n.GetIdx() for n in mol.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() != b]
+    far = [n.GetIdx() for n in mol.GetAtomWithIdx(b).GetNeighbors() if n.GetIdx() != a]
+    return (min(near), min(far)) if near and far else None
+
+
+def set_cis_trans(mol: Chem.RWMol, a: int, b: int, cis: bool) -> bool:
+    """Mark the double bond ``a``-``b`` of ``mol`` with its :func:`lowest_ends` cis (or trans); false when it cannot be."""
+
+    bond = mol.GetBondBetweenAtoms(a, b)
+    ends = lowest_ends(mol, a, b)
+    if bond is None or bond.GetBondType() != Chem.BondType.DOUBLE or ends is None:
+        return False
+    near, far = ends
+    bond.SetStereoAtoms(*((near, far) if bond.GetBeginAtomIdx() == a else (far, near)))
+    bond.SetStereo(Chem.BondStereo.STEREOCIS if cis else Chem.BondStereo.STEREOTRANS)
+    return True
+
+
 def _xyz_block(xyz_text: str) -> str:
     lines = xyz_text.strip().splitlines()
     try:
@@ -1911,6 +1932,25 @@ def _dependent_variants(frame: StereoFrame, tokens: list[str]) -> list[list[str]
     return out
 
 
+def _joint_isomers(frame: StereoFrame, isomers):
+    """``isomers``, each once more for every cis/trans assignment of the frame's joint bonds.
+
+    A joint bond (``frame.cache["joint"]``, element indices) is one the labeller reads only once the other joint bonds
+    are configured, so the enumeration of the constitution leaves it unspecified.
+    """
+
+    joint = frame.cache.get("joint", ())
+    for iso in isomers:
+        if not joint:
+            yield iso
+            continue
+        for senses in itertools.product((True, False), repeat=len(joint)):
+            configured = Chem.RWMol(iso)
+            for i, cis in zip(joint, senses, strict=True):
+                set_cis_trans(configured, frame.elements[i].atoms[0], frame.elements[i].atoms[1], cis)
+            yield configured.GetMol()
+
+
 def _chain_choices(element: StereoElement) -> tuple[str, ...]:
     """The values a chain element takes across the constitution's stereoisomers."""
 
@@ -1948,7 +1988,7 @@ def stereoisomers(frame: StereoFrame) -> list[tuple[tuple[str, ...], Chem.Mol]] 
     seen: dict[tuple[str, ...], Chem.Mol] = {}
     every: dict[tuple[str, ...], list[Chem.Mol]] = {}  # a resonance symmetry can give one vector several isomers
     try:
-        for iso in EnumerateStereoisomers(frame.constitution_h, options=options):
+        for iso in _joint_isomers(frame, EnumerateStereoisomers(frame.constitution_h, options=options)):
             base = _full_tokens(frame, iso)
             for combo in itertools.product(*choices):
                 tokens = list(base)
