@@ -92,9 +92,10 @@ def _match_anchor(drawn: Chem.Mol, anchor: Chem.Mol) -> tuple[dict[int, int] | N
     """Deposit heavy atom to anchor atom, by the skeleton match that keeps the most of the deposit's double bonds, and
     whether the matches stopped at :data:`_MATCH_CAP` (the best one may then be missed).
 
-    The marked double bonds count first, then every double bond; the smallest match breaks a tie. A deposit with
-    isotopic labels first puts the display atoms onto the atoms with the smallest isotope-aware canonical ranks, so
-    the same molecule drawn as another resonance form names the same atoms.
+    The marked double bonds count first, then every double bond, then the atoms that keep their charge and radical;
+    the smallest match breaks a tie. A deposit with isotopic labels first puts the display atoms onto the atoms with
+    the smallest isotope-aware canonical ranks, so the same molecule drawn as another resonance form names the same
+    atoms.
     """
 
     drawn_sk, drawn_heavy = _heavy_skeleton(drawn)
@@ -119,6 +120,8 @@ def _match_anchor(drawn: Chem.Mol, anchor: Chem.Mol) -> tuple[dict[int, int] | N
         if _order(b) >= 2 and b.GetBeginAtom().GetAtomicNum() != 1 and b.GetEndAtom().GetAtomicNum() != 1
     }
     ranks = _isotopic_ranks(drawn, drawn_heavy)
+    state = {a: (drawn.GetAtomWithIdx(a).GetFormalCharge(), drawn.GetAtomWithIdx(a).GetNumRadicalElectrons()) for a in drawn_heavy}
+    anchor_state = {a: (anchor.GetAtomWithIdx(a).GetFormalCharge(), anchor.GetAtomWithIdx(a).GetNumRadicalElectrons()) for a in anchor_heavy}
     best, best_score = None, None
     for match in matches:
         # match[i] is the deposit heavy index (in the skeleton) of anchor skeleton atom i.
@@ -128,6 +131,7 @@ def _match_anchor(drawn: Chem.Mol, anchor: Chem.Mol) -> tuple[dict[int, int] | N
             () if ranks is None else tuple(ranks[m] for m in match),
             -len({frozenset(to_anchor[a] for a in pair) for pair in marked} & anchor_double),
             -len(image & anchor_double),
+            -sum(1 for a, b in to_anchor.items() if state[a] == anchor_state[b]),
         )
         if best_score is None or score < best_score:
             best, best_score = to_anchor, score

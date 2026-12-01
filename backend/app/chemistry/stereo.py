@@ -1649,6 +1649,13 @@ def geometry_tokens(
     if perceived is None:
         return None
     mol, mapping = perceived
+    tokens = _read_geometry(frame, mol, mapping)
+    return _state_placement_ambiguity(frame, mol, mapping, tokens)
+
+
+def _read_geometry(frame: StereoFrame, mol: Chem.Mol, mapping) -> list[str]:
+    """One token per element, read from the perceived molecule ``mol``; ``mapping`` gives each constitution_h atom's image in it."""
+
     tokens: list[str] = []
     for element in frame.elements:
         if element.kind in _CHAIN_KINDS:
@@ -1678,6 +1685,110 @@ def geometry_tokens(
             except (ValueError, RuntimeError, KeyError):
                 tokens[i] = UNKNOWN
     return tokens
+
+
+def _atom_state(atom: Chem.Atom) -> tuple[int, int]:
+    return atom.GetFormalCharge(), atom.GetNumRadicalElectrons()
+
+
+def _placements(frame: StereoFrame) -> tuple[tuple[int, ...], ...]:
+    """Permutations of the ``constitution_h`` atoms that move the charges and radicals onto other atoms of the same skeleton.
+
+    A geometry has no charges or radicals, so it fits the graph under every automorphism of the skeleton (element,
+    isotope, hydrogen count and connectivity); this lists one per distinct placement of the charges and radicals
+    other than the stored one. Empty when the placement is fixed, or past the automorphism cap.
+    """
+
+    cached = frame.cache.get("placements")
+    if cached is not None:
+        return cached
+    frame.cache["placements"] = ()
+    constitution = frame.constitution
+    count = constitution.GetNumAtoms()
+    states = [_atom_state(a) for a in constitution.GetAtoms()]
+    if len(set(states)) == 1:
+        return ()
+    colored = Chem.RWMol()
+    for atom in constitution.GetAtoms():
+        colour = Chem.Atom(atom.GetAtomicNum())
+        colour.SetNoImplicit(True)
+        colour.SetIsotope((atom.GetIsotope() * 8 + atom.GetTotalNumHs() + 1) * 64)
+        colored.AddAtom(colour)
+    for bond in constitution.GetBonds():
+        colored.AddBond(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), Chem.BondType.SINGLE)
+    query = colored.GetMol()
+    classes: dict[int, set] = {}
+    for rank, state in zip(Chem.CanonicalRankAtoms(query, breakTies=False), states, strict=True):
+        classes.setdefault(rank, set()).add(state)
+    if all(len(seen) == 1 for seen in classes.values()):
+        return ()
+    matches = query.GetSubstructMatches(query, uniquify=False, useChirality=False, maxMatches=_AUTOMORPHISM_CAP)
+    if len(matches) >= _AUTOMORPHISM_CAP:
+        return ()
+    constitution_h = frame.constitution_h
+    added = [
+        sorted(n.GetIdx() for n in constitution_h.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() >= count)
+        for a in range(count)
+    ]
+    identity = tuple(sorted(enumerate(states)))
+    seen_states = {identity}
+    found: list[tuple[int, ...]] = []
+    for match in matches:
+        image = tuple(sorted((match[a], state) for a, state in enumerate(states)))
+        if image in seen_states:
+            continue
+        seen_states.add(image)
+        permutation = list(range(constitution_h.GetNumAtoms()))
+        for a, target in enumerate(match):
+            permutation[a] = target
+            for own, moved in zip(added[a], added[target], strict=True):
+                permutation[own] = moved
+        found.append(tuple(permutation))
+    frame.cache["placements"] = tuple(found)
+    return frame.cache["placements"]
+
+
+def _state_placement_ambiguity(frame: StereoFrame, mol: Chem.Mol, mapping, tokens: list[str]) -> list[str]:
+    """``tokens`` with ``?`` where the geometry reads differently under another placement of the charges and radicals.
+
+    The coordinates carry no charge or radical, so a skeleton that only these tell apart fits the stored drawing
+    both ways round; an element the two readings give different letters is not stated.
+    """
+
+    if mol.GetNumAtoms() != frame.constitution_h.GetNumAtoms() or tuple(mapping) != tuple(range(len(mapping))):
+        return tokens
+    placements = _placements(frame)
+    if not placements:
+        return tokens
+    reference = canonical_tokens(frame, tokens)
+    symmetries = element_symmetries(frame)
+    coordinates = mol.GetConformer()
+    out = list(tokens)
+    for permutation in placements:
+        moved = Chem.Mol(mol)
+        Chem.RemoveStereochemistry(moved)
+        moved.RemoveAllConformers()
+        conformer = Chem.Conformer(moved.GetNumAtoms())
+        for i, source in enumerate(permutation):
+            conformer.SetAtomPosition(i, coordinates.GetAtomPosition(source))
+        moved.AddConformer(conformer, assignId=True)
+        try:
+            Chem.AssignStereochemistryFrom3D(moved)
+            rdCIPLabeler.AssignCIPLabels(moved)
+        except (ValueError, RuntimeError):
+            continue
+        other = _read_geometry(frame, moved, tuple(range(len(mapping))))
+        if canonical_tokens(frame, other) == reference:
+            continue
+        best: tuple[int, tuple[str, ...]] | None = None
+        for symmetry in symmetries:
+            image = permute_tokens(other, symmetry)
+            apart = sum(1 for a, b in zip(tokens, image, strict=True) if UNKNOWN not in (a, b) and a != b)
+            if best is None or apart < best[0]:
+                best = (apart, image)
+        assert best is not None
+        out = [t if t == x or x == UNKNOWN else UNKNOWN for t, x in zip(out, best[1], strict=True)]
+    return out
 
 
 def _chain_slots(frame: StereoFrame) -> dict[tuple[int, ...], int]:
