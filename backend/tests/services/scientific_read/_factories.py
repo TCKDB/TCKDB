@@ -158,7 +158,7 @@ def unique_smiles(session: Session | None = None) -> str:
     """Return a distinct, RDKit-valid SMILES per call (linear alkane).
 
     With a ``session`` the value is also checked against the species table and skipped when taken: a SMILES search
-    matches on the SMILES alone (any charge or multiplicity), so a row another test COMMITTED to the shared database
+    matches on the SMILES alone (any multiplicity), so a row another test COMMITTED to the shared database
     with the same SMILES would be returned beside the species a test just made. Tests that search by the SMILES they
     generated pass their session.
 

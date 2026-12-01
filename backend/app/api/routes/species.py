@@ -57,7 +57,7 @@ from app.schemas.entities.species_entry_review import (
 from app.schemas.entities.statmech import StatmechRead
 from app.schemas.entities.thermo import ThermoRead
 from app.schemas.entities.transport import TransportRead
-from app.services.scientific_read.structure_query import identity_key_of_query
+from app.services.scientific_read.structure_query import query_identity_and_charge
 from app.services.species_entry_review import (
     create_species_entry_review,
     list_species_entry_reviews,
@@ -83,7 +83,10 @@ def list_species(
 ):
     base = select(Species.id).where(Species.merged_into_species_id.is_(None))
     if smiles is not None:
-        base = base.where(identity_key_is(identity_key_of_query(smiles)))
+        key, drawn = query_identity_and_charge(smiles, charge=charge)
+        base = base.where(identity_key_is(key))
+        if drawn is not None:
+            base = base.where(Species.charge == drawn)
     if inchi_key is not None:
         base = base.where(Species.inchi_key == inchi_key)
     if charge is not None:

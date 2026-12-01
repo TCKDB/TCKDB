@@ -31,6 +31,7 @@ from tckdb_schemas.species_smiles import check_species_smiles
 from app.api.error_contract import CodedValueError
 from app.chemistry.identity_key import identity_key_of_smiles
 from app.chemistry.species import (
+    W_SPECIES_SMILES_CHARGE_MISMATCH,
     drawn_identity_mol_from_smiles,
     formal_charge,
     strip_isotopes,
@@ -145,6 +146,27 @@ def exact_identity_of_query(smiles: str, *, field_name: str = "query_smiles") ->
     return identity_key_of_query(smiles), formal_charge(mol)
 
 
+def query_identity_and_charge(smiles: str, *, charge: int | None = None) -> tuple[str, int | None]:
+    """The ``(identity key, charge)`` a SMILES filter on a species read matches, ``charge`` being the explicit filter.
+
+    The charge is the net formal charge the SMILES draws, at every multiplicity. A label or unparseable text draws
+    none, so it matches at any charge unless ``charge`` is given. A ``charge`` that contradicts the drawing is refused.
+    """
+    key = identity_key_of_query(smiles)
+    try:
+        drawn: int | None = formal_charge(drawn_identity_mol_from_smiles(smiles))
+    except ValueError:
+        return key, charge
+    if charge is not None and charge != drawn:
+        raise CodedValueError(
+            W_SPECIES_SMILES_CHARGE_MISMATCH,
+            f"charge={charge} does not match the charge the SMILES draws ({drawn})",
+            context={"declared_charge": charge, "smiles_charge": drawn},
+            message_prefix=False,
+        )
+    return key, drawn
+
+
 def entry_stereo_patterns_of_query(
     kind: StructureQueryKind,
     value: str,
@@ -221,5 +243,6 @@ __all__ = [
     "parse_inchi_to_canonical_smiles",
     "parse_smarts",
     "parse_smiles_to_canonical",
+    "query_identity_and_charge",
     "standard_inchi_key_of_query",
 ]
