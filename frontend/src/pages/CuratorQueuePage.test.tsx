@@ -31,9 +31,9 @@ import * as fx from "../test/machineReviewFixtures"
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
 afterEach(() => {
+    cleanup()
     server.resetHandlers()
     server.events.removeAllListeners()
-    cleanup()
 })
 afterAll(() => server.close())
 
@@ -53,12 +53,13 @@ const OVERVIEW = "/api/v1/submissions/machine-review-overview"
 const USERS = "/api/v1/admin/users"
 const bea = { ...admin, id: 5, username: "bea", email: "bea@example.com" }
 
-/** Sign in as `who`; also serve the two lists the filters read, which a test may override. */
+/** Sign in as `who`; also serve the lists and the submission the filters read, which a test may override. */
 function meIs(who: Record<string, unknown>) {
     server.use(
         http.get(OVERVIEW, () => HttpResponse.json(fx.overviewPage([fx.overviewRow()]))),
         http.get(USERS, () => HttpResponse.json({ items: [admin, bea].map((u) => ({ ...u, affiliation: null, created_at: "2026-01-01T00:00:00Z" })), total: 2, skip: 0, limit: 200 })),
         http.get("/api/v1/auth/me", () => HttpResponse.json(who)),
+        http.get("/api/v1/submissions/:id", ({ params }) => HttpResponse.json(fx.submission({ id: Number(params.id) }))),
     )
 }
 
@@ -1408,6 +1409,11 @@ function serveTask(over: Record<string, unknown> = {}) {
     return asked
 }
 
+/** The task a link names is not there: the archive has no such task. */
+function serveMissingTask() {
+    server.use(http.get(`${QUEUE}/:id`, () => HttpResponse.json({ detail: "not found" }, { status: 404 })))
+}
+
 describe("paging and the exact total", () => {
     it("asks for the open group, fifty at a time, from the start", async () => {
         meIs(admin)
@@ -1527,10 +1533,7 @@ describe("filters", () => {
 
     it("a submission outside the list the filter offers is still selectable", async () => {
         meIs(admin)
-        let release: () => void = () => {}
-        const held = new Promise<void>((resolve) => {
-            release = resolve
-        })
+        const { held, release } = gate()
         server.use(
             http.get("/api/v1/submissions/:id", async ({ params }) => {
                 await held
@@ -1847,15 +1850,15 @@ describe("reading the view and acting without losing the place", () => {
 
     it("names a ref-less record's buttons by its kind and where it is shown", async () => {
         meIs(admin)
-        queueIs([
-            task({
-                id: 43,
-                record_type: "applied_energy_correction",
-                record_public_ref: null,
-                container_type: "species_entry",
-                container_ref: "spe_abc",
-            }),
-        ])
+        const refless = {
+            id: 43,
+            record_type: "applied_energy_correction",
+            record_public_ref: null,
+            container_type: "species_entry",
+            container_ref: "spe_abc",
+        }
+        queueIs([task(refless)])
+        serveTask(refless)
         renderPage()
         await screen.findByRole("table")
         for (const verb of ["Details", "Close…"]) {
@@ -1872,6 +1875,7 @@ describe("reading the view and acting without losing the place", () => {
     it("says the linked task is not in this view, and offers closed tasks", async () => {
         meIs(admin)
         queueIs([])
+        serveMissingTask()
         renderPage("/admin/curator-queue?task=999")
         await screen.findByText(/The linked task is not in this view/)
         expect(screen.getByRole("link", { name: "Include closed tasks" })).toHaveAttribute("href", "/admin/curator-queue?state=all")
@@ -1880,6 +1884,7 @@ describe("reading the view and acting without losing the place", () => {
     it.each(["all", "closed"])("does not offer closed tasks when the state filter is %s", async (state) => {
         meIs(admin)
         queueIs([])
+        serveMissingTask()
         renderPage(`/admin/curator-queue?state=${state}&task=999`)
         await screen.findByText(/The linked task is not in this view/)
         expect(screen.queryByRole("link", { name: "Include closed tasks" })).toBeNull()
