@@ -719,7 +719,7 @@ def _ring_axes(mol_h: Chem.Mol, ranks_h: list[int], ranks: list[int], found: lis
 
     The double bond ``X=Y`` has ``X`` in a ring with two equal ring arms and ``Y`` outside it with different
     substituents (or one); the centre ``Z`` of the same ring has two equal ring arms and two different other
-    substituents and lies opposite ``X``.
+    substituents and lies opposite ``X``. No other stereo element may sit on the ring or on a branch of its arms.
     """
 
     bonds = [e for e in found if e.kind == _DOUBLE_BOND]
@@ -747,6 +747,9 @@ def _ring_axes(mol_h: Chem.Mol, ranks_h: list[int], ranks: list[int], found: lis
                 near = [n.GetIdx() for n in mol_h.GetAtomWithIdx(z).GetNeighbors() if n.GetIdx() not in z_arms]
                 if ranks_h[z_arms[0]] != ranks_h[z_arms[1]] or len(near) != 2 or ranks_h[near[0]] == ranks_h[near[1]]:
                     continue
+                allowed = _branch(mol_h, y, x) | _branch(mol_h, near[0], z) | _branch(mol_h, near[1], z) | {x, y, z}
+                if any(not set(e.chain or e.atoms) <= allowed for e in found if e is not bond and e is not centres[z]):
+                    continue  # the ring or its other branches carry stereo: the arms are not interchangeable
                 low, high = sorted((ranks[z], ranks[y]))
                 found_axes.append(
                     (StereoElement(_AXIAL, (z, y), (low, 2, high), chain=(z, x, y), ring_arms=tuple(sorted(z_arms))), bond, centres[z])

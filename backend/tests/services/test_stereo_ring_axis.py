@@ -147,3 +147,8 @@ def test_a_centre_with_two_carbon_substituents_ranks_them_by_cip():
             h_exo = next(n.GetIdx() for n in variant.GetAtomWithIdx(EXO).GetNeighbors() if n.GetAtomicNum() == 1)
             ra = (_volume(p[ethyl], p[methyl], p[CH3], p[h_exo]) > 0) == _ra_volume_is_positive()
             assert _read(variant, smiles) == ("Ra" if ra else "Sa")
+
+
+@pytest.mark.parametrize("smiles", ["CC=C1C(C)CC(F)(Cl)CC1C", "CC=C1C(C(C)F)CC(F)(Cl)CC1C(C)F"])
+def test_a_ring_that_carries_other_stereo_keeps_its_own_elements(smiles):
+    assert "axial" not in [e.kind for e in _frame(smiles).elements]
