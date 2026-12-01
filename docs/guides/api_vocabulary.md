@@ -838,7 +838,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (307 codes)
+### HTTP 422 (308 codes)
 
 | Code | Names |
 | --- | --- |
@@ -1057,6 +1057,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `species_name_invalid` | a thing |
 | `species_name_query_invalid` | a thing |
 | `species_smiles_charge_mismatch` | a relationship — read `context` |
+| `species_smiles_hydrogen_folded` | a relationship — read `context` |
 | `species_smiles_invalid` | a thing |
 | `species_stereo_contradiction` | a relationship — read `context` |
 | `species_stereo_label_invalid` | a relationship — read `context` |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.218.0 - 2026-12-02
+
+`RejectionCode` gains `SPECIES_SMILES_HYDROGEN_FOLDED`. No client behaviour changed.
+
 ## 0.217.0 - 2026-12-01
 
 `RejectionCode` gains `RECORD_IMMUTABLE`. No client behaviour changed.

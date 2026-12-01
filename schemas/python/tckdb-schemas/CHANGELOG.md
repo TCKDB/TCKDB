@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.178.3 - 2026-12-02
+
+No schema changed. A SMILES whose default RDKit reading drops a charge, a non-single bond or an atom written on a hydrogen is refused with `species_smiles_hydrogen_folded` (422); `context` holds `readable_with_hydrogens`, `hydrogen_charges`, `hydrogen_bonds` and `hydrogen_atoms_dropped`.
+
 ## 0.178.2 - 2026-12-01
 
 No schema changed. The refusal-code list gains `record_immutable` (409): a write refused by a database immutability guard (accepted science or an append-only table) is no longer a 503 `database_unavailable`.
