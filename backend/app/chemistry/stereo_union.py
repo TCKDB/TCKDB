@@ -128,8 +128,14 @@ def _match_anchor(drawn: Chem.Mol, anchor: Chem.Mol) -> tuple[dict[int, int] | N
         if _order(b) >= 2 and b.GetBeginAtom().GetAtomicNum() != 1 and b.GetEndAtom().GetAtomicNum() != 1
     }
     ranks = _isotopic_ranks(drawn, drawn_heavy)
-    state = {a: (drawn.GetAtomWithIdx(a).GetFormalCharge(), drawn.GetAtomWithIdx(a).GetNumRadicalElectrons()) for a in drawn_heavy}
-    anchor_state = {a: (anchor.GetAtomWithIdx(a).GetFormalCharge(), anchor.GetAtomWithIdx(a).GetNumRadicalElectrons()) for a in anchor_heavy}
+    state = {
+        a: (drawn.GetAtomWithIdx(a).GetFormalCharge(), drawn.GetAtomWithIdx(a).GetNumRadicalElectrons())
+        for a in drawn_heavy
+    }
+    anchor_state = {
+        a: (anchor.GetAtomWithIdx(a).GetFormalCharge(), anchor.GetAtomWithIdx(a).GetNumRadicalElectrons())
+        for a in anchor_heavy
+    }
     best, best_score = None, None
     for match in matches:
         # match[i] is the deposit heavy index (in the skeleton) of anchor skeleton atom i.
@@ -530,7 +536,9 @@ def _entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> Entry
             joint_atoms,
         )
         frame.cache["dependent"] = tuple(d[:3] for d in dependent)
-        frame.cache["joint"] = tuple(i for i, e in enumerate(frame.elements) if e.atoms in joint_atoms and e.kind == "double_bond")
+        frame.cache["joint"] = tuple(
+            i for i, e in enumerate(frame.elements) if e.atoms in joint_atoms and e.kind == "double_bond"
+        )
     frame.cache["perms"] = perms
     frame.cache["symmetries"] = symmetries
     entry.frame = frame
@@ -540,7 +548,7 @@ def _entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> Entry
 
 def _joint_bonds(base: stereo.StereoFrame) -> tuple[int, ...]:
     """Display double bonds that tie two neighbours at an end, that no stereoisomer the constitution enumerates lets the
-    labeller read, and that it reads once the other elements are configured (the exocyclic bonds of a quinoid ring:
+    labeller read, and that it reads once the other elements are configured (exocyclic bonds of a ring:
     each is told only by the others).
     """
 
@@ -565,7 +573,11 @@ def _joint_bonds(base: stereo.StereoFrame) -> tuple[int, ...]:
         for iso in EnumerateStereoisomers(base.constitution_h, options=options):
             labelled = Chem.Mol(iso)
             rdCIPLabeler.AssignCIPLabels(labelled)
-            unread = {i for i in unread if stereo._bond_token(labelled.GetBondBetweenAtoms(*base.elements[i].atoms)) not in "EZ"}
+            unread = {
+                i
+                for i in unread
+                if stereo._bond_token(labelled.GetBondBetweenAtoms(*base.elements[i].atoms)) not in "EZ"
+            }
     except (ValueError, RuntimeError):
         return ()
     identity = list(range(form.GetNumAtoms()))
@@ -576,7 +588,11 @@ def _joint_bonds(base: stereo.StereoFrame) -> tuple[int, ...]:
         if all(
             t in "EZ"
             for t in _configured_letters(
-                form, form, identity, ("double_bond", base.elements[i].atoms), [o for o in others if o[1] != base.elements[i].atoms]
+                form,
+                form,
+                identity,
+                ("double_bond", base.elements[i].atoms),
+                [o for o in others if o[1] != base.elements[i].atoms],
             )
         )
     )
@@ -672,7 +688,9 @@ def _cis_letter(work: Chem.RWMol, a: int, b: int, near: int, far: int, cis: bool
     return stereo._bond_token(probe.GetBondBetweenAtoms(a, b))
 
 
-def _plain_bond_letters(form: Chem.Mol, other: Chem.Mol, back: list[int], atoms: tuple[int, ...]) -> tuple[str, str] | None:
+def _plain_bond_letters(
+    form: Chem.Mol, other: Chem.Mol, back: list[int], atoms: tuple[int, ...]
+) -> tuple[str, str] | None:
     """The letters of the same geometry about the bond ``atoms`` of ``other`` and on the image of ``form`` under the
     automorphism whose inverse is ``back``, each with only that bond configured.
 
@@ -751,7 +769,9 @@ def _usable(kind: str, atoms: tuple[int, ...], form: Chem.Mol, other: Chem.Mol, 
     )
 
 
-def _configure(work: Chem.RWMol, kind: str, atoms: tuple[int, ...], other: Chem.Mol, back: list[int] | None, sense: bool) -> None:
+def _configure(
+    work: Chem.RWMol, kind: str, atoms: tuple[int, ...], other: Chem.Mol, back: list[int] | None, sense: bool
+) -> None:
     """Fix the element ``atoms`` of ``other`` in ``work``, or its image through ``back`` when given."""
 
     image = (lambda i: i) if back is None else (lambda i: back[i])
@@ -908,10 +928,11 @@ def label_tokens(entry: EntryFrame, label: str) -> list[str]:
     """
 
     drawn_frame = stereo.frame_from_mol(entry.drawn)
-    tokens = stereo.parse_supplied_label(drawn_frame, label)
     elements = entry.frame.elements
     own = [(e.kind, e.atoms) for e in drawn_frame.elements]
-    if own == [(e.kind, e.atoms) for e in elements[: len(own)]] and entry.anchor is not None:
+    leading = own == [(e.kind, e.atoms) for e in elements[: len(own)]] and entry.anchor is not None
+    tokens = stereo.parse_supplied_label(drawn_frame, label, realizable_on=entry.frame if leading else None)
+    if leading:
         return [*tokens, *([stereo.UNKNOWN] * (len(elements) - len(own)))]
 
     vector = [stereo.UNKNOWN] * len(elements)

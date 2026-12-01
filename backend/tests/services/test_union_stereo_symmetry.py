@@ -34,7 +34,9 @@ def _key(smiles, charge, multiplicity, *, geometries=(), stored):
 
     try:
         return resolve_entry_stereo(
-            _payload(smiles, charge, multiplicity), list(geometries), display_smiles=_display(stored, charge, multiplicity)
+            _payload(smiles, charge, multiplicity),
+            list(geometries),
+            display_smiles=_display(stored, charge, multiplicity),
         ).descriptor
     except CodedValueError as error:
         return f"refused:{error.code}"
@@ -95,7 +97,7 @@ DEPENDENT = {
 
 
 def _dependent_torsions(smiles, x, syn_to_first, first_arm):
-    """Torsions that put the two arms s-trans (``first_arm`` s-trans, the other s-cis) and X's substituent syn to one arm."""
+    """Torsions that put the arms s-trans (``first_arm``) and s-cis, and X's substituent syn to one arm."""
 
     mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
     centre = next(n.GetIdx() for n in mol.GetAtomWithIdx(x).GetNeighbors() if n.GetAtomicNum() == 6)
@@ -131,7 +133,11 @@ def test_a_bond_tied_by_partial_bonds_splits_syn_to_s_trans_from_syn_to_s_cis(na
 # ---------------------------------------------------------------------------
 
 RING_CENTRE = {
-    "side centres": ("F[C@H](Cl)C1([C@@H](F)Cl)[CH]C=CC=C1", "FC(Cl)C1(C(F)Cl)[CH]C=CC=C1", "F[C@H](Cl)C1([C@H](F)Cl)[CH]C=CC=C1"),
+    "side centres": (
+        "F[C@H](Cl)C1([C@@H](F)Cl)[CH]C=CC=C1",
+        "FC(Cl)C1(C(F)Cl)[CH]C=CC=C1",
+        "F[C@H](Cl)C1([C@H](F)Cl)[CH]C=CC=C1",
+    ),
     "propenyls": ("C/C=C/C1(/C=C\\C)[CH]C=CC=C1", "CC=CC1(C=CC)[CH]C=CC=C1", "C/C=C/C1(/C=C/C)[CH]C=CC=C1"),
 }
 
@@ -144,7 +150,8 @@ def _ring_drawings(smiles):
     for form in forms:
         plain = Chem.Mol(form)
         Chem.RemoveStereochemistry(plain)
-        texts.extend([Chem.MolToSmiles(plain), Chem.MolToSmiles(plain, rootedAtAtom=plain.GetNumAtoms() - 1, canonical=False)])
+        last = plain.GetNumAtoms() - 1
+        texts.extend([Chem.MolToSmiles(plain), Chem.MolToSmiles(plain, rootedAtAtom=last, canonical=False)])
     return list(dict.fromkeys(texts))
 
 
@@ -156,7 +163,9 @@ def test_a_ring_centre_on_a_resonance_mirror_is_no_element(name):
     mol = drawn_identity_mol_from_smiles(display)
     frame = stereo_union.entry_frame(mol, mol, 2).frame
     assert len(frame.elements) == 2, [(e.kind, e.atoms) for e in frame.elements]
-    assert not any(e.kind == "tetrahedral" and frame.constitution.GetAtomWithIdx(e.atoms[0]).IsInRing() for e in frame.elements)
+    assert not any(
+        e.kind == "tetrahedral" and frame.constitution.GetAtomWithIdx(e.atoms[0]).IsInRing() for e in frame.elements
+    )
     keys = set()
     for order in range(1, 11):
         xyz = geometry(embedded, [], order=order)
@@ -164,7 +173,10 @@ def test_a_ring_centre_on_a_resonance_mirror_is_no_element(name):
             keys.add(_key(text, 0, 2, geometries=[xyz], stored=display))
     same = _one(keys)
     other = _one(
-        {_key(display, 0, 2, geometries=[geometry(other_embedded, [], order=order)], stored=display) for order in range(1, 4)}
+        {
+            _key(display, 0, 2, geometries=[geometry(other_embedded, [], order=order)], stored=display)
+            for order in range(1, 4)
+        }
     )
     assert same != other
 
@@ -193,7 +205,10 @@ TIED = [
 def _random_orders(smiles, count, seed):
     mol = Chem.MolFromSmiles(smiles)
     rng = random.Random(seed)
-    texts = [Chem.MolToSmiles(mol, rootedAtAtom=rng.randrange(mol.GetNumAtoms()), canonical=False, doRandom=True) for _ in range(count)]
+    texts = [
+        Chem.MolToSmiles(mol, rootedAtAtom=rng.randrange(mol.GetNumAtoms()), canonical=False, doRandom=True)
+        for _ in range(count)
+    ]
     assert len(set(texts)) > 1
     return texts
 
@@ -224,7 +239,8 @@ def test_a_charge_or_radical_tied_skeleton_reads_one_key_over_atom_orders(smiles
     # a geometry alone: one key whatever the file order and drawing
     unmarked = [Chem.MolToSmiles(_plain(smiles), doRandom=True) for _ in range(20)]
     alone = {
-        _key(text, charge, mult, geometries=[geometry(smiles, [], order=n)], stored=stored) for n, text in enumerate(unmarked, 1)
+        _key(text, charge, mult, geometries=[geometry(smiles, [], order=n)], stored=stored)
+        for n, text in enumerate(unmarked, 1)
     }
     assert len(alone) == 1, sorted(alone)
     assert not next(iter(alone)).startswith("refused")
@@ -264,3 +280,50 @@ def test_a_dependent_bond_with_equal_partial_bonds_reads_not_stereogenic():
     keys = _keys(smiles, 1, 1, [((1, 2, 3, 4), 180.0), ((7, 6, 3, 4), 180.0), ((2, 3, 4, 5), 0.0)])
     (only,) = keys
     assert only == "E,E,-,E,E", only
+
+
+# ---------------------------------------------------------------------------
+# A supplied label names the configuration the geometry reads
+# ---------------------------------------------------------------------------
+
+
+def _labelled(smiles, charge, mult, geometries, label, stored):
+    return resolve_entry_stereo(
+        SpeciesEntryIdentityPayload(smiles=smiles, charge=charge, multiplicity=mult, stereo_label=label),
+        geometries,
+        display_smiles=_display(stored, charge, mult),
+    ).descriptor
+
+
+@pytest.mark.parametrize("benzylic", [0.0, 180.0])
+@pytest.mark.parametrize("vinyl", [0.0, 180.0])
+def test_a_label_matching_a_joint_bond_geometry_resolves_to_its_key(benzylic, vinyl):
+    smiles = "CC=C1C=CC(=CC)C=C1"
+    xyz = geometry(smiles, [((0, 1, 2, 3), benzylic), ((7, 6, 5, 4), vinyl)])
+    key = _key(smiles, 0, 1, geometries=[xyz], stored=smiles)
+    assert _one({key}) == key
+    assert _labelled(smiles, 0, 1, [xyz], key, smiles) == key
+    assert _labelled(smiles, 0, 1, [], key, smiles) == key
+
+
+@pytest.mark.parametrize("name", ["oxonium-methyl", "oxonium-H"])
+@pytest.mark.parametrize("syn_to_trans", [True, False])
+def test_a_label_matching_a_dependent_bond_geometry_resolves_to_its_key(name, syn_to_trans):
+    smiles, charge, mult, x = DEPENDENT[name]
+    xyz = geometry(smiles, _dependent_torsions(smiles, x, syn_to_trans, 0))
+    key = _key(smiles, charge, mult, geometries=[xyz], stored=smiles)
+    label = ",".join(_one({key}).split(",")[:3])
+    assert _labelled(smiles, charge, mult, [xyz], label, smiles) == key
+    assert _labelled(smiles, charge, mult, [], label, smiles).startswith(label)
+
+
+def test_a_label_naming_the_old_dash_for_a_joint_or_dependent_bond_is_refused():
+    joint = "CC=C1C=CC(=CC)C=C1"
+    with pytest.raises(CodedValueError) as joint_error:
+        _labelled(joint, 0, 1, [], "-,-", joint)
+    assert joint_error.value.code == "species_stereo_label_invalid"
+    smiles, charge, mult, x = DEPENDENT["oxonium-methyl"]
+    xyz = geometry(smiles, _dependent_torsions(smiles, x, True, 0))
+    with pytest.raises(CodedValueError) as dependent_error:
+        _labelled(smiles, charge, mult, [xyz], "E,E,-", smiles)
+    assert dependent_error.value.code == "species_stereo_contradiction"

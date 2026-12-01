@@ -987,7 +987,10 @@ def mark_tokens(frame: StereoFrame) -> list[str]:
 
 
 def lowest_ends(mol: Chem.Mol, a: int, b: int) -> tuple[int, int] | None:
-    """The lowest-numbered neighbour of ``a`` other than ``b`` and of ``b`` other than ``a``; ``None`` if an end has none."""
+    """The lowest-numbered neighbour of ``a`` other than ``b`` and of ``b`` other than ``a``.
+
+    ``None`` if either end has no other neighbour.
+    """
 
     near = [n.GetIdx() for n in mol.GetAtomWithIdx(a).GetNeighbors() if n.GetIdx() != b]
     far = [n.GetIdx() for n in mol.GetAtomWithIdx(b).GetNeighbors() if n.GetIdx() != a]
@@ -995,7 +998,7 @@ def lowest_ends(mol: Chem.Mol, a: int, b: int) -> tuple[int, int] | None:
 
 
 def set_cis_trans(mol: Chem.RWMol, a: int, b: int, cis: bool) -> bool:
-    """Mark the double bond ``a``-``b`` of ``mol`` with its :func:`lowest_ends` cis (or trans); false when it cannot be."""
+    """Mark the double bond ``a``-``b`` of ``mol`` with its :func:`lowest_ends` cis (or trans); false if it cannot."""
 
     bond = mol.GetBondBetweenAtoms(a, b)
     ends = lowest_ends(mol, a, b)
@@ -1675,7 +1678,10 @@ def geometry_tokens(
 
 
 def _read_geometry(frame: StereoFrame, mol: Chem.Mol, mapping) -> list[str]:
-    """One token per element, read from the perceived molecule ``mol``; ``mapping`` gives each constitution_h atom's image in it."""
+    """One token per element, read from the perceived molecule ``mol``.
+
+    ``mapping`` gives each constitution_h atom's image in it.
+    """
 
     tokens: list[str] = []
     for element in frame.elements:
@@ -1713,7 +1719,7 @@ def _atom_state(atom: Chem.Atom) -> tuple[int, int]:
 
 
 def _placements(frame: StereoFrame) -> tuple[tuple[int, ...], ...]:
-    """Permutations of the ``constitution_h`` atoms that move the charges and radicals onto other atoms of the same skeleton.
+    """Permutations of the ``constitution_h`` atoms that move the charges and radicals onto other skeleton atoms.
 
     A geometry has no charges or radicals, so it fits the graph under every automorphism of the skeleton (element,
     isotope, hydrogen count and connectivity); this lists one per distinct placement of the charges and radicals
@@ -1907,7 +1913,7 @@ def _full_tokens(frame: StereoFrame, iso_h: Chem.Mol) -> list[str]:
 
 
 def _dependent_variants(frame: StereoFrame, tokens: list[str]) -> list[list[str]]:
-    """``tokens`` with each bond that its end's partial bonds decide (``frame.cache["dependent"]``) taken at its options.
+    """``tokens`` with each bond its end's partial bonds decide (``frame.cache["dependent"]``) taken at its options.
 
     Equal partial bonds leave such a bond not stereogenic where the display's own arms tie, and any letter where they
     differ; unequal ones give it ``E`` or ``Z``.
@@ -2123,8 +2129,11 @@ def translate_cis_trans(frame: StereoFrame, word: str) -> list[str] | None:
 # ---------------------------------------------------------------------------
 
 
-def parse_supplied_label(frame: StereoFrame, label: str) -> list[str]:
+def parse_supplied_label(frame: StereoFrame, label: str, *, realizable_on: StereoFrame | None = None) -> list[str]:
     """Validate a supplied label against the molecule it labels.
+
+    ``realizable_on`` is a frame whose leading elements are ``frame``'s: the label is checked for a stereoisomer there
+    (the other elements ``?``), where the readings of the union frame apply.
 
     :raises CodedValueError: ``species_stereo_label_invalid`` when the label does
         not have one token per stereo element, a token of the wrong kind for its
@@ -2168,7 +2177,10 @@ def parse_supplied_label(frame: StereoFrame, label: str) -> list[str]:
                 f"token {position} ({token!r}) cannot label {_element_noun(element)}",
                 expected,
             )
-    if is_realizable(frame, tokens) is False:
+    target, checked = frame, tokens
+    if realizable_on is not None:
+        target, checked = realizable_on, [*tokens, *([UNKNOWN] * (len(realizable_on.elements) - len(tokens)))]
+    if is_realizable(target, checked) is False:
         raise _label_invalid(
             "the label names a configuration that no stereoisomer of this molecule has (for example a "
             "label for an element that is not stereogenic in the configuration the other tokens fix)",
