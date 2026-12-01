@@ -133,7 +133,8 @@ class SpeciesSearchRequest(SpeciesFilterRequest):
 
     At least one of ``smiles``, ``inchi``, ``inchi_key``, ``formula`` must be
     supplied; multiple identifiers AND-combine. Inconsistent identifiers
-    return an empty result set, not a validation error.
+    return an empty result set, not a validation error; a ``charge`` that contradicts the one a ``smiles`` draws is
+    refused (``species_smiles_charge_mismatch``).
     """
 
     smiles: str | None = Field(default=None, max_length=_MAX_SMILES_LENGTH)

@@ -102,7 +102,8 @@ class SpeciesCalculationsSearchRequest(BaseModel):
 
     At least one species identifier (chemistry filter or explicit handle)
     is required. Multiple identifiers AND-combine; inconsistent identifiers
-    return an empty result set. ``species_entry_id`` (when supplied) is a
+    return an empty result set; a ``charge`` that contradicts the one a ``smiles`` draws is refused
+    (``species_smiles_charge_mismatch``). ``species_entry_id`` (when supplied) is a
     handle path — 404 if the entry does not exist.
 
     Every matching calculation is returned in display order; ``collapse`` and ``selection_policy`` are refused (422).

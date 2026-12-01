@@ -291,7 +291,8 @@ deciding to reuse it. Importantly:
 
 Discover candidate species by chemical identity. Multiple identifier
 arguments combine with AND semantics; mutually inconsistent identifiers
-return an empty result set rather than a validation error.
+return an empty result set rather than a validation error, except a `charge` that contradicts the charge a `smiles`
+draws, which is refused.
 
 ```python
 species = client.search_species(

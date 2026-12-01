@@ -58,7 +58,9 @@ def species_search(
     """Discover species by chemical identity with per-entry trust + availability.
 
     Multiple identifiers AND-combine; inconsistent identifiers return an
-    empty result set rather than 422. Client-supplied ``sort=`` is rejected
+    empty result set rather than 422, but a ``charge`` that contradicts the
+    one a ``smiles`` draws is refused (``species_smiles_charge_mismatch``).
+    Client-supplied ``sort=`` is rejected
     with 422 (``client_sort_not_supported``).
     """
     reject_removed_query_params(http_request, _REMOVED_PARAMETERS)

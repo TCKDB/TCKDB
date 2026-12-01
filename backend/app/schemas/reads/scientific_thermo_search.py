@@ -71,7 +71,8 @@ class ThermoSearchRequest(BaseModel):
 
     At least one species identifier (``smiles`` / ``inchi`` / ``inchi_key`` /
     ``formula``) must be supplied; multiple identifiers AND-combine.
-    Inconsistent identifiers return an empty result set, not a 422. Every matching record is returned in display
+    Inconsistent identifiers return an empty result set, not a 422; a ``charge`` that contradicts the one a ``smiles``
+    draws is refused (``species_smiles_charge_mismatch``). Every matching record is returned in display
     order; ``collapse`` and ``selection_policy`` are refused (422).
     """
 
