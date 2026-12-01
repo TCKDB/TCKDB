@@ -76,7 +76,7 @@ from app.services.scientific_read.species_identity import (
     entry_facets_of,
     species_entry_label_for,
 )
-from app.services.scientific_read.structure_query import identity_key_of_query
+from app.services.scientific_read.structure_query import query_identity_and_charge
 
 _LEGAL_INCLUDE_TOKENS: set[str] = {
     "kinetics",
@@ -658,25 +658,28 @@ _Slot = frozenset[int]
 def _resolve_smiles_to_species_ids(
     session: Session, smiles_list: list[str]
 ) -> list[_Slot]:
-    """One slot per resolved query SMILES: every live species that holds its identity key, at any multiplicity.
+    """One slot per resolved query SMILES: every live species that holds its identity key and drawn charge.
 
     A species is its identity key, charge and multiplicity, so ``O=O`` and ``[O][O]`` name the same key and a SMILES
-    carries no multiplicity; a participant matches a slot when it is any species in it. A species merged into another
-    is kept but is not what a query resolves to. An unresolved SMILES contributes no slot.
+    carries no multiplicity; a participant matches a slot when it is any species in it. A label or unparseable text
+    draws no charge and matches at any. A species merged into another is kept but is not what a query resolves to.
+    An unresolved SMILES contributes no slot.
     """
     if not smiles_list:
         return []
-    flat = {s: identity_key_of_query(s) for s in smiles_list}
+    flat = {s: query_identity_and_charge(s) for s in smiles_list}
+    keys = {key for key, _ in flat.values()}
     rows = session.execute(
-        select(Species.identity_inchi_fixedh, Species.id).where(
-            Species.identity_inchi_fixedh_md5.in_({hashlib.md5(k.encode()).hexdigest() for k in flat.values()}),
-            Species.identity_inchi_fixedh.in_(set(flat.values())),
+        select(Species.identity_inchi_fixedh, Species.charge, Species.id).where(
+            Species.identity_inchi_fixedh_md5.in_({hashlib.md5(k.encode()).hexdigest() for k in keys}),
+            Species.identity_inchi_fixedh.in_(keys),
             Species.merged_into_species_id.is_(None),
         )
     ).all()
-    by_key: dict[str, set[int]] = defaultdict(set)
+    by_key: dict[tuple[str, int | None], set[int]] = defaultdict(set)
     for row in rows:
-        by_key[row.identity_inchi_fixedh].add(row.id)
+        by_key[(row.identity_inchi_fixedh, row.charge)].add(row.id)
+        by_key[(row.identity_inchi_fixedh, None)].add(row.id)
     return [frozenset(by_key[flat[s]]) for s in smiles_list if flat[s] in by_key]
 
 

@@ -117,9 +117,9 @@ from app.services.scientific_read.sql_review import (
 from app.services.scientific_read.structure_query import (
     enforce_mode_query_compatibility,
     exact_identity_of_query,
-    identity_key_of_query,
     parse_smarts,
     parse_smiles_to_canonical,
+    query_identity_and_charge,
 )
 
 _LEGAL_INCLUDE_TOKENS: set[str] = {
@@ -573,7 +573,8 @@ def search_species(
     """Discover species by chemical identity, with per-entry trust + availability.
 
     Filters multiple identifiers with AND semantics; inconsistent identifiers
-    return an empty result set rather than raising. Default sort is the L3
+    return an empty result set rather than raising, except a ``charge`` that contradicts the one a ``smiles`` draws,
+    which is refused (``species_smiles_charge_mismatch``). Default sort is the L3
     ``review_rank ASC, created_at DESC, id DESC``. Client-
     supplied ``sort=`` is rejected (v0). ``rejected`` and ``deprecated``
     review states are excluded by default.
@@ -604,6 +605,10 @@ def search_species(
         {"inchi": request.inchi},
         endpoint="/scientific/species/search",
     )
+
+    # A charge that contradicts the SMILES is refused whatever else the request holds.
+    if request.smiles is not None:
+        query_identity_and_charge(request.smiles, charge=request.charge)
 
     # Ref-by-handle filters are valid identifier sources. Resolve
     # them first so we know whether the caller supplied a real identifier
@@ -910,7 +915,10 @@ def _candidate_species_stmt(
     """
     stmt = select(Species.id, Species.created_at).where(Species.merged_into_species_id.is_(None))
     if request.smiles is not None:
-        stmt = stmt.where(identity_key_is(identity_key_of_query(request.smiles)))
+        key, drawn = query_identity_and_charge(request.smiles, charge=request.charge)
+        stmt = stmt.where(identity_key_is(key))
+        if drawn is not None:
+            stmt = stmt.where(Species.charge == drawn)
     if request.inchi_key is not None:
         stmt = stmt.where(Species.inchi_key == request.inchi_key)
     if request.charge is not None:

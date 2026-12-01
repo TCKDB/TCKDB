@@ -473,14 +473,14 @@ def test_include_thermo_populates_thermo_summary_with_ids(db_session):
 # ---------------------------------------------------------------------------
 
 
-def test_a_smiles_search_matches_every_charge_and_multiplicity_and_the_generator_skips_taken_smiles(
+def test_a_smiles_search_matches_every_multiplicity_and_the_generator_skips_taken_smiles(
     db_session, monkeypatch
 ):
     """Why a leftover row breaks a test that searches by a generated SMILES, and the check that prevents it.
 
-    The search matches on ``Species.smiles`` alone unless ``charge`` / ``multiplicity`` are supplied (documented:
-    species identity is the triple, and the caller names the part it knows). So a committed row with the same SMILES at
-    another charge is a second, correct hit. ``unique_smiles(session)`` therefore skips a SMILES any row has.
+    The search matches the identity key and the drawn charge, at every multiplicity unless ``multiplicity`` is
+    supplied. So a committed row with the same SMILES at another multiplicity is a second, correct hit.
+    ``unique_smiles(session)`` therefore skips a SMILES any row has.
 
     Kills: a generator that hands out a SMILES a committed row already holds.
     """
@@ -488,7 +488,7 @@ def test_a_smiles_search_matches_every_charge_and_multiplicity_and_the_generator
 
     taken = unique_smiles()
     monkeypatch.setattr(_factories, "_SMILES_COUNTER", _factories._SMILES_COUNTER - 1)  # the next call would repeat it
-    leftover = make_species(db_session, smiles=taken, charge=1, multiplicity=2, inchi_key=next_inchi_key("LEFTOVR"))
+    leftover = make_species(db_session, smiles=taken, charge=0, multiplicity=2, inchi_key=next_inchi_key("LEFTOVR"))
     assert unique_smiles(db_session) != taken
     mine = make_species(db_session, smiles=taken, inchi_key=next_inchi_key("MINE"))
     both = search_species(db_session, SpeciesSearchRequest(smiles=taken))

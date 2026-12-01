@@ -58485,7 +58485,7 @@
         "type": "object"
       },
       "SpeciesCalculationsSearchRequest": {
-        "description": "Service-layer request for chemistry-first species calculation search.\n\nAt least one species identifier (chemistry filter or explicit handle)\nis required. Multiple identifiers AND-combine; inconsistent identifiers\nreturn an empty result set. ``species_entry_id`` (when supplied) is a\nhandle path — 404 if the entry does not exist.\n\nEvery matching calculation is returned in display order; ``collapse`` and ``selection_policy`` are refused (422).",
+        "description": "Service-layer request for chemistry-first species calculation search.\n\nAt least one species identifier (chemistry filter or explicit handle)\nis required. Multiple identifiers AND-combine; inconsistent identifiers\nreturn an empty result set; a ``charge`` that contradicts the one a ``smiles`` draws is refused\n(``species_smiles_charge_mismatch``). ``species_entry_id`` (when supplied) is a\nhandle path — 404 if the entry does not exist.\n\nEvery matching calculation is returned in display order; ``collapse`` and ``selection_policy`` are refused (422).",
         "properties": {
           "basis": {
             "anyOf": [
@@ -70258,7 +70258,7 @@
         "type": "object"
       },
       "ThermoSearchRequest": {
-        "description": "Service-layer request for chemistry-first thermo search.\n\nAt least one species identifier (``smiles`` / ``inchi`` / ``inchi_key`` /\n``formula``) must be supplied; multiple identifiers AND-combine.\nInconsistent identifiers return an empty result set, not a 422. Every matching record is returned in display\norder; ``collapse`` and ``selection_policy`` are refused (422).",
+        "description": "Service-layer request for chemistry-first thermo search.\n\nAt least one species identifier (``smiles`` / ``inchi`` / ``inchi_key`` /\n``formula``) must be supplied; multiple identifiers AND-combine.\nInconsistent identifiers return an empty result set, not a 422; a ``charge`` that contradicts the one a ``smiles``\ndraws is refused (``species_smiles_charge_mismatch``). Every matching record is returned in display\norder; ``collapse`` and ``selection_policy`` are refused (422).",
         "properties": {
           "basis": {
             "anyOf": [
@@ -115440,7 +115440,7 @@
     },
     "/api/v1/scientific/species/search": {
       "get": {
-        "description": "Discover species by chemical identity with per-entry trust + availability.\n\nMultiple identifiers AND-combine; inconsistent identifiers return an\nempty result set rather than 422. Client-supplied ``sort=`` is rejected\nwith 422 (``client_sort_not_supported``).",
+        "description": "Discover species by chemical identity with per-entry trust + availability.\n\nMultiple identifiers AND-combine; inconsistent identifiers return an\nempty result set rather than 422, but a ``charge`` that contradicts the\none a ``smiles`` draws is refused (``species_smiles_charge_mismatch``).\nClient-supplied ``sort=`` is rejected\nwith 422 (``client_sort_not_supported``).",
         "operationId": "species_search_api_v1_scientific_species_search_get",
         "parameters": [
           {
