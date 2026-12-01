@@ -712,26 +712,8 @@ def _make_reaction_with_species(
     reaction family, for filter tests that need real structural content
     (unlike ``_make_reaction_with_ts``, which uses opaque fake InChIKeys).
     """
-    # ``make_species`` defaults ``inchi_key`` to an opaque fake value
-    # (deliberately, per its own docstring) -- the participant filter
-    # matches on the *real* RDKit-computed InChIKey, so these tests must
-    # supply it explicitly, same as production's species-resolution
-    # listener would.
-    from app.schemas.reads.scientific_structure_search import StructureQueryKind
-    from app.services.scientific_read.structure_query import (
-        inchi_key_from_query,
-    )
-
-    sp_a = make_species(
-        db_session,
-        smiles=reactant_smiles,
-        inchi_key=inchi_key_from_query(StructureQueryKind.smiles, reactant_smiles),
-    )
-    sp_b = make_species(
-        db_session,
-        smiles=product_smiles,
-        inchi_key=inchi_key_from_query(StructureQueryKind.smiles, product_smiles),
-    )
+    sp_a = make_species(db_session, smiles=reactant_smiles)
+    sp_b = make_species(db_session, smiles=product_smiles)
     se_a = make_species_entry(db_session, sp_a)
     se_b = make_species_entry(db_session, sp_b)
     chem = make_chem_reaction(db_session, reactants=[sp_a], products=[sp_b])
@@ -860,13 +842,14 @@ def test_filter_by_participant_smiles_invalid_smiles_422s(client, db_session):
     from urllib.parse import quote
 
     resp = client.get(
-        _browse_url(participant_smiles=quote("not(a valid smiles", safe=""))
+        _browse_url(participant_smiles=quote("C1CC", safe=""))
     )
     assert resp.status_code == 422, resp.text
     assert "invalid_structure_query" in resp.text
+    assert "could not parse" in resp.text
     # The 422 must name the query parameter the caller actually supplied
     # (`participant_smiles`), not `query_smiles` -- the two share the same
-    # RDKit parsing helper (`inchi_key_from_query`), which must not hardcode
+    # RDKit parsing helper (`exact_identity_of_query`), which must not hardcode
     # the species-browse structure filter's own field name into every
     # message regardless of caller.
     assert "participant_smiles" in resp.text

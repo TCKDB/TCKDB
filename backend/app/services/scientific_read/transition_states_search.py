@@ -45,7 +45,7 @@ from app.db.models.reaction import (
     ReactionParticipant,
 )
 from app.db.models.software import Software, SoftwareRelease
-from app.db.models.species import Species
+from app.db.models.species import Species, identity_key_is
 from app.db.models.transition_state import (
     TransitionState,
     TransitionStateEntry,
@@ -56,7 +56,6 @@ from app.schemas.reads.scientific_common import (
     SoftwareReleaseSummary,
     browse_order,
 )
-from app.schemas.reads.scientific_structure_search import StructureQueryKind
 from app.schemas.reads.scientific_transition_state import (
     ScientificTransitionStateEntryRecord,
 )
@@ -94,7 +93,7 @@ from app.services.scientific_read.internal_ids import (
 )
 from app.services.scientific_read.keyset import Paging
 from app.services.scientific_read.structure_query import (
-    inchi_key_from_query,
+    exact_identity_of_query,
 )
 from app.services.scientific_read.transition_states import (
     _INTERNAL_INCLUDE_TOKENS as _CONCEPT_INTERNAL_INCLUDE_TOKENS,
@@ -657,11 +656,8 @@ def _apply_reaction_context_filters(
     fields, not as a value to match against. Neither field has a
     ``min_length`` constraint, so ``?participant_smiles=`` (present, empty)
     reaches here as ``""`` rather than being rejected up front; without
-    this guard RDKit parses ``""`` as a valid *empty* molecule (it does not
-    return ``None``, so the exact-match branch below would not 422 either)
-    and computes a real InChIKey for it, which matches nothing in the
-    corpus -- silently narrowing a request that supplied no meaningful
-    SMILES into a request that matches zero rows. ``family=""`` has the
+    this guard the empty SMILES would be refused as a structure query, so a
+    caller clearing a form field would see an error rather than no filter. ``family=""`` has the
     same failure shape for the same reason: no seeded family is named the
     empty string, so it would silently narrow rather than silently no-op.
     """
@@ -678,18 +674,15 @@ def _apply_reaction_context_filters(
         stmt = stmt.where(ex)
 
     if request.participant_smiles:
-        target_key = inchi_key_from_query(
-            StructureQueryKind.smiles,
-            request.participant_smiles,
-            field_name="participant_smiles",
-        )
+        key, charge = exact_identity_of_query(request.participant_smiles, field_name="participant_smiles")
         ex = exists().where(
             and_(
                 TransitionState.id == TransitionStateEntry.transition_state_id,
                 TransitionState.reaction_entry_id == ReactionEntry.id,
                 ReactionParticipant.reaction_id == ReactionEntry.reaction_id,
                 Species.id == ReactionParticipant.species_id,
-                Species.inchi_key == target_key,
+                identity_key_is(key),
+                Species.charge == charge,
             )
         )
         stmt = stmt.where(ex)

@@ -8,9 +8,11 @@ PostgreSQL RDKit cartridge. Three search modes are supported:
   (``stored_mol @> query_mol``)
 - ``similarity``: SMILES or InChI query, returns species entries with
   Tanimoto similarity (Morgan fingerprints) above ``similarity_threshold``
-- ``exact``: SMILES / InChI / InChIKey query, returns species entries
-  whose canonical InChIKey matches the query's InChIKey (computed
-  client-side in the service via RDKit)
+- ``exact``: SMILES / InChI / InChIKey query. A SMILES returns the entries
+  of every species with the query's identity key and charge, at every
+  multiplicity unless ``multiplicity`` is given; resonance drawings are one
+  key and tautomers are not. An InChI or InChIKey returns the species with
+  that standard InChIKey.
 
 The endpoint returns species-entry grain records. Each record carries
 the parent species' graph identity (SMILES, InChIKey, charge,
@@ -57,9 +59,8 @@ class StructureSearchMode(str, Enum):
     ``substructure`` uses the RDKit cartridge ``@>`` operator against the
     query molecule (SMARTS or SMILES). ``similarity`` uses
     ``tanimoto_sml`` over Morgan-bit fingerprints (SMILES / InChI). ``exact``
-    matches on canonical InChIKey (computed for the query via RDKit
-    when SMILES or InChI is supplied; passed verbatim when the caller
-    supplies an InChIKey directly).
+    matches a SMILES on the species identity key and the charge it draws, and
+    an InChI or InChIKey on the standard InChIKey.
     """
 
     substructure = "substructure"
@@ -196,6 +197,9 @@ class ScientificSpeciesStructureSearchRequest(BaseModel):
     #: bond matches any letter. Species identity is stereo-blind,
     #: so without it every stereo entry of the species is returned.
     isomeric: bool = False
+    #: Keep only species of this spin multiplicity. Exact mode otherwise returns every multiplicity of the
+    #: queried identity key and charge.
+    multiplicity: int | None = Field(default=None, ge=1)
 
     # Trust / review filters mirror the other scientific search surfaces.
     min_review_status: RecordReviewStatus | None = None

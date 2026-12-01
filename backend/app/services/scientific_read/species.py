@@ -116,8 +116,8 @@ from app.services.scientific_read.sql_review import (
 )
 from app.services.scientific_read.structure_query import (
     enforce_mode_query_compatibility,
+    exact_identity_of_query,
     identity_key_of_query,
-    inchi_key_from_query,
     parse_smarts,
     parse_smiles_to_canonical,
 )
@@ -505,8 +505,9 @@ def _apply_structure_filter(
     rather than drive its own standalone paginated response; see that
     module's docstring for what each operator means.
 
-    ``exact`` mode needs no cartridge call at all: it matches the already-
-    indexed ``species.inchi_key`` column directly, same as
+    ``exact`` mode needs no cartridge call at all: it matches the species
+    identity key and the charge the query SMILES draws, at every multiplicity
+    (the ``multiplicity`` filter narrows it), same as
     ``structure_search.py``'s own ``_run_exact_query``. ``substructure``
     and ``similarity`` match against ``species_entry.mol`` via a
     correlated ``EXISTS`` -- a species passes if *any* of its entries
@@ -519,8 +520,8 @@ def _apply_structure_filter(
     kind, value = structure_query
 
     if request.mode is StructureSearchMode.exact:
-        target_key = inchi_key_from_query(kind, value)
-        return stmt.where(Species.inchi_key == target_key)
+        key, charge = exact_identity_of_query(value)
+        return stmt.where(identity_key_is(key), Species.charge == charge)
 
     if kind is StructureQueryKind.smarts:
         # The cartridge's ONLY qmol_from_smarts overload takes `cstring`
@@ -1259,17 +1260,13 @@ def _rank_and_slice_species(
         ``id``) still total-order the unparseable rows among themselves.
 
         ``exact`` mode never sets this: :func:`_apply_structure_filter`
-        matches ``exact`` on ``species.inchi_key`` alone, and that column
-        is deliberately non-unique (``uq_species_identity`` is
-        ``(smiles, charge, multiplicity)``, not ``inchi_key`` --
-        see ``Species.__table_args__``), so an exact match CAN return more
-        than one species row (distinct tautomers/charge/multiplicity/spin
-        states that collapse to the same InChIKey). That is handled --
-        those rows still page under the existing
-        ``best_rank/created_at/id`` order -- but a size sort
-        was not added for them: rows sharing one InChIKey are, chemically,
-        the same skeleton, so they are the same heavy-atom count in every
-        case this schema can produce, and a sort key that can only ever
+        matches ``exact`` on the identity key and charge, and
+        ``uq_species_identity`` is ``(identity key, charge, multiplicity)``,
+        so an exact match CAN return more than one species row (one per
+        multiplicity). Those rows still page under the existing
+        ``best_rank/created_at/id`` order; a size sort was not added for
+        them: rows sharing one identity key are the same skeleton, so they
+        are the same heavy-atom count, and a sort key that can only ever
         compare equal is not a sort a reader asked for.
 
     Visibility is a ``CASE`` inside the aggregate (:func:`_visible_rank_expr`)

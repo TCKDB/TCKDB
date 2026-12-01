@@ -580,7 +580,7 @@ Which matching algorithm produced a structure-search hit.
 | --- | --- |
 | `substructure` | RDKit substructure containment: the stored molecule contains the query pattern. |
 | `similarity` | Tanimoto similarity over Morgan fingerprints. Only this mode populates `similarity_score` on a result. |
-| `exact` | Equality of canonical InChIKey. |
+| `exact` | A SMILES matches the species identity key and its drawn charge, at every multiplicity unless filtered (resonance drawings match, tautomers do not); an InChI or InChIKey matches the standard InChIKey. |
 
 ### Structure query kind
 

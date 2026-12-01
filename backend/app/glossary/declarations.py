@@ -922,7 +922,14 @@ _STRUCTURE_MODE = Vocabulary(
                 "populates `similarity_score` on a result."
             ),
         ),
-        Term(token="exact", means="Equality of canonical InChIKey."),
+        Term(
+            token="exact",
+            means=(
+                "A SMILES matches the species identity key and its drawn charge, at every multiplicity "
+                "unless filtered (resonance drawings match, tautomers do not); an InChI or InChIKey "
+                "matches the standard InChIKey."
+            ),
+        ),
     ),
 )
 

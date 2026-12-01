@@ -70,6 +70,11 @@ def species_structure_search_get(
             "identity itself is stereo-blind."
         ),
     ),
+    multiplicity: int | None = Query(
+        None,
+        ge=1,
+        description="Keep only species of this spin multiplicity; exact mode otherwise returns every multiplicity.",
+    ),
     min_review_status: RecordReviewStatus | None = Query(None),
     include_rejected: bool = Query(False),
     include_deprecated: bool = Query(False),
@@ -95,6 +100,7 @@ def species_structure_search_get(
         mode=mode,
         similarity_threshold=similarity_threshold,
         isomeric=isomeric,
+        multiplicity=multiplicity,
         min_review_status=min_review_status,
         include_rejected=include_rejected,
         include_deprecated=include_deprecated,

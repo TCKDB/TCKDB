@@ -6,8 +6,8 @@ substructure matching uses the cartridge's ``mol @> qmol`` operator and
 similarity uses ``tanimoto_sml(morganbv_fp(...), morganbv_fp(...))`` over
 Morgan-bit fingerprints.
 
-Query parsing and InChIKey canonicalization happen on the Python side
-via RDKit; the canonicalized SMILES (or SMARTS / InChIKey) is then bound
+Query parsing and key computation happen on the Python side via RDKit;
+the canonicalized SMILES (or SMARTS / identity key / InChIKey) is then bound
 into a parameterized SQL statement that performs the actual filter and
 score computation database-side. We never load every species row into
 Python — that would defeat the cartridge.
@@ -20,8 +20,9 @@ migration creates a
 GiST index on the column.
 Rows whose ``mol`` is NULL (e.g. a SMILES the cartridge cannot parse)
 are excluded from results — a single seq-scan-per-row fallback would
-defeat the index. Exact mode keeps the indexed ``species.inchi_key``
-path; it does not need the cartridge.
+defeat the index. Exact mode matches the indexed species identity key
+and charge (a SMILES query) or the indexed ``species.inchi_key`` (an
+InChI or InChIKey query); it does not need the cartridge.
 
 Visibility filtering (default-hidden ``rejected``/``deprecated``),
 deterministic ordering by ``review_rank`` (and ``similarity_score`` in
@@ -34,6 +35,7 @@ the per-status review summary in one scan.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import Any
 
@@ -47,7 +49,7 @@ from app.db.models.common import (
     RecordReviewStatus,
     SubmissionRecordType,
 )
-from app.db.models.species import Species, SpeciesEntry
+from app.db.models.species import Species, SpeciesEntry, identity_key_is
 from app.schemas.reads.scientific_common import (
     OrderEcho,
     RecordReviewBadge,
@@ -86,10 +88,11 @@ from app.services.scientific_read.sql_review import review_rank_case_sql
 from app.services.scientific_read.structure_query import (
     enforce_mode_query_compatibility,
     entry_stereo_patterns_of_query,
-    inchi_key_from_query,
+    exact_identity_of_query,
     parse_inchi_to_canonical_smiles,
     parse_smarts,
     parse_smiles_to_canonical,
+    standard_inchi_key_of_query,
 )
 
 _LEGAL_INCLUDE_TOKENS: set[str] = {"review", "internal_ids", "all"}
@@ -152,6 +155,7 @@ def search_species_by_structure(
             query_value=query_value,
             visible=visible,
             paging=paging,
+            multiplicity=request.multiplicity,
         )
     elif request.mode is StructureSearchMode.similarity:
         status_counts, page = _run_similarity_query(
@@ -161,6 +165,7 @@ def search_species_by_structure(
             threshold=threshold,
             visible=visible,
             paging=paging,
+            multiplicity=request.multiplicity,
         )
     else:  # exact
         status_counts, page = _run_exact_query(
@@ -170,6 +175,7 @@ def search_species_by_structure(
             isomeric=request.isomeric,
             visible=visible,
             paging=paging,
+            multiplicity=request.multiplicity,
         )
 
     visible_values = {status.value for status in visible}
@@ -414,8 +420,9 @@ def _summary_from_counts(counts: dict[str, int]) -> ReviewStatusSummary:
     return summary
 
 
-def _bound(paging: Paging, match_expr: str, params: dict[str, Any]) -> str:
-    """Keep live rows only; under a cursor, add "existed when the traversal began" to the match (and its parameter).
+def _bound(paging: Paging, match_expr: str, params: dict[str, Any], multiplicity: int | None = None) -> str:
+    """Keep live rows only, of the requested multiplicity if one is given; under a cursor, add "existed when the
+    traversal began" to the match (and its parameter).
 
     A species or entry that was merged into another keeps its row and forwards; the search returns
     the survivor, which holds the results, never the kept row beside it.
@@ -423,6 +430,9 @@ def _bound(paging: Paging, match_expr: str, params: dict[str, Any]) -> str:
     match_expr = (
         f"({match_expr}) AND se.merged_into_species_entry_id IS NULL AND sp.merged_into_species_id IS NULL"
     )
+    if multiplicity is not None:
+        match_expr += " AND sp.multiplicity = :multiplicity"
+        params["multiplicity"] = multiplicity
     if paging.resume is None:
         return match_expr
     params["watermark_id"] = paging.resume.watermark.max_id
@@ -504,6 +514,7 @@ def _run_substructure_query(
     query_value: str,
     visible: set[RecordReviewStatus],
     paging: Paging,
+    multiplicity: int | None = None,
 ) -> tuple[dict[str, int], Page]:
     """Bounded substructure search.
 
@@ -537,7 +548,7 @@ def _run_substructure_query(
         "query_text": bound_value,
         "visible_statuses": _visible_status_values(visible),
     }
-    match_expr = _bound(paging, match_expr, params)
+    match_expr = _bound(paging, match_expr, params, multiplicity)
     counts = _aggregate_status_counts(
         session, match_expr=match_expr, params=params
     )
@@ -561,6 +572,7 @@ def _run_similarity_query(
     threshold: float,
     visible: set[RecordReviewStatus],
     paging: Paging,
+    multiplicity: int | None = None,
 ) -> tuple[dict[str, int], Page]:
     """Bounded similarity search.
 
@@ -593,7 +605,7 @@ def _run_similarity_query(
         "threshold": threshold,
         "visible_statuses": _visible_status_values(visible),
     }
-    match_expr = _bound(paging, match_expr, params)
+    match_expr = _bound(paging, match_expr, params, multiplicity)
     counts = _aggregate_status_counts(
         session, match_expr=match_expr, params=params
     )
@@ -630,27 +642,41 @@ def _run_exact_query(
     isomeric: bool = False,
     visible: set[RecordReviewStatus],
     paging: Paging,
+    multiplicity: int | None = None,
 ) -> tuple[dict[str, int], Page]:
-    """Bounded exact-match by canonical InChIKey.
+    """Bounded exact match, no cartridge call.
 
-    Computes the query's InChIKey via RDKit and matches against the
-    indexed ``species.inchi_key`` column — no cartridge call required
-    for the actual lookup. SMARTS is rejected upstream by the mode/query
-    compatibility check.
+    A SMILES query matches the species identity key and the charge it draws, at every multiplicity. An InChI or
+    InChIKey query matches ``species.inchi_key``: a standard InChIKey merges mobile-H tautomers (formamide and
+    formimidic acid), so it is not an identity key. SMARTS is rejected upstream by the mode/query compatibility check.
     """
-    target_key = inchi_key_from_query(query_kind, query_value)
-    match_expr = "sp.inchi_key = :inchi_key"
-    params: dict[str, Any] = {
-        "inchi_key": target_key,
-        "visible_statuses": _visible_status_values(visible),
-    }
+    params: dict[str, Any] = {"visible_statuses": _visible_status_values(visible)}
+    if query_kind is StructureQueryKind.smiles:
+        key, charge = exact_identity_of_query(query_value)
+        match_expr = (
+            "sp.identity_inchi_fixedh_md5 = :identity_key_md5 AND sp.identity_inchi_fixedh = :identity_key "
+            "AND sp.charge = :charge"
+        )
+        params.update(
+            identity_key=key, identity_key_md5=hashlib.md5(key.encode()).hexdigest(), charge=charge
+        )
+    else:
+        match_expr = "sp.inchi_key = :inchi_key"
+        params["inchi_key"] = standard_inchi_key_of_query(query_kind, query_value)
     if isomeric:
         # The species key is stereo-blind: narrow each species to the entries whose descriptor fits a pattern the
         # query's marks name on that species' own frame. A species with no stereo element keeps all its entries.
         clauses = []
+        species_match = (
+            [identity_key_is(params["identity_key"]), Species.charge == params["charge"]]
+            if query_kind is StructureQueryKind.smiles
+            else [Species.inchi_key == params["inchi_key"]]
+        )
+        if multiplicity is not None:
+            species_match.append(Species.multiplicity == multiplicity)
         species_rows = session.execute(
             select(Species.id, Species.smiles, Species.charge, Species.multiplicity).where(
-                Species.inchi_key == target_key
+                *species_match, Species.merged_into_species_id.is_(None)
             )
         ).all()
         for i, row in enumerate(species_rows):
@@ -669,7 +695,7 @@ def _run_exact_query(
                 params[f"isomeric_descriptor_{i}"] = _descriptor_regex(patterns)
         if clauses:
             match_expr += " AND (" + " OR ".join(clauses) + ")"
-    match_expr = _bound(paging, match_expr, params)
+    match_expr = _bound(paging, match_expr, params, multiplicity)
     counts = _aggregate_status_counts(
         session, match_expr=match_expr, params=params
     )
@@ -784,6 +810,8 @@ def _request_filter_echo(
         value = getattr(request, name)
         if value is not None:
             echo[name] = value
+    if request.multiplicity is not None:
+        echo["multiplicity"] = request.multiplicity
     if request.mode is StructureSearchMode.similarity:
         # Always echo the effective threshold for similarity searches so
         # callers see the value they (implicitly or explicitly) ran with.

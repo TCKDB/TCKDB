@@ -1657,33 +1657,28 @@ def test_no_structure_filter_leaves_the_default_order_unchanged(db_session):
 
 
 def test_structure_filter_exact_mode_can_return_multiple_species_unsized(db_session):
-    """``species.inchi_key`` is explicitly non-unique -- see
-    ``Species.__table_args__``: "one InChIKey may map to several species"
-    -- so an ``exact`` match CAN return more than one row; this is
-    verified here rather than assumed. Because ``exact`` is not given the
+    """One identity key holds one species per multiplicity, so an ``exact``
+    match CAN return more than one row. Because ``exact`` is not given the
     size sort (see ``_rank_and_slice_species``'s ``order_by_size``
-    docstring for why), the two rows keep the ordinary
+    docstring for why), the rows keep the ordinary
     ``best_rank/has_entries/created_at DESC/id DESC`` order: the
-    LATER-created (larger) row leads, the opposite of what a leaked size
-    sort would produce. Same synthetic-shared-InChIKey technique as
-    production data can genuinely produce (distinct species, one
-    InChIKey)."""
-    target_key = _real_inchi_key("CO")
-    small = make_species(db_session, smiles=unique_smiles(), inchi_key=target_key)
-    make_species_entry(db_session, small)
-    large = make_species(db_session, smiles=unique_smiles(), inchi_key=target_key)
-    make_species_entry(db_session, large)
+    LATER-created row leads, the opposite of what a leaked size sort
+    would produce."""
+    singlet = make_species(db_session, smiles="[CH2]", multiplicity=1)
+    make_species_entry(db_session, singlet)
+    triplet = make_species(db_session, smiles="[CH2]", multiplicity=3)
+    make_species_entry(db_session, triplet)
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(query_smiles="CO", mode="exact", limit=200),
+        SpeciesBrowseRequest(query_smiles="[CH2]", mode="exact", limit=200),
     )
 
     returned_ids = [
-        r.species_id for r in response.records if r.species_id in (small.id, large.id)
+        r.species_id for r in response.records if r.species_id in (singlet.id, triplet.id)
     ]
-    assert set(returned_ids) == {small.id, large.id}
-    assert returned_ids == [large.id, small.id]
+    assert set(returned_ids) == {singlet.id, triplet.id}
+    assert returned_ids == [triplet.id, singlet.id]
 
 
 def test_structure_filter_size_sort_keeps_unparseable_smiles_species_visible(

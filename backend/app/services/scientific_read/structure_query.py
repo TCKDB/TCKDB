@@ -30,7 +30,11 @@ from tckdb_schemas.species_smiles import check_species_smiles
 
 from app.api.error_contract import CodedValueError
 from app.chemistry.identity_key import identity_key_of_smiles
-from app.chemistry.species import identity_mol_from_smiles, strip_isotopes
+from app.chemistry.species import (
+    drawn_identity_mol_from_smiles,
+    formal_charge,
+    strip_isotopes,
+)
 from app.chemistry.stereo import constitution_mol
 from app.schemas.reads.scientific_structure_search import (
     StructureQueryKind,
@@ -117,6 +121,30 @@ def identity_key_of_query(smiles: str) -> str:
     return identity_key_of_smiles(smiles) or smiles
 
 
+def exact_identity_of_query(smiles: str, *, field_name: str = "query_smiles") -> tuple[str, int]:
+    """The ``(identity key, net formal charge)`` an exact SMILES query names.
+
+    ``exact`` is the species identity key and the charge as drawn, at every multiplicity: a radical count does not
+    name a spin state. ``field_name`` is the parameter a 422 names.
+    """
+    try:
+        check_species_smiles(smiles)
+    except ValueError:
+        raise ValueError(
+            f"invalid_structure_query: the SMILES supplied as {field_name} has whitespace, a wildcard atom, "
+            "a character outside the SMILES alphabet or an out-of-range number."
+        ) from None
+    try:
+        mol = drawn_identity_mol_from_smiles(smiles)
+    except ValueError:
+        raise ValueError(
+            f"invalid_structure_query: RDKit could not parse the SMILES supplied as {field_name}."
+        ) from None
+    if mol.GetNumAtoms() == 0:
+        raise ValueError(f"invalid_structure_query: the SMILES supplied as {field_name} names no atoms.")
+    return identity_key_of_query(smiles), formal_charge(mol)
+
+
 def entry_stereo_patterns_of_query(
     kind: StructureQueryKind,
     value: str,
@@ -166,56 +194,32 @@ def parse_inchi_to_canonical_smiles(inchi_str: str) -> str:
     return Chem.MolToSmiles(mol, canonical=True)
 
 
-def inchi_key_from_query(
-    kind: StructureQueryKind, value: str, *, field_name: str | None = None
-) -> str:
-    """Compute the canonical InChIKey for an exact-mode query.
+def standard_inchi_key_of_query(kind: StructureQueryKind, value: str) -> str:
+    """The standard InChIKey an InChI or InChIKey exact query names, to compare with ``species.inchi_key``.
 
-    ``field_name`` names the query parameter in the 422 message -- it
-    defaults to the field ``kind`` names on the standalone structure-search
-    surface (``query_smiles`` / ``query_inchi``), which is what
-    ``species.py`` and ``structure_search.py`` both actually call this
-    with. A caller whose field is named something else (the TS
-    findability filter's ``participant_smiles``, which is always
-    ``StructureQueryKind.smiles`` but never named ``query_smiles`` on the
-    wire) passes its own name explicitly, so the error a caller sees
-    always matches the parameter they actually supplied.
+    A SMILES query is matched on the identity key instead (:func:`exact_identity_of_query`); a standard InChIKey
+    cannot be turned into one.
     """
     if kind is StructureQueryKind.inchi_key:
         return value
-    if kind is StructureQueryKind.smiles:
-        name = field_name or "query_smiles"
-        try:
-            # The display form, which is what ``species.inchi_key`` is the key of.
-            mol = identity_mol_from_smiles(value)
-        except ValueError:
-            raise ValueError(
-                "invalid_structure_query: RDKit could not parse the "
-                f"SMILES supplied as {name}."
-            ) from None
-        return _inchi.MolToInchiKey(_constitution_of(mol))
     if kind is StructureQueryKind.inchi:
-        name = field_name or "query_inchi"
         mol = Chem.MolFromInchi(value)
         if mol is None:
             raise ValueError(
-                "invalid_structure_query: RDKit could not parse the "
-                f"InChI supplied as {name}."
+                "invalid_structure_query: RDKit could not parse the InChI supplied as query_inchi."
             )
         return _inchi.MolToInchiKey(_constitution_of(mol))
-    raise ValueError(
-        "invalid_structure_query: exact mode does not accept this "
-        "query kind."
-    )
+    raise ValueError("invalid_structure_query: this query kind has no standard InChIKey.")
 
 
 __all__ = [
     "MODE_QUERY_KIND_RULES",
     "enforce_mode_query_compatibility",
     "entry_stereo_patterns_of_query",
+    "exact_identity_of_query",
     "identity_key_of_query",
-    "inchi_key_from_query",
     "parse_inchi_to_canonical_smiles",
     "parse_smarts",
     "parse_smiles_to_canonical",
+    "standard_inchi_key_of_query",
 ]
