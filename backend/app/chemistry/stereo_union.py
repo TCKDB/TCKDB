@@ -10,11 +10,13 @@ them turns over alone, fixing every element, has no configuration of its own and
 
 A deposit's drawing is laid onto the display by a skeleton match and renumbered into the canonical atom order of the
 result, so two deposits of one molecule are read on the same object up to such an automorphism, and atom order, root
-atom and the resonance form deposited leave the descriptor unchanged below the caps. Known exceptions: a display double
-bond whose stereo depends on another element reads ``-`` (its configurations share a key); a ring centre on a resonance
-mirror whose arms carry stereo; a skeleton match tied between atoms only a charge or radical tells apart (the
-descriptor can follow the deposit); a quinoid or alkylidene ring read ``E,?``. A species whose resonance set adds no
-element and no symmetry keeps the display frame unchanged.
+atom and the resonance form deposited leave the descriptor unchanged below the caps. A letter that depends on other
+elements is read with them configured: a centre or bond an automorphism turns over is probed with the others set, a
+display bond only the other bonds of a ring tell apart is read once they are marked from the coordinates, and a
+bond only the two partial bonds at one end tell apart reads Z before E at them (``-`` when they are equal). A
+geometry carries no charge or radical, so an element read differently under another placement of them is ``?``.
+Known exception: a quinoid or alkylidene ring read ``E,?``. A species whose resonance set adds no element and no
+symmetry keeps the display frame unchanged.
 """
 
 from __future__ import annotations
