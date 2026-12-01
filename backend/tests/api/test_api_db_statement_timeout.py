@@ -294,6 +294,20 @@ class _FakeQueryCanceled(Exception):
     sqlstate = "57014"
 
 
+class _FakeImmutabilityGuard(Exception):
+    """Stand-in for a guard trigger's ``object_not_in_prerequisite_state`` (SQLSTATE 55000)."""
+
+    sqlstate = "55000"
+
+
+class _FakeConnectionFailure(Exception):
+    sqlstate = "08006"
+
+
+class _FakeLockNotAvailable(Exception):
+    sqlstate = "55P03"
+
+
 @pytest.fixture
 def operational_error_client() -> TestClient:
     """Tiny app that lets us trigger the handler with a controlled SQLSTATE."""
@@ -316,6 +330,22 @@ def operational_error_client() -> TestClient:
         raise OperationalError(
             statement="SELECT bare_op()", params=None, orig=_BareOp()
         )
+
+    @app.get("/raise-immutable")
+    def _raise_immutable():
+        raise OperationalError(
+            statement="UPDATE kinetics SET a = 1 WHERE id = 4242",
+            params=None,
+            orig=_FakeImmutabilityGuard("accepted kinetics record kin_abc is immutable"),
+        )
+
+    @app.get("/raise-connection-failure")
+    def _raise_connection_failure():
+        raise OperationalError(statement="SELECT 1", params=None, orig=_FakeConnectionFailure("server closed"))
+
+    @app.get("/raise-lock-not-available")
+    def _raise_lock_not_available():
+        raise OperationalError(statement="SELECT 1 FOR UPDATE", params=None, orig=_FakeLockNotAvailable("lock"))
 
     return TestClient(app, raise_server_exceptions=False)
 
@@ -342,3 +372,21 @@ def test_generic_operational_error_returns_database_unavailable(
     assert body["code"] == "database_unavailable"
     assert "bare_op" not in repr(body)
     assert "SELECT" not in body["detail"]
+
+
+def test_immutability_guard_returns_409_record_immutable(operational_error_client):
+    r = operational_error_client.get("/raise-immutable")
+    assert r.status_code == 409
+    body = r.json()
+    assert body["code"] == "record_immutable"
+    assert body["context"] == {}
+    shown = repr(body)
+    for leaked in ("UPDATE", "kinetics", "4242", "kin_abc", "55000", "is immutable"):
+        assert leaked not in shown, leaked
+
+
+@pytest.mark.parametrize("path", ["/raise-connection-failure", "/raise-lock-not-available"])
+def test_other_operational_failures_stay_database_unavailable(operational_error_client, path):
+    r = operational_error_client.get(path)
+    assert r.status_code == 503
+    assert r.json()["code"] == "database_unavailable"

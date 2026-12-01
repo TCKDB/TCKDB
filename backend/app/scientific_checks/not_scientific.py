@@ -275,6 +275,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'machine_review_provider_not_configured': _R22,
     'machine_review_remote_runner_unavailable': _R22,
     'record_has_no_subject': _R01,
+    'record_immutable': _R01,
     'record_not_approved': _R01,
     'record_ref_not_selectable': _R01,
     'record_subject_mismatch': _R01,

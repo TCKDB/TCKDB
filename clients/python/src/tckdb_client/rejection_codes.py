@@ -303,6 +303,7 @@ class RejectionCode(str, Enum):
     RECORD_DELETION_NOT_APPROVED = "record_deletion_not_approved"
     RECORD_DELETION_TYPE_NOT_SUPPORTED = "record_deletion_type_not_supported"
     RECORD_HAS_NO_SUBJECT = "record_has_no_subject"
+    RECORD_IMMUTABLE = "record_immutable"
     RECORD_NOT_APPROVED = "record_not_approved"
     RECORD_NOT_FOUND = "record_not_found"
     RECORD_REF_NOT_SELECTABLE = "record_ref_not_selectable"
@@ -826,6 +827,7 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.RECORD_DELETION_CITED,
         RejectionCode.RECORD_DELETION_IN_PUBLISHED_RELEASE,
         RejectionCode.RECORD_DELETION_NOT_APPROVED,
+        RejectionCode.RECORD_IMMUTABLE,
         RejectionCode.REFERENCE_CONFLICT,
         RejectionCode.RELEASE_NOT_DRAFT,
         RejectionCode.RELEASE_NOT_PUBLISHED,
@@ -1074,6 +1076,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.RECORD_DELETION_NOT_APPROVED: frozenset({409}),
     RejectionCode.RECORD_DELETION_TYPE_NOT_SUPPORTED: frozenset({422}),
     RejectionCode.RECORD_HAS_NO_SUBJECT: frozenset({422}),
+    RejectionCode.RECORD_IMMUTABLE: frozenset({409}),
     RejectionCode.RECORD_NOT_APPROVED: frozenset({422}),
     RejectionCode.RECORD_NOT_FOUND: frozenset({404}),
     RejectionCode.RECORD_REF_NOT_SELECTABLE: frozenset({422}),

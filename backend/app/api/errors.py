@@ -822,25 +822,38 @@ def _artifact_storage_unavailable_handler(
     )
 
 
+_IMMUTABLE_SQLSTATE = "55000"
+
+
 def _operational_error_handler(
     request: Request, exc: OperationalError
 ) -> JSONResponse:
-    """Sanitize PostgreSQL ``OperationalError`` (statement timeout, etc.).
+    """Sanitize PostgreSQL ``OperationalError`` (statement timeout, guard refusal, etc.).
 
     The driver wraps :pep:`249` operational failures — statement
     timeouts (SQLSTATE 57014), admin shutdowns (57P01), connection
-    drops, etc. — in :class:`OperationalError`. We classify by
-    SQLSTATE so a query-timeout cancellation surfaces a stable
-    ``query_timeout`` code without leaking the offending SQL.
-    Anything else falls through to a generic ``database_unavailable``
-    body; raw driver text stays in the server log.
+    drops, a guard trigger's refusal (55000), etc. — in
+    :class:`OperationalError`. We classify by SQLSTATE so a
+    query-timeout cancellation surfaces a stable ``query_timeout`` code
+    and a guard refusal a 409 ``record_immutable``, neither leaking the
+    offending SQL. Anything else, lock timeouts (55P03) included, falls
+    through to a generic ``database_unavailable`` body; raw driver text
+    stays in the server log.
     """
     orig = getattr(exc, "orig", None)
     sqlstate = getattr(orig, "sqlstate", None)
     code = "database_unavailable"
     message = "Database temporarily unavailable. Retry shortly."
     status = 503
-    if sqlstate == "57014":
+    if sqlstate == _IMMUTABLE_SQLSTATE:
+        status = 409
+        code = "record_immutable"
+        message = (
+            "This record can no longer be changed: it is accepted science or part of an "
+            "append-only history. Nothing was stored. To correct accepted science, deposit "
+            "a replacement and supersede the accepted record."
+        )
+    elif sqlstate == "57014":
         code = "query_timeout"
         message = (
             "The database cancelled a statement that ran or waited longer "
@@ -858,7 +871,7 @@ def _operational_error_handler(
         exc_info=exc,
     )
     # ``fallback_code`` is unreachable here and is kept deliberately.
-    # ``code`` above is always one of two literals, so it is never falsy and
+    # ``code`` above is always one of three literals, so it is never falsy and
     # ``error_envelope`` never reads the fallback. Three reasons it stays:
     # ``fallback_code`` is a required keyword, so there is no "drop it" that
     # leaves the call valid; ``code_catalogue.py`` carries a ``database_error``
