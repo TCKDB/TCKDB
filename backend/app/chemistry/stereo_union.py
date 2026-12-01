@@ -4,7 +4,9 @@ An entry's stereo elements are named on one drawing of its species, the display 
 form for a singlet whose radicals pair). Besides that drawing's own elements, every bond that is a stereogenic double
 bond in some form of the display's connected resonance set but is single in the display is an element too
 (:data:`app.chemistry.stereo.PARTIAL_BOND`), ordered after the display's by the canonical rank of the bond-free
-skeleton. Its letter is the CIP letter read on the best-ranked form where the bond is double. The descriptor is
+skeleton. Its letter is the CIP letter read on the best-ranked form where the bond is double. An axis (an allene
+or an alkylidene-ring axis, :data:`app.chemistry.stereo._AXIAL`) of a form other than the display is an element too,
+``Ra``/``Sa`` read on the best-ranked form that has it. The descriptor is
 the smallest token string over the skeleton automorphisms that map the resonance set onto itself. An element one of
 them turns over alone, fixing every element, has no configuration of its own and is no element.
 
@@ -15,16 +17,17 @@ elements is read with them configured: a centre or bond an automorphism turns ov
 display bond only the other bonds of a ring tell apart is read once they are marked from the coordinates, and a
 bond only the two partial bonds at one end tell apart reads Z before E at them (``-`` when they are equal). A
 geometry carries no charge or radical, so an element read differently under another placement of them is ``?``.
-Known exception: a quinoid or alkylidene ring read ``E,?``. A species whose resonance set adds no element and no
-symmetry keeps the display frame unchanged.
+A species whose resonance set adds no element and no symmetry keeps the display frame unchanged.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import itertools
+import math
 from dataclasses import dataclass
 
+import numpy as np
 from rdkit import Chem
 from rdkit.Chem import rdCIPLabeler, rdMolTransforms
 from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions
@@ -242,6 +245,53 @@ def _skeleton_of(constitution: Chem.Mol) -> Chem.Mol:
     return skeleton.GetMol()
 
 
+def _with_coordinates(constitution: Chem.Mol, coordinates) -> Chem.Mol | None:
+    """``constitution`` with every hydrogen explicit and the given coordinates, ``None`` when their number differs."""
+
+    with_h = Chem.AddHs(constitution)
+    if with_h.GetNumAtoms() != len(coordinates):
+        return None
+    conformer = Chem.Conformer(with_h.GetNumAtoms())
+    for i, point in enumerate(coordinates):
+        conformer.SetAtomPosition(i, point)
+    with_h.RemoveAllConformers()
+    with_h.AddConformer(conformer, assignId=True)
+    return with_h
+
+
+#: An allene axis of another resonance form is read only when each cumulated middle atom is this close to linear
+#: (degrees); a bent sigma radical has a conformational twist, not an axis.
+_AXIS_MIN_ANGLE = 165.0
+
+
+def _is_linear(positions, chain: tuple[int, ...]) -> bool:
+    """Whether every interior atom of ``chain`` has a bond angle of at least :data:`_AXIS_MIN_ANGLE`."""
+
+    for before, middle, after in zip(chain, chain[1:], chain[2:], strict=False):
+        a, b = positions[before] - positions[middle], positions[after] - positions[middle]
+        norm = float(np.linalg.norm(a) * np.linalg.norm(b))
+        if norm < 1e-6:
+            return False
+        angle = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(a, b)) / norm))))
+        if angle < _AXIS_MIN_ANGLE:
+            return False
+    return True
+
+
+def _axis_letter(constitution: Chem.Mol, coordinates, element: stereo.StereoElement) -> str:
+    """``Ra``/``Sa`` of the axis ``element`` read on the form ``constitution`` where it exists."""
+
+    with_h = _with_coordinates(constitution, coordinates)
+    if with_h is None:
+        return stereo.UNKNOWN
+    if not element.ring_arms and not _is_linear(with_h.GetConformer().GetPositions(), element.chain):
+        return stereo.UNKNOWN
+    try:
+        return stereo.chain_geometry_token(element, with_h, range(with_h.GetNumAtoms()))
+    except (ValueError, RuntimeError, KeyError):
+        return stereo.UNKNOWN
+
+
 def _letter(
     constitution: Chem.Mol,
     coordinates,
@@ -260,14 +310,9 @@ def _letter(
         atom = tagged.GetAtomWithIdx(outranking)
         atom.SetIsotope((atom.GetIsotope() or Chem.GetPeriodicTable().GetMostCommonIsotope(atom.GetAtomicNum())) + 1)
         constitution = tagged.GetMol()
-    with_h = Chem.AddHs(constitution)
-    if with_h.GetNumAtoms() != len(coordinates):
+    with_h = _with_coordinates(constitution, coordinates)
+    if with_h is None:
         return stereo.UNKNOWN
-    conformer = Chem.Conformer(with_h.GetNumAtoms())
-    for i, point in enumerate(coordinates):
-        conformer.SetAtomPosition(i, point)
-    with_h.RemoveAllConformers()
-    with_h.AddConformer(conformer, assignId=True)
     try:
         Chem.AssignStereochemistryFrom3D(with_h)
         marked = Chem.RWMol(with_h)
@@ -306,11 +351,11 @@ def _with_marks(form: Chem.Mol, marks: Chem.Mol) -> Chem.Mol:
 
 @dataclass
 class UnionReader:
-    """What the partial-bond elements of one frame are read from; stored in ``frame.cache["union"]``.
+    """What the partial-bond and other-form axis elements of one frame are read from; stored in ``frame.cache["union"]``.
 
     :param marks: The deposit drawing whose double-bond marks and chirality tags are read.
-    :param references: Per partial bond, the stereo-free form it is read on (the deposit's atom order).
-    :param constitutions: Per partial bond, that form's constitution (the frame's atom order).
+    :param references: Per union element, the stereo-free form it is read on (the deposit's atom order).
+    :param constitutions: Per union element, that form's constitution (the frame's atom order).
     :param dependent: Per bond that only two partial bonds at one end tell apart (:func:`_dependent_bonds`), its
         element, the elements of those two partial bonds, their other atoms and the form it is read on.
     :param joint: The display double bonds the labeller reads only with the others configured (:func:`_joint_bonds`).
@@ -332,13 +377,16 @@ class UnionReader:
         return stereo._bond_token(carried.GetBondBetweenAtoms(begin, end))
 
     def read_geometry(self, frame: stereo.StereoFrame, mol: Chem.Mol, mapping, tokens: list[str]) -> None:
-        """Replace the double-bond and partial-bond tokens by the letters read on their forms from the coordinates."""
+        """Replace the double-bond, partial-bond and other-form axis tokens by the letters read on their forms from the
+        coordinates."""
 
         conformer = mol.GetConformer()
         coordinates = [conformer.GetAtomPosition(mapping[i]) for i in range(frame.constitution_h.GetNumAtoms())]
         for i, element in enumerate(frame.elements):
             if element.kind == stereo.PARTIAL_BOND:
                 tokens[i] = _letter(self.constitutions[element.atoms], coordinates, element.atoms)
+            elif element.other_form:
+                tokens[i] = _axis_letter(self.constitutions[element.atoms], coordinates, element)
             elif element.kind == "double_bond":
                 tokens[i] = _letter(frame.constitution, coordinates, element.atoms, joint=self.joint)
         for i, first, second, arm_first, arm_second, form in self.dependent:
@@ -454,26 +502,22 @@ def _entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> Entry
             entry.frame = frame
         return entry
     form_pairs = []
+    form_axes: list[dict[tuple[int, ...], stereo.StereoElement]] = []
     for plain in plain_forms:
         form_frame = stereo.frame_from_mol(plain)
         form_pairs.append({tuple(sorted(e.atoms)) for e in form_frame.elements if e.kind == "double_bond"})
+        form_axes.append({tuple(sorted(e.atoms)): e for e in form_frame.elements if e.kind == "axial"})
     taken = {tuple(sorted(e.atoms)) for e in base.elements if len(e.atoms) == 2}
     for e in base.elements:
         taken.update(tuple(sorted(pair)) for pair in zip(e.chain, e.chain[1:], strict=False))
     union = set().union(*form_pairs) - taken
-    if not union and not base.elements:
+    axis_ends = set().union(*form_axes) - {tuple(sorted(e.atoms)) for e in base.elements if e.kind == "axial"}
+    if not union and not axis_ends and not base.elements:
         return entry
 
     skeleton = _skeleton_of(base.constitution)
     ranks = list(Chem.CanonicalRankAtoms(skeleton, breakTies=False))
     # The atoms are canonical indices (see above), so a tie goes by the canonical labelling.
-    partial = sorted(
-        (
-            stereo.StereoElement(stereo.PARTIAL_BOND, pair, (min(ranks[pair[0]], ranks[pair[1]]), 2, max(ranks[pair[0]], ranks[pair[1]])))
-            for pair in union
-        ),
-        key=lambda e: (e.key, e.atoms),
-    )
     form_ranks: dict[int, tuple] = {}
 
     def rank(i: int) -> tuple:
@@ -481,14 +525,40 @@ def _entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> Entry
             form_ranks[i] = resonance._rank(plain_forms[i])
         return form_ranks[i]
 
+    def axis_in(pair: tuple[int, ...]) -> stereo.StereoElement:
+        """The axis with ends ``pair`` as the best-ranked form that has it draws it, ends and chain in ascending order
+        (an alkylidene ring's chain keeps its centre first)."""
+
+        found = min((i for i, axes in enumerate(form_axes) if pair in axes), key=rank)
+        axis = form_axes[found][pair]
+        chain = axis.chain if axis.ring_arms or axis.chain[0] == pair[0] else axis.chain[::-1]
+        return dataclasses.replace(
+            axis, atoms=pair, chain=chain, key=(min(ranks[pair[0]], ranks[pair[1]]), 2, max(ranks[pair[0]], ranks[pair[1]])), other_form=True
+        )
+
+    partial = sorted(
+        (
+            *(
+                stereo.StereoElement(
+                    stereo.PARTIAL_BOND, pair, (min(ranks[pair[0]], ranks[pair[1]]), 2, max(ranks[pair[0]], ranks[pair[1]]))
+                )
+                for pair in union
+            ),
+            *(axis_in(pair) for pair in axis_ends),
+        ),
+        key=lambda e: (e.key, e.atoms),
+    )
     references: dict[tuple[int, ...], Chem.Mol] = {}
     constitutions: dict[tuple[int, ...], Chem.Mol] = {}
     for element in partial:
-        best = min((i for i, pairs in enumerate(form_pairs) if element.atoms in pairs), key=rank)
+        if element.other_form:
+            best = min((i for i, axes in enumerate(form_axes) if element.atoms in axes), key=rank)
+        else:
+            best = min((i for i, pairs in enumerate(form_pairs) if element.atoms in pairs), key=rank)
         references[element.atoms] = plain_forms[best]
         constitutions[element.atoms] = constitution_forms[best]
 
-    forms_of = {(stereo.PARTIAL_BOND, e.atoms): constitutions[e.atoms] for e in partial}
+    forms_of = {(stereo.PARTIAL_BOND, e.atoms): constitutions[e.atoms] for e in partial if not e.other_form}
     for e in base.elements:
         if e.kind in ("double_bond", "tetrahedral"):
             forms_of[(e.kind, e.atoms)] = base.constitution
@@ -920,6 +990,12 @@ def _permutations(frame: stereo.StereoFrame, skeleton: Chem.Mol, ranks, start: t
     return tuple(sorted(perms)), tuple(sorted(symmetries, key=lambda s: (s[0], s[1] or ())))
 
 
+def _slot_key(element: stereo.StereoElement) -> tuple[str, tuple[int, ...]]:
+    """What names an element across frames: its kind and atoms, an axis by its ends in ascending order."""
+
+    return element.kind, tuple(sorted(element.atoms)) if element.kind == "axial" else element.atoms
+
+
 def label_tokens(entry: EntryFrame, label: str) -> list[str]:
     """A supplied label, written against the deposit's drawing, read onto the elements of the entry's frame.
 
@@ -936,7 +1012,7 @@ def label_tokens(entry: EntryFrame, label: str) -> list[str]:
         return [*tokens, *([stereo.UNKNOWN] * (len(elements) - len(own)))]
 
     vector = [stereo.UNKNOWN] * len(elements)
-    position = {(e.kind, e.atoms): i for i, e in enumerate(elements)}
+    position = {_slot_key(e): i for i, e in enumerate(elements)}
     marks = Chem.RWMol(entry.drawn)
     for atom in marks.GetAtoms():
         atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
@@ -956,7 +1032,7 @@ def label_tokens(entry: EntryFrame, label: str) -> list[str]:
             _mark_centre(marks, drawn_frame, element, token)
             stated_marks = True
         else:
-            slot = position.get((element.kind, element.atoms))
+            slot = position.get(_slot_key(element))
             if slot is None:
                 raise _not_an_element(token)
             vector[slot] = token
@@ -972,11 +1048,11 @@ def query_tokens(entry: EntryFrame) -> list[str]:
 
     frame = entry.frame
     tokens = stereo.refine(frame, stereo.mask_capped(frame, stereo.mark_tokens(frame)))
-    position = {(e.kind, e.atoms): i for i, e in enumerate(frame.elements)}
+    position = {_slot_key(e): i for i, e in enumerate(frame.elements)}
     markable = set()
     for element in stereo.frame_from_mol(entry.drawn).elements:
-        slot = position.get((element.kind, element.atoms), position.get((stereo.PARTIAL_BOND, element.atoms)))
-        if slot is not None:
+        slot = position.get(_slot_key(element), position.get((stereo.PARTIAL_BOND, element.atoms)))
+        if slot is not None and not (frame.elements[slot].ring_arms or frame.elements[slot].other_form):
             markable.add(slot)
     return [stereo.WILDCARD if t == stereo.UNKNOWN and i not in markable else t for i, t in enumerate(tokens)]
 

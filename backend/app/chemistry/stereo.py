@@ -100,6 +100,11 @@ sense and is not the plain case below (:data:`_ALLENE_DEPENDENT`). The plain cas
 constitutionally equal arms that each hold one allene axis (``CC=C=CC(C)C=C=CC``): ``-`` when the two senses are
 equal, ``r`` or ``s`` when they differ, because an ``Ra`` arm outranks an ``Sa`` arm (IUPAC 2013 P-92.5, Rule 5); see
 :func:`pseudo_geometry_token`.
+
+An alkylidene ring of four or six atoms has an axis of the same kind: an exocyclic double bond whose ring end has two equal ring arms,
+and a centre opposite it with two equal ring arms (``CC=C1CCC(F)CC1``). The bond and the centre are then one axial
+element from the centre to the exo atom, ``Ra`` for a negative torsion between the CIP-higher substituents of its two
+ends, and it is read from geometry only.
 """
 
 from __future__ import annotations
@@ -247,6 +252,11 @@ class StereoElement:
     #: centre is read (``-`` when the two senses are equal, ``r``/``s`` when they differ, see
     #: :func:`pseudo_centre_options`); empty when the class is not handled and the element stays ``?``.
     arms: tuple[tuple[int, ...], ...] = ()
+    #: Alkylidene-ring axis only: the two ring neighbours of the centre end (``chain`` is centre, ring end, exo atom).
+    ring_arms: tuple[int, ...] = ()
+    #: Union-frame axis only: the axis exists in another resonance form (:mod:`app.chemistry.stereo_union`), so the
+    #: display drawing's marks and geometry perception say nothing about it.
+    other_form: bool = False
 
     @property
     def never_settled(self) -> bool:
@@ -704,6 +714,59 @@ def unrepresented_stereo_kinds(smiles: str) -> tuple[str, ...]:
     return tuple(r for r in (R_AXIAL_SMALL_RING, R_ALLENE_DEPENDENT, R_CUMULENE_TIED_END) if r in reasons)
 
 
+#: Ring sizes whose centre-to-exo torsion follows the configuration (larger rings fold it either way).
+_RING_AXIS_SIZES = (4, 6)
+
+
+def _ring_axes(mol_h: Chem.Mol, ranks_h: list[int], ranks: list[int], found: list[StereoElement]) -> list[StereoElement]:
+    """``found`` with each alkylidene-ring pair (exo double bond, opposite centre) replaced by one axial element.
+
+    The double bond ``X=Y`` has ``X`` in a ring with two equal ring arms and ``Y`` outside it with different
+    substituents (or one); the centre ``Z`` of the same ring has two equal ring arms and two different other
+    substituents and lies opposite ``X``. No other stereo element may sit on the ring or on a branch of its arms.
+    """
+
+    bonds = [e for e in found if e.kind == _DOUBLE_BOND]
+    centres = {e.atoms[0]: e for e in found if e.kind == _TETRAHEDRAL}
+    if not bonds or not centres:
+        return found
+    rings = [list(r) for r in mol_h.GetRingInfo().AtomRings()]
+    replaced: set[tuple[str, tuple[int, ...]]] = set()
+    axes: list[StereoElement] = []
+    for bond in bonds:
+        for x, y in (bond.atoms, bond.atoms[::-1]):
+            far = [n.GetIdx() for n in mol_h.GetAtomWithIdx(y).GetNeighbors() if n.GetIdx() != x]
+            if any(y in ring for ring in rings) or not far or (len(far) == 2 and ranks_h[far[0]] == ranks_h[far[1]]):
+                continue
+            found_axes = []
+            for ring in (r for r in rings if x in r):
+                size, at = len(ring), ring.index(x)
+                if size not in _RING_AXIS_SIZES or mol_h.GetAtomWithIdx(x).GetDegree() != 3:
+                    continue
+                arms = (ring[(at - 1) % size], ring[(at + 1) % size])
+                z = ring[(at + size // 2) % size]
+                if ranks_h[arms[0]] != ranks_h[arms[1]] or z not in centres:
+                    continue
+                z_arms = (ring[(at + size // 2 - 1) % size], ring[(at + size // 2 + 1) % size])
+                near = [n.GetIdx() for n in mol_h.GetAtomWithIdx(z).GetNeighbors() if n.GetIdx() not in z_arms]
+                if ranks_h[z_arms[0]] != ranks_h[z_arms[1]] or len(near) != 2 or ranks_h[near[0]] == ranks_h[near[1]]:
+                    continue
+                allowed = _branch(mol_h, y, x) | _branch(mol_h, near[0], z) | _branch(mol_h, near[1], z) | {x, y, z}
+                if any(not set(e.chain or e.atoms) <= allowed for e in found if e is not bond and e is not centres[z]):
+                    continue  # the ring or its other branches carry stereo: the arms are not interchangeable
+                low, high = sorted((ranks[z], ranks[y]))
+                found_axes.append(
+                    (StereoElement(_AXIAL, (z, y), (low, 2, high), chain=(z, x, y), ring_arms=tuple(sorted(z_arms))), bond, centres[z])
+                )
+            if len(found_axes) == 1:
+                axis, bond_element, centre = found_axes[0]
+                axes.append(axis)
+                replaced.update({(_DOUBLE_BOND, bond_element.atoms), (_TETRAHEDRAL, centre.atoms)})
+    if not axes:
+        return found
+    return [e for e in found if (e.kind, e.atoms) not in replaced] + axes
+
+
 def frame_from_mol(marked: Chem.Mol) -> StereoFrame:
     """Build the stereo frame for a sanitized molecule.
 
@@ -738,6 +801,7 @@ def frame_from_mol(marked: Chem.Mol) -> StereoFrame:
     taken = {frozenset(e.atoms) for e in dependent}
     found = [e for e in found if e.kind in _CHAIN_KINDS or frozenset(e.atoms) not in taken]
     found.extend(dependent)
+    found = _ring_axes(constitution_h, ranks_h, ranks, found)
     # Ties go by one tie-broken canonical labelling, so two atom orders of a molecule differ by an automorphism.
     tied = list(Chem.CanonicalRankAtoms(constitution, breakTies=True, includeChirality=False))
     found.sort(key=lambda element: (element.key, tuple(sorted(tied[a] for a in element.atoms))))
@@ -968,7 +1032,7 @@ def mark_tokens(frame: StereoFrame) -> list[str]:
     for element in frame.elements:
         if element.kind == _CUMULENE and CUMULENE_MARKS_READ:
             tokens.append(cumulene_mark_token(frame, element))
-        elif element.kind == _AXIAL:
+        elif element.kind == _AXIAL and not (element.ring_arms or element.other_form):
             tokens.append(allene_mark_token(frame, element))
         elif element.kind in (_AXIAL, _ALLENE_DEPENDENT, _CUMULENE):
             tokens.append(UNKNOWN)
@@ -1127,7 +1191,15 @@ def cip_higher_substituent(mol: Chem.Mol, centre: int, chain_neighbour: int) -> 
     others = [n.GetIdx() for n in atom.GetNeighbors() if n.GetIdx() != chain_neighbour]
     if len(others) != 2:
         return None
-    a, b = others
+    return _higher_of_two(mol, centre, others[0], others[1], (chain_neighbour,))
+
+
+def _higher_of_two(mol: Chem.Mol, centre: int, a: int, b: int, cut: tuple[int, ...]) -> tuple[int, int] | None:
+    """``(higher, lower)`` of the substituents ``a`` and ``b`` of ``centre`` by CIP priority; ``None`` if they tie.
+
+    ``cut`` are the other neighbours of ``centre``: the probe replaces them by a dummy and a hydrogen.
+    """
+
     za, zb = mol.GetAtomWithIdx(a).GetAtomicNum(), mol.GetAtomWithIdx(b).GetAtomicNum()
     if za != zb:
         return (a, b) if za > zb else (b, a)
@@ -1137,7 +1209,8 @@ def cip_higher_substituent(mol: Chem.Mol, centre: int, chain_neighbour: int) -> 
             return None
         return (a, b) if ia > ib else (b, a)
     probe = Chem.RWMol(mol)
-    probe.RemoveBond(centre, chain_neighbour)
+    for neighbour in cut:
+        probe.RemoveBond(centre, neighbour)
     dummy = probe.AddAtom(Chem.Atom(_PROBE_DUMMY_Z))
     hydrogen = probe.AddAtom(Chem.Atom(1))
     probe.AddBond(centre, dummy, Chem.BondType.SINGLE)
@@ -1147,7 +1220,8 @@ def cip_higher_substituent(mol: Chem.Mol, centre: int, chain_neighbour: int) -> 
     probe_centre.SetNoImplicit(True)
     probe_centre.SetNumRadicalElectrons(0)
     probe_centre.SetChiralTag(Chem.ChiralType.CHI_TETRAHEDRAL_CCW)
-    probe.GetAtomWithIdx(chain_neighbour).SetNoImplicit(True)
+    for neighbour in cut:
+        probe.GetAtomWithIdx(neighbour).SetNoImplicit(True)
     order = [n.GetIdx() for n in probe_centre.GetNeighbors()]
     labelled = probe.GetMol()
     labelled.UpdatePropertyCache(strict=False)
@@ -1197,6 +1271,8 @@ def chain_geometry_token(element: StereoElement, mol: Chem.Mol, mapping) -> str:
 
     if element.never_settled or mol.GetNumConformers() == 0:
         return UNKNOWN
+    if element.ring_arms:
+        return _ring_axis_token(element, mol, mapping)
     path = [mapping[i] for i in element.chain]
     higher_a = cip_higher_substituent(mol, path[0], path[1])
     higher_b = cip_higher_substituent(mol, path[-1], path[-2])
@@ -1216,6 +1292,26 @@ def chain_geometry_token(element: StereoElement, mol: Chem.Mol, mapping) -> str:
     if size >= 180.0 - _CUMULENE_PLANAR_TOLERANCE:
         return "E"
     return UNKNOWN
+
+
+def _ring_axis_token(element: StereoElement, mol: Chem.Mol, mapping) -> str:
+    """``Ra``/``Sa`` of an alkylidene-ring axis: the torsion about the centre-to-exo-atom axis between the CIP-higher
+    substituent of the centre (outside the ring) and that of the exo atom, in the allene window and sign."""
+
+    z, x, y = (mapping[i] for i in element.chain)
+    arms = tuple(mapping[i] for i in element.ring_arms)
+    near = [n.GetIdx() for n in mol.GetAtomWithIdx(z).GetNeighbors() if n.GetIdx() not in arms]
+    far = [n.GetIdx() for n in mol.GetAtomWithIdx(y).GetNeighbors() if n.GetIdx() != x]
+    if len(near) != 2 or not 1 <= len(far) <= 2:
+        return UNKNOWN
+    higher_near = _higher_of_two(mol, z, near[0], near[1], arms)
+    higher_far = (far[0], 0) if len(far) == 1 else cip_higher_substituent(mol, y, x)
+    if higher_near is None or higher_far is None:
+        return UNKNOWN
+    torsion = chain_torsion(mol.GetConformer().GetPositions(), [z, x, y], higher_near[0], higher_far[0])
+    if torsion is None or not _ALLENE_TORSION_WINDOW[0] <= abs(torsion) <= _ALLENE_TORSION_WINDOW[1]:
+        return UNKNOWN
+    return "Ra" if torsion < 0 else "Sa"
 
 
 #: Mol-level property carrying the SMILES text an identity molecule was parsed from: sanitisation drops the
@@ -1685,7 +1781,9 @@ def _read_geometry(frame: StereoFrame, mol: Chem.Mol, mapping) -> list[str]:
 
     tokens: list[str] = []
     for element in frame.elements:
-        if element.kind in _CHAIN_KINDS:
+        if element.other_form:
+            tokens.append(UNKNOWN)  # read below, on the form where the axis exists
+        elif element.kind in _CHAIN_KINDS:
             try:
                 tokens.append(chain_geometry_token(element, mol, mapping))
             except (ValueError, RuntimeError, KeyError):  # a geometry the labeller cannot probe says nothing
@@ -2198,6 +2296,8 @@ def _element_noun(element: StereoElement) -> str:
         return "a cumulated chain with stereo-bearing arms at one end (only '?')"
     if element.never_settled:
         return f"a cyclic allene in a ring of {_SMALL_RING_MAX} or fewer (only '?')"
+    if element.kind == _AXIAL and element.ring_arms:
+        return "an alkylidene-ring axis (Ra or Sa)"
     return {
         _TETRAHEDRAL: "a tetrahedral centre",
         _DOUBLE_BOND: "a double bond",
@@ -2370,7 +2470,10 @@ def _with_marks_only_reasons(frame: StereoFrame, tokens, result: ResolvedStereo)
     open_axial = sum(
         1
         for e, t in zip(frame.elements, tokens, strict=True)
-        if e.kind == _AXIAL and not e.never_settled and t == UNKNOWN and _allene_centre_marked(frame, e)
+        if e.kind == _AXIAL
+        and not (e.never_settled or e.ring_arms)
+        and t == UNKNOWN
+        and _allene_centre_marked(frame, e)
     )
     open_cumulene = sum(1 for e, t in zip(frame.elements, tokens, strict=True) if e.kind == _CUMULENE and not e.never_settled and t == UNKNOWN)
     reasons = set(result.unrepresented)

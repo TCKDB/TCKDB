@@ -234,7 +234,7 @@ def _rank(mol: Chem.Mol, *, prefix_only: bool = False) -> tuple:
     prefix = (deficient, charged, charge_chi, -aromatic)
     if prefix_only:
         return prefix
-    elements = len(stereo.frame_from_mol(bare).elements)
+    elements = sum(2 if e.ring_arms else 1 for e in stereo.frame_from_mol(bare).elements)  # an alkylidene-ring axis is a bond and a centre
     radical_chi = sum(_PAULING.get(a.GetAtomicNum(), 3.0) * a.GetNumRadicalElectrons() for a in bare.GetAtoms())
     return (
         *prefix,

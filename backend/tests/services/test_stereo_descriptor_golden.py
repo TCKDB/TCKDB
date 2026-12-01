@@ -29,7 +29,8 @@ def test_descriptors_unchanged_except_listed():
 def test_each_listed_change_has_its_reason():
     """``partial_bond``: the frame gains a partial-bond element; ``ring_flip``: a bond a ring flip turns over alone is
     no element; ``centre_turned_alone``: nor is a centre a resonance symmetry turns over alone; ``centres_exchanged``: a
-    resonance symmetry exchanges centres, so the descriptor is their orbit minimum; ``tied_order``: tied elements go by
+    resonance symmetry exchanges centres, so the descriptor is their orbit minimum; ``union_axis``: the frame gains an
+    axis of another resonance form; ``tied_order``: tied elements go by
     the canonical labelling, the letters are the same. ``known_limitation`` rows are listed, with a note, as read now
     and not as correct."""
 
@@ -47,6 +48,8 @@ def test_each_listed_change_has_its_reason():
             assert change["note"], key
         elif reason == "partial_bond":
             assert entry.union_pairs, key
+        elif reason == "union_axis":
+            assert any(e.other_form for e in entry.elements), key
         elif reason == "ring_flip":
             assert change["new"]["descriptor"] is None and not entry.union_pairs, key
         elif reason == "centre_turned_alone":
