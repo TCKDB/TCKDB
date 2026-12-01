@@ -229,9 +229,17 @@ def _skeleton_of(constitution: Chem.Mol) -> Chem.Mol:
     return skeleton.GetMol()
 
 
-def _letter(constitution: Chem.Mol, coordinates, atoms: tuple[int, ...]) -> str:
-    """The CIP letter of the bond ``atoms`` of ``constitution`` with the given hydrogen-explicit coordinates."""
+def _letter(constitution: Chem.Mol, coordinates, atoms: tuple[int, ...], outranking: int | None = None) -> str:
+    """The CIP letter of the bond ``atoms`` of ``constitution`` with the given hydrogen-explicit coordinates.
 
+    ``outranking`` is an atom whose mass number is raised by one, so that it outranks the atom it ties with.
+    """
+
+    if outranking is not None:
+        tagged = Chem.RWMol(constitution)
+        atom = tagged.GetAtomWithIdx(outranking)
+        atom.SetIsotope((atom.GetIsotope() or Chem.GetPeriodicTable().GetMostCommonIsotope(atom.GetAtomicNum())) + 1)
+        constitution = tagged.GetMol()
     with_h = Chem.AddHs(constitution)
     if with_h.GetNumAtoms() != len(coordinates):
         return stereo.UNKNOWN
@@ -273,11 +281,14 @@ class UnionReader:
     :param marks: The deposit drawing whose double-bond marks and chirality tags are read.
     :param references: Per partial bond, the stereo-free form it is read on (the deposit's atom order).
     :param constitutions: Per partial bond, that form's constitution (the frame's atom order).
+    :param dependent: Per bond that only two partial bonds at one end tell apart (:func:`_dependent_bonds`), its
+        element, the elements of those two partial bonds, their other atoms and the form it is read on.
     """
 
     marks: Chem.Mol
     references: dict[tuple[int, ...], Chem.Mol]
     constitutions: dict[tuple[int, ...], Chem.Mol]
+    dependent: tuple[tuple[int, int, int, int, int, Chem.Mol], ...] = ()
 
     def mark_token(self, frame: stereo.StereoFrame, element: stereo.StereoElement) -> str:
         carried = _with_marks(self.references[element.atoms], self.marks)
@@ -298,6 +309,14 @@ class UnionReader:
                 tokens[i] = _letter(self.constitutions[element.atoms], coordinates, element.atoms)
             elif element.kind == "double_bond":
                 tokens[i] = _letter(frame.constitution, coordinates, element.atoms)
+        for i, first, second, arm_first, arm_second, form in self.dependent:
+            if tokens[i] != stereo.UNKNOWN or stereo.UNKNOWN in (tokens[first], tokens[second]):
+                continue
+            if tokens[first] == tokens[second]:
+                tokens[i] = stereo.NOT_STEREOGENIC
+            elif {tokens[first], tokens[second]} == {"E", "Z"}:
+                arm = arm_first if tokens[first] == "Z" else arm_second
+                tokens[i] = _letter(form, coordinates, frame.elements[i].atoms, outranking=arm)
 
 
 @dataclass
@@ -468,14 +487,49 @@ def _entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> Entry
             entry.frame = dataclasses.replace(base, cache=frame.cache)
         return entry
     if partial:
+        dependent = _dependent_bonds(frame.elements, forms_of)
         frame.cache["union"] = UnionReader(
-            drawn, {e.atoms: references[e.atoms] for e in partial}, {e.atoms: constitutions[e.atoms] for e in partial}
+            drawn,
+            {e.atoms: references[e.atoms] for e in partial},
+            {e.atoms: constitutions[e.atoms] for e in partial},
+            dependent,
         )
+        frame.cache["dependent"] = tuple(d[:3] for d in dependent)
     frame.cache["perms"] = perms
     frame.cache["symmetries"] = symmetries
     entry.frame = frame
     entry.union_pairs = tuple(e.atoms for e in partial)
     return entry
+
+
+def _dependent_bonds(
+    elements: tuple[stereo.StereoElement, ...], forms_of: dict
+) -> tuple[tuple[int, int, int, int, int, Chem.Mol], ...]:
+    """Double and partial bonds whose configuration the partial bonds at one end decide.
+
+    A bond whose end ``c`` has two neighbours that tie on the bond's form, joined to ``c`` by partial bonds, is told
+    apart only by those partial bonds: the neighbour whose bond is ``Z`` outranks the one whose bond is ``E``
+    (CIP rule 3), and equal partial bonds make it not stereogenic. Each entry is ``(element, first partial bond,
+    second partial bond, other end of the first, other end of the second, form)``.
+    """
+
+    partial = {frozenset(e.atoms): i for i, e in enumerate(elements) if e.kind == stereo.PARTIAL_BOND}
+    found = []
+    for i, element in enumerate(elements):
+        form = forms_of.get((element.kind, element.atoms))
+        if form is None or element.kind not in ("double_bond", stereo.PARTIAL_BOND):
+            continue
+        ranks = list(Chem.CanonicalRankAtoms(form, breakTies=False))
+        for c, other in (element.atoms, element.atoms[::-1]):
+            arms = [n.GetIdx() for n in form.GetAtomWithIdx(c).GetNeighbors() if n.GetIdx() != other]
+            if len(arms) != 2 or ranks[arms[0]] != ranks[arms[1]]:
+                continue
+            first, second = (partial.get(frozenset((c, arm))) for arm in arms)
+            if first is None or second is None or i in (first, second):
+                continue
+            found.append((i, first, second, arms[0], arms[1], form))
+            break
+    return tuple(found)
 
 
 def _skeleton_class(element: stereo.StereoElement, ranks: list[int]) -> tuple:

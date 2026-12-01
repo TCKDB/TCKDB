@@ -1883,6 +1883,34 @@ def _full_tokens(frame: StereoFrame, iso_h: Chem.Mol) -> list[str]:
     return tokens
 
 
+def _dependent_variants(frame: StereoFrame, tokens: list[str]) -> list[list[str]]:
+    """``tokens`` with each bond that its end's partial bonds decide (``frame.cache["dependent"]``) taken at its options.
+
+    Equal partial bonds leave such a bond not stereogenic where the display's own arms tie, and any letter where they
+    differ; unequal ones give it ``E`` or ``Z``.
+    """
+
+    dependent = frame.cache.get("dependent")
+    if not dependent:
+        return [tokens]
+    choices: list[tuple[str, ...]] = []
+    for i, first, second, *_rest in dependent:
+        differ = tokens[first] != tokens[second]
+        if frame.elements[i].kind == PARTIAL_BOND:
+            choices.append(("E", "Z") if differ else (NOT_STEREOGENIC, "E", "Z"))
+        elif tokens[i] in ("E", "Z"):
+            choices.append((tokens[i],))
+        else:
+            choices.append(("E", "Z") if differ else (NOT_STEREOGENIC,))
+    out = []
+    for picks in itertools.product(*choices):
+        variant = list(tokens)
+        for (i, *_rest), value in zip(dependent, picks, strict=True):
+            variant[i] = value
+        out.append(variant)
+    return out
+
+
 def _chain_choices(element: StereoElement) -> tuple[str, ...]:
     """The values a chain element takes across the constitution's stereoisomers."""
 
@@ -1933,10 +1961,11 @@ def stereoisomers(frame: StereoFrame) -> list[tuple[tuple[str, ...], Chem.Mol]] 
                 for picks in itertools.product(*centre_options):
                     for i, value in zip(pseudo, picks, strict=True):
                         tokens[i] = value
-                    vector = canonical_tokens(frame, tokens)
-                    seen.setdefault(vector, iso)
-                    if all(other is not iso for other in every.setdefault(vector, [])):
-                        every[vector].append(iso)
+                    for variant in _dependent_variants(frame, tokens):
+                        vector = canonical_tokens(frame, variant)
+                        seen.setdefault(vector, iso)
+                        if all(other is not iso for other in every.setdefault(vector, [])):
+                            every[vector].append(iso)
     except (ValueError, RuntimeError):
         frame.cache["isomers"] = None
         return None
