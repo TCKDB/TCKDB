@@ -13,8 +13,8 @@ const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
 beforeEach(() => server.use(...conformerReadHandlers({ entryRef: "spe_demo" })))
 afterEach(() => {
-    server.resetHandlers()
     cleanup()
+    server.resetHandlers()
     vi.useRealTimers()
 })
 afterAll(() => server.close())
@@ -493,6 +493,7 @@ describe("ConformerGroupPage", () => {
         page()
         await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
         expect(document.body.textContent).not.toMatch(/basin/i)
+        await waitFor(() => expect(document.title).toBe("CH3 · Conformer · TCKDB"))
         expect(document.title).not.toMatch(/basin/i)
     })
 
@@ -508,7 +509,7 @@ describe("ConformerGroupPage", () => {
         serve()
         page()
         await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
-        expect(document.title).toBe("CH3 · Conformer · TCKDB")
+        await waitFor(() => expect(document.title).toBe("CH3 · Conformer · TCKDB"))
     })
 
     it("shows a specific not-found state", async () => {
