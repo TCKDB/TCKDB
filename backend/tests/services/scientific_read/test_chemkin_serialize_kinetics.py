@@ -651,3 +651,6 @@ def test_a_pseudo_species_with_a_parsable_label_is_a_composition_gap_not_a_misre
     assert "C1" not in therm and "H4" not in therm
     gap = next(g for g in export.gaps if g.kind == "composition")
     assert gap.detail == "a pseudo-species has no atom-resolved composition"
+    chem = export.files["chem.inp"]
+    assert "SMILES=CO" not in chem
+    assert "PSEUDO=CO" in chem

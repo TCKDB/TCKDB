@@ -1352,6 +1352,15 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Message: 'species_entry.charge={payload.charge} does not match SMILES charge {charge}'
 - Scientific check: [`canonical_species_identity`](PRODUCER_CONTRACT.md#k-canonical-species-identity).
 
+<a id="c-species-smiles-hydrogen-folded"></a>
+
+#### `species_smiles_hydrogen_folded`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/chemistry/smiles_reading.py`.
+- The body's `context` names the things involved.
+- Message: "RDKit's default reading of the SMILES drops {_lost(report)} that the text states, so the structure stored would not be the one written. State the charge on the heavy atom or as the species charge, and write bonds to hydrogen as single bonds."
+- Note: Raised where a depositor's SMILES text becomes a molecule (the identity chokepoint) and on a species or transition-state unmapped_smiles, when RDKit's default reading drops a charge, a non-single bond or an atom written on a hydrogen. context.readable_with_hydrogens, hydrogen_charges, hydrogen_bonds and hydrogen_atoms_dropped say what was lost; the SMILES is never echoed.
+
 <a id="c-species-smiles-invalid"></a>
 
 #### `species_smiles_invalid`

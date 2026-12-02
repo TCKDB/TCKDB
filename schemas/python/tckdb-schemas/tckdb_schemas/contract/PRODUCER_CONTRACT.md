@@ -236,6 +236,10 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 A pseudo-species (`molecule_kind: pseudo`) is storable on every route that resolves a species: its `smiles` is a label, stored as sent and never parsed. A species is the label, charge and multiplicity, and reads back with `kind` `pseudo`, `stereo_kind` `achiral` and a placeholder `inchi_key`. A label is printable ASCII with no whitespace, `~`, `*` or `[#0]`, and no isotope, hydrogen count or charge number in brackets out of range, refused with `species_smiles_invalid` (422) otherwise. A label equal to a stored molecule's SMILES at the same charge and multiplicity is refused with `species_kind_conflict` (422).
 
+### 0.178.3 - 2026-12-02
+
+No schema changed. A SMILES whose default RDKit reading drops a charge, a non-single bond or an atom written on a hydrogen is refused with `species_smiles_hydrogen_folded` (422); `context` holds `readable_with_hydrogens`, `hydrogen_charges`, `hydrogen_bonds` and `hydrogen_atoms_dropped`.
+
 ### 0.178.2 - 2026-12-01
 
 No schema changed. The refusal-code list gains `record_immutable` (409): a write refused by a database immutability guard (accepted science or an append-only table) is no longer a 503 `database_unavailable`.
@@ -247,10 +251,6 @@ No schema changed. A species entry names stereo on its species' stored drawing a
 ### 0.178.0 - 2026-11-29
 
 A molecule's `smiles` is refused with `species_smiles_invalid` (422) when it holds whitespace inside the string, a character outside the SMILES alphabet, a wildcard atom (`*` or `[#0]`), an isotope of more than three digits, a hydrogen count above 99 or a charge beyond 118. `context.problem` is `whitespace`, `outside_alphabet`, `wildcard_atom`, `isotope_out_of_range`, `hydrogen_count_out_of_range` or `charge_out_of_range`, with the 0-based `position`. Whitespace at either end is still trimmed. Substructure and similarity queries keep `*`, and refuse the rest as `invalid_structure_query`.
-
-### 0.177.7 - 2026-11-26
-
-No schema changed. A species entry whose stereo mark sits on a double bond the species' stored drawing draws as single keeps its mark: the entry carries the drawing its stereo is written against (`stereo_frame_smiles`), read back as a descriptor followed by ` on <frame>`. The warning `species_entry_sigma_radical_state_unlabelled` says a sigma-shaped radical drawing (`C=[C]C=C`) was stored under its species, in the ground-state entry, because no `electronic_state_label` was given.
 
 ## Every producer route
 
@@ -979,11 +979,12 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 
 ### Code group af2230
 
-2 codes on 13 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkUploadRequest`](#s-networkuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ReactionUploadRequest`](#s-reactionuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`TransportUploadRequest`](#s-transportuploadrequest), [`ContributionBundle`](#s-contributionbundle), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+3 codes on 13 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkUploadRequest`](#s-networkuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ReactionUploadRequest`](#s-reactionuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`TransportUploadRequest`](#s-transportuploadrequest), [`ContributionBundle`](#s-contributionbundle), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 | Code | Status | Traced via |
 |---|---|---|
 | [`geometry_isotope_symbol_conflict`](REFUSAL_CODES.md#c-geometry-isotope-symbol-conflict) | 422 | route handler |
+| [`species_smiles_hydrogen_folded`](REFUSAL_CODES.md#c-species-smiles-hydrogen-folded) | 422 | route handler |
 | [`species_smiles_invalid`](REFUSAL_CODES.md#c-species-smiles-invalid) | 422 | payload validation (only on: ComputedReactionUploadRequest, ComputedSpeciesUploadRequest, ConformerUploadRequest, KineticsUploadRequest, NetworkUploadRequest, NetworkPDepUploadRequest, ReactionUploadRequest, StatmechUploadRequest, ThermoUploadRequest, TransitionStateUploadRequest, TransportUploadRequest, ContributionBundle); route handler |
 
 <a id="cg-81aa34"></a>
@@ -2204,7 +2205,7 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
@@ -2444,7 +2445,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
@@ -2639,7 +2640,7 @@ Nested models (79; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
@@ -2865,7 +2866,7 @@ Nested models (26; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
@@ -2988,7 +2989,7 @@ Nested models (9; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
 - [Code group 463521](#cg-463521): [`reaction_reversible_required`](REFUSAL_CODES.md#c-reaction-reversible-required), returned on 3 surfaces
@@ -3263,7 +3264,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
@@ -3382,7 +3383,7 @@ Nested models (3; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
@@ -3605,7 +3606,7 @@ Nested models (68; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
@@ -3842,7 +3843,7 @@ Nested models (80; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
@@ -4166,7 +4167,7 @@ Nested models (75; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
@@ -4374,7 +4375,7 @@ Nested models (59; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
@@ -4587,7 +4588,7 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 10 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
@@ -4740,7 +4741,7 @@ The root model declares no validators.
 ### Refusal codes this surface can return
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
-- [Code group af2230](#cg-af2230): 2 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 3 codes, returned on 13 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group f180df](#cg-f180df): 7 codes, returned on 4 surfaces
 - [Code group 89006a](#cg-89006a): 3 codes, returned on 2 surfaces
@@ -10082,7 +10083,7 @@ Enums with more than 8 values, linked from the fields that take them.
 
 ## Refusal code reference
 
-The per-code reference (228 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
+The per-code reference (229 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
 
 ## Write routes that are not producer surfaces
 

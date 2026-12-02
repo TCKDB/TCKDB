@@ -258,8 +258,12 @@ def _heavy_atom_count_expr():
     :func:`_formula_expr` — an unparseable SMILES yields SQL NULL, which
     fails every ``<=``/``>=`` comparison and so drops the row from a
     ``max_heavy_atoms``/``min_heavy_atoms`` filter rather than raising.
+    A pseudo-species label is never parsed: its count is NULL.
     """
-    return func.mol_numheavyatoms(func.mol_from_smiles(Species.smiles))
+    return case(
+        (Species.kind == MoleculeKind.molecule, func.mol_numheavyatoms(func.mol_from_smiles(Species.smiles))),
+        else_=None,
+    )
 
 
 def _formula_has_element_expr(symbol: str):

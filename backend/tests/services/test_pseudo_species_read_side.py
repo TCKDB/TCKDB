@@ -93,3 +93,16 @@ def test_the_served_formula_of_a_pseudo_is_null_and_it_matches_no_formula_filter
     assert by_key.status_code == 200, by_key.text
     served = [r for r in by_key.json()["records"] if r["species_ref"] == pseudo.public_ref]
     assert [r["formula"] for r in served] == [None], by_key.text
+
+
+def test_a_pseudo_label_is_not_a_heavy_atom_count_in_browse(db_session):
+    from app.schemas.reads.scientific_species import SpeciesBrowseRequest
+    from app.services.scientific_read.species import browse_species
+
+    pseudo = make_species(db_session, smiles="CO", kind=MoleculeKind.pseudo, multiplicity=3)
+    methanol = make_species(db_session, smiles="CO", kind=MoleculeKind.molecule, multiplicity=1)
+
+    for request in (SpeciesBrowseRequest(max_heavy_atoms=2), SpeciesBrowseRequest(min_heavy_atoms=2)):
+        returned = {r.species_id for r in browse_species(db_session, request).records}
+        assert methanol.id in returned
+        assert pseudo.id not in returned

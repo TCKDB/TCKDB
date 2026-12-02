@@ -172,6 +172,9 @@ def structure_comment(
 
 
 def _species_structure_comment(sr: SpeciesExportRecord) -> str:
+    """A pseudo-species is written ``PSEUDO=<label>``, never ``SMILES=``, so a re-import does not read its label as a structure."""
+    if sr.species.kind == MoleculeKind.pseudo:
+        return f"PSEUDO={sr.species.smiles}  MULT={sr.species.multiplicity}"
     entry = sr.species_entry
     return structure_comment(
         sr.species.smiles,
