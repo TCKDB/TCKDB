@@ -185,13 +185,34 @@ def unique_smiles(session: Session | None = None) -> str:
             return candidate
 
 
+def _fits_parity(smiles: str, charge: int, multiplicity: int) -> bool | None:
+    """Whether *multiplicity* has the parity of the electron count of *smiles* at *charge*; ``None`` when RDKit cannot read it."""
+    from rdkit import Chem
+
+    from app.chemistry.species import electron_count
+
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return None
+    return (multiplicity % 2 == 0) == (electron_count(mol, charge) % 2 == 1)
+
+
+def _radical_variant(smiles: str) -> str:
+    """*smiles* with its first methyl turned into a ``[CH2]`` radical: one electron fewer, and distinct from every alkane."""
+    if not smiles.startswith("C"):
+        raise ValueError(f"cannot derive a radical from {smiles!r}")
+    from app.chemistry.species import display_identity
+
+    return display_identity("[CH2]" + smiles[1:])[0]
+
+
 def make_species(
     session: Session,
     *,
     smiles: str | None = None,
     inchi_key: str | None = None,
     charge: int = 0,
-    multiplicity: int = 1,
+    multiplicity: int | None = None,
     kind: MoleculeKind = MoleculeKind.molecule,
     stereo_kind: StereoKind = StereoKind.achiral,
     identity_key: str | None = None,
@@ -206,6 +227,10 @@ def make_species(
     can therefore already contain ordinary colliders such as water or argon;
     return that row instead of trying to manufacture a duplicate with a fake
     InChI key.
+
+    ``multiplicity`` left out is 1, or 2 when the electron count is odd. A stated multiplicity of the wrong parity
+    raises for a given ``smiles``, as an upload would be refused; for a generated SMILES it picks a radical one.
+    A SMILES RDKit cannot read is stored as stated.
     """
     if smiles is not None:
         resolved_smiles = smiles
@@ -214,6 +239,12 @@ def make_species(
         # `get-or-create` below would then hand back that species (with its entries and reviews) as if it were new, and
         # which counter value collides depends on how many species every earlier test generated.
         resolved_smiles = unique_smiles(session)
+        if multiplicity is not None and _fits_parity(resolved_smiles, charge, multiplicity) is False:
+            resolved_smiles = _radical_variant(resolved_smiles)
+    if multiplicity is None:
+        multiplicity = 1 if _fits_parity(resolved_smiles, charge, 1) is not False else 2
+    elif _fits_parity(resolved_smiles, charge, multiplicity) is False:
+        raise ValueError(f"multiplicity {multiplicity} cannot have the electron parity of {resolved_smiles!r} at charge {charge}")
     existing = session.scalar(
         select(Species).where(
             Species.kind == kind,
