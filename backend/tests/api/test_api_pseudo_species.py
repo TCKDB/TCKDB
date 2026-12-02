@@ -209,3 +209,28 @@ def test_a_pseudo_bundle_participant_with_a_geometry_never_parses_its_label(clie
     assert response.status_code == 201, response.text[:800]
     assert "CCO" not in seen
     assert [row.smiles for row in _pseudo_rows(db_session)] == ["CCO"]
+
+
+def test_a_pseudo_label_is_not_an_electron_count(client, db_session):
+    from app.db.models.calculation import Calculation
+    from app.services.calculation_levels import one_electron_calculation_ids
+
+    def conformer(species_entry):
+        return {
+            "species_entry": species_entry,
+            "geometry": {"xyz_text": "1\nH\nH 0.0 0.0 0.0"},
+            "calculation": {
+                "type": "opt",
+                "software_release": {"name": "Gaussian", "version": "16"},
+                "level_of_theory": {"method": "wb97xd", "basis": "def2tzvp"},
+            },
+            "label": "one-atom",
+        }
+
+    # As SMILES, ``[H]`` at charge 0 is one electron; as a pseudo label it says nothing about electrons.
+    pseudo = {"molecule_kind": "pseudo", "smiles": "[H]", "charge": 0, "multiplicity": 2}
+    assert client.post("/api/v1/uploads/conformers", json=conformer(pseudo)).status_code == 201
+
+    calc_ids = [c.id for c in db_session.scalars(select(Calculation))]
+    assert len(calc_ids) == 1
+    assert one_electron_calculation_ids(db_session, calc_ids) == set()

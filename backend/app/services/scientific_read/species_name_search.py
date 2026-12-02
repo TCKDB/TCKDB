@@ -83,6 +83,7 @@ def _statement(*, key: str, match: NameMatchMode, visible: set[RecordReviewStatu
             survivor.id.label("species_id"),
             survivor.public_ref.label("species_ref"),
             survivor.smiles.label("smiles"),
+            survivor.kind.label("molecule_kind"),
         )
         .join(named, named.id == SpeciesName.species_id)
         .join(survivor, survivor.id == func.coalesce(named.merged_into_species_id, named.id))
@@ -100,7 +101,7 @@ def _statement(*, key: str, match: NameMatchMode, visible: set[RecordReviewStatu
     order = (inner.c.name_key, collate(inner.c.species_ref, "C"), inner.c.name_id)
     page = select(inner).order_by(*order).limit(limit + 1).subquery("name_page")
     # The formula (an RDKit call) is computed for the listed rows only, not for every match.
-    return select(page, molecular_formula_expr(page.c.smiles).label("formula")).order_by(
+    return select(page, molecular_formula_expr(page.c.smiles, page.c.molecule_kind).label("formula")).order_by(
         page.c.name_key, collate(page.c.species_ref, "C"), page.c.name_id
     )
 

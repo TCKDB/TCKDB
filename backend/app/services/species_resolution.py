@@ -692,10 +692,10 @@ def resolve_species_entry(
 
     species = resolve_species(session, payload)
 
-    # A free electron has no molecular graph, so every graph-derived column
-    # stays NULL: no isotope key (no nuclei to label), no ``mol`` and no
-    # ``unmapped_smiles`` (nothing for the RDKit cartridge to hold, and nothing
-    # a structure search should ever return).
+    # A free electron has no molecular graph and a pseudo-species' label is not
+    # one, so every graph-derived column stays NULL: no isotope key (no nuclei
+    # to label), no ``mol`` and no ``unmapped_smiles`` (nothing for the RDKit
+    # cartridge to hold, and nothing a structure search should ever return).
     isotope_key = canonical_isotope_key(payload.smiles) if has_structure(payload) else None
 
     # A supplied label is stored as sent, so a fold in it is refused; an unreadable one stays accepted.

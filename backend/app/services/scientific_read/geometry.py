@@ -257,7 +257,7 @@ def _build_provenance(session: Session, geometry_id: int) -> GeometryProvenance:
 # ---------------------------------------------------------------------------
 
 
-def _formula_expr(smiles_column):
+def _formula_expr(smiles_column, kind_column=None):
     """Hill-notation formula for *smiles_column*, derived by the RDKit cartridge.
 
     Thin wrapper over
@@ -268,7 +268,7 @@ def _formula_expr(smiles_column):
     ``unmapped_smiles`` yields a NULL formula rather than raising — the
     same graceful-degradation behaviour as the species surface.
     """
-    return molecular_formula_expr(smiles_column)
+    return molecular_formula_expr(smiles_column, kind_column)
 
 
 def _build_identity(
@@ -339,7 +339,7 @@ def _build_species_identity(
             Species.inchi_key,
             Species.charge,
             Species.multiplicity,
-            _formula_expr(Species.smiles).label("formula"),
+            _formula_expr(Species.smiles, Species.kind).label("formula"),
         )
         .join(Species, Species.id == SpeciesEntry.species_id)
         .where(SpeciesEntry.id == species_entry_id)

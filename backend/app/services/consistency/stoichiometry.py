@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 from rdkit import Chem
 
 from app.chemistry.species import element_counts_from_smiles
+from app.db.models.common import MoleculeKind
 
 CHARGED_SPECIES_OUT_OF_SCOPE = "charged_species_out_of_scope"
 ISOTOPE_LABELLED_SPECIES_OUT_OF_SCOPE = "isotope_labelled_species_out_of_scope"
@@ -30,8 +31,9 @@ UNUSABLE_SPECIES_COMPOSITION = "unusable_species_composition"
 class SpeciesFacts:
     """What a species' stored SMILES and charge say, without judging it.
 
-    ``parsed`` is False when RDKit cannot read the SMILES; the other
-    structure facts are then unknown and reported as False/None.
+    ``parsed`` is False when RDKit cannot read the SMILES, and for a
+    ``pseudo`` species (its ``smiles`` is a label, never read as a
+    structure); the other structure facts are then unknown and reported as False/None.
     ``composition`` is None when the SMILES parsed but its elements could
     not be counted. Isotopes collapse to their element in ``composition``
     (``[2H]`` counts as H, as everywhere in TCKDB); ``has_isotopes`` records
@@ -47,6 +49,8 @@ class SpeciesFacts:
 
 
 def species_facts(species):
+    if species.kind == MoleculeKind.pseudo:
+        return SpeciesFacts(False, False, False, None, species.charge)
     molecule = Chem.MolFromSmiles(species.smiles)
     if molecule is None:
         return SpeciesFacts(False, False, False, None, species.charge)

@@ -33,7 +33,7 @@ from tckdb_schemas.thermo import ThermoNASACreate
 
 from app.chemistry.arrhenius import ArrheniusRangeError, a_at_unit_t0
 from app.chemistry.stereo import unrepresented_stereo_kinds
-from app.db.models.common import ArrheniusAUnits, KineticsModelKind
+from app.db.models.common import ArrheniusAUnits, KineticsModelKind, MoleculeKind
 from app.services.scientific_read.export import (
     ExportGap,
     ExportRecordSet,
@@ -93,12 +93,15 @@ class ChemkinExport:
 # ---------------------------------------------------------------------------
 
 
-def _composition(smiles: str) -> Counter | None:
+def _composition(smiles: str, kind: MoleculeKind) -> Counter | None:
     """Element → atom count (H included) from a SMILES, or ``None``.
 
     Uses RDKit (already a hard dependency of the model layer). Returns
-    ``None`` when the SMILES will not parse, so the caller records a gap.
+    ``None`` when the SMILES will not parse, so the caller records a gap,
+    and for any kind but ``molecule``: a pseudo-species' ``smiles`` is a label, not a structure.
     """
+    if kind != MoleculeKind.molecule:
+        return None
     try:
         from rdkit import Chem
     except Exception:  # pragma: no cover - rdkit always present in this env
@@ -382,7 +385,11 @@ def _build_therm_dat(
                 ExportGap(
                     kind="composition",
                     ref=ref,
-                    detail=f"cannot parse SMILES for elemental composition: {sr.species.smiles!r}",
+                    detail=(
+                        f"cannot parse SMILES for elemental composition: {sr.species.smiles!r}"
+                        if sr.species.kind == MoleculeKind.molecule
+                        else "a pseudo-species has no atom-resolved composition"
+                    ),
                 )
             )
             continue
@@ -825,7 +832,11 @@ def _build_tran_dat(
                 ExportGap(
                     kind="transport",
                     ref=sr.species_entry.public_ref,
-                    detail="unparseable SMILES: no tran.dat line written",
+                    detail=(
+                        "unparseable SMILES: no tran.dat line written"
+                        if sr.species.kind == MoleculeKind.molecule
+                        else "a pseudo-species has no atom-resolved composition: no tran.dat line written"
+                    ),
                 )
             )
             continue
@@ -870,7 +881,7 @@ def serialize_chemkin(
     collider_names = collider_names or {}
 
     compositions: dict[int, Counter | None] = {
-        sr.species_entry.id: _composition(sr.species.smiles)
+        sr.species_entry.id: _composition(sr.species.smiles, sr.species.kind)
         for sr in record_set.species_records
     }
     names = _assign_names(

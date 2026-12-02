@@ -32,7 +32,13 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.error_contract import CodedValueError
 from app.api.errors import NotFoundError, not_found
 from app.db.models.calculation import Calculation
-from app.db.models.common import RecordReviewStatus, ScientificOriginKind, StatmechTreatmentKind, SubmissionRecordType
+from app.db.models.common import (
+    MoleculeKind,
+    RecordReviewStatus,
+    ScientificOriginKind,
+    StatmechTreatmentKind,
+    SubmissionRecordType,
+)
 from app.db.models.energy_correction import FrequencyScaleFactor
 from app.db.models.geometry import Geometry
 from app.db.models.literature import Literature
@@ -416,7 +422,12 @@ def load_subject(session: Session, kind: OwnerKind, owner_id: int) -> SubjectFac
     if entry is None:
         raise not_found("species_entry", row_id=owner_id)
     species = session.get(Species, entry.species_id)
-    count = subject_atom_count(smiles=species.smiles) if species is not None else None
+    # A pseudo-species' smiles is a label, so it says nothing about the atom count.
+    count = (
+        subject_atom_count(smiles=species.smiles)
+        if species is not None and species.kind == MoleculeKind.molecule
+        else None
+    )
     return SubjectFacts(
         kind,
         entry.public_ref,
