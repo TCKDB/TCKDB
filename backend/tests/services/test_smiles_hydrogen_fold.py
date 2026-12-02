@@ -42,7 +42,7 @@ ACCEPTED = [
     "[FeH]",
     "O->[Cu+2]",
     "CN(C)(C)->O",
-    "n1ccccc1->O",
+    "O<-n1ccccc1",
     "[CH3]",
     "[OH]",
     "[NH4+]",
