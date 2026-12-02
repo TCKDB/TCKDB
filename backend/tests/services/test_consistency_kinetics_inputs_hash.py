@@ -29,8 +29,8 @@ def test_a_declared_energy_level_does_not_change_the_consistency_context_hash(db
     assert _context_hash(forward, reverse, mapping) == before
 
 
-def test_only_the_energy_level_is_excluded_and_a_value_column_still_moves_the_hash() -> None:
-    assert KINETICS_HASH_EXCLUDED_COLUMNS == {"energy_level_of_theory_id"}
+def test_only_the_declarations_are_excluded_and_a_value_column_still_moves_the_hash() -> None:
+    assert KINETICS_HASH_EXCLUDED_COLUMNS == {"energy_level_of_theory_id", "reversible"}
     forward, reverse, mapping = _reaction()
     before = _context_hash(forward, reverse, mapping)
     forward.ea_kj_mol += 1.0
@@ -47,3 +47,16 @@ def test_the_reproducibility_snapshot_reports_a_declaration_but_not_its_absence(
     forward.energy_level_of_theory_id = make_lot(db_session, method="b3lyp", basis="def2svp").id
 
     assert encoded(_mapped_columns(forward)) != undeclared
+
+
+def test_an_unstated_reversible_leaves_both_digests_alone_and_a_stated_one_moves_only_the_snapshot() -> None:
+    forward, reverse, mapping = _reaction()
+    assert forward.reversible is None
+    assert "reversible" not in snapshot(forward)
+    assert "reversible" not in _mapped_columns(forward)
+    unstated, context = encoded(_mapped_columns(forward)), _context_hash(forward, reverse, mapping)
+
+    forward.reversible = True
+
+    assert encoded(_mapped_columns(forward)) != unstated
+    assert _context_hash(forward, reverse, mapping) == context

@@ -2606,6 +2606,7 @@ Table kinetics {
   scientific_origin ScientificOriginKind [not null]
   model_kind KineticsModelKind [not null, default: 'modified_arrhenius']
   direction KineticsDirection
+  reversible boolean
   is_third_body boolean [not null, default: 'false']
   determination_id bigint [ref: > kinetics_determination.id]
   representation_role KineticsRepresentationRole

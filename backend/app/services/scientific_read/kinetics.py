@@ -108,6 +108,7 @@ from app.schemas.reads.scientific_kinetics import (
 from app.services.calculation_levels import RoleCalcInfo, derive_levels
 from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
+from app.services.reaction_orientation import rate_orientations
 from app.services.scientific_read.common import (
     build_pagination,
     detail_visible_statuses,
@@ -560,6 +561,7 @@ def get_reaction_kinetics(
     determination_blocks = _determination_blocks(
         session, {k.determination_id for k in kinetics_rows if k.determination_id}
     )
+    orientations = rate_orientations(session, kinetics_rows)
 
     # Resolve third-body collider species → public refs (batched to
     # avoid an N+1 over the eager-loaded third_body_efficiencies children).
@@ -696,6 +698,8 @@ def get_reaction_kinetics(
                 scientific_origin=k.scientific_origin,
                 model_kind=k.model_kind,
                 direction=k.direction,
+                rate_orientation=orientations[k.id],
+                reversible=k.reversible,
                 determination=declarations.determination,
                 applicability=declarations.applicability,
                 protocol=declarations.protocol,

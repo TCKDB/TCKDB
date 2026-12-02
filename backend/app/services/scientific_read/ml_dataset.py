@@ -100,6 +100,7 @@ from app.db.models.species import (
 from app.db.models.thermo import Thermo
 from app.db.models.transition_state import TransitionState
 from app.services.document_formats import ML_EXPORT, current_header
+from app.services.reaction_orientation import rate_orientations
 from app.services.scientific_read import export as export_core
 from app.services.scientific_read.common import (
     fetch_review_badges,
@@ -1046,16 +1047,19 @@ def _kinetics_blocks(
         profile=profile,
     )
     out: list[dict] = []
-    for kid in chosen:
-        k = session.get(Kinetics, kid)
-        if k is None:  # pragma: no cover - race with delete
-            continue
+    rows = [k for k in (session.get(Kinetics, kid) for kid in chosen) if k is not None]
+    orientations = rate_orientations(session, rows)
+    for k in rows:
+        kid = k.id
         out.append(
             {
                 "kinetics_ref": k.public_ref,
                 "review_status": status_by_id[kid].value,
                 "scientific_origin": k.scientific_origin.value,
                 "model_kind": k.model_kind.value,
+                "direction": k.direction.value if k.direction is not None else None,
+                "rate_orientation": orientations[kid].model_dump(mode="json"),
+                "reversible": k.reversible,
                 "a": k.a,
                 "a_units": k.a_units.value if k.a_units is not None else None,
                 "n": k.n,

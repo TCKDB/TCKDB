@@ -150,6 +150,7 @@ from app.services import (
     frequency_geometry_linearity,
     hessian_method_deck_check,
     kinetics_declaration_resolution,
+    kinetics_resolution,
     network_energy_sources,
     observation_identity_attach,
     output_log_coverage,
@@ -1169,6 +1170,20 @@ CHECK_KINETICS_DECLARATION_DOES_NOT_CONTRADICT_THE_RECORD = ScientificCheck(
         PythonCheck(kinetics_declaration_resolution.assert_kinetics_declaration_columns),
     ),
     escape_hatch="Correct whichever statement is wrong, or omit the declaration.",
+)
+
+CHECK_KINETICS_REVERSIBLE_AGREES_WITH_ITS_REACTION = ScientificCheck(
+    group="Reversibility of a rate",
+    sort_key=1,
+    code=kinetics_resolution.W_KINETICS_REVERSIBLE_CONTRADICTS_REACTION,
+    asserts=(
+        "A kinetics record that states whether it is reversible states the same value as its reaction, "
+        "and a record that does not state it is accepted."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(PythonCheck(kinetics_resolution.refuse_reversible_contradiction),),
+    escape_hatch="State the same value on the record and on its reaction, or omit it on the record.",
 )
 
 CHECK_DECLARATION_IS_ABOUT_THE_RECORD_THAT_CARRIES_IT = ScientificCheck(

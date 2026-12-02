@@ -96,6 +96,7 @@ from app.schemas.reads.scientific_analytics import (
     ThermoAnalyticsResponse,
 )
 from app.schemas.reads.scientific_common import ReviewStatusSummary, WatermarkEcho, browse_order
+from app.services.reaction_orientation import rate_orientations
 from app.services.scientific_read.common import (
     build_pagination,
     linked_evidence_predicate,
@@ -545,6 +546,7 @@ def _project_kinetics(session: Session, page: _Page) -> list[KineticsAnalyticsRe
             Kinetics.scientific_origin,
             Kinetics.model_kind,
             Kinetics.direction,
+            Kinetics.reversible,
             Kinetics.is_third_body,
             Kinetics.a,
             Kinetics.a_units,
@@ -571,6 +573,7 @@ def _project_kinetics(session: Session, page: _Page) -> list[KineticsAnalyticsRe
         .join(ReactionEntry, Kinetics.reaction_entry_id == ReactionEntry.id)
         .where(Kinetics.id.in_(page.ids))
     ).all()
+    orientations = rate_orientations(session, rows)
     return [
         KineticsAnalyticsRecord(
             kinetics_id=row.id,
@@ -580,6 +583,8 @@ def _project_kinetics(session: Session, page: _Page) -> list[KineticsAnalyticsRe
             scientific_origin=row.scientific_origin,
             model_kind=row.model_kind,
             direction=row.direction,
+            rate_orientation=orientations[row.id],
+            reversible=row.reversible,
             is_third_body=row.is_third_body,
             a=row.a,
             a_units=row.a_units,

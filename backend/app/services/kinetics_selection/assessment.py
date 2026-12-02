@@ -43,6 +43,7 @@ from app.services.kinetics_selection.models import (
     PressureKind,
     Reason,
 )
+from app.services.reaction_orientation import Sides, effective_sides
 from app.services.selection_kernel import Applicability
 from app.services.structure_selection.source_findings import SourceFindings
 from app.services.trust.models import EvidenceEvaluation
@@ -240,8 +241,8 @@ def _check_applicability_block(
     # reactants, a reverse one on the products. Only the canonical convention (rate of reaction progress) is
     # assessed; another (a reactant-loss rate) is a different coefficient for a species counted twice, and v1
     # converts nothing.
-    side = c.reactant_stoichiometries if request.direction.value == "forward" else c.product_stoichiometries
-    if any(s > 1 for s in side):
+    rate = effective_sides(Sides(c.reactant_stoichiometries, c.product_stoichiometries), request.direction)
+    if rate is not None and any(s > 1 for s in rate.consumes):
         convention = block.get("rate_progress_convention")
         if convention is None:
             f.unresolved("rate_progress_convention_not_declared")

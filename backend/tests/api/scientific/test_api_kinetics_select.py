@@ -414,6 +414,7 @@ ALLOWED_RESPONSE_INTEGER_PATHS = {
     "disclosures.visible_candidates", "disclosures.excluded_count", "determinations[].representation_count",
     "candidates[].applicability_declaration.version", "candidates[].applicability_declaration.reaction_order",
     "candidates[].protocol.version",
+    "candidates[].rate_orientation.consumes[].stoichiometry", "candidates[].rate_orientation.produces[].stoichiometry",
     "policy.version",
     *RESPONSE_STEP_COUNT_PATHS,
 }

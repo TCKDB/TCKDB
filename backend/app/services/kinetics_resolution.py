@@ -3,6 +3,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.error_contract import CodedValueError
 from app.chemistry.units import convert_ea_to_kj_mol
 from app.db.models.calculation import Calculation
 from app.db.models.common import CalculationType, KineticsCalculationRole
@@ -279,6 +280,7 @@ def resolve_kinetics_upload(
         scientific_origin=request.scientific_origin,
         model_kind=request.model_kind,
         direction=request.direction,
+        reversible=request.reversible,
         is_third_body=request.is_third_body,
         determination_id=declarations.determination_id,
         representation_role=declarations.representation_role,
@@ -326,6 +328,31 @@ def resolve_kinetics_upload(
     )
 
 
+W_KINETICS_REVERSIBLE_CONTRADICTS_REACTION = "kinetics_reversible_contradicts_reaction"
+
+
+def refuse_reversible_contradiction(
+    session: Session, *, reaction_entry_id: int, reversible: bool | None, field: str = "reversible"
+) -> None:
+    """Refuse a kinetics ``reversible`` that differs from its reaction's; an unstated one is accepted.
+
+    :raises CodedValueError: ``kinetics_reversible_contradicts_reaction`` (422).
+    """
+    if reversible is None:
+        return
+    entry = session.get(ReactionEntry, reaction_entry_id)
+    stated = entry.reaction.reversible if entry is not None else None
+    if stated is None or stated == reversible:
+        return
+    raise CodedValueError(
+        W_KINETICS_REVERSIBLE_CONTRADICTS_REACTION,
+        f"{field} is {str(reversible).lower()} and the reaction's reversible is {str(stated).lower()}. "
+        "State the same value on both, or omit it on the kinetics record.",
+        context={"kinetics_reversible": reversible, "reaction_reversible": stated},
+        message_prefix=False,
+    )
+
+
 def persist_kinetics(
     session: Session,
     kinetics_create: KineticsCreate,
@@ -339,8 +366,12 @@ def persist_kinetics(
     :param created_by: Optional application user id for the created row.
     :returns: Newly created ``Kinetics`` row.
     :raises CodedValueError: the resolved declaration columns contradict each other or the
-        record (see :func:`assert_kinetics_declaration_columns`).
+        record (see :func:`assert_kinetics_declaration_columns`), or ``reversible`` contradicts
+        the reaction's (see :func:`refuse_reversible_contradiction`).
     """
+    refuse_reversible_contradiction(
+        session, reaction_entry_id=kinetics_create.reaction_entry_id, reversible=kinetics_create.reversible
+    )
 
     # The last stop before the row is written: a resolved payload built without
     # validation, or by a caller that never went through a workflow, is judged the
@@ -368,6 +399,7 @@ def persist_kinetics(
         scientific_origin=kinetics_create.scientific_origin,
         model_kind=kinetics_create.model_kind,
         direction=kinetics_create.direction,
+        reversible=kinetics_create.reversible,
         is_third_body=kinetics_create.is_third_body,
         determination_id=kinetics_create.determination_id,
         representation_role=kinetics_create.representation_role,

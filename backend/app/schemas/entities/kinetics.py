@@ -23,6 +23,7 @@ from app.schemas.common import (
     SchemaBase,
     TimestampedCreatedByReadSchema,
 )
+from app.schemas.fragments.rate_orientation import RateOrientation
 from app.schemas.utils import normalize_tunneling_model
 
 
@@ -67,6 +68,7 @@ class KineticsBase(BaseModel):
     :param reaction_entry_id: Owning reaction-entry id.
     :param scientific_origin: Scientific origin category for this kinetics record.
     :param model_kind: Kinetics functional form.
+    :param reversible: True: the reverse rate follows from equilibrium. False: one-way. None: not stated.
     :param is_third_body: True for a simple ``+M`` third-body reaction (no falloff).
     :param determination_id: The determination this record is a representation of; set
         together with ``representation_role`` or not at all.
@@ -97,6 +99,7 @@ class KineticsBase(BaseModel):
     scientific_origin: ScientificOriginKind
     model_kind: KineticsModelKind = KineticsModelKind.modified_arrhenius
     direction: KineticsDirection | None = None
+    reversible: bool | None = None
     is_third_body: bool = False
 
     determination_id: int | None = None
@@ -273,6 +276,8 @@ class KineticsUpdate(SchemaBase):
 
 class KineticsRead(KineticsBase, TimestampedCreatedByReadSchema):
     """Read schema for a kinetics record."""
+
+    rate_orientation: RateOrientation
 
     source_calculations: list[KineticsSourceCalculationRead] = Field(
         default_factory=list

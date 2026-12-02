@@ -56,7 +56,7 @@ def _seed_reaction(db_session, *, with_transport=False):
     entry = make_reaction_entry(
         db_session, reaction=chem, reactant_entries=[e_a], product_entries=[e_c]
     )
-    kin = make_kinetics(db_session, reaction_entry=entry)
+    kin = make_kinetics(db_session, reaction_entry=entry, direction="forward")
     set_review(
         db_session,
         record_type=SubmissionRecordType.kinetics,

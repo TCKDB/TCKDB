@@ -870,6 +870,7 @@ def _kinetics_to_upload(
         # The columns a declaration is checked against, so an exported declaration is
         # never refused on import for a column the export forgot to carry.
         "direction": kinetics.direction.value if kinetics.direction is not None else None,
+        "reversible": kinetics.reversible,
         "is_third_body": kinetics.is_third_body,
         "pressure_context": (
             kinetics.pressure_context.value if kinetics.pressure_context is not None else None

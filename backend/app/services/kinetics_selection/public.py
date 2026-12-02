@@ -70,6 +70,7 @@ from app.services.kinetics_selection.models import (
     TargetRequest,
 )
 from app.services.kinetics_selection.selection import KineticsSelection, select_reaction_entry_kinetics
+from app.services.reaction_orientation import Sides, rate_orientation
 from app.services.scientific_read.handles import is_ref_handle, resolve_selection_handle
 from app.services.scientific_read.profile import current_read_profile
 from app.services.selection_kernel import Outcome
@@ -246,6 +247,11 @@ def build_response(
     floor, statuses = _effective_floor(manifest, body.min_review_status)
     population = manifest["population"]
     disclosures = manifest.get("disclosures", {})
+    subject = manifest["subject"]
+    sides = Sides(
+        consumes=tuple(s["species_entry_ref"] for s in subject["reactants"]),
+        produces=tuple(s["species_entry_ref"] for s in subject["products"]),
+    )
     candidates = [
         KineticsSelectionCandidate(
             kinetics_ref=c["kinetics_ref"],
@@ -254,6 +260,7 @@ def build_response(
             scientific_origin=c["scientific_origin"],
             model_kind=c["model_kind"],
             direction=c["direction"],
+            rate_orientation=rate_orientation(sides, c["direction"], reaction_entry_ref=reaction_entry_ref),
             determination_ref=c["determination"]["determination_ref"] if c["determination"] else None,
             representation_role=c["representation_role"],
             applicability_state=c["applicability_state"],

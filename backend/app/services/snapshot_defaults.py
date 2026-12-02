@@ -65,6 +65,9 @@ UNCHANGED_DEFAULTS: dict[tuple[str, str], Any] = {
     # consistency hash leaves it out (``KINETICS_HASH_EXCLUDED_COLUMNS``). Adding the
     # column restales no stored review or assessment of any existing row.
     ("kinetics", "energy_level_of_theory_id"): None,
+    # kinetics.reversible: NULL is "not stated". A record that states it includes the column in
+    # the reproducibility snapshot; the consistency hash leaves it out (``KINETICS_HASH_EXCLUDED_COLUMNS``).
+    ("kinetics", "reversible"): None,
     # network_solve.target_declaration / protocol_declaration / validation_declaration and
     # network_kinetics.determination_id / representation_role / representation_declaration:
     # a solve or fit stored before the columns existed declared nothing, which is NULL. One that

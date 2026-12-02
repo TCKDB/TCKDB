@@ -30,6 +30,7 @@ from app.db.models.common import (
     PhaseKind,
     RecordReviewStatus,
 )
+from app.schemas.fragments.rate_orientation import RateOrientation
 from app.schemas.reads.scientific_common import ProfiledRequestEcho
 from app.schemas.reads.scientific_selection_common import (
     CandidateEligibility,
@@ -319,6 +320,7 @@ class KineticsSelectionCandidate(CandidateEligibility):
     scientific_origin: str
     model_kind: str
     direction: str | None = None
+    rate_orientation: RateOrientation
     determination_ref: str | None = None
     representation_role: str | None = None
     applicability_state: str = Field(description="absent, valid or unreadable. Absent is 'not stated', never a default.")

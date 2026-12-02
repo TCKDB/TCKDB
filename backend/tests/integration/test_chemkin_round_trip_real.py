@@ -159,7 +159,8 @@ def _persist_and_approve(session, built):
         )
 
     for payload in built.kinetics:
-        req = KineticsUploadRequest(**payload)
+        # The pinned importer states no direction; a CHEMKIN line is the forward rate of the reaction it writes.
+        req = KineticsUploadRequest(**{"direction": "forward", **payload})
         row = persist_kinetics_upload(session, req, review_policy=None)
         set_review(
             session,
@@ -213,7 +214,7 @@ def _run_round_trip(db_session, case: _Case) -> dict:
     species_refs, reaction_refs = _persist_and_approve(db_session, built)
     _rs, export = _export_chemkin(db_session, species_refs, reaction_refs)
 
-    blocking = [g for g in export.gaps if g.kind in ("thermo_nasa", "kinetics")]
+    blocking = [g for g in export.gaps if g.kind in ("thermo_nasa", "kinetics", "kinetics_direction")]
     assert blocking == [], f"unexpected export gaps: {blocking}"
 
     mech_out = parse_mechanism(

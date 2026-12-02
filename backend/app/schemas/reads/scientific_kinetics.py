@@ -33,6 +33,7 @@ from app.db.models.common import (
     RecordReviewStatus,
     ScientificOriginKind,
 )
+from app.schemas.fragments.rate_orientation import RateOrientation
 from app.schemas.reads._method_family import DftRungBound, MethodFamilyFilter
 from app.schemas.reads.removed_parameters import KINETICS as _REMOVED_PARAMETERS
 from app.schemas.reads.scientific_assessment import PublicAssessmentSummary
@@ -463,6 +464,10 @@ class KineticsRecord(BaseModel):
     scientific_origin: ScientificOriginKind
     model_kind: KineticsModelKind
     direction: KineticsDirection | None = None
+    #: What the rate consumes and produces, and what that rests on. Always present.
+    rate_orientation: RateOrientation
+    #: ``true``: the reverse rate follows from equilibrium; ``false``: one-way; ``null``: not stated.
+    reversible: bool | None = None
     #: The determination this record was declared a representation of; ``null`` means no
     #: determination was declared (every record deposited before declarations existed).
     #: Never inferred from direction, model kind or source links.

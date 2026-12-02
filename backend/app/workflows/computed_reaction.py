@@ -135,6 +135,7 @@ from app.services.kinetics_declaration_resolution import (
 )
 from app.services.kinetics_resolution import (
     assert_kinetics_source_role_compatible,
+    refuse_reversible_contradiction,
     resolve_network_kinetics_ref,
 )
 from app.services.literature_resolution import resolve_or_create_literature
@@ -2116,11 +2117,18 @@ def persist_computed_reaction_upload(
         )
         kin_energy_links: list[RoleLink] = []
 
+        refuse_reversible_contradiction(
+            session,
+            reaction_entry_id=kin_entry.id,
+            reversible=kin.reversible,
+            field=f"{kin_field_prefix}reversible",
+        )
         kinetics = Kinetics(
             reaction_entry_id=kin_entry.id,
             scientific_origin=kin.scientific_origin,
             model_kind=kin.model_kind,
             direction=kin.direction,
+            reversible=kin.reversible,
             is_third_body=kin.is_third_body,
             determination_id=declarations.determination_id,
             representation_role=declarations.representation_role,

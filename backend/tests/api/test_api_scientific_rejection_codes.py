@@ -1427,6 +1427,7 @@ PROVED_IN: dict[str, str] = {
     "sp_energy_component_total_mismatch": "api/test_api_sp_energy_components.py",
     "sp_energy_components_do_not_sum": "api/test_api_sp_energy_components.py",
     "kinetics_declaration_contradicts_record": "api/test_api_kinetics_declarations.py",
+    "kinetics_reversible_contradicts_reaction": "api/test_api_rate_orientation.py",
     "kinetics_determination_mismatch": "api/test_api_kinetics_declarations.py",
     "statmech_model_declaration_mismatch": "api/test_api_statmech_model_declaration.py",
     "structure_determination_mismatch": "api/test_api_structure_declarations.py",

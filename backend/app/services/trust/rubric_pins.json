@@ -25,10 +25,10 @@
       "2": "a329abdf069efa827484f5d75af37bc1bc84dbeaaf7f028bcd2b42a17f923ea1"
     },
     "tckdb_reproducibility": {
-      "1": "f6ca946b5489dcb911b2c544e503c271056038a5b9becb99b8cb6e668051d1f4"
+      "1": "7f8af31b819c6624fc683dabeccc72890b0c357e30fd62cb29ee045161ce65e2"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "4b1eb61c6f59f698fcc3c93d5222c501f99afa4705ecba7464f7588587f92ba1"
+      "1": "62ec0d49d9030e9ba55c39c315a143f4c8fe7ea09125d226342860de8a1f3fbd"
     }
   },
   "unbumped_overrides": [
@@ -607,6 +607,16 @@
       "name": "computed_transition_state",
       "version": 3,
       "reason": "record_review gained an evidence basis column. The closure reaches the new EvidenceBasis enum through that model; no check or grading reads it, and no stored assessment changes."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "snapshot_defaults lists the new kinetics.reversible with NULL as its unchanged value. No check or grade changes. Every stored kinetics record holds NULL, which is left out of the digest, so a stored assessment keeps its digest and no verdict changes."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "snapshot_defaults lists the new kinetics.reversible with NULL as its unchanged value. No check or grade changes. Every stored kinetics record holds NULL, which is left out of the digest, so a stored assessment keeps its digest and no verdict changes."
     }
   ]
 }

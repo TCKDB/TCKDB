@@ -39,7 +39,7 @@ from app.db.models.kinetics import Kinetics, KineticsDetermination, KineticsSour
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.network import Network
 from app.db.models.network_pdep import NetworkChannel, NetworkKinetics
-from app.db.models.reaction import ReactionEntry, ReactionEntryStructureParticipant, ReactionParticipant
+from app.db.models.reaction import ReactionEntry, ReactionEntryStructureParticipant
 from app.db.models.species import Species, SpeciesEntry
 from app.db.models.transition_state import TransitionStateEntry
 from app.services.kinetics_selection.models import (
@@ -50,6 +50,7 @@ from app.services.kinetics_selection.models import (
     NormalizedKinetics,
     SpeciesFact,
 )
+from app.services.reaction_orientation import entry_sides, stoichiometries
 from app.services.scientific_read.common import fetch_review_badges, visible_statuses
 from app.services.scientific_read.handles import canonical_level_of_theory_id
 from app.services.scientific_read.kinetics import KINETICS_TRUST_EAGER_LOADS
@@ -444,19 +445,10 @@ def normalize_rows(
             select(Species.id, Species.public_ref).where(Species.id.in_(collider_ids))
         ):
             collider_refs[species_id] = ref
-    def stoichiometries(role: ReactionRole) -> tuple[int, ...]:
-        return tuple(
-            sorted(
-                session.scalars(
-                    select(ReactionParticipant.stoichiometry).where(
-                        ReactionParticipant.reaction_id == entry.reaction_id, ReactionParticipant.role == role
-                    )
-                )
-            )
-        )
-
-    reactant_stoichiometries = stoichiometries(ReactionRole.reactant)
-    product_stoichiometries = stoichiometries(ReactionRole.product)
+    # The entry's own participants: its orientation and its species entries, not the graph reaction's.
+    sides = entry_sides(entry)
+    reactant_stoichiometries = stoichiometries(sides.consumes)
+    product_stoichiometries = stoichiometries(sides.produces)
     protocols: dict[str, dict | None] = {}
     for k in rows:
         protocols[k.public_ref] = _without_unavailable(

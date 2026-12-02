@@ -31,6 +31,7 @@ import pytest
 
 from app.db.models.common import (
     ArrheniusAUnits,
+    KineticsDirection,
     KineticsModelKind,
     MoleculeKind,
     RecordReviewStatus,
@@ -93,6 +94,8 @@ def _species(sid: int, smiles: str, ref: str, kind: MoleculeKind = MoleculeKind.
 def _kinetics(**kw) -> SimpleNamespace:
     base = {
         "model_kind": None,
+        "direction": KineticsDirection.forward,
+        "reversible": None,
         "is_third_body": False,
         "third_body_efficiencies": [],
         "arrhenius_entries": [],

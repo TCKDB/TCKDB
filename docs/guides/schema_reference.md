@@ -2146,6 +2146,7 @@ the gap.
 | `scientific_origin` | ScientificOriginKind (enum) | no | — | — | `computed`, `experimental`, `estimated` | not documented |
 | `model_kind` | KineticsModelKind (enum) | no | modified_arrhenius | — | `arrhenius`, `modified_arrhenius`, `multi_arrhenius`, `lindemann`, `troe`, `sri`, `plog`, `chebyshev` | not documented |
 | `direction` | KineticsDirection (enum) | yes | — | — | `forward`, `reverse`, `net` | not documented |
+| `reversible` | BOOLEAN | yes | — | — | — | not documented |
 | `is_third_body` | BOOLEAN | no | false | — | — | not documented |
 | `determination_id` | BIGINT | yes | — | kinetics_determination.id | — | not documented |
 | `representation_role` | KineticsRepresentationRole (enum) | yes | — | — | `complete`, `additive_component` | not documented |

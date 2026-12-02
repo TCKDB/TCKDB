@@ -1424,6 +1424,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "corpus total -- so it is logged and appears in neither context nor detail. See the disclosure line "
                 "on Shape."
             )),
+    ApiCode("export_no_reaction_direction", 422, Surface.coded_exception,
+            "backend/app/services/scientific_read/chemkin_serialize.py",
+            note=(
+                "A CHEMKIN export would hold no reaction line and at least one kinetics record in it states "
+                "neither forward nor reverse. context.reactions counts the reactions with a kinetics record and "
+                "context.without_direction those whose record states no one-way direction."
+            )),
     ApiCode("export_ref_unmatched", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/export.py",
             shape=Shape.relationship,
@@ -1711,6 +1718,14 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("kinetics_protocol_calculation_owner_mismatch", 422, Surface.coded_exception,
             "backend/app/services/kinetics_declaration_resolution.py",
             shape=Shape.relationship),
+    ApiCode("kinetics_reversible_contradicts_reaction", 422, Surface.coded_exception,
+            "backend/app/services/kinetics_resolution.py",
+            shape=Shape.relationship,
+            note=(
+                "A kinetics record states reversible and its reaction states the other value. "
+                "context.kinetics_reversible and context.reaction_reversible are the two values. "
+                "An omitted kinetics reversible is always accepted."
+            )),
     ApiCode("kinetics_selection_population_too_large", 422, Surface.coded_exception,
             "backend/app/services/kinetics_selection/loader.py",
             note="context.visible_candidates and context.limit; the search is refused, never truncated."),

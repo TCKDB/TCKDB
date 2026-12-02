@@ -45,6 +45,7 @@ from app.schemas.reads.removed_parameters import RemovedParameters
 from app.services.scientific_read import ref_guard
 from app.services.scientific_read.chemkin_serialize import (
     ChemkinOptions,
+    refuse_export_without_reaction_line,
     serialize_chemkin,
 )
 from app.services.scientific_read.export import (
@@ -121,6 +122,29 @@ def export_ndjson(
     return StreamingResponse(line_iter, media_type="application/x-ndjson")
 
 
+#: Reaction lines written to ``chem.inp``, and reactions left out because their rate states no one-way direction.
+REACTION_LINES_HEADER = "X-TCKDB-Reaction-Lines"
+DIRECTION_GAPS_HEADER = "X-TCKDB-Direction-Gaps"
+
+#: The OpenAPI declaration of the two count headers of a CHEMKIN export.
+CHEMKIN_EXPORT_HEADERS = {
+    REACTION_LINES_HEADER: {
+        "description": (
+            "Reaction lines written to chem.inp, the same number as counts.reaction_lines in manifest.json. "
+            "A multi-term record writes one line per term."
+        ),
+        "schema": {"type": "integer"},
+    },
+    DIRECTION_GAPS_HEADER: {
+        "description": (
+            "Kinetics records written as no line because they state no forward or reverse direction, the same number "
+            "as counts.gaps_by_kind.kinetics_direction in manifest.json."
+        ),
+        "schema": {"type": "integer"},
+    },
+}
+
+
 class _SeedBody(BaseModel):
     reaction_refs: list[str] | None = None
     species_refs: list[str] | None = None
@@ -152,7 +176,7 @@ class ChemkinExportRequest(BaseModel):
         return _NO_PICKING.guard_body(data)
 
 
-@router.post("/chemkin")
+@router.post("/chemkin", responses={200: {"headers": CHEMKIN_EXPORT_HEADERS}})
 def export_chemkin(
     body: ChemkinExportRequest,
     session: Session = Depends(get_db),
@@ -170,6 +194,14 @@ def export_chemkin(
     ``transport_refs`` / ``kinetics_refs``; otherwise the request is refused
     with 422 ``export_selection_ambiguous``, which lists every ambiguous
     species/reaction with its candidate refs. Curator/admin only.
+
+    A reaction line is a rate in one direction. A kinetics record that states
+    no direction, or ``net``, is written as no line and listed as a
+    ``kinetics_direction`` gap; ``manifest.json`` counts the lines written
+    (``counts.reaction_lines``) and the gaps by kind, and the response headers
+    ``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two
+    counts. When no kinetics record in the export states a direction the
+    request is refused with 422 ``export_no_reaction_direction``.
 
     :raises ValueError: 422 for an empty/unresolvable seed or an ``all``
         request over the export cap.
@@ -199,10 +231,11 @@ def export_chemkin(
         naming_policy=body.naming_policy,
     )
     result = serialize_chemkin(record_set, options=options)
+    refuse_export_without_reaction_line(result)
 
     manifest = record_set.manifest()
     manifest["gaps"] = [g.to_dict() for g in result.gaps]
-    manifest["counts"]["gaps"] = len(result.gaps)
+    manifest["counts"].update(result.counts())
     manifest["transport_file"] = result.transport
     # ``record_set.manifest()`` already carries the resolved read-profile echo,
     # so the zipped manifest.json states its contract exactly like every other
@@ -231,7 +264,11 @@ def export_chemkin(
     return StreamingResponse(
         iter([buffer.getvalue()]),
         media_type="application/zip",
-        headers={"Content-Disposition": "attachment; filename=tckdb_chemkin_export.zip"},
+        headers={
+            "Content-Disposition": "attachment; filename=tckdb_chemkin_export.zip",
+            REACTION_LINES_HEADER: str(result.reaction_lines),
+            DIRECTION_GAPS_HEADER: str(result.direction_gaps),
+        },
     )
 
 

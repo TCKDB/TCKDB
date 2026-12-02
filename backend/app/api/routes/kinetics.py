@@ -18,6 +18,7 @@ from app.api.routes._legacy_reads import (
 from app.db.models.common import KineticsModelKind, ScientificOriginKind, SubmissionRecordType
 from app.db.models.kinetics import Kinetics
 from app.schemas.entities.kinetics import KineticsRead
+from app.services.reaction_orientation import kinetics_reads
 
 router = APIRouter(
     route_class=legacy_route_class(
@@ -65,7 +66,7 @@ def list_kinetics(
         .limit(pagination.limit)
     ).all()
     return entity_page(
-        [KineticsRead.model_validate(r) for r in rows],
+        kinetics_reads(session, list(rows)),
         total=total,
         skip=pagination.skip,
         limit=pagination.limit,
@@ -78,4 +79,4 @@ def get_kinetics(kinetics_id: int, session: Session = Depends(get_db)):
     kinetics = session.get(Kinetics, kinetics_id)
     if kinetics is None:
         raise NotFoundError("Kinetics not found")
-    return KineticsRead.model_validate(kinetics)
+    return kinetics_reads(session, [kinetics])[0]
