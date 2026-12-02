@@ -62,6 +62,7 @@ from tests.services.scientific_read._factories import (
     attach_scf_stability,
     attach_sp_result,
     attach_spin_diagnostic,
+    break_custody,
     make_calculation,
     make_calculation_with_conformer,
     make_conformer_group,
@@ -73,7 +74,6 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
     set_review,
 )
-from tests.services.scientific_read._factories import break_custody
 
 # Every value in ``trust.evidence.checks`` is one of the four
 # ``EvidenceOutcome`` members; a fifth would mean the rubric grew a state

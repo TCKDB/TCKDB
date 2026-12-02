@@ -23,13 +23,13 @@ from app.services.kinetics_selection import replay_decision, replay_matches
 from app.services.kinetics_selection.manifest import ReplayError
 from tests.services.kinetics_selection.test_service import declared, determination
 from tests.services.scientific_read._factories import (
+    break_custody,
     make_calculation,
     make_lot,
     make_software_release,
     make_workflow_tool_release,
     set_review,
 )
-from tests.services.scientific_read._factories import break_custody
 
 BASE = {
     "direction": "forward",

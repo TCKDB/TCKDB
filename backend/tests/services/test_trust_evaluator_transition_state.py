@@ -1004,6 +1004,24 @@ def test_source_calc_failed_geometry_validation_is_a_warning_not_a_hard_fail(db_
     )
 
 
+def test_the_source_check_passes_while_one_source_keeps_custody_and_fails_when_none_does(db_session: Session):
+    name = "source_calculation_has_non_hard_failed_evidence"
+    ts_entry = _make_ts_entry(db_session)
+    opt = _attach_ts_opt_calc(db_session, ts_entry, geom_validation=None)
+    freq = _attach_ts_freq_calc(db_session, ts_entry, opt)
+    break_custody(db_session, opt)
+    db_session.refresh(ts_entry)
+    mixed = evaluate_loaded_transition_state_entry(ts_entry, context=_LIST)
+    assert mixed.checks[name] is EvidenceOutcome.passed
+    assert mixed.hard_fail_reason is None
+
+    break_custody(db_session, freq)
+    db_session.refresh(ts_entry)
+    none_left = evaluate_loaded_transition_state_entry(ts_entry, context=_LIST)
+    assert none_left.checks[name] is EvidenceOutcome.missing
+    assert none_left.hard_fail_reason is HardFailReason.all_source_calculations_hard_failed
+
+
 def test_all_source_calcs_hard_failed_collapses_to_hard_fail(db_session: Session):
     ts_entry = _make_ts_entry(db_session)
     # Single source calc with broken custody → calc-level hard fail.

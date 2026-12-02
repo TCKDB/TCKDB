@@ -30,6 +30,7 @@ from tests.services.scientific_read._factories import (
     attach_geometry_validation,
     attach_sp_result,
     attach_transport_source_calculation,
+    break_custody,
     make_calculation,
     make_lot,
     make_species,
@@ -38,7 +39,6 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
     set_review,
 )
-from tests.services.scientific_read._factories import break_custody
 
 # ---------------------------------------------------------------------------
 # Local fixtures

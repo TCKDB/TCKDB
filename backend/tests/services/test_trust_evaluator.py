@@ -1819,6 +1819,22 @@ class TestComputedThermoEvaluator:
         assert result.hard_fail_reason is HardFailReason.source_calculation_hard_failed_for_required_role
         assert result.checks["source_calculation_has_non_hard_failed_evidence"] is EvidenceOutcome.missing
 
+    def test_a_custody_break_on_an_optional_source_fails_the_check_and_does_not_hard_fail(self, db_session):
+        thermo = _make_thermo(db_session, scalar=True)
+        opt = _make_minimal_opt_calc(db_session)
+        sp = _make_minimal_opt_calc(db_session)
+        _link_thermo_source(db_session, thermo=thermo, calculation=opt, role=ThermoCalculationRole.opt)
+        _link_thermo_source(db_session, thermo=thermo, calculation=sp, role=ThermoCalculationRole.sp)
+        clean = evaluate_computed_thermo(db_session, thermo.id)
+        assert clean.checks["source_calculation_has_non_hard_failed_evidence"] is EvidenceOutcome.passed
+
+        break_custody(db_session, sp)
+        db_session.expire_all()
+        result = evaluate_computed_thermo(db_session, thermo.id)
+        assert result.checks["source_calculation_has_non_hard_failed_evidence"] is EvidenceOutcome.missing
+        assert result.label is not EvidenceBadge.hard_failed
+        assert result.hard_fail_reason is None
+
     def test_source_geometry_warning_is_advisory(self, db_session):
         thermo = _make_thermo(db_session, scalar=True)
         calc = _make_minimal_opt_calc(

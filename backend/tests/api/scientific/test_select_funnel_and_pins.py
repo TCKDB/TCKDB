@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.db.models.common import SubmissionRecordType
 from app.db.models.common import RecordReviewStatus as S
+from app.db.models.common import SubmissionRecordType
 from app.services.thermo_selection.manifest import ReplayError, replay_decision
 from tests.api.scientific import test_select_filters_eligibility_kinetics as kin
 from tests.api.scientific import test_select_filters_eligibility_network as net

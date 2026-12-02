@@ -26,11 +26,11 @@ from tests.services.scientific_read._factories import (
     attach_thermo_points,
     attach_thermo_source_calculation,
     attach_thermo_wilhoit,
+    break_custody,
     make_calculation,
     make_conformer_group,
 )
 from tests.services.thermo_selection._support import make_thermo, species_entry_for
-from tests.services.scientific_read._factories import break_custody
 
 R_KJ = 8.31446261815324 / 1000.0
 EQUILIBRIUM = H298Request(target_kind=ThermoTargetKind.equilibrium_ensemble)

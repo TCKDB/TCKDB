@@ -72,6 +72,7 @@ from app.services.trust import (
     evaluate_loaded_statmech_under,
     statmech_rubric_for,
 )
+from tests.services.scientific_read._factories import break_custody
 from tests.services.test_trust_evaluator import _link_statmech_source, _make_frequency_scale_factor
 from tests.services.test_trust_evaluator_transition_state import (
     _attach_ts_freq_calc,
@@ -80,7 +81,6 @@ from tests.services.test_trust_evaluator_transition_state import (
     _make_ts_entry,
 )
 from tests.services.test_trust_statmech_species_frozen import SCENARIOS
-from tests.services.scientific_read._factories import break_custody
 
 BACKEND = Path(__file__).resolve().parents[2]
 

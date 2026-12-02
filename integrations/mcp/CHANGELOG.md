@@ -2,7 +2,7 @@
 
 ## 0.17.0 - 2026-12-02
 
-The structure-selection and relative-conformer-energy tools no longer take `permitted_quality`, and the calculation and artifact search tools no longer forward `quality` or `include_rejected_quality`: the server has no calculation quality tag. Use `min_review_status`.
+The structure-selection and relative-conformer-energy tools no longer take `permitted_quality`, and the calculation and artifact search tools no longer forward `quality` or `include_rejected_quality`: the server has no calculation quality tag and its calculation and artifact search routes do not refuse unknown parameters, so a removed filter sent to them gives unfiltered results. Use `min_review_status`.
 
 ## 0.16.3 - 2026-11-21
 

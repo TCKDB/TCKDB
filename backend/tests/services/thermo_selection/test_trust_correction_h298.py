@@ -17,9 +17,8 @@ import pytest
 from app.db.models.calculation import CalculationGeometryValidation
 from app.db.models.common import ThermoCalculationRole, ThermoTargetKind, ValidationStatus
 from app.services.thermo_selection import H298Request, Outcome, select_h298
-from tests.services.scientific_read._factories import attach_thermo_source_calculation, make_calculation
+from tests.services.scientific_read._factories import attach_thermo_source_calculation, break_custody, make_calculation
 from tests.services.thermo_selection._support import make_thermo, protocol, species_entry_for
-from tests.services.scientific_read._factories import break_custody
 
 EQUILIBRIUM = H298Request(target_kind=ThermoTargetKind.equilibrium_ensemble)
 

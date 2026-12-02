@@ -36,13 +36,13 @@ from app.services.thermo_selection import (
 from app.services.thermo_selection.models import Applicability
 from tests.services.scientific_read._factories import (
     attach_thermo_source_calculation,
+    break_custody,
     make_calculation,
     make_conformer_group,
     make_lot,
     set_review,
 )
 from tests.services.thermo_selection._support import T0, make_thermo, protocol, species_entry_for
-from tests.services.scientific_read._factories import break_custody
 
 EQUILIBRIUM = H298Request(target_kind=ThermoTargetKind.equilibrium_ensemble)
 

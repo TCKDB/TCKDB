@@ -12,8 +12,8 @@ import copy
 
 import pytest
 
-from app.db.models.common import StructureFindingKind, SubmissionRecordType
 from app.db.models.common import RecordReviewStatus as S
+from app.db.models.common import StructureFindingKind, SubmissionRecordType
 from app.services.structure_selection import replay_matches
 from app.services.structure_selection.manifest import ReplayError, replay_structure_decision
 from tests.services.scientific_read._factories import make_lot, make_software_release

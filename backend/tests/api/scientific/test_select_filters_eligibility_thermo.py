@@ -28,6 +28,7 @@ from app.services.thermo_selection import replay_decision, replay_matches
 from app.services.thermo_selection.manifest import ReplayError
 from tests.services.scientific_read._factories import (
     attach_thermo_source_calculation,
+    break_custody,
     make_calculation,
     make_lot,
     make_software_release,
@@ -35,7 +36,6 @@ from tests.services.scientific_read._factories import (
     set_review,
 )
 from tests.services.thermo_selection._support import make_thermo, protocol, species_entry_for
-from tests.services.scientific_read._factories import break_custody
 
 EQUILIBRIUM = {"target": {"kind": "equilibrium_ensemble"}}
 DEFAULTS = ["rejected_review_status", "deprecated_review_status", "evidence_hard_fail", "confirmed_blocking_findings"]
