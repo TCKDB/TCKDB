@@ -224,7 +224,8 @@ class SpeciesIdentityPayload(SchemaBase):
         shared ``species``. A molecule's SMILES is refused (``species_smiles_invalid``) when it holds
         inner whitespace, a character outside the SMILES alphabet, a wildcard atom (``*`` or ``[#0]``),
         or an isotope, hydrogen count or charge number out of range. For ``pseudo`` the field is a label: printable
-        ASCII with no whitespace, ``~``, ``*`` or ``[#0]`` (``species_smiles_invalid`` otherwise). It is stored as
+        ASCII with no whitespace, ``~``, ``*`` or ``[#0]``, and no isotope, hydrogen count or charge number in
+        brackets out of range (``species_smiles_invalid`` otherwise). It is stored as
         sent and never parsed, so ``LUMP`` and ``CH2(S)`` are fine; a label equal to a stored molecule's SMILES at
         the same charge and multiplicity is refused (``species_kind_conflict``).
     :param charge: Expected formal charge for the uploaded identity.
@@ -264,7 +265,7 @@ class SpeciesIdentityPayload(SchemaBase):
 
     @model_validator(mode="after")
     def smiles_names_a_species(self) -> Self:
-        """Refuse molecule SMILES that RDKit would truncate or wrap, or that is a wildcard, and a pseudo label outside printable ASCII."""
+        """Refuse a molecule SMILES that RDKit would truncate or wrap or that is a wildcard, and a pseudo label holding whitespace, ``~``, ``*``, ``[#0]``, non-ASCII or an out-of-range bracketed number."""
 
         if self.molecule_kind == MoleculeKind.molecule:
             check_species_smiles(self.smiles)

@@ -2,7 +2,7 @@
 
 ## 0.179.0 - 2026-12-02
 
-A pseudo-species (`molecule_kind: pseudo`) is storable on every route that resolves a species: its `smiles` is a label, stored as sent and never parsed. A species is the label, charge and multiplicity, and reads back with `kind` `pseudo`, `stereo_kind` `achiral` and a placeholder `inchi_key`. A label is printable ASCII with no whitespace, `~`, `*` or `[#0]`, refused with `species_smiles_invalid` (422) otherwise. A label equal to a stored molecule's SMILES at the same charge and multiplicity is refused with `species_kind_conflict` (422).
+A pseudo-species (`molecule_kind: pseudo`) is storable on every route that resolves a species: its `smiles` is a label, stored as sent and never parsed. A species is the label, charge and multiplicity, and reads back with `kind` `pseudo`, `stereo_kind` `achiral` and a placeholder `inchi_key`. A label is printable ASCII with no whitespace, `~`, `*` or `[#0]`, and no isotope, hydrogen count or charge number in brackets out of range, refused with `species_smiles_invalid` (422) otherwise. A label equal to a stored molecule's SMILES at the same charge and multiplicity is refused with `species_kind_conflict` (422).
 
 ## 0.178.3 - 2026-12-02
 
