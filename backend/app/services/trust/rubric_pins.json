@@ -25,10 +25,10 @@
       "2": "a329abdf069efa827484f5d75af37bc1bc84dbeaaf7f028bcd2b42a17f923ea1"
     },
     "tckdb_reproducibility": {
-      "1": "6e3ddf515bd67f9923bdecfc2fc96a899e8ebeb67731fd4cdd378e710670f7a9"
+      "1": "f6ca946b5489dcb911b2c544e503c271056038a5b9becb99b8cb6e668051d1f4"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "fc71be3374fe06075156a746d42e1307dda1cac6dec355d5755caa976cff7c77"
+      "1": "4b1eb61c6f59f698fcc3c93d5222c501f99afa4705ecba7464f7588587f92ba1"
     }
   },
   "unbumped_overrides": [
@@ -587,6 +587,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "calculation.quality and its enum removed; no reproducibility check read it. The target snapshot loses the column, so a stored assessment that covers a calculation reads stale by its digest."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "snapshot_defaults lists the new network.surface_key as a derived column. No check or grade changes: a derived column is left out of the digest, so a stored assessment keeps its digest and no verdict changes."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "snapshot_defaults lists the new network.surface_key as a derived column. No check or grade changes: a derived column is left out of the digest, so a stored assessment keeps its digest and no verdict changes."
     }
   ]
 }
