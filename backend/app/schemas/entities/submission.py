@@ -12,7 +12,7 @@ currently accepts it.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -80,6 +80,24 @@ class SubmissionRead(TimestampedReadSchema):
     llm_precheck_model: str | None = None
     llm_precheck_at: datetime | None = None
     is_public: bool
+
+
+class SubmissionSkippedRecordRead(BaseModel):
+    """A linked record a rejection left as it was, named by public ref."""
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+    reason: Literal["in_use_by_other_records"]
+
+
+class SubmissionRejectRead(SubmissionRead):
+    """A rejected submission, with the linked records the rejection did not touch.
+
+    ``skipped_records`` lists each linked identity record that something outside
+    the submission uses; its review status is unchanged.
+    """
+
+    skipped_records: list[SubmissionSkippedRecordRead] = Field(default_factory=list)
 
 
 class SubmissionMachineReviewLatestRunRead(BaseModel):

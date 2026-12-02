@@ -55,6 +55,7 @@ from app.schemas.entities.submission import (
     SubmissionMachineReviewStateRead,
     SubmissionRead,
     SubmissionRecordLinkRead,
+    SubmissionRejectRead,
     SubmissionRejectRequest,
     SubmissionSupersedeRequest,
 )
@@ -366,7 +367,13 @@ def approve(
     session: Session = Depends(get_write_db, scope="function"),
     actor: AppUser = Depends(require_curator_or_admin),
 ) -> SubmissionRead:
-    """Approve a submission. Curator/admin only; uploader cannot self-approve."""
+    """Approve a submission. Curator/admin only; uploader cannot self-approve.
+
+    When a linked record cannot move to ``approved``, or a record of the
+    submission this one supersedes cannot move to ``deprecated``, the approval
+    is refused: 409 ``submission_approval_blocked``, with the blocking records
+    in ``context``.
+    """
     summary = body.summary if body is not None else None
     submission = approve_submission(
         session, submission_id=submission_id, actor=actor, summary=summary
@@ -376,7 +383,7 @@ def approve(
 
 @router.post(
     "/{submission_id}/reject",
-    response_model=SubmissionRead,
+    response_model=SubmissionRejectRead,
     dependencies=[Depends(require_supported_tckdb_client)],
 )
 def reject(
@@ -384,8 +391,16 @@ def reject(
     body: SubmissionRejectRequest,
     session: Session = Depends(get_write_db, scope="function"),
     actor: AppUser = Depends(require_curator_or_admin),
-) -> SubmissionRead:
-    """Reject a submission with a required reason. Curator/admin only."""
+) -> SubmissionRejectRead:
+    """Reject a submission with a required reason. Curator/admin only.
+
+    The linked records move to ``rejected``. An identity record (species entry,
+    reaction entry, conformer group, ...) that something outside the submission
+    uses is left as it is and listed in ``skipped_records``. When a record to
+    reject is ``approved`` or ``deprecated`` the rejection is refused: 409
+    ``submission_rejection_blocked``, with the blocking records in ``context``.
+    """
+    skipped: list[dict[str, str]] = []
     submission = reject_submission(
         session,
         submission_id=submission_id,
@@ -393,8 +408,10 @@ def reject(
         reason=body.reason,
         summary=body.summary,
         correction_due_at=body.correction_due_at,
+        skipped_out=skipped,
     )
-    return SubmissionRead.model_validate(submission)
+    read = SubmissionRead.model_validate(submission)
+    return SubmissionRejectRead(**read.model_dump(), skipped_records=skipped)
 
 
 @router.post(

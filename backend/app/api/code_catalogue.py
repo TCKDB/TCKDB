@@ -2729,6 +2729,29 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("subject_type_mismatch", 422, Surface.message_prefix,
             "backend/app/services/release/curation.py",
             shape=Shape.relationship),
+    ApiCode("submission_approval_blocked", 409, Surface.message_prefix,
+            "backend/app/services/submission.py",
+            shape=Shape.relationship,
+            note=(
+                "POST /submissions/{id}/approve when a linked record cannot "
+                "move to approved (it is rejected), or a record of the "
+                "superseded submission cannot move to deprecated (it is "
+                "under_review). Nothing is written. context carries "
+                "submission_ref and blocking_records, each with record_type, "
+                "record_ref, review_status and target_status (approved or "
+                "deprecated)."
+            )),
+    ApiCode("submission_rejection_blocked", 409, Surface.message_prefix,
+            "backend/app/services/submission.py",
+            shape=Shape.relationship,
+            note=(
+                "POST /submissions/{id}/reject when a record to reject is "
+                "approved or deprecated: neither status can move to rejected. "
+                "Nothing is written. context carries submission_ref and "
+                "blocking_records, each with record_type, record_ref, "
+                "review_status and target_status (rejected); move each one to "
+                "under_review, then reject."
+            )),
     ApiCode("submission_self_approval", 403, Surface.message_prefix,
             "backend/app/services/submission.py",
             shape=Shape.relationship,

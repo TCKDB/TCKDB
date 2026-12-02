@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Rejecting a submission leaves records in use alone (Unreleased)
+
+- `POST /submissions/{id}/reject` moves the submission's linked records to `rejected`, except an identity record (species, species entry, conformer group, reaction, reaction entry, transition state, transition state entry) that something outside the submission uses: another submission links it, or a record the submission does not link refers to it (a thermo record of the entry, a reaction entry it takes part in, a kinetics record naming it as bath gas). Such a record keeps its review status and is listed in the response's new `skipped_records` (`record_type`, `record_ref`, `reason: in_use_by_other_records`) and in the `curator_rejected` event's `details_json.skipped_in_use_records`.
+- When a record to reject is `approved` or `deprecated`, the rejection is refused with `submission_rejection_blocked` (409) and nothing is written; `context` holds `submission_ref` and `blocking_records` (`record_type`, `record_ref`, `review_status`, `target_status`).
+- `POST /submissions/{id}/approve` is refused with `submission_approval_blocked` (409), with the same `context`, when a linked record cannot move to `approved` (it is `rejected`) or a record of the superseded submission cannot move to `deprecated` (it is `under_review`); `target_status` says which. Nothing is written.
+- Approving a correction deprecates the superseded submission's records except an identity record in use as above; those are listed in the `curator_approved` event's `details_json.skipped_in_use_records`. `tckdb-schemas` 0.182.1, `tckdb-client` 0.224.0.
+
 ## Calculation quality tag removed (Unreleased)
 
 - `calculation.quality` (`raw` / `curated` / `rejected`) and the `calc_quality` type are dropped. A calculation's standing is its review status and the findings recorded about it. The migration refuses to run while any calculation holds a value other than `raw`, and reports how many hold each.
