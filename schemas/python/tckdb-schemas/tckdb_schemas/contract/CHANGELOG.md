@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.179.0 - 2026-12-02
+
+A pseudo-species (`molecule_kind: pseudo`) is storable on every route that resolves a species: its `smiles` is a label, stored as sent and never parsed. A species is the label, charge and multiplicity, and reads back with `kind` `pseudo`, `stereo_kind` `achiral` and a placeholder `inchi_key`. A label is printable ASCII with no whitespace, `~`, `*` or `[#0]`, refused with `species_smiles_invalid` (422) otherwise. A label equal to a stored molecule's SMILES at the same charge and multiplicity is refused with `species_kind_conflict` (422).
+
 ## 0.178.3 - 2026-12-02
 
 No schema changed. A SMILES whose default RDKit reading drops a charge, a non-single bond or an atom written on a hydrogen is refused with `species_smiles_hydrogen_folded` (422); `context` holds `readable_with_hydrogens`, `hydrogen_charges`, `hydrogen_bonds` and `hydrogen_atoms_dropped`.
