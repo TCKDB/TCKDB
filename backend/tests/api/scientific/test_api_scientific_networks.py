@@ -3190,9 +3190,9 @@ def test_nkin_search_channel_filter_repetition_encodes_stoichiometry(
 
 def test_nkin_smiles_multiplicity_aggregates_rows_per_side(client, db_session):
     fx = _make_kinetics(db_session, NetworkKineticsModelKind.chebyshev)
-    source_a = make_species(db_session, smiles="[SiH3]", multiplicity=1)
-    source_b = make_species(db_session, smiles="[SiH3]", multiplicity=2)
-    sink = make_species(db_session, smiles="[SiH3]", multiplicity=3)
+    source_a = make_species(db_session, smiles="[SiH2]", multiplicity=1)
+    source_b = make_species(db_session, smiles="[SiH2]", multiplicity=3)
+    sink = make_species(db_session, smiles="[SiH2]", multiplicity=5)
     attach_network_state_participant(
         db_session,
         state=fx["state_a"],
@@ -3204,7 +3204,7 @@ def test_nkin_smiles_multiplicity_aggregates_rows_per_side(client, db_session):
         species_entry=make_species_entry(db_session, sink),
     )
 
-    source_two = {"source_smiles": ["[SiH3]", "[SiH3]"]}
+    source_two = {"source_smiles": ["[SiH2]", "[SiH2]"]}
     scoped = client.post(_nkin_search_url(), json=source_two)
     assert scoped.status_code == 200, scoped.text
     assert scoped.json()["records"] == []

@@ -252,11 +252,11 @@ class TestParameterDBStorage:
         # Minimal species + entry to satisfy the one_owner constraint
         species = Species(
             kind="molecule",
-            smiles="N=N",
-            inchi_key="IJGRMHOSHXDMSA-UHFFFAOYSA-N",
+            smiles="[NH2]",
+            inchi_key="MDFFNEOEWAXZRQ-UHFFFAOYSA-N",
             charge=0,
             multiplicity=2,
-            stereo_kind=StereoKind.ez_isomer,
+            stereo_kind=StereoKind.achiral,
         )
         db_session.add(species)
         db_session.flush()
