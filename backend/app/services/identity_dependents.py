@@ -8,19 +8,24 @@ that something outside the submission still uses.
 
 "Uses" is read from the schema, not from which route linked what:
 
-* another submission's ``submission_record_link`` to the record, or
+* another submission's ``submission_record_link`` to the record,
+* a release selection that names the record as its candidate or its subject, or
 * a row that references the record and whose owning record this submission does
   not link (a thermo record of the entry, a reaction entry the species
   participates in, a kinetics record naming it as bath gas, ...). An owning
   identity record that no submission links counts only if it is used outside the
   submission in turn.
 
-:data:`IDENTITY_REFERENCES` lists every referencing column with the record that
-owns the referencing row. :data:`IDENTITY_ATTRIBUTE_COLUMNS` lists the columns
-that describe the identity record itself and so are not uses of it. Every
-foreign key to an identity table is in exactly one of the two;
-``tests/services/test_identity_dependents.py`` reads the ORM metadata and fails
-on a foreign key that is in neither.
+:data:`IDENTITY_REFERENCES` lists every referencing foreign-key column with the
+record that owns the referencing row. :data:`IDENTITY_ATTRIBUTE_COLUMNS` lists
+the foreign-key columns that describe the identity record itself and so are not
+uses of it. A table can also point at a record with a ``(record type, record
+id)`` pair and no foreign key: :data:`TYPED_POINTER_USES` lists the pairs that
+are uses and :data:`TYPED_POINTER_ANNOTATIONS` the ones that annotate the record
+(its review row, its warnings, its link). ``tests/services/test_identity_dependents.py``
+reads the ORM metadata and fails on a foreign key to an identity table, or a
+record-type column, that is in none of the lists. A pointer kept some other way
+(a bare id in JSON, say) is not seen.
 """
 
 from __future__ import annotations
@@ -185,6 +190,35 @@ IDENTITY_ATTRIBUTE_COLUMNS: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+#: ``(table, record type column, record id column)`` pointers that are uses of
+#: the record they name. The row has no owning record, so it always counts.
+#: A selection's candidate is a result record today; its subject is an identity record.
+TYPED_POINTER_USES: frozenset[tuple[str, str, str]] = frozenset(
+    {
+        ("release_selection", "record_type", "record_id"),
+        ("release_selection", "subject_type", "subject_id"),
+    }
+)
+
+#: Typed pointers that annotate the record they name and are not uses of it.
+#: ``submission_record_link`` is here because the lookup reads it directly.
+#: ``record_deletion.subject_type`` goes with a public ref, not an id.
+TYPED_POINTER_ANNOTATIONS: frozenset[tuple[str, str, str | None]] = frozenset(
+    {
+        ("submission_record_link", "record_type", "record_id"),
+        ("record_review", "record_type", "record_id"),
+        ("record_machine_review", "record_type", "record_id"),
+        ("machine_review_curator_task", "record_type", "record_id"),
+        ("machine_review_lesson", "record_type", None),
+        ("record_reproducibility_assessment", "record_type", "record_id"),
+        ("deposit_warning", "record_type", "record_id"),
+        ("accepted_science_repair_change", "record_type", "record_id"),
+        ("scientific_record_supersession", "record_type", "superseded_record_id"),
+        ("record_deletion", "record_type", "record_id"),
+        ("record_deletion", "subject_type", None),
+    }
+)
+
 _RecordKey = tuple[SubmissionRecordType, int]
 
 
@@ -236,6 +270,9 @@ def _uses(
                 )
             )
         uses.append((source, referencing, conditions))
+    for table_name, type_column, id_column in sorted(TYPED_POINTER_USES):
+        pointer = Base.metadata.tables[table_name].alias()
+        uses.append((pointer, pointer.c[id_column], [pointer.c[type_column] == record_type]))
     return uses
 
 
@@ -248,8 +285,8 @@ def identity_records_in_use(
     """The identity records among ``targets`` that something outside the submission uses.
 
     ``targets`` are the submission's linked records. A use is another
-    submission's link, or a referencing row whose owner the submission does not
-    link. A record found in use stops counting as the submission's own, so the
+    submission's link, a release selection, or a referencing row whose owner the
+    submission does not link. A record found in use stops counting as the submission's own, so the
     records it references are kept with it (a species entry with its conformer
     group); the lookup repeats until nothing more is found.
 
@@ -295,6 +332,8 @@ __all__ = [
     "IDENTITY_ATTRIBUTE_COLUMNS",
     "IDENTITY_RECORD_TYPES",
     "IDENTITY_REFERENCES",
+    "TYPED_POINTER_ANNOTATIONS",
+    "TYPED_POINTER_USES",
     "IdentityReference",
     "identity_records_in_use",
 ]

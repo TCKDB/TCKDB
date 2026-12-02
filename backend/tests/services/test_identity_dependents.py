@@ -1,8 +1,10 @@
-"""Every foreign key to an identity table is declared as a use or as an attribute.
+"""Every pointer the schema can show to an identity record is declared.
 
 ``identity_records_in_use`` only sees the referencing columns it is told about.
-A new foreign key to a species entry, reaction entry, ... that is in neither list
-would let a submission's rejection move a record the new table still uses.
+A new foreign key to a species entry, reaction entry, ... or a new ``(record
+type, record id)`` pair that is in no list would let a submission's rejection
+move a record the new table still uses. Pointers the metadata cannot show (an
+id inside JSON) are outside this check.
 """
 
 from __future__ import annotations
@@ -14,6 +16,8 @@ from app.services.identity_dependents import (
     IDENTITY_ATTRIBUTE_COLUMNS,
     IDENTITY_RECORD_TYPES,
     IDENTITY_REFERENCES,
+    TYPED_POINTER_ANNOTATIONS,
+    TYPED_POINTER_USES,
 )
 from app.services.record_models import RECORD_MODELS
 
@@ -111,3 +115,31 @@ def test_every_reference_names_columns_that_exist_and_an_owner_that_is_a_record_
                 assert {fk.column.table.name for fk in tables[reference.table].c[local_column].foreign_keys} == {parent}
                 column = tables[parent].c[parent_owner_column]
             assert _key_of(column) == (owner_table, "id"), reference
+
+
+def _record_type_columns() -> set[_Column]:
+    """Every column typed with the record-type enum: one half of a typed pointer."""
+    return {
+        (table.name, column.name)
+        for table in Base.metadata.tables.values()
+        for column in table.columns
+        if getattr(column.type, "enum_class", None) is SubmissionRecordType
+    }
+
+
+def test_every_typed_pointer_is_declared_as_a_use_or_an_annotation():
+    found = _record_type_columns()
+    assert ("release_selection", "subject_type") in found
+    declared = {(table, type_column) for table, type_column, _ in TYPED_POINTER_USES | TYPED_POINTER_ANNOTATIONS}
+
+    assert found - declared == set()
+    assert declared - found == set()
+    assert len(declared) == len(TYPED_POINTER_USES) + len(TYPED_POINTER_ANNOTATIONS)
+
+
+def test_every_declared_typed_pointer_names_an_id_column_without_a_foreign_key():
+    tables = Base.metadata.tables
+    for table, _type_column, id_column in TYPED_POINTER_USES | TYPED_POINTER_ANNOTATIONS:
+        if id_column is not None:
+            assert not tables[table].c[id_column].foreign_keys, (table, id_column)
+    assert all(id_column is not None for _, _, id_column in TYPED_POINTER_USES)
