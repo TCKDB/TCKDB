@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import event
 
+from app.db.models.calculation import CalculationCompositeInput, CalculationCompositeResult
 from app.db.models.common import (
     ArtifactKind,
     CalculationType,
@@ -32,7 +33,6 @@ from app.db.models.common import (
     ThermoCalculationRole,
     TransportCalculationRole,
 )
-from app.db.models.calculation import CalculationCompositeInput, CalculationCompositeResult
 from app.db.models.kinetics import KineticsSourceCalculation
 from app.db.models.network_pdep import (
     NetworkChannelMicroReaction,
