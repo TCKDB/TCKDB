@@ -2030,6 +2030,30 @@ class RecordReviewEventKind(str, Enum):
     status_change = "status_change"
 
 
+class EvidenceBasis(str, Enum):
+    """How far deposited calculations back one product record.
+
+    Derived by the server from the record's calculation links and stored on
+    its ``record_review`` row.
+
+    ``calculations_with_outputs``
+        Every required role is cited and every required-role calculation has
+        an output log.
+    ``calculations``
+        Every required role is cited; at least one required-role calculation
+        has no output log.
+    ``partial_calculations``
+        Some calculations are cited, but a required role is missing.
+    ``none``
+        No qualifying calculation is cited.
+    """
+
+    calculations_with_outputs = "calculations_with_outputs"
+    calculations = "calculations"
+    partial_calculations = "partial_calculations"
+    none = "none"
+
+
 class ReproducibilityGrade(str, Enum):
     """Highest reproducibility claim supported by one assessment snapshot.
 

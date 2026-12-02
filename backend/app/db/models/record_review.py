@@ -37,6 +37,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, CreatedByMixin, TimestampMixin
 from app.db.models.common import (
+    EvidenceBasis,
     RecordReviewEventKind,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -89,6 +90,17 @@ class RecordReview(Base, TimestampMixin, CreatedByMixin):
     )
 
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    evidence_basis: Mapped[Optional[EvidenceBasis]] = mapped_column(
+        SAEnum(EvidenceBasis, name="evidence_basis_kind"),
+        nullable=True,
+        doc="Server-derived calculation backing of a product record; NULL when not stamped.",
+    )
+    basis_checked_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=False),
+        nullable=True,
+        doc="When the stored evidence basis was derived.",
+    )
 
     submission: Mapped[Optional["Submission"]] = relationship(
         foreign_keys=[submission_id],

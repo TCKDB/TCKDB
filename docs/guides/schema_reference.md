@@ -3039,6 +3039,8 @@ the gap.
 | `reviewed_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
 | `first_approved_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
 | `note` | TEXT | yes | — | — | — | not documented |
+| `evidence_basis` | EvidenceBasis (enum) | yes | — | — | `calculations_with_outputs`, `calculations`, `partial_calculations`, `none` | not documented |
+| `basis_checked_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 

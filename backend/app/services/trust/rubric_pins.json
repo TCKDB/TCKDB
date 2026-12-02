@@ -7,7 +7,7 @@
       "2": "06ddcd0fb8717ef36e1dbd22f70e11e3c24ea8714007118b84bb70f730d28ce6"
     },
     "computed_kinetics": {
-      "2": "0b31ac4a845f62538486a37557298d1191e40007b7732e02ae3e57d86665330f"
+      "2": "da607cd98d5e1887bf4a272bfa445c92af43b16d73bcd6c43303d20adb96ff01"
     },
     "computed_statmech": {
       "2": "577a4be91ba2bf8a72c55617f1936b8d8c451d8b79c954f4f9ffa5c6fc49b58d"
@@ -16,7 +16,7 @@
       "2": "ff008a5bf7f855614ad1ac8284cb54557e3c3c94046a87a154e71b3d1ef82ed3"
     },
     "computed_transition_state": {
-      "3": "6d8d5c1148c64b98fcdc273310a3c981ca6e1135d0eb01f3cf3531eee844d066"
+      "3": "1317ece7c4b7009293b1f27621ed9617ffb4c315d8b5ad858ae6d8a46455bc94"
     },
     "computed_transport": {
       "2": "6d4f0342ff26e0c65ec8226c516532005f4ba47707e36ccf5d0609a09cf65707"
@@ -597,6 +597,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "snapshot_defaults lists the new network.surface_key as a derived column. No check or grade changes: a derived column is left out of the digest, so a stored assessment keeps its digest and no verdict changes."
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "record_review gained an evidence basis column. The closure reaches the new EvidenceBasis enum through that model; no check or grading reads it, and no stored assessment changes."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "record_review gained an evidence basis column. The closure reaches the new EvidenceBasis enum through that model; no check or grading reads it, and no stored assessment changes."
     }
   ]
 }
