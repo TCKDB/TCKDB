@@ -102,6 +102,7 @@ from app.services.conformer_anchoring import (
     anchor_species_calculation_to_observation,
 )
 from app.services.conformer_resolution import (
+    collect_wide_basin_warnings,
     current_conformer_group_targets,
     primary_structure,
     resolve_conformer_group,
@@ -690,6 +691,7 @@ def persist_computed_reaction_upload(
     # ------------------------------------------------------------------
     # 1. Resolve species + conformers + calculations
     # ------------------------------------------------------------------
+    filed_structures: list[tuple[ConformerObservation, object, str]] = []
     for sp in request.species:
         # The first conformer's geometry drives 3D stereo label derivation;
         # every conformer's geometry is isotope-checked against the identity.
@@ -746,15 +748,10 @@ def persist_computed_reaction_upload(
             )
             session.add(observation)
             session.flush()
-            basin_warning = settle_conformer_basin(
-                session,
-                observation,
-                fingerprint,
-                smiles=sp.species_entry.smiles,
-                field=f"species[{sp.key!r}].conformers[{conf.key!r}].geometry",
+            settle_conformer_basin(session, observation, fingerprint, smiles=sp.species_entry.smiles)
+            filed_structures.append(
+                (observation, fingerprint, f"species[{sp.key!r}].conformers[{conf.key!r}].geometry")
             )
-            if basin_warning is not None:
-                sp_energy_warnings.append(basin_warning)
             observation_id_by_geometry_key[conf.geometry.key] = observation.id
             conformers_by_key[conf.key] = observation.id
             note_anchor(
@@ -801,6 +798,7 @@ def persist_computed_reaction_upload(
             )
 
     session.flush()
+    sp_energy_warnings.extend(collect_wide_basin_warnings(session, filed_structures))
 
     # Structure determinations of the species conformers. Every species calculation exists, its geometries are
     # linked and the species-level ones are anchored to their observation, so a basin claim is checked against it.

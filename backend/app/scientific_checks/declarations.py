@@ -1576,14 +1576,11 @@ CHECK_A_CONFORMER_BASIN_HOLDS_STRUCTURES_ALL_WITHIN_TOLERANCE = ScientificCheck(
     code=conformer_resolution.W_CONFORMER_BASIN_WIDE,
     asserts=(
         "The converged optimised structures of one conformer basin are all within the torsion matching tolerance "
-        "of each other; a deposit into a basin that is only linked in a chain is told its span."
+        "of each other; an optimised structure deposited into a basin that is only linked in a chain is told so."
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,
-    enforced_by=(
-        PythonCheck(conformer_resolution.wide_basin_warning),
-        PythonCheck(conformer_resolution.settle_conformer_basin),
-    ),
+    enforced_by=(PythonCheck(conformer_resolution.wide_basin_warning),),
     escape_hatch="The deposit is accepted and the basin is kept whole; nothing is split.",
 )
 

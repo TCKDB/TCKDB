@@ -21,6 +21,7 @@ from app.services.calculation_resolution import (
 from app.services.composite_input_resolution import finalize_composite_inputs
 from app.services.composite_result_resolution import collect_named_composite_deposit_warnings
 from app.services.conformer_resolution import (
+    collect_wide_basin_warnings,
     current_conformer_group_targets,
     primary_structure,
     resolve_conformer_group,
@@ -199,7 +200,8 @@ def persist_conformer_upload(
     )
     session.add(observation)
     session.flush()
-    basin_warning = settle_conformer_basin(session, observation, fingerprint, smiles=smiles, field="geometry")
+    settle_conformer_basin(session, observation, fingerprint, smiles=smiles)
+    basin_warnings = collect_wide_basin_warnings(session, [(observation, fingerprint, "geometry")])
 
     # Anchor ALL calculations (primary + additional) to this conformer
     # observation so the structure context is unambiguous.
@@ -413,8 +415,7 @@ def persist_conformer_upload(
         )
     energy_warnings.extend(provenance_warnings)
     energy_warnings.extend(edge_warnings)
-    if basin_warning is not None:
-        energy_warnings.append(basin_warning)
+    energy_warnings.extend(basin_warnings)
 
     return ConformerUploadOutcome(
         observation=observation,

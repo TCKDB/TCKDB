@@ -1599,19 +1599,26 @@ def _one_electron_hf(context: Mapping[str, Any]) -> str | None:
 
 
 def _basin_wide(context: Mapping[str, Any]) -> str | None:
+    count = _int(context.get("optimised_structures"))
+    if count is None:
+        return None
     span = _num(context.get("span_deg"))
     heavy = _num(context.get("tolerance_heavy_deg"))
     terminal = _num(context.get("tolerance_terminal_h_deg"))
-    count = _int(context.get("optimised_structures"))
-    if span is None or heavy is None or terminal is None or count is None:
-        return None
-    return (
+    opening = (
         f"This optimised structure is in a conformer basin of {count} optimised structures that are linked in a chain "
-        "but are not all within the matching tolerance of each other (a wide basin): the largest difference in one "
-        f"torsion between two of them is {span:.1f} degrees, against a tolerance of {heavy:g} degrees for a "
-        f"heavy-atom rotor and {terminal:g} degrees for a one- or two-hydrogen rotor. The basin was kept whole: "
-        "nothing was split, moved or refused. Its structures may not all be one conformer, so check which structure "
-        "a value taken from this basin belongs to."
+        "but are not all within the matching tolerance of each other (a wide basin)"
+    )
+    closing = (
+        " The basin was kept whole: nothing was split, moved or refused. Its structures may not all be one "
+        "conformer, so check which structure a value taken from this basin belongs to."
+    )
+    if span is None or heavy is None or terminal is None or span <= 0:
+        return f"{opening}.{closing}"
+    return (
+        f"{opening}: the largest difference in one torsion between two of them is {span:.1f} degrees, against a "
+        f"tolerance of {heavy:g} degrees for a heavy-atom or methyl rotor and {terminal:g} degrees for a one- or "
+        f"two-hydrogen rotor.{closing}"
     )
 
 

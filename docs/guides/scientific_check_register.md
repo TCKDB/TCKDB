@@ -1516,7 +1516,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## Conformer basins
 
-### 84. The converged optimised structures of one conformer basin are all within the torsion matching tolerance of each other; a deposit into a basin that is only linked in a chain is told its span.
+### 84. The converged optimised structures of one conformer basin are all within the torsion matching tolerance of each other; an optimised structure deposited into a basin that is only linked in a chain is told so.
 
 | Field | Value |
 | --- | --- |
@@ -1527,7 +1527,6 @@ Checks whose guarantee is narrower than their name suggests.
 **Enforced at.**
 
 - `wide_basin_warning` — `backend/app/services/conformer_resolution.py::wide_basin_warning`
-- `settle_conformer_basin` — `backend/app/services/conformer_resolution.py::settle_conformer_basin`
 
 **Escape hatch.** The deposit is accepted and the basin is kept whole; nothing is split.
 

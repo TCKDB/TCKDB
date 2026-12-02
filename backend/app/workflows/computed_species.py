@@ -107,6 +107,7 @@ from app.services.charge_multiplicity_extraction import (
 from app.services.composite_input_resolution import finalize_composite_inputs
 from app.services.composite_result_resolution import collect_named_composite_deposit_warnings
 from app.services.conformer_resolution import (
+    collect_wide_basin_warnings,
     current_conformer_group_targets,
     primary_structure,
     resolve_conformer_group,
@@ -380,7 +381,7 @@ def persist_computed_species_upload(
 
     # Step 3: per conformer, resolve geometry + group + observation.
     conformer_outcomes: list[ConformerUploadOutcomeInBundle] = []
-    basin_warnings: list[UploadWarning] = []
+    filed_structures: list[tuple[ConformerObservation, object, str]] = []
     for conf_in in request.conformers:
         geometry = resolve_geometry_payload(session, conf_in.geometry)
 
@@ -406,15 +407,8 @@ def persist_computed_species_upload(
         )
         session.add(observation)
         session.flush()
-        basin_warning = settle_conformer_basin(
-            session,
-            observation,
-            fingerprint,
-            smiles=request.species_entry.smiles,
-            field=f"conformers[{conf_in.key!r}].geometry",
-        )
-        if basin_warning is not None:
-            basin_warnings.append(basin_warning)
+        settle_conformer_basin(session, observation, fingerprint, smiles=request.species_entry.smiles)
+        filed_structures.append((observation, fingerprint, f"conformers[{conf_in.key!r}].geometry"))
 
         # Step 4: primary opt + additionals. We replicate the
         # /uploads/conformers anchor-and-link logic here because the
@@ -636,7 +630,8 @@ def persist_computed_species_upload(
     # Non-blocking gaps surfaced on the upload response: single-point
     # energy reconciliation, absent statmech evidence, and absent
     # provenance on the scientific products this bundle carries.
-    upload_warnings: list[UploadWarning] = list(basin_warnings)
+    upload_warnings: list[UploadWarning] = []
+    upload_warnings.extend(collect_wide_basin_warnings(session, filed_structures))
 
     # An ``scf_stability`` block may name the job that measured it. Every
     # calculation exists now, so a key pointing at one declared later in the

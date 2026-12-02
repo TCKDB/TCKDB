@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.180.0 - 2026-12-02
 
-One warning code is added: `conformer_basin_wide`, returned when a converged optimised structure is filed in a conformer basin whose optimised structures are linked in a chain but are not all within the matching tolerance of each other. Context: `span_deg`, `tolerance_heavy_deg`, `tolerance_terminal_h_deg` and `optimised_structures`. It is scientific check register entry 84. No model or payload shape changed.
+One warning code is added: `conformer_basin_wide`, returned when a converged optimised structure is filed in a conformer basin whose optimised structures are linked in a chain but are not all within the matching tolerance of each other. Context: `optimised_structures` and, when the basin has a torsion span, `span_deg`, `tolerance_heavy_deg` and `tolerance_terminal_h_deg`. It is scientific check register entry 84. No model or payload shape changed.
 
 ### 0.179.0 - 2026-12-02
 
@@ -518,23 +518,15 @@ A named composite method (CBS-QB3, G4, W1U) is one program run and is deposited 
 
 If your chemistry is legitimate: The deposit is accepted; send it as type composite with a composite_result block to clear the warning.
 
-<a id="k-settle-conformer-basin"></a>
-
-### `settle_conformer_basin`
-
-`app.services.conformer_resolution:settle_conformer_basin`. warn; codes `conformer_basin_wide` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest).
-
-The converged optimised structures of one conformer basin are all within the torsion matching tolerance of each other; a deposit into a basin that is only linked in a chain is told its span.
-
-If your chemistry is legitimate: The deposit is accepted and the basin is kept whole; nothing is split.
-
 <a id="k-wide-basin-warning"></a>
 
 ### `wide_basin_warning`
 
 `app.services.conformer_resolution:wide_basin_warning`. warn; codes `conformer_basin_wide` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest).
 
-Same check as [`settle_conformer_basin`](#k-settle-conformer-basin).
+The converged optimised structures of one conformer basin are all within the torsion matching tolerance of each other; an optimised structure deposited into a basin that is only linked in a chain is told so.
+
+If your chemistry is legitimate: The deposit is accepted and the basin is kept whole; nothing is split.
 
 <a id="k-assert-bac-total-has-required-components"></a>
 
@@ -2178,7 +2170,6 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 - [`_finalize_one`](#k-finalize-one) (block)
 - [`_unverifiable_warning`](#k-unverifiable-warning) (warn)
 - [`collect_named_composite_deposit_warnings`](#k-collect-named-composite-deposit-warnings) (warn)
-- [`settle_conformer_basin`](#k-settle-conformer-basin) (warn)
 - [`wide_basin_warning`](#k-wide-basin-warning) (warn)
 - [`assert_bac_total_has_required_components`](#k-assert-bac-total-has-required-components) (block)
 - [`evaluate_frequency_list_linearity`](#k-evaluate-frequency-list-linearity) (warn)
@@ -2429,7 +2420,6 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [`_finalize_one`](#k-finalize-one) (block)
 - [`_unverifiable_warning`](#k-unverifiable-warning) (warn)
 - [`collect_named_composite_deposit_warnings`](#k-collect-named-composite-deposit-warnings) (warn)
-- [`settle_conformer_basin`](#k-settle-conformer-basin) (warn)
 - [`wide_basin_warning`](#k-wide-basin-warning) (warn)
 - [`assert_bac_total_has_required_components`](#k-assert-bac-total-has-required-components) (block)
 - [`evaluate_frequency_list_linearity`](#k-evaluate-frequency-list-linearity) (warn)
@@ -2642,7 +2632,6 @@ Nested models (79; fields and rules in the [model reference](#model-reference)):
 - [`_finalize_one`](#k-finalize-one) (block)
 - [`_unverifiable_warning`](#k-unverifiable-warning) (warn)
 - [`collect_named_composite_deposit_warnings`](#k-collect-named-composite-deposit-warnings) (warn)
-- [`settle_conformer_basin`](#k-settle-conformer-basin) (warn)
 - [`wide_basin_warning`](#k-wide-basin-warning) (warn)
 - [`assert_bac_total_has_required_components`](#k-assert-bac-total-has-required-components) (block)
 - [`evaluate_frequency_list_linearity`](#k-evaluate-frequency-list-linearity) (warn)
@@ -3235,7 +3224,6 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [`_finalize_one`](#k-finalize-one) (block)
 - [`_unverifiable_warning`](#k-unverifiable-warning) (warn)
 - [`collect_named_composite_deposit_warnings`](#k-collect-named-composite-deposit-warnings) (warn)
-- [`settle_conformer_basin`](#k-settle-conformer-basin) (warn)
 - [`wide_basin_warning`](#k-wide-basin-warning) (warn)
 - [`evaluate_frequency_list_linearity`](#k-evaluate-frequency-list-linearity) (warn)
 - **`app.services.network_energy_sources:assert_barrier_source_owner`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_energy_source_subject_mismatch`, `thermo_source_calculation_owner_mismatch`, `statmech_source_calculation_owner_mismatch`, `transport_source_calculation_owner_mismatch`, `scf_stability_source_calculation_owner_mismatch`, `composite_input_owner_mismatch`, `statmech_torsion_scan_calculation_owner_mismatch`, `applied_energy_correction_source_calculation_owner_mismatch`, `thermo_statmech_owner_mismatch`): same check as [`assert_owned_by`](#k-assert-owned-by)

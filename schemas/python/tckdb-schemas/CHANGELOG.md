@@ -2,7 +2,7 @@
 
 ## 0.180.0 - 2026-12-02
 
-One warning code is added: `conformer_basin_wide`, returned when a converged optimised structure is filed in a conformer basin whose optimised structures are linked in a chain but are not all within the matching tolerance of each other. Context: `span_deg`, `tolerance_heavy_deg`, `tolerance_terminal_h_deg` and `optimised_structures`. It is scientific check register entry 84. No model or payload shape changed.
+One warning code is added: `conformer_basin_wide`, returned when a converged optimised structure is filed in a conformer basin whose optimised structures are linked in a chain but are not all within the matching tolerance of each other. Context: `optimised_structures` and, when the basin has a torsion span, `span_deg`, `tolerance_heavy_deg` and `tolerance_terminal_h_deg`. It is scientific check register entry 84. No model or payload shape changed.
 
 ## 0.179.0 - 2026-12-02
 
