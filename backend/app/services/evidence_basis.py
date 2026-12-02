@@ -1,0 +1,544 @@
+"""Derive and store how far deposited calculations back a product record.
+
+The basis is a function of stored rows only. A calculation is counted for a
+role when its type fits the role and it is owned by the subject it is counted
+for; nothing here relies on what an upload route checked.
+
+Required roles
+--------------
+statmech
+    An energy (role ``sp`` or ``composite``, calculation type ``sp``, ``opt``
+    or ``composite``) and a ``freq`` of type ``freq``, each owned by the
+    record's own species or transition-state entry. A single atom needs the
+    energy only. The ``imported`` role never counts.
+thermo
+    As statmech. A role is met by the thermo's own links or by the links of
+    the statmech named in ``thermo.statmech_id`` when that statmech is of the
+    same species entry, and by no other statmech.
+kinetics
+    ``ts_energy`` and ``freq`` owned by one and the same transition-state
+    entry, a ``reactant_energy`` owned by every reactant entry and a
+    ``product_energy`` owned by every product entry of the reaction entry.
+    Energies are of type ``sp`` or ``composite``. A transition state belongs to
+    the record when its reaction entry is the record's own or names the same
+    species entries, each as often, on the same or exchanged sides. A record
+    whose ``network_kinetics_id`` names a fit of a channel of its own reaction
+    takes the basis of that fit's solve when it is the stronger one.
+transport
+    At least one ``full_transport`` link owned by the record's species entry,
+    of any calculation type.
+network solve
+    ``computed`` kind, an energy for every state of the solve's network and a
+    barrier for every micro-reaction of its channels that names a transition
+    state. Every state energy is sourced: a state of one species by a direct
+    source owned by that species entry, any state by a source for every
+    participant, each owned by that participant. Every barrier is sourced by a
+    calculation of its transition-state entry. An energy source is of a type
+    the upload route accepts for the row's correction convention. Every well
+    has a ``well_freq`` of its species entry and every barrier a
+    ``barrier_freq`` of its transition-state entry, of type ``freq``. A
+    ``reported`` solve is ``none``.
+
+Output logs
+-----------
+The top value needs an ``output_log`` artifact on every counted calculation.
+An assembled composite is logged when every one of its input calculations is
+logged and owned by the entry that owns the composite.
+
+A network fit has no review row of its own and reads its solve's basis.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime, timezone
+from functools import lru_cache
+
+from sqlalchemy import bindparam, text
+from sqlalchemy.orm import Session
+
+from app.db.models.common import (
+    CalculationType,
+    EnergyCorrectionConvention,
+    EvidenceBasis,
+    SubmissionRecordType,
+)
+from app.db.models.record_review import RecordReview
+from app.services.energy_source_types import STATIONARY_POINT_ENERGY_TYPES
+from app.services.monatomic import single_atom_element
+from app.services.network_energy_sources import accepted_energy_source_types
+
+__all__ = [
+    "PRODUCT_RECORD_TYPES",
+    "derive_basis",
+    "stamp_evidence_basis",
+    "stronger_basis",
+]
+
+_RANK: dict[EvidenceBasis, int] = {
+    EvidenceBasis.none: 0,
+    EvidenceBasis.partial_calculations: 1,
+    EvidenceBasis.calculations: 2,
+    EvidenceBasis.calculations_with_outputs: 3,
+}
+
+
+def _has_log(calc: str) -> str:
+    # The text comparison keeps the lookup on the calculation index, not the kind index.
+    return (
+        "EXISTS (SELECT 1 FROM calculation_artifact la "
+        f"WHERE la.calculation_id = {calc} AND la.kind::text = 'output_log')"
+    )
+
+
+def _logged(calc: str) -> str:
+    """SQL: the calculation has its output; an assembled composite is read through its inputs."""
+    return f"""(CASE WHEN EXISTS (SELECT 1 FROM calc_composite_result lr
+                       WHERE lr.calculation_id = {calc} AND lr.assembly = 'assembled')
+            THEN EXISTS (SELECT 1 FROM calc_composite_input li WHERE li.calculation_id = {calc})
+                 AND NOT EXISTS (SELECT 1 FROM calc_composite_input li
+                                 JOIN calculation lc ON lc.id = li.calculation_id
+                                 JOIN calculation ic ON ic.id = li.input_calculation_id
+                                 WHERE li.calculation_id = {calc}
+                                   AND NOT (ic.species_entry_id IS NOT DISTINCT FROM lc.species_entry_id
+                                            AND ic.transition_state_entry_id
+                                                IS NOT DISTINCT FROM lc.transition_state_entry_id
+                                            AND {_has_log("li.input_calculation_id")}))
+            ELSE {_has_log(calc)} END)"""
+
+
+def _type_in(calc_type: str, types: frozenset[CalculationType]) -> str:
+    return f"{calc_type}::text IN ({', '.join(sorted(repr(t.value) for t in types))})"
+
+
+def _sources_energy(calc_type: str, convention: str) -> str:
+    """SQL: a calculation of ``calc_type`` may source an energy stated under ``convention``."""
+    floor = STATIONARY_POINT_ENERGY_TYPES
+    arms = "".join(
+        f" WHEN '{member.value}' THEN {_type_in(calc_type, accepted_energy_source_types(member))}"
+        for member in EnergyCorrectionConvention
+        if accepted_energy_source_types(member) != floor
+    )
+    if not arms:
+        return f"({_type_in(calc_type, floor)})"
+    return f"(CASE {convention}::text{arms} ELSE {_type_in(calc_type, floor)} END)"
+
+
+# One row per (record, role, calculation); ``{links}`` is the record type's link source
+# and ``{owned}`` holds a link's calculation ``c`` against the record ``r``.
+_SPECIES_PRODUCT_SQL = """
+WITH links AS MATERIALIZED ({links})
+SELECT r.id AS id,
+       sp.smiles AS smiles,
+       COALESCE(bool_or(l.role <> 'imported'), false) AS any_link,
+       COALESCE(bool_or(q.energy), false) AS energy,
+       COALESCE(bool_or(q.freq), false) AS freq,
+       COALESCE(bool_and(lg.logged) FILTER (WHERE q.energy), true) AS energy_logged,
+       COALESCE(bool_and(lg.logged) FILTER (WHERE q.freq), true) AS freq_logged
+FROM {table} r
+LEFT JOIN links l ON l.rid = r.id
+LEFT JOIN calculation c ON c.id = l.calculation_id
+LEFT JOIN LATERAL (
+    SELECT COALESCE({owned} AND l.role IN ('sp', 'composite')
+                    AND c.type IN ('sp', 'opt', 'composite'), false) AS energy,
+           COALESCE({owned} AND l.role = 'freq' AND c.type = 'freq', false) AS freq
+) q ON true
+LEFT JOIN LATERAL (SELECT {logged} AS logged) lg ON true
+LEFT JOIN species_entry se ON se.id = r.species_entry_id
+LEFT JOIN species sp ON sp.id = se.species_id
+WHERE r.id IN :ids
+GROUP BY r.id, sp.smiles
+"""
+
+_STATMECH_LINKS = """
+SELECT l.statmech_id AS rid, l.role::text AS role, l.calculation_id
+FROM statmech_source_calculation l
+WHERE l.statmech_id IN :ids
+"""
+
+_STATMECH_OWNED = (
+    "(c.species_entry_id = r.species_entry_id OR c.transition_state_entry_id = r.transition_state_entry_id)"
+)
+
+# The second arm reads the one statmech the thermo row names, never a sibling of the same entry.
+_THERMO_LINKS = """
+SELECT l.thermo_id AS rid, l.role::text AS role, l.calculation_id
+FROM thermo_source_calculation l
+WHERE l.thermo_id IN :ids
+UNION ALL
+SELECT t.id AS rid, l.role::text AS role, l.calculation_id
+FROM thermo t
+JOIN statmech s ON s.id = t.statmech_id AND s.species_entry_id = t.species_entry_id
+JOIN statmech_source_calculation l ON l.statmech_id = s.id
+WHERE t.id IN :ids
+"""
+
+_THERMO_OWNED = "(c.species_entry_id = r.species_entry_id)"
+
+_EXCHANGED = "CASE p.role WHEN 'reactant' THEN 'product' ELSE 'reactant' END"
+
+
+def _sides(entry: str, side: str) -> str:
+    return (
+        f"SELECT p.species_entry_id, {side} AS side, count(*) AS times "
+        f"FROM reaction_entry_structure_participant p WHERE p.reaction_entry_id = {entry} GROUP BY 1, 2"
+    )
+
+
+def _same_sides(entry: str, other: str, side: str) -> str:
+    """SQL: ``entry`` read with ``side`` names the species entries of ``other``, each as often."""
+    first, second = _sides(entry, side), _sides(other, "p.role::text")
+    return f"(NOT EXISTS (({first}) EXCEPT ({second})) AND NOT EXISTS (({second}) EXCEPT ({first})))"
+
+
+# One row per link of the batch, with the reaction entry of the transition state that owns its calculation.
+_KINETICS_LINKS = """
+SELECT l.kinetics_id, l.role::text AS role, l.calculation_id, c.type::text AS type,
+       c.species_entry_id, c.transition_state_entry_id AS ts_entry_id,
+       ts.reaction_entry_id AS ts_reaction_entry_id
+FROM kinetics_source_calculation l
+JOIN calculation c ON c.id = l.calculation_id
+LEFT JOIN transition_state_entry tse ON tse.id = c.transition_state_entry_id
+LEFT JOIN transition_state ts ON ts.id = tse.transition_state_id
+WHERE l.kinetics_id IN :ids
+"""
+
+# Link ``l`` is of a species entry on the ``{side}`` side of the record's reaction entry.
+_KINETICS_SIDE_OWNED = """
+EXISTS (SELECT 1 FROM reaction_entry_structure_participant p
+        WHERE p.reaction_entry_id = k.reaction_entry_id AND p.role = '{side}'
+          AND p.species_entry_id = l.species_entry_id)
+"""
+
+_KINETICS_SIDE = """
+(SELECT count(DISTINCT p.species_entry_id) FROM reaction_entry_structure_participant p
+ WHERE p.reaction_entry_id = k.reaction_entry_id AND p.role = '{side}')
+"""
+
+# ``solve_id`` is the fit's solve only when the fit's channel has a micro-reaction of the record's reaction.
+# ``o.ts_owned``: the link's calculation is of a transition state between the record's own species entries.
+_KINETICS_SQL = """
+WITH links AS MATERIALIZED ({links})
+SELECT k.id AS id,
+       (SELECT nk.solve_id FROM network_kinetics nk
+        WHERE nk.id = k.network_kinetics_id
+          AND EXISTS (SELECT 1 FROM network_channel_microreaction m
+                      JOIN reaction_entry mre ON mre.id = m.reaction_entry_id
+                      WHERE m.channel_id = nk.channel_id AND mre.reaction_id = re.reaction_id)) AS solve_id,
+       count(l.calculation_id) > 0 AS any_link,
+       array_agg(DISTINCT l.ts_entry_id) FILTER (WHERE q.ts_energy) AS ts_energy_entries,
+       array_agg(DISTINCT l.ts_entry_id) FILTER (WHERE q.ts_freq) AS ts_freq_entries,
+       {reactants} AS reactants,
+       count(DISTINCT l.species_entry_id) FILTER (WHERE q.reactant) AS reactants_covered,
+       {products} AS products,
+       count(DISTINCT l.species_entry_id) FILTER (WHERE q.product) AS products_covered,
+       COALESCE(bool_and(lg.logged) FILTER (WHERE q.counted), true) AS logged
+FROM kinetics k
+JOIN reaction_entry re ON re.id = k.reaction_entry_id
+LEFT JOIN links l ON l.kinetics_id = k.id
+LEFT JOIN LATERAL (
+    SELECT CASE WHEN l.ts_reaction_entry_id IS NULL THEN false
+                WHEN l.ts_reaction_entry_id = k.reaction_entry_id THEN true
+                ELSE ({as_written} OR {exchanged}) END AS ts_owned
+) o ON true
+LEFT JOIN LATERAL (
+    SELECT COALESCE(l.role = 'ts_energy' AND l.type IN ('sp', 'composite') AND o.ts_owned, false) AS ts_energy,
+           COALESCE(l.role = 'freq' AND l.type = 'freq' AND o.ts_owned, false) AS ts_freq,
+           COALESCE(l.role = 'reactant_energy' AND l.type IN ('sp', 'composite')
+                    AND {reactant_owned}, false) AS reactant,
+           COALESCE(l.role = 'product_energy' AND l.type IN ('sp', 'composite')
+                    AND {product_owned}, false) AS product
+) r ON true
+LEFT JOIN LATERAL (
+    SELECT r.ts_energy, r.ts_freq, r.reactant, r.product,
+           (r.ts_energy OR r.ts_freq OR r.reactant OR r.product) AS counted
+) q ON true
+LEFT JOIN LATERAL (SELECT CASE WHEN q.counted THEN {logged} END AS logged) lg ON true
+WHERE k.id IN :ids
+GROUP BY k.id, k.reaction_entry_id, k.network_kinetics_id, re.reaction_id
+""".format(
+    links=_KINETICS_LINKS,
+    as_written=_same_sides("l.ts_reaction_entry_id", "k.reaction_entry_id", "p.role::text"),
+    exchanged=_same_sides("l.ts_reaction_entry_id", "k.reaction_entry_id", _EXCHANGED),
+    reactants=_KINETICS_SIDE.format(side="reactant"),
+    products=_KINETICS_SIDE.format(side="product"),
+    reactant_owned=_KINETICS_SIDE_OWNED.format(side="reactant"),
+    product_owned=_KINETICS_SIDE_OWNED.format(side="product"),
+    logged=_logged("l.calculation_id"),
+)
+
+_TRANSPORT_SQL = """
+SELECT t.id AS id,
+       EXISTS (SELECT 1 FROM transport_source_calculation l WHERE l.transport_id = t.id) AS any_link,
+       EXISTS (SELECT 1 FROM transport_source_calculation l
+               JOIN calculation c ON c.id = l.calculation_id
+               WHERE l.transport_id = t.id AND l.role = 'full_transport'
+                 AND c.species_entry_id = t.species_entry_id) AS complete,
+       NOT EXISTS (
+           SELECT 1 FROM transport_source_calculation l
+           JOIN calculation c ON c.id = l.calculation_id
+           WHERE l.transport_id = t.id AND l.role = 'full_transport'
+             AND c.species_entry_id = t.species_entry_id AND NOT {logged}
+       ) AS logged
+FROM transport t
+WHERE t.id IN :ids
+""".format(logged=_logged("l.calculation_id"))
+
+# State energy ``e`` is sourced: one species and a direct source of it, or a source of every participant.
+_STATE_SOURCED = """
+(((SELECT count(DISTINCT p.species_entry_id) FROM network_state_participant p WHERE p.state_id = e.state_id) = 1
+  AND EXISTS (SELECT 1 FROM calculation c
+              JOIN network_state_participant p
+                ON p.state_id = e.state_id AND p.species_entry_id = c.species_entry_id
+              WHERE c.id = e.source_calculation_id AND {typed}))
+ OR (EXISTS (SELECT 1 FROM network_state_participant p WHERE p.state_id = e.state_id)
+     AND NOT EXISTS (
+         SELECT 1 FROM network_state_participant p
+         WHERE p.state_id = e.state_id
+           AND NOT EXISTS (
+               SELECT 1 FROM network_solve_state_energy_source x
+               JOIN calculation c ON c.id = x.calculation_id
+               WHERE x.solve_id = e.solve_id AND x.state_id = e.state_id
+                 AND x.species_entry_id = p.species_entry_id
+                 AND c.species_entry_id = p.species_entry_id AND {typed}))))
+""".format(typed=_sources_energy("c.type", "e.correction_convention"))
+
+# Link ``l`` with its calculation ``c`` is the frequency job of well state energy ``e``.
+_WELL_FREQ_OF = """
+(l.role = 'well_freq' AND c.type = 'freq'
+ AND EXISTS (SELECT 1 FROM network_state_participant p
+             WHERE p.state_id = e.state_id AND p.species_entry_id = c.species_entry_id))
+"""
+
+# Link ``l`` with its calculation ``c`` is the frequency job of barrier ``b``.
+_BARRIER_FREQ_OF = (
+    "(l.role = 'barrier_freq' AND c.type = 'freq' AND c.transition_state_entry_id = b.transition_state_entry_id)"
+)
+
+_SOLVE_SQL = """
+SELECT s.id AS id,
+       s.kind::text AS kind,
+       (SELECT count(*) FROM network_state st WHERE st.network_id = s.network_id) AS network_states,
+       (SELECT count(*) FROM network_state st
+        WHERE st.network_id = s.network_id
+          AND EXISTS (SELECT 1 FROM network_solve_state_energy e
+                      WHERE e.solve_id = s.id AND e.state_id = st.id)) AS network_states_with_energy,
+       (SELECT count(*) FROM network_channel ch
+        JOIN network_channel_microreaction m ON m.channel_id = ch.id
+        WHERE ch.network_id = s.network_id AND m.transition_state_entry_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM network_solve_channel_barrier b
+                          WHERE b.solve_id = s.id AND b.channel_id = m.channel_id
+                            AND b.reaction_entry_id = m.reaction_entry_id
+                            AND b.transition_state_entry_id = m.transition_state_entry_id)) AS paths_without_barrier,
+       (SELECT count(*) FROM network_solve_state_energy e WHERE e.solve_id = s.id) AS states,
+       (SELECT count(*) FROM network_solve_state_energy e
+        WHERE e.solve_id = s.id AND {state_sourced}) AS states_sourced,
+       (SELECT count(*) FROM network_solve_state_energy e
+        JOIN network_state st ON st.id = e.state_id
+        WHERE e.solve_id = s.id AND st.kind = 'well') AS wells,
+       (SELECT count(*) FROM network_solve_state_energy e
+        JOIN network_state st ON st.id = e.state_id
+        WHERE e.solve_id = s.id AND st.kind = 'well'
+          AND EXISTS (SELECT 1 FROM network_solve_source_calculation l
+                      JOIN calculation c ON c.id = l.calculation_id
+                      WHERE l.solve_id = s.id AND {well_freq_of})) AS wells_with_freq,
+       (SELECT count(*) FROM network_solve_channel_barrier b WHERE b.solve_id = s.id) AS barriers,
+       (SELECT count(*) FROM network_solve_channel_barrier b
+        JOIN calculation c ON c.id = b.source_calculation_id
+        WHERE b.solve_id = s.id
+          AND c.transition_state_entry_id = b.transition_state_entry_id
+          AND {barrier_typed}) AS barriers_sourced,
+       (SELECT count(*) FROM network_solve_channel_barrier b
+        WHERE b.solve_id = s.id
+          AND EXISTS (SELECT 1 FROM network_solve_source_calculation l
+                      JOIN calculation c ON c.id = l.calculation_id
+                      WHERE l.solve_id = s.id AND {barrier_freq_of})) AS barriers_with_freq,
+       (EXISTS (SELECT 1 FROM network_solve_source_calculation l WHERE l.solve_id = s.id)
+        OR EXISTS (SELECT 1 FROM network_solve_state_energy e
+                   WHERE e.solve_id = s.id AND e.source_calculation_id IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM network_solve_state_energy_source x WHERE x.solve_id = s.id)
+        OR EXISTS (SELECT 1 FROM network_solve_channel_barrier b
+                   WHERE b.solve_id = s.id AND b.source_calculation_id IS NOT NULL)) AS any_link,
+       NOT EXISTS (
+           SELECT 1 FROM (
+               SELECT e.source_calculation_id AS calculation_id FROM network_solve_state_energy e
+               WHERE e.solve_id = s.id AND e.source_calculation_id IS NOT NULL
+               UNION ALL
+               SELECT x.calculation_id FROM network_solve_state_energy_source x WHERE x.solve_id = s.id
+               UNION ALL
+               SELECT b.source_calculation_id FROM network_solve_channel_barrier b
+               WHERE b.solve_id = s.id AND b.source_calculation_id IS NOT NULL
+               UNION ALL
+               SELECT l.calculation_id FROM network_solve_source_calculation l
+               JOIN calculation c ON c.id = l.calculation_id
+               WHERE l.solve_id = s.id
+                 AND (EXISTS (SELECT 1 FROM network_solve_state_energy e
+                              JOIN network_state st ON st.id = e.state_id
+                              WHERE e.solve_id = s.id AND st.kind = 'well' AND {well_freq_of})
+                      OR EXISTS (SELECT 1 FROM network_solve_channel_barrier b
+                                 WHERE b.solve_id = s.id AND {barrier_freq_of}))
+           ) u
+           WHERE NOT {logged}
+       ) AS logged
+FROM network_solve s
+WHERE s.id IN :ids
+""".format(
+    state_sourced=_STATE_SOURCED,
+    well_freq_of=_WELL_FREQ_OF,
+    barrier_freq_of=_BARRIER_FREQ_OF,
+    barrier_typed=_sources_energy("c.type", "b.correction_convention"),
+    logged=_logged("u.calculation_id"),
+)
+
+
+def stronger_basis(first: EvidenceBasis, second: EvidenceBasis) -> EvidenceBasis:
+    """The better backed of two bases."""
+    return first if _RANK[first] >= _RANK[second] else second
+
+
+def _grade(*, any_link: bool, complete: bool, logged: bool) -> EvidenceBasis:
+    if complete:
+        return EvidenceBasis.calculations_with_outputs if logged else EvidenceBasis.calculations
+    return EvidenceBasis.partial_calculations if any_link else EvidenceBasis.none
+
+
+@lru_cache(maxsize=4096)
+def _is_single_atom(smiles: str) -> bool:
+    # A single atom is written as one bracket atom; anything else is not parsed.
+    if not (smiles.startswith("[") and smiles.endswith("]") and smiles.count("[") == 1):
+        return False
+    # ``*`` is a placeholder, not an element.
+    return single_atom_element(smiles=smiles) not in (None, "*")
+
+
+def _rows(session: Session, sql: str, ids: list[int]) -> list[Mapping]:
+    statement = text(sql).bindparams(bindparam("ids", expanding=True))
+    return list(session.execute(statement, {"ids": ids}).mappings())
+
+
+def _species_product_basis(
+    session: Session, table: str, links: str, owned: str, ids: list[int]
+) -> dict[int, EvidenceBasis]:
+    sql = _SPECIES_PRODUCT_SQL.format(table=table, links=links, owned=owned, logged=_logged("l.calculation_id"))
+    out: dict[int, EvidenceBasis] = {}
+    for row in _rows(session, sql, ids):
+        monatomic = row["smiles"] is not None and _is_single_atom(row["smiles"])
+        out[row["id"]] = _grade(
+            any_link=row["any_link"],
+            complete=row["energy"] and (row["freq"] or monatomic),
+            logged=row["energy_logged"] and (monatomic or row["freq_logged"]),
+        )
+    return out
+
+
+def _statmech_basis(session: Session, ids: list[int]) -> dict[int, EvidenceBasis]:
+    return _species_product_basis(session, "statmech", _STATMECH_LINKS, _STATMECH_OWNED, ids)
+
+
+def _thermo_basis(session: Session, ids: list[int]) -> dict[int, EvidenceBasis]:
+    return _species_product_basis(session, "thermo", _THERMO_LINKS, _THERMO_OWNED, ids)
+
+
+def _transport_basis(session: Session, ids: list[int]) -> dict[int, EvidenceBasis]:
+    return {
+        row["id"]: _grade(any_link=row["any_link"], complete=row["complete"], logged=row["logged"])
+        for row in _rows(session, _TRANSPORT_SQL, ids)
+    }
+
+
+def _solve_basis(session: Session, ids: list[int]) -> dict[int, EvidenceBasis]:
+    out: dict[int, EvidenceBasis] = {}
+    for row in _rows(session, _SOLVE_SQL, ids):
+        if row["kind"] != "computed":
+            out[row["id"]] = EvidenceBasis.none
+            continue
+        complete = (
+            row["network_states"] > 0
+            and row["network_states_with_energy"] == row["network_states"]
+            and row["paths_without_barrier"] == 0
+            and row["states_sourced"] == row["states"]
+            and row["barriers_sourced"] == row["barriers"]
+            and row["wells_with_freq"] == row["wells"]
+            and row["barriers_with_freq"] == row["barriers"]
+        )
+        out[row["id"]] = _grade(any_link=row["any_link"], complete=complete, logged=row["logged"])
+    return out
+
+
+def _kinetics_basis(session: Session, ids: list[int]) -> dict[int, EvidenceBasis]:
+    rows = _rows(session, _KINETICS_SQL, ids)
+    solve_ids = sorted({row["solve_id"] for row in rows if row["solve_id"] is not None})
+    solves = _solve_basis(session, solve_ids) if solve_ids else {}
+    out: dict[int, EvidenceBasis] = {}
+    for row in rows:
+        # The energy and the frequencies are of one transition-state entry.
+        complete = (
+            bool(set(row["ts_energy_entries"] or ()) & set(row["ts_freq_entries"] or ()))
+            and row["reactants"] > 0
+            and row["reactants_covered"] == row["reactants"]
+            and row["products"] > 0
+            and row["products_covered"] == row["products"]
+        )
+        basis = _grade(any_link=row["any_link"], complete=complete, logged=row["logged"])
+        if row["solve_id"] is not None:
+            basis = stronger_basis(basis, solves[row["solve_id"]])
+        out[row["id"]] = basis
+    return out
+
+
+_DERIVERS: dict[SubmissionRecordType, Callable[[Session, list[int]], dict[int, EvidenceBasis]]] = {
+    SubmissionRecordType.statmech: _statmech_basis,
+    SubmissionRecordType.thermo: _thermo_basis,
+    SubmissionRecordType.kinetics: _kinetics_basis,
+    SubmissionRecordType.transport: _transport_basis,
+    SubmissionRecordType.network_solve: _solve_basis,
+}
+
+#: Record types that carry an evidence basis.
+PRODUCT_RECORD_TYPES: frozenset[SubmissionRecordType] = frozenset(_DERIVERS)
+
+
+def derive_basis(
+    session: Session, record_type: SubmissionRecordType, ids: Iterable[int]
+) -> dict[int, EvidenceBasis]:
+    """The evidence basis of each existing record among ``ids``.
+
+    One statement per record type; a kinetics batch adds one for the solves
+    its records take a basis from. An id with no row is absent from the result.
+
+    :raises ValueError: ``record_type`` carries no evidence basis.
+    """
+    try:
+        deriver = _DERIVERS[record_type]
+    except KeyError:
+        raise ValueError(f"{record_type.value} records carry no evidence basis") from None
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    return deriver(session, wanted)
+
+
+def stamp_evidence_basis(session: Session, reviews: Iterable[RecordReview]) -> None:
+    """Write the derived basis onto the review rows of product records.
+
+    The only writer of ``record_review.evidence_basis``. ``basis_checked_at``
+    moves on every derivation, whether or not the value changed.
+    """
+    by_type: dict[SubmissionRecordType, list[RecordReview]] = defaultdict(list)
+    for review in reviews:
+        if review.record_type in PRODUCT_RECORD_TYPES:
+            by_type[review.record_type].append(review)
+    if not by_type:
+        return
+    # Pending link rows must be visible to the statements below.
+    session.flush()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    for record_type, rows in by_type.items():
+        derived = derive_basis(session, record_type, (row.record_id for row in rows))
+        for row in rows:
+            basis = derived.get(row.record_id)
+            if basis is not None:
+                row.evidence_basis = basis
+                row.basis_checked_at = now
+    session.flush()

@@ -272,6 +272,13 @@ enum EnthalpyReferenceKind {
   formation_298k
 }
 
+enum EvidenceBasis {
+  none
+  partial_calculations
+  calculations
+  calculations_with_outputs
+}
+
 enum ExternalSourceRecordKind {
   thermoml_article
   cccbdb_page
@@ -3858,6 +3865,8 @@ Table record_review {
   reviewed_at timestamp
   first_approved_at timestamp
   note text
+  evidence_basis EvidenceBasis
+  basis_checked_at timestamp
   created_at timestamp [not null, default: 'now']
   created_by bigint [ref: > app_user.id]
 

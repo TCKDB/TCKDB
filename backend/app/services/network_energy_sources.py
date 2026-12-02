@@ -321,6 +321,15 @@ def _refuse(
     )
 
 
+def accepted_energy_source_types(
+    correction_convention: EnergyCorrectionConvention,
+) -> frozenset[CalculationType]:
+    """Calculation types that may source a state or barrier energy of this kind."""
+    return _SOURCE_TYPES_BY_CORRECTION.get(
+        EnergyCorrectionConvention(correction_convention), _STATIONARY_POINT_ENERGY_TYPES
+    )
+
+
 def assert_network_energy_source_type(
     calculation: Calculation,
     correction_convention: EnergyCorrectionConvention,

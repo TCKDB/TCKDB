@@ -27,6 +27,8 @@ these; services never call routes. ~39 top-level modules + 4 subpackages.
   silent when the log cannot be parsed — an absence is not a
   contradiction.
 - **`record_review.py`** — the human review state machine + `apply_review_policy()`.
+- **`evidence_basis.py`** — derives how far calculations back a product record and
+  stamps it on the review row at deposit; `consistency/evidence_basis.py` re-checks the stamp.
 
 ## Subpackages (curation & reads)
 

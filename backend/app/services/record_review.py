@@ -58,6 +58,7 @@ from app.db.models.scientific_record_supersession import ScientificRecordSuperse
 from app.db.models.submission import Submission, SubmissionRecordLink
 from app.services.accepted_science import lock_scientific_records
 from app.services.deposit_warnings import note_deposit_targets
+from app.services.evidence_basis import stamp_evidence_basis
 from app.services.record_models import RECORD_MODELS
 from app.services.record_refs import resolve_record_public_refs
 
@@ -1020,6 +1021,9 @@ def apply_review_policy(
     additionally linked as evidence (``role="artifact"``) — they are *not*
     given ``record_review`` rows, since an artifact is contribution evidence,
     not a reviewable scientific result.
+
+    Product records among the targets get their evidence basis stamped on
+    the review row (:func:`app.services.evidence_basis.stamp_evidence_basis`).
     """
     if policy is None:
         return []
@@ -1034,6 +1038,8 @@ def apply_review_policy(
         submission_id=policy.submission_id,
         created_by=created_by,
     )
+    # A derivation failure fails the deposit, like a failed review row.
+    stamp_evidence_basis(session, reviews)
     if policy.submission_id is not None and policy.link_records:
         for target in targets:
             _ensure_record_link(
