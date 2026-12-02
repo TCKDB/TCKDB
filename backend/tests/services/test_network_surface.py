@@ -8,7 +8,13 @@ import re
 import pytest
 
 from app.db.models.common import MoleculeKind, NetworkStateKind, SubmissionRecordType
-from app.services.network_surface import SURFACE_KEY_PATTERN, SurfaceUndetermined, state_surface_key
+from app.services.network_surface import (
+    SURFACE_KEY_PATTERN,
+    SurfaceUndetermined,
+    normalize_surface_key,
+    state_surface,
+    state_surface_key,
+)
 from app.services.reproducibility_rubric import evaluate_reproducibility
 from tests.services.scientific_read._factories import (
     attach_network_state_participant,
@@ -32,7 +38,6 @@ ELECTRON = ("electron", "[e-]", -1, 1)
         pytest.param([(MOLECULE, "O=C[O-]", -1, 1)], "CHO2.q-1", id="anion"),
         pytest.param([(MOLECULE, "[NH4+]", 1, 2)], "H8N2.q2", id="cation with stoichiometry 2"),
         pytest.param([(MOLECULE, "O=C[O]", 0, 1), ELECTRON], "CHO2.q-1", id="electron"),
-        pytest.param([ELECTRON], ".q-1", id="electron alone"),
         pytest.param([(MOLECULE, "[2H]N([2H])N", 0, 1)], "H4N2.q0", id="isotopologue"),
         pytest.param([(MOLECULE, "ClC", 0, 1)], "CH3Cl.q0", id="Hill order with carbon"),
         pytest.param([(MOLECULE, "Cl", 0, 1), (MOLECULE, "[H]", 0, 1)], "ClH2.q0", id="Hill order without carbon"),
@@ -86,3 +91,55 @@ def test_storing_the_key_leaves_a_network_assessment_unchanged(db_session) -> No
     network.name = "renamed"
     db_session.flush()
     assert context() != before
+
+
+@pytest.mark.parametrize("participants", [[], [ELECTRON]], ids=["no participants", "electron alone"])
+def test_a_state_with_no_atoms_has_no_key(participants) -> None:
+    with pytest.raises(SurfaceUndetermined):
+        state_surface_key(participants)
+
+
+@pytest.mark.parametrize(
+    ("written", "key"),
+    [
+        ("H4N2.q0", "H4N2.q0"),
+        ("N2H4.q0", "H4N2.q0"),
+        ("C2H5O2.q0", "C2H5O2.q0"),
+        ("O2C2H5.q0", "C2H5O2.q0"),
+        ("HCH2.q0", "CH3.q0"),
+        ("H1N1.q0", "HN.q0"),
+        ("O2CH.q-1", "CHO2.q-1"),
+        ("ClCH3.q12", "CH3Cl.q12"),
+    ],
+)
+def test_a_written_key_is_put_in_the_form_the_generator_writes(written, key) -> None:
+    assert normalize_surface_key(written) == key
+    assert re.match(SURFACE_KEY_PATTERN, key)
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["", " ", "H4N2", "H4N2.q", "H4N2.q+0", "H4N2.q-0", "H4N2.q00", "H4N2.q0 ", " H4N2.q0", "H4N2 .q0", "%", "H%.q0",
+     "h4n2.q0", "H4n2.q0", "H04N2.q0", "H0N2.q0", ".q0", "H4N2.q0.q0", "H4N2.Q0", "H4N2.q1.5"],
+)
+def test_a_string_that_is_not_a_key_is_refused(written) -> None:
+    with pytest.raises(ValueError):
+        normalize_surface_key(written)
+
+
+@pytest.mark.parametrize("stored", [".q0", ".q-1", "H4N2.q-0", "H04N2.q0", "H4N2.q01", "H1N.q0", "H0N.q0", "h4n2.q0"])
+def test_the_stored_pattern_refuses_what_the_generator_never_writes(stored) -> None:
+    assert not re.match(SURFACE_KEY_PATTERN, stored)
+
+
+def test_isotopes_share_the_key_and_separate_the_isotopic_surface() -> None:
+    plain = state_surface([(MOLECULE, "NN", 0, 1, None)])
+    labelled = state_surface([(MOLECULE, "NN", 0, 1, "[2H]N([2H])N")])
+    fragments = state_surface([(MOLECULE, "[NH2]", 0, 2, "[2H]N")])
+    assert plain.key == labelled.key == fragments.key == "H4N2.q0"
+    assert plain.isotopic_key == "H4N2.q0"
+    assert labelled.isotopic_key == fragments.isotopic_key == "H2[2H]2N2.q0"
+    assert plain != labelled
+    assert labelled == fragments
+    carbon = state_surface([(MOLECULE, "CC", 0, 1, "[13CH3]C")])
+    assert (carbon.key, carbon.isotopic_key) == ("C2H6.q0", "C[13C]H6.q0")

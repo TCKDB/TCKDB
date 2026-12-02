@@ -1539,7 +1539,11 @@ Notes:
 - `network_reaction` is keyed by `(network_id, reaction_entry_id)`
 - `network_species` is keyed by `(network_id, role, species_entry_id)`
 - `network_state` is unique on `(network_id, composition_hash)`
-- `network.surface_key` is `<Hill formula>.q<charge>` (`H4N2.q0`, `CHO2.q-1`): the summed element counts and charge of any one state, stoichiometry counted, isotopes as their element, a free electron as charge only. Every state of a network gives the same key. It is set by the server, is not unique, and is NULL for a network with no states.
+- `network.surface_key` is `<Hill formula>.q<charge>` (`H4N2.q0`, `CHO2.q-1`): the summed element counts and charge of any one state, stoichiometry counted and a free electron as charge only. It is set by the server, is not unique, and is NULL for a network with no states.
+  - The key counts an isotope as its element, so an isotopologue network shares the key of the unlabelled one.
+  - The states of one network must also hold the same count of each labelled isotope.
+  - Spin multiplicity and electronic state are not part of the key, and only state participants are counted (not a bath gas).
+- A `network_state` of kind `well` has exactly one participant, with stoichiometry 1.
 - `network_state_participant.stoichiometry >= 1`
 
 ### 9.2 Network Channels and Solves

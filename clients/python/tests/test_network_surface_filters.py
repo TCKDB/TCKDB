@@ -43,3 +43,14 @@ def test_browse_networks_sends_both_filters_in_the_query_string() -> None:
     query = parse_qs(urlsplit(str(seen[0].url)).query)
     assert seen[0].url.path.endswith("/scientific/networks/browse")
     assert query == {"surface_key": ["CHO2.q-1"], "well_species_entry_ref": ["spe_a"]}
+
+
+def test_an_empty_surface_key_is_sent_so_the_server_refuses_it() -> None:
+    handler, seen = _capture()
+    client, _ = make_client(handler)
+
+    client.search_networks(surface_key="")
+    client.browse_networks(surface_key="")
+
+    assert json.loads(seen[0].content)["surface_key"] == ""
+    assert parse_qs(urlsplit(str(seen[1].url)).query, keep_blank_values=True) == {"surface_key": [""]}

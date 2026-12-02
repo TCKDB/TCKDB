@@ -3190,8 +3190,9 @@ class TCKDBClient:
     ) -> NetworkSearchResponse:
         """Search pressure-dependence networks by chemistry and provenance.
 
-        ``surface_key`` is the exact ``<Hill formula>.q<charge>`` of the network's states (``H4N2.q0``).
-        ``well_species_entry_ref`` matches a network in which that species entry is a well;
+        ``surface_key`` is ``<formula>.q<charge>`` of the network's states (``H4N2.q0``); the server puts the
+        elements in Hill order and refuses any other shape. ``well_species_entry_ref`` is the species entry of a
+        well of the network;
         ``species_entry_ref`` matches it in any role, bath gas included.
         """
 

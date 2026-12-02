@@ -108196,7 +108196,7 @@
             }
           },
           {
-            "description": "Exact surface key of the network, e.g. H4N2.q0.",
+            "description": "Surface key of the network, e.g. H4N2.q0; matched exactly once its elements are in Hill order.",
             "in": "query",
             "name": "surface_key",
             "required": false,
@@ -108209,12 +108209,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact surface key of the network, e.g. H4N2.q0.",
+              "description": "Surface key of the network, e.g. H4N2.q0; matched exactly once its elements are in Hill order.",
               "title": "Surface Key"
             }
           },
           {
-            "description": "A species entry that is a well of the network (not a fragment, not a bath gas).",
+            "description": "The species entry of a well of the network (a well is one species; not a fragment, not a bath gas).",
             "in": "query",
             "name": "well_species_entry_ref",
             "required": false,
@@ -108227,7 +108227,7 @@
                   "type": "null"
                 }
               ],
-              "description": "A species entry that is a well of the network (not a fragment, not a bath gas).",
+              "description": "The species entry of a well of the network (a well is one species; not a fragment, not a bath gas).",
               "title": "Well Species Entry Ref"
             }
           },
@@ -108794,7 +108794,7 @@
             }
           },
           {
-            "description": "Exact surface key of the network, e.g. H4N2.q0.",
+            "description": "Surface key of the network, e.g. H4N2.q0; matched exactly once its elements are in Hill order.",
             "in": "query",
             "name": "surface_key",
             "required": false,
@@ -108807,12 +108807,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact surface key of the network, e.g. H4N2.q0.",
+              "description": "Surface key of the network, e.g. H4N2.q0; matched exactly once its elements are in Hill order.",
               "title": "Surface Key"
             }
           },
           {
-            "description": "A species entry that is a well of the network (not a fragment, not a bath gas).",
+            "description": "The species entry of a well of the network (a well is one species; not a fragment, not a bath gas).",
             "in": "query",
             "name": "well_species_entry_ref",
             "required": false,
@@ -108825,7 +108825,7 @@
                   "type": "null"
                 }
               ],
-              "description": "A species entry that is a well of the network (not a fragment, not a bath gas).",
+              "description": "The species entry of a well of the network (a well is one species; not a fragment, not a bath gas).",
               "title": "Well Species Entry Ref"
             }
           },

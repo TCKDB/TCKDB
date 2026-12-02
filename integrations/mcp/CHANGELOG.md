@@ -2,7 +2,7 @@
 
 ## 0.18.0 - 2026-12-02
 
-`tckdb_network_search` takes `surface_key` (the exact `<Hill formula>.q<charge>` of a network's states, for example `H4N2.q0`) and `well_species_entry_ref` (a species entry that is a well of the network). Either one alone satisfies the tool's "at least one filter" rule.
+`tckdb_network_search` takes `surface_key` (`<formula>.q<charge>` of a network's states, for example `H4N2.q0`; a value of another shape is refused before any request is sent) and `well_species_entry_ref` (the species entry of a well of the network). Either one alone satisfies the tool's "at least one filter" rule.
 
 ## 0.17.0 - 2026-12-02
 

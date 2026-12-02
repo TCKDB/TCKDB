@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.db.models.common import RecordReviewStatus
 from app.schemas.reads._field_bounds import (
@@ -34,8 +34,12 @@ from app.schemas.reads.scientific_common import (
 from app.schemas.reads.scientific_network import (
     ScientificNetworkRecord,
 )
+from app.services.network_surface import normalize_surface_key
 
 _MAX_SURFACE_KEY_LENGTH = 256
+
+#: A surface key as a caller writes it, stored in the form the server writes; anything else is refused.
+SurfaceKeyFilter = Annotated[str, Field(max_length=_MAX_SURFACE_KEY_LENGTH), AfterValidator(normalize_surface_key)]
 
 
 class NetworkSearchRequest(BaseModel):
@@ -61,9 +65,9 @@ class NetworkSearchRequest(BaseModel):
     reaction_entry_ref: str | None = Field(
         default=None, max_length=_MAX_PUBLIC_REF_LENGTH
     )
-    #: Exact surface key, e.g. ``H4N2.q0``.
-    surface_key: str | None = Field(default=None, max_length=_MAX_SURFACE_KEY_LENGTH)
-    #: A species entry that is a well of the network (not a fragment of a bimolecular state, not a bath gas).
+    #: Surface key, e.g. ``H4N2.q0``; matched exactly after its elements are put in Hill order.
+    surface_key: SurfaceKeyFilter | None = None
+    #: The species entry of a well of the network (not a fragment of a bimolecular state, not a bath gas).
     well_species_entry_ref: str | None = Field(
         default=None, max_length=_MAX_PUBLIC_REF_LENGTH
     )
@@ -149,9 +153,9 @@ class NetworkBrowseRequest(BaseModel):
     reaction_entry_ref: str | None = Field(
         default=None, max_length=_MAX_PUBLIC_REF_LENGTH
     )
-    #: Exact surface key, e.g. ``H4N2.q0``.
-    surface_key: str | None = Field(default=None, max_length=_MAX_SURFACE_KEY_LENGTH)
-    #: A species entry that is a well of the network (not a fragment of a bimolecular state, not a bath gas).
+    #: Surface key, e.g. ``H4N2.q0``; matched exactly after its elements are put in Hill order.
+    surface_key: SurfaceKeyFilter | None = None
+    #: The species entry of a well of the network (not a fragment of a bimolecular state, not a bath gas).
     well_species_entry_ref: str | None = Field(
         default=None, max_length=_MAX_PUBLIC_REF_LENGTH
     )

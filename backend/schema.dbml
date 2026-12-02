@@ -3246,7 +3246,7 @@ Table network {
   }
 
   checks {
-    `surface_key IS NULL OR surface_key ~ '^([A-Z][a-z]?[0-9]*)*\.q-?[0-9]+$'` [name: 'ck_network_surface_key_format']
+    `surface_key IS NULL OR surface_key ~ '^([A-Z][a-z]?([2-9]|[1-9][0-9]+)?)+\.q(0|-?[1-9][0-9]*)$'` [name: 'ck_network_surface_key_format']
   }
 
   Note: 'Reaction network metadata.'

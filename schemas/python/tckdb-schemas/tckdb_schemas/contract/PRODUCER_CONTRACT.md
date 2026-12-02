@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.182.1 - 2026-12-02
 
-No schema changed. The refusal-code list gains two codes of `POST /uploads/networks/pdep`: `network_state_surface_mismatch` (422: the states of the network do not all have the same atoms and the same total charge; `context` holds `state_keys` and `surfaces`, the surface key of each state by its local key) and `network_state_surface_undetermined` (422: a state holds a pseudo species, which has no composition; `context` holds `state_key` and `species_keys`). A surface key is `<Hill formula>.q<charge>`, for example `H4N2.q0`; the server computes it and no upload field takes it.
+No schema changed. The refusal-code list gains three codes of `POST /uploads/networks/pdep`: `network_state_surface_mismatch` (422: the states of the network do not all have the same atoms, the same total charge and the same labelled isotopes; `context` holds `reference_state_key`, `state_keys`, `surfaces`, `isotopic_surfaces` when a label is involved, and `not_listed_count`), `network_state_surface_undetermined` (422: a state holds a pseudo species or no atoms; `context` holds `state_key` and `species_keys`) and `network_well_not_single_species` (422: a state of kind `well` is not exactly one species with coefficient 1; `context` holds `state_key`, `participant_count` and `molecule_count`). A surface key is `<Hill formula>.q<charge>`, for example `H4N2.q0`; the server computes it and no upload field takes it.
 
 ### 0.182.0 - 2026-12-02
 
@@ -3046,9 +3046,9 @@ Payload model `app.schemas.workflows.network_pdep_upload.NetworkPDepUploadReques
 - [`network_state_duplicate_composition`](REFUSAL_CODES.md#c-network-state-duplicate-composition) (422): States {first_key} and {state_in.key} have the same composition (network_state_duplicate_composition): their participants resolve to the same species entries, and a network holds one state per composition.
 - [`network_state_duplicate_participant`](REFUSAL_CODES.md#c-network-state-duplicate-participant) (422): State {state_in.key} lists the same species entry more than once (network_state_duplicate_participant): two of its species keys resolve to one entry.
 - [`network_state_energy_sum_mismatch`](REFUSAL_CODES.md#c-network-state-energy-sum-mismatch) (422): A stated energy agrees, within its printed precision, with the energy TCKDB stores for the calculation(s) it cites, and an E0 built from a frequency calculation's ZPE that states no ``zpe_scale_factor`` is not refused.
-- [`network_state_surface_mismatch`](REFUSAL_CODES.md#c-network-state-surface-mismatch) (422): The states of this network are not on one surface (network_state_surface_mismatch): {listed}.
-- [`network_state_surface_undetermined`](REFUSAL_CODES.md#c-network-state-surface-undetermined) (422): State {state_in.key} holds a pseudo species ({', '.join(map(repr, pseudo_keys))}) (network_state_surface_undetermined): a pseudo species has no composition, so the surface the state lies on cannot be worked out.
-- [`atom_map_contradicts_irc_mapping`](REFUSAL_CODES.md#c-atom-map-contradicts-irc-mapping) (422): Transition state '{subject_label}' {field_path} contradicts its own IRC participant mapping: the atom map assigns saddle-point atom(s)…
+- [`network_state_surface_mismatch`](REFUSAL_CODES.md#c-network-state-surface-mismatch) (422): Every state of a network has the same atoms, the same total charge and the same count of each labelled isotope, and a state holding a pseudo species or no atoms is refused (stoichiometry is counted and a free electron is charge only; the stored key counts an isotope as its element, so an isotopologue network shares the key of the unlabelled one; the states of one network are also compared isotope by isotope; spin multiplicity and electronic state are not compared; only state participants are counted).
+- [`network_state_surface_undetermined`](REFUSAL_CODES.md#c-network-state-surface-undetermined) (422): State {state_in.key} {why}
+- [`network_well_not_single_species`](REFUSAL_CODES.md#c-network-well-not-single-species) (422): State {state_in.key} is a well of {sum(coefficients)} molecules in {len(coefficients)} participant(s) (network_well_not_single_species): a well is one species with coefficient 1.
 
 ### Routes
 
@@ -3249,7 +3249,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - **`app.services.network_energy_sources:collect_state_energy_source_warnings`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `transition_state_energy_ordering_not_compared`, `network_state_energy_sum_not_compared`, `network_energy_zpe_source_absent`, `network_state_energy_sources_partial`): same check as [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence)
 - **`app.services.network_energy_sources:collect_zpe_source_absent_warnings`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `transition_state_energy_ordering_not_compared`, `network_state_energy_sum_not_compared`, `network_energy_zpe_source_absent`, `network_state_energy_sources_partial`): same check as [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence)
 - **`app.services.network_energy_sources:compare_state_energy_sums`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `ts_energy_ordering_stated_energy_mismatch`, `network_state_energy_sum_mismatch`): same check as [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence)
-- **`app.services.network_surface:state_surface_key`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_state_surface_mismatch`, `network_state_surface_undetermined`): Every state of a network has the same atoms and the same total charge (stoichiometry counted, isotopes as their element, a free electron as charge only), and a state holding a pseudo species, whose composition is not known, is refused.
+- **`app.services.network_surface:state_surface`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_state_surface_mismatch`, `network_state_surface_undetermined`): Every state of a network has the same atoms, the same total charge and the same count of each labelled isotope, and a state holding a pseudo species or no atoms is refused (stoichiometry is counted and a free electron is charge only; the stored key counts an isotope as its element, so an isotopologue network shares the key of the unlabelled one; the states of one network are also compared isotope by isotope; spin multiplicity and electronic state are not compared; only state participants are counted).
 - [`_warn_absent`](#k-warn-absent) (warn)
 - [`_warn_incomplete`](#k-warn-incomplete) (warn)
 - [`validate_atom_map_agrees_with_irc_evidence`](#k-validate-atom-map-agrees-with-irc-evidence) (block)
@@ -3268,7 +3268,8 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence) (warn/block)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)
 - **`app.workflows.network_pdep:refuse_duplicate_state_compositions`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_state_duplicate_composition`, `network_state_duplicate_participant`): A network state is the multiset of its participants' species entries, a state lists a species entry once (with a stoichiometry), and a network holds one state per composition.
-- **`app.workflows.network_pdep:refuse_inconsistent_state_surface`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_state_surface_mismatch`, `network_state_surface_undetermined`): Every state of a network has the same atoms and the same total charge (stoichiometry counted, isotopes as their element, a free electron as charge only), and a state holding a pseudo species, whose composition is not known, is refused.
+- **`app.workflows.network_pdep:refuse_inconsistent_state_surface`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_state_surface_mismatch`, `network_state_surface_undetermined`): Every state of a network has the same atoms, the same total charge and the same count of each labelled isotope, and a state holding a pseudo species or no atoms is refused (stoichiometry is counted and a free electron is charge only; the stored key counts an isotope as its element, so an isotopologue network shares the key of the unlabelled one; the states of one network are also compared isotope by isotope; spin multiplicity and electronic state are not compared; only state participants are counted).
+- **`app.workflows.network_pdep:refuse_well_not_single_species`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_well_not_single_species`): A state of kind well is exactly one species with coefficient 1.
 - [`assert_composite_total_recomputes`](#k-assert-composite-total-recomputes) (block)
 - **`tckdb_schemas.fragments.reaction_atom_map:ReactionAtomMapIn.validate_inferred_names_its_algorithm`** (reached from `POST /api/v1/uploads/networks/pdep`; structural; `atom_map_inferred_requires_note`): An atom map records whether a human asserted it or an algorithm produced it, an inferred map names the algorithm, and neither attribution can be changed afterwards.
 
@@ -3291,6 +3292,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 | [`network_state_key_undeclared`](REFUSAL_CODES.md#c-network-state-key-undeclared) | 422 | payload validation; route handler |
 | [`network_state_surface_mismatch`](REFUSAL_CODES.md#c-network-state-surface-mismatch) | 422 | route handler |
 | [`network_state_surface_undetermined`](REFUSAL_CODES.md#c-network-state-surface-undetermined) | 422 | route handler |
+| [`network_well_not_single_species`](REFUSAL_CODES.md#c-network-well-not-single-species) | 422 | route handler |
 | [`transition_state_key_undeclared`](REFUSAL_CODES.md#c-transition-state-key-undeclared) | 422 | payload validation; route handler |
 | [`unknown_network_solve_ref`](REFUSAL_CODES.md#c-unknown-network-solve-ref) | 404 | route handler |
 
@@ -10110,7 +10112,7 @@ Enums with more than 8 values, linked from the fields that take them.
 
 ## Refusal code reference
 
-The per-code reference (233 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
+The per-code reference (234 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
 
 ## Write routes that are not producer surfaces
 

@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 44 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `block` | 45 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 27 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 8 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 6 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **86** | |
+| **total** | **87** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 45 | the `code` field of the 422 error body — a client can branch on it |
+| `error_envelope` | 46 | the `code` field of the 422 error body — a client can branch on it |
 | `upload_warning` | 28 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 10 | *nothing carries a code* |
-| **total** | **86** | |
+| **total** | **87** | |
 
 ## Recorded divergences
 
@@ -1548,7 +1548,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## Surface of a network
 
-### 86. Every state of a network has the same atoms and the same total charge (stoichiometry counted, isotopes as their element, a free electron as charge only), and a state holding a pseudo species, whose composition is not known, is refused.
+### 86. Every state of a network has the same atoms, the same total charge and the same count of each labelled isotope, and a state holding a pseudo species or no atoms is refused (stoichiometry is counted and a free electron is charge only; the stored key counts an isotope as its element, so an isotopologue network shares the key of the unlabelled one; the states of one network are also compared isotope by isotope; spin multiplicity and electronic state are not compared; only state participants are counted).
 
 | Field | Value |
 | --- | --- |
@@ -1558,10 +1558,24 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Enforced at.**
 
-- `state_surface_key` — `backend/app/services/network_surface.py::state_surface_key`
+- `state_surface` — `backend/app/services/network_surface.py::state_surface`
 - `refuse_inconsistent_state_surface` — `backend/app/workflows/network_pdep.py::refuse_inconsistent_state_surface`
 
 **Escape hatch.** Correct the participants or stoichiometry of the state that differs, deposit it in its own network, or name a pseudo species by structure.
+
+### 87. A state of kind well is exactly one species with coefficient 1.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `network_well_not_single_species` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `refuse_well_not_single_species` — `backend/app/workflows/network_pdep.py::refuse_well_not_single_species`
+
+**Escape hatch.** Declare a state of two species as bimolecular and of three as termolecular.
 
 ---
 

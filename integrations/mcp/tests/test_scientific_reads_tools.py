@@ -255,3 +255,24 @@ def test_network_search_forwards_a_surface_or_well_filter_alone(args: dict[str, 
     assert captured[0]["path"] == "/api/v1/scientific/networks/search"
     assert args.items() <= captured[0]["body"].items()
     client.close()
+
+
+@pytest.mark.parametrize(
+    "value", ["", " ", "H4N2", "H4N2.q+0", "H4N2.q-0", "H4N2.q0 ", "%", "h4n2.q0", ".q0", 7]
+)
+def test_network_search_refuses_a_surface_key_of_another_shape_before_any_request(value: Any) -> None:
+    captured: list[dict[str, Any]] = []
+    client = _make_client(_capture_handler(captured))
+    with pytest.raises(MCPToolError) as excinfo:
+        dispatch_tool("tckdb_network_search", {"surface_key": value}, client, _cfg())
+    assert excinfo.value.code == "invalid_input"
+    assert captured == []
+    client.close()
+
+
+def test_network_search_forwards_a_surface_key_in_another_element_order_as_written() -> None:
+    captured: list[dict[str, Any]] = []
+    client = _make_client(_capture_handler(captured))
+    dispatch_tool("tckdb_network_search", {"surface_key": "N2H4.q0"}, client, _cfg())
+    assert captured[0]["body"]["surface_key"] == "N2H4.q0"
+    client.close()

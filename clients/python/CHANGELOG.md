@@ -2,7 +2,7 @@
 
 ## 0.224.0 - 2026-12-02
 
-`search_networks` and `browse_networks` take `surface_key` (the exact `<Hill formula>.q<charge>` of a network's states, for example `H4N2.q0`) and `well_species_entry_ref` (a species entry that is a well of the network; `species_entry_ref` still matches any role, bath gas included). A network record's `network` block and a solve record's `network` block carry `surface_key`. `RejectionCode` gains `NETWORK_STATE_SURFACE_MISMATCH` and `NETWORK_STATE_SURFACE_UNDETERMINED`.
+`search_networks` and `browse_networks` take `surface_key` (`<formula>.q<charge>` of a network's states, for example `H4N2.q0`; the server puts the elements in Hill order and refuses any other shape with a 422) and `well_species_entry_ref` (the species entry of a well of the network; `species_entry_ref` still matches any role, bath gas included). A network record's `network` block and a solve record's `network` block carry `surface_key`. `RejectionCode` gains `NETWORK_STATE_SURFACE_MISMATCH`, `NETWORK_STATE_SURFACE_UNDETERMINED` and `NETWORK_WELL_NOT_SINGLE_SPECIES`.
 
 ## 0.223.0 - 2026-12-02
 

@@ -19,7 +19,13 @@ if TYPE_CHECKING:
 
 
 class Network(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
-    """Reaction network metadata."""
+    """Reaction network metadata.
+
+    * ``surface_key`` is ``<Hill formula>.q<charge>`` of any one state of the network, e.g. ``H4N2.q0``: its summed
+      element counts and total charge. The server sets it; it is NULL for a network with no states. An isotope
+      counts as its element, so an isotopologue network shares the key. Spin multiplicity and electronic state
+      are not part of it, and only state participants are counted (not a bath gas).
+    """
 
     __tablename__ = "network"
 
@@ -27,7 +33,6 @@ class Network(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
 
     name: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    #: ``<Hill formula>.q<charge>`` of any one state; set by the server, NULL for a network with no states.
     surface_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True, index=True)
 
     literature_id: Mapped[Optional[int]] = mapped_column(
@@ -79,7 +84,7 @@ class Network(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
 
     __table_args__ = (
         CheckConstraint(
-            r"surface_key IS NULL OR surface_key ~ '^([A-Z][a-z]?[0-9]*)*\.q-?[0-9]+$'",
+            r"surface_key IS NULL OR surface_key ~ '^([A-Z][a-z]?([2-9]|[1-9][0-9]+)?)+\.q(0|-?[1-9][0-9]*)$'",
             name="surface_key_format",
         ),
     )

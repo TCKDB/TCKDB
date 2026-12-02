@@ -64,7 +64,6 @@ def test_the_surface_filter_returns_every_network_on_that_surface(client, surfac
     assert _refs(client.get(url, params={"surface_key": "H4N2.q0"})) == expected
     assert _refs(client.post(SEARCH, json={"surface_key": "H4N2.q0"})) == expected
     assert _refs(client.get(url, params={"surface_key": "CHO2.q-1"})) == {surfaces["other"].public_ref}
-    assert _refs(client.get(url, params={"surface_key": "H4N2"})) == set()
 
 
 def test_the_surface_key_is_on_the_network_record_and_echoed(client, surfaces) -> None:
@@ -123,3 +122,29 @@ def test_each_new_filter_alone_satisfies_the_search_filter_rule(client, wells) -
     assert client.get(SEARCH).status_code == 422
     assert client.get(SEARCH, params={"surface_key": "H4N2.q0"}).status_code == 200
     assert client.get(SEARCH, params={"well_species_entry_ref": wells["entry"].public_ref}).status_code == 200
+
+
+NOT_A_KEY = ["", " ", "H4N2", "H4N2.q+0", "H4N2.q-0", "H4N2.q0 ", "H4N2 .q0", "%", "H%.q0", "h4n2.q0", ".q0"]
+
+
+@pytest.mark.parametrize("value", NOT_A_KEY)
+def test_a_surface_filter_that_is_not_a_key_is_a_422(client, surfaces, value) -> None:
+    for response in (
+        client.get(SEARCH, params={"surface_key": value}),
+        client.get(BROWSE, params={"surface_key": value}),
+        client.post(SEARCH, json={"surface_key": value}),
+    ):
+        assert response.status_code == 422, (value, response.text)
+        assert "surface_key" in response.text
+
+
+@pytest.mark.parametrize("url", [SEARCH, BROWSE])
+def test_a_surface_filter_in_another_element_order_is_normalised_and_echoed(client, surfaces, url) -> None:
+    expected = {surfaces["first"].public_ref, surfaces["second"].public_ref}
+    response = client.get(url, params={"surface_key": "N2H4.q0"})
+    assert _refs(response) == expected
+    assert response.json()["request"]["filter"]["surface_key"] == "H4N2.q0"
+    posted = client.post(SEARCH, json={"surface_key": "N2H4.q0"})
+    assert _refs(posted) == expected
+    assert posted.json()["request"]["filter"]["surface_key"] == "H4N2.q0"
+    assert _refs(client.get(url, params={"surface_key": "O2CH.q-1"})) == {surfaces["other"].public_ref}

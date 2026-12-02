@@ -142,8 +142,12 @@ def test_upgrade_fills_the_key_of_an_accepted_network_and_round_trips(scratch_db
     assert _schema(engine) == _PRESENT
     assert _keys(engine) == {"hydrazine": "H4N2.q0", "bare": None}
 
-    with engine.connect() as conn, pytest.raises(Exception, match="ck_network_surface_key_format"):
-        conn.execute(text("INSERT INTO network (name, surface_key) VALUES ('bad', 'h4n2')"))
+    for bad in ("h4n2", ".q0", "H4N2.q-0", "H04N2.q0", "H4N2.q01", "H1N.q0", "H4N2"):
+        with engine.connect() as conn, pytest.raises(Exception, match="ck_network_surface_key_format"):
+            conn.execute(text("INSERT INTO network (name, surface_key) VALUES ('bad', :k)"), {"k": bad})
+    with engine.begin() as conn:
+        for good in ("H4N2.q0", "CHO2.q-1", "C10H22.q12", "HN.q0"):
+            conn.execute(text("INSERT INTO network (surface_key) VALUES (:k)"), {"k": good})
 
 
 def test_upgrade_stops_with_the_public_refs_of_networks_that_have_no_single_key(scratch_db):
@@ -175,3 +179,37 @@ def test_upgrade_stops_with_the_public_refs_of_networks_that_have_no_single_key(
     assert unreadable not in refused.stderr
     assert "2 network(s)" in refused.stderr
     assert _schema(engine) == _ABSENT
+
+
+def test_upgrade_stops_on_wells_of_several_molecules_empty_states_and_isotope_disagreement(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        entries = _entries(conn)
+        hydrazine = conn.scalar(text("SELECT species_id FROM species_entry WHERE id = :e"), {"e": entries["hydrazine"]})
+        amino = conn.scalar(text("SELECT species_id FROM species_entry WHERE id = :e"), {"e": entries["amino"]})
+        d2 = _entry(conn, hydrazine, "NN", isotope_key="[2H]N([2H])N")
+        d1 = _entry(conn, amino, "[NH2]", isotope_key="[2H][NH]")
+        _network(conn, "labelled", [("well", {d2: 1}), ("bimolecular", {d1: 2})])
+        _, pair = _network(conn, "pair", [("well", {entries["amino"]: 1, entries["diazene"]: 1})])
+        _, doubled = _network(conn, "doubled", [("well", {entries["amino"]: 2})])
+        _, empty = _network(conn, "empty", [("bimolecular", {})])
+        _, isotopes = _network(conn, "isotopes", [("well", {entries["hydrazine"]: 1}), ("bimolecular", {d1: 2})])
+
+    refused = _alembic("upgrade", REVISION, env, check=False)
+    assert refused.returncode != 0
+    for ref in (pair, doubled):
+        assert f"{ref}: a well is not one species with coefficient 1" in refused.stderr
+    assert f"{empty}: a state has no atoms" in refused.stderr
+    assert f"{isotopes}: states disagree (H2[2H]2N2.q0, H4N2.q0)" in refused.stderr
+    assert "4 network(s)" in refused.stderr
+    assert _schema(engine) == _ABSENT
+
+    with engine.begin() as conn:
+        doomed = "SELECT id FROM network WHERE name IN ('pair', 'doubled', 'empty', 'isotopes')"
+        states = f"SELECT id FROM network_state WHERE network_id IN ({doomed})"
+        conn.execute(text(f"DELETE FROM network_state_participant WHERE state_id IN ({states})"))
+        conn.execute(text(f"DELETE FROM network_state WHERE network_id IN ({doomed})"))
+        conn.execute(text(f"DELETE FROM network WHERE id IN ({doomed})"))
+    _alembic("upgrade", REVISION, env)
+    assert _keys(engine) == {"labelled": "H4N2.q0"}

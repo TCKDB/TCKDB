@@ -5,8 +5,9 @@ Adds ``network.surface_key`` (``<Hill formula>.q<charge>`` of the network's stat
 ``network_state_participant.species_entry_id``.
 
 Each network that has states is given its key from the stored species of its state participants. ``upgrade`` stops
-before any change, listing network public refs, when the states of a network give different keys, a state holds a
-pseudo species, or a stored SMILES cannot be read. A network with no states keeps a NULL key.
+before any change, listing network public refs, when the states of a network give different keys or hold different
+labelled isotopes, a state holds a pseudo species or no atoms, a well is not one species with coefficient 1, or a
+stored SMILES cannot be read. A network with no states keeps a NULL key.
 
 ``downgrade`` drops the column, the check and both indexes.
 """
@@ -24,10 +25,11 @@ down_revision: Union[str, Sequence[str], None] = "c1f5e9a3d7b2"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-_FORMAT = r"surface_key IS NULL OR surface_key ~ '^([A-Z][a-z]?[0-9]*)*\.q-?[0-9]+$'"
+_FORMAT = r"surface_key IS NULL OR surface_key ~ '^([A-Z][a-z]?([2-9]|[1-9][0-9]+)?)+\.q(0|-?[1-9][0-9]*)$'"
 
 _STATES = sa.text(
-    "SELECT n.id, n.public_ref, st.id, sp.kind::text, sp.smiles, sp.charge, p.stoichiometry "
+    "SELECT n.id, n.public_ref, st.id, st.kind::text, sp.kind::text, sp.smiles, sp.charge, p.stoichiometry, "
+    "se.isotope_key "
     "FROM network n "
     "JOIN network_state st ON st.network_id = n.id "
     "LEFT JOIN network_state_participant p ON p.state_id = st.id "
@@ -44,29 +46,35 @@ _REASON = (
 
 def _plan(bind) -> tuple[dict[int, str], list[str]]:
     """``({network id: key}, problems)``; a problem names a network by public ref and says why it has no key."""
-    from app.services.network_surface import SurfaceUndetermined, state_surface_key
+    from app.services.network_surface import SurfaceUndetermined, state_surface
 
-    participants: dict[tuple[int, str], dict[int, list[tuple[str, str, int, int]]]] = {}
-    for network_id, public_ref, state_id, kind, smiles, charge, stoichiometry in bind.execute(_STATES):
-        rows = participants.setdefault((network_id, public_ref), {}).setdefault(state_id, [])
+    networks: dict[tuple[int, str], dict[int, tuple[str, list[tuple[str, str, int, int, str | None]]]]] = {}
+    for network_id, public_ref, state_id, state_kind, kind, smiles, charge, stoichiometry, isotope_key in bind.execute(
+        _STATES
+    ):
+        _, rows = networks.setdefault((network_id, public_ref), {}).setdefault(state_id, (state_kind, []))
         if kind is not None:
-            rows.append((kind, smiles, charge, stoichiometry))
+            rows.append((kind, smiles, charge, stoichiometry, isotope_key))
 
     keys: dict[int, str] = {}
     problems: list[str] = []
-    for (network_id, public_ref), states in participants.items():
+    for (network_id, public_ref), states in networks.items():
+        if any(kind == "well" and [row[3] for row in rows] != [1] for kind, rows in states.values()):
+            problems.append(f"{public_ref}: a well is not one species with coefficient 1")
+            continue
         try:
-            surfaces = sorted({state_surface_key(rows) for rows in states.values()})
-        except SurfaceUndetermined:
-            problems.append(f"{public_ref}: a state holds a pseudo species")
+            surfaces = {state_surface(rows) for _, rows in states.values()}
+        except SurfaceUndetermined as undetermined:
+            why = "holds a pseudo species" if undetermined.reason == "pseudo" else "has no atoms"
+            problems.append(f"{public_ref}: a state {why}")
             continue
         except ValueError:
             problems.append(f"{public_ref}: a stored SMILES cannot be read")
             continue
         if len(surfaces) > 1:
-            problems.append(f"{public_ref}: states disagree ({', '.join(surfaces)})")
+            problems.append(f"{public_ref}: states disagree ({', '.join(sorted(s.isotopic_key for s in surfaces))})")
             continue
-        keys[network_id] = surfaces[0]
+        keys[network_id] = next(iter(surfaces)).key
     return keys, problems
 
 

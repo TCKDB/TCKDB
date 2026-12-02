@@ -1089,8 +1089,8 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 
 - Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/workflows/network_pdep.py`.
 - The body's `context` names the things involved.
-- Message: 'The states of this network are not on one surface (network_state_surface_mismatch): {listed}. Every state of a network has the same atoms and the same total charge; correct the participants or stoichiometry of the state that differs, or deposit it in its own network.'
-- Scientific check (block): Every state of a network has the same atoms and the same total charge (stoichiometry counted, isotopes as their element, a free electron as charge only), and a state holding a pseudo species, whose composition is not known, is refused.
+- Message: not found by the static search.
+- Scientific check (block): Every state of a network has the same atoms, the same total charge and the same count of each labelled isotope, and a state holding a pseudo species or no atoms is refused (stoichiometry is counted and a free electron is charge only; the stored key counts an isotope as its element, so an isotopologue network shares the key of the unlabelled one; the states of one network are also compared isotope by isotope; spin multiplicity and electronic state are not compared; only state participants are counted).
 - If your chemistry is legitimate: Correct the participants or stoichiometry of the state that differs, deposit it in its own network, or name a pseudo species by structure.
 
 <a id="c-network-state-surface-undetermined"></a>
@@ -1099,9 +1099,19 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 
 - Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/workflows/network_pdep.py`.
 - The body's `context` names the things involved.
-- Message: "State {state_in.key} holds a pseudo species ({', '.join(map(repr, pseudo_keys))}) (network_state_surface_undetermined): a pseudo species has no composition, so the surface the state lies on cannot be worked out. Name the species of a network state by structure."
-- Scientific check (block): Every state of a network has the same atoms and the same total charge (stoichiometry counted, isotopes as their element, a free electron as charge only), and a state holding a pseudo species, whose composition is not known, is refused.
+- Message: 'State {state_in.key} {why}'
+- Scientific check (block): Every state of a network has the same atoms, the same total charge and the same count of each labelled isotope, and a state holding a pseudo species or no atoms is refused (stoichiometry is counted and a free electron is charge only; the stored key counts an isotope as its element, so an isotopologue network shares the key of the unlabelled one; the states of one network are also compared isotope by isotope; spin multiplicity and electronic state are not compared; only state participants are counted).
 - If your chemistry is legitimate: Correct the participants or stoichiometry of the state that differs, deposit it in its own network, or name a pseudo species by structure.
+
+<a id="c-network-well-not-single-species"></a>
+
+#### `network_well_not_single_species`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/workflows/network_pdep.py`.
+- The body's `context` names the things involved.
+- Message: 'State {state_in.key} is a well of {sum(coefficients)} molecules in {len(coefficients)} participant(s) (network_well_not_single_species): a well is one species with coefficient 1. Declare a state of two species as `bimolecular` and of three as `termolecular`.'
+- Scientific check (block): A state of kind well is exactly one species with coefficient 1.
+- If your chemistry is legitimate: Declare a state of two species as bimolecular and of three as termolecular.
 
 <a id="c-output-log-signature-unrecognized"></a>
 

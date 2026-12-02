@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
@@ -39,6 +40,7 @@ from app.db.models.common import (
     MoleculeKind,
     NetworkChannelKind,
     NetworkSpeciesRole,
+    NetworkStateKind,
     SubmissionRecordType,
 )
 from app.db.models.geometry import Geometry
@@ -129,7 +131,7 @@ from app.services.network_energy_sources import (
     compare_state_energy_sums,
     refuse_source_species_outside_state,
 )
-from app.services.network_surface import SurfaceUndetermined, state_surface_key
+from app.services.network_surface import StateSurface, SurfaceUndetermined, state_surface
 from app.services.provenance_warnings import (
     collect_network_energy_transfer_warnings,
     collect_network_solve_kind_warnings,
@@ -302,8 +304,11 @@ W_NETWORK_STATE_DUPLICATE_PARTICIPANT = "network_state_duplicate_participant"
 #: The states of one network do not all have the same summed composition and charge.
 W_NETWORK_STATE_SURFACE_MISMATCH = "network_state_surface_mismatch"
 
-#: A state holds a pseudo species, so its composition is not known.
+#: A state holds a pseudo species or no atoms, so it has no surface key.
 W_NETWORK_STATE_SURFACE_UNDETERMINED = "network_state_surface_undetermined"
+
+#: A state of kind ``well`` is not exactly one species with coefficient 1.
+W_NETWORK_WELL_NOT_SINGLE_SPECIES = "network_well_not_single_species"
 
 
 def _composition_hash(participants: list[tuple[int, int]]) -> str:
@@ -371,19 +376,49 @@ def refuse_duplicate_state_compositions(
         first_by_hash[comp_hash] = (state_index, state_in.key)
 
 
+def refuse_well_not_single_species(states: list[Any]) -> None:
+    """Refuse a network with a well that is not exactly one species with coefficient 1.
+
+    :raises CodedValueError: ``network_well_not_single_species`` (422).
+    """
+
+    for state_in in states:
+        if getattr(state_in.kind, "value", state_in.kind) != NetworkStateKind.well.value:
+            continue
+        coefficients = [p.stoichiometry for p in state_in.participants]
+        if coefficients == [1]:
+            continue
+        raise CodedValueError(
+            W_NETWORK_WELL_NOT_SINGLE_SPECIES,
+            f"State {state_in.key!r} is a well of {sum(coefficients)} molecules in {len(coefficients)} "
+            "participant(s) (network_well_not_single_species): a well is one species with coefficient 1. "
+            "Declare a state of two species as `bimolecular` and of three as `termolecular`.",
+            context={
+                "state_key": state_in.key,
+                "participant_count": len(coefficients),
+                "molecule_count": sum(coefficients),
+            },
+            message_prefix=False,
+        )
+
+
+#: States a surface mismatch names: the reference state and the first states that differ from it.
+_SURFACE_MISMATCH_LISTED = 10
+
+
 def refuse_inconsistent_state_surface(
     states: list[Any], species_key_to_entry: dict[str, Any]
 ) -> str | None:
     """Return the surface key every state shares, refusing a network whose states disagree.
 
-    A state's key is its summed composition and charge (:func:`app.services.network_surface.state_surface_key`).
-    ``None`` for a network with no states.
+    A state's surface is its summed composition and charge, and its count of each labelled isotope
+    (:func:`app.services.network_surface.state_surface`). ``None`` for a network with no states.
 
-    :raises CodedValueError: ``network_state_surface_undetermined`` (422) when a state holds a pseudo species;
-        ``network_state_surface_mismatch`` (422) when two states give different keys.
+    :raises CodedValueError: ``network_state_surface_undetermined`` (422) when a state holds a pseudo species or
+        no atoms; ``network_state_surface_mismatch`` (422) when two states differ in key or in isotopes.
     """
 
-    surfaces: dict[str, str] = {}
+    surfaces: dict[str, StateSurface] = {}
     for state_index, state_in in enumerate(states):
         species = [
             (
@@ -392,36 +427,64 @@ def refuse_inconsistent_state_surface(
                     p.species_key,
                     species_key_to_entry,
                     field=f"states[{state_index}].participants[{i}].species_key",
-                ).species,
+                ),
                 p.stoichiometry,
             )
             for i, p in enumerate(state_in.participants)
         ]
         try:
-            surfaces[state_in.key] = state_surface_key(
-                (row.kind, row.smiles, row.charge, stoichiometry) for _, row, stoichiometry in species
+            surfaces[state_in.key] = state_surface(
+                (entry.species.kind, entry.species.smiles, entry.species.charge, stoichiometry, entry.isotope_key)
+                for _, entry, stoichiometry in species
             )
-        except SurfaceUndetermined:
-            pseudo_keys = [key for key, row, _ in species if row.kind == MoleculeKind.pseudo]
+        except SurfaceUndetermined as undetermined:
+            if undetermined.reason == "pseudo":
+                named = [key for key, entry, _ in species if entry.species.kind == MoleculeKind.pseudo]
+                why = (
+                    f"holds a pseudo species ({', '.join(map(repr, named))}) (network_state_surface_undetermined): "
+                    "a pseudo species has no composition, so the surface the state lies on cannot be worked out. "
+                    "Name the species of a network state by structure."
+                )
+            else:
+                named = [key for key, _, _ in species]
+                why = (
+                    "holds no atoms (network_state_surface_undetermined), so it lies on no surface. "
+                    "A state of a network is one or more molecules."
+                )
             raise CodedValueError(
                 W_NETWORK_STATE_SURFACE_UNDETERMINED,
-                f"State {state_in.key!r} holds a pseudo species ({', '.join(map(repr, pseudo_keys))}) "
-                "(network_state_surface_undetermined): a pseudo species has no composition, so the surface the "
-                "state lies on cannot be worked out. Name the species of a network state by structure.",
-                context={"state_key": state_in.key, "species_keys": pseudo_keys},
+                f"State {state_in.key!r} {why}",
+                context={"state_key": state_in.key, "species_keys": named},
                 message_prefix=False,
             ) from None
     if len(set(surfaces.values())) > 1:
-        listed = ", ".join(f"{key!r} is {surface}" for key, surface in surfaces.items())
+        reference = Counter(surfaces.values()).most_common(1)[0][0]
+        reference_key = next(key for key, surface in surfaces.items() if surface == reference)
+        differing = [key for key, surface in surfaces.items() if surface != reference]
+        listed = [reference_key, *differing[: _SURFACE_MISMATCH_LISTED - 1]]
+        not_listed = len(differing) - (len(listed) - 1)
+        isotopic = any(surfaces[key].isotopes for key in listed)
+        shown = {key: surfaces[key].isotopic_key if isotopic else surfaces[key].key for key in listed}
+        context: dict[str, Any] = {
+            "reference_state_key": reference_key,
+            "state_keys": listed,
+            "surfaces": {key: surfaces[key].key for key in listed},
+        }
+        if isotopic:
+            context["isotopic_surfaces"] = shown
+        context["not_listed_count"] = not_listed
         raise CodedValueError(
             W_NETWORK_STATE_SURFACE_MISMATCH,
             "The states of this network are not on one surface (network_state_surface_mismatch): "
-            f"{listed}. Every state of a network has the same atoms and the same total charge; correct the "
-            "participants or stoichiometry of the state that differs, or deposit it in its own network.",
-            context={"state_keys": list(surfaces), "surfaces": surfaces},
+            + ", ".join(f"{key!r} is {surface}" for key, surface in shown.items())
+            + (f", and {not_listed} more differ from {reference_key!r}" if not_listed else "")
+            + ". Every state of a network has the same atoms, the same total charge and the same labelled "
+            "isotopes; correct the participants or stoichiometry of the state that differs, or deposit it in "
+            "its own network.",
+            context=context,
             message_prefix=False,
         )
-    return next(iter(surfaces.values()), None)
+    return next(iter(surfaces.values())).key if surfaces else None
 
 
 def _persist_calculation(
@@ -993,6 +1056,7 @@ def persist_network_pdep_upload(
     warning_sink.extend(collect_wavefunction_reliability_warnings(session, calculation_key_to_id.values()))
 
     refuse_duplicate_state_compositions(request.states, species_key_to_entry)
+    refuse_well_not_single_species(request.states)
     surface_key = refuse_inconsistent_state_surface(request.states, species_key_to_entry)
 
     # ------------------------------------------------------------------

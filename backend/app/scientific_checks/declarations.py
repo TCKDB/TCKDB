@@ -171,7 +171,7 @@ from app.services import geometry_validation as geometry_validation_service
 from app.services import reaction_atom_map as reaction_atom_map_service
 from app.services.artifact_integrity import record_integrity_observation
 from app.services.artifact_storage import load_artifact_bytes
-from app.services.network_surface import state_surface_key
+from app.services.network_surface import state_surface
 from app.services.provenance_warnings import (
     W_NETWORK_WIDE_ENERGY_TRANSFER,
     W_REPORTED_NETWORK_SOLVE,
@@ -1620,20 +1620,34 @@ CHECK_NETWORK_STATES_LIE_ON_ONE_SURFACE = ScientificCheck(
         network_pdep.W_NETWORK_STATE_SURFACE_UNDETERMINED,
     ),
     asserts=(
-        "Every state of a network has the same atoms and the same total charge (stoichiometry counted, "
-        "isotopes as their element, a free electron as charge only), and a state holding a pseudo "
-        "species, whose composition is not known, is refused."
+        "Every state of a network has the same atoms, the same total charge and the same count of each "
+        "labelled isotope, and a state holding a pseudo species or no atoms is refused (stoichiometry is "
+        "counted and a free electron is charge only; the stored key counts an isotope as its element, so an "
+        "isotopologue network shares the key of the unlabelled one; the states of one network are also "
+        "compared isotope by isotope; spin multiplicity and electronic state are not compared; only state "
+        "participants are counted)."
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,
     enforced_by=(
-        PythonCheck(state_surface_key),
+        PythonCheck(state_surface),
         PythonCheck(network_pdep.refuse_inconsistent_state_surface),
     ),
     escape_hatch=(
         "Correct the participants or stoichiometry of the state that differs, deposit it in its own "
         "network, or name a pseudo species by structure."
     ),
+)
+
+CHECK_NETWORK_WELL_IS_ONE_SPECIES = ScientificCheck(
+    group="Surface of a network",
+    sort_key=2,
+    code=network_pdep.W_NETWORK_WELL_NOT_SINGLE_SPECIES,
+    asserts="A state of kind well is exactly one species with coefficient 1.",
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(PythonCheck(network_pdep.refuse_well_not_single_species),),
+    escape_hatch="Declare a state of two species as bimolecular and of three as termolecular.",
 )
 
 

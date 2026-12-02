@@ -80,9 +80,9 @@ def test_register_is_non_empty_and_proportionate() -> None:
     has stopped being applied and every entry's claim is diluted.
     """
     # The ceiling is a filter: a new entry has to pass the inclusion test.
-    assert 10 <= len(REGISTER) <= 86, (
+    assert 10 <= len(REGISTER) <= 87, (
         f"{len(REGISTER)} entries. Below ~10 the register is not describing "
-        "the system; above ~86 the inclusion test ('could this check be wrong "
+        "the system; above ~87 the inclusion test ('could this check be wrong "
         "in an interesting way?') has stopped being applied."
     )
 
@@ -891,6 +891,7 @@ _ENTRY_DECLARATIONS: dict[int, str] = {
     84: "CHECK_A_CONFORMER_BASIN_HOLDS_STRUCTURES_ALL_WITHIN_TOLERANCE",
     85: "CHECK_A_STORED_OUTPUT_LOG_IS_READ_IN_FULL",
     86: "CHECK_NETWORK_STATES_LIE_ON_ONE_SURFACE",
+    87: "CHECK_NETWORK_WELL_IS_ONE_SPECIES",
 }
 
 

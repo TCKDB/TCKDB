@@ -276,6 +276,7 @@ class RejectionCode(str, Enum):
     NETWORK_STATE_KEY_UNDECLARED = "network_state_key_undeclared"
     NETWORK_STATE_SURFACE_MISMATCH = "network_state_surface_mismatch"
     NETWORK_STATE_SURFACE_UNDETERMINED = "network_state_surface_undetermined"
+    NETWORK_WELL_NOT_SINGLE_SPECIES = "network_well_not_single_species"
     NON_FINITE_VALUE = "non_finite_value"
     OBSERVATION_IDENTITY_ALREADY_SET = "observation_identity_already_set"
     OBSERVATION_IDENTITY_ATTACH_REQUIRES_SUBMISSION = "observation_identity_attach_requires_submission"
@@ -647,6 +648,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.NETWORK_STATE_KEY_UNDECLARED,
         RejectionCode.NETWORK_STATE_SURFACE_MISMATCH,
         RejectionCode.NETWORK_STATE_SURFACE_UNDETERMINED,
+        RejectionCode.NETWORK_WELL_NOT_SINGLE_SPECIES,
         RejectionCode.NON_FINITE_VALUE,
         RejectionCode.OBSERVATION_IDENTITY_ALREADY_SET,
         RejectionCode.OBSERVATION_IDENTITY_ATTACH_REQUIRES_SUBMISSION,
@@ -1059,6 +1061,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.NETWORK_STATE_KEY_UNDECLARED: frozenset({422}),
     RejectionCode.NETWORK_STATE_SURFACE_MISMATCH: frozenset({422}),
     RejectionCode.NETWORK_STATE_SURFACE_UNDETERMINED: frozenset({422}),
+    RejectionCode.NETWORK_WELL_NOT_SINGLE_SPECIES: frozenset({422}),
     RejectionCode.NON_FINITE_VALUE: frozenset({422}),
     RejectionCode.OBSERVATION_IDENTITY_ALREADY_SET: frozenset({422}),
     RejectionCode.OBSERVATION_IDENTITY_ATTACH_REQUIRES_SUBMISSION: frozenset({422}),
