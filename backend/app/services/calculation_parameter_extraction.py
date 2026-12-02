@@ -205,10 +205,13 @@ def _stated_level(software: SoftwareName, parsed: dict) -> dict | None:
 
 
 def _reported_qualifiers(
-    software: SoftwareName, observations: list[ParserObservation]
+    software: SoftwareName, observations: list[ParserObservation], level: dict | None
 ) -> list[tuple[str | None, str | None]]:
-    """Method qualifiers a Molpro log reports as used: its deck states none, the correlated program prints the core."""
-    if software != "molpro":
+    """Method qualifiers a Molpro log reports as used: its deck states none, the correlated program prints the core.
+
+    None when the deck's level is not determinable: the log may then hold a step that is not the declared level.
+    """
+    if software != "molpro" or level is None:
         return []
     return [
         (o.canonical_key, o.canonical_value)
@@ -495,7 +498,7 @@ def extract_and_store_calculation_parameters(
                 warnings.extend(
                     level_of_theory_qualifier_warnings(
                         calculation,
-                        observed + _reported_qualifiers(software, stated),
+                        observed + _reported_qualifiers(software, stated, method_basis),
                         parsed_software=software,
                         artifact_kind=artifact_kind,
                         jobs=parsed.get("qualifier_jobs"),

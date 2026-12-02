@@ -257,6 +257,18 @@ class TestRejectRatherThanGuess:
         assert parsed is not None
         assert (parsed.charge, parsed.multiplicity) == (0, 2)
 
+    def test_molpro_scf_spin_does_not_settle_two_wf_cards_that_disagree(self):
+        assert MOLPRO_MRCI_DOUBLET.count("{mrci;\n wf,9,2,1;") == 1
+        log = MOLPRO_MRCI_DOUBLET.replace("{mrci;\n wf,9,2,1;", "{mrci;\n wf,9,2,3;")
+        parsed = parse_charge_multiplicity_from_log(log)
+        assert parsed is not None
+        assert (parsed.charge, parsed.multiplicity) == (0, None)
+
+    def test_molpro_electron_count_of_a_later_card_must_be_the_one_the_programs_print(self):
+        log = MOLPRO_MRCI_DOUBLET.replace("{mrci;\n wf,9,2,1;", "{mrci;\n wf,8,2,1;")
+        parsed = parse_charge_multiplicity_from_log(log)
+        assert parsed is None or parsed.charge is None
+
     def test_molpro_omitted_charge_keyword_is_not_assumed_neutral(self):
         """``wf,spin=0`` without ``charge=`` means unknown, not neutral."""
         log = "***  PROGRAM SYSTEM MOLPRO  ***\n basis=cc-pvtz\n wf,spin=0;\n"

@@ -74,7 +74,7 @@ def test_settings_row_matches_the_parameter_parser_dispatch() -> None:
 
 def test_single_point_energy_row_matches_the_energy_dispatch(monkeypatch) -> None:
     for module in (gaussian_parameter_parser, orca_parameter_parser, molpro_parameter_parser):
-        monkeypatch.setattr(module, "parse_sp_energy", lambda text: -1.0)
+        monkeypatch.setattr(module, "parse_sp_energy", lambda text, *declared: -1.0)
     wired = {program for program in DETECTED if parse_sp_energy_from_log(BANNER[program]) == -1.0}
     assert wired == _programs_reading("single_point_energy")
 

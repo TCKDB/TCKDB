@@ -113,16 +113,16 @@ class ESSResult:
 # ---------------------------------------------------------------------------
 
 
-def parse_molpro_sp(text: str) -> ESSSPResult | None:
+def parse_molpro_sp(text: str, declared_method: str | None = None) -> ESSSPResult | None:
     """Extract the Molpro single-point electronic energy as an ``ESSSPResult``.
 
     Delegates to the DB-free
-    :func:`app.services.molpro_parameter_parser.parse_sp_energy`, which
-    uses this precedence: MRCI (Davidson relaxed reference) takes
-    precedence over CCSD(T)-F12a/F12b, and ``MRCI-F12`` is unsupported
-    (returns ``None``).  The energy is stored in Hartree — Molpro's native
-    unit, matching ``ESSSPResult.electronic_energy_hartree`` — with no
-    conversion.
+    :func:`app.services.molpro_parameter_parser.parse_sp_energy`: a
+    multireference CI energy is the line ``declared_method`` names and is
+    not read without one; a CCSD(T)-F12 energy is F12a or F12b as the
+    declared method names it, else by basis.  The energy is stored in
+    Hartree — Molpro's native unit, matching
+    ``ESSSPResult.electronic_energy_hartree`` — with no conversion.
 
     Returns ``None`` when no supported single-point energy is present (e.g.
     an incomplete or unsupported job), so callers must tolerate a missing
@@ -132,7 +132,7 @@ def parse_molpro_sp(text: str) -> ESSSPResult | None:
     # the parser is pure-text and free of DB dependencies.
     from app.services.molpro_parameter_parser import parse_sp_energy
 
-    energy = parse_sp_energy(text)
+    energy = parse_sp_energy(text, declared_method)
     if energy is None:
         return None
     return ESSSPResult(electronic_energy_hartree=energy)

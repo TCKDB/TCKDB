@@ -371,8 +371,24 @@ def _jobs(method_basis: dict | None, jobs: list[dict] | None) -> list[dict]:
         return jobs
     if method_basis:
         methods = method_basis.get("methods") or ([method_basis["method"]] if method_basis.get("method") else [])
-        return [{"methods": methods, "basis": method_basis.get("basis")}]
+        return [{
+            "methods": methods,
+            "basis": method_basis.get("basis"),
+            "open_shell_variant": method_basis.get("open_shell_variant"),
+        }]
     return []
+
+
+def _declared_open_shell_variant(lot) -> str | None:
+    """``u`` or ``r`` when the level states which open-shell coupled cluster it is; ``None`` when it does not.
+
+    Stated by the method name (``UCCSD(T)``, ``RCCSD(T)``) or by an ``unrestricted`` spin treatment. A restricted
+    or restricted-open treatment states neither: both variants start from a restricted open-shell reference.
+    """
+    key = method_identity_key(_strip_options(lot.method or ""))
+    if key[:1] in ("u", "r") and key[1:].startswith("ccsd"):
+        return key[0]
+    return "u" if getattr(lot.spin_treatment, "value", lot.spin_treatment) == "unrestricted" else None
 
 
 def _effective_methods(methods: list[str]) -> list[str]:
@@ -523,6 +539,10 @@ def level_of_theory_warnings(
 
     def method_ok(job: dict) -> bool:
         methods = _effective_methods(job.get("methods") or [])
+        # Only a parser that tells the variants apart sets one (Molpro): ``uccsd(t)`` and ``rccsd(t)`` are two methods.
+        ran = job.get("open_shell_variant")
+        if ran and declared_keys and _declared_open_shell_variant(lot) not in (None, ran):
+            return False
         return not methods or not declared_keys or any(declared_keys & _method_keys(m, stated_dispersions) for m in methods)
 
     def basis_ok(job: dict) -> bool:

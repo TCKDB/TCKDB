@@ -12,7 +12,6 @@ import pytest
 
 from app.services import molpro_parameter_parser as molpro
 from app.services.molpro_parameter_parser import (
-    COMMAND_LEVELS,
     parse_level_of_theory,
     parse_reported_parameters,
     parse_sp_energy,
@@ -38,26 +37,110 @@ def _deck(*statements: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+F12 = ("ccsd(t)-f12", "ccsd(t)-f12a", "ccsd(t)-f12b")
+UF12 = ("uccsd(t)-f12", "uccsd(t)-f12a", "uccsd(t)-f12b")
+MRCI = ("mrci", "mrci+q", "mrci+davidson", "mrci(q)")
+
+
+def _level(text: str) -> tuple[list[str], str, str | None] | None:
+    level = parse_level_of_theory(text)
+    return None if level is None else (level["methods"], level["basis"], level["open_shell_variant"])
+
+
 @pytest.mark.parametrize(
-    ("fixture", "methods", "basis"),
+    ("fixture", "expected"),
     [
-        ("ch4_closed_shell", ["hf", *COMMAND_LEVELS["ccsd(t)-f12"]], "cc-pvtz-f12"),
-        ("ch3_radical", ["hf", *COMMAND_LEVELS["uccsd(t)-f12"]], "cc-pvtz-f12"),
-        ("mrci/n2h3_radical", ["rhf", "casscf", *COMMAND_LEVELS["mrci"]], "cc-pvtz"),
-        ("mrci_f12_nh2", ["hf", "casscf", *COMMAND_LEVELS["mrci-f12"]], "aug-cc-pvtz-f12"),
-        ("ccsd_t_n2h4", ["hf", "ccsd(t)"], "aug-cc-pvqz"),
-        ("uccsd_t_optg", ["hf", "uccsd(t)"], "aug-cc-pvtz"),
+        ("ch4_closed_shell", ([*F12], "cc-pvtz-f12", None)),
+        ("ch3_radical", ([*UF12], "cc-pvtz-f12", "u")),
+        ("mrci/n2h3_radical", ([*MRCI], "cc-pvtz", None)),
+        ("mrci_f12_nh2", (["mrci-f12", "mrci-f12+q"], "aug-cc-pvtz-f12", None)),
+        ("ccsd_t_n2h4", (["ccsd(t)"], "aug-cc-pvqz", None)),
+        ("uccsd_t_optg", (["uccsd(t)"], "aug-cc-pvtz", "u")),
     ],
 )
-def test_level_of_theory_is_read_from_the_echoed_deck(fixture, methods, basis) -> None:
-    assert parse_level_of_theory(_read(fixture)) == {"methods": methods, "basis": basis}
+def test_level_of_theory_is_the_last_method_command_of_the_echoed_deck(fixture, expected) -> None:
+    assert _level(_read(fixture)) == expected
 
 
-def test_f12_command_stands_for_both_printed_conventions() -> None:
-    assert COMMAND_LEVELS["ccsd(t)-f12"] == ("ccsd(t)-f12", "ccsd(t)-f12a", "ccsd(t)-f12b")
-    assert COMMAND_LEVELS["uccsd(t)-f12"] == ("uccsd(t)-f12", "uccsd(t)-f12a", "uccsd(t)-f12b")
+@pytest.mark.parametrize(
+    ("command", "methods", "variant"),
+    [
+        ("hf", ["hf"], None),
+        ("rhf", ["rhf"], None),
+        ("casscf", ["casscf"], None),
+        ("mp2", ["mp2"], None),
+        ("ccsd(t)", ["ccsd(t)"], None),
+        ("uccsd(t)", ["uccsd(t)"], "u"),
+        ("rccsd(t)", ["rccsd(t)"], "r"),
+        ("ccsd(t)-f12", [*F12], None),
+        ("ccsd(t)-f12a", ["ccsd(t)-f12a", "ccsd(t)-f12"], None),
+        ("ccsd(t)-f12b", ["ccsd(t)-f12b", "ccsd(t)-f12"], None),
+        ("uccsd(t)-f12", [*UF12], "u"),
+        ("uccsd(t)-f12a", ["uccsd(t)-f12a", "uccsd(t)-f12"], "u"),
+        ("uccsd(t)-f12b", ["uccsd(t)-f12b", "uccsd(t)-f12"], "u"),
+        ("rccsd(t)-f12", ["rccsd(t)-f12", "rccsd(t)-f12a", "rccsd(t)-f12b"], "r"),
+        ("mrci", [*MRCI], None),
+        ("mrci-f12", ["mrci-f12", "mrci-f12+q"], None),
+    ],
+)
+def test_every_command_of_the_table(command, methods, variant) -> None:
+    assert _level(_deck("basis=cc-pvtz", f"{{{command}}}")) == (methods, "cc-pvtz", variant)
+
+
+def test_command_table_has_no_other_row() -> None:
+    assert sorted(molpro.COMMAND_LEVELS) == sorted([
+        "hf", "rhf", "casscf", "mp2", "ccsd(t)", "uccsd(t)", "rccsd(t)", "ccsd(t)-f12", "ccsd(t)-f12a",
+        "ccsd(t)-f12b", "uccsd(t)-f12", "uccsd(t)-f12a", "uccsd(t)-f12b", "rccsd(t)-f12", "mrci", "mrci-f12",
+    ])
+
+
+def test_f12_log_prints_both_conventions() -> None:
     log = _read("ch4_closed_shell")
     assert "!CCSD(T)-F12a total energy" in log and "!CCSD(T)-F12b total energy" in log
+
+
+@pytest.mark.parametrize(
+    ("statements", "methods"),
+    [
+        (("{hf}", "{mp2}", "{ccsd(t)}"), ["ccsd(t)"]),
+        (("{hf}", "{casscf}", "{mrci}"), [*MRCI]),
+        (("{hf}", "{casscf}"), ["casscf"]),
+        (("{hf}", "{mp2}"), ["mp2"]),
+        (("{rhf}",), ["rhf"]),
+        (("{hf}", "{casscf}", "{mrci}", "{mrci}"), [*MRCI]),
+    ],
+)
+def test_earlier_steps_are_not_the_level(statements, methods) -> None:
+    assert _level(_deck("basis=cc-pvtz", *statements))[0] == methods
+
+
+@pytest.mark.parametrize(
+    ("alias", "canonical"),
+    [
+        ("vdz", "cc-pvdz"),
+        ("vtz", "cc-pvtz"),
+        ("vqz", "cc-pvqz"),
+        ("avdz", "aug-cc-pvdz"),
+        ("avtz", "aug-cc-pvtz"),
+        ("avqz", "aug-cc-pvqz"),
+        ("vdz-f12", "cc-pvdz-f12"),
+        ("vtz-f12", "cc-pvtz-f12"),
+        ("vqz-f12", "cc-pvqz-f12"),
+        ("VTZ", "cc-pvtz"),
+        ("cc-pVTZ", "cc-pvtz"),
+        ("aug-cc-pVTZ-F12", "aug-cc-pvtz-f12"),
+    ],
+)
+def test_basis_alias_is_read_as_the_set_it_stands_for(alias, canonical) -> None:
+    assert _level(_deck(f"basis={alias}", "{hf}", "ccsd(t);"))[1] == canonical
+
+
+def test_basis_alias_table_has_no_other_row() -> None:
+    assert molpro.BASIS_ALIASES == {
+        "vdz": "cc-pvdz", "vtz": "cc-pvtz", "vqz": "cc-pvqz",
+        "avdz": "aug-cc-pvdz", "avtz": "aug-cc-pvtz", "avqz": "aug-cc-pvqz",
+        "vdz-f12": "cc-pvdz-f12", "vtz-f12": "cc-pvtz-f12", "vqz-f12": "cc-pvqz-f12",
+    }
 
 
 @pytest.mark.parametrize(
@@ -76,20 +159,32 @@ def test_f12_command_stands_for_both_printed_conventions() -> None:
         ),
         pytest.param(_read("molpro_TS_freq.out"), id="deck_echoed_outside_the_markers"),
         pytest.param(" ***  PROGRAM SYSTEM MOLPRO  ***\n !CCSD(T) total energy  -1.0\n", id="no_deck_echo"),
+        pytest.param(_deck("basis=av5z", "{hf}", "ccsd(t);"), id="alias_outside_the_table"),
+        pytest.param(_deck("basis=awcvtz", "{hf}", "ccsd(t);"), id="core_valence_alias_outside_the_table"),
+        pytest.param(_deck("basis=tzvpp", "{hf}", "ccsd(t);"), id="short_name_of_another_family"),
+        pytest.param(_deck("basis=6-31g**", "{hf}", "ccsd(t);"), id="name_not_correlation_consistent"),
+        pytest.param(_deck("basis=cc-pvtz", "{hf}", "{ccsd(t)-f12,scale_trip=1}"), id="command_with_option"),
+        pytest.param(_deck("basis=cc-pvtz", "{hf}", "{ccsd(t)-f12,gem_beta=1.0}"), id="command_with_geminal_exponent"),
+        pytest.param(_deck("basis=cc-pvtz", "{hf}", "{ccsd(t);core}"), id="core_card"),
+        pytest.param(_deck("basis=cc-pvtz", "{hf}", "{casscf;closed,2;occ,7}", "{mrci}"), id="active_space_cards"),
+        pytest.param(_deck("basis=cc-pvtz", "{hf}", "{ccsd(t)}", "{casscf}", "{mrci}"), id="two_final_methods"),
+        pytest.param(_deck("basis=cc-pvtz", "{hf}", "{ccsd(t)}", "{mp2}"), id="earlier_final_method"),
+        pytest.param(_deck("basis=cc-pvtz", "{hf}", "{uccsd(t)}", "{rccsd(t)}"), id="both_open_shell_variants"),
+        pytest.param(_deck("basis=cc-pvtz", "{hf}", "{ccsd(t)}", "freq"), id="unconfirmed_abbreviation"),
     ],
 )
 def test_level_of_theory_is_not_determinable(text) -> None:
     assert parse_level_of_theory(text) is None
 
 
-def test_partially_spin_adapted_commands_and_set_directives_are_in_the_tables() -> None:
+def test_set_directives_do_not_hide_the_level() -> None:
     text = _deck("gthresh,energy=1.d-8", "basis=cc-pVTZ-F12", "set,charge=0", "set,spin=1", "{rhf}", "{rccsd(t)-f12}")
-    assert parse_level_of_theory(text) == {"methods": ["rhf", *COMMAND_LEVELS["rccsd(t)-f12"]], "basis": "cc-pvtz-f12"}
+    assert _level(text) == (["rccsd(t)-f12", "rccsd(t)-f12a", "rccsd(t)-f12b"], "cc-pvtz-f12", "r")
 
 
 def test_comment_and_title_do_not_reach_the_level() -> None:
     text = _deck("***,title with mrci and basis=sto-3g", "basis=cc-pvtz  ! was cc-pvqz", "{hf}", "ccsd(t);")
-    assert parse_level_of_theory(text) == {"methods": ["hf", "ccsd(t)"], "basis": "cc-pvtz"}
+    assert _level(text) == (["ccsd(t)"], "cc-pvtz", None)
 
 
 # ---------------------------------------------------------------------------
@@ -171,6 +266,11 @@ def _optg(geometry: str) -> str:
             id="table_disagrees",
         ),
         pytest.param(
+            _optg(" geometry={angstrom;\n O      -1.38277000    0.40793700    0.39052800\n"),
+            "first coordinate table",
+            id="another_element_at_the_same_place",
+        ),
+        pytest.param(
             _optg(" geometry={angstrom;\n N\n N , 1 , rnn\n"), "not Cartesian", id="z_matrix"
         ),
         pytest.param(_read("uccsd_t_optg").replace("ATOMIC COORDINATES", "ATOMIC COORDS"), "no first coordinate table", id="no_table"),
@@ -204,7 +304,8 @@ def test_charge_is_nuclear_charge_minus_electrons(fixture, expected) -> None:
 
 def test_a_cation_is_read_as_charged() -> None:
     log = _read("ccsd_t_n2h4").replace("NELEC=   18   SYM=1   MS2= 0", "NELEC=   17   SYM=1   MS2= 1")
-    assert parse_stated_charge_multiplicity(log) == (1, 2)
+    assert parse_stated_charge_multiplicity(log) == (1, None)
+    assert parse_stated_charge_multiplicity(log.replace("wf,spin=0,charge=0", "wf,spin=1,charge=1")) == (1, 2)
 
 
 @pytest.mark.parametrize(
@@ -227,6 +328,43 @@ def test_two_spins_give_no_multiplicity() -> None:
     assert parse_stated_charge_multiplicity(log) == (0, None)
 
 
+def test_the_ci_electron_count_must_agree_with_the_scf() -> None:
+    log = _read("mrci/nh2_radical")
+    assert log.count(" Number of electrons:                  9\n") == 1
+    changed = log.replace(" Number of electrons:                  9\n", " Number of electrons:                  8\n")
+    assert parse_stated_charge_multiplicity(log)[0] == 0
+    assert parse_stated_charge_multiplicity(changed)[0] is None
+
+
+@pytest.mark.parametrize(
+    ("card", "expected"),
+    [
+        ("wf,10,1,0", (0, 1)),
+        ("wf,9,1,1", (None, None)),
+        ("wf,10,1,2", (0, None)),
+        ("wf,nelec=9,sym=1,spin=0", (None, 1)),
+        ("wf,spin=2", (0, None)),
+    ],
+)
+def test_a_wf_card_of_a_later_step_must_agree_with_the_programs(card, expected) -> None:
+    """A ten-electron singlet whose SCF prints ``NELEC= 10 ... MS2= 0`` and whose correlated step has its own card."""
+    log = _read("ccsd_t_n2h4").replace("NUCLEAR CHARGE:                   18", "NUCLEAR CHARGE:                   10")
+    log = log.replace("NELEC=   18   SYM=1   MS2= 0", "NELEC=   10   SYM=1   MS2= 0")
+    log = log.replace("  N       7.00", "  B       5.00").replace(" N      ", " B      ")
+    deck_tail = " wf,spin=0,charge=0;}\n\n ccsd(t);"
+    assert log.count(deck_tail) == 1
+    log = log.replace(deck_tail, f" wf,10,1,0}}\n\n {{uccsd(t);{card}}}")
+    assert parse_stated_charge_multiplicity(log) == expected
+
+
+def test_a_title_naming_a_wf_card_is_not_a_card() -> None:
+    plain = _read("ccsd_t_n2h4")
+    assert plain.count(" ***,N2H4\n") == 1
+    titled = plain.replace(" ***,N2H4\n", " ***,N2H4 with wf,17,1,1\n")
+    assert parse_stated_charge_multiplicity(titled) == (0, 1)
+    assert molpro.parse_all_charge_multiplicity(titled) == molpro.parse_all_charge_multiplicity(plain)
+
+
 # ---------------------------------------------------------------------------
 # single-point energy
 # ---------------------------------------------------------------------------
@@ -242,6 +380,29 @@ def test_plain_ccsd_t_energy_is_not_read_from_an_optimisation() -> None:
     assert parse_sp_energy(log) is None
 
 
+@pytest.mark.parametrize("directive", ["frequencies", "{frequencies}", "optg", "freq", "forces"])
+def test_plain_ccsd_t_energy_is_not_read_when_a_later_directive_may_move_the_geometry(directive) -> None:
+    log = _read("ccsd_t_n2h4")
+    assert log.count(" ccsd(t);\n") == 1
+    assert parse_sp_energy(log.replace(" ccsd(t);\n", f" ccsd(t);\n {directive}\n")) is None
+
+
+@pytest.mark.parametrize(
+    ("declared", "expected"),
+    [
+        (None, -40.457885930635),
+        ("CCSD(T)-F12", -40.457885930635),
+        ("CCSD(T)-F12a", -40.457885930635),
+        ("ccsd(t)-f12b", -40.454357142403),
+        ("UCCSD(T)-F12b", -40.454357142403),
+        ("MP2", -40.457885930635),
+    ],
+)
+def test_f12_energy_is_the_convention_the_declared_method_names(declared, expected) -> None:
+    log = _read("ch4_closed_shell")
+    assert parse_sp_energy(log, declared_method=declared) == pytest.approx(expected, abs=1e-12)
+
+
 def test_plain_ccsd_t_energy_printed_twice_is_not_read() -> None:
     log = _read("ccsd_t_n2h4")
     assert parse_sp_energy(log + " !CCSD(T) total energy               -111.700000000000\n") is None
@@ -252,16 +413,101 @@ def test_open_shell_plain_ccsd_t_energy() -> None:
     assert parse_sp_energy(log) == pytest.approx(-110.975592685237, abs=1e-12)
 
 
-def test_mrci_f12_log_prints_three_candidates_and_none_is_read() -> None:
-    log = _read("mrci_f12_nh2")
+@pytest.mark.parametrize(
+    ("fixture", "declared", "expected"),
+    [
+        ("mrci/nh2_radical", "MRCI", -55.786531070962),
+        ("mrci/nh2_radical", "mrci+q", -55.79346542),
+        ("mrci/nh2_radical", "MRCI+Davidson", -55.79346542),
+        ("mrci/nh2_radical", "MRCI(Q)", -55.79346542),
+        ("mrci/h_atom", "MRCI", -0.499809811302),
+        ("mrci/h_atom", "MRCI+Q", -0.49980981),
+        ("mrci_f12_nh2", "MRCI-F12", -55.809235529505),
+        ("mrci_f12_nh2", "MRCI-F12+Q", -55.81675073),
+    ],
+)
+def test_multireference_energy_is_the_line_the_declared_method_names(fixture, declared, expected) -> None:
+    assert parse_sp_energy(_read(fixture), declared_method=declared) == pytest.approx(expected, abs=1e-12)
+
+
+def test_the_lines_a_multireference_log_prints() -> None:
+    mrci, f12 = _read("mrci/nh2_radical"), _read("mrci_f12_nh2")
     for line in (
-        "!CI-F12 STATE 1.2 Energy             -55.808671728793",
-        "Cluster corrected energies           -55.81675073 (Davidson, relaxed reference)",
-        "Singles corrected total energy for state  1      -55.8092355295",
+        " !MRCI STATE 1.2 Energy               -55.786531070962\n",
+        " Cluster corrected energies           -55.79354020 (Davidson, fixed reference)\n",
+        " Cluster corrected energies           -55.79346542 (Davidson, relaxed reference)\n",
+        " MRCI/cc-pVTZ energy=    -55.786531070962\n",
     ):
-        assert line in log
-    assert molpro.parse_molpro_log(text=log)["method_family"] == "mrci_f12"
-    assert parse_sp_energy(log) is None
+        assert mrci.count(line) == 1
+    atom = _read("mrci/h_atom")
+    assert "!MRCI STATE" not in atom and atom.count(" MRCI/cc-pVTZ energy=     -0.499809811302\n") == 1
+    for line in (
+        " !CI-F12 STATE 1.2 Energy             -55.808671728793\n",
+        " Cluster corrected energies           -55.81675073 (Davidson, relaxed reference)\n",
+        " Singles corrected total energy for state  1      -55.8092355295\n",
+        " MRCI-F12/aug-cc-pVTZ-F12 energy=    -55.809235529505\n",
+    ):
+        assert f12.count(line) == 1
+
+
+@pytest.mark.parametrize(
+    ("fixture", "declared"),
+    [
+        ("mrci/nh2_radical", None),
+        ("mrci/nh2_radical", "CCSD(T)"),
+        ("mrci/nh2_radical", "MRCI-F12"),
+        ("mrci/nh2_radical", "MRCI-F12+Q"),
+        ("mrci_f12_nh2", None),
+        ("mrci_f12_nh2", "MRCI"),
+        ("mrci_f12_nh2", "MRCI+Q"),
+    ],
+)
+def test_multireference_energy_is_not_read_without_a_declared_method_of_its_family(fixture, declared) -> None:
+    assert parse_sp_energy(_read(fixture), declared_method=declared) is None
+
+
+@pytest.mark.parametrize(
+    ("fixture", "declared", "mutate"),
+    [
+        pytest.param(
+            "mrci/nh2_radical", "MRCI+Q",
+            lambda t: t + " Cluster corrected energies           -55.70000000 (Davidson, relaxed reference)\n",
+            id="two_davidson_values",
+        ),
+        pytest.param(
+            "mrci/nh2_radical", "MRCI+Q", lambda t: t.replace("(Davidson, relaxed reference)", "(Davidson)"),
+            id="reference_not_named",
+        ),
+        pytest.param(
+            "mrci/nh2_radical", "MRCI", lambda t: t + " !MRCI STATE 2.2 Energy               -55.500000000000\n",
+            id="two_states",
+        ),
+        pytest.param(
+            "mrci/nh2_radical", "MRCI", lambda t: t.replace("MRCI/cc-pVTZ energy=    -55.786531070962", "MRCI/cc-pVTZ energy=    -55.793465420000"),
+            id="result_line_is_not_the_state_energy",
+        ),
+        pytest.param(
+            "mrci/nh2_radical", "MRCI", lambda t: t.replace("MRCI/cc-pVTZ energy=", "MRCI energy:"), id="no_mrci_result_line",
+        ),
+        pytest.param(
+            "mrci_f12_nh2", "MRCI-F12", lambda t: t.replace("Singles corrected total energy", "Singles total energy"),
+            id="no_singles_corrected_total",
+        ),
+        pytest.param(
+            "mrci_f12_nh2", "MRCI-F12", lambda t: t.replace("energy=    -55.809235529505", "energy=    -55.808671728793"),
+            id="result_line_is_not_the_singles_corrected_total",
+        ),
+        pytest.param(
+            "mrci_f12_nh2", "MRCI-F12", lambda t: t.replace("MRCI-F12/aug-cc-pVTZ-F12 energy=", "MRCI-F12 energy:"),
+            id="no_result_line",
+        ),
+    ],
+)
+def test_multireference_energy_is_not_read_from_an_ambiguous_or_missing_line(fixture, declared, mutate) -> None:
+    log = _read(fixture)
+    assert parse_sp_energy(log, declared_method=declared) is not None
+    assert mutate(log) != log
+    assert parse_sp_energy(mutate(log), declared_method=declared) is None
 
 
 # ---------------------------------------------------------------------------
@@ -275,8 +521,33 @@ def test_frozen_core_is_reported_when_every_core_orbital_is_frozen(fixture) -> N
     assert (row["canonical_key"], row["canonical_value"], row["statement_kind"]) == ("core.frozen", "frozen_core", "reported")
 
 
-def test_all_electron_is_reported_when_no_core_orbital_is_frozen() -> None:
-    log = _read("ccsd_t_n2h4").replace("Number of core orbitals:           2", "Number of core orbitals:           0")
+#: The orbital counts of the correlated program of ``ch4_closed_shell``, and the same block when no orbital is
+#: frozen: no core line (the H2 logs show the line is left out at zero), every occupied orbital closed-shell.
+_FROZEN_BLOCK = (
+    " Number of core orbitals:           1 (   1   0   0   0 )\n"
+    " Number of closed-shell orbitals:   4 (   1   1   1   1 )\n"
+)
+_ALL_ELECTRON_BLOCK = " Number of closed-shell orbitals:   5 (   2   1   1   1 )\n"
+_SECOND_PROGRAM = "\n PROGRAM * CCSD (Closed-shell coupled cluster)     Authors: C. Hampel, H.-J. Werner, 1991\n\n"
+
+
+def test_all_electron_is_reported_when_the_closed_shell_orbitals_hold_every_electron() -> None:
+    log = _read("ch4_closed_shell")
+    assert log.count(_FROZEN_BLOCK) == 1
+    (row,) = parse_reported_parameters(log.replace(_FROZEN_BLOCK, _ALL_ELECTRON_BLOCK))
+    assert (row["canonical_value"], row["statement_kind"]) == ("all_electron", "reported")
+
+
+def test_all_electron_ci_block_is_one_whose_valence_space_holds_every_electron() -> None:
+    log = _read("mrci/nh2_radical")
+    old = (
+        " Number of electrons in valence space:                      7\n",
+        " Number of core orbitals:           1 (   1   0 )\n",
+    )
+    assert all(log.count(line) == 1 for line in old)
+    no_core_line = log.replace(old[1], "")
+    assert parse_reported_parameters(no_core_line) == []
+    log = no_core_line.replace(old[0], " Number of electrons in valence space:                      9\n")
     (row,) = parse_reported_parameters(log)
     assert row["canonical_value"] == "all_electron"
 
@@ -284,14 +555,52 @@ def test_all_electron_is_reported_when_no_core_orbital_is_frozen() -> None:
 @pytest.mark.parametrize(
     "mutate",
     [
-        pytest.param(lambda t: t.replace("Number of core orbitals:           2", "Number of core orbitals:           1"), id="partial_core"),
-        pytest.param(lambda t: t.replace("Number of core orbitals:", "Number of kernel orbitals:"), id="not_printed"),
-        pytest.param(lambda t: t + " Number of core orbitals:           0 (   0 )\n", id="two_programs_disagree"),
+        pytest.param(lambda t: t.replace("Number of core orbitals:           1 (", "Number of core orbitals:           2 ("), id="more_than_the_core"),
+        pytest.param(lambda t: t.replace(_FROZEN_BLOCK, ""), id="block_states_no_orbital_count"),
+        pytest.param(
+            lambda t: t.replace(_FROZEN_BLOCK, " Number of closed-shell orbitals:   4 (   1   1   1   1 )\n"),
+            id="block_without_core_line_does_not_hold_every_electron",
+        ),
+        pytest.param(lambda t: t + _SECOND_PROGRAM + _ALL_ELECTRON_BLOCK, id="frozen_step_then_all_electron_step"),
+        pytest.param(lambda t: t + _SECOND_PROGRAM, id="second_step_states_nothing"),
+        pytest.param(
+            lambda t: t + "\n PROGRAM * RS2C (Multireference RS Perturbation Theory)\n" + _FROZEN_BLOCK,
+            id="program_outside_the_table",
+        ),
+        pytest.param(lambda t: t.replace("PROGRAM * CCSD", "PROGRAM * SOMETHING"), id="no_correlated_program"),
     ],
 )
-def test_no_core_row_when_the_log_is_not_unanimous(mutate) -> None:
-    assert parse_reported_parameters(mutate(_read("ccsd_t_n2h4"))) == []
+def test_no_core_row_unless_every_correlated_program_states_the_same_core(mutate) -> None:
+    log = _read("ch4_closed_shell")
+    assert mutate(log) != log
+    assert parse_reported_parameters(mutate(log)) == []
+
+
+def test_partial_core_gives_no_row() -> None:
+    log = _read("ccsd_t_n2h4")
+    assert log.count("Number of core orbitals:           2") == 1
+    assert parse_reported_parameters(log.replace("Number of core orbitals:           2", "Number of core orbitals:           1")) == []
 
 
 def test_a_molecule_without_core_orbitals_reports_nothing() -> None:
     assert parse_reported_parameters(_read("mrci/h_atom")) == []
+
+
+def test_h2_reports_nothing_though_every_electron_is_correlated() -> None:
+    """The counts an H2 CCSD(T)-F12 log prints (trimmed to the lines the reader uses)."""
+    log = (
+        " NUCLEAR CHARGE:                    2\n"
+        " NUMBER OF INNER CORE ORBITALS:     0   (    0Ag  +    0B3u )\n"
+        " NUMBER OF OUTER CORE ORBITALS:     0   (    0Ag  +    0B3u )\n"
+        " NELEC=    2   SYM=1   MS2= 0   THRE=1.0D-08   THRD=3.2D-06\n"
+        " PROGRAM * CCSD (Closed-shell coupled cluster)     Authors: C. Hampel, H.-J. Werner, 1991\n"
+        " Number of closed-shell orbitals:   1 (   1   0   0   0   0   0   0   0 )\n"
+        " Number of external orbitals:      51 (  11   6   6   2  12   6   6   2 )\n"
+    )
+    assert parse_reported_parameters(log) == []
+    with_a_core = (
+        log.replace("OUTER CORE ORBITALS:     0", "OUTER CORE ORBITALS:     1")
+        .replace("NELEC=    2", "NELEC=    4")
+        .replace("closed-shell orbitals:   1 (   1", "closed-shell orbitals:   2 (   2")
+    )
+    assert [row["canonical_value"] for row in parse_reported_parameters(with_a_core)] == ["all_electron"]

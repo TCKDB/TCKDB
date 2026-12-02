@@ -154,18 +154,16 @@ def _parse_molpro(text: str) -> tuple[int | None, int | None]:
     The charge is an explicitly written ``charge=`` and the programs' own statement (``NUCLEAR CHARGE`` minus the
     printed electron count), which must agree when both are there. A ``charge=`` left out of the keyword form, and
     a charge worked out from the atoms of the echoed geometry, are not statements of the log and are not used. The
-    multiplicity is the deck's ``wf`` spin, or the SCF's ``MS2`` when the deck echoes none.
+    multiplicity is the one spin the deck's cards and the SCF's ``MS2`` all state.
     """
     from app.services.molpro_parameter_parser import parse_all_charge_multiplicity, parse_stated_charge_multiplicity
 
-    found = parse_all_charge_multiplicity(text)
     stated_charge, stated_multiplicity = parse_stated_charge_multiplicity(text)
     charges: list[int | None] = [
         entry["charge"] if entry.get("charge_is_declared") else None
-        for entry in found
+        for entry in parse_all_charge_multiplicity(text)
     ]
-    mults: list[int | None] = [entry["multiplicity"] for entry in found]
-    return _unanimous([*charges, stated_charge]), _unanimous(mults) if mults else stated_multiplicity
+    return _unanimous([*charges, stated_charge]), stated_multiplicity
 
 
 def parse_charge_multiplicity_from_log(

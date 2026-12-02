@@ -11,15 +11,13 @@ is recovered from that echo.  Three method families are supported, matching the
 real fixtures in ``tests/fixtures/molpro/``:
 
 * **CCSD(T)-F12 / cc-pVTZ-F12** (closed-shell ``ccsd(t)-f12`` and open-shell
-  ``uccsd(t)-f12``).  SP energy uses the F12a/F12b-by-basis convention.
-* **Plain MRCI / cc-pVTZ** (a ``{rhf}`` → ``{casscf}`` → ``{mrci}`` chain).
-  SP energy is the Davidson relaxed-reference cluster-corrected energy.
+  ``uccsd(t)-f12``).  SP energy is F12a or F12b as the declared method names it,
+  else by the F12a/F12b-by-basis convention.
+* **MRCI and MRCI-F12** (a ``{rhf}`` → ``{casscf}`` → ``{mrci}`` chain).
+  SP energy is the line the declared method names (``+Q``: Davidson, relaxed
+  reference); nothing is read without a declared method.
 * **Plain CCSD(T)** (``ccsd(t)`` and ``uccsd(t)``).  SP energy is the one
   ``!CCSD(T) total energy`` / ``!RHF-UCCSD(T) energy`` line of a single-geometry job.
-
-``MRCI-F12`` (``{mrci-f12;}``) is detected and its SP energy is reported as
-``None``: its log prints a CI-F12 state energy, Davidson-corrected energies and a
-singles-corrected total, and nothing in the file says which one was deposited.
 
 Parse only what appears in these real jobs — the canonical vocabulary grows
 from observed outputs, never from the Molpro manual.
@@ -30,6 +28,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from app.chemistry.method_names import method_identity_key
 from app.parser_registry import PARSERS
 
 PARSER = PARSERS.get("molpro_parameters")
@@ -288,7 +287,7 @@ def parse_all_charge_multiplicity(text: str) -> list[dict]:
     deck_lines = _extract_deck_lines(text)
     found: list[dict] = []
 
-    for line in deck_lines:
+    for line in _deck_text(deck_lines).split("\n"):
         if not _WF_KEYWORD_RE.search(line):
             continue
 
@@ -445,6 +444,16 @@ def _detect_f12_ansatz_choice(text: str) -> str:
     return "a"
 
 
+def _f12_convention(text: str, declared_method: str | None) -> str:
+    """``"a"`` or ``"b"``: the convention the declared method names, else the one the basis selects."""
+    key = method_identity_key(declared_method) if declared_method else ""
+    if key.endswith("-f12a"):
+        return "a"
+    if key.endswith("-f12b"):
+        return "b"
+    return _detect_f12_ansatz_choice(text)
+
+
 def _parse_ccsd_f12_energy(text: str, want: str) -> float | None:
     """Extract the CCSD(T)-F12a/F12b total energy (Hartree).
 
@@ -486,24 +495,53 @@ def _parse_ccsd_f12_energy(text: str, want: str) -> float | None:
     return candidate.get(want)
 
 
-_DAVIDSON_RE = re.compile(r"\(Davidson,\s*relaxed reference\)", re.IGNORECASE)
+_NUMBER = r"(-?\d+\.\d+)"
+_DAVIDSON_RELAXED = re.compile(
+    rf"^\s*Cluster corrected energies\s+{_NUMBER}\s+\(Davidson,\s*relaxed reference\)\s*$", re.MULTILINE
+)
+_MRCI_STATE_ENERGY = re.compile(rf"^\s*!MRCI STATE\s+\d+\.\d+\s+Energy\s+{_NUMBER}\s*$", re.MULTILINE)
+_MRCI_RESULT = re.compile(rf"^\s*MRCI/\S+ energy=\s*{_NUMBER}\s*$", re.MULTILINE)
+_MRCI_F12_RESULT = re.compile(rf"^\s*MRCI-F12/\S+ energy=\s*{_NUMBER}\s*$", re.MULTILINE)
+_SINGLES_CORRECTED = re.compile(
+    rf"^\s*Singles corrected total energy for state\s+\d+\s+{_NUMBER}\s*$", re.MULTILINE
+)
+#: Declared multireference CI methods and the printed line each one's energy is.
+_MRCI_DECLARED_LINE = {
+    "mrci": {"mrci": "total", "mrci+q": "davidson", "mrci+davidson": "davidson", "mrci(q)": "davidson"},
+    "mrci_f12": {"mrci-f12": "f12_total", "mrci-f12+q": "davidson"},
+}
 
 
-def _parse_mrci_energy(text: str) -> float | None:
-    """Extract the MRCI Davidson relaxed-reference energy (Hartree).
+def _only(values: list[str]) -> float | None:
+    return float(values[0]) if len(values) == 1 else None
 
-    Reads the line
-    ``Cluster corrected energies   <E> (Davidson, relaxed reference)`` —
-    take ``float(line.split()[3])``.  Searches from the end.
+
+def _parse_mrci_energy(text: str, family: str, declared_method: str | None) -> float | None:
+    """The multireference CI energy (Hartree) the declared method names; ``None`` without a declaration.
+
+    * ``MRCI``: the ``MRCI/<basis> energy=`` result line, which is the ``!MRCI STATE`` energy when that is printed.
+    * ``MRCI+Q``, ``MRCI-F12+Q``: ``Cluster corrected energies ... (Davidson, relaxed reference)``, the value the
+      program keeps as its Davidson energy. For MRCI-F12 it does not hold the singles correction.
+    * ``MRCI-F12``: the ``MRCI-F12/<basis> energy=`` result line, which is the singles-corrected total.
+
+    Each line must be printed once, so a multi-state job is not read.
     """
-    for raw in reversed(text.splitlines()):
-        if _DAVIDSON_RE.search(raw):
-            parts = raw.split()
-            if len(parts) >= 4:
-                try:
-                    return float(parts[3])
-                except ValueError:
-                    continue
+    key = method_identity_key(declared_method) if declared_method else None
+    line = _MRCI_DECLARED_LINE[family].get(key or "")
+    if line == "davidson":
+        return _only(_DAVIDSON_RELAXED.findall(text))
+    if line == "total":
+        result = _only(_MRCI_RESULT.findall(text))
+        states = [float(value) for value in _MRCI_STATE_ENERGY.findall(text)]
+        if result is None or len(states) > 1 or any(abs(result - state) > 1.0e-9 for state in states):
+            return None
+        return result
+    if line == "f12_total":
+        result = _only(_MRCI_F12_RESULT.findall(text))
+        singles = _only(_SINGLES_CORRECTED.findall(text))
+        if result is None or singles is None or abs(result - singles) > 1.0e-9:
+            return None
+        return result
     return None
 
 
@@ -515,45 +553,39 @@ _PLAIN_CCSD_T_ENERGY = re.compile(
 def _parse_ccsd_t_energy(text: str) -> float | None:
     """The plain CCSD(T) total energy (Hartree) of a single-geometry job.
 
-    ``None`` when the deck moves the geometry (``optg``, ``frequencies``) or the log prints the energy line more
-    than once: the line then belongs to one of several geometries.
+    ``None`` when the deck holds a directive that moves the geometry or one outside the tables below, or the log
+    prints the energy line more than once: the line then may belong to one of several geometries.
     """
-    if any(command in _GEOMETRY_MOVING_DIRECTIVES for command, _ in _statements(_extract_deck_lines(text))):
+    single_geometry = (set(COMMAND_LEVELS) | _NON_METHOD_DIRECTIVES) - _GEOMETRY_MOVING_DIRECTIVES
+    if any(command not in single_geometry for command, _ in _statements(_extract_deck_lines(text))):
         return None
     energies = _PLAIN_CCSD_T_ENERGY.findall(text)
     return float(energies[0]) if len(energies) == 1 else None
 
 
-def parse_sp_energy(text: str) -> float | None:
+def parse_sp_energy(text: str, declared_method: str | None = None) -> float | None:
     """Parse the single-point electronic energy in Hartree.
 
-    Precedence: MRCI (Davidson relaxed reference) wins over
-    CCSD(T)-F12a/F12b, then plain CCSD(T).  ``MRCI-F12`` returns ``None``.
+    A multireference CI energy is the line the declared method names and is not read without a declaration. A
+    CCSD(T)-F12 energy is F12a or F12b as the declared method names it, else by basis; then plain CCSD(T).
     Molpro's native unit is Hartree, so no conversion is applied.
     """
     family = _detect_method_family(_extract_deck_lines(text))
 
-    if family == "mrci_f12":
-        # The log prints three candidate energies and does not say which one the deposit holds.
-        return None
+    if family in ("mrci", "mrci_f12"):
+        return _parse_mrci_energy(text, family, declared_method)
     if family == "ccsd_t":
         return _parse_ccsd_t_energy(text)
-    if family == "mrci":
-        return _parse_mrci_energy(text)
-    if family == "ccsd_f12":
-        return _parse_ccsd_f12_energy(text, _detect_f12_ansatz_choice(text))
-    # Unknown family — try MRCI then CCSD as a best effort, else None.
-    return _parse_mrci_energy(text) or _parse_ccsd_f12_energy(
-        text, _detect_f12_ansatz_choice(text)
-    )
+    return _parse_ccsd_f12_energy(text, _f12_convention(text, declared_method))
 
 
 # ---------------------------------------------------------------------------
 # Deck statements
 # ---------------------------------------------------------------------------
 
-#: Deck command -> the level-of-theory names its energies are deposited under. ``ccsd(t)-f12`` prints an F12a and
-#: an F12b energy; ``mrci`` prints the MRCI energy and its cluster-corrected (Davidson) energies.
+#: Deck command -> the level-of-theory names its energy is deposited under. ``ccsd(t)-f12`` prints an F12a and an
+#: F12b energy and its ``a``/``b`` forms only that one; ``mrci`` prints the MRCI energy and its cluster-corrected
+#: (Davidson) energy.
 COMMAND_LEVELS: dict[str, tuple[str, ...]] = {
     "hf": ("hf",),
     "rhf": ("rhf",),
@@ -563,11 +595,17 @@ COMMAND_LEVELS: dict[str, tuple[str, ...]] = {
     "uccsd(t)": ("uccsd(t)",),
     "rccsd(t)": ("rccsd(t)",),
     "ccsd(t)-f12": ("ccsd(t)-f12", "ccsd(t)-f12a", "ccsd(t)-f12b"),
+    "ccsd(t)-f12a": ("ccsd(t)-f12a", "ccsd(t)-f12"),
+    "ccsd(t)-f12b": ("ccsd(t)-f12b", "ccsd(t)-f12"),
     "uccsd(t)-f12": ("uccsd(t)-f12", "uccsd(t)-f12a", "uccsd(t)-f12b"),
+    "uccsd(t)-f12a": ("uccsd(t)-f12a", "uccsd(t)-f12"),
+    "uccsd(t)-f12b": ("uccsd(t)-f12b", "uccsd(t)-f12"),
     "rccsd(t)-f12": ("rccsd(t)-f12", "rccsd(t)-f12a", "rccsd(t)-f12b"),
     "mrci": ("mrci", "mrci+q", "mrci+davidson", "mrci(q)"),
     "mrci-f12": ("mrci-f12", "mrci-f12+q"),
 }
+#: Commands that may come before the command whose level the job is.
+_EARLIER_STEP_COMMANDS = frozenset({"hf", "rhf", "casscf", "mp2"})
 #: Deck directives that name no method. A statement outside both tables makes the level not determinable.
 _NON_METHOD_DIRECTIVES = frozenset(
     {
@@ -577,6 +615,20 @@ _NON_METHOD_DIRECTIVES = frozenset(
 )
 #: Directives after which the log holds energies at more than one geometry.
 _GEOMETRY_MOVING_DIRECTIVES = frozenset({"optg", "frequencies"})
+#: Molpro's short basis names and the set each stands for (manual: basis-set tutorial and the F12 chapter).
+BASIS_ALIASES: dict[str, str] = {
+    "vdz": "cc-pvdz",
+    "vtz": "cc-pvtz",
+    "vqz": "cc-pvqz",
+    "avdz": "aug-cc-pvdz",
+    "avtz": "aug-cc-pvtz",
+    "avqz": "aug-cc-pvqz",
+    "vdz-f12": "cc-pvdz-f12",
+    "vtz-f12": "cc-pvtz-f12",
+    "vqz-f12": "cc-pvqz-f12",
+}
+#: A correlation-consistent name written in full stands for itself; any other name outside the table is not compared.
+_FULL_BASIS_NAME = re.compile(r"^(aug-)?cc-p")
 
 _GEOMETRY_BLOCK = re.compile(r"geometry\s*=\s*\{([^}]*)\}", re.IGNORECASE)
 _SETTING_BASIS = re.compile(r"^\s*SETTING BASIS\s*=\s*(\S+)\s*$", re.MULTILINE)
@@ -603,30 +655,42 @@ def _statements(deck_lines: list[str]) -> list[tuple[str, str]]:
     return statements
 
 
-def parse_level_of_theory(text: str) -> dict | None:
-    """The methods and basis the deck ran, as ``{"methods": [...], "basis": ...}``; ``None`` when not determinable.
+def _open_shell_variant(command: str) -> str | None:
+    """``u`` or ``r`` for an unrestricted or partially spin-adapted coupled-cluster command."""
+    return command[0] if command[0] in "ur" and command[1:].startswith("ccsd") else None
 
-    Not determinable when a statement is in neither table above, when no method is named, when the basis is not
-    one ``basis=<name>`` (a block, several names, none), or when the log's ``SETTING BASIS`` lines say otherwise.
+
+def parse_level_of_theory(text: str) -> dict | None:
+    """The level the deck ran, as ``{"methods", "basis", "open_shell_variant"}``; ``None`` when not determinable.
+
+    The level is the last method command of the deck; the commands before it may only be ``hf``, ``rhf``,
+    ``casscf``, ``mp2`` or the same command again. Not determinable when a statement is in neither table above, a
+    method command carries an option, no method is named, the basis is not one ``basis=<name>`` that is a full
+    correlation-consistent name or a row of ``BASIS_ALIASES``, or the log's ``SETTING BASIS`` lines say otherwise.
     """
-    statements = _statements(_extract_deck_lines(text))
-    methods: list[str] = []
+    commands: list[str] = []
     bases: set[str] = set()
-    for command, rest in statements:
+    for command, rest in _statements(_extract_deck_lines(text)):
         if command == "basis":
             bases.add(rest)
         elif command in COMMAND_LEVELS:
-            methods.extend(level for level in COMMAND_LEVELS[command] if level not in methods)
+            if rest:
+                return None
+            commands.append(command)
         elif command not in _NON_METHOD_DIRECTIVES:
             return None
-    if not methods or len(bases) != 1:
+    if not commands or len(bases) != 1:
         return None
-    (basis,) = bases
-    if not basis or "," in basis or "=" in basis:
+    level = commands[-1]
+    if any(command != level and command not in _EARLIER_STEP_COMMANDS for command in commands):
         return None
-    if any(set_basis.lower() != basis for set_basis in _SETTING_BASIS.findall(text)):
+    (written,) = bases
+    if any(set_basis.lower() != written for set_basis in _SETTING_BASIS.findall(text)):
         return None
-    return {"methods": methods, "basis": basis}
+    basis = BASIS_ALIASES.get(written) or (written if _FULL_BASIS_NAME.match(written) else None)
+    if basis is None or "," in basis or "=" in basis:
+        return None
+    return {"methods": list(COMMAND_LEVELS[level]), "basis": basis, "open_shell_variant": _open_shell_variant(level)}
 
 
 # ---------------------------------------------------------------------------
@@ -636,6 +700,7 @@ def parse_level_of_theory(text: str) -> dict | None:
 _NUCLEAR_CHARGE = re.compile(r"^\s*NUCLEAR CHARGE:\s+(\d+)\s*$", re.MULTILINE)
 _SCF_ELECTRONS = re.compile(r"^\s*NELEC=\s*(\d+)\s+SYM=\s*\d+\s+MS2=\s*(-?\d+)\b", re.MULTILINE)
 _CI_ELECTRONS = re.compile(r"^\s*Number of electrons:\s+(\d+)\s*$", re.MULTILINE)
+_CI_VALENCE_ELECTRONS = re.compile(r"^\s*Number of electrons in valence space:\s+(\d+)\s*$", re.MULTILINE)
 _ATOM_TABLE = re.compile(
     r"ATOMIC COORDINATES[ \t]*\n\s*NR\s+ATOM\s+CHARGE\s+X\s+Y\s+Z[ \t]*\n\s*((?:[ \t]*\d+[ \t]+\S+.*\n)+)"
 )
@@ -662,54 +727,118 @@ def _element_of(label: str) -> str:
     return re.sub(r"\d+$", "", label).capitalize()
 
 
+def _deck_electrons_and_spins(text: str) -> tuple[set[int], set[int]]:
+    """Every electron count and every spin (2S) the deck writes: ``wf`` cards of any step, ``spin=``, ``set,spin=``."""
+    electrons: set[int] = set()
+    spins: set[int] = set()
+    for command, rest in _statements(_extract_deck_lines(text)):
+        fields = [field.strip() for field in rest.split(",")] if rest else []
+        if command == "spin" and fields and re.fullmatch(r"-?\d+", fields[0]):
+            spins.add(int(fields[0]))
+        if command not in ("wf", "set"):
+            continue
+        for position, field in enumerate(fields):
+            name, _, value = field.partition("=")
+            if not re.fullmatch(r"-?\d+", value if value else name):
+                continue
+            if value and name.strip() == "nelec":
+                electrons.add(int(value))
+            elif value and name.strip() == "spin":
+                spins.add(int(value))
+            elif not value and command == "wf" and position == 0:
+                electrons.add(int(name))
+            elif not value and command == "wf" and position == 2:
+                spins.add(int(name))
+    return electrons, spins
+
+
 def parse_stated_charge_multiplicity(text: str) -> tuple[int | None, int | None]:
     """Charge and multiplicity from what the programs of the log print; either is ``None`` when not stated once.
 
     The charge is ``NUCLEAR CHARGE`` minus the electron count (``NELEC=`` of the SCF, ``Number of electrons:`` of
-    the CI), read only when each is printed with one value and every atom's printed charge is its atomic number.
-    The multiplicity is ``MS2`` of the SCF plus one.
+    the CI), read only when each is printed with one value, every electron count the deck writes is that value and
+    every atom's printed charge is its atomic number. The multiplicity is ``MS2`` of the SCF plus one, when every
+    spin the deck writes is that ``MS2``; the deck's one spin when no SCF prints it.
     """
     nuclear = set(_NUCLEAR_CHARGE.findall(text))
     scf = _SCF_ELECTRONS.findall(text)
-    electrons = {n for n, _ in scf} | set(_CI_ELECTRONS.findall(text))
-    spins = {ms2 for _, ms2 in scf}
+    deck_electrons, deck_spins = _deck_electrons_and_spins(text)
+    printed = {int(n) for n, _ in scf} | {int(n) for n in _CI_ELECTRONS.findall(text)}
+    spins = {int(ms2) for _, ms2 in scf} | deck_spins
     tables = _atom_tables(text)
     all_electron_nuclei = bool(tables) and all(
         _SYMBOL_TO_Z.get(_element_of(label)) == charge for table in tables for label, charge, *_ in table
     )
     charge = None
-    if len(nuclear) == 1 and len(electrons) == 1 and all_electron_nuclei:
-        charge = int(nuclear.pop()) - int(electrons.pop())
-    multiplicity = int(spins.pop()) + 1 if len(spins) == 1 else None
+    if len(nuclear) == 1 and len(printed) == 1 and len(printed | deck_electrons) == 1 and all_electron_nuclei:
+        charge = int(nuclear.pop()) - printed.pop()
+    multiplicity = spins.pop() + 1 if len(spins) == 1 else None
     return charge, multiplicity
 
 
 _INNER_CORE = re.compile(r"^\s*NUMBER OF INNER CORE ORBITALS:\s+(\d+)", re.MULTILINE)
 _OUTER_CORE = re.compile(r"^\s*NUMBER OF OUTER CORE ORBITALS:\s+(\d+)", re.MULTILINE)
 _CORRELATED_CORE = re.compile(r"^\s*Number of core orbitals:\s+(\d+)", re.MULTILINE)
+_CLOSED_SHELL = re.compile(r"^\s*Number of closed-shell orbitals:\s+(\d+)", re.MULTILINE)
+_ACTIVE = re.compile(r"^\s*Number of active\s+orbitals:\s+(\d+)", re.MULTILINE)
+_PROGRAM = re.compile(r"PROGRAM \* (\S+)")
+#: Programs whose block states the orbitals a correlated method left out, and how an all-electron block is known:
+#: the CI programs print the electrons of the valence space, the others the orbitals that hold the electrons.
+_CORRELATED_PROGRAMS = {"CCSD": "orbitals", "MP2": "orbitals", "RMP2": "orbitals", "CI": "electrons", "MRCI-F12": "electrons"}
+_OTHER_PROGRAMS = frozenset({"SEWARD", "RHF-SCF", "MULTI", "OPT", "FREQUENCIES", "HESSIAN"})
+
+
+def _block_core(block: str, accounting: str, available: int, electrons: int | None) -> str | None:
+    """``frozen_core`` or ``all_electron`` for one correlated program block; ``None`` when it does not say.
+
+    The program prints no core line when it freezes nothing, so a block without one is all-electron only when
+    its own counts hold every electron.
+    """
+    core = {int(n) for n in _CORRELATED_CORE.findall(block)}
+    if core:
+        return "frozen_core" if core == {available} else None
+    if accounting == "electrons":
+        total = set(_CI_ELECTRONS.findall(block))
+        return "all_electron" if len(total) == 1 and total == set(_CI_VALENCE_ELECTRONS.findall(block)) else None
+    closed = {int(n) for n in _CLOSED_SHELL.findall(block)}
+    active = {int(n) for n in _ACTIVE.findall(block)}
+    if len(closed) != 1 or len(active) > 1 or electrons is None:
+        return None
+    return "all_electron" if 2 * closed.pop() + sum(active) == electrons else None
 
 
 def parse_reported_parameters(text: str) -> list[dict]:
     """Settings the log prints as used: whether the correlated programs froze the core orbitals.
 
-    ``frozen_core`` when every correlated program froze all the core orbitals the integral program counted,
-    ``all_electron`` when every one froze none of them; no row for a partial core, or a molecule with no core.
+    One row when every correlated program block of the log states the same treatment: ``frozen_core`` when each
+    froze all the core orbitals the integral program counted, ``all_electron`` when each froze none. No row for a
+    partial core, a molecule with no core, a block that does not say, or a program outside the tables above.
     """
     inner = {int(n) for n in _INNER_CORE.findall(text)}
     outer = {int(n) for n in _OUTER_CORE.findall(text)}
-    frozen = {int(n) for n in _CORRELATED_CORE.findall(text)}
-    if len(inner) != 1 or len(outer) != 1 or len(frozen) != 1:
+    if len(inner) != 1 or len(outer) != 1:
         return []
     available = inner.pop() + outer.pop()
     if available == 0:
         return []
-    (count,) = frozen
-    value = {available: "frozen_core", 0: "all_electron"}.get(count)
-    if value is None:
+    scf_electrons = {int(n) for n, _ in _SCF_ELECTRONS.findall(text)}
+    electrons = scf_electrons.pop() if len(scf_electrons) == 1 else None
+    headers = list(_PROGRAM.finditer(text))
+    treatments: set[str | None] = set()
+    for header, following in zip(headers, [*headers[1:], None], strict=True):
+        name = header.group(1)
+        if name in _OTHER_PROGRAMS:
+            continue
+        if name not in _CORRELATED_PROGRAMS:
+            return []
+        block = text[header.end() : following.start() if following else len(text)]
+        treatments.add(_block_core(block, _CORRELATED_PROGRAMS[name], available, electrons))
+    if len(treatments) != 1 or None in treatments:
         return []
+    (value,) = treatments
     return [{
         "raw_key": "Number of core orbitals",
-        "raw_value": str(count),
+        "raw_value": str(available if value == "frozen_core" else 0),
         "canonical_key": "core.frozen",
         "canonical_value": value,
         "section": "method",
