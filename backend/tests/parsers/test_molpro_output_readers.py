@@ -39,7 +39,7 @@ def _deck(*statements: str) -> str:
 
 F12 = ("ccsd(t)-f12", "ccsd(t)-f12a", "ccsd(t)-f12b")
 UF12 = ("uccsd(t)-f12", "uccsd(t)-f12a", "uccsd(t)-f12b")
-MRCI = ("mrci", "mrci+q", "mrci+davidson", "mrci(q)")
+MRCI = ("mrci", "mrci+q")
 
 
 def _level(text: str) -> tuple[list[str], str, str | None] | None:
@@ -604,3 +604,93 @@ def test_h2_reports_nothing_though_every_electron_is_correlated() -> None:
         .replace("closed-shell orbitals:   1 (   1", "closed-shell orbitals:   2 (   2")
     )
     assert [row["canonical_value"] for row in parse_reported_parameters(with_a_core)] == ["all_electron"]
+
+
+# ---------------------------------------------------------------------------
+# declared multireference spellings
+# ---------------------------------------------------------------------------
+
+_DAVIDSON_SPELLINGS = ["+Q", "+q", "+Davidson", "+davidson", "(Q)", "+Q(Davidson)", " + Q", " +Q (Davidson)"]
+
+
+@pytest.mark.parametrize("suffix", _DAVIDSON_SPELLINGS)
+@pytest.mark.parametrize(
+    ("fixture", "base", "canonical", "energy"),
+    [
+        ("mrci/nh2_radical", "MRCI", "mrci+q", -55.79346542),
+        ("mrci/nh2_radical", "MRCISD", "mrci+q", -55.79346542),
+        ("mrci_f12_nh2", "MRCI-F12", "mrci-f12+q", -55.81675073),
+        ("mrci_f12_nh2", "mrci-f12", "mrci-f12+q", -55.81675073),
+    ],
+)
+def test_every_davidson_spelling_of_both_families(fixture, base, canonical, energy, suffix) -> None:
+    assert molpro.canonical_declared_method(base + suffix) == canonical
+    assert parse_sp_energy(_read(fixture), declared_method=base + suffix) == pytest.approx(energy, abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("declared", "canonical"),
+    [("MRCI", "mrci"), ("MRCISD", "mrci"), ("mrci-f12", "mrci-f12"), ("MRCI - F12", "mrci-f12")],
+)
+def test_uncorrected_spellings(declared, canonical) -> None:
+    assert molpro.canonical_declared_method(declared) == canonical
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        "MRCI+Pople", "MRCI+QQ", "MRCIQ", "MRCI+Q+Q", "MRCI-F12+ACPF", "MRCI+Q(Pople)", "MRCI(Davidson)",
+        "MRCISD-F12+Q", "MRCISDT+Q", "Q", "+Q", "CASSCF+Q",
+    ],
+)
+def test_any_other_spelling_is_not_a_multireference_ci_method(declared) -> None:
+    assert molpro.canonical_declared_method(declared) not in ("mrci", "mrci+q", "mrci-f12", "mrci-f12+q")
+    assert parse_sp_energy(_read("mrci/nh2_radical"), declared_method=declared) is None
+    assert parse_sp_energy(_read("mrci_f12_nh2"), declared_method=declared) is None
+
+
+def test_a_method_of_another_family_keeps_its_own_key() -> None:
+    assert molpro.canonical_declared_method("CCSD(T)-F12b") == "ccsd(t)-f12b"
+    assert molpro.canonical_declared_method("B3LYP + Q") == "b3lyp + q"
+
+
+def test_the_davidson_suffix_table_has_no_other_row() -> None:
+    assert sorted(molpro.DAVIDSON_SUFFIXES) == ["(q)", "+davidson", "+q", "+q(davidson)"]
+
+
+# ---------------------------------------------------------------------------
+# no single-point energy from a job that moves the geometry
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("directive", ["optg", "{optg}", "frequencies", "{frequencies}", "freq"])
+@pytest.mark.parametrize(
+    ("fixture", "command", "declared"),
+    [
+        ("ch4_closed_shell", " ccsd(t)-f12;\n", None),
+        ("ch4_closed_shell", " ccsd(t)-f12;\n", "CCSD(T)-F12b"),
+        ("ch3_radical", " uccsd(t)-f12;\n", None),
+        ("mrci/nh2_radical", " {mrci;\n", "MRCI"),
+        ("mrci/nh2_radical", " {mrci;\n", "MRCI+Q"),
+        ("mrci_f12_nh2", " {mrci-f12;\n", "MRCI-F12"),
+        ("mrci_f12_nh2", " {mrci-f12;\n", "MRCI-F12+Q"),
+    ],
+)
+def test_no_family_gives_a_single_point_energy_from_a_job_that_moves_the_geometry(
+    fixture, command, declared, directive
+) -> None:
+    log = _read(fixture)
+    assert log.count(command) == 1
+    assert parse_sp_energy(log, declared_method=declared) is not None
+    assert parse_sp_energy(log.replace(command, f" {directive};\n{command}"), declared_method=declared) is None
+
+
+# ---------------------------------------------------------------------------
+# declared method given in several compared forms
+# ---------------------------------------------------------------------------
+
+
+def test_f12_convention_is_read_from_any_compared_form_of_the_declared_method() -> None:
+    log = _read("ch4_closed_shell")
+    assert parse_sp_energy(log, declared_method={"ccsd(t)-f12b/ri", "ccsd(t)-f12b"}) == pytest.approx(-40.454357142403)
+    assert parse_sp_energy(log, declared_method={"ccsd(t)-f12a/ri", "ccsd(t)-f12a"}) == pytest.approx(-40.457885930635)

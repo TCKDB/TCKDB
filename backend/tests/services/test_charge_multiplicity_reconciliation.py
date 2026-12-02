@@ -269,6 +269,15 @@ class TestRejectRatherThanGuess:
         parsed = parse_charge_multiplicity_from_log(log)
         assert parsed is None or parsed.charge is None
 
+    def test_molpro_written_charge_does_not_win_over_a_later_card_with_another_electron_count(self):
+        assert MOLPRO_DOUBLET.count(" uccsd(t)-f12;\n") == 1
+        parsed = parse_charge_multiplicity_from_log(MOLPRO_DOUBLET)
+        assert (parsed.charge, parsed.multiplicity) == (0, 2)
+        for card in ("wf,8,1,1", "wf,nelec=8,sym=1,spin=1"):
+            log = MOLPRO_DOUBLET.replace(" uccsd(t)-f12;\n", f" {{uccsd(t)-f12;{card}}}\n")
+            parsed = parse_charge_multiplicity_from_log(log)
+            assert parsed is None or parsed.charge is None, card
+
     def test_molpro_omitted_charge_keyword_is_not_assumed_neutral(self):
         """``wf,spin=0`` without ``charge=`` means unknown, not neutral."""
         log = "***  PROGRAM SYSTEM MOLPRO  ***\n basis=cc-pvtz\n wf,spin=0;\n"

@@ -26,6 +26,7 @@ from observed outputs, never from the Molpro manual.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 from app.chemistry.method_names import method_identity_key
@@ -444,14 +445,10 @@ def _detect_f12_ansatz_choice(text: str) -> str:
     return "a"
 
 
-def _f12_convention(text: str, declared_method: str | None) -> str:
-    """``"a"`` or ``"b"``: the convention the declared method names, else the one the basis selects."""
-    key = method_identity_key(declared_method) if declared_method else ""
-    if key.endswith("-f12a"):
-        return "a"
-    if key.endswith("-f12b"):
-        return "b"
-    return _detect_f12_ansatz_choice(text)
+def _f12_convention(text: str, declared: set[str]) -> str:
+    """``"a"`` or ``"b"``: the one convention the declared method's forms name, else the one the basis selects."""
+    named = {key[-1] for key in declared if key.endswith(("-f12a", "-f12b"))}
+    return named.pop() if len(named) == 1 else _detect_f12_ansatz_choice(text)
 
 
 def _parse_ccsd_f12_energy(text: str, want: str) -> float | None:
@@ -505,29 +502,53 @@ _MRCI_F12_RESULT = re.compile(rf"^\s*MRCI-F12/\S+ energy=\s*{_NUMBER}\s*$", re.M
 _SINGLES_CORRECTED = re.compile(
     rf"^\s*Singles corrected total energy for state\s+\d+\s+{_NUMBER}\s*$", re.MULTILINE
 )
-#: Declared multireference CI methods and the printed line each one's energy is.
+#: Spellings of the Davidson correction on a declared multireference CI method, longest first.
+DAVIDSON_SUFFIXES = ("+q(davidson)", "+davidson", "+q", "(q)")
+#: Spellings of the two multireference CI methods.
+_MRCI_NAMES = {"mrci": "mrci", "mrcisd": "mrci", "mrci-f12": "mrci-f12"}
+#: Declared multireference CI methods (canonical) and the printed line each one's energy is.
 _MRCI_DECLARED_LINE = {
-    "mrci": {"mrci": "total", "mrci+q": "davidson", "mrci+davidson": "davidson", "mrci(q)": "davidson"},
+    "mrci": {"mrci": "total", "mrci+q": "davidson"},
     "mrci_f12": {"mrci-f12": "f12_total", "mrci-f12+q": "davidson"},
 }
+
+
+def canonical_declared_method(method: str) -> str:
+    """``mrci``, ``mrci+q``, ``mrci-f12`` or ``mrci-f12+q`` for a declared spelling of one; else the method's key.
+
+    Case and whitespace are ignored; the correction is one of ``DAVIDSON_SUFFIXES``.
+    """
+    key = method_identity_key(method)
+    name = re.sub(r"\s+", "", key)
+    suffix = next((s for s in DAVIDSON_SUFFIXES if name.endswith(s)), "")
+    base = _MRCI_NAMES.get(name[: len(name) - len(suffix)])
+    return key if base is None else base + ("+q" if suffix else "")
+
+
+def _declared_forms(declared_method: str | Iterable[str] | None) -> set[str]:
+    """The canonical forms of the declared method, given as one name or as every form it is compared under."""
+    if declared_method is None:
+        return set()
+    names = [declared_method] if isinstance(declared_method, str) else declared_method
+    return {canonical_declared_method(name) for name in names}
 
 
 def _only(values: list[str]) -> float | None:
     return float(values[0]) if len(values) == 1 else None
 
 
-def _parse_mrci_energy(text: str, family: str, declared_method: str | None) -> float | None:
+def _parse_mrci_energy(text: str, family: str, declared: set[str]) -> float | None:
     """The multireference CI energy (Hartree) the declared method names; ``None`` without a declaration.
 
     * ``MRCI``: the ``MRCI/<basis> energy=`` result line, which is the ``!MRCI STATE`` energy when that is printed.
     * ``MRCI+Q``, ``MRCI-F12+Q``: ``Cluster corrected energies ... (Davidson, relaxed reference)``, the value the
-      program keeps as its Davidson energy. For MRCI-F12 it does not hold the singles correction.
+      program keeps as its Davidson energy.
     * ``MRCI-F12``: the ``MRCI-F12/<basis> energy=`` result line, which is the singles-corrected total.
 
     Each line must be printed once, so a multi-state job is not read.
     """
-    key = method_identity_key(declared_method) if declared_method else None
-    line = _MRCI_DECLARED_LINE[family].get(key or "")
+    lines = {_MRCI_DECLARED_LINE[family][key] for key in declared if key in _MRCI_DECLARED_LINE[family]}
+    line = lines.pop() if len(lines) == 1 else None
     if line == "davidson":
         return _only(_DAVIDSON_RELAXED.findall(text))
     if line == "total":
@@ -563,20 +584,25 @@ def _parse_ccsd_t_energy(text: str) -> float | None:
     return float(energies[0]) if len(energies) == 1 else None
 
 
-def parse_sp_energy(text: str, declared_method: str | None = None) -> float | None:
+def parse_sp_energy(text: str, declared_method: str | Iterable[str] | None = None) -> float | None:
     """Parse the single-point electronic energy in Hartree.
 
-    A multireference CI energy is the line the declared method names and is not read without a declaration. A
-    CCSD(T)-F12 energy is F12a or F12b as the declared method names it, else by basis; then plain CCSD(T).
-    Molpro's native unit is Hartree, so no conversion is applied.
+    ``declared_method`` is the declared method, or every form it is compared under. A multireference CI energy is
+    the line the declared method names and is not read without a declaration. A CCSD(T)-F12 energy is F12a or F12b
+    as the declared method names it, else by basis; then plain CCSD(T). Nothing is read from a deck that optimises
+    or runs frequencies: its log holds energies at more than one geometry. Molpro's native unit is Hartree.
     """
-    family = _detect_method_family(_extract_deck_lines(text))
+    deck_lines = _extract_deck_lines(text)
+    if any(command in _NOT_SINGLE_POINT for command, _ in _statements(deck_lines)):
+        return None
+    family = _detect_method_family(deck_lines)
+    declared = _declared_forms(declared_method)
 
     if family in ("mrci", "mrci_f12"):
-        return _parse_mrci_energy(text, family, declared_method)
+        return _parse_mrci_energy(text, family, declared)
     if family == "ccsd_t":
         return _parse_ccsd_t_energy(text)
-    return _parse_ccsd_f12_energy(text, _f12_convention(text, declared_method))
+    return _parse_ccsd_f12_energy(text, _f12_convention(text, declared))
 
 
 # ---------------------------------------------------------------------------
@@ -585,7 +611,7 @@ def parse_sp_energy(text: str, declared_method: str | None = None) -> float | No
 
 #: Deck command -> the level-of-theory names its energy is deposited under. ``ccsd(t)-f12`` prints an F12a and an
 #: F12b energy and its ``a``/``b`` forms only that one; ``mrci`` prints the MRCI energy and its cluster-corrected
-#: (Davidson) energy.
+#: (Davidson) energy. A declared multireference name is compared as ``canonical_declared_method`` gives it.
 COMMAND_LEVELS: dict[str, tuple[str, ...]] = {
     "hf": ("hf",),
     "rhf": ("rhf",),
@@ -601,7 +627,7 @@ COMMAND_LEVELS: dict[str, tuple[str, ...]] = {
     "uccsd(t)-f12a": ("uccsd(t)-f12a", "uccsd(t)-f12"),
     "uccsd(t)-f12b": ("uccsd(t)-f12b", "uccsd(t)-f12"),
     "rccsd(t)-f12": ("rccsd(t)-f12", "rccsd(t)-f12a", "rccsd(t)-f12b"),
-    "mrci": ("mrci", "mrci+q", "mrci+davidson", "mrci(q)"),
+    "mrci": ("mrci", "mrci+q"),
     "mrci-f12": ("mrci-f12", "mrci-f12+q"),
 }
 #: Commands that may come before the command whose level the job is.
@@ -615,6 +641,8 @@ _NON_METHOD_DIRECTIVES = frozenset(
 )
 #: Directives after which the log holds energies at more than one geometry.
 _GEOMETRY_MOVING_DIRECTIVES = frozenset({"optg", "frequencies"})
+#: No single-point energy is read from a deck with one of these; ``freq`` is declined, not read as ``frequencies``.
+_NOT_SINGLE_POINT = _GEOMETRY_MOVING_DIRECTIVES | {"freq"}
 #: Molpro's short basis names and the set each stands for (manual: basis-set tutorial and the F12 chapter).
 BASIS_ALIASES: dict[str, str] = {
     "vdz": "cc-pvdz",
@@ -750,6 +778,13 @@ def _deck_electrons_and_spins(text: str) -> tuple[set[int], set[int]]:
             elif not value and command == "wf" and position == 2:
                 spins.add(int(name))
     return electrons, spins
+
+
+def electron_counts_disagree(text: str) -> bool:
+    """Whether the deck's cards and the programs' printed counts name more than one electron count."""
+    deck_electrons, _ = _deck_electrons_and_spins(text)
+    printed = {int(n) for n, _ in _SCF_ELECTRONS.findall(text)} | {int(n) for n in _CI_ELECTRONS.findall(text)}
+    return len(printed | deck_electrons) > 1
 
 
 def parse_stated_charge_multiplicity(text: str) -> tuple[int | None, int | None]:

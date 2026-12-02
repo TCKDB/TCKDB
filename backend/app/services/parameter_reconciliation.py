@@ -365,6 +365,29 @@ def _basis_key(basis: str | None) -> str | None:
     return key
 
 
+def declared_method_keys(method: str) -> set[str]:
+    """Every form a declared method is compared under (see ``_method_keys``)."""
+    return _method_keys(method)
+
+
+def _program_method_keys(keys: set[str], program: str | None) -> set[str]:
+    """``keys`` plus the program's own spellings: Molpro's multireference CI names in canonical form."""
+    if program != "molpro":
+        return keys
+    from app.services.molpro_parameter_parser import canonical_declared_method
+
+    return keys | {canonical_declared_method(key) for key in keys}
+
+
+def _program_basis(basis: str, program: str | None) -> str:
+    """A declared basis as the program names it: a Molpro short name is the set it stands for."""
+    if program != "molpro":
+        return basis
+    from app.services.molpro_parameter_parser import BASIS_ALIASES
+
+    return BASIS_ALIASES.get(basis.strip().lower(), basis)
+
+
 def _jobs(method_basis: dict | None, jobs: list[dict] | None) -> list[dict]:
     """Every job's ``{"methods": [...], "basis": ...}``; the single ``method_basis`` when the parser gave no list."""
     if jobs:
@@ -535,7 +558,7 @@ def level_of_theory_warnings(
     all_jobs = _jobs(method_basis, jobs)
 
     stated_dispersions = frozenset(dispersions)
-    declared_keys = _method_keys(lot.method, stated_dispersions) if lot.method else set()
+    declared_keys = _program_method_keys(_method_keys(lot.method, stated_dispersions), declared) if lot.method else set()
 
     def method_ok(job: dict) -> bool:
         methods = _effective_methods(job.get("methods") or [])
@@ -549,7 +572,7 @@ def level_of_theory_warnings(
         basis = job.get("basis")
         if not basis or not lot.basis or basis.strip().lower() in _NO_BASIS:
             return True
-        return _basis_key(lot.basis) == _basis_key(basis)
+        return _basis_key(_program_basis(lot.basis, declared)) == _basis_key(basis)
 
     if any(method_ok(job) and basis_ok(job) for job in all_jobs):
         return []

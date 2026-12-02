@@ -129,8 +129,9 @@ def parse_sp_energy_from_log(text: str | None, declared_method: str | None = Non
     # another program's parser.
     if software == "molpro":
         from app.services.molpro_parameter_parser import parse_sp_energy as parse_molpro_sp_energy
+        from app.services.parameter_reconciliation import declared_method_keys
 
-        energy = parse_molpro_sp_energy(text, declared_method)
+        energy = parse_molpro_sp_energy(text, declared_method_keys(declared_method) if declared_method else None)
         return energy if energy is not None and math.isfinite(energy) else None
     if software == "orca":
         from app.services.orca_parameter_parser import parse_sp_energy

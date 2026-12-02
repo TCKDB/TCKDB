@@ -413,3 +413,99 @@ def test_multireference_energy_printed_for_two_states_is_named_as_not_read(clien
     assert MISMATCH not in [w["code"] for w in warnings]
     (coverage,) = _of(warnings, COVERAGE)
     assert coverage["context"] == {"program": "molpro", "not_read": ["single_point_energy"]}
+
+
+# ---------------------------------------------------------------------------
+# declared spellings
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+@pytest.mark.parametrize("suffix", ["+Q", "+davidson", "(Q)", "+Q(Davidson)", " + Q"])
+@pytest.mark.parametrize(
+    ("log", "base", "basis", "energy"),
+    [
+        ("mrci", "MRCI", "cc-pVTZ", -55.79346542),
+        ("mrci", "MRCISD", "cc-pVTZ", -55.79346542),
+        ("mrci_f12", "MRCI-F12", "aug-cc-pVTZ-F12", -55.81675073),
+    ],
+)
+def test_every_davidson_spelling_agrees_and_is_compared_with_the_davidson_energy(
+    client, log, base, basis, energy, suffix
+) -> None:
+    text = MRCI_LOG if log == "mrci" else MRCI_F12_LOG
+    _, warnings = _nh2(client, text, base + suffix, basis, energy)
+    assert [w["code"] for w in warnings if w["code"] in (DISAGREES, COVERAGE, MISMATCH)] == []
+    calc_id, warnings = _nh2(client, text, base + suffix, basis, None)
+    assert _of(warnings, COVERAGE) == []
+    row = client._db_session.get(CalculationSPResult, calc_id)
+    assert row.electronic_energy_hartree == pytest.approx(energy, abs=1e-12)
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_mrcisd_is_mrci(client) -> None:
+    _, warnings = _nh2(client, MRCI_LOG, "MRCISD", "cc-pVTZ", -55.786531070962)
+    assert [w["code"] for w in warnings if w["code"] in (DISAGREES, COVERAGE, MISMATCH)] == []
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+@pytest.mark.parametrize("method", ["MRCI-F12+Pople", "MRCI-F12+ACPF", "MRCI+Q"])
+def test_any_other_multireference_spelling_disagrees_and_its_energy_is_not_read(client, method) -> None:
+    _, warnings = _nh2(client, MRCI_F12_LOG, method, "aug-cc-pVTZ-F12", -55.81675073)
+    (warning,) = _of(warnings, DISAGREES)
+    assert warning["context"]["component"] == "method"
+    assert MISMATCH not in [w["code"] for w in warnings]
+    (coverage,) = _of(warnings, COVERAGE)
+    assert coverage["context"] == {"program": "molpro", "not_read": ["single_point_energy"]}
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+@pytest.mark.parametrize(
+    ("deck", "declared", "disagrees"),
+    [
+        (b"avtz", "AVTZ", False),
+        (b"avtz", "aug-cc-pVTZ", False),
+        (b"aug-cc-pvtz", "AVTZ", False),
+        (b"aug-cc-pvtz", "avtz", False),
+        (b"avtz", "AVQZ", True),
+        (b"aug-cc-pvtz", "VTZ", True),
+    ],
+)
+def test_a_declared_short_basis_name_is_the_set_it_stands_for(client, deck, declared, disagrees) -> None:
+    log = _n2h3_sp_log(b"uccsd(t)")
+    assert log.count(b" basis=aug-cc-pvtz\n") == 1 and log.count(b"=    AUG-CC-PVTZ\n") == 1
+    log = log.replace(b" basis=aug-cc-pvtz\n", b" basis=" + deck + b"\n").replace(
+        b"=    AUG-CC-PVTZ\n", b"=    " + deck.upper() + b"\n"
+    )
+    calc_id = _create(
+        client, "sp", method="UCCSD(T)", basis=declared, smiles="N[NH]", multiplicity=2, xyz=_xyz("NNHHH")
+    )
+    warnings = _attach(client, calc_id, log)
+    assert [w["context"]["component"] for w in _of(warnings, DISAGREES)] == (["basis"] if disagrees else [])
+    assert _of(warnings, COVERAGE) == []
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+@pytest.mark.parametrize(
+    ("method", "energy", "mismatch"),
+    [
+        ("CCSD(T)-F12b/RI", CH4_F12B_ENERGY, False),
+        ("CCSD(T)-F12b/RI", CH4_ENERGY, True),
+        ("CCSD(T)-F12a/RI", CH4_ENERGY, False),
+    ],
+)
+def test_f12_energy_follows_the_declared_method_as_the_level_check_reads_it(client, method, energy, mismatch) -> None:
+    calc_id = _create(client, "sp", method=method, basis="cc-pVTZ-F12", sp_energy=energy)
+    warnings = _attach(client, calc_id, CH4_LOG)
+    assert _of(warnings, DISAGREES) == []
+    assert (MISMATCH in [w["code"] for w in warnings]) is mismatch
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_multireference_energy_is_not_read_from_a_job_that_optimises(client) -> None:
+    assert MRCI_LOG.count(b" {mrci;\n") == 1
+    log = MRCI_LOG.replace(b" {mrci;\n", b" optg;\n {mrci;\n")
+    _, warnings = _nh2(client, log, "MRCI+Q", "cc-pVTZ", -55.79346542)
+    assert MISMATCH not in [w["code"] for w in warnings]
+    (coverage,) = _of(warnings, COVERAGE)
+    assert "single_point_energy" in coverage["context"]["not_read"]

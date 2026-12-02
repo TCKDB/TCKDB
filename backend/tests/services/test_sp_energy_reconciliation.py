@@ -146,6 +146,14 @@ def test_dispatcher_extracts_real_molpro_energy() -> None:
     assert parse_sp_energy_from_log(_read("mrci/nh2_radical"), "MRCI+Q") == NH2_ENERGY
 
 
+def test_molpro_energy_follows_the_declared_method_as_the_level_check_reads_it() -> None:
+    log = _read("ch4_closed_shell")
+    assert parse_sp_energy_from_log(log, "CCSD(T)-F12b/RI") == -40.454357142403
+    assert parse_sp_energy_from_log(log, "CCSD(T)-F12a/RI") == CH4_ENERGY
+    assert parse_sp_energy_from_log(log, "CCSD(T,FC)-F12b") in (-40.454357142403, CH4_ENERGY)
+    assert parse_sp_energy_from_log(_read("mrci/nh2_radical"), "MRCI + Q (Davidson)") == NH2_ENERGY
+
+
 def test_dispatcher_gate_is_case_insensitive() -> None:
     # A lowercased banner still routes to the Molpro parser.
     log = _read("ch4_closed_shell").lower()
