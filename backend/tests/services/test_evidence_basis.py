@@ -42,6 +42,7 @@ from app.db.models.network_pdep import (
 )
 from app.db.models.statmech import Statmech
 from app.services.evidence_basis import derive_basis, stronger_basis
+from app.services.network_energy_sources import accepted_energy_source_types
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_network_solve_source_calculation,
@@ -280,17 +281,24 @@ def test_one_calculation_never_fills_both_roles(db_session, type_) -> None:
 # ---------------------------------------------------------------------------
 
 
+STRANGER_LOG = "a logged input owned by another species entry"
+
+
 def _composite(session, entry, *, assembly, logged, inputs=()):
     """A composite calculation; ``inputs`` is the ``logged`` flag of each input calculation."""
     composite = _calc(session, logged=logged, type=CalculationType.composite, entry=entry)
     session.add(CalculationCompositeResult(calculation_id=composite.id, assembly=assembly))
     for position, input_logged in enumerate(inputs):
+        if input_logged == STRANGER_LOG:
+            input_calc = _calc(session, logged=LOG, entry=_entry(session))
+        else:
+            input_calc = _calc(session, logged=input_logged, entry=entry)
         session.add(
             CalculationCompositeInput(
                 calculation_id=composite.id,
                 term_position=position,
                 slot=CompositeInputSlot.value,
-                input_calculation_id=_calc(session, logged=input_logged, entry=entry).id,
+                input_calculation_id=input_calc.id,
             )
         )
     session.flush()
@@ -306,6 +314,12 @@ def _composite(session, entry, *, assembly, logged, inputs=()):
         pytest.param(CompositeAssembly.assembled, LOG, (NO_LOG, NO_LOG), CALCULATIONS, id="assembled-row-log-only"),
         pytest.param(CompositeAssembly.assembled, LOG, (LOG, NO_LOG), CALCULATIONS, id="assembled-one-input-unlogged"),
         pytest.param(CompositeAssembly.assembled, LOG, (), CALCULATIONS, id="assembled-without-inputs"),
+        pytest.param(
+            CompositeAssembly.assembled, LOG, (LOG, STRANGER_LOG), CALCULATIONS, id="assembled-input-of-another-entry"
+        ),
+        pytest.param(
+            CompositeAssembly.program_run, LOG, (STRANGER_LOG,), WITH_OUTPUTS, id="program-run-inputs-are-not-read"
+        ),
     ],
 )
 @pytest.mark.parametrize("record", ["statmech", "thermo"])
@@ -334,6 +348,43 @@ def test_an_assembled_composite_needs_a_log_on_every_input(
     assert _one(db_session, record_type, product) is expected
 
 
+@pytest.mark.parametrize(
+    ("input_owner", "expected"),
+    [
+        pytest.param("same", WITH_OUTPUTS, id="input-of-the-same-transition-state"),
+        pytest.param("other_ts", CALCULATIONS, id="input-of-another-transition-state"),
+        pytest.param("species", CALCULATIONS, id="input-of-a-species"),
+    ],
+)
+def test_an_assembled_composite_of_a_transition_state_reads_its_own_inputs_only(
+    db_session, input_owner, expected
+) -> None:
+    reactant = _entry(db_session)
+    reaction_entry = _reaction_entry(db_session, [reactant], [_entry(db_session)])
+    ts_entry = _ts_entry(db_session, reaction_entry)
+    owner = {
+        "same": {"ts_entry": ts_entry},
+        "other_ts": {"ts_entry": _ts_entry(db_session, reaction_entry)},
+        "species": {"entry": reactant},
+    }[input_owner]
+    composite = _calc(db_session, logged=NO_LOG, type=CalculationType.composite, ts_entry=ts_entry)
+    db_session.add(CalculationCompositeResult(calculation_id=composite.id, assembly=CompositeAssembly.assembled))
+    db_session.add(
+        CalculationCompositeInput(
+            calculation_id=composite.id,
+            term_position=0,
+            slot=CompositeInputSlot.value,
+            input_calculation_id=_calc(db_session, logged=LOG, **owner).id,
+        )
+    )
+    statmech = _ts_statmech(db_session, ts_entry)
+    attach_statmech_source_calculation(
+        db_session, statmech=statmech, calculation=composite, role=StatmechCalculationRole.composite
+    )
+    _link_statmech(db_session, statmech, [("freq", LOG)], ts_entry=ts_entry)
+    assert _one(db_session, SubmissionRecordType.statmech, statmech) is expected
+
+
 # ---------------------------------------------------------------------------
 # an electron and a dummy atom
 # ---------------------------------------------------------------------------
@@ -342,7 +393,7 @@ def test_an_assembled_composite_needs_a_log_on_every_input(
 @pytest.mark.parametrize(
     ("species", "expected"),
     [
-        pytest.param({"smiles": "[*]", "multiplicity": 1}, WITH_OUTPUTS, id="dummy-atom"),
+        pytest.param({"smiles": "[*]", "multiplicity": 1}, PARTIAL, id="dummy-atom"),
         pytest.param(
             {"smiles": "[e-]", "multiplicity": 2, "charge": -1, "kind": MoleculeKind.electron},
             PARTIAL,
@@ -519,6 +570,19 @@ def test_transport_basis(db_session, links, expected) -> None:
     assert _one(db_session, SubmissionRecordType.transport, transport) is expected
 
 
+@pytest.mark.parametrize("type_", list(CalculationType))
+def test_transport_source_of_any_calculation_type_counts(db_session, type_) -> None:
+    entry = _entry(db_session)
+    transport = make_transport(db_session, species_entry=entry)
+    attach_transport_source_calculation(
+        db_session,
+        transport=transport,
+        calculation=_calc(db_session, logged=LOG, type=type_, entry=entry),
+        role=TransportCalculationRole.full_transport,
+    )
+    assert _one(db_session, SubmissionRecordType.transport, transport) is WITH_OUTPUTS
+
+
 # ---------------------------------------------------------------------------
 # kinetics
 # ---------------------------------------------------------------------------
@@ -620,6 +684,19 @@ _KINETICS_CASES = [
     pytest.param(_full(freq="other_ts"), PARTIAL, id="ts-freq-of-another-reaction"),
     pytest.param(_full(ts_energy="r1", freq="r1"), PARTIAL, id="ts-links-owned-by-a-reactant"),
     pytest.param(_full(ts_energy="second_ts", freq="second_ts"), WITH_OUTPUTS, id="another-ts-entry-of-this-reaction"),
+    pytest.param(_full(freq="second_ts"), PARTIAL, id="ts-energy-and-freq-of-different-ts-entries"),
+    pytest.param(_full(ts_energy="second_ts"), PARTIAL, id="ts-freq-and-energy-of-different-ts-entries"),
+    pytest.param(
+        [*_full(), ("freq", "second_ts", LOG)], WITH_OUTPUTS, id="a-second-ts-entry-with-a-freq-only-changes-nothing"
+    ),
+    pytest.param(
+        [*_full(freq="second_ts"), ("ts_energy", "second_ts", LOG)],
+        WITH_OUTPUTS,
+        id="one-ts-entry-with-both-beside-one-with-an-energy-only",
+    ),
+    pytest.param(
+        [*_full(), ("ts_energy", "second_ts", NO_LOG)], CALCULATIONS, id="every-ts-energy-of-the-reaction-needs-a-log"
+    ),
     pytest.param(_full(ts_energy="reverse_ts", freq="reverse_ts"), WITH_OUTPUTS, id="ts-entry-of-the-reverse-reaction"),
     pytest.param(_full(ts_energy=CalculationType.composite), WITH_OUTPUTS, id="composite-ts-energy"),
     pytest.param(_full(ts_energy=CalculationType.opt), PARTIAL, id="opt-as-ts-energy"),
@@ -680,6 +757,72 @@ def test_kinetics_on_a_reaction_entry_missing_a_side_is_never_complete(db_sessio
     assert _one(db_session, SubmissionRecordType.kinetics, kinetics) is PARTIAL
 
 
+def _sibling(session, entry):
+    """Another entry of the same species."""
+    return make_species_entry(session, entry.species, stereo_label=f"sibling-of-{entry.id}")
+
+
+def _ts_of(session, reactants, products, *, reversible=True):
+    """A transition-state entry of a new reaction entry ``reactants -> products``."""
+    reaction = make_chem_reaction(
+        session,
+        reactants=[entry.species for entry in reactants],
+        products=[entry.species for entry in products],
+        reversible=reversible,
+    )
+    entry = make_reaction_entry(session, reaction=reaction, reactant_entries=reactants, product_entries=products)
+    return _ts_entry(session, entry)
+
+
+# The record is A + B -> C; each case is the reaction entry its transition state is of (``=>``: irreversible).
+_TS_ENTRY_CASES = [
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [a, b], [c]), WITH_OUTPUTS, id="A+B->C"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [b, a], [c]), WITH_OUTPUTS, id="B+A->C"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [c], [a, b]), WITH_OUTPUTS, id="C->A+B"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [a, b], [c], reversible=False), WITH_OUTPUTS, id="A+B=>C"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [c], [a, b], reversible=False), WITH_OUTPUTS, id="C=>A+B"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [c], [a]), PARTIAL, id="C->A"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [c], [a, b, d]), PARTIAL, id="C->A+B+D"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [a], [c]), PARTIAL, id="A->C"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [a, b, d], [c]), PARTIAL, id="A+B+D->C"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [a, b], [d]), PARTIAL, id="A+B->D"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [a, c], [b]), PARTIAL, id="A+C->B"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [a], [b]), PARTIAL, id="A->B"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [_sibling(s, a), b], [c]), PARTIAL, id="another-entry-of-A"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [c], [_sibling(s, a), b]), PARTIAL, id="reverse-other-entry-of-A"),
+    pytest.param(lambda s, a, b, c, d: _ts_of(s, [a, b], [_sibling(s, c)]), PARTIAL, id="another-entry-of-C"),
+]
+
+
+@pytest.mark.parametrize(("ts_entry_of", "expected"), _TS_ENTRY_CASES)
+def test_kinetics_counts_a_transition_state_of_the_same_species_entries(db_session, ts_entry_of, expected) -> None:
+    world = _Reaction(db_session)
+    a, b, c, d = world.reactants[0], world.reactants[1], world.products[0], _entry(db_session)
+    world.owners["case_ts"] = (None, ts_entry_of(db_session, a, b, c, d))
+    kinetics = world.kinetics(_full(ts_energy="case_ts", freq="case_ts"))
+    assert _one(db_session, SubmissionRecordType.kinetics, kinetics) is expected
+
+
+# The record is 2 A -> C, its reaction entry naming one entry of A twice.
+@pytest.mark.parametrize(
+    ("ts_entry_of", "expected"),
+    [
+        pytest.param(lambda s, a, c: _ts_of(s, [a, a], [c]), WITH_OUTPUTS, id="2A->C"),
+        pytest.param(lambda s, a, c: _ts_of(s, [c], [a, a]), WITH_OUTPUTS, id="C->2A"),
+        pytest.param(lambda s, a, c: _ts_of(s, [c], [a]), PARTIAL, id="C->A"),
+        pytest.param(lambda s, a, c: _ts_of(s, [a], [c]), PARTIAL, id="A->C"),
+        pytest.param(lambda s, a, c: _ts_of(s, [c], [a, a, a]), PARTIAL, id="C->3A"),
+        pytest.param(lambda s, a, c: _ts_of(s, [c, c], [a, a]), PARTIAL, id="2C->2A"),
+    ],
+)
+def test_kinetics_holds_a_transition_state_to_how_often_an_entry_is_named(db_session, ts_entry_of, expected) -> None:
+    a, c = _entry(db_session), _entry(db_session)
+    world = _Reaction(db_session, reactants=[a, a], products=[c])
+    world.owners["case_ts"] = (None, ts_entry_of(db_session, a, c))
+    kinetics = world.kinetics(_full(without="r2", ts_energy="case_ts", freq="case_ts"))
+    assert _one(db_session, SubmissionRecordType.kinetics, kinetics) is expected
+
+
 # ---------------------------------------------------------------------------
 # network solve
 # ---------------------------------------------------------------------------
@@ -732,18 +875,40 @@ class _Solve:
         owners=None,
         types=None,
         extra=(),
+        path=None,
+        convention=None,
     ):
         """Store the state energies and barrier, citing each name in ``sources``.
+
+        ``path`` stores a micro-reaction of the channel: ``saddle`` names the
+        barrier's transition state, ``other_saddle`` another one, ``barrierless``
+        none. ``convention`` replaces the correction convention of every energy
+        and barrier.
 
         ``owners`` and ``types`` replace the owner or calculation type of a named
         source. ``extra`` adds ``second_well`` (a well with a sourced energy and
         no frequency of its own), ``empty_state`` (a state with an unsourced
-        energy and no participants) or ``stray_freq`` (an unlogged ``well_freq``
-        of a species outside the network).
+        energy and no participants), ``state_without_energy`` (a state of the
+        network the solve states no energy for) or ``stray_freq`` (an unlogged
+        ``well_freq`` of a species outside the network).
         """
         session = self.session
         owners = owners or {}
         types = types or {}
+        conventions = {**_CONVENTIONS, **({"correction_convention": convention} if convention else {})}
+        if path is not None:
+            named = {
+                "saddle": self.ts_entry,
+                "other_saddle": _ts_entry(session, self.reaction_entry),
+                "barrierless": None,
+            }[path]
+            session.add(
+                NetworkChannelMicroReaction(
+                    channel_id=self.channel.id,
+                    reaction_entry_id=self.reaction_entry.id,
+                    transition_state_entry_id=named.id if named is not None else None,
+                )
+            )
 
         def calc(name, *, type=CalculationType.sp, entry=None, ts_entry=None):
             who = owners.get(name)
@@ -766,7 +931,7 @@ class _Solve:
                     state_id=self.well.id,
                     energy_kj_mol=-30.0,
                     source_calculation_id=calc("well", entry=self.well_entry).id if "well" in sources else None,
-                    **_CONVENTIONS,
+                    **conventions,
                 )
             )
         if "pair" in states:
@@ -777,7 +942,7 @@ class _Solve:
                     state_id=self.pair.id,
                     energy_kj_mol=0.0,
                     source_calculation_id=direct,
-                    **_CONVENTIONS,
+                    **conventions,
                 )
             )
             session.flush()
@@ -807,7 +972,7 @@ class _Solve:
                     forward_barrier_kj_mol=100.0,
                     reverse_barrier_kj_mol=70.0,
                     source_calculation_id=calc("barrier", ts_entry=self.ts_entry).id if "barrier" in sources else None,
-                    **_CONVENTIONS,
+                    **conventions,
                 )
             )
         role_owner = {
@@ -848,6 +1013,12 @@ class _Solve:
             session.add(
                 NetworkSolveStateEnergy(solve_id=self.solve.id, state_id=state.id, energy_kj_mol=5.0, **_CONVENTIONS)
             )
+        if "state_without_energy" in extra:
+            entry = _entry(session)
+            state = make_network_state(
+                session, network=self.network, kind=NetworkStateKind.bimolecular, composition_hash=f"bare-{entry.id}"
+            )
+            attach_network_state_participant(session, state=state, species_entry=entry)
         if "stray_freq" in extra:
             attach_network_solve_source_calculation(
                 session,
@@ -924,6 +1095,62 @@ _SOLVE_CASES = [
         id="no-barrier-needs-no-barrier-freq",
     ),
     pytest.param({"sources": ("well_freq", "barrier_freq"), "states": ()}, PARTIAL, id="no-state-energies"),
+    pytest.param(
+        {"sources": ("well", "well_freq", "barrier", "barrier_freq"), "states": ("well",)},
+        PARTIAL,
+        id="energy-for-the-well-only",
+    ),
+    pytest.param(
+        {"sources": ("pair_first", "pair_second", "barrier", "barrier_freq"), "states": ("pair",)},
+        PARTIAL,
+        id="energy-for-the-bimolecular-state-only",
+    ),
+    pytest.param(
+        {"sources": _complete(), "extra": ("state_without_energy",)}, PARTIAL, id="network-state-without-energy"
+    ),
+    pytest.param({"sources": _complete(), "path": "saddle"}, WITH_OUTPUTS, id="saddle-path-with-its-barrier"),
+    pytest.param(
+        {"sources": _complete(without="barrier_freq"), "barrier": False, "path": "saddle"},
+        PARTIAL,
+        id="every-state-sourced-but-the-saddle-path-has-no-barrier",
+    ),
+    pytest.param(
+        {"sources": _complete(), "path": "other_saddle"}, PARTIAL, id="barrier-of-another-ts-than-the-path-names"
+    ),
+    pytest.param(
+        {"sources": _complete(without="barrier_freq"), "barrier": False, "path": "barrierless"},
+        WITH_OUTPUTS,
+        id="barrierless-path-needs-no-barrier",
+    ),
+    *(
+        pytest.param({"sources": _complete(), "types": {name: type_}}, expected, id=f"{type_.value}-as-{name}-energy")
+        for name in ("well", "pair_second", "barrier")
+        for type_, expected in (
+            (CalculationType.sp, WITH_OUTPUTS),
+            (CalculationType.opt, WITH_OUTPUTS),
+            (CalculationType.composite, WITH_OUTPUTS),
+            (CalculationType.freq, WITH_OUTPUTS),
+            (CalculationType.irc, PARTIAL),
+            (CalculationType.scan, PARTIAL),
+            (CalculationType.path_search, PARTIAL),
+            (CalculationType.conf, PARTIAL),
+        )
+    ),
+    *(
+        pytest.param(
+            {"sources": _complete(), "types": {name: type_}, "convention": EnergyCorrectionConvention.electronic_only},
+            expected,
+            id=f"{type_.value}-as-{name}-electronic-energy",
+        )
+        for name in ("well", "pair_second", "barrier")
+        for type_, expected in (
+            (CalculationType.sp, WITH_OUTPUTS),
+            (CalculationType.opt, WITH_OUTPUTS),
+            (CalculationType.composite, WITH_OUTPUTS),
+            (CalculationType.freq, PARTIAL),
+            (CalculationType.scan, PARTIAL),
+        )
+    ),
 ]
 
 
@@ -940,6 +1167,33 @@ def test_network_solve_basis(db_session, build, expected) -> None:
 def test_one_species_taken_twice_is_sourced_by_its_one_calculation(db_session, unlogged, expected) -> None:
     solve = _Solve(db_session, dimer=True).build(_complete(without="pair_second"), pair_direct=True, unlogged=unlogged)
     assert _one(db_session, SubmissionRecordType.network_solve, solve) is expected
+
+
+@pytest.mark.parametrize(
+    ("convention", "expected"),
+    [
+        (EnergyCorrectionConvention.electronic_only, {"sp", "opt", "composite"}),
+        (EnergyCorrectionConvention.electronic_plus_zpe, {"sp", "opt", "freq", "composite"}),
+        (EnergyCorrectionConvention.atom_and_bond_corrected, {"sp", "opt", "freq", "composite"}),
+        (EnergyCorrectionConvention.thermal_enthalpy_298k, {"sp", "opt", "freq", "composite"}),
+        (EnergyCorrectionConvention.other, {"sp", "opt", "freq", "composite"}),
+    ],
+)
+def test_energy_source_types_the_upload_route_accepts(convention, expected) -> None:
+    assert {type_.value for type_ in accepted_energy_source_types(convention)} == expected
+
+
+def test_a_solve_of_a_network_without_states_is_never_complete(db_session) -> None:
+    solve = make_network_solve(
+        db_session, network=make_network(db_session, name=None), kind=NetworkSolveKind.computed, literature_id=None
+    )
+    attach_network_solve_source_calculation(
+        db_session,
+        solve=solve,
+        calculation=_calc(db_session, logged=LOG, entry=_entry(db_session)),
+        role=NetworkSolveCalculationRole.master_equation_run,
+    )
+    assert _one(db_session, SubmissionRecordType.network_solve, solve) is PARTIAL
 
 
 def test_reported_network_solve_is_none_whatever_it_cites(db_session) -> None:

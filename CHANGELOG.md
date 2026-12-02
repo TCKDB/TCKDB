@@ -28,7 +28,7 @@ dataset must never require a code release.
 ## Evidence basis stored on review rows (Unreleased)
 
 - `record_review` gains two nullable columns, `evidence_basis` (new `evidence_basis_kind` type, weakest first: `none`, `partial_calculations`, `calculations`, `calculations_with_outputs`) and `basis_checked_at`. Rows that exist before the migration stay NULL.
-- Every deposit route stores the basis of the statmech, thermo, kinetics, transport and network-solve records it creates. It is derived from stored rows: a calculation is counted for a role only when its type fits the role and it is owned by the subject it is counted for, and the top value needs an output log on every counted calculation (on every input of an assembled composite). A network fit has no review row and reads its solve's.
+- Every deposit route stores the basis of the statmech, thermo, kinetics, transport and network-solve records it creates. It is derived from stored rows: a calculation is counted for a role only when its type fits the role and it is owned by the subject it is counted for, and the top value needs an output log on every counted calculation (on every input of an assembled composite). A kinetics record needs the energy and the frequencies of one transition-state entry; a network solve needs an energy for every state of its network and a barrier for every path that names a transition state. A network fit has no review row and reads its solve's.
 - `backend/scripts/check_evidence_basis.py` compares the stored basis of every product record with the derived one and reports records with no review row, records not yet stamped and stale stamps separately. It writes nothing.
 - No API response, selection, export or review rule reads the new columns.
 
