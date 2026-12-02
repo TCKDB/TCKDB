@@ -199,7 +199,7 @@ def persist_conformer_upload(
     )
     session.add(observation)
     session.flush()
-    settle_conformer_basin(session, observation, fingerprint, smiles=smiles)
+    basin_warning = settle_conformer_basin(session, observation, fingerprint, smiles=smiles, field="geometry")
 
     # Anchor ALL calculations (primary + additional) to this conformer
     # observation so the structure context is unambiguous.
@@ -413,6 +413,8 @@ def persist_conformer_upload(
         )
     energy_warnings.extend(provenance_warnings)
     energy_warnings.extend(edge_warnings)
+    if basin_warning is not None:
+        energy_warnings.append(basin_warning)
 
     return ConformerUploadOutcome(
         observation=observation,

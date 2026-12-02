@@ -578,7 +578,15 @@ def persist_network_pdep_upload(
             )
             session.add(observation)
             session.flush()
-            settle_conformer_basin(session, observation, fingerprint, smiles=sp.species_entry.smiles)
+            basin_warning = settle_conformer_basin(
+                session,
+                observation,
+                fingerprint,
+                smiles=sp.species_entry.smiles,
+                field=f"species[{sp.key!r}].conformers[{conf.key!r}].geometry",
+            )
+            if basin_warning is not None:
+                warning_sink.append(basin_warning)
             observation_id_by_geometry_key[conf.geometry.key] = observation.id
             observation_id_by_conformer_key.setdefault(sp.key, {})[
                 conf.key

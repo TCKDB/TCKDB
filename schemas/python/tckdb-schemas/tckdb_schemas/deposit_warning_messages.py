@@ -516,6 +516,13 @@ RENDERED: dict[str, str] = {
         "multiplicity implies. The calculation was stored as deposited. Either the declared multiplicity or the spin "
         "state the program ran is wrong; this check cannot tell which."
     ),
+    # -- conformer basins ----------------------------------------------------------------------------------------
+    "conformer_basin_wide": (
+        "This optimised structure is in a conformer basin whose optimised structures are linked in a chain but are "
+        "not all within the matching tolerance of each other (a wide basin). The basin was kept whole: nothing was "
+        "split, moved or refused. Its structures may not all be one conformer, so check which structure a value "
+        "taken from this basin belongs to."
+    ),
 }
 
 
@@ -1591,6 +1598,23 @@ def _one_electron_hf(context: Mapping[str, Any]) -> str | None:
     return sentence
 
 
+def _basin_wide(context: Mapping[str, Any]) -> str | None:
+    span = _num(context.get("span_deg"))
+    heavy = _num(context.get("tolerance_heavy_deg"))
+    terminal = _num(context.get("tolerance_terminal_h_deg"))
+    count = _int(context.get("optimised_structures"))
+    if span is None or heavy is None or terminal is None or count is None:
+        return None
+    return (
+        f"This optimised structure is in a conformer basin of {count} optimised structures that are linked in a chain "
+        "but are not all within the matching tolerance of each other (a wide basin): the largest difference in one "
+        f"torsion between two of them is {span:.1f} degrees, against a tolerance of {heavy:g} degrees for a "
+        f"heavy-atom rotor and {terminal:g} degrees for a one- or two-hydrogen rotor. The basin was kept whole: "
+        "nothing was split, moved or refused. Its structures may not all be one conformer, so check which structure "
+        "a value taken from this basin belongs to."
+    )
+
+
 def _tunneling(context: Mapping[str, Any]) -> str | None:
     model = _token(context.get("tunneling_model"), frozenset({"wigner", "eckart", "sct", "other"}))
     if model is None:
@@ -2073,6 +2097,7 @@ _WITH_CONTEXT: dict[str, Any] = {
     "t1_diagnostic_above_closed_shell_threshold": _t1_above_closed_shell_threshold,
     "spin_contamination_above_conventional_threshold": _spin_contamination,
     "spin_expected_contradicts_multiplicity": _spin_expected_contradicts,
+    "conformer_basin_wide": _basin_wide,
     "hessian_not_stored_unparseable": _hessian_not_stored("hessian_not_stored_unparseable"),
     "hessian_not_stored_failed": _hessian_not_stored("hessian_not_stored_failed"),
     "hessian_not_stored_no_unique_input_geometry": _hessian_not_stored("hessian_not_stored_no_unique_input_geometry"),

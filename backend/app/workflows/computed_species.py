@@ -380,6 +380,7 @@ def persist_computed_species_upload(
 
     # Step 3: per conformer, resolve geometry + group + observation.
     conformer_outcomes: list[ConformerUploadOutcomeInBundle] = []
+    basin_warnings: list[UploadWarning] = []
     for conf_in in request.conformers:
         geometry = resolve_geometry_payload(session, conf_in.geometry)
 
@@ -405,7 +406,15 @@ def persist_computed_species_upload(
         )
         session.add(observation)
         session.flush()
-        settle_conformer_basin(session, observation, fingerprint, smiles=request.species_entry.smiles)
+        basin_warning = settle_conformer_basin(
+            session,
+            observation,
+            fingerprint,
+            smiles=request.species_entry.smiles,
+            field=f"conformers[{conf_in.key!r}].geometry",
+        )
+        if basin_warning is not None:
+            basin_warnings.append(basin_warning)
 
         # Step 4: primary opt + additionals. We replicate the
         # /uploads/conformers anchor-and-link logic here because the
@@ -627,7 +636,7 @@ def persist_computed_species_upload(
     # Non-blocking gaps surfaced on the upload response: single-point
     # energy reconciliation, absent statmech evidence, and absent
     # provenance on the scientific products this bundle carries.
-    upload_warnings: list[UploadWarning] = []
+    upload_warnings: list[UploadWarning] = list(basin_warnings)
 
     # An ``scf_stability`` block may name the job that measured it. Every
     # calculation exists now, so a key pointing at one declared later in the

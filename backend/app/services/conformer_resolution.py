@@ -47,6 +47,7 @@ from typing import TypeVar
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app.chemistry.basin_linkage import BasinShape
 from app.chemistry.basin_matching import (
     BasinMatchParams,
     compare_basins_symmetric,
@@ -64,6 +65,7 @@ from app.db.models.species import (
     ConformerObservation,
     SpeciesEntry,
 )
+from app.schemas.upload_warning import UploadWarning
 from app.services.conformer_basin_moves import (
     ReassignmentReport,
     Repairs,
@@ -82,9 +84,12 @@ from app.services.conformer_basin_store import (
     refile_non_defining,
     refresh_group_shape,
 )
+from app.services.deposit_warnings import note_warning_subject
 from app.services.record_review import RecordRef
 
 logger = logging.getLogger(__name__)
+
+W_CONFORMER_BASIN_WIDE = "conformer_basin_wide"
 
 T = TypeVar("T")
 
@@ -522,16 +527,20 @@ def settle_conformer_basin(
     fingerprint: TorsionFingerprint | None,
     *,
     smiles: str | None,
-) -> None:
+    field: str = "geometry",
+) -> UploadWarning | None:
     """Finish what ``resolve_conformer_group`` started, once the observation exists.
 
     Stores the observation's species-canonical coordinates, records any merge this role could not make (the owner
     role completes it), and re-derives the group's representative (medoid) and shape from its members. Call it right
     after the observation is flushed; the calculations need not be anchored yet.
+
+    Returns the ``conformer_basin_wide`` warning (see :func:`wide_basin_warning`) for the caller to return with the
+    upload, already noted as being about ``observation``. ``field`` is the payload path of the structure.
     """
     placement = getattr(fingerprint, "placement", None)
     if placement is None or smiles is None:
-        return
+        return None
     assert isinstance(placement, BasinPlacement)
     observation.mapped_coords_json = placement.mapped_coords
     session.flush()
@@ -549,7 +558,7 @@ def settle_conformer_basin(
         )
     match_params = BasinMatchParams.from_scheme_params(placement.params)
     compute_missing = _structures_of(session, smiles, placement.params)
-    refresh_group_shape(
+    shape = refresh_group_shape(
         session,
         observation.conformer_group_id,
         smiles=smiles,
@@ -558,6 +567,9 @@ def settle_conformer_basin(
         overrides={observation.id: (placement.defining, placement.mapped_coords)},
         added=observation.id if placement.defining else None,
     )
+    warning = wide_basin_warning(shape, match_params, defining=placement.defining, field=field)
+    if warning is not None:
+        note_warning_subject(session, warning, SubmissionRecordType.conformer_observation, observation.id)
     # The representative of a basin may have moved, or the partition changed: file the structures that define
     # nothing again, by the function the recompute uses, so that a recompute straight after changes nothing.
     refile_non_defining(
@@ -567,6 +579,28 @@ def settle_conformer_basin(
         params=match_params,
         compute_missing=compute_missing,
         defining_overrides={observation.id: placement.defining},
+    )
+    return warning
+
+
+def wide_basin_warning(
+    shape: BasinShape | None, params: BasinMatchParams, *, defining: bool, field: str
+) -> UploadWarning | None:
+    """The warning for a defining structure whose basin, with it, is not a clique; ``None`` otherwise.
+
+    A structure that defines nothing (a single point, a scan point, a partial optimisation) earns none.
+    """
+    if not defining or shape is None or shape.is_clique:
+        return None
+    return UploadWarning.from_code(
+        field=field,
+        code=W_CONFORMER_BASIN_WIDE,
+        context={
+            "span_deg": round(shape.span_deg, 1),
+            "tolerance_heavy_deg": params.tolerance_heavy_deg,
+            "tolerance_terminal_h_deg": params.tolerance_terminal_h_deg,
+            "optimised_structures": len(shape.distance_sums),
+        },
     )
 
 

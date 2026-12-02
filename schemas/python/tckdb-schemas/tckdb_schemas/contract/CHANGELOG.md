@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.180.0 - 2026-12-02
+
+One warning code is added: `conformer_basin_wide`, returned when a converged optimised structure is filed in a conformer basin whose optimised structures are linked in a chain but are not all within the matching tolerance of each other. Context: `span_deg`, `tolerance_heavy_deg`, `tolerance_terminal_h_deg` and `optimised_structures`. It is scientific check register entry 84. No model or payload shape changed.
+
 ## 0.179.0 - 2026-12-02
 
 A pseudo-species (`molecule_kind: pseudo`) is storable on every route that resolves a species: its `smiles` is a label, stored as sent and never parsed. A species is the label, charge and multiplicity, and reads back with `kind` `pseudo`, `stereo_kind` `achiral` and a placeholder `inchi_key`. A label is printable ASCII with no whitespace, `~`, `*` or `[#0]`, and no isotope, hydrogen count or charge number in brackets out of range, refused with `species_smiles_invalid` (422) otherwise. A label equal to a stored molecule's SMILES at the same charge and multiplicity is refused with `species_kind_conflict` (422).
