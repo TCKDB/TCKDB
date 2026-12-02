@@ -605,8 +605,8 @@ def parse_orca_log_input_geometry(text: str) -> ParsedInputGeometry:
 def parse_molpro_log_input_geometry(text: str) -> ParsedInputGeometry:
     """Parse the starting geometry a Molpro output log echoes with its deck.
 
-    Delegates to :func:`app.services.molpro_parameter_parser.parse_starting_geometry`: one angstrom Cartesian
-    block that the program's first coordinate table repeats.
+    Delegates to :func:`app.services.molpro_parameter_parser.parse_starting_geometry`: one Cartesian block that
+    the program's first coordinate table repeats.
     """
     from app.services.molpro_parameter_parser import parse_starting_geometry
 

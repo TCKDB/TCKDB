@@ -82,6 +82,11 @@ def test_level_of_theory_is_not_determinable(text) -> None:
     assert parse_level_of_theory(text) is None
 
 
+def test_partially_spin_adapted_commands_and_set_directives_are_in_the_tables() -> None:
+    text = _deck("gthresh,energy=1.d-8", "basis=cc-pVTZ-F12", "set,charge=0", "set,spin=1", "{rhf}", "{rccsd(t)-f12}")
+    assert parse_level_of_theory(text) == {"methods": ["rhf", *COMMAND_LEVELS["rccsd(t)-f12"]], "basis": "cc-pvtz-f12"}
+
+
 def test_comment_and_title_do_not_reach_the_level() -> None:
     text = _deck("***,title with mrci and basis=sto-3g", "basis=cc-pvtz  ! was cc-pvqz", "{hf}", "ccsd(t);")
     assert parse_level_of_theory(text) == {"methods": ["hf", "ccsd(t)"], "basis": "cc-pvtz"}
@@ -118,6 +123,29 @@ def test_deck_echoed_before_the_markers_is_read_when_the_coordinate_table_confir
     assert len(atoms) == 5
 
 
+def test_a_block_without_a_unit_is_angstrom_when_the_coordinate_table_confirms_it() -> None:
+    atoms, reason = parse_starting_geometry(_optg(" geometry={\n N      -1.38277000    0.40793700    0.39052800\n"))
+    assert reason is None
+    assert atoms[0] == ("N", -1.38277000, 0.40793700, 0.39052800)
+
+
+def test_a_bohr_block_is_converted_when_the_coordinate_table_confirms_it() -> None:
+    log = _read("uccsd_t_optg")
+    start = log.index(" geometry={angstrom;")
+    end = log.index("}", start)
+    rows = [
+        (1, "N", -2.613056593, 0.770889206, 0.737990964),
+        (2, "N", -4.437730786, 1.133433163, -0.684721474),
+        (3, "H", 0.644774554, -0.369723027, -0.523569410),
+        (4, "H", -2.073445298, 2.352733592, 1.748045798),
+        (5, "H", -5.091986096, 2.971467719, -0.596754723),
+    ]
+    block = " geometry={bohr;\n" + "\n".join(f" {el} {x:.9f} {y:.9f} {z:.9f}" for _, el, x, y, z in rows)
+    atoms, reason = parse_starting_geometry(log[:start] + block + log[end:])
+    assert reason is None
+    assert atoms[0] == pytest.approx(("N", -1.38277000, 0.40793700, 0.39052800), abs=1e-6)
+
+
 def _optg(geometry: str) -> str:
     return _read("uccsd_t_optg").replace(
         " geometry={angstrom;\n N      -1.38277000    0.40793700    0.39052800\n", geometry, 1
@@ -128,10 +156,14 @@ def _optg(geometry: str) -> str:
     ("text", "reason"),
     [
         pytest.param(
-            _optg(" geometry={\n N      -1.38277000    0.40793700    0.39052800\n"), "does not state angstrom", id="no_unit"
+            _optg(" geometry={bohr;\n N      -1.38277000    0.40793700    0.39052800\n"),
+            "first coordinate table",
+            id="angstrom_numbers_called_bohr",
         ),
         pytest.param(
-            _optg(" geometry={bohr;\n N      -1.38277000    0.40793700    0.39052800\n"), "does not state angstrom", id="bohr"
+            _optg(" geometry={\n N      -2.61305659    0.77088921    0.73799096\n"),
+            "first coordinate table",
+            id="bohr_numbers_without_a_unit",
         ),
         pytest.param(
             _optg(" geometry={angstrom;\n N      -1.38277000    0.40793700    0.39952800\n"),

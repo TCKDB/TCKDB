@@ -561,14 +561,19 @@ COMMAND_LEVELS: dict[str, tuple[str, ...]] = {
     "mp2": ("mp2",),
     "ccsd(t)": ("ccsd(t)",),
     "uccsd(t)": ("uccsd(t)",),
+    "rccsd(t)": ("rccsd(t)",),
     "ccsd(t)-f12": ("ccsd(t)-f12", "ccsd(t)-f12a", "ccsd(t)-f12b"),
     "uccsd(t)-f12": ("uccsd(t)-f12", "uccsd(t)-f12a", "uccsd(t)-f12b"),
+    "rccsd(t)-f12": ("rccsd(t)-f12", "rccsd(t)-f12a", "rccsd(t)-f12b"),
     "mrci": ("mrci", "mrci+q", "mrci+davidson", "mrci(q)"),
     "mrci-f12": ("mrci-f12", "mrci-f12+q"),
 }
 #: Deck directives that name no method. A statement outside both tables makes the level not determinable.
 _NON_METHOD_DIRECTIVES = frozenset(
-    {"memory", "geometry", "basis", "int", "maxit", "wf", "file", "gprint", "optg", "frequencies", "thermo", "print"}
+    {
+        "memory", "geometry", "basis", "int", "maxit", "wf", "file", "gprint", "optg", "frequencies", "thermo",
+        "print", "set", "gthresh", "symmetry",
+    }
 )
 #: Directives after which the log holds energies at more than one geometry.
 _GEOMETRY_MOVING_DIRECTIVES = frozenset({"optg", "frequencies"})
@@ -726,21 +731,25 @@ _CARTESIAN_ROW = re.compile(r"^([A-Za-z]{1,2})\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(
 def parse_starting_geometry(text: str) -> tuple[list[tuple[str, float, float, float]] | None, str | None]:
     """``(atoms in angstrom, None)`` from the echoed deck's Cartesian block, or ``(None, reason)``.
 
-    Read only from one ``geometry={angstrom; ...}`` block of ``element x y z`` rows that the program's first
-    ``ATOMIC COORDINATES`` table (bohr) repeats atom for atom.
+    Read only from one ``geometry={...}`` block of ``element x y z`` rows that the program's first
+    ``ATOMIC COORDINATES`` table (bohr) repeats atom for atom. The block is in angstrom unless it says ``bohr``;
+    the table settles a unit the block gets wrong.
     """
     blocks = _GEOMETRY_BLOCK.findall(_deck_text(_extract_deck_lines(text)))
     if len(blocks) != 1:
         return None, "the Molpro log does not echo exactly one geometry block"
     rows = [row.strip() for row in re.split(r"[;\n]", blocks[0]) if row.strip()]
-    if not rows or rows[0].lower() != "angstrom":
-        return None, "the Molpro geometry block does not state angstrom"
+    scale = 1.0
+    if rows and rows[0].lower() in ("angstrom", "bohr"):
+        scale = BOHR_TO_ANGSTROM if rows[0].lower() == "bohr" else 1.0
+        rows = rows[1:]
     atoms: list[tuple[str, float, float, float]] = []
-    for row in rows[1:]:
+    for row in rows:
         match = _CARTESIAN_ROW.match(row)
         if match is None:
             return None, "the Molpro geometry block is not Cartesian 'element x y z' rows"
-        atoms.append((match.group(1).capitalize(), float(match.group(2)), float(match.group(3)), float(match.group(4))))
+        x, y, z = (float(match.group(i)) * scale for i in (2, 3, 4))
+        atoms.append((match.group(1).capitalize(), x, y, z))
     if not atoms:
         return None, "the Molpro geometry block is empty"
     tables = _atom_tables(text)

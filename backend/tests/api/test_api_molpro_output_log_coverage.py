@@ -182,8 +182,8 @@ def test_optimisation_log_gives_the_starting_geometry_and_earns_no_warning(clien
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
-def test_optimisation_log_without_a_stated_unit_names_the_starting_geometry(client) -> None:
-    log = OPTG_LOG.replace(b"geometry={angstrom;", b"geometry={", 1)
+def test_optimisation_log_whose_echoed_geometry_is_not_the_one_run_names_the_starting_geometry(client) -> None:
+    log = OPTG_LOG.replace(b" N      -1.38277000", b" N      -1.48277000", 1)
     assert log != OPTG_LOG
     calc_id = _create_n2h3_opt(client)
     (coverage,) = _of(_attach(client, calc_id, log), COVERAGE)

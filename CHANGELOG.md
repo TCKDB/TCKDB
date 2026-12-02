@@ -42,6 +42,14 @@ dataset must never require a code release.
 - `POST /submissions/{id}/approve` is refused with `submission_approval_blocked` (409), with the same `context`, when a linked record cannot move to `approved` (it is `rejected`) or a record of the superseded submission cannot move to `deprecated` (it is `under_review`); `target_status` says which. Nothing is written.
 - Approving a correction deprecates the superseded submission's records except an identity record in use as above; those are listed in the `curator_approved` event's `details_json.skipped_in_use_records`. `tckdb-schemas` 0.182.1, `tckdb-client` 0.224.0.
 
+## Molpro output logs are read in full (Unreleased)
+
+- A Molpro output log now yields every part `output_log_not_fully_read` lists. The method and basis of the echoed deck are compared with the declared level of theory and a difference is returned as `level_of_theory_disagrees_with_artifact`, as for Gaussian and ORCA. The commands compared are `hf`, `rhf`, `casscf`, `mp2`, `ccsd(t)`, `uccsd(t)`, `rccsd(t)`, their `-f12` forms, `mrci` and `mrci-f12`; a `-f12` coupled-cluster command agrees with a declared F12, F12a or F12b method, and `mrci` with MRCI, MRCI+Q and MRCI+Davidson. A deck with any other command, a variable assignment, more than one basis or no deck between the log's markers is not compared, and `level_of_theory_check` stays in the warning.
+- The starting geometry of a Molpro optimisation is read from the echoed `geometry={...}` Cartesian block (angstrom, or bohr when the block says so) when the log's first coordinate table repeats it atom for atom; otherwise `input_geometry` stays in the warning.
+- Charge is read from the nuclear charge and the electron count the programs print, when every program states the same count and no atom carries an effective core charge, so a deck that gives the electron count on a `wf` card is now compared with the declared charge. A `charge=` the deck writes and the programs contradict is not compared. Multiplicity falls back to the `MS2` the SCF prints.
+- A single-point energy is read from a plain `ccsd(t)` or `uccsd(t)` log that prints one such energy and runs no optimisation or frequency job. An MRCI-F12 energy is still not read: the log prints the MRCI-F12 energy, a singles-corrected energy and cluster-corrected energies, and does not say which the deposit holds.
+- The core the correlated programs report is stored as a reported `core.frozen` setting (`frozen_core` when every core orbital the integral program counts is frozen, `all_electron` when none is) and compared with a declared `core_treatment`.
+
 ## Calculation quality tag removed (Unreleased)
 
 - `calculation.quality` (`raw` / `curated` / `rejected`) and the `calc_quality` type are dropped. A calculation's standing is its review status and the findings recorded about it. The migration refuses to run while any calculation holds a value other than `raw`, and reports how many hold each.
