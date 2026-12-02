@@ -295,6 +295,7 @@ class _NetworkBase(ORMBaseSchema):
     id: int
     name: str | None = None
     description: str | None = None
+    surface_key: str | None = None
     created_at: datetime
     created_by: int | None = None
 

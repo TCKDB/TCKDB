@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
     NetworkKineticsModelKind,
+    NetworkStateKind,
     SubmissionRecordType,
 )
 from app.db.models.level_of_theory import LevelOfTheory
@@ -33,6 +34,7 @@ from app.db.models.network_pdep import (
     NetworkSolve,
     NetworkSolveSourceCalculation,
     NetworkState,
+    NetworkStateParticipant,
 )
 from app.db.models.reaction import ChemReaction, ReactionEntry
 from app.db.models.software import Software, SoftwareRelease
@@ -87,6 +89,8 @@ _MEANINGFUL_FILTER_FIELDS: tuple[str, ...] = (
     "species_entry_ref",
     "reaction_ref",
     "reaction_entry_ref",
+    "surface_key",
+    "well_species_entry_ref",
     "has_species",
     "has_reactions",
     "has_states",
@@ -230,6 +234,11 @@ def _run_network_query(
     )
     if short:
         return _empty_response(request, includes, offset, limit)
+    well_species_entry_id, short = _resolve_ref(
+        session, SpeciesEntry, request.well_species_entry_ref, "species_entry"
+    )
+    if short:
+        return _empty_response(request, includes, offset, limit)
 
     # --- candidate query ----------------------------------------------------
     stmt = select(Network.id, Network.created_at)
@@ -240,6 +249,8 @@ def _run_network_query(
         species_entry_id=species_entry_id,
         reaction_id=reaction_id,
         reaction_entry_id=reaction_entry_id,
+        surface_key=request.surface_key,
+        well_species_entry_id=well_species_entry_id,
     )
     stmt = _apply_evidence_filters(stmt, request)
     stmt = _apply_envelope_filters(stmt, request)
@@ -349,9 +360,21 @@ def _apply_identity_filters(
     species_entry_id: int | None,
     reaction_id: int | None,
     reaction_entry_id: int | None,
+    surface_key: str | None = None,
+    well_species_entry_id: int | None = None,
 ):
     if network_id is not None:
         stmt = stmt.where(Network.id == network_id)
+    if surface_key is not None:
+        stmt = stmt.where(Network.surface_key == surface_key)
+    if well_species_entry_id is not None:
+        stmt = stmt.where(
+            exists()
+            .where(NetworkState.network_id == Network.id)
+            .where(NetworkState.kind == NetworkStateKind.well)
+            .where(NetworkStateParticipant.state_id == NetworkState.id)
+            .where(NetworkStateParticipant.species_entry_id == well_species_entry_id)
+        )
     if species_entry_id is not None:
         stmt = stmt.where(
             exists().where(

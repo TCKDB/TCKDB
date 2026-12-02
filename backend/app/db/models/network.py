@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import BigInteger, ForeignKey, Text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,6 +27,8 @@ class Network(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
 
     name: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    #: ``<Hill formula>.q<charge>`` of any one state; set by the server, NULL for a network with no states.
+    surface_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True, index=True)
 
     literature_id: Mapped[Optional[int]] = mapped_column(
         BigInteger,
@@ -73,6 +75,13 @@ class Network(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     solves: Mapped[list["NetworkSolve"]] = relationship(
         back_populates="network",
         cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            r"surface_key IS NULL OR surface_key ~ '^([A-Z][a-z]?[0-9]*)*\.q-?[0-9]+$'",
+            name="surface_key_format",
+        ),
     )
 
 

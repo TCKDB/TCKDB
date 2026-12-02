@@ -171,6 +171,7 @@ from app.services import geometry_validation as geometry_validation_service
 from app.services import reaction_atom_map as reaction_atom_map_service
 from app.services.artifact_integrity import record_integrity_observation
 from app.services.artifact_storage import load_artifact_bytes
+from app.services.network_surface import state_surface_key
 from app.services.provenance_warnings import (
     W_NETWORK_WIDE_ENERGY_TRANSFER,
     W_REPORTED_NETWORK_SOLVE,
@@ -892,6 +893,30 @@ CHECK_NETWORK_STATES_ARE_DISTINCT_COMPOSITIONS = ScientificCheck(
     escape_hatch=(
         "Declare each state once, or make two states differ by stereo marks, a stereo label or a "
         "geometry on the species so they resolve to different entries."
+    ),
+)
+
+CHECK_NETWORK_STATES_LIE_ON_ONE_SURFACE = ScientificCheck(
+    group="Network composition and sources",
+    sort_key=3,
+    code=(
+        network_pdep.W_NETWORK_STATE_SURFACE_MISMATCH,
+        network_pdep.W_NETWORK_STATE_SURFACE_UNDETERMINED,
+    ),
+    asserts=(
+        "Every state of a network has the same atoms and the same total charge (stoichiometry counted, "
+        "isotopes as their element, a free electron as charge only), and a state holding a pseudo "
+        "species, whose composition is not known, is refused."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(
+        PythonCheck(state_surface_key),
+        PythonCheck(network_pdep.refuse_inconsistent_state_surface),
+    ),
+    escape_hatch=(
+        "Correct the participants or stoichiometry of the state that differs, deposit it in its own "
+        "network, or name a pseudo species by structure."
     ),
 )
 

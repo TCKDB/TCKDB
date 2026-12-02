@@ -1397,6 +1397,8 @@ PROVED_IN: dict[str, str] = {
     "network_channel_kind_mismatch": "workflows/test_network_channel_kind.py",
     "network_state_duplicate_composition": "workflows/test_network_pdep_duplicate_states.py",
     "network_state_duplicate_participant": "workflows/test_network_pdep_duplicate_states.py",
+    "network_state_surface_mismatch": "workflows/test_network_pdep_surface.py",
+    "network_state_surface_undetermined": "workflows/test_network_pdep_surface.py",
     "network_energy_source_subject_mismatch": "api/test_api_network_pdep_energy_source_subjects.py::test_a_well_cannot_cite_another_wells_single_point",
     "thermo_energy_level_contradiction": "api/test_api_composite_role_consistency.py",
     "statmech_energy_level_contradiction": "api/test_api_statmech_thermo_levels.py",

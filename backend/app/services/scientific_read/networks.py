@@ -295,6 +295,7 @@ def build_network_record(
         network_ref=n.public_ref,
         name=n.name,
         description=n.description,
+        surface_key=n.surface_key,
         solve_temperature_min_k=solve_tmin,
         solve_temperature_max_k=solve_tmax,
         solve_pressure_min_bar=solve_pmin,
@@ -1193,6 +1194,7 @@ def build_network_solve_record(
         network_ref=parent.public_ref if parent is not None else "",
         name=parent.name if parent is not None else None,
         description=parent.description if parent is not None else None,
+        surface_key=parent.surface_key if parent is not None else None,
     )
 
     # Cheap counts for evidence + available_sections.

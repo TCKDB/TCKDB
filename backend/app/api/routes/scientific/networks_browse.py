@@ -68,6 +68,10 @@ def scientific_networks_browse(
     species_entry_ref: str | None = Query(None),
     reaction_ref: str | None = Query(None),
     reaction_entry_ref: str | None = Query(None),
+    surface_key: str | None = Query(None, description="Exact surface key of the network, e.g. H4N2.q0."),
+    well_species_entry_ref: str | None = Query(
+        None, description="A species entry that is a well of the network (not a fragment, not a bath gas)."
+    ),
     has_species: bool | None = Query(None),
     has_reactions: bool | None = Query(None),
     has_states: bool | None = Query(None),
@@ -121,6 +125,8 @@ def scientific_networks_browse(
         species_entry_ref=species_entry_ref,
         reaction_ref=reaction_ref,
         reaction_entry_ref=reaction_entry_ref,
+        surface_key=surface_key,
+        well_species_entry_ref=well_species_entry_ref,
         has_species=has_species,
         has_reactions=has_reactions,
         has_states=has_states,

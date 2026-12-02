@@ -103,6 +103,8 @@ UNCHANGED_DEFAULTS: dict[tuple[str, str], Any] = {
 #:   section) are already hashed, so a stored review does not restale the day the column appeared.
 #: * ``calculation_parameter.statement_kind`` says whether a parser row is what the deck or echoed input requested or
 #:   what the log reports as used. Same reasoning as ``artifact_kind``: the row's own columns are already hashed.
+#: * ``network.surface_key`` is the summed composition and charge of the network's states, whose participants are
+#:   already hashed.
 #: * ``merged_into_*``: forwarding bookkeeping of a row that was merged into another, written only
 #:   by a migration; the row's own review history stays on it and does not restale.
 DERIVED_COLUMNS: frozenset[tuple[str, str]] = frozenset(
@@ -117,6 +119,7 @@ DERIVED_COLUMNS: frozenset[tuple[str, str]] = frozenset(
         ("calculation_parameter", "statement_kind"),
         ("species", "merged_into_species_id"),
         ("chem_reaction", "merged_into_chem_reaction_id"),
+        ("network", "surface_key"),
     }
 )
 

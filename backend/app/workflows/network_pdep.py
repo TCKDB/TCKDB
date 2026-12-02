@@ -36,6 +36,7 @@ from app.db.models.common import (
     CalculationGeometryRole,
     CalculationType,
     EnergyCorrectionConvention,
+    MoleculeKind,
     NetworkChannelKind,
     NetworkSpeciesRole,
     SubmissionRecordType,
@@ -128,6 +129,7 @@ from app.services.network_energy_sources import (
     compare_state_energy_sums,
     refuse_source_species_outside_state,
 )
+from app.services.network_surface import SurfaceUndetermined, state_surface_key
 from app.services.provenance_warnings import (
     collect_network_energy_transfer_warnings,
     collect_network_solve_kind_warnings,
@@ -297,6 +299,12 @@ W_NETWORK_STATE_DUPLICATE_COMPOSITION = "network_state_duplicate_composition"
 #: One state names the same species entry twice (two species keys that resolve to one entry).
 W_NETWORK_STATE_DUPLICATE_PARTICIPANT = "network_state_duplicate_participant"
 
+#: The states of one network do not all have the same summed composition and charge.
+W_NETWORK_STATE_SURFACE_MISMATCH = "network_state_surface_mismatch"
+
+#: A state holds a pseudo species, so its composition is not known.
+W_NETWORK_STATE_SURFACE_UNDETERMINED = "network_state_surface_undetermined"
+
 
 def _composition_hash(participants: list[tuple[int, int]]) -> str:
     """Compute a canonical SHA-256 hash for a network state composition."""
@@ -361,6 +369,59 @@ def refuse_duplicate_state_compositions(
                 message_prefix=False,
             )
         first_by_hash[comp_hash] = (state_index, state_in.key)
+
+
+def refuse_inconsistent_state_surface(
+    states: list[Any], species_key_to_entry: dict[str, Any]
+) -> str | None:
+    """Return the surface key every state shares, refusing a network whose states disagree.
+
+    A state's key is its summed composition and charge (:func:`app.services.network_surface.state_surface_key`).
+    ``None`` for a network with no states.
+
+    :raises CodedValueError: ``network_state_surface_undetermined`` (422) when a state holds a pseudo species;
+        ``network_state_surface_mismatch`` (422) when two states give different keys.
+    """
+
+    surfaces: dict[str, str] = {}
+    for state_index, state_in in enumerate(states):
+        species = [
+            (
+                p.species_key,
+                resolve_species_key(
+                    p.species_key,
+                    species_key_to_entry,
+                    field=f"states[{state_index}].participants[{i}].species_key",
+                ).species,
+                p.stoichiometry,
+            )
+            for i, p in enumerate(state_in.participants)
+        ]
+        try:
+            surfaces[state_in.key] = state_surface_key(
+                (row.kind, row.smiles, row.charge, stoichiometry) for _, row, stoichiometry in species
+            )
+        except SurfaceUndetermined:
+            pseudo_keys = [key for key, row, _ in species if row.kind == MoleculeKind.pseudo]
+            raise CodedValueError(
+                W_NETWORK_STATE_SURFACE_UNDETERMINED,
+                f"State {state_in.key!r} holds a pseudo species ({', '.join(map(repr, pseudo_keys))}) "
+                "(network_state_surface_undetermined): a pseudo species has no composition, so the surface the "
+                "state lies on cannot be worked out. Name the species of a network state by structure.",
+                context={"state_key": state_in.key, "species_keys": pseudo_keys},
+                message_prefix=False,
+            ) from None
+    if len(set(surfaces.values())) > 1:
+        listed = ", ".join(f"{key!r} is {surface}" for key, surface in surfaces.items())
+        raise CodedValueError(
+            W_NETWORK_STATE_SURFACE_MISMATCH,
+            "The states of this network are not on one surface (network_state_surface_mismatch): "
+            f"{listed}. Every state of a network has the same atoms and the same total charge; correct the "
+            "participants or stoichiometry of the state that differs, or deposit it in its own network.",
+            context={"state_keys": list(surfaces), "surfaces": surfaces},
+            message_prefix=False,
+        )
+    return next(iter(surfaces.values()), None)
 
 
 def _persist_calculation(
@@ -932,6 +993,7 @@ def persist_network_pdep_upload(
     warning_sink.extend(collect_wavefunction_reliability_warnings(session, calculation_key_to_id.values()))
 
     refuse_duplicate_state_compositions(request.states, species_key_to_entry)
+    surface_key = refuse_inconsistent_state_surface(request.states, species_key_to_entry)
 
     # ------------------------------------------------------------------
     # 6. Resolve network-level provenance and create network
@@ -955,6 +1017,7 @@ def persist_network_pdep_upload(
     network = Network(
         name=request.name,
         description=request.description,
+        surface_key=surface_key,
         literature_id=literature.id if literature else None,
         software_release_id=software_release.id if software_release else None,
         workflow_tool_release_id=(

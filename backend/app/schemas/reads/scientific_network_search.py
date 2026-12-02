@@ -35,6 +35,8 @@ from app.schemas.reads.scientific_network import (
     ScientificNetworkRecord,
 )
 
+_MAX_SURFACE_KEY_LENGTH = 256
+
 
 class NetworkSearchRequest(BaseModel):
     """Service-layer request for /scientific/networks/search.
@@ -57,6 +59,12 @@ class NetworkSearchRequest(BaseModel):
         default=None, max_length=_MAX_PUBLIC_REF_LENGTH
     )
     reaction_entry_ref: str | None = Field(
+        default=None, max_length=_MAX_PUBLIC_REF_LENGTH
+    )
+    #: Exact surface key, e.g. ``H4N2.q0``.
+    surface_key: str | None = Field(default=None, max_length=_MAX_SURFACE_KEY_LENGTH)
+    #: A species entry that is a well of the network (not a fragment of a bimolecular state, not a bath gas).
+    well_species_entry_ref: str | None = Field(
         default=None, max_length=_MAX_PUBLIC_REF_LENGTH
     )
 
@@ -139,6 +147,12 @@ class NetworkBrowseRequest(BaseModel):
         default=None, max_length=_MAX_PUBLIC_REF_LENGTH
     )
     reaction_entry_ref: str | None = Field(
+        default=None, max_length=_MAX_PUBLIC_REF_LENGTH
+    )
+    #: Exact surface key, e.g. ``H4N2.q0``.
+    surface_key: str | None = Field(default=None, max_length=_MAX_SURFACE_KEY_LENGTH)
+    #: A species entry that is a well of the network (not a fragment of a bimolecular state, not a bath gas).
+    well_species_entry_ref: str | None = Field(
         default=None, max_length=_MAX_PUBLIC_REF_LENGTH
     )
 
