@@ -1343,6 +1343,16 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Message: 'This deposit declares molecule_kind={payload.molecule_kind.value}, but the species identity it resolves to (smiles={species.smiles}, charge={species.charge}, multiplicity={species.multiplicity}) is already stored as molecule_kind={species.kind.value} (species_kind_conflict). Species identity is (identity key, charge, multiplicity), so both deposits address the same row and only one kind can be true of it. Accepting the stored kind would discard the declared one in silence, and the two are not interchangeable: a pseudo-species excuses every reaction it appears in from elemental balance and charge conservation, so inheriting pseudo turns those checks off for a molecule nobody exempted, and inheriting molecule denies a lumped construct the exemption it was declared to need. Deposit the identity under the kind it really is, or give the pseudo-species a smiles that no real structure canonicalises to.'
 - Scientific check: [`assert_declared_kind_matches_stored`](PRODUCER_CONTRACT.md#k-assert-declared-kind-matches-stored).
 
+<a id="c-species-multiplicity-parity-mismatch"></a>
+
+#### `species_multiplicity_parity_mismatch`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/chemistry/species.py`.
+- The body's `context` names the things involved.
+- Message: 'A species with {electrons} electrons cannot have spin multiplicity {payload.multiplicity}: an even electron count needs an odd multiplicity and an odd count an even one.'
+- Note: Raised where a species' identity is resolved when its multiplicity has the parity of its electron count, counted on the stored structure and the declared charge. context.electron_count and multiplicity say which; the SMILES is never echoed.
+- Scientific check: [`canonical_species_identity`](PRODUCER_CONTRACT.md#k-canonical-species-identity).
+
 <a id="c-species-smiles-charge-mismatch"></a>
 
 #### `species_smiles_charge_mismatch`
@@ -1352,14 +1362,23 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Message: 'species_entry.charge={payload.charge} does not match SMILES charge {charge}'
 - Scientific check: [`canonical_species_identity`](PRODUCER_CONTRACT.md#k-canonical-species-identity).
 
+<a id="c-species-smiles-hydrogen-dative-donor"></a>
+
+#### `species_smiles_hydrogen_dative_donor`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/chemistry/smiles_reading.py`.
+- The body's `context` names the things involved.
+- Message: 'A dative bond in the SMILES is donated by a hydrogen atom with charge 0 or above, which has no lone pair to donate. Write a bond to that hydrogen as a single bond.'
+- Note: Raised where a depositor's SMILES text becomes a molecule when a dative bond is donated by a hydrogen with formal charge 0 or above, which has no lone pair; a hydride may donate. context.hydrogen_donor_charges lists the donors' charges; the SMILES is never echoed.
+
 <a id="c-species-smiles-hydrogen-folded"></a>
 
 #### `species_smiles_hydrogen_folded`
 
 - Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/chemistry/smiles_reading.py`.
 - The body's `context` names the things involved.
-- Message: "RDKit's default reading of the SMILES drops {_lost(report)} that the text states, so the structure stored would not be the one written. State the charge on the heavy atom or as the species charge, and write bonds to hydrogen as single bonds."
-- Note: Raised where a depositor's SMILES text becomes a molecule (the identity chokepoint) and on a species or transition-state unmapped_smiles, when RDKit's default reading drops a charge, a non-single bond or an atom written on a hydrogen. context.readable_with_hydrogens, hydrogen_charges, hydrogen_bonds and hydrogen_atoms_dropped say what was lost; the SMILES is never echoed.
+- Message: '{reading} drops {_lost(report)} that the text states, so the structure stored would not be the one written. State the charge on the heavy atom or as the species charge, and write bonds to hydrogen as single bonds.'
+- Note: Raised where a depositor's SMILES text becomes a molecule (the identity chokepoint) and on a species or transition-state unmapped_smiles, when RDKit's default reading drops a charge, a non-single bond or an atom written on a hydrogen. context.readable_with_hydrogens, hydrogen_charges, hydrogen_bonds and hydrogen_atoms_dropped say what was lost; the SMILES is never echoed. context.isotope_blind is true when the loss only appears once the hydrogen isotope labels are removed, as the species row stores it.
 
 <a id="c-species-smiles-invalid"></a>
 

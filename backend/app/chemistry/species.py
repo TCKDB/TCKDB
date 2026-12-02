@@ -31,6 +31,10 @@ logger = logging.getLogger(__name__)
 #: its own SMILES.
 W_SPECIES_SMILES_CHARGE_MISMATCH = "species_smiles_charge_mismatch"
 
+#: Raised when a species' multiplicity has the same parity as its electron count (an even count needs an odd
+#: multiplicity and an odd count an even one).
+W_SPECIES_MULTIPLICITY_PARITY_MISMATCH = "species_multiplicity_parity_mismatch"
+
 #: The value stored in ``species.inchi_key`` for the free electron.
 #:
 #: ``species.inchi_key`` is ``CHAR(27) NOT NULL`` and an electron has no
@@ -103,6 +107,12 @@ def electron_count_from_smiles(smiles: str, charge: int) -> int | None:
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         return None
+    return electron_count(mol, charge)
+
+
+def electron_count(mol: Chem.Mol, charge: int) -> int:
+    """The electrons of *mol*: its atomic numbers, implicit hydrogens included, minus the net *charge*."""
+
     return sum(atom.GetAtomicNum() + atom.GetTotalNumHs() for atom in mol.GetAtoms()) - charge
 
 
@@ -569,16 +579,17 @@ def canonical_species_identity(
     :param payload: Upload-facing species-entry identity payload.
     :returns: ``(display_smiles, inchi_key)``.
     :raises ValueError:
-        If the stated charge disagrees with the parsed SMILES identity of a molecule.
+        If the stated charge disagrees with the parsed SMILES identity of a molecule, or the stated multiplicity
+        has the parity of its electron count (``species_multiplicity_parity_mismatch``).
 
     A free electron short-circuits every step below: it has no molecular
     graph and no InChI, so it resolves to the reserved pair (see :data:`ELECTRON_INCHI_KEY`). Its charge is pinned by
     the payload schema rather than reconciled against a structure. A pseudo-species is stored as its label with
     :data:`PSEUDO_INCHI_KEY`, and its charge is as stated.
 
-    Multiplicity is NOT validated against the SMILES: standard SMILES does
+    Only the parity of the multiplicity is checked against the structure: standard SMILES does
     not encode spin state, so the radical count RDKit infers is only a
-    hint. The uploaded ``multiplicity`` is authoritative — this is what
+    hint. The uploaded ``multiplicity`` is authoritative beyond that — this is what
     lets singlet CH₂ (SMILES ``[CH2]`` implies a triplet) and the singlet/
     triplet O₂ states be represented.
 
@@ -594,7 +605,8 @@ def canonical_species_identity(
     if payload.molecule_kind == MoleculeKind.pseudo:
         return payload.smiles, PSEUDO_INCHI_KEY
 
-    charge = formal_charge(identity_mol_from_smiles(payload.smiles))
+    mol = identity_mol_from_smiles(payload.smiles)
+    charge = formal_charge(mol)
 
     if charge != payload.charge:
         raise CodedValueError(
@@ -607,21 +619,31 @@ def canonical_species_identity(
             message_prefix=False,
         )
 
+    electrons = electron_count(mol, charge)
+    if (electrons + payload.multiplicity) % 2 == 0:
+        raise CodedValueError(
+            W_SPECIES_MULTIPLICITY_PARITY_MISMATCH,
+            f"A species with {electrons} electrons cannot have spin multiplicity {payload.multiplicity}: an even "
+            "electron count needs an odd multiplicity and an odd count an even one.",
+            context={"electron_count": electrons, "multiplicity": payload.multiplicity},
+            message_prefix=False,
+        )
+
     return display_identity(payload.smiles)
 
 
 CHECK_SMILES_CHARGE_MATCHES_DECLARED = ScientificCheck(
     group="A structure against its own label",
     sort_key=4,
-    code=W_SPECIES_SMILES_CHARGE_MISMATCH,
+    code=(W_SPECIES_SMILES_CHARGE_MISMATCH, W_SPECIES_MULTIPLICITY_PARITY_MISMATCH),
     asserts=(
-        "A species entry's declared charge equals the summed formal charge of "
-        "its own SMILES."
+        "A species entry's declared charge equals the summed formal charge of its own SMILES, and its "
+        "multiplicity has the parity that the electron count of that structure and charge allows."
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,
     enforced_by=(
         PythonCheck(canonical_species_identity),
     ),
-    escape_hatch="A free electron or a pseudo-species is exempt from the comparison.",
+    escape_hatch="A free electron or a pseudo-species is exempt from both comparisons.",
 )

@@ -76,7 +76,7 @@ def test_upload_of_either_form_resolves_to_one_species(db_session):
 
 def test_wrong_multiplicity_is_a_different_species(db_session):
     a = resolve_species(db_session, _payload("[CH2]C(C)=O", 2))
-    assert find_species(db_session, _payload("C=C(C)[O]", 1)) is None
+    assert find_species(db_session, _payload("C=C(C)[O]", 4)) is None
     assert a.multiplicity == 2
 
 
@@ -446,7 +446,7 @@ def test_n_oxide_dative_and_charge_separated_are_one():
 def test_an_allene_mark_on_a_radical_drawing_survives_the_display_form():
     from app.services.species_resolution import resolve_entry_stereo
 
-    marked = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="[12C]C=[C@]=CC", charge=0, multiplicity=3))
+    marked = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="[12C]C=[C@]=CC", charge=0, multiplicity=4))
     plain = resolve_entry_stereo(SpeciesEntryIdentityPayload(smiles="CC=[C@]=CC", charge=0, multiplicity=1))
     assert (marked.descriptor, plain.descriptor) == ("Ra", "Ra")
 

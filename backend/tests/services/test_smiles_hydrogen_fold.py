@@ -5,12 +5,18 @@ from __future__ import annotations
 import pytest
 from rdkit import Chem
 
-from app.chemistry.smiles_reading import W_SMILES_HYDROGEN_FOLDED, mol_from_smiles
+from app.chemistry.smiles_reading import (
+    W_SMILES_HYDROGEN_DATIVE_DONOR,
+    W_SMILES_HYDROGEN_FOLDED,
+    mol_from_smiles,
+)
 from app.chemistry.species import (
     canonical_species_identity,
     derive_unmapped_smiles,
+    display_identity,
     drawn_identity_mol_from_smiles,
     element_counts_from_smiles,
+    formal_charge,
     species_identity_key_of,
 )
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
@@ -38,7 +44,7 @@ ACCEPTED = [
     "[H-]",
     "[H]",
     "[2H][2H]",
-    "[2H+]C",
+    "[2H-]C",
     "[FeH]",
     "O->[Cu+2]",
     "CN(C)(C)->O",
@@ -51,8 +57,15 @@ ACCEPTED = [
     "c1ccncc1",
     "c1ccccc1:[H]",
     "[H]C([H])([H])[H]",
-    "[2H]->O",
+    "[H-]->[Fe]",
+    "[NH3]->[Cu]",
 ]
+
+# Hydrogen atoms that carry an isotope label keep the text from folding until the label is removed.
+ISOTOPE_REFOLDED = ["[2H+]C", "[3H+]C", "[2H+]O"]
+
+# A dative bond donated by a hydrogen with no lone pair.
+DATIVE_DONOR = ["[2H]->O", "[H]->[H]", "C[H]->O", "[3H]->O", "[2H+]->O"]
 
 UNREADABLE = ["C[H]O", "[H]=[H]", "[OH2]->[H+]", "C("]
 
@@ -80,6 +93,7 @@ def test_the_refusal_context_describes_what_was_lost() -> None:
         "hydrogen_charges": [1],
         "hydrogen_bonds": [],
         "hydrogen_atoms_dropped": 0,
+        "isotope_blind": False,
     }
     assert _refusal("C([H+2])[H-2]").context["hydrogen_charges"] == [-2, 2]
     assert _refusal("[H]->O").context["hydrogen_bonds"] == ["dative"]
@@ -142,3 +156,54 @@ def test_an_unreadable_species_text_keeps_its_message() -> None:
         derive_unmapped_smiles("C[H]O")
     with pytest.raises(ValueError, match="RDKit failed to parse"):
         element_counts_from_smiles("C(")
+
+
+def _donor_refusal(smiles: str):
+    with pytest.raises(ValueError) as info:
+        mol_from_smiles(smiles)
+    assert info.value.code == W_SMILES_HYDROGEN_DATIVE_DONOR
+    return info.value
+
+
+@pytest.mark.parametrize("smiles", DATIVE_DONOR)
+def test_a_dative_bond_donated_by_a_hydrogen_is_refused(smiles: str) -> None:
+    error = _donor_refusal(smiles)
+    assert W_SMILES_HYDROGEN_DATIVE_DONOR == "species_smiles_hydrogen_dative_donor"
+    assert error.context == {"hydrogen_donor_charges": [0 if "+" not in smiles else 1]}
+    assert "[" not in error.detail
+    assert smiles not in error.detail
+    assert str(error) == error.detail
+
+
+def test_a_dative_bond_to_a_hydrogen_acceptor_keeps_the_fold_code() -> None:
+    assert _refusal("[H]->O").context["hydrogen_bonds"] == ["dative"]
+    assert _refusal("[H]->[Fe]").context["hydrogen_bonds"] == ["dative"]
+
+
+@pytest.mark.parametrize("smiles", ISOTOPE_REFOLDED)
+def test_an_isotopologue_whose_isotope_free_form_folds_is_refused(smiles: str) -> None:
+    error = _refusal(smiles)
+    assert error.context["isotope_blind"] is True
+    assert error.context["hydrogen_charges"] == [1]
+    assert "[" not in error.detail
+    assert smiles not in error.detail
+
+
+@pytest.mark.parametrize("smiles", ISOTOPE_REFOLDED)
+def test_species_identity_refuses_a_charged_isotopologue(smiles: str) -> None:
+    for call in (canonical_species_identity, species_identity_key_of, display_identity):
+        arg = _payload(smiles, 1) if call is not display_identity else smiles
+        with pytest.raises(ValueError) as info:
+            call(arg)
+        assert info.value.code == W_SMILES_HYDROGEN_FOLDED
+
+
+@pytest.mark.parametrize("smiles", ACCEPTED)
+def test_an_accepted_text_is_stored_with_the_charge_it_states(smiles: str) -> None:
+    """The display SMILES of every accepted text has the formal charge of the identity molecule."""
+
+    drawn = drawn_identity_mol_from_smiles(smiles)
+    display, _ = display_identity(smiles)
+    stored = Chem.MolFromSmiles(display)
+    assert stored is not None
+    assert formal_charge(stored) == formal_charge(drawn)

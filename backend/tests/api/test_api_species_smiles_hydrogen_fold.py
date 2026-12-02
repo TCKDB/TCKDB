@@ -8,6 +8,9 @@ from tests.api.test_api_reads import _hydrogen_conformer_payload
 
 CODE = "species_smiles_hydrogen_folded"
 FOLDED = ["C[H+]", "[H+]C", "C([H+2])[H-2]", "[H]->[Fe]", "[H]->O"]
+ISOTOPE_REFOLDED = [("[2H+]C", 1, 2), ("[3H+]C", 1, 2), ("[2H+]O", 1, 1)]
+DATIVE_DONOR = ["[2H]->O", "[H]->[H]", "C[H]->O"]
+DONOR_CODE = "species_smiles_hydrogen_dative_donor"
 
 # (smiles, charge, multiplicity, display smiles) as stored before the check existed.
 ACCEPTED = [
@@ -17,7 +20,9 @@ ACCEPTED = [
     ("[H-]", -1, 1, "[H-]"),
     ("[H]", 0, 2, "[H]"),
     ("[2H][2H]", 0, 1, "[H][H]"),
-    ("[2H+]C", 1, 2, "C"),
+    ("[2H-]C", -1, 2, "[H-]C"),
+    ("[H-]->[Fe]", -1, 1, "[H-]->[Fe]"),
+    ("[NH3]->[Cu]", 0, 2, "[NH3]->[Cu]"),
     ("[FeH]", 0, 2, "[FeH]"),
     ("O->[Cu+2]", 2, 2, "[OH2]->[Cu+2]"),
     ("CN(C)(C)->O", 0, 1, "C[N+](C)(C)[O-]"),
@@ -177,3 +182,45 @@ def test_a_folded_query_no_longer_matches_methane(client) -> None:
     assert client.post("/api/v1/uploads/thermo", json=_thermo("C")).status_code == 201
     assert client.get("/api/v1/species", params={"smiles": "C"}).json()["total"] == 1
     assert client.get("/api/v1/species", params={"smiles": "C[H+]"}).json()["total"] == 0
+
+
+@pytest.mark.parametrize(("smiles", "charge", "multiplicity"), ISOTOPE_REFOLDED)
+def test_a_charged_isotopologue_is_refused_not_stored_as_its_neutral_parent(client, smiles, charge, multiplicity) -> None:
+    resp = client.post("/api/v1/uploads/thermo", json=_thermo(smiles, charge, multiplicity))
+    _assert_refused(resp)
+    assert resp.json()["context"]["isotope_blind"] is True
+    assert client.get("/api/v1/species", params={"smiles": "C"}).json()["total"] == 0
+
+
+def _assert_donor_refused(resp) -> None:
+    assert resp.status_code == 422, resp.text
+    body = resp.json()
+    assert body["code"] == DONOR_CODE
+    assert body["context"] == {"hydrogen_donor_charges": [0]}
+
+
+@pytest.mark.parametrize("smiles", DATIVE_DONOR)
+def test_a_hydrogen_dative_donor_is_refused_on_thermo(client, smiles: str) -> None:
+    multiplicity = 2 if smiles == "[H]->[H]" else 1
+    _assert_donor_refused(client.post("/api/v1/uploads/thermo", json=_thermo(smiles, 0, multiplicity)))
+
+
+def test_a_hydrogen_dative_donor_is_refused_on_a_transition_state(client) -> None:
+    _assert_donor_refused(client.post("/api/v1/uploads/transition-states", json=_transition_state("[2H]->O")))
+
+
+def test_a_hydrogen_dative_donor_is_refused_as_unmapped_smiles(client) -> None:
+    payload = _thermo("C")
+    payload["species_entry"]["unmapped_smiles"] = "[2H]->O"
+    _assert_donor_refused(client.post("/api/v1/uploads/thermo", json=payload))
+
+
+@pytest.mark.parametrize(("smiles", "charge", "multiplicity", "display"), ACCEPTED)
+def test_the_stored_smiles_has_the_row_charge(client, smiles, charge, multiplicity, display) -> None:
+    from rdkit import Chem
+
+    assert client.post("/api/v1/uploads/thermo", json=_thermo(smiles, charge, multiplicity)).status_code == 201
+    stored = client.get("/api/v1/species", params={"smiles": smiles, "charge": charge}).json()["items"][0]
+    mol = Chem.MolFromSmiles(stored["smiles"])
+    assert mol is not None
+    assert sum(atom.GetFormalCharge() for atom in mol.GetAtoms()) == stored["charge"] == charge
