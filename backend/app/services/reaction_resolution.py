@@ -16,6 +16,7 @@ from tckdb_schemas.fragments.ts_validation_evidence import (
 
 from app.api.error_contract import CodedValueError
 from app.chemistry.geometry import resolve_element_symbol
+from app.chemistry.smiles_reading import mol_from_smiles
 from app.chemistry.species import element_counts_from_smiles, format_element_counts
 from app.db.models.common import MoleculeKind, ReactionRole
 from app.db.models.geometry import GeometryAtom
@@ -515,8 +516,13 @@ def validate_transition_state_composition(
     statement left about the saddle point.
 
     :raises ValueError: If the saddle point's elements or charge contradict
-        the reactants it is declared to sit between.
+        the reactants it is declared to sit between, or its SMILES drops a
+        hydrogen's charge or bond (``species_smiles_hydrogen_folded``).
     """
+
+    # The text is stored as sent, so a fold in it is refused whatever else is checked; an unreadable one is not.
+    if transition_state_smiles is not None:
+        mol_from_smiles(transition_state_smiles)
 
     reactants = session.scalars(
         select(Species)
@@ -893,7 +899,7 @@ def _transition_state_element_counts(
             return Counter(resolve_element_symbol(element) for element in elements)
 
     if transition_state_smiles is not None:
-        mol = Chem.MolFromSmiles(transition_state_smiles)
+        mol = mol_from_smiles(transition_state_smiles)
         if mol is not None:
             mol = Chem.AddHs(mol)
             return Counter(

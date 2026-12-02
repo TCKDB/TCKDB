@@ -2506,6 +2506,16 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("species_smiles_charge_mismatch", 422, Surface.coded_exception,
             "backend/app/chemistry/species.py",
             shape=Shape.relationship),
+    ApiCode("species_smiles_hydrogen_folded", 422, Surface.coded_exception,
+            "backend/app/chemistry/smiles_reading.py",
+            shape=Shape.relationship,
+            note=(
+                "Raised where a depositor's SMILES text becomes a molecule (the identity chokepoint) and on a "
+                "species or transition-state unmapped_smiles, when RDKit's default reading drops a charge, a "
+                "non-single bond or an atom written on a hydrogen. context.readable_with_hydrogens, "
+                "hydrogen_charges, hydrogen_bonds and hydrogen_atoms_dropped say what was lost; the SMILES is "
+                "never echoed. Reads treat such a text as unparseable."
+            )),
     ApiCode("species_stereo_contradiction", 422, Surface.coded_exception,
             "backend/app/chemistry/stereo.py",
             shape=Shape.relationship),
