@@ -107,6 +107,7 @@ from app.services.hessian_method_deck_check import try_hessian_method_disagreeme
 from app.services.input_geometry_extraction import (
     try_extract_input_geometry_from_artifact_upload,
 )
+from app.services.output_log_coverage import try_earlier_output_logs
 from app.services.public_refs import PREFIXES
 from app.services.record_review import RecordRef
 from app.services.scientific_read.handles import (
@@ -817,6 +818,7 @@ def upload_calculation_artifacts(
     # logs reconcile the single-point energy against what the tool reported,
     # filling it when absent and flagging a mismatch for review.
     warnings: list[UploadWarning] = []
+    earlier_logs = try_earlier_output_logs(session, calculation, request.artifacts)
     for art_in in inputs_first(request.artifacts):
         try_extract_parameters_from_artifact_upload(
             session, calculation, art_in, warnings=warnings
@@ -889,6 +891,7 @@ def upload_calculation_artifacts(
             session,
             calculation,
             request.artifacts,
+            earlier=earlier_logs,
             submission_id=deposit_submission.id if deposit_submission is not None else None,
             written_by=current_user.id,
         )

@@ -582,7 +582,7 @@ If your chemistry is legitimate: Correct whichever statement is wrong, or omit t
 
 `app.services.output_log_coverage:output_log_coverage_warning`. warn; codes `output_log_not_fully_read` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
-Each part TCKDB reads from a complete output log of a fully supported program, and that applies to the calculation, was read from at least one of the calculation's output logs: a setting from a log is stored, a single-point energy, a charge or multiplicity, a version and a method or basis of the declared program were read, an optimisation without a starting geometry of its own got one, a frequency job has a stored Hessian; a calculation with a part left unread carries one current warning naming the programs and the parts.
+Each part TCKDB reads from a complete output log of a fully supported program, and that applies to the calculation, was read from at least one of the calculation's output logs or has a warning of its own saying what happened to it: a setting from a log is stored, a single-point energy, a charge or multiplicity, a version and a method or basis of the declared program were read, the starting geometry of an optimisation without one of its own was read from a log, a frequency job has a stored Hessian; a calculation with a part neither read nor warned about carries one current warning naming the programs and the parts.
 
 If your chemistry is legitimate: The deposit is accepted and the file is stored; the deposited values stand unchecked.
 

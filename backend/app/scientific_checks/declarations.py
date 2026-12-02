@@ -1595,11 +1595,12 @@ CHECK_A_STORED_OUTPUT_LOG_IS_READ_IN_FULL = ScientificCheck(
     code=output_log_coverage.W_OUTPUT_LOG_NOT_FULLY_READ,
     asserts=(
         "Each part TCKDB reads from a complete output log of a fully supported program, and that applies to the "
-        "calculation, was read from at least one of the calculation's output logs: a setting from a log is stored, "
-        "a single-point energy, a charge or multiplicity, a version and a method or basis of the declared program "
-        "were read, an optimisation without a starting geometry of its own got one, a frequency job has a stored "
-        "Hessian; a calculation with a part left unread carries one current warning naming the programs and the "
-        "parts."
+        "calculation, was read from at least one of the calculation's output logs or has a warning of its own "
+        "saying what happened to it: a setting from a log is stored, a single-point energy, a charge or "
+        "multiplicity, a version and a method or basis of the declared program were read, the starting geometry "
+        "of an optimisation without one of its own was read from a log, a frequency job has a stored Hessian; a "
+        "calculation with a part neither read nor warned about carries one current warning naming the programs "
+        "and the parts."
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,

@@ -484,3 +484,65 @@ def test_level_of_theory_is_checked_for_gaussian_and_not_for_molpro(client) -> N
     assert "level_of_theory_disagrees_with_artifact" not in codes
     (warning,) = [w for w in resp.json()["warnings"] if w["code"] == CODE]
     assert "level_of_theory_check" in warning["context"]["not_read"]
+
+
+def _post_logs(client, calc_id: int, *logs: bytes) -> list[dict]:
+    resp = client.post(
+        artifacts_url(client, calc_id),
+        json={"artifacts": [_log(content, f"job{i}.out") for i, content in enumerate(logs)]},
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["warnings"]
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_a_log_stored_by_a_route_that_reads_none_does_not_vouch_for_a_later_one(client) -> None:
+    from app.db.models.calculation import CalculationArtifact
+    from tests.api.test_api_network_reads import _pdep_payload
+
+    payload = _pdep_payload()
+    payload["species"][0]["calculations"][0]["artifacts"] = [_log(QCHEM_LOG, "network.out")]
+    resp = client.post("/api/v1/uploads/networks/pdep", json=payload)
+    assert resp.status_code == 201, resp.text
+    assert CODE not in {w["code"] for w in resp.json()["warnings"]}
+    (calc_id,) = client._db_session.scalars(select(CalculationArtifact.calculation_id)).all()
+
+    (warning,) = _attach(client, calc_id, QCHEM_LOG + b"\n")
+    assert warning["context"] == {"program": "qchem", "not_read": sorted([*EVERYTHING, "single_point_energy"])}
+    (row,) = _current(client, calc_id)
+    assert row.context == warning["context"]
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_a_hessian_read_and_refused_with_its_own_warning_is_not_also_named(client) -> None:
+    from tests.api.test_api_artifact_hessian_hook import GAUSSIAN_LOG, MOLPRO_NATOMS, _create_calc
+
+    calc_id = _create_calc(client, natoms=MOLPRO_NATOMS)
+    warnings = _post_logs(client, calc_id, GAUSSIAN_LOG)
+    assert "hessian_not_stored_geometry_mismatch" in {w["code"] for w in warnings}
+    for warning in warnings:
+        if warning["code"] == CODE:
+            assert "hessian" not in warning["context"]["not_read"]
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_a_log_whose_job_could_not_be_bound_does_not_also_name_the_settings(client) -> None:
+    resp = client.post(
+        "/api/v1/uploads/conformers",
+        json={
+            "species_entry": {"smiles": "O", "charge": 0, "multiplicity": 1},
+            "geometry": {"xyz_text": "3\nwater\nO 0.0 0.0 0.117\nH 0.0 0.757 -0.469\nH 0.0 -0.757 -0.469"},
+            "calculation": {
+                "type": "sp",
+                "software_release": {"name": "Gaussian", "version": "16"},
+                "level_of_theory": {"method": "wB97XD", "basis": "def2-SVP"},
+            },
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    calc_id = resp.json()["primary_calculation"]["calculation_id"]
+    warnings = _post_logs(client, calc_id, (FIXTURES / "gaussian" / "water_link1_g16.log").read_bytes())
+    assert "output_log_job_not_bound" in {w["code"] for w in warnings}
+    for warning in warnings:
+        if warning["code"] == CODE:
+            assert "settings" not in warning["context"]["not_read"]

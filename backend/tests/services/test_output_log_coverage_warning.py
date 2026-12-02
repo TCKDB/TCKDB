@@ -72,6 +72,13 @@ def test_a_part_the_calculation_already_holds_is_not_named() -> None:
     assert _warning(programs={"gaussian"}, read=read, stored={"settings"}, not_applicable={"input_geometry"}) is None
 
 
+def test_a_part_a_reader_warned_about_itself_is_not_named_again() -> None:
+    read = {"charge_multiplicity", "program_version", "level_of_theory_check"}
+    kwargs = {"programs": {"gaussian"}, "read": read, "stored": {"settings"}}
+    assert _warning(CalculationType.freq, **kwargs).context == {"program": "gaussian", "not_read": ["hessian"]}
+    assert _warning(CalculationType.freq, **kwargs, reported={"hessian"}) is None
+
+
 def test_a_reported_read_counts_only_where_the_programs_row_allows_it() -> None:
     warning = _warning(programs={"psi4"}, read={"charge_multiplicity", "program_version"})
     assert warning.context == {

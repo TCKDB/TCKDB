@@ -70,7 +70,7 @@ from app.services.ess_software_detection import (
     SoftwareName,
     detect_software_from_text,
 )
-from app.services.output_log_coverage import note_output_log_read
+from app.services.output_log_coverage import note_output_log_read, note_output_log_reported
 from app.services.parameter_observation import ParserObservation
 from app.services.parameter_reconciliation import (
     W_OUTPUT_LOG_JOB_NOT_BOUND,
@@ -446,6 +446,7 @@ def extract_and_store_calculation_parameters(
                 )
                 if not any(w.code == unbound.code and w.context == unbound.context for w in warnings):
                     warnings.append(unbound)
+                note_output_log_reported(session, calculation.id, "settings")
             warnings.extend(reported_setting_warnings(session, calculation, software, before=disagreements_before))
             warnings.extend(
                 declared_parameter_warnings(

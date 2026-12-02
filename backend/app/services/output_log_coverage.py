@@ -14,10 +14,12 @@ How each part is judged
   theory is read only from a log of the declared program.
 * ``input_geometry`` does not apply to an optimisation that already has a starting geometry of its own
   (:func:`note_output_log_not_applicable`): the reader has nothing to fill and reads no log.
+* A part a reader gave its own coded warning about (:func:`note_output_log_reported`: a Hessian found and not
+  stored, a multi-job log none of whose jobs could be bound) is not named again here. A reader that declines
+  without a warning leaves the part named.
 
 Several logs count together, whether they arrive in one request or several: a part is unread only when no log
-yielded it. What earlier logs yielded is carried by the calculation's current warning; earlier logs with no current
-warning left nothing unread.
+yielded it. :func:`earlier_output_logs` says what the logs stored before a batch left.
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ W_OUTPUT_LOG_NOT_FULLY_READ = "output_log_not_fully_read"
 
 _READ_KEY = "output_log_reads"
 _NOT_APPLICABLE_KEY = "output_log_reads_not_applicable"
+_REPORTED_KEY = "output_log_reads_reported"
 
 
 def note_output_log_read(session: Session, calculation_id: int, token: str) -> None:
@@ -62,6 +65,11 @@ def note_output_log_read(session: Session, calculation_id: int, token: str) -> N
 def note_output_log_not_applicable(session: Session, calculation_id: int, token: str) -> None:
     """A reader had nothing to read ``token`` for: the calculation already holds it."""
     session.info.setdefault(_NOT_APPLICABLE_KEY, {}).setdefault(calculation_id, set()).add(token)
+
+
+def note_output_log_reported(session: Session, calculation_id: int, token: str) -> None:
+    """A reader gave the depositor its own coded warning about ``token`` in this request."""
+    session.info.setdefault(_REPORTED_KEY, {}).setdefault(calculation_id, set()).add(token)
 
 
 def applicable_reads(calculation_type: CalculationType, *, has_sp_energy: bool) -> frozenset[str]:
@@ -101,18 +109,20 @@ def output_log_coverage_warning(
     read: Collection[str],
     stored: Collection[str] = (),
     not_applicable: Collection[str] = (),
+    reported: Collection[str] = (),
     earlier: EarlierLogs | None = None,
     field: str = "artifacts",
 ) -> UploadWarning | None:
     """The warning for a calculation's output logs, or ``None`` when everything that applies was read.
 
     ``programs`` are those of the logs just uploaded and ``read`` what their readers reported, counted only where
-    a program's row in the table allows it. ``stored`` is what the calculation holds whatever log gave it. Logs of
-    several programs, and ``earlier`` logs, count together: a part is unread only when none of them yielded it.
+    a program's row in the table allows it. ``stored`` is what the calculation holds whatever log gave it;
+    ``reported`` is what a reader gave its own warning about. Logs of several programs, and ``earlier`` logs,
+    count together: a part is unread only when none of them yielded it.
     """
     allowed = frozenset().union(*(OUTPUT_LOG_READ_BY_PROGRAM.get(program, frozenset()) for program in programs))
     applicable = applicable_reads(calculation_type, has_sp_energy=has_sp_energy) - set(not_applicable)
-    not_read = applicable - (set(read) & allowed) - set(stored)
+    not_read = applicable - (set(read) & allowed) - set(stored) - set(reported)
     named = set(programs)
     if earlier is not None:
         not_read &= earlier.not_read
@@ -159,7 +169,14 @@ def _stored_reads(session: Session, calculation_id: int) -> set[str]:
     return stored
 
 
-def _earlier_logs(session: Session, calculation_id: int, uploaded: int) -> EarlierLogs | None:
+def earlier_output_logs(session: Session, calculation_id: int, *, uploaded: int) -> EarlierLogs | None:
+    """What the output logs stored before this batch left; ``None`` when there are none or it is not known.
+
+    Call after the batch's rows are stored and before any reader runs. A current warning carries it. With no
+    current warning the earlier logs left nothing unread when a warning was once written and retired, or when a
+    setting read from one of them is stored: a route that reads logs judged them and wrote nothing. Logs stored by
+    a route that reads none prove nothing, and the batch is then judged alone.
+    """
     rows = current_coverage_rows(session, calculation_id)
     if rows:
         context = rows[-1].context or {}
@@ -172,7 +189,32 @@ def _earlier_logs(session: Session, calculation_id: int, uploaded: int) -> Earli
             CalculationArtifact.calculation_id == calculation_id, CalculationArtifact.kind == ArtifactKind.output_log
         )
     )
-    return EarlierLogs(frozenset(), frozenset()) if (on_file or 0) > uploaded else None
+    if (on_file or 0) <= uploaded:
+        return None
+    once_warned = session.scalar(
+        select(DepositWarning.id)
+        .where(
+            DepositWarning.record_type == RT.calculation,
+            DepositWarning.record_id == calculation_id,
+            DepositWarning.code == W_OUTPUT_LOG_NOT_FULLY_READ,
+        )
+        .limit(1)
+    )
+    if once_warned is not None or "settings" in _stored_reads(session, calculation_id):
+        return EarlierLogs(frozenset(), frozenset())
+    return None
+
+
+def try_earlier_output_logs(
+    session: Session, calculation: Calculation, artifacts: Sequence[ArtifactIn]
+) -> EarlierLogs | None:
+    """:func:`earlier_output_logs` for a batch just stored; a failed lookup reads as not known. Never raises."""
+    uploaded = sum(artifact_in.kind == ArtifactKind.output_log for artifact_in in artifacts)
+    return isolated_best_effort(
+        session,
+        lambda: earlier_output_logs(session, calculation.id, uploaded=uploaded),
+        what="earlier output logs lookup",
+    )
 
 
 @dataclass(frozen=True)
@@ -183,7 +225,12 @@ class OutputLogCoverage:
 
 
 def check_output_log_coverage(
-    session: Session, calculation: Calculation, artifacts: Sequence[ArtifactIn], *, field: str = "artifacts"
+    session: Session,
+    calculation: Calculation,
+    artifacts: Sequence[ArtifactIn],
+    *,
+    earlier: EarlierLogs | None = None,
+    field: str = "artifacts",
 ) -> OutputLogCoverage | None:
     """What the calculation should carry once this batch is counted; ``None`` when the check itself failed.
 
@@ -192,6 +239,7 @@ def check_output_log_coverage(
     """
     read = session.info.get(_READ_KEY, {}).pop(calculation.id, set())
     not_applicable = session.info.get(_NOT_APPLICABLE_KEY, {}).pop(calculation.id, set())
+    reported = session.info.get(_REPORTED_KEY, {}).pop(calculation.id, set())
     logs: list[bytes] = []
     for artifact_in in artifacts:
         if artifact_in.kind != ArtifactKind.output_log:
@@ -212,7 +260,8 @@ def check_output_log_coverage(
                 read=read,
                 stored=_stored_reads(session, calculation.id),
                 not_applicable=not_applicable,
-                earlier=_earlier_logs(session, calculation.id, len(logs)),
+                reported=reported,
+                earlier=earlier,
                 field=field,
             )
         )
@@ -223,6 +272,6 @@ def check_output_log_coverage(
 def try_output_log_coverage_warning(
     session: Session, calculation: Calculation, artifacts: Sequence[ArtifactIn], *, field: str = "artifacts"
 ) -> UploadWarning | None:
-    """The warning for the output logs uploaded with a new calculation; never raises."""
+    """The warning for the output logs uploaded with a new calculation, which has no earlier ones; never raises."""
     coverage = check_output_log_coverage(session, calculation, artifacts, field=field)
     return coverage.warning if coverage is not None else None

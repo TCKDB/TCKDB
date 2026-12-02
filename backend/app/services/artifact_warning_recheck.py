@@ -20,7 +20,7 @@ from app.services.calculation_resolution import (
     collect_converged_opt_energy_warnings,
 )
 from app.services.deposit_warnings import _json_safe, _row, _Target, current_warnings, reset_deposit_notes
-from app.services.output_log_coverage import check_output_log_coverage, current_coverage_rows
+from app.services.output_log_coverage import EarlierLogs, check_output_log_coverage, current_coverage_rows
 
 #: Codes the file-presence / single-point re-run decides from stored state alone.
 RECHECKED_CODES = frozenset({W_CONVERGED_OPT_NO_USABLE_ENERGY})
@@ -126,6 +126,7 @@ def recheck_output_log_coverage(
     calculation: Calculation,
     artifacts: Sequence[ArtifactIn],
     *,
+    earlier: EarlierLogs | None,
     submission_id: int | None,
     written_by: int | None,
 ) -> list[UploadWarning]:
@@ -134,7 +135,7 @@ def recheck_output_log_coverage(
     Returns that warning (new or standing) for the response. An earlier one that no longer holds is retired:
     superseded when a narrower one replaces it, ``artifact_attached`` when nothing is left unread.
     """
-    coverage = check_output_log_coverage(session, calculation, artifacts)
+    coverage = check_output_log_coverage(session, calculation, artifacts, earlier=earlier)
     if coverage is None:
         return []
     current = current_coverage_rows(session, calculation.id)
