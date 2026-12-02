@@ -120,3 +120,27 @@ def test_charge_is_read_from_the_end_of_the_bracket(smiles: str, position: int) 
 @pytest.mark.parametrize("smiles", ["[C+118]", "[C:12]", "[NH4+:5]", "[O--]", "[Fe+3]", "[CH3-]"])
 def test_written_charges_in_range_pass(smiles: str) -> None:
     assert check_species_smiles(smiles) == smiles
+
+
+def _pseudo(label: str):
+    from tckdb_schemas.fragments.identity import SpeciesEntryIdentityPayload
+
+    return SpeciesEntryIdentityPayload(molecule_kind="pseudo", smiles=label, charge=0, multiplicity=2)
+
+
+@pytest.mark.parametrize("label", ["LUMP", "CH2(S)", "N2_bath", "C2H5O2", "CO", "a,b;c"])
+def test_a_pseudo_label_is_stored_as_sent(label: str) -> None:
+    assert _pseudo(label).smiles == label
+
+
+@pytest.mark.parametrize(
+    ("label", "problem"),
+    [("a b", "whitespace"), ("CHé", "outside_alphabet"), ("x~y", "outside_alphabet"), ("OH*", "wildcard_atom"), ("[#0]C", "wildcard_atom")],
+)
+def test_a_pseudo_label_is_refused_where_a_stored_label_could_not_be_found(label: str, problem: str) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError) as info:
+        _pseudo(label)
+    assert "species_smiles_invalid" in str(info.value)
+    assert problem in str(info.value)
