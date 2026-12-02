@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0 - 2026-12-02
+
+The structure-selection and relative-conformer-energy tools no longer take `permitted_quality`, and the calculation and artifact search tools no longer forward `quality` or `include_rejected_quality`: the server has no calculation quality tag. Use `min_review_status`.
+
 ## 0.16.3 - 2026-11-21
 
 No tool or behaviour changed. A docstring no longer points at a spec that is not in the repository.

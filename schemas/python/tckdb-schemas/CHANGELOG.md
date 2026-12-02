@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.182.0 - 2026-12-02
+
+The calculation `quality` field is removed from every upload schema (`CalculationWithResultsPayload`, `CalculationIn` and the computed-species calculation), and `CalculationQuality` from `tckdb_schemas.enums`. Upload schemas forbid unknown fields, so a payload that still sends `quality` is refused with 422. A calculation's standing is its review status.
+
 ## 0.181.0 - 2026-12-02
 
 One warning code is added: `output_log_not_fully_read`, carried by a calculation (at most one current) when its output logs were stored but a part TCKDB reads from a complete log of a fully supported program, and that applies to the calculation, was read from none of them. Context: `program` (`gaussian`, `orca`, `molpro`, `psi4`, `xtb`, `qchem`, `nwchem`, `turbomole` or `cfour`; several joined by `+` when the logs come from more than one) and `not_read`, a sorted list drawn from `settings`, `single_point_energy`, `charge_multiplicity`, `program_version`, `level_of_theory_check`, `input_geometry` and `hessian`. `deposit_warning_messages.OUTPUT_LOG_PROGRAMS` and `OUTPUT_LOG_NOT_READ` hold the display names and phrases. It is scientific check register entry 85. No model or payload shape changed.
