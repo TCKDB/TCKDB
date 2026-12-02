@@ -290,7 +290,7 @@ def test_detail_include_trust_returns_transport_fragment(client, db_session):
     assert trust["review_status"] == "not_reviewed"
     assert trust["evidence"]["record_type"] == "transport"
     assert trust["evidence"]["rubric"] == "computed_transport"
-    assert trust["evidence"]["rubric_version"] == 1
+    assert trust["evidence"]["rubric_version"] == 2
     assert trust["llm_precheck"] == {
         "enabled": False,
         "label": "not_run",

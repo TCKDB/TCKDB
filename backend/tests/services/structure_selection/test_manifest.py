@@ -96,7 +96,7 @@ def test_a_calculation_selection_reports_the_minimum_and_its_replayable_manifest
     assert result.manifest["outcome"] == "recorded_minimum"
     assert result.manifest["request"]["intent"] == "recorded_minimum"
     assert result.manifest["versions"] == {
-        "assessment": 1, "normalizer": 1, "decision": 1, "administrative_key": 2,
+        "assessment": 1, "normalizer": 1, "decision": 1, "administrative_key": 3,
         "finding_semantics": [1],
     }
     assert result.manifest["read_profile"] == {"profile": "exploratory", "review_floor": None, "linked_evidence_withheld": []}
@@ -248,7 +248,7 @@ def test_a_forged_input_is_caught_by_its_checksum_and_a_resealed_one_by_the_reco
         (("versions", "assessment"), 2, "unsupported_semantic_version"),
         (("versions", "normalizer"), 9, "unsupported_semantic_version"),
         (("versions", "decision"), 2, "unsupported_semantic_version"),
-        (("versions", "administrative_key"), 3, "unsupported_semantic_version"),
+        (("versions", "administrative_key"), 2, "unsupported_semantic_version"),
         (("versions", "finding_semantics"), [1, 2], "unsupported_semantic_version"),
         # A bool or a float is not the integer it compares equal to: True == 1 must not pass for version 1.
         (("versions", "assessment"), True, "unsupported_semantic_version"),

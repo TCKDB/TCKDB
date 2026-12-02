@@ -1246,7 +1246,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -1519,7 +1519,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -1846,7 +1846,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -2119,7 +2119,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -2375,7 +2375,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -2592,7 +2592,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -2809,7 +2809,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -2905,7 +2905,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -3124,7 +3124,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -3397,7 +3397,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -3616,7 +3616,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -3835,7 +3835,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -4054,7 +4054,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -4273,7 +4273,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -4600,7 +4600,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -4927,7 +4927,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -5254,7 +5254,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -5413,7 +5413,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -5632,7 +5632,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -5959,7 +5959,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {
@@ -6232,7 +6232,7 @@
     "assessment_semantics": {
      "evidence_rubric": {
       "name": "computed_thermo",
-      "version": 1
+      "version": 2
      },
      "name": "thermo_selection_assessment",
      "source_findings": {

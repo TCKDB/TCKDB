@@ -323,10 +323,11 @@ def test_a_rejected_energy_source_does_not_block_a_conformer_basin_when_no_energ
     assert unit_["eligible"] is True and unit_["blocked_by"] == []
     assert body["selected_refs"] == [d.public_ref]
     assert_adds_up(body, 1, considered=1, removed_by_eligibility=0, remaining=1)
-    # asked for the energy, the same unit rests on a source the default kept out: not applicable, so not selected
+    # asked for the energy, the same unit rests on a rejected source: unresolved, so not selected
     asked = st._conformer_post(client, world).json()
     assert asked["units"][0]["eligible"] is False and asked["selected_refs"] == []
-    assert_adds_up(asked, 0, considered=1, removed_by_eligibility=1, remaining=0)
+    assert [r["code"] for r in asked["units"][0]["reasons"]] == ["source_terminal_review_status"]
+    assert_adds_up(asked, 1, considered=1, removed_by_eligibility=0, remaining=1)
 
 
 def test_a_rejected_energy_source_does_not_block_a_saddle_when_no_energy_is_asked_for(client, db_session):

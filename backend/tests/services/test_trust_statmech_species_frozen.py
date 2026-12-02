@@ -104,13 +104,17 @@ def snapshot(evaluation: EvidenceEvaluation) -> dict:
     }
 
 
-def digest(evaluation: EvidenceEvaluation) -> str:
+def digest(evaluation: EvidenceEvaluation, *, rubric_version: int | None = None) -> str:
     """SHA-256 of the canonical snapshot: rubric, version, label, completeness and the ordered check map."""
-    return hashlib.sha256(json.dumps(snapshot(evaluation), sort_keys=True).encode()).hexdigest()
+    body = snapshot(evaluation)
+    if rubric_version is not None:
+        body["rubric_version"] = rubric_version
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
 #: ``(label, hard_fail, completeness, digest)`` per scenario, captured from ``main`` before the owner-scoped rubric.
-#: The digests cover ``rubric_version``; label, hard-fail reason, completeness and the whole check map are pinned.
+#: The digests were taken at rubric version 1 and are compared with the version set back to it: version 2 changed
+#: what hard-fails a source calculation, not the label, completeness or check map of any scenario here.
 FROZEN: dict[str, tuple[str, str | None, float, str]] = {
     "sparse": ("unsupported", None, 0.1111, "24196551ded32dac4f9a8c951dedd8fd5e866d62f530a5eaca05a0382ed3f6ef"),
     "full_metadata_no_sources": ("sparse", None, 0.4444, "e078edab4701f5172a81c8f5e33642c9348091705e2aefadf4c3a81f9471ce25"),
@@ -135,5 +139,5 @@ def test_a_species_owned_statmech_evaluates_to_its_frozen_result(db_session, nam
     assert evaluation.label.value == label
     assert (evaluation.hard_fail_reason.value if evaluation.hard_fail_reason else None) == hard_fail
     assert round(evaluation.evidence_completeness, 6) == completeness
-    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_statmech", 1)
-    assert digest(evaluation) == expected_digest
+    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_statmech", 2)
+    assert digest(evaluation, rubric_version=1) == expected_digest

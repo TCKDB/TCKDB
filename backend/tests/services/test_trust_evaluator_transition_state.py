@@ -549,7 +549,7 @@ def test_none_input_hard_fails():
     assert result.label is EvidenceBadge.hard_failed
     assert result.hard_fail_reason is HardFailReason.transition_state_entry_missing
     assert result.rubric == "computed_transition_state"
-    assert result.rubric_version == 2
+    assert result.rubric_version == 3
     assert result.record_type == "transition_state_entry"
     assert result.record_id is None
 
@@ -1070,7 +1070,7 @@ def test_rubric_metadata_pinned():
     assert COMPUTED_TRANSITION_STATE.name == "computed_transition_state"
     # Version 2: the badge's qualifying refs are listed in the structure administrative key, version 2 (under_review
     # ranks equal to not_reviewed). A later change to what a check means is a further version bump.
-    assert COMPUTED_TRANSITION_STATE.version == 2
+    assert COMPUTED_TRANSITION_STATE.version == 3
     assert COMPUTED_TRANSITION_STATE.record_type == "transition_state_entry"
     assert len(COMPUTED_TRANSITION_STATE.checks) == 32
     # The undesignated-modes warning sits right after the zero-mode warning and carries no weight.

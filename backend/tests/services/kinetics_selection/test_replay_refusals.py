@@ -30,7 +30,7 @@ def test_a_manifest_made_now_carries_the_block_and_replays_to_its_recorded_decis
     assert manifest["assessment_semantics"] == {
         "name": ASSESSMENT_SEMANTICS_NAME,
         "version": ASSESSMENT_SEMANTICS_VERSION,
-        "evidence_rubric": {"name": "computed_kinetics", "version": 1},
+        "evidence_rubric": {"name": "computed_kinetics", "version": 2},
         "source_findings": {"name": "structure_source_findings", "version": 1},
     }
     assert manifest["policy"] == {"name": "kinetics_selection", "version": POLICY_VERSION}
