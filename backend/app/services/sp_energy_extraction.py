@@ -130,6 +130,7 @@ def _reconcile_and_fill(
     outcome = reconcile_sp_energy(
         payload_energy_hartree=payload_energy,
         log_text=text,
+        declared_method=calculation.lot.method if calculation.lot is not None else None,
     )
 
     if outcome.log_energy_hartree is not None:

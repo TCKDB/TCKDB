@@ -88,7 +88,7 @@ from app.services.reported_settings_parser import parse_gaussian_reported, parse
 logger = logging.getLogger(__name__)
 
 #: Programs whose parsed method and basis are compared with the declared level of theory (decks and logs alike).
-LEVEL_OF_THEORY_CHECKED_PROGRAMS = ("gaussian", "orca")
+LEVEL_OF_THEORY_CHECKED_PROGRAMS = ("gaussian", "orca", "molpro")
 
 
 class ParameterExtractionError(RuntimeError):
@@ -183,16 +183,41 @@ def _grid_is_this_calculations(calculation: Calculation) -> bool:
 def _observations_of(
     software: SoftwareName, text: str, parsed: dict, artifact_kind: ArtifactKind, calculation: Calculation
 ) -> list[ParserObservation]:
-    """The parser's requested rows, and for an output log the rows the log reports as used (Gaussian and ORCA)."""
+    """The parser's requested rows, and for an output log the rows the log reports as used."""
     observations = [_to_observation(p) for p in parsed.get("parameters", [])]
     if artifact_kind is ArtifactKind.output_log:
-        reporter = {"gaussian": parse_gaussian_reported, "orca": parse_orca_reported}.get(software)
+        reporter = {
+            "gaussian": parse_gaussian_reported,
+            "orca": parse_orca_reported,
+            "molpro": molpro_parameter_parser.parse_reported_parameters,
+        }.get(software)
         if reporter is not None:
             reported = reporter(text)
             if not _grid_is_this_calculations(calculation):
                 reported = [r for r in reported if r.get("section") != "grid"]
             observations += [_to_observation(p) for p in reported]
     return observations
+
+
+def _stated_level(software: SoftwareName, parsed: dict) -> dict | None:
+    """The method and basis an artifact states; for Molpro ``None`` when its deck does not determine them."""
+    return parsed.get("level_of_theory") if software == "molpro" else parsed.get("method_basis")
+
+
+def _reported_qualifiers(
+    software: SoftwareName, observations: list[ParserObservation], level: dict | None
+) -> list[tuple[str | None, str | None]]:
+    """Method qualifiers a Molpro log reports as used: its deck states none, the correlated program prints the core.
+
+    None when the deck's level is not determinable: the log may then hold a step that is not the declared level.
+    """
+    if software != "molpro" or level is None:
+        return []
+    return [
+        (o.canonical_key, o.canonical_value)
+        for o in observations
+        if o.statement_kind is ParameterStatementKind.reported and o.canonical_key == "core.frozen"
+    ]
 
 
 def _run_parser(software: SoftwareName, artifact_text: str) -> dict:
@@ -399,6 +424,7 @@ def extract_and_store_calculation_parameters(
     except Exception:  # pragma: no cover - defensive, never blocks
         disagreements_before = []
     observations = _observations_of(software, "" if unbound_log else artifact_text, parsed, artifact_kind, calculation)
+    stated = list(observations)
     # What this artifact requests, before the precedence rule drops any of it: the typed-versus-read judgement is
     # made on this, so it does not depend on which artifact of the request was read first. A reported value is not
     # a request and is never judged against what the depositor typed.
@@ -454,14 +480,15 @@ def extract_and_store_calculation_parameters(
                 )
             )
             if software in LEVEL_OF_THEORY_CHECKED_PROGRAMS:
+                method_basis = _stated_level(software, parsed)
                 if artifact_kind is ArtifactKind.output_log and level_of_theory_is_compared(
-                    calculation, parsed.get("method_basis"), parsed.get("method_basis_jobs"), parsed_software=software
+                    calculation, method_basis, parsed.get("method_basis_jobs"), parsed_software=software
                 ):
                     note_output_log_read(session, calculation.id, "level_of_theory_check")
                 warnings.extend(
                     level_of_theory_warnings(
                         calculation,
-                        parsed.get("method_basis"),
+                        method_basis,
                         parsed.get("method_basis_jobs"),
                         parsed_software=software,
                         artifact_kind=artifact_kind,
@@ -471,7 +498,7 @@ def extract_and_store_calculation_parameters(
                 warnings.extend(
                     level_of_theory_qualifier_warnings(
                         calculation,
-                        observed,
+                        observed + _reported_qualifiers(software, stated, method_basis),
                         parsed_software=software,
                         artifact_kind=artifact_kind,
                         jobs=parsed.get("qualifier_jobs"),

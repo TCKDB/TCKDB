@@ -72,7 +72,7 @@ OUTPUT_LOG_READ_BY_PROGRAM: dict[str, frozenset[str]] = {
     "gaussian": _ALL_READS,
     # The Hessian of an ORCA job is read from its ``.hess`` file; the log does not hold the matrix.
     "orca": _ALL_READS,
-    "molpro": frozenset({"settings", "single_point_energy", "charge_multiplicity", "program_version", "hessian"}),
+    "molpro": _ALL_READS,
     "psi4": frozenset({"charge_multiplicity"}),
     "xtb": frozenset({"program_version"}),
     "qchem": frozenset(),

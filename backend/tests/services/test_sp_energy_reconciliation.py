@@ -93,10 +93,13 @@ def test_mismatch_just_outside_tolerance() -> None:
 
 def test_filled_when_payload_missing_but_log_has_energy() -> None:
     log = _read("mrci/nh2_radical")
-    result = reconcile_sp_energy(payload_energy_hartree=None, log_text=log)
+    result = reconcile_sp_energy(payload_energy_hartree=None, log_text=log, declared_method="MRCI+Q")
 
     assert result.action is SpEnergyAction.filled
     assert result.resolved_energy_hartree == NH2_ENERGY
+    plain = reconcile_sp_energy(payload_energy_hartree=None, log_text=log, declared_method="MRCI")
+    assert plain.resolved_energy_hartree == -55.786531070962
+    assert reconcile_sp_energy(payload_energy_hartree=None, log_text=log).action is not SpEnergyAction.filled
     assert result.warning is not None
     assert result.warning.code == W_SP_ENERGY_FILLED_FROM_LOG
 
@@ -139,7 +142,16 @@ def test_dispatcher_returns_none_for_non_molpro_log() -> None:
 
 def test_dispatcher_extracts_real_molpro_energy() -> None:
     assert parse_sp_energy_from_log(_read("ch4_closed_shell")) == CH4_ENERGY
-    assert parse_sp_energy_from_log(_read("mrci/nh2_radical")) == NH2_ENERGY
+    assert parse_sp_energy_from_log(_read("mrci/nh2_radical")) is None
+    assert parse_sp_energy_from_log(_read("mrci/nh2_radical"), "MRCI+Q") == NH2_ENERGY
+
+
+def test_molpro_energy_follows_the_declared_method_as_the_level_check_reads_it() -> None:
+    log = _read("ch4_closed_shell")
+    assert parse_sp_energy_from_log(log, "CCSD(T)-F12b/RI") == -40.454357142403
+    assert parse_sp_energy_from_log(log, "CCSD(T)-F12a/RI") == CH4_ENERGY
+    assert parse_sp_energy_from_log(log, "CCSD(T,FC)-F12b") in (-40.454357142403, CH4_ENERGY)
+    assert parse_sp_energy_from_log(_read("mrci/nh2_radical"), "MRCI + Q (Davidson)") == NH2_ENERGY
 
 
 def test_dispatcher_gate_is_case_insensitive() -> None:

@@ -220,23 +220,63 @@ class TestRejectRatherThanGuess:
         assert parsed is not None
         assert (parsed.charge, parsed.multiplicity) == (0, 2)
 
-    def test_molpro_positional_charge_is_never_compared(self):
-        """MRCI decks derive the charge from the geometry; that is an inference.
-
-        The multiplicity, which the deck states outright, is still checked.
-        """
+    def test_molpro_positional_deck_charge_is_what_the_programs_state(self):
+        """``wf,9,2,1`` writes no charge; the log prints ``NUCLEAR CHARGE: 9`` and ``NELEC= 9``."""
         parsed = parse_charge_multiplicity_from_log(MOLPRO_MRCI_DOUBLET)
         assert parsed is not None
-        assert parsed.charge is None
-        assert parsed.multiplicity == 2
+        assert (parsed.charge, parsed.multiplicity) == (0, 2)
 
         outcome = reconcile_charge_multiplicity(
-            declared_charge=99,  # would mismatch a derived charge
-            declared_multiplicity=2,
-            log_text=MOLPRO_MRCI_DOUBLET,
+            declared_charge=1, declared_multiplicity=2, log_text=MOLPRO_MRCI_DOUBLET
         )
+        assert outcome.action is ChargeMultiplicityAction.mismatch
+        assert [w.code for w in outcome.warnings] == [W_CHARGE_MISMATCH]
+
+    def test_molpro_charge_worked_out_from_the_deck_geometry_is_never_compared(self):
+        """Without the programs' own electron count the positional form states no charge."""
+        log = MOLPRO_MRCI_DOUBLET.replace("NUCLEAR CHARGE:", "NUCLEAR CHARGES")
+        assert log != MOLPRO_MRCI_DOUBLET
+        parsed = parse_charge_multiplicity_from_log(log)
+        assert parsed is not None
+        assert (parsed.charge, parsed.multiplicity) == (None, 2)
+
+        outcome = reconcile_charge_multiplicity(declared_charge=99, declared_multiplicity=2, log_text=log)
         assert outcome.action is ChargeMultiplicityAction.confirmed
         assert outcome.warnings == []
+
+    def test_molpro_written_charge_that_the_programs_contradict_is_not_compared(self):
+        log = MOLPRO_DOUBLET.replace("wf,spin=1,charge=0", "wf,spin=1,charge=1")
+        assert log != MOLPRO_DOUBLET
+        parsed = parse_charge_multiplicity_from_log(log)
+        assert parsed is not None
+        assert parsed.charge is None
+
+    def test_molpro_multiplicity_is_the_scf_spin_when_the_deck_echoes_no_wf(self):
+        lines = [line for line in MOLPRO_DOUBLET.splitlines() if "wf,spin=1,charge=0" not in line]
+        parsed = parse_charge_multiplicity_from_log("\n".join(lines))
+        assert parsed is not None
+        assert (parsed.charge, parsed.multiplicity) == (0, 2)
+
+    def test_molpro_scf_spin_does_not_settle_two_wf_cards_that_disagree(self):
+        assert MOLPRO_MRCI_DOUBLET.count("{mrci;\n wf,9,2,1;") == 1
+        log = MOLPRO_MRCI_DOUBLET.replace("{mrci;\n wf,9,2,1;", "{mrci;\n wf,9,2,3;")
+        parsed = parse_charge_multiplicity_from_log(log)
+        assert parsed is not None
+        assert (parsed.charge, parsed.multiplicity) == (0, None)
+
+    def test_molpro_electron_count_of_a_later_card_must_be_the_one_the_programs_print(self):
+        log = MOLPRO_MRCI_DOUBLET.replace("{mrci;\n wf,9,2,1;", "{mrci;\n wf,8,2,1;")
+        parsed = parse_charge_multiplicity_from_log(log)
+        assert parsed is None or parsed.charge is None
+
+    def test_molpro_written_charge_does_not_win_over_a_later_card_with_another_electron_count(self):
+        assert MOLPRO_DOUBLET.count(" uccsd(t)-f12;\n") == 1
+        parsed = parse_charge_multiplicity_from_log(MOLPRO_DOUBLET)
+        assert (parsed.charge, parsed.multiplicity) == (0, 2)
+        for card in ("wf,8,1,1", "wf,nelec=8,sym=1,spin=1"):
+            log = MOLPRO_DOUBLET.replace(" uccsd(t)-f12;\n", f" {{uccsd(t)-f12;{card}}}\n")
+            parsed = parse_charge_multiplicity_from_log(log)
+            assert parsed is None or parsed.charge is None, card
 
     def test_molpro_omitted_charge_keyword_is_not_assumed_neutral(self):
         """``wf,spin=0`` without ``charge=`` means unknown, not neutral."""

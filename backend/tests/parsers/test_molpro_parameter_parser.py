@@ -141,8 +141,10 @@ def test_mrci_hydrazine_closed_shell() -> None:
     assert r["charge_multiplicity"] == {"charge": 0, "multiplicity": 1}
     assert r["software"]["version"] == "2022.3"
 
+    # No declared method reaches this entry point, so no multireference energy is chosen.
+    assert r["sp_electronic_energy_hartree"] is None
     # Davidson relaxed-reference energy, Hartree.
-    assert r["sp_electronic_energy_hartree"] == pytest.approx(-111.69430030)
+    assert parse_sp_energy(_read("mrci/hydrazine_closed"), "MRCI+Q") == pytest.approx(-111.69430030)
 
     # No F12 ansatz parameter for a non-F12 job.
     assert _find_param(r["parameters"], "f12.ansatz") is None
@@ -153,32 +155,32 @@ def test_mrci_hydrazine_closed_shell() -> None:
 def test_mrci_n2h2c_closed_sp_energy() -> None:
     r = parse_molpro_log(text=_read("mrci/n2h2c_closed"))
     assert r["charge_multiplicity"] == {"charge": 0, "multiplicity": 1}
-    assert r["sp_electronic_energy_hartree"] == pytest.approx(-110.46853747)
+    assert parse_sp_energy(_read("mrci/n2h2c_closed"), "MRCI+Q") == pytest.approx(-110.46853747)
 
 
 def test_mrci_ts2_sp_energy() -> None:
-    assert parse_sp_energy(_read("mrci/ts2")) == pytest.approx(-111.56477637)
+    assert parse_sp_energy(_read("mrci/ts2"), "MRCI+Q") == pytest.approx(-111.56477637)
 
 
 def test_mrci_n2h3_open_shell() -> None:
     r = parse_molpro_log(text=_read("mrci/n2h3_radical"))
     # Positional wf (17,1,1): charge 0, spin 1 → doublet.
     assert r["charge_multiplicity"] == {"charge": 0, "multiplicity": 2}
-    assert r["sp_electronic_energy_hartree"] == pytest.approx(-111.05606887)
+    assert parse_sp_energy(_read("mrci/n2h3_radical"), "MRCI+Q") == pytest.approx(-111.05606887)
 
 
 def test_mrci_nh2_open_shell() -> None:
     r = parse_molpro_log(text=_read("mrci/nh2_radical"))
     # wf,9,2,1 → NH2 (Z sum 9), charge 0, spin 1 → doublet.
     assert r["charge_multiplicity"] == {"charge": 0, "multiplicity": 2}
-    assert r["sp_electronic_energy_hartree"] == pytest.approx(-55.79346542)
+    assert parse_sp_energy(_read("mrci/nh2_radical"), "MRCI+Q") == pytest.approx(-55.79346542)
 
 
 def test_mrci_h_atom_edge_case() -> None:
     r = parse_molpro_log(text=_read("mrci/h_atom"))
     # Single atom, wf,1,1,1 → charge 0, doublet.
     assert r["charge_multiplicity"] == {"charge": 0, "multiplicity": 2}
-    assert r["sp_electronic_energy_hartree"] == pytest.approx(-0.49980981)
+    assert parse_sp_energy(_read("mrci/h_atom"), "MRCI+Q") == pytest.approx(-0.49980981)
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +286,8 @@ def test_parse_molpro_sp_returns_ess_sp_result() -> None:
     assert isinstance(sp, ESSSPResult)
     assert sp.electronic_energy_hartree == pytest.approx(-40.457885930635)
 
-    mrci_sp = parse_molpro_sp(_read("mrci/hydrazine_closed"))
+    assert parse_molpro_sp(_read("mrci/hydrazine_closed")) is None
+    mrci_sp = parse_molpro_sp(_read("mrci/hydrazine_closed"), "MRCI+Q")
     assert mrci_sp.electronic_energy_hartree == pytest.approx(-111.69430030)
 
     # Failed/truncated job → no SP result.

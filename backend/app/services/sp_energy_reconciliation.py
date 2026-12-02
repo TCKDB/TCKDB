@@ -96,8 +96,11 @@ def sp_energy_unverifiable_reason(text: str | None) -> str | None:
     return UNVERIFIABLE_GAUSSIAN_COMPOSITE_JOB if is_composite_gaussian_log(text) else None
 
 
-def parse_sp_energy_from_log(text: str | None) -> float | None:
+def parse_sp_energy_from_log(text: str | None, declared_method: str | None = None) -> float | None:
     """Re-derive the single-point electronic energy (Hartree) from log text.
+
+    ``declared_method`` is the calculation's declared method. A Molpro log prints more than one energy for some
+    methods and the declared name says which one the deposit holds; the other programs do not use it.
 
     Picks the right parser for the uploaded log by sniffing the program
     banner in its *content* (not the filename): Gaussian, ORCA, and Molpro
@@ -125,8 +128,12 @@ def parse_sp_energy_from_log(text: str | None) -> float | None:
     # single-point parser must return ``None`` here, never fall through to
     # another program's parser.
     if software == "molpro":
-        from app.services.molpro_parameter_parser import parse_sp_energy
-    elif software == "orca":
+        from app.services.molpro_parameter_parser import parse_sp_energy as parse_molpro_sp_energy
+        from app.services.parameter_reconciliation import declared_method_keys
+
+        energy = parse_molpro_sp_energy(text, declared_method_keys(declared_method) if declared_method else None)
+        return energy if energy is not None and math.isfinite(energy) else None
+    if software == "orca":
         from app.services.orca_parameter_parser import parse_sp_energy
     elif software == "gaussian":
         from app.services.gaussian_parameter_parser import parse_sp_energy
@@ -147,6 +154,7 @@ def reconcile_sp_energy(
     payload_energy_hartree: float | None,
     log_text: str | None,
     field: str = "sp_result.electronic_energy_hartree",
+    declared_method: str | None = None,
 ) -> SpEnergyReconciliation:
     """Reconcile the tool-reported SP energy against the uploaded log.
 
@@ -155,8 +163,9 @@ def reconcile_sp_energy(
     :param log_text: Decoded output-log text, or ``None`` when no output
         artifact accompanies the calculation.
     :param field: Dot-path used in any emitted :class:`UploadWarning`.
+    :param declared_method: The calculation's declared method (see :func:`parse_sp_energy_from_log`).
     """
-    log_energy = parse_sp_energy_from_log(log_text)
+    log_energy = parse_sp_energy_from_log(log_text, declared_method)
 
     if payload_energy_hartree is not None and log_energy is not None:
         if math.isclose(
