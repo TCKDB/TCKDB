@@ -130,7 +130,6 @@ class HardFailReason(str, Enum):
     """
 
     calculation_missing = "calculation_missing"
-    calculation_rejected = "calculation_rejected"
     kinetics_missing = "kinetics_missing"
     statmech_missing = "statmech_missing"
     thermo_missing = "thermo_missing"

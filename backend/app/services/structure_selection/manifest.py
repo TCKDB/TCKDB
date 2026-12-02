@@ -63,7 +63,7 @@ from app.services.structure_selection.models import (
     StructureRequest,
     StructureSubject,
 )
-from app.services.structure_selection.service import quality_state, verdict_of, verdict_record
+from app.services.structure_selection.service import verdict_of, verdict_record
 from app.versioning import same_value
 
 #: A hidden ref in the captured facts is a placeholder token (`withheld:<n>`) under a profile with a review floor. Replay
@@ -76,8 +76,9 @@ from app.versioning import same_value
 #: only a rejected or deprecated one is a token. Version 5: a determination records its conformer observation's status
 #: and that observation's group's status apart (``observation_review_status``, ``group_review_status``) beside the combined
 #: ``review_status``, so a replay judges the group (a record) by the record floor and the observation (evidence) by the
-#: evidence rule; a manifest of an earlier format is refused.
-MANIFEST_FORMAT_VERSION = 5
+#: evidence rule. Version 6: the request holds no ``permitted_quality`` and a calculation no ``quality``; a manifest of an
+#: earlier format is refused.
+MANIFEST_FORMAT_VERSION = 6
 MANIFEST_FORMAT_NAME = "structure_selection_manifest"
 MANIFEST_FORMATS = new_format_registry(
     "structure_selection_manifest_formats", MANIFEST_FORMAT_NAME, MANIFEST_FORMAT_VERSION
@@ -376,7 +377,6 @@ def _check_verdicts(
     request: StructureRequest,
     units: Sequence[Any],
     assessments: Sequence[StructureAssessment],
-    calculations: dict[str, NormalizedCalculation],
 ) -> None:
     """Each unit's recorded verdict must be what its assessment gives under the recorded eligibility settings."""
     for unit, assessment in zip(units, assessments, strict=True):
@@ -385,7 +385,7 @@ def _check_verdicts(
         gate = RecordReviewStatus(gate_raw) if gate_raw is not None else None
         if request.grain is Grain.calculation and gate != unit.review_status:
             raise ReplayError("verdict_mismatch", f"{assessment.unit_ref} was judged by a status that is not its own")
-        expected = verdict_record(verdict_of(assessment, gate, quality_state(unit, calculations, request), request), gate)
+        expected = verdict_record(verdict_of(assessment, gate, request), gate)
         if _canon(record) != _canon(expected):
             raise ReplayError(
                 "verdict_mismatch",
@@ -414,7 +414,7 @@ def replay_structure_assessment(manifest: dict[str, Any]) -> list[StructureAsses
     for a in recomputed:
         if _canon(a.to_dict()) != _canon(recorded[a.unit_ref]):
             raise ReplayError("assessment_mismatch", f"the recorded assessment of {a.unit_ref} is not what its inputs give")
-    _check_verdicts(manifest, request, units, recomputed, calcs)
+    _check_verdicts(manifest, request, units, recomputed)
     return recomputed
 
 

@@ -17,7 +17,6 @@ from app.api.server_faults import ServerFaultRoute, caller_input
 from app.chemistry.method_families import MethodFamily
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
     ScientificOriginKind,
@@ -76,11 +75,9 @@ def species_calculations_search_get(
     dft_rung_min: int | None = Query(None, ge=1, le=5),
     dft_rung_max: int | None = Query(None, ge=1, le=5),
     scientific_origin: ScientificOriginKind | None = Query(None),
-    calculation_quality: CalculationQuality | None = Query(None),
     min_review_status: RecordReviewStatus | None = Query(None),
     include_rejected: bool = Query(False),
     include_deprecated: bool = Query(False),
-    include_rejected_quality: bool = Query(False),
     ranking: CalculationRanking = Query(CalculationRanking.default),
     sort: str | None = Query(None),
     include: list[str] | None = Query(None),
@@ -127,11 +124,9 @@ def species_calculations_search_get(
         dft_rung_min=dft_rung_min,
         dft_rung_max=dft_rung_max,
         scientific_origin=scientific_origin,
-        calculation_quality=calculation_quality,
         min_review_status=min_review_status,
         include_rejected=include_rejected,
         include_deprecated=include_deprecated,
-        include_rejected_quality=include_rejected_quality,
         ranking=ranking,
         sort=sort,
         include=parse_include(include),

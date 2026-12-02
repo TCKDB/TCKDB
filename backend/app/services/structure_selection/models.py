@@ -26,7 +26,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from app.db.models.common import CalculationQuality, RecordReviewStatus
+from app.db.models.common import RecordReviewStatus
 from app.services.selection_kernel import Applicability
 from app.services.selection_kernel.requested import OFFER_FINDINGS, Eligibility
 
@@ -209,10 +209,6 @@ CLAIMS_BY_GRAIN: dict[Grain, frozenset[ValidationClaim]] = {
     ),
 }
 
-#: Calculation quality a request permits when it names none: everything but ``rejected``.
-DEFAULT_PERMITTED_QUALITY = frozenset({CalculationQuality.raw, CalculationQuality.curated})
-
-
 @dataclass(frozen=True)
 class StructureFilters:
     """The caller's filters, with the calculation, conformer and transition-state searches' vocabulary and meaning.
@@ -251,7 +247,6 @@ class StructureRequest:
     :param coverage: ``known_values`` or ``all_requested_members``.
     :param validation_claim: The structural claim a validated intent needs supported (defaults by intent).
     :param min_review_status: Optional caller floor; the read profile's floor is applied on top, at every grain.
-    :param permitted_quality: Calculation qualities that qualify. ``None``: everything except ``rejected``.
     :param geometry_ref: A fixed-geometry target: only units evaluated at this geometry compete.
     :param member_refs: An explicit population (calculation refs, or determination refs); ``None``: the complete
         authorized corpus matching the target.
@@ -271,7 +266,6 @@ class StructureRequest:
     coverage: CoverageRequirement = CoverageRequirement.known_values
     validation_claim: ValidationClaim | None = None
     min_review_status: RecordReviewStatus | None = None
-    permitted_quality: frozenset[CalculationQuality] | None = None
     geometry_ref: str | None = None
     member_refs: tuple[str, ...] | None = None
     recipe: dict[str, Any] | None = None
@@ -312,17 +306,12 @@ class StructureRequest:
         if self.member_refs is not None and len(set(self.member_refs)) != len(self.member_refs):
             raise ValueError("member_refs names a member twice")
         # Normalise once, so what a request says and what a manifest records are the same value.
-        object.__setattr__(self, "permitted_quality", self.quality_set)
         object.__setattr__(self, "validation_claim", self.effective_claim)
 
     @property
     def effective_claim(self) -> ValidationClaim | None:
         """The claim the units must support: the stated one, else the intent's default."""
         return self.validation_claim if self.validation_claim is not None else DEFAULT_CLAIM.get((self.intent, self.grain))
-
-    @property
-    def quality_set(self) -> frozenset[CalculationQuality]:
-        return self.permitted_quality if self.permitted_quality is not None else DEFAULT_PERMITTED_QUALITY
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -332,7 +321,6 @@ class StructureRequest:
             "coverage": self.coverage.value,
             "validation_claim": self.effective_claim.value if self.effective_claim is not None else None,
             "min_review_status": self.min_review_status.value if self.min_review_status else None,
-            "permitted_quality": sorted(q.value for q in self.quality_set),
             "geometry_ref": self.geometry_ref,
             "member_refs": list(self.member_refs) if self.member_refs is not None else None,
             "recipe": self.recipe,
@@ -356,7 +344,6 @@ class StructureRequest:
             coverage=CoverageRequirement(raw["coverage"]),
             validation_claim=ValidationClaim(raw["validation_claim"]) if raw["validation_claim"] else None,
             min_review_status=RecordReviewStatus(raw["min_review_status"]) if raw["min_review_status"] else None,
-            permitted_quality=frozenset(CalculationQuality(q) for q in raw["permitted_quality"]),
             geometry_ref=raw["geometry_ref"],
             member_refs=tuple(raw["member_refs"]) if raw["member_refs"] is not None else None,
             recipe=raw["recipe"],
@@ -506,7 +493,6 @@ class NormalizedCalculation:
 
     calculation_ref: str
     type: str
-    quality: str
     review_status: RecordReviewStatus
     created_at: datetime
     id_rank: int
@@ -535,7 +521,6 @@ class NormalizedCalculation:
         return {
             "calculation_ref": self.calculation_ref,
             "type": self.type,
-            "quality": self.quality,
             "review_status": self.review_status.value,
             "created_at": self.created_at.isoformat(),
             "id_rank": self.id_rank,
@@ -858,7 +843,7 @@ class StructureAssessmentResult:
 
     ``unresolved_refs`` and ``unsupported_refs`` are disclosures: those units do not compete here and might if a
     missing fact were recorded or their form evaluated. ``excluded_by_review`` names only records the caller's
-    own floor, quality filter or a terminal status excluded; a record the read profile hides is dropped without
+    own floor or a terminal status excluded; a record the read profile hides is dropped without
     trace.
     """
 

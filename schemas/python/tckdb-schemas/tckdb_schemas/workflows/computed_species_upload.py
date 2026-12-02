@@ -27,7 +27,6 @@ from tckdb_schemas.fragments.version import ParserStamp
 from tckdb_schemas.energy_correction import AppliedEnergyCorrectionUploadPayload
 from tckdb_schemas.enums import (
     CalculationDependencyRole,
-    CalculationQuality,
     CalculationType,
     RigidRotorKind,
     ScientificOriginKind,
@@ -186,7 +185,6 @@ class CalculationInBundle(SchemaBase):
 
     key: str = Field(min_length=1)
     type: CalculationType
-    quality: CalculationQuality = CalculationQuality.raw
 
     #: Required, except on an ``assembled`` composite (arithmetic over other
     #: calculations of this bundle, run by no program).

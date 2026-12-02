@@ -15,7 +15,6 @@ from pydantic import Field, field_validator, model_validator
 from tckdb_schemas.common import SchemaBase
 from tckdb_schemas.fragments.version import ParserStamp
 from tckdb_schemas.enums import (
-    CalculationQuality,
     CalculationType,
     ImaginaryModeDisposition,
     StationaryPointKind,
@@ -69,7 +68,6 @@ class CalculationIn(SchemaBase):
 
     :param key: Globally unique local key for this calculation.
     :param type: Calculation type (opt, freq, sp, irc, scan).
-    :param quality: Curation quality flag.
     :param geometry_key: Local key referencing a geometry defined elsewhere
         in the payload. For species calculations, typically points to a
         conformer's geometry. For TS calculations, defaults to the TS geometry.
@@ -133,7 +131,6 @@ class CalculationIn(SchemaBase):
 
     key: str = Field(min_length=1)
     type: CalculationType
-    quality: CalculationQuality = CalculationQuality.raw
 
     geometry_key: str | None = Field(default=None, min_length=1)
     conformer_key: str | None = Field(default=None, min_length=1)
@@ -438,7 +435,6 @@ def calculation_in_to_with_results_payload(
 
     payload = CalculationWithResultsPayload(
         type=calc_in.type,
-        quality=calc_in.quality,
         software_release=calc_in.software_release,
         workflow_tool_release=calc_in.workflow_tool_release,
         level_of_theory=calc_in.level_of_theory,

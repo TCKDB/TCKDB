@@ -30,7 +30,6 @@ from tckdb_schemas.fragments.calculation import (
 from tckdb_schemas.structure_declarations import ActualProtocolDeclaration
 
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
 )
 from app.schemas.common import SchemaBase
@@ -69,7 +68,6 @@ class CalculationCreateRequest(CalculationOwnerRequiredMixin, SchemaBase):
     """Reusable upload-oriented request for calculation creation.
 
     :param type: Calculation type.
-    :param quality: Curation quality flag.
     :param species_entry_id: Species-entry owner id when the calculation belongs to a species entry.
     :param transition_state_entry_id: Transition-state-entry owner id when applicable.
     :param software_release: Required software release reference.
@@ -79,7 +77,6 @@ class CalculationCreateRequest(CalculationOwnerRequiredMixin, SchemaBase):
     """
 
     type: CalculationType
-    quality: CalculationQuality = CalculationQuality.raw
 
     species_entry_id: int | None = None
     transition_state_entry_id: int | None = None

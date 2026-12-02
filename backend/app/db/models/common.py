@@ -440,12 +440,6 @@ class PathSearchMethod(str, Enum):
     other = "other"
 
 
-class CalculationQuality(str, Enum):
-    raw = "raw"
-    curated = "curated"
-    rejected = "rejected"
-
-
 class CalculationGeometryRole(str, Enum):
     final = "final"
     initial = "initial"

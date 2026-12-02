@@ -31,7 +31,6 @@ from app.db.models.calculation import (
     CalculationDependency,
 )
 from app.db.models.common import (
-    CalculationQuality,
     KineticsCalculationRole,
     ReactionRole,
     StatmechCalculationRole,
@@ -64,6 +63,7 @@ from app.services.trust.models import (
 from app.services.trust.rubrics import (
     RUBRICS,
     _ts_source_calculations,
+    calculation_hard_fail_reason,
     get_rubric_for_record_type,
     statmech_rubric_for,
 )
@@ -84,38 +84,8 @@ def select_rubric(record_type: str) -> Optional[EvidenceRubric]:
 
 
 def _detect_calculation_hard_fail(calc: Calculation) -> Optional[HardFailReason]:
-    """Return a hard-fail reason for ``calc`` if a structural failure is present.
-
-    The set is intentionally narrow — only
-    discrete, evidenced failures qualify. Low completeness on its own
-    is not a hard fail.
-    """
-    if calc.quality is CalculationQuality.rejected:
-        return HardFailReason.calculation_rejected
-    # Custody is checked before the science. Every other reason here says
-    # the record contradicts itself; this one says we can no longer
-    # produce the evidence the record rests on, which makes the rest of
-    # the grading a report about bytes we do not have. Reporting a
-    # geometry-validation verdict derived from a log whose stored copy is
-    # corrupt would be the more misleading of the two answers.
-    # The *latest* observation per artifact, not merely "any break ever".
-    # The events table is append-only, so a repaired object is recorded as
-    # a later ``verified`` observation rather than by deleting the break —
-    # and reading "any break" would leave a restored record condemned
-    # forever, which would make this label a trap rather than a judgement.
-    if any(
-        artifact.integrity_events and artifact.integrity_events[-1].finding.is_break
-        for artifact in calc.artifacts
-    ):
-        return HardFailReason.artifact_integrity_failed
-    # An automated geometry-validation ``fail`` is deliberately NOT a hard fail (trust contract v2: the computed rubrics
-    # at the next version). The row says an automated connectivity check found a mismatch, which is curator-attention
-    # evidence (see ``CalculationGeometryValidation``): connectivity perceived from XYZ is unreliable for weak
-    # complexes, stretched bonds, radicals and proton-transfer-like geometries. It stays visible as a ``warning``
-    # outcome on the geometry checks. A *confirmed* identity failure is a different thing and is recorded as a
-    # structure determination finding, judged by the task-aware assessment in its own role, not by this badge.
-    # ``HardFailReason.geometry_validation_failed`` remains a member so stored v1 reviews and responses still parse.
-    return None
+    """Return a hard-fail reason for ``calc`` if a structural failure is present."""
+    return calculation_hard_fail_reason(calc)
 
 
 # Temperature bounds are checked by two predicates, not one, because ``tmin ==
@@ -710,10 +680,7 @@ def evaluate_loaded_calculation(
     This entrypoint is pure over the ORM object graph it receives: it
     does not perform a lookup and the check runners must not issue
     their own queries. Callers are responsible for eager-loading the
-    relationships required by ``computed_calculation`` — notably
-    ``Calculation.record_review`` (``selectinload(Calculation.record_review)``),
-    which ``_check_quality_recorded`` reads to decide whether an
-    independent reviewer, not the depositor, approved this calculation.
+    relationships required by ``computed_calculation``.
     """
     rubric = RUBRICS.get("computed_calculation")
     if calculation is None:
@@ -1119,11 +1086,7 @@ def evaluate_computed_calculation(
     already have a loaded calculation should call
     :func:`evaluate_loaded_calculation` directly.
     """
-    calculation: Optional[Calculation] = session.get(
-        Calculation,
-        calculation_id,
-        options=(selectinload(Calculation.record_review),),
-    )
+    calculation: Optional[Calculation] = session.get(Calculation, calculation_id)
     if calculation is None:
         return _empty_evaluation_for_missing_calculation(
             calculation_id, RUBRICS.get("computed_calculation")

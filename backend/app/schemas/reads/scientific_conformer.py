@@ -527,7 +527,7 @@ class ConformerCalculationSummary(BaseModel):
     """Compact calculation projection embedded under conformer records.
 
     Same shape conventions as the per-calc summary on the TS surface
-    (``calculation_ref`` + type + quality + review + LoT / software /
+    (``calculation_ref`` + type + review + LoT / software /
     workflow). Heavy include sections (results, parameters, geometry
     validation, scan/IRC/path-search points) remain available on the
     calculation detail endpoint and are not surfaced here.
@@ -536,7 +536,6 @@ class ConformerCalculationSummary(BaseModel):
     calculation_id: int | None = None
     calculation_ref: str
     type: str
-    quality: str
     created_at: datetime
     review: RecordReviewBadge
     level_of_theory: LevelOfTheorySummary | None = None

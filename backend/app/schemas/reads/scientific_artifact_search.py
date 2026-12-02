@@ -27,7 +27,6 @@ from pydantic import BaseModel, Field
 
 from app.db.models.common import (
     ArtifactKind,
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
 )
@@ -87,7 +86,6 @@ class ArtifactCalculationContext(BaseModel):
     calculation_id: int | None = None
     calculation_ref: str
     calculation_type: CalculationType
-    quality: CalculationQuality
     created_at: datetime | None = None
     level_of_theory: LevelOfTheorySummary | None = None
     software_release: SoftwareReleaseSummary | None = None
@@ -154,7 +152,6 @@ class ScientificArtifactSearchRequest(BaseModel):
         default=None, max_length=_MAX_PUBLIC_REF_LENGTH
     )
     calculation_type: CalculationType | None = None
-    quality: CalculationQuality | None = None
     method: str | None = Field(default=None, max_length=_MAX_METHOD_LENGTH)
     basis: str | None = Field(default=None, max_length=_MAX_BASIS_LENGTH)
     software: str | None = Field(

@@ -9,7 +9,6 @@ from tckdb_schemas.fragments.version import ParserStamp
 from tckdb_schemas.composite_scheme_rules import COMPOSITE_INPUT_MISSING, match_inputs_to_definition
 from tckdb_schemas.enums import (
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     CompositeAssembly,
     CompositeInputSlot,
@@ -115,7 +114,6 @@ class CalculationPayload(SchemaBase):
     """Reusable upload fragment for calculation provenance.
 
     :param type: Calculation type.
-    :param quality: Curation quality flag.
     :param software_release: The software release that produced the numbers.
         Required, except on an ``assembled`` composite (arithmetic over other
         deposited calculations, run by no program).
@@ -126,7 +124,6 @@ class CalculationPayload(SchemaBase):
     """
 
     type: CalculationType
-    quality: CalculationQuality = CalculationQuality.raw
 
     software_release: SoftwareReleaseRef | None = None
     workflow_tool_release: WorkflowToolReleaseRef | None = None

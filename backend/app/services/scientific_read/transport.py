@@ -499,11 +499,6 @@ def _build_source_calculations(
                 calculation_id=calc.id,
                 calculation_ref=calc.public_ref,
                 calculation_type=calc.type,
-                quality=(
-                    calc.quality.value
-                    if hasattr(calc.quality, "value")
-                    else str(calc.quality)
-                ),
                 created_at=calc.created_at,
                 review=badges.get(
                     calc.id,

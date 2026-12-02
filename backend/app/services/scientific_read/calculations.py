@@ -233,10 +233,6 @@ _TRUST_EAGER_LOADS = (
     selectinload(Calculation.artifacts),
     selectinload(Calculation.parameters),
     selectinload(Calculation.child_dependencies),
-    # ``_check_quality_recorded`` (app/services/trust/rubrics.py) reads
-    # this to decide whether an independent reviewer, not the depositor,
-    # approved the calculation. Required whenever "trust" is requested.
-    selectinload(Calculation.record_review),
 )
 
 
@@ -524,7 +520,6 @@ def build_record(
             calculation_id=calc.id,
             calculation_ref=calc.public_ref,
             type=calc.type,
-            quality=calc.quality,
             created_at=calc.created_at,
             review=badge,
         ),

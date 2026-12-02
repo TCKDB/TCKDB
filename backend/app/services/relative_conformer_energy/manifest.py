@@ -61,8 +61,9 @@ MANIFEST_FORMAT = "relative_conformer_energy_manifest"
 #: ``curated`` a not-reviewed or under-review record is shown as evidence and only a rejected or deprecated one is a
 #: token. Version 5: a recorded basin determination carries its conformer observation's and that observation's group's
 #: status apart (``observation_review_status``, ``group_review_status``), so a replay judges the group (a compared record) by
-#: the record floor and the observation (evidence) by the evidence rule. A manifest of an earlier format is refused.
-MANIFEST_FORMAT_VERSION = 5
+#: the record floor and the observation (evidence) by the evidence rule. Version 6: the request holds no
+#: ``permitted_quality`` and a calculation no ``quality``. A manifest of an earlier format is refused.
+MANIFEST_FORMAT_VERSION = 6
 
 
 def _canon(value: Any) -> Any:
@@ -302,7 +303,7 @@ def replay_matches(manifest: dict[str, Any]) -> bool:
 # ---------------------------------------------------------------------------
 
 COMPARISON_MANIFEST_FORMAT = "relative_conformer_energy_comparison_manifest"
-COMPARISON_MANIFEST_FORMAT_VERSION = 5
+COMPARISON_MANIFEST_FORMAT_VERSION = 6
 _RUNS = ("candidate", "reference")
 
 #: The two manifest documents this module writes and reads, each under its stable name. The reader looks up the

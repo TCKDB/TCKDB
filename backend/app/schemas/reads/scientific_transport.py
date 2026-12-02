@@ -153,7 +153,6 @@ class TransportSourceCalculationSummary(BaseModel):
     calculation_id: int | None = None
     calculation_ref: str
     calculation_type: CalculationType
-    quality: str
     created_at: datetime
     review: RecordReviewBadge
     level_of_theory: LevelOfTheorySummary | None = None

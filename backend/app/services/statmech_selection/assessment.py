@@ -74,9 +74,6 @@ from app.services.structure_selection.models import (
     ValidationClaim,
 )
 
-#: Calculation qualities a request permits. A rejected calculation never rescues.
-PERMITTED_QUALITY = frozenset({"raw", "curated"})
-
 _CURVATURE_ROLES = frozenset({"curvature", "alternative_characterization"})
 _TORSION_TREATMENTS = frozenset({"rrho_1d", "rrho_nd", "rrho_1d_nd"})
 _ANHARMONIC_TREATMENTS = frozenset({"rrho_ad", "rrao"})
@@ -338,9 +335,9 @@ class _World:
         self.lift_findings = lift_findings
 
     def usable(self, ref: str | None) -> NormalizedCalculation | None:
-        """The calculation if it is loaded, at an effective status and not rejected; otherwise ``None`` (one answer)."""
+        """The calculation if it is loaded and at an effective status; otherwise ``None`` (one answer)."""
         calc = self.calculations.get(ref) if ref is not None else None
-        if calc is None or calc.review_status not in self.effective or calc.quality not in PERMITTED_QUALITY:
+        if calc is None or calc.review_status not in self.effective:
             return None
         return calc
 

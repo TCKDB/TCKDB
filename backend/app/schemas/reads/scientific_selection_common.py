@@ -38,7 +38,6 @@ ELIGIBILITY_REJECTED: Final = "rejected_review_status"
 ELIGIBILITY_DEPRECATED: Final = "deprecated_review_status"
 ELIGIBILITY_HARD_FAILED_EVIDENCE: Final = "evidence_hard_fail"
 ELIGIBILITY_CONFIRMED_FINDINGS: Final = "confirmed_blocking_findings"
-ELIGIBILITY_REJECTED_QUALITY: Final = "rejected_calculation_quality"
 #: Not a default a request can lift. A transition-state entry is a gated kind: the evidence selection still excludes a
 #: determination whose TS entry is rejected, deprecated or below the caller's floor (it hides with its parent), as the
 #: transition-state trust fragment and evidence box do. A species or reaction entry is a scoping parent and never excludes.
@@ -51,9 +50,6 @@ OVERRIDE_FIELD: Final[dict[str, str]] = {
     ELIGIBILITY_DEPRECATED: "include_deprecated",
     ELIGIBILITY_HARD_FAILED_EVIDENCE: "include_hard_failed_evidence",
     ELIGIBILITY_CONFIRMED_FINDINGS: "include_confirmed_findings",
-    #: Not a flag of its own: a calculation-quality selection already names the qualities that qualify, and lifting this
-    #: default is listing ``rejected`` there.
-    ELIGIBILITY_REJECTED_QUALITY: "permitted_quality",
 }
 
 
@@ -152,7 +148,7 @@ class SelectionFunnel(BaseModel):
     )
     considered: int = Field(description="Candidates the read profile shows, before any step.")
     removed_by_filters: int = Field(
-        description="Removed by the caller's filters (including a narrower `permitted_quality`, `member_refs` or "
+        description="Removed by the caller's filters (including a narrower `member_refs` or "
         "`population`, which `filters.applied` also lists)."
     )
     removed_by_floor: int = Field(

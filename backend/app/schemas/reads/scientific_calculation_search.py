@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 from app.db.models.common import (
     ArtifactKind,
     CalculationDependencyRole,
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
 )
@@ -93,7 +92,6 @@ class CalculationsSearchRequest(BaseModel):
 
     # --- calculation filters ---------------------------------------------
     calculation_type: CalculationType | None = None
-    quality: CalculationQuality | None = None
     has_result: bool | None = None
     has_artifacts: bool | None = None
     has_input_geometry: bool | None = None
@@ -176,8 +174,6 @@ class CalculationsSearchRequest(BaseModel):
     min_review_status: RecordReviewStatus | None = None
     include_rejected: bool = False
     include_deprecated: bool = False
-    # Orthogonal to review_status — opts in CalculationQuality.rejected.
-    include_rejected_quality: bool = False
 
     # --- sort / include / pagination -------------------------------------
     sort: str | None = None  # rejected non-None per v0 sort policy

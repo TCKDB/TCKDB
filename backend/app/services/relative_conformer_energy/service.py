@@ -63,7 +63,6 @@ def to_structure_request(request: RelativeEnergyRequest, determination_refs: tup
         coverage=CoverageRequirement.known_values,
         validation_claim=ValidationClaim.local_minimum,
         min_review_status=request.min_review_status,
-        permitted_quality=request.permitted_quality,
         member_refs=determination_refs or None,
         recipe=request.recipe,
         require_stable_reference=request.require_stable_reference,

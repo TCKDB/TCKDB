@@ -12,7 +12,7 @@ Composition strategy (additive on top of ``search_species``):
    ``species_entry_id`` was supplied as a handle, validate it exists
    (404 otherwise) and use it directly.
 2. Pull calculations for the resolved species_entries with the requested
-   calculation/LoT/software/quality/review filters applied at the SQL
+   calculation/LoT/software/review filters applied at the SQL
    level so the candidate set stays tight.
 3. Bulk-load the supporting blocks (energies, frequency results,
    geometries, conformer context, validation/SCF, artifacts presence,
@@ -57,7 +57,6 @@ from app.db.models.calculation import (
 )
 from app.db.models.common import (
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationRecordKind,
     CalculationType,
     CoreTreatment,
@@ -183,7 +182,6 @@ class _CalcRow:
     calc_id: int
     calc_ref: str
     calc_type: CalculationType
-    quality: CalculationQuality
     created_at: object
     species_entry_id: int
     lot_id: int | None
@@ -271,13 +269,6 @@ def search_species_calculations(
         species_pair is NO_MATCH
         or species_entry_pair is NO_MATCH
         or lot_pair is NO_MATCH
-    ):
-        return _empty_response(request, includes, offset, limit)
-    # Asking for rejected-quality calculations by name is not an opt-in: the inspection flag is still required, exactly
-    # as on the generic calculation search. (Before this correction the explicit filter alone returned them.)
-    if (
-        request.calculation_quality is CalculationQuality.rejected
-        and not request.include_rejected_quality
     ):
         return _empty_response(request, includes, offset, limit)
     effective_species_id: int | None = species_pair  # type: ignore[assignment]
@@ -403,7 +394,6 @@ def search_species_calculations(
                     calculation_id=r.calc_id,
                     calculation_ref=r.calc_ref,
                     calculation_type=r.calc_type,
-                    calculation_quality=r.quality,
                     created_at=r.created_at,
                     review=badges[r.calc_id],
                 ),
@@ -646,7 +636,6 @@ def _query_candidate_calculations(
             Calculation.id,
             Calculation.public_ref,
             Calculation.type,
-            Calculation.quality,
             Calculation.created_at,
             Calculation.species_entry_id,
             Calculation.lot_id,
@@ -725,19 +714,14 @@ def _query_candidate_calculations(
         stmt = stmt.where(software_name_clause(request.software))
     if request.workflow_tool is not None:
         stmt = stmt.where(workflow_tool_name_clause(request.workflow_tool))
-    # CalculationQuality filter (separate from review's "rejected").
-    if request.calculation_quality is not None:
-        stmt = stmt.where(Calculation.quality == request.calculation_quality)
-    elif not request.include_rejected_quality:
-        stmt = stmt.where(Calculation.quality != CalculationQuality.rejected)
 
     raw_rows = session.execute(stmt).all()
 
-    schemes = composite_scheme_summaries(session, [row[6] for row in raw_rows])
+    schemes = composite_scheme_summaries(session, [row[5] for row in raw_rows])
     out: list[_CalcRow] = []
     for row in raw_rows:
-        sp_energy = row[21]
-        opt_energy = row[22]
+        sp_energy = row[20]
+        opt_energy = row[21]
         calc_type_v = row[2]
         # Pick the per-type energy if the calculation type matches; this
         # is how lowest_energy ranking picks a column without a SQL CASE.
@@ -757,35 +741,34 @@ def _query_candidate_calculations(
                 calc_id=row[0],
                 calc_ref=row[1],
                 calc_type=row[2],
-                quality=row[3],
-                created_at=row[4],
-                species_entry_id=row[5],
-                lot_id=row[6],
-                lot_ref=row[7],
-                lot_method=row[8],
-                lot_basis=row[9],
-                lot_dispersion=row[10],
-                lot_solvent=row[11],
-                software_release_id=row[12],
-                software_release_ref=row[13],
-                software_name=row[14],
-                software_version=row[15],
-                workflow_tool_release_id=row[16],
-                workflow_tool_release_ref=row[17],
-                workflow_tool_name=row[18],
-                workflow_tool_version=row[19],
-                conformer_observation_id=row[20],
+                created_at=row[3],
+                species_entry_id=row[4],
+                lot_id=row[5],
+                lot_ref=row[6],
+                lot_method=row[7],
+                lot_basis=row[8],
+                lot_dispersion=row[9],
+                lot_solvent=row[10],
+                software_release_id=row[11],
+                software_release_ref=row[12],
+                software_name=row[13],
+                software_version=row[14],
+                workflow_tool_release_id=row[15],
+                workflow_tool_release_ref=row[16],
+                workflow_tool_name=row[17],
+                workflow_tool_version=row[18],
+                conformer_observation_id=row[19],
                 energy_hartree=energy_hartree,
                 energy_kind=energy_kind,
-                composite_scheme=schemes.get(row[6]),
-                lot_core_treatment=row[23],
-                lot_aux_basis=row[24],
-                lot_cabs_basis=row[25],
-                lot_solvent_model=row[26],
-                lot_spin_treatment=row[27],
-                lot_relativistic_hamiltonian=row[28],
-                lot_pno_truncation=row[29],
-                lot_ri_approximation=row[30],
+                composite_scheme=schemes.get(row[5]),
+                lot_core_treatment=row[22],
+                lot_aux_basis=row[23],
+                lot_cabs_basis=row[24],
+                lot_solvent_model=row[25],
+                lot_spin_treatment=row[26],
+                lot_relativistic_hamiltonian=row[27],
+                lot_pno_truncation=row[28],
+                lot_ri_approximation=row[29],
             )
         )
     return out
@@ -1180,10 +1163,10 @@ def _load_sp_lot_pairs(
     Used only to decide whether an ``opt`` record's final energy may be
     served as a single-point-equivalent (see :func:`_build_energy_block`):
     that requires *no* real ``sp`` calculation at the same owner +
-    level-of-theory pair. This checks existence only — quality or review
+    level-of-theory pair. This checks existence only — review
     status never gate it, because the question is "was an independent sp
     actually run at this level of theory", not "was it a good one". A
-    rejected-quality or unreviewed sp still means one was run, so the
+    rejected or unreviewed sp still means one was run, so the
     derivation must not fire.
     """
     species_ids = owner_ids_by_kind.get(CalculationRecordKind.species) or set()
@@ -1435,16 +1418,12 @@ def _filter_echo(request: SpeciesCalculationsSearchRequest) -> dict[str, object]
     echo_method_class(request, echo)
     if request.scientific_origin is not None:
         echo["scientific_origin"] = request.scientific_origin.value
-    if request.calculation_quality is not None:
-        echo["calculation_quality"] = request.calculation_quality.value
     if request.min_review_status is not None:
         echo["min_review_status"] = request.min_review_status.value
     if request.include_rejected:
         echo["include_rejected"] = True
     if request.include_deprecated:
         echo["include_deprecated"] = True
-    if request.include_rejected_quality:
-        echo["include_rejected_quality"] = True
     return echo
 
 

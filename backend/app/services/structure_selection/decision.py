@@ -30,8 +30,8 @@ What is specific to structures, and lives here and not in the shared kernel:
   ``all_requested_members`` is a complete claim: every visible requested member must be eligible and in one
   cohort. Even then the claim is about the authorized population the caller could see, not a search certificate.
 
-The administrative key (versioned, echoed with every decision) is: review rank ascending, permitted-quality rank
-ascending, creation time descending, stable ordinal descending; ``latest`` is time and ordinal descending only,
+The administrative key (versioned, echoed with every decision) is: review rank ascending,
+creation time descending, stable ordinal descending; ``latest`` is time and ordinal descending only,
 ``earliest`` time and ordinal ascending. It sorts within a scientific front or among exact ties and nothing else.
 """
 
@@ -70,18 +70,16 @@ from app.services.structure_selection.models import (
 #: document shape, and that is refused through the manifest format (``MANIFEST_FORMAT_VERSION``), not through this number.
 DECISION_VERSION = 1
 #: Version of the administrative key below. Version 2: ``under_review`` and ``not_reviewed`` rank equally in the review
-#: key.
-ADMIN_KEY_VERSION = 2
+#: key. Version 3: no calculation-quality rank.
+ADMIN_KEY_VERSION = 3
 
 ADMIN_KEY_SPEC: dict[str, Any] = {
     "version": ADMIN_KEY_VERSION,
-    "default": ["review_rank ascending", "quality_rank ascending", "created_at descending", "ordinal descending"],
+    "default": ["review_rank ascending", "created_at descending", "ordinal descending"],
     "latest": ["created_at descending", "ordinal descending"],
     "earliest": ["created_at ascending", "ordinal ascending"],
 }
 
-_QUALITY_RANK = {"curated": 0, "raw": 1, "rejected": 2}
-_UNKNOWN_QUALITY_RANK = 3
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 _ENERGY_UNAVAILABLE_CODES = frozenset(
@@ -230,24 +228,8 @@ def _ranked_status(status: RecordReviewStatus | None) -> RecordReviewStatus:
     return status if status is not None else RecordReviewStatus.not_reviewed
 
 
-def _quality_rank(refs: Sequence[str], calcs: dict[str, NormalizedCalculation]) -> int:
-    ranks = [_QUALITY_RANK.get(calcs[r].quality, _UNKNOWN_QUALITY_RANK) for r in refs if r in calcs]
-    return max(ranks) if ranks and len(ranks) == len(refs) else _UNKNOWN_QUALITY_RANK
-
-
-def _relevant_calc_refs(unit: NormalizedCalculation | NormalizedDetermination, a: StructureAssessment) -> list[str]:
-    if isinstance(unit, NormalizedCalculation):
-        return [unit.calculation_ref]
-    refs: list[str] = []
-    if a.energy is not None:
-        refs.append(a.energy.calculation_ref)
-    if a.claim is not None:
-        refs.extend(r for r in a.claim.witness_refs if r not in refs)
-    return refs
-
-
 def admin_key(
-    policy: AdminPolicy, *, review: RecordReviewStatus, quality_rank: int, created_at: datetime, ordinal: int
+    policy: AdminPolicy, *, review: RecordReviewStatus, created_at: datetime, ordinal: int
 ) -> tuple:
     """The versioned administrative key (see :data:`ADMIN_KEY_SPEC`); direction is already baked in."""
     micros = _micros(created_at)
@@ -255,7 +237,7 @@ def admin_key(
         return (-micros, -ordinal)
     if policy is AdminPolicy.earliest:
         return (micros, ordinal)
-    return (REVIEW_RANK[review], quality_rank, -micros, -ordinal)
+    return (REVIEW_RANK[review], -micros, -ordinal)
 
 
 def _convention(unit: NormalizedCalculation | NormalizedDetermination) -> Any:
@@ -267,7 +249,6 @@ def _convention(unit: NormalizedCalculation | NormalizedDetermination) -> Any:
 def build_units(
     units: Sequence[NormalizedCalculation | NormalizedDetermination],
     assessments: Sequence[StructureAssessment],
-    calculations: dict[str, NormalizedCalculation],
     policy: AdminPolicy,
 ) -> list[_U]:
     by_ref = {a.unit_ref: a for a in assessments}
@@ -278,7 +259,6 @@ def build_units(
         key = admin_key(
             policy,
             review=_ranked_status(unit.review_status),
-            quality_rank=_quality_rank(_relevant_calc_refs(unit, a), calculations),
             created_at=unit.created_at,
             ordinal=unit.id_rank,
         )
@@ -723,7 +703,7 @@ def decide_structures(
     """
     if not assessments:
         return StructureDecision(StructureOutcome.no_candidates, BASIS_NO_CANDIDATES, coverage={"requested_units": 0})
-    us = build_units(units, assessments, calculations, request.admin_policy)
+    us = build_units(units, assessments, request.admin_policy)
 
     # A target with an eligible determination and a refuted one is contested: the pass is not an answer.
     claim_needed = request.effective_claim is not None and request.grain is not Grain.calculation
