@@ -1,0 +1,71 @@
+"""The stored evidence basis is not part of any API contract or response."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from sqlalchemy import select
+
+from app.db.models.common import EvidenceBasis, SubmissionRecordType
+from app.db.models.record_review import RecordReview
+from tests.api.test_api_statmech_upload import _freq_calc_payload, _sp_calc_payload, _statmech_payload
+
+_GOLDEN = Path(__file__).parent / "golden" / "openapi.json"
+
+#: Column names and the enum values no other vocabulary shares.
+_TOKENS = ("evidence_basis", "basis_checked_at", "calculations_with_outputs", "partial_calculations")
+
+
+def _named(text: str) -> list[str]:
+    return [token for token in _TOKENS if token in text]
+
+
+def test_the_openapi_document_and_its_golden_do_not_name_the_basis(client) -> None:
+    live = client.get("/openapi.json")
+    assert live.status_code == 200
+    assert len(live.json()["paths"]) > 100
+    assert _named(live.text) == []
+    assert _named(_GOLDEN.read_text()) == []
+
+
+def test_no_response_about_a_stamped_record_carries_the_basis(
+    client, db_session, login_as, _api_curator_user
+) -> None:
+    deposit = client.post(
+        "/api/v1/uploads/statmech",
+        json=_statmech_payload(
+            species_entry={"smiles": "CO", "charge": 0, "multiplicity": 1},
+            calculations=[
+                {"key": "freq1", "calculation": _freq_calc_payload()},
+                {"key": "sp1", "calculation": _sp_calc_payload()},
+            ],
+            source_calculations=[
+                {"calculation_key": "freq1", "role": "freq"},
+                {"calculation_key": "sp1", "role": "sp"},
+            ],
+        ),
+    )
+    assert deposit.status_code == 201, deposit.text
+    statmech_id = deposit.json()["id"]
+    review = db_session.scalar(
+        select(RecordReview).where(
+            RecordReview.record_type == SubmissionRecordType.statmech, RecordReview.record_id == statmech_id
+        )
+    )
+    assert review.evidence_basis is EvidenceBasis.calculations
+
+    reads = [
+        f"/api/v1/statmech/{statmech_id}",
+        f"/api/v1/record-reviews/statmech/{statmech_id}",
+        "/api/v1/record-reviews?record_type=statmech",
+        "/api/v1/record-reviews/queue",
+        f"/api/v1/submissions/{deposit.json()['submission_id']}",
+    ]
+    assert _named(deposit.text) == []
+    login_as(_api_curator_user)
+    for path in reads:
+        response = client.get(path)
+        assert response.status_code == 200, (path, response.text[:300])
+        assert json.loads(response.text)
+        assert _named(response.text) == [], path
