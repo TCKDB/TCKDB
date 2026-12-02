@@ -977,6 +977,7 @@ def persist_computed_reaction_upload(
             session,
             reaction_entry_id=canonical_reaction_entry.id,
             transition_state_charge=ts_in.charge,
+            transition_state_multiplicity=ts_in.multiplicity,
             transition_state_smiles=ts_in.unmapped_smiles,
             transition_state_geometry_id=ts_geom.id,
             subject_label=ts_in.label or "transition state",

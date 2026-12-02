@@ -116,6 +116,12 @@ def electron_count(mol: Chem.Mol, charge: int) -> int:
     return sum(atom.GetAtomicNum() + atom.GetTotalNumHs() for atom in mol.GetAtoms()) - charge
 
 
+def multiplicity_parity_allowed(electrons: int, multiplicity: int) -> bool:
+    """Whether *multiplicity* fits *electrons*: an even count needs an odd multiplicity, an odd count an even one."""
+
+    return (electrons + multiplicity) % 2 == 1
+
+
 def spin_multiplicity(mol: Chem.Mol) -> int:
     """Estimate spin multiplicity from radical electrons.
 
@@ -620,7 +626,7 @@ def canonical_species_identity(
         )
 
     electrons = electron_count(mol, charge)
-    if (electrons + payload.multiplicity) % 2 == 0:
+    if not multiplicity_parity_allowed(electrons, payload.multiplicity):
         raise CodedValueError(
             W_SPECIES_MULTIPLICITY_PARITY_MISMATCH,
             f"A species with {electrons} electrons cannot have spin multiplicity {payload.multiplicity}: an even "

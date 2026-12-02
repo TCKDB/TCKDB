@@ -488,7 +488,7 @@ def test_a_smiles_search_matches_every_multiplicity_and_the_generator_skips_take
 
     taken = unique_smiles()
     monkeypatch.setattr(_factories, "_SMILES_COUNTER", _factories._SMILES_COUNTER - 1)  # the next call would repeat it
-    leftover = make_species(db_session, smiles=taken, charge=0, multiplicity=2, inchi_key=next_inchi_key("LEFTOVR"))
+    leftover = make_species(db_session, smiles=taken, charge=0, multiplicity=3, inchi_key=next_inchi_key("LEFTOVR"))
     assert unique_smiles(db_session) != taken
     mine = make_species(db_session, smiles=taken, inchi_key=next_inchi_key("MINE"))
     both = search_species(db_session, SpeciesSearchRequest(smiles=taken))

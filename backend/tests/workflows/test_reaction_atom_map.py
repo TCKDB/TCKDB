@@ -151,7 +151,7 @@ def _payload(*, with_ts: bool = True) -> dict:
     if with_ts:
         payload["transition_state"] = {
             "charge": 0,
-            "multiplicity": 2,
+            "multiplicity": 1,
             "geometry": {"key": "ts-geom", "xyz_text": _XYZ_TS},
             "calculation": {
                 "key": "ts-opt",

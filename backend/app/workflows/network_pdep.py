@@ -931,6 +931,7 @@ def persist_network_pdep_upload(
             session,
             reaction_entry_id=reaction_entry.id,
             transition_state_charge=ts_in.charge,
+            transition_state_multiplicity=ts_in.multiplicity,
             transition_state_geometry_id=ts_geometry.id,
             subject_label=ts_in.label or ts_in.key,
         )

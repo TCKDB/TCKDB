@@ -76,7 +76,7 @@ def minimal_upload(gaussian, lot, ts_geom, species):
         products=[species["ch4"]],
         family="H_Abstraction",
         transition_state=TransitionState(
-            charge=0, multiplicity=2, geometry=ts_geom, label="ts",
+            charge=0, multiplicity=1, geometry=ts_geom, label="ts",
         ),
         kinetics=[kin],
     )
@@ -125,7 +125,7 @@ def test_to_payload_snapshot(minimal_upload):
         "reaction_family": "H_Abstraction",
         "transition_state": {
             "charge": 0,
-            "multiplicity": 2,
+            "multiplicity": 1,
             "geometry": {
                 "key": "geom_1",
                 "xyz_text": "3\nts\nC 0.0 0.0 0.0\nH 0.0 0.0 0.8\nH 0.0 0.0 -1.0",
@@ -190,7 +190,7 @@ def test_primary_ts_calculation_inferred_when_omitted(gaussian, lot, ts_geom, sp
         reactants=[species["ch3"], species["h"]],
         products=[species["ch4"]],
         family="H_Abstraction",
-        transition_state=TransitionState(charge=0, multiplicity=2, geometry=ts_geom),
+        transition_state=TransitionState(charge=0, multiplicity=1, geometry=ts_geom),
     )
     upload = ComputedReactionUpload(reaction=rxn, calculations=[ts_opt, ts_freq])
     assert upload.primary_ts_calculation is ts_opt
@@ -203,7 +203,7 @@ def test_primary_ts_calculation_must_be_in_calculations(
     opt_outside = Calculation.opt(gaussian, lot, output_geometry=ts_geom, converged=True)
     rxn = ChemReaction(
         reactants=[species["ch3"]], products=[species["ch4"]],
-        transition_state=TransitionState(charge=0, multiplicity=2, geometry=ts_geom),
+        transition_state=TransitionState(charge=0, multiplicity=1, geometry=ts_geom),
     )
     with pytest.raises(TCKDBBuilderValidationError):
         ComputedReactionUpload(
@@ -218,7 +218,7 @@ def test_primary_ts_calculation_must_be_opt(gaussian, lot, ts_geom, species):
     )
     rxn = ChemReaction(
         reactants=[species["ch3"]], products=[species["ch4"]],
-        transition_state=TransitionState(charge=0, multiplicity=2, geometry=ts_geom),
+        transition_state=TransitionState(charge=0, multiplicity=1, geometry=ts_geom),
     )
     with pytest.raises(TCKDBBuilderValidationError):
         ComputedReactionUpload(
@@ -247,7 +247,7 @@ def test_dependency_outside_upload_rejected(gaussian, lot, ts_geom, species):
     )
     rxn = ChemReaction(
         reactants=[species["ch3"]], products=[species["ch4"]],
-        transition_state=TransitionState(charge=0, multiplicity=2, geometry=ts_geom),
+        transition_state=TransitionState(charge=0, multiplicity=1, geometry=ts_geom),
     )
     with pytest.raises(TCKDBBuilderValidationError):
         ComputedReactionUpload(reaction=rxn, calculations=[ts_opt, ts_freq])
@@ -264,7 +264,7 @@ def test_kinetics_source_calculation_outside_upload_rejected(
     )
     rxn = ChemReaction(
         reactants=[species["ch3"]], products=[species["ch4"]],
-        transition_state=TransitionState(charge=0, multiplicity=2, geometry=ts_geom),
+        transition_state=TransitionState(charge=0, multiplicity=1, geometry=ts_geom),
         kinetics=[kin],
     )
     with pytest.raises(TCKDBBuilderValidationError):
@@ -280,7 +280,7 @@ def test_label_collisions_get_suffix(gaussian, lot, ts_geom, species):
     )
     rxn = ChemReaction(
         reactants=[species["ch3"]], products=[species["ch4"]],
-        transition_state=TransitionState(charge=0, multiplicity=2, geometry=ts_geom),
+        transition_state=TransitionState(charge=0, multiplicity=1, geometry=ts_geom),
     )
     payload = ComputedReactionUpload(
         reaction=rxn, calculations=[opt1, opt2], primary_ts_calculation=opt1,
@@ -295,7 +295,7 @@ def test_transition_state_geometry_falls_back_to_primary_opt(
     opt = Calculation.opt(gaussian, lot, output_geometry=ts_geom, converged=True)
     rxn = ChemReaction(
         reactants=[species["ch3"]], products=[species["ch4"]],
-        transition_state=TransitionState(charge=0, multiplicity=2),
+        transition_state=TransitionState(charge=0, multiplicity=1),
     )
     payload = ComputedReactionUpload(
         reaction=rxn, calculations=[opt],

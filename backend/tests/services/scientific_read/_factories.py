@@ -153,8 +153,9 @@ def _smiles_for(n: int) -> str:
         return "C" * n
     left, right = divmod(n - _LINEAR_LIMIT, 1000)
     # The arms differ (right arm longer by at least one): the species key is canonical, and ``C..C[Si]C..C`` with equal
-    # or swapped arms canonicalises to the same SMILES, which would make two n one species.
-    return "C" * left + "[Si]" + "C" * (left + 1 + right)
+    # or swapped arms canonicalises to the same SMILES, which would make two n one species. Both arms are non-empty:
+    # one alkyl arm on the bare Si gives an odd electron count, and a generated species is closed-shell.
+    return "C" * (left + 1) + "[Si]" + "C" * (left + 2 + right)
 
 
 def unique_smiles(session: Session | None = None) -> str:
@@ -185,13 +186,50 @@ def unique_smiles(session: Session | None = None) -> str:
             return candidate
 
 
+def _fits_parity(smiles: str, charge: int, multiplicity: int) -> bool | None:
+    """Whether *multiplicity* has the parity of the electron count of *smiles* at *charge*; ``None`` when RDKit cannot read it."""
+    from rdkit import Chem
+
+    from app.chemistry.species import electron_count
+
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return None
+    return (multiplicity % 2 == 0) == (electron_count(mol, charge) % 2 == 1)
+
+
+def _radical_variant(smiles: str) -> str | None:
+    """*smiles* with its first carbon turned into a ``[CH2]`` radical (one electron fewer); ``None`` without a leading C."""
+    if not smiles.startswith("C"):
+        return None
+    from app.chemistry.species import display_identity
+
+    return display_identity("[CH2]" + smiles[1:])[0]
+
+
+def _generated_smiles(session: Session, charge: int, multiplicity: int | None) -> str:
+    """A generated SMILES not yet stored whose electron parity allows *multiplicity* (any when ``None``)."""
+    from app.services.scientific_read.structure_query import identity_key_of_query
+
+    while True:
+        candidate: str | None = unique_smiles(session)
+        if multiplicity is None or _fits_parity(candidate, charge, multiplicity):
+            return candidate
+        candidate = _radical_variant(candidate)
+        if candidate is None or not _fits_parity(candidate, charge, multiplicity):
+            continue
+        key = identity_key_of_query(candidate)
+        if session.scalar(select(Species.id).where(Species.identity_inchi_fixedh == key).limit(1)) is None:
+            return candidate
+
+
 def make_species(
     session: Session,
     *,
     smiles: str | None = None,
     inchi_key: str | None = None,
     charge: int = 0,
-    multiplicity: int = 1,
+    multiplicity: int | None = None,
     kind: MoleculeKind = MoleculeKind.molecule,
     stereo_kind: StereoKind = StereoKind.achiral,
     identity_key: str | None = None,
@@ -206,6 +244,10 @@ def make_species(
     can therefore already contain ordinary colliders such as water or argon;
     return that row instead of trying to manufacture a duplicate with a fake
     InChI key.
+
+    ``multiplicity`` left out is 1, or 2 when the electron count is odd. A stated multiplicity of the wrong parity
+    raises for a given ``smiles``, as an upload would be refused; for a generated SMILES it picks a radical one.
+    A SMILES RDKit cannot read is stored as stated.
     """
     if smiles is not None:
         resolved_smiles = smiles
@@ -213,7 +255,11 @@ def make_species(
         # A generated SMILES must not collide with a species another test COMMITTED to the shared session database:
         # `get-or-create` below would then hand back that species (with its entries and reviews) as if it were new, and
         # which counter value collides depends on how many species every earlier test generated.
-        resolved_smiles = unique_smiles(session)
+        resolved_smiles = _generated_smiles(session, charge, multiplicity)
+    if multiplicity is None:
+        multiplicity = 1 if _fits_parity(resolved_smiles, charge, 1) is not False else 2
+    elif _fits_parity(resolved_smiles, charge, multiplicity) is False:
+        raise ValueError(f"multiplicity {multiplicity} cannot have the electron parity of {resolved_smiles!r} at charge {charge}")
     existing = session.scalar(
         select(Species).where(
             Species.kind == kind,

@@ -17,7 +17,12 @@ from tckdb_schemas.fragments.ts_validation_evidence import (
 from app.api.error_contract import CodedValueError
 from app.chemistry.geometry import resolve_element_symbol
 from app.chemistry.smiles_reading import mol_from_smiles
-from app.chemistry.species import element_counts_from_smiles, format_element_counts
+from app.chemistry.species import (
+    electron_count_from_smiles,
+    element_counts_from_smiles,
+    format_element_counts,
+    multiplicity_parity_allowed,
+)
 from app.db.models.common import MoleculeKind, ReactionRole
 from app.db.models.geometry import GeometryAtom
 from app.db.models.reaction import (
@@ -52,6 +57,9 @@ W_TRANSITION_STATE_COMPOSITION_MISMATCH = "transition_state_composition_mismatch
 
 #: Raised when a saddle point does not carry its reactants' total charge.
 W_TRANSITION_STATE_CHARGE_MISMATCH = "transition_state_charge_mismatch"
+
+#: Raised when a saddle point's multiplicity has the parity of its electron count.
+W_TRANSITION_STATE_MULTIPLICITY_PARITY_MISMATCH = "transition_state_multiplicity_parity_mismatch"
 
 #: Raised when a stored SMILES cannot be parsed while balancing a reaction.
 W_STORED_SMILES_UNPARSEABLE = "stored_species_smiles_unparseable"
@@ -465,6 +473,7 @@ def validate_transition_state_composition(
     *,
     reaction_entry_id: int,
     transition_state_charge: int | None = None,
+    transition_state_multiplicity: int | None = None,
     transition_state_smiles: str | None = None,
     transition_state_geometry_id: int | None = None,
     subject_label: str = "transition state",
@@ -494,10 +503,11 @@ def validate_transition_state_composition(
     neither is available, or the SMILES will not parse, that is an **absence**
     and it does not block — the same tier logic an absent atom map gets.
 
-    Multiplicity is deliberately not checked. Spin is not conserved the way
-    charge and atoms are: two doublets may react over a singlet or a triplet
-    surface, and spin-forbidden reactions are real chemistry. A multiplicity
-    rule would fire on correct novel results, which a blocking check must not do.
+    Spin conservation is not checked: two doublets may react over a singlet or
+    a triplet surface, and spin-forbidden reactions are real chemistry. Only the
+    parity is: the saddle point holds its reactants' electrons (their atomic
+    numbers minus its charge), and that count fixes whether the multiplicity is
+    odd or even.
 
     The pseudo exemption is narrower here than in the balance checks, on purpose
     ----------------------------------------------------------------------------
@@ -516,8 +526,10 @@ def validate_transition_state_composition(
     statement left about the saddle point.
 
     :raises ValueError: If the saddle point's elements or charge contradict
-        the reactants it is declared to sit between, or its SMILES drops a
-        hydrogen's charge or bond (``species_smiles_hydrogen_folded``).
+        the reactants it is declared to sit between, its multiplicity has the
+        parity of its electron count
+        (``transition_state_multiplicity_parity_mismatch``), or its SMILES drops
+        a hydrogen's charge or bond (``species_smiles_hydrogen_folded``).
     """
 
     # The text is stored as sent, so a fold in it is refused whatever else is checked; an unreadable one is not.
@@ -590,6 +602,39 @@ def validate_transition_state_composition(
                 message_prefix=False,
             )
 
+    if transition_state_charge is not None and transition_state_multiplicity is not None:
+        _check_transition_state_multiplicity_parity(
+            reactants, transition_state_charge, transition_state_multiplicity
+        )
+
+
+def _check_transition_state_multiplicity_parity(
+    reactants: Sequence[Species], charge: int, multiplicity: int
+) -> None:
+    """Refuse a saddle-point multiplicity whose parity its electron count denies.
+
+    The count is the atomic numbers of every reactant row (``2 A`` counts twice) minus *charge*; an electron
+    reactant brings no atoms. An unreadable stored SMILES skips the check.
+    """
+
+    atomic_numbers = 0
+    for species in reactants:
+        if species.kind == MoleculeKind.electron:
+            continue
+        count = electron_count_from_smiles(species.smiles, 0)
+        if count is None:
+            return
+        atomic_numbers += count
+    electrons = atomic_numbers - charge
+    if not multiplicity_parity_allowed(electrons, multiplicity):
+        raise CodedValueError(
+            W_TRANSITION_STATE_MULTIPLICITY_PARITY_MISMATCH,
+            f"A transition state with {electrons} electrons cannot have spin multiplicity {multiplicity}: an even "
+            "electron count needs an odd multiplicity and an odd count an even one.",
+            context={"electron_count": electrons, "multiplicity": multiplicity},
+            message_prefix=False,
+        )
+
 
 CHECK_TRANSITION_STATE_COMPOSITION = ScientificCheck(
     group="Conservation across a reaction",
@@ -613,20 +658,17 @@ CHECK_TRANSITION_STATE_COMPOSITION = ScientificCheck(
 CHECK_TRANSITION_STATE_CHARGE = ScientificCheck(
     group="Conservation across a reaction",
     sort_key=4,
-    code="transition_state_charge_mismatch",
+    code=(W_TRANSITION_STATE_CHARGE_MISMATCH, W_TRANSITION_STATE_MULTIPLICITY_PARITY_MISMATCH),
     asserts=(
         "A saddle point carries the same total charge as the reactants it sits "
-        "between."
+        "between, and a multiplicity whose parity its electron count allows."
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,
     enforced_by=(
         PythonCheck(validate_transition_state_composition),
     ),
-    escape_hatch=(
-        "Omit the transition state's charge to skip the comparison, or declare a ``pseudo`` "
-        "reactant, which also exempts it."
-    ),
+    escape_hatch="Declare a ``pseudo`` reactant to exempt the reaction.",
 )
 
 

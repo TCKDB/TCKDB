@@ -179,7 +179,7 @@ def build_upload(artifact_paths: dict[str, Path]) -> ComputedReactionUpload:
         reactants=[ch3, h], products=[ch4],
         family="H_Abstraction",
         transition_state=TransitionState(
-            charge=0, multiplicity=2, geometry=ts_geom, label="ts",
+            charge=0, multiplicity=1, geometry=ts_geom, label="ts",
         ),
         kinetics=[kin],
     )

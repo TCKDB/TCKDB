@@ -151,6 +151,7 @@ def persist_transition_state_upload(
         session,
         reaction_entry_id=reaction_entry.id,
         transition_state_charge=request.charge,
+        transition_state_multiplicity=request.multiplicity,
         transition_state_smiles=request.unmapped_smiles,
         transition_state_geometry_id=geometry.id,
         subject_label=request.label or "transition state",

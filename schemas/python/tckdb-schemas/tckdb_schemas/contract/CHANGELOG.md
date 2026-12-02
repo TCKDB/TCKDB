@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.182.3 - 2026-12-02
+
+No schema changed. The refusal-code list gains `transition_state_multiplicity_parity_mismatch` (422: a transition state's multiplicity has the parity of its electron count, the reactants' atomic numbers minus its charge; `context` holds `electron_count` and `multiplicity`). A pseudo reactant exempts the reaction.
+
 ## 0.182.2 - 2026-12-02
 
 No schema changed. The refusal-code list gains three codes of `POST /uploads/networks/pdep`: `network_state_surface_mismatch` (422: the states of the network do not all have the same atoms, the same total charge and the same labelled isotopes; `context` holds `reference_state_key`, `state_keys`, `surfaces`, `isotopic_surfaces` when a label is involved, and `not_listed_count`), `network_state_surface_undetermined` (422: a state holds a pseudo species or no atoms; `context` holds `state_key` and `species_keys`) and `network_well_not_single_species` (422: a state of kind `well` is not exactly one species with coefficient 1; `context` holds `state_key`, `participant_count` and `molecule_count`). A surface key is `<Hill formula>.q<charge>`, for example `H4N2.q0`; the server computes it and no upload field takes it.

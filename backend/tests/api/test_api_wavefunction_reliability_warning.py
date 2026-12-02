@@ -505,6 +505,10 @@ def _route_transition_state():
     from tests.api.test_api_uploads import _transition_state_payload
 
     payload = _transition_state_payload(n_imag=1, imag_freq_cm1=-1500.0)
+    # A closed-shell saddle point on the same CH5 atoms: H- + CH4 -> H2 + CH3-, 12 electrons.
+    payload["reaction"]["reactants"][0]["species_entry"] = {"smiles": "[H-]", "charge": -1, "multiplicity": 1}
+    payload["reaction"]["products"][1]["species_entry"] = {"smiles": "[CH3-]", "charge": -1, "multiplicity": 1}
+    payload["charge"] = -1
     payload["multiplicity"] = 1
     payload["additional_calculations"].append(_sp(wavefunction=_T1))
     return "/api/v1/uploads/transition-states", payload

@@ -82,7 +82,7 @@ def _bundle(atom_map: dict | None) -> dict:
         "product_keys": ["ch4"],
         "transition_state": {
             "charge": 0,
-            "multiplicity": 2,
+            "multiplicity": 1,
             "geometry": {"key": "ts-geom", "xyz_text": _XYZ_TS},
             "calculation": {
                 "key": "ts-opt",

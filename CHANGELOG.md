@@ -75,6 +75,8 @@ dataset must never require a code release.
 - A species whose multiplicity has the parity of its electron count (an even count with an even multiplicity, an odd count with an odd one) is refused with `species_multiplicity_parity_mismatch` (422) on every route that resolves a species; a free electron and a pseudo-species are exempt.
 - A SMILES with a dative bond donated by a hydrogen with charge 0 or above (`[2H]->O`, `C[H]->O`) is refused with `species_smiles_hydrogen_dative_donor` (422); a hydride (`[H-]->[Fe]`) may donate.
 - A hydrogen isotopologue whose isotope-free form the fold check refuses (`[2H+]C`) is refused with `species_smiles_hydrogen_folded` and `context.isotope_blind` true, instead of being stored as its neutral parent. `tckdb-schemas` 0.181.1, `tckdb-client` 0.222.0.
+- A transition state whose multiplicity has the parity of its electron count (its reactants' atomic numbers minus its charge) is refused with `transition_state_multiplicity_parity_mismatch` (422) on the computed-reaction, transition-state and network PDep uploads; a pseudo reactant exempts the reaction. `tckdb-schemas` 0.182.3, `tckdb-client` 0.226.0.
+- **Tests:** a species built directly in the database no longer carries a multiplicity the electron count rules out. `make_species` derives a parity-valid multiplicity when none is given and raises on a wrong-parity one, and the two hand-built rows (the Gaussian parameter parser test, the network per-multiplicity aggregation test) use parity-valid values.
 
 ## An output log that is not read in full is said so (Unreleased)
 

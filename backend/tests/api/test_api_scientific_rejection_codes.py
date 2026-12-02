@@ -759,6 +759,16 @@ class TestTheSaddlePointAgainstItsReaction:
         body = _assert_code(response, "transition_state_charge_mismatch")
         assert "transition_state_charge_mismatch" in str(body["detail"])
 
+    def test_a_saddle_point_at_a_multiplicity_its_electrons_deny(self, client):
+        # H + CH4 has 11 electrons, so a singlet is impossible.
+        payload = _transition_state_payload(
+            label="ts-wrong-parity", freq=_freq_calc(n_imag=1, imag_freq_cm1=-1500.0)
+        )
+        payload["multiplicity"] = 1
+        response = client.post("/api/v1/uploads/transition-states", json=payload)
+        body = _assert_code(response, "transition_state_multiplicity_parity_mismatch")
+        assert body["context"] == {"electron_count": 11, "multiplicity": 1}
+
 
 # ---------------------------------------------------------------------------
 # Rate coefficients
@@ -932,7 +942,7 @@ def _bundle(
 ) -> dict:
     transition_state: dict = {
         "charge": 0,
-        "multiplicity": 2,
+        "multiplicity": 1,
         "geometry": {"key": "ts-geom", "xyz_text": _XYZ_TS},
         "calculation": {
             "key": "ts-opt",
