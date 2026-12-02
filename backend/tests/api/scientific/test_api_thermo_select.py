@@ -519,7 +519,7 @@ def _assert_integers_are_pinned(doc, *, is_manifest, curated):
     document; here a path outside this table fails, and so does a value that is not what the path means.
     """
     candidates = doc["candidates"]
-    one = lambda values: set(values) == {1}  # noqa: E731  (every TCKDB-owned version is 1)
+    one = lambda values: set(values) == {1}  # noqa: E731  (a TCKDB-owned version is 1 unless pinned below)
     pinned = {"candidates[].protocol.version": one}
     for path in (
         "policy.version", "policy.rules[].version", "relations.edges[].rule_version",
@@ -533,6 +533,7 @@ def _assert_integers_are_pinned(doc, *, is_manifest, curated):
     ):
         pinned[path] = one
     pinned["assessment_semantics.version"] = lambda v: set(v) == {2}
+    pinned["assessment_semantics.evidence_rubric.version"] = lambda v: set(v) == {2}
     # Counts of candidates, never ids: the funnel says how many each step removed, and nothing says which.
     counts = lambda v: all(isinstance(n, int) and n >= 0 for n in v)  # noqa: E731
     for path in (

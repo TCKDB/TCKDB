@@ -145,7 +145,7 @@ def test_trust_omitted_by_default(client, db_session):
     assert "trust" not in body["records"][0]
 
 
-def test_include_trust_returns_computed_transport_v1(client, db_session):
+def test_include_trust_returns_computed_transport(client, db_session):
     _, entry = _entry(db_session)
     make_transport(db_session, species_entry=entry)
 
@@ -162,7 +162,7 @@ def test_include_trust_returns_computed_transport_v1(client, db_session):
     evidence = trust["evidence"]
     assert evidence["record_type"] == "transport"
     assert evidence["rubric"] == "computed_transport"
-    assert evidence["rubric_version"] == 1
+    assert evidence["rubric_version"] == 2
     assert "record_id" not in evidence
 
 

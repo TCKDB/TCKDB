@@ -62,21 +62,21 @@ from tests.services._rubric_registry import bump, register_unrelated
 _DIGEST = MachineReviewContextDigest(context_hash="c" * 64, context_schema_version=1)
 _PROMPT = ACTIVE_MACHINE_REVIEW_PROMPT
 
-#: What each reviewer-family record type must store: exactly its own rubric (every rubric is at version 1 except the
-#: transition-state one, at 2: its qualifying refs are listed in the structure administrative key, version 2).
+#: What each reviewer-family record type must store: exactly its own rubric (every rubric is at version 2 except the
+#: transition-state one, at 3: its qualifying refs are listed in the structure administrative key).
 _REVIEWER_RECIPES = {
-    "calculation": VersionRef(name="computed_calculation", version=1),
-    "kinetics": VersionRef(name="computed_kinetics", version=1),
-    "thermo": VersionRef(name="computed_thermo", version=1),
-    "statmech": VersionRef(name="computed_statmech", version=1),
-    "transport": VersionRef(name="computed_transport", version=1),
-    "transition_state_entry": VersionRef(name="computed_transition_state", version=2),
+    "calculation": VersionRef(name="computed_calculation", version=2),
+    "kinetics": VersionRef(name="computed_kinetics", version=2),
+    "thermo": VersionRef(name="computed_thermo", version=2),
+    "statmech": VersionRef(name="computed_statmech", version=2),
+    "transport": VersionRef(name="computed_transport", version=2),
+    "transition_state_entry": VersionRef(name="computed_transition_state", version=3),
 }
 
 #: Owner-scoped reviewer rubrics: selected per record by the rubric that evaluated it, so they are keyed by rubric
 #: name, not by record type.
 _OWNER_SCOPED_REVIEWER_RECIPES = {
-    "computed_ts_statmech": VersionRef(name="computed_ts_statmech", version=1),
+    "computed_ts_statmech": VersionRef(name="computed_ts_statmech", version=2),
 }
 
 #: What each scientific-check runner must store: exactly its own rubric.
@@ -154,7 +154,7 @@ def test_the_owner_scoped_reviewer_table_is_not_empty():
 def test_owner_scoped_reviewer_recipe_survives_an_unrelated_rubric(rubric_name, monkeypatch):
     """A transition-state-owned statmech review is stamped with its own one rubric, so it too is not restaled."""
     fragment = TrustFragment(
-        trust_status="partial", evidence={"rubric": rubric_name, "rubric_version": 1}
+        trust_status="partial", evidence={"rubric": rubric_name, "rubric_version": 2}
     )
     stored = active_rubric_for_fragment("statmech", fragment)
     assert stored == _OWNER_SCOPED_REVIEWER_RECIPES[rubric_name]

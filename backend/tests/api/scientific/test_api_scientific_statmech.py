@@ -559,7 +559,7 @@ def test_detail_include_trust_adds_statmech_trust_fragment(
     evidence = trust["evidence"]
     assert evidence["record_type"] == "statmech"
     assert evidence["rubric"] == "computed_statmech"
-    assert evidence["rubric_version"] == 1
+    assert evidence["rubric_version"] == 2
     assert evidence["is_certified"] is False
     assert "record_id" not in evidence
 

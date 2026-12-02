@@ -164,7 +164,7 @@ def test_assessments_are_opt_in_and_report_freshness(client, db_session):
         "assessments"
     ]
     assert unassessed["deterministic_trust"]["rubric"] == "computed_thermo"
-    assert unassessed["deterministic_trust"]["rubric_version"] == 1
+    assert unassessed["deterministic_trust"]["rubric_version"] == 2
     assert unassessed["reproducibility"] == {
         "state": "unassessed",
         "assessment_ref": None,
@@ -263,7 +263,7 @@ def test_include_trust_returns_fragment(client, db_session):
     evidence = trust["evidence"]
     assert evidence["record_type"] == "thermo"
     assert evidence["rubric"] == "computed_thermo"
-    assert evidence["rubric_version"] == 1
+    assert evidence["rubric_version"] == 2
     assert evidence["checks"]["scalar_thermo_present"] == "passed"
     assert evidence["checks"]["source_calculations_present"] == "missing"
     assert "record_id" not in evidence
