@@ -1,0 +1,451 @@
+"""Rejecting a submission leaves an identity record that other records use.
+
+Identity records (species entry, reaction entry, conformer group) are shared
+between deposits, so each case uploads twice through the real routes and rejects
+or approves one of the two.
+"""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import select
+
+from app.db.models.common import (
+    RecordReviewStatus,
+    SubmissionAuditEventKind,
+    SubmissionRecordType,
+    SubmissionStatus,
+)
+from app.db.models.kinetics import KineticsDetermination
+from app.db.models.record_review import RecordReview
+from app.db.models.submission import (
+    Submission,
+    SubmissionAuditEvent,
+    SubmissionRecordLink,
+)
+from app.services.record_refs import resolve_record_public_refs
+from tests.api.test_api_kinetics_declarations import (
+    CHEBYSHEV,
+    _determination,
+    _standalone,
+)
+from tests.api.test_api_provenance_warnings import _thermo_payload
+from tests.api.test_api_record_reviews import _hydrogen_conformer_payload
+
+THERMO = "/api/v1/uploads/thermo"
+KINETICS = "/api/v1/uploads/kinetics"
+CONFORMERS = "/api/v1/uploads/conformers"
+REUSED = "in_use_by_other_records"
+
+T = SubmissionRecordType
+S = RecordReviewStatus
+
+
+def _upload(client, path: str, payload: dict) -> dict:
+    resp = client.post(path, json=payload)
+    assert resp.status_code == 201, resp.text[:800]
+    return resp.json()
+
+
+def _linked(db_session, submission_id: int) -> set[tuple[SubmissionRecordType, int]]:
+    return {
+        (link.record_type, link.record_id)
+        for link in db_session.scalars(
+            select(SubmissionRecordLink).where(
+                SubmissionRecordLink.submission_id == submission_id,
+                SubmissionRecordLink.record_type != T.artifact,
+            )
+        )
+    }
+
+
+def _statuses(db_session, submission_id: int) -> dict[tuple[SubmissionRecordType, int], RecordReviewStatus]:
+    db_session.expire_all()
+    keys = _linked(db_session, submission_id)
+    out = {}
+    for record_type, record_id in keys:
+        out[(record_type, record_id)] = db_session.scalar(
+            select(RecordReview.status).where(
+                RecordReview.record_type == record_type,
+                RecordReview.record_id == record_id,
+            )
+        )
+    return out
+
+
+def _ref(db_session, key: tuple[SubmissionRecordType, int]) -> str:
+    return resolve_record_public_refs(db_session, [key])[key]
+
+
+def _skipped(db_session, keys) -> list[dict]:
+    return sorted(
+        (
+            {"record_type": key[0].value, "record_ref": _ref(db_session, key), "reason": REUSED}
+            for key in keys
+        ),
+        key=lambda item: (item["record_type"], item["record_ref"]),
+    )
+
+
+def _reject(client, submission_id: int):
+    return client.post(f"/api/v1/submissions/{submission_id}/reject", json={"reason": "wrong enthalpy"})
+
+
+def _approve(client, submission_id: int):
+    return client.post(f"/api/v1/submissions/{submission_id}/approve")
+
+
+def _sorted_skipped(body: dict) -> list[dict]:
+    return sorted(body["skipped_records"], key=lambda item: (item["record_type"], item["record_ref"]))
+
+
+def _two_thermo_deposits(client) -> tuple[dict, dict]:
+    first = _upload(client, THERMO, _thermo_payload(h298_kj_mol=217.998))
+    second = _upload(client, THERMO, _thermo_payload(h298_kj_mol=999.0))
+    assert first["species_entry_id"] == second["species_entry_id"]
+    return first, second
+
+
+def _two_kinetics_deposits_on_one_reaction_entry(client, db_session, between=None) -> tuple[dict, dict, int]:
+    first = _upload(client, KINETICS, _standalone(determination=_determination("set-A")))
+    if between is not None:
+        between(first)
+    det = db_session.scalars(select(KineticsDetermination)).one()
+    second = _upload(
+        client,
+        KINETICS,
+        _standalone(**CHEBYSHEV, determination={"determination_ref": det.public_ref, "representation_role": "complete"}),
+    )
+    return first, second, det.reaction_entry_id
+
+
+# ---------------------------------------------------------------------------
+# A shared species entry
+# ---------------------------------------------------------------------------
+
+
+def test_rejecting_a_deposit_leaves_an_approved_species_entry_it_reused(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    first = _upload(client, THERMO, _thermo_payload(h298_kj_mol=217.998))
+    login_as(_api_curator_user)
+    assert _approve(client, first["submission_id"]).status_code == 200
+    entry = (T.species_entry, first["species_entry_id"])
+
+    login_as(_api_test_user)
+    second = _upload(client, THERMO, _thermo_payload(h298_kj_mol=999.0))
+    assert second["species_entry_id"] == first["species_entry_id"]
+
+    login_as(_api_curator_user)
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "rejected"
+    assert resp.json()["skipped_records"] == _skipped(db_session, [entry])
+    assert _statuses(db_session, second["submission_id"]) == {
+        (T.thermo, second["id"]): S.rejected,
+        entry: S.approved,
+    }
+    assert _statuses(db_session, first["submission_id"]) == {
+        (T.thermo, first["id"]): S.approved,
+        entry: S.approved,
+    }
+
+
+def test_rejecting_a_deposit_leaves_a_not_reviewed_species_entry_it_reused(
+    client, db_session, login_as, _api_curator_user
+):
+    first, second = _two_thermo_deposits(client)
+    entry = (T.species_entry, first["species_entry_id"])
+    login_as(_api_curator_user)
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == _skipped(db_session, [entry])
+    assert _statuses(db_session, second["submission_id"]) == {
+        (T.thermo, second["id"]): S.rejected,
+        entry: S.not_reviewed,
+    }
+
+    # The deposit that created the entry is still approvable, and readers still see it.
+    approved = _approve(client, first["submission_id"])
+    assert approved.status_code == 200, approved.text
+    assert _statuses(db_session, first["submission_id"]) == {
+        (T.thermo, first["id"]): S.approved,
+        entry: S.approved,
+    }
+    read = client.get(f"/api/v1/scientific/species-entries/{first['species_entry_id']}/thermo")
+    assert read.status_code == 200, read.text
+    assert [r["thermo_ref"] for r in read.json()["records"]] == [_ref(db_session, (T.thermo, first["id"]))]
+    found = client.get("/api/v1/scientific/species/search", params={"smiles": "[H]"})
+    assert found.status_code == 200, found.text
+    assert _ref(db_session, entry) in found.text
+
+
+def test_the_skipped_records_are_recorded_on_the_rejection_event(
+    client, db_session, login_as, _api_curator_user
+):
+    first, second = _two_thermo_deposits(client)
+    login_as(_api_curator_user)
+
+    assert _reject(client, second["submission_id"]).status_code == 200
+
+    event = db_session.scalars(
+        select(SubmissionAuditEvent).where(
+            SubmissionAuditEvent.submission_id == second["submission_id"],
+            SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_rejected,
+        )
+    ).one()
+    assert event.details_json == {
+        "skipped_in_use_records": _skipped(db_session, [(T.species_entry, first["species_entry_id"])])
+    }
+
+
+def test_rejecting_the_first_deposit_leaves_the_species_entry_the_second_uses(
+    client, db_session, login_as, _api_curator_user
+):
+    first, second = _two_thermo_deposits(client)
+    entry = (T.species_entry, first["species_entry_id"])
+    login_as(_api_curator_user)
+
+    resp = _reject(client, first["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == _skipped(db_session, [entry])
+    assert _statuses(db_session, first["submission_id"]) == {
+        (T.thermo, first["id"]): S.rejected,
+        entry: S.not_reviewed,
+    }
+    approved = _approve(client, second["submission_id"])
+    assert approved.status_code == 200, approved.text
+    assert _statuses(db_session, second["submission_id"]) == {
+        (T.thermo, second["id"]): S.approved,
+        entry: S.approved,
+    }
+
+
+def test_a_species_entry_nothing_else_uses_is_rejected_with_its_deposit(
+    client, db_session, login_as, _api_curator_user
+):
+    only = _upload(client, THERMO, _thermo_payload())
+    login_as(_api_curator_user)
+
+    resp = _reject(client, only["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == []
+    assert _statuses(db_session, only["submission_id"]) == {
+        (T.thermo, only["id"]): S.rejected,
+        (T.species_entry, only["species_entry_id"]): S.rejected,
+    }
+
+
+# ---------------------------------------------------------------------------
+# A shared reaction entry and a shared conformer group
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("first_is_approved", [True, False])
+def test_rejecting_a_deposit_leaves_a_reaction_entry_it_reused(
+    client, db_session, login_as, _api_curator_user, _api_test_user, first_is_approved
+):
+    def approve_first(first: dict) -> None:
+        if first_is_approved:
+            login_as(_api_curator_user)
+            assert _approve(client, first["submission_id"]).status_code == 200
+            login_as(_api_test_user)
+
+    first, second, reaction_entry_id = _two_kinetics_deposits_on_one_reaction_entry(
+        client, db_session, between=approve_first
+    )
+    shared = _linked(db_session, first["submission_id"]) & _linked(db_session, second["submission_id"])
+    assert (T.reaction_entry, reaction_entry_id) in shared
+    own = _linked(db_session, second["submission_id"]) - shared
+    assert (T.kinetics, second["id"]) in own
+    kept = S.approved if first_is_approved else S.not_reviewed
+    login_as(_api_curator_user)
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert _sorted_skipped(resp.json()) == _skipped(db_session, shared)
+    statuses = _statuses(db_session, second["submission_id"])
+    assert {key: statuses[key] for key in shared} == dict.fromkeys(shared, kept)
+    assert {key: statuses[key] for key in own} == dict.fromkeys(own, S.rejected)
+    if not first_is_approved:
+        assert _approve(client, first["submission_id"]).status_code == 200
+        assert set(_statuses(db_session, first["submission_id"]).values()) == {S.approved}
+
+
+@pytest.mark.parametrize("first_is_approved", [True, False])
+def test_rejecting_a_deposit_leaves_a_conformer_group_it_reused(
+    client, db_session, login_as, _api_curator_user, _api_test_user, first_is_approved
+):
+    first = _upload(client, CONFORMERS, _hydrogen_conformer_payload(label="first"))
+    if first_is_approved:
+        login_as(_api_curator_user)
+        assert _approve(client, first["submission_id"]).status_code == 200
+        login_as(_api_test_user)
+    second = _upload(client, CONFORMERS, _hydrogen_conformer_payload(label="second"))
+    assert second["conformer_group_id"] == first["conformer_group_id"]
+    shared = _linked(db_session, first["submission_id"]) & _linked(db_session, second["submission_id"])
+    assert {key[0] for key in shared} == {T.conformer_group, T.species_entry}
+    own = _linked(db_session, second["submission_id"]) - shared
+    assert {key[0] for key in own} == {T.conformer_observation, T.calculation}
+    kept = S.approved if first_is_approved else S.not_reviewed
+    login_as(_api_curator_user)
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert _sorted_skipped(resp.json()) == _skipped(db_session, shared)
+    statuses = _statuses(db_session, second["submission_id"])
+    assert {key: statuses[key] for key in shared} == dict.fromkeys(shared, kept)
+    assert {key: statuses[key] for key in own} == dict.fromkeys(own, S.rejected)
+    if not first_is_approved:
+        assert _approve(client, first["submission_id"]).status_code == 200
+        assert set(_statuses(db_session, first["submission_id"]).values()) == {S.approved}
+
+
+# ---------------------------------------------------------------------------
+# Nothing shared, and a record the submission created that is already approved
+# ---------------------------------------------------------------------------
+
+
+def test_a_deposit_that_shares_nothing_has_every_linked_record_rejected(
+    client, db_session, login_as, _api_curator_user
+):
+    only = _upload(client, CONFORMERS, _hydrogen_conformer_payload(label="only"))
+    linked = _linked(db_session, only["submission_id"])
+    assert {key[0] for key in linked} == {
+        T.species_entry,
+        T.conformer_group,
+        T.conformer_observation,
+        T.calculation,
+    }
+    login_as(_api_curator_user)
+
+    resp = _reject(client, only["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "rejected"
+    assert resp.json()["skipped_records"] == []
+    assert _statuses(db_session, only["submission_id"]) == dict.fromkeys(linked, S.rejected)
+    event = db_session.scalars(
+        select(SubmissionAuditEvent).where(
+            SubmissionAuditEvent.submission_id == only["submission_id"],
+            SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_rejected,
+        )
+    ).one()
+    assert event.details_json is None
+
+
+def test_rejection_is_refused_when_a_record_the_deposit_created_is_approved(
+    client, db_session, login_as, _api_curator_user
+):
+    only = _upload(client, THERMO, _thermo_payload())
+    thermo = (T.thermo, only["id"])
+    entry = (T.species_entry, only["species_entry_id"])
+    login_as(_api_curator_user)
+    patched = client.patch(f"/api/v1/record-reviews/thermo/{only['id']}", json={"status": "approved"})
+    assert patched.status_code == 200, patched.text
+
+    resp = _reject(client, only["submission_id"])
+
+    assert resp.status_code == 409, resp.text
+    body = resp.json()
+    assert body["code"] == "submission_rejection_blocked"
+    assert body["context"] == {
+        "submission_ref": db_session.get(Submission, only["submission_id"]).public_ref,
+        "blocking_records": [
+            {
+                "record_type": "thermo",
+                "record_ref": _ref(db_session, thermo),
+                "review_status": "approved",
+                "target_status": "rejected",
+            }
+        ],
+    }
+    # Refused before anything is written: the submission and its other record are as they were.
+    db_session.expire_all()
+    assert db_session.get(Submission, only["submission_id"]).status is SubmissionStatus.pending
+    assert _statuses(db_session, only["submission_id"]) == {thermo: S.approved, entry: S.not_reviewed}
+
+    # Reopening the record is the way through.
+    reopened = client.patch(f"/api/v1/record-reviews/thermo/{only['id']}", json={"status": "under_review"})
+    assert reopened.status_code == 200, reopened.text
+    assert _reject(client, only["submission_id"]).status_code == 200
+    assert _statuses(db_session, only["submission_id"]) == {thermo: S.rejected, entry: S.rejected}
+
+
+# ---------------------------------------------------------------------------
+# Approval of a deposit that reuses a rejected record
+# ---------------------------------------------------------------------------
+
+
+def _thermo_deposit_on_a_rejected_entry(client, login_as, curator_id: int, uploader_id: int) -> tuple[dict, dict]:
+    first = _upload(client, THERMO, _thermo_payload(h298_kj_mol=217.998))
+    login_as(curator_id)
+    assert _reject(client, first["submission_id"]).status_code == 200
+    login_as(uploader_id)
+    second = _upload(client, THERMO, _thermo_payload(h298_kj_mol=999.0))
+    assert second["species_entry_id"] == first["species_entry_id"]
+    login_as(curator_id)
+    return first, second
+
+
+def test_approving_a_deposit_that_reuses_a_rejected_species_entry_is_refused(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    """Approval vouches for the identity a result hangs on, so a rejected entry
+    has to be reopened before a deposit that reuses it can be approved."""
+    first, second = _thermo_deposit_on_a_rejected_entry(client, login_as, _api_curator_user, _api_test_user)
+    entry = (T.species_entry, first["species_entry_id"])
+
+    refused = _approve(client, second["submission_id"])
+
+    assert refused.status_code == 409, refused.text
+    body = refused.json()
+    assert body["code"] == "submission_approval_blocked"
+    assert body["context"] == {
+        "submission_ref": db_session.get(Submission, second["submission_id"]).public_ref,
+        "blocking_records": [
+            {
+                "record_type": "species_entry",
+                "record_ref": _ref(db_session, entry),
+                "review_status": "rejected",
+                "target_status": "approved",
+            }
+        ],
+    }
+    # Refused before anything is written.
+    db_session.expire_all()
+    assert db_session.get(Submission, second["submission_id"]).status is SubmissionStatus.pending
+    assert _statuses(db_session, second["submission_id"]) == {
+        (T.thermo, second["id"]): S.not_reviewed,
+        entry: S.rejected,
+    }
+
+
+def test_a_reopened_species_entry_lets_the_deposit_that_reuses_it_be_approved(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    first, second = _thermo_deposit_on_a_rejected_entry(client, login_as, _api_curator_user, _api_test_user)
+    entry = (T.species_entry, first["species_entry_id"])
+    refused = _approve(client, second["submission_id"])
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "submission_approval_blocked"
+    assert [item["record_ref"] for item in refused.json()["context"]["blocking_records"]] == [
+        _ref(db_session, entry)
+    ]
+    reopened = client.patch(
+        f"/api/v1/record-reviews/species_entry/{first['species_entry_id']}", json={"status": "under_review"}
+    )
+    assert reopened.status_code == 200, reopened.text
+
+    assert _approve(client, second["submission_id"]).status_code == 200
+    assert _statuses(db_session, second["submission_id"]) == {
+        (T.thermo, second["id"]): S.approved,
+        entry: S.approved,
+    }

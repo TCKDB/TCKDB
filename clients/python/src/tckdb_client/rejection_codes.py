@@ -404,6 +404,8 @@ class RejectionCode(str, Enum):
     STRUCTURE_SELECTION_TRAVERSAL_TOO_DEEP = "structure_selection_traversal_too_deep"
     STRUCTURE_SELECTION_UNSUPPORTED = "structure_selection_unsupported"
     SUBJECT_TYPE_MISMATCH = "subject_type_mismatch"
+    SUBMISSION_APPROVAL_BLOCKED = "submission_approval_blocked"
+    SUBMISSION_REJECTION_BLOCKED = "submission_rejection_blocked"
     SUBMISSION_SELF_APPROVAL = "submission_self_approval"
     SUBMISSION_SUPERSEDE_NOT_OWNER = "submission_supersede_not_owner"
     SUPERSEDED_RECORD_NOT_APPROVABLE = "superseded_record_not_approvable"
@@ -849,6 +851,8 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.SPECIES_NAME_DUPLICATE,
         RejectionCode.STATE_CONFLICT,
         RejectionCode.STATMECH_SUBJECT_NOT_EXACTLY_ONE,
+        RejectionCode.SUBMISSION_APPROVAL_BLOCKED,
+        RejectionCode.SUBMISSION_REJECTION_BLOCKED,
         RejectionCode.SUPERSEDED_RECORD_NOT_APPROVABLE,
         RejectionCode.UNIQUE_CONFLICT,
         RejectionCode.UNKNOWN_MANIFEST_SCHEMA,
@@ -1189,6 +1193,8 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.STRUCTURE_SELECTION_TRAVERSAL_TOO_DEEP: frozenset({422}),
     RejectionCode.STRUCTURE_SELECTION_UNSUPPORTED: frozenset({422}),
     RejectionCode.SUBJECT_TYPE_MISMATCH: frozenset({422}),
+    RejectionCode.SUBMISSION_APPROVAL_BLOCKED: frozenset({409}),
+    RejectionCode.SUBMISSION_REJECTION_BLOCKED: frozenset({409}),
     RejectionCode.SUBMISSION_SELF_APPROVAL: frozenset({403}),
     RejectionCode.SUBMISSION_SUPERSEDE_NOT_OWNER: frozenset({403}),
     RejectionCode.SUPERSEDED_RECORD_NOT_APPROVABLE: frozenset({409}),

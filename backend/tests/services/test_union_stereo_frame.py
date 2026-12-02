@@ -836,7 +836,7 @@ def test_a_highly_symmetric_union_frame_resolves_quickly_and_deterministically(n
     for text in _rooted(smiles)[:3]:
         start = time.perf_counter()
         descriptors.add(_key(text, stored=smiles))
-        assert time.perf_counter() - start < 2.0, name
+        assert time.perf_counter() - start < 10.0, name  # ~0.1 s locally; catches a combinatorial blow-up, not runner load
     assert len(descriptors) == 1, descriptors
 
 

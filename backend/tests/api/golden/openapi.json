@@ -67011,6 +67011,223 @@
         "title": "SubmissionRecordType",
         "type": "string"
       },
+      "SubmissionRejectRead": {
+        "description": "A rejected submission, with the linked records the rejection did not touch.\n\n``skipped_records`` lists each linked identity record that something outside\nthe submission uses; its review status is unchanged.",
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "correction_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Due At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_public": {
+            "title": "Is Public",
+            "type": "boolean"
+          },
+          "llm_precheck_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck At"
+          },
+          "llm_precheck_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPrecheckLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "llm_precheck_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Model"
+          },
+          "llm_precheck_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Summary"
+          },
+          "public_ref": {
+            "title": "Public Ref",
+            "type": "string"
+          },
+          "rejected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected At"
+          },
+          "rejected_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected By"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "skipped_records": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionSkippedRecordRead"
+            },
+            "title": "Skipped Records",
+            "type": "array"
+          },
+          "source_kind": {
+            "$ref": "#/components/schemas/SubmissionSourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubmissionStatus"
+          },
+          "submission_kind": {
+            "$ref": "#/components/schemas/SubmissionKind"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "supersedes_submission_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Submission Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "upload_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Job Id"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "public_ref",
+          "created_by",
+          "submission_kind",
+          "source_kind",
+          "status",
+          "submitted_at",
+          "is_public"
+        ],
+        "title": "SubmissionRejectRead",
+        "type": "object"
+      },
       "SubmissionRejectRequest": {
         "additionalProperties": false,
         "description": "Payload for a curator rejecting a submission.",
@@ -67048,6 +67265,36 @@
           "reason"
         ],
         "title": "SubmissionRejectRequest",
+        "type": "object"
+      },
+      "SubmissionSkippedRecordRead": {
+        "description": "A linked record a rejection left as it was, named by public ref.",
+        "properties": {
+          "reason": {
+            "const": "in_use_by_other_records",
+            "title": "Reason",
+            "type": "string"
+          },
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          }
+        },
+        "required": [
+          "record_type",
+          "reason"
+        ],
+        "title": "SubmissionSkippedRecordRead",
         "type": "object"
       },
       "SubmissionSourceKind": {
@@ -122488,7 +122735,7 @@
     },
     "/api/v1/submissions/{submission_id}/approve": {
       "post": {
-        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.",
+        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.",
         "operationId": "approve_api_v1_submissions__submission_id__approve_post",
         "parameters": [
           {
@@ -122816,7 +123063,7 @@
     },
     "/api/v1/submissions/{submission_id}/reject": {
       "post": {
-        "description": "Reject a submission with a required reason. Curator/admin only.",
+        "description": "Reject a submission with a required reason. Curator/admin only.\n\nThe linked records move to ``rejected``. An identity record (species entry,\nreaction entry, conformer group, ...) that something outside the submission\nuses is left as it is and listed in ``skipped_records``. When a record to\nreject is ``approved`` or ``deprecated`` the rejection is refused: 409\n``submission_rejection_blocked``, with the blocking records in ``context``.",
         "operationId": "reject_api_v1_submissions__submission_id__reject_post",
         "parameters": [
           {
@@ -122908,7 +123155,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SubmissionRead"
+                  "$ref": "#/components/schemas/SubmissionRejectRead"
                 }
               }
             },

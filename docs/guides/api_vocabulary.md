@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 119 | 27 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 401 | `backend/app/api/code_catalogue.py` |
-| **total** | **739** | |
+| Refusal codes a caller can receive | 403 | `backend/app/api/code_catalogue.py` |
+| **total** | **741** | |
 
 ## How a record is named
 
@@ -765,7 +765,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `unknown_structure_member_ref` | a thing |
 | `unknown_transition_state_entry_ref` | a thing |
 
-### HTTP 409 (39 codes)
+### HTTP 409 (41 codes)
 
 | Code | Names |
 | --- | --- |
@@ -804,6 +804,8 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `species_name_duplicate` | a thing |
 | `state_conflict` | a relationship — read `context` |
 | `statmech_subject_not_exactly_one` | a thing |
+| `submission_approval_blocked` | a relationship — read `context` |
+| `submission_rejection_blocked` | a relationship — read `context` |
 | `superseded_record_not_approvable` | a relationship — read `context` |
 | `unique_conflict` | a relationship — read `context` |
 | `unknown_manifest_schema` | a thing |
