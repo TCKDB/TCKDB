@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Evidence basis stored on review rows (Unreleased)
+
+- `record_review` gains two nullable columns, `evidence_basis` (new `evidence_basis_kind` type: `calculations_with_outputs`, `calculations`, `partial_calculations`, `none`) and `basis_checked_at`. Rows that exist before the migration stay NULL.
+- Every deposit route stores the basis of the statmech, thermo, kinetics, transport and network-solve records it creates. It is derived from the record's calculation links and the output logs of the calculations in its required roles. A network fit has no review row and reads its solve's.
+- `backend/scripts/check_evidence_basis.py` compares the stored basis of every product record with the derived one and reports records with no review row, records not yet stamped and stale stamps separately. It writes nothing.
+- No API response, selection, export or review rule reads the new columns.
+
 ## Network surface key (Unreleased)
 
 - A pressure-dependent network stores `surface_key`, `<Hill formula>.q<charge>` of its states (`H4N2.q0`, `CHO2.q-1`): the summed element counts and charge of any one state, with stoichiometry counted and a free electron as charge only. The server computes it from the stored species; no upload field takes it. It is not unique, and it is NULL for a network with no states. An isotope counts as its element, so an isotopologue network shares the key. Spin multiplicity and electronic state are not part of it, and only state participants are counted.

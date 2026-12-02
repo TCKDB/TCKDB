@@ -1,0 +1,56 @@
+#!/usr/bin/env python
+"""Compare each product record's stored evidence basis with the derived one. Read-only."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.db.models.common import SubmissionRecordType
+from app.services.consistency.evidence_basis import STALE, compare_evidence_basis
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--record-type",
+        action="append",
+        choices=sorted(record_type.value for record_type in PRODUCT_RECORD_TYPES),
+        help="Limit the run to this record type; repeatable. Default: every product type.",
+    )
+    parser.add_argument("--batch-size", type=int, default=1000)
+    parser.add_argument("--list", action="store_true", help="Print every difference, not only the counts.")
+    parser.add_argument(
+        "--fail-on-stale",
+        action="store_true",
+        help="Exit 1 when a stored basis differs from the derived one. Unstamped records never fail the run.",
+    )
+    args = parser.parse_args(argv)
+    record_types = [SubmissionRecordType(value) for value in args.record_type] if args.record_type else None
+    from app.api.deps import SessionLocal
+
+    with SessionLocal() as session:
+        report = compare_evidence_basis(session, record_types=record_types, batch_size=args.batch_size)
+        session.rollback()
+    output: dict = {"counts": report.counts()}
+    if args.list:
+        output["differences"] = [
+            {
+                "record_type": difference.record_type.value,
+                "record_id": difference.record_id,
+                "state": difference.state,
+                "stored": difference.stored.value if difference.stored is not None else None,
+                "derived": difference.derived.value,
+            }
+            for difference in report.differences
+        ]
+    print(json.dumps(output, sort_keys=True))
+    return 1 if args.fail_on_stale and report.of_state(STALE) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

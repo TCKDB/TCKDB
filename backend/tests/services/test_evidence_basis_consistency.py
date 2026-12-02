@@ -1,0 +1,173 @@
+"""The stored-against-derived evidence basis comparison."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from app.db.models.common import (
+    CalculationType,
+    EvidenceBasis,
+    StatmechCalculationRole,
+    SubmissionRecordType,
+)
+from app.services.consistency.evidence_basis import (
+    NO_REVIEW_ROW,
+    NOT_YET_STAMPED,
+    STALE,
+    BasisDifference,
+    compare_evidence_basis,
+)
+from app.services.record_review import (
+    RecordRef,
+    ReviewPolicy,
+    apply_review_policy,
+    ensure_record_review,
+    get_record_review,
+)
+from tests.services.scientific_read._factories import (
+    attach_artifact,
+    attach_statmech_source_calculation,
+    make_calculation,
+    make_species,
+    make_species_entry,
+    make_statmech,
+    make_thermo_scalar,
+)
+
+STATMECH = SubmissionRecordType.statmech
+
+
+def _statmech(session, entry):
+    statmech = make_statmech(session, species_entry=entry)
+    calcs = []
+    for role, type_ in ((StatmechCalculationRole.sp, CalculationType.sp), (StatmechCalculationRole.freq, CalculationType.freq)):
+        calc = make_calculation(session, type=type_, species_entry_id=entry.id)
+        attach_statmech_source_calculation(session, statmech=statmech, calculation=calc, role=role)
+        calcs.append(calc)
+    return statmech, calcs
+
+
+def _deposit(session, statmech) -> None:
+    apply_review_policy(session, targets=[RecordRef(STATMECH, statmech.id)], policy=ReviewPolicy(), created_by=None)
+
+
+class _World:
+    """Four statmech records, one in each state the comparison tells apart."""
+
+    def __init__(self, session):
+        entry = make_species_entry(session, make_species(session))
+        self.agreeing, _ = _statmech(session, entry)
+        _deposit(session, self.agreeing)
+        self.unstamped, _ = _statmech(session, entry)
+        ensure_record_review(session, record_type=STATMECH, record_id=self.unstamped.id)
+        self.rowless, _ = _statmech(session, entry)
+        self.stale, calcs = _statmech(session, entry)
+        _deposit(session, self.stale)
+        for calc in calcs:
+            attach_artifact(session, calculation=calc)
+        session.flush()
+        self.expected = [
+            BasisDifference(STATMECH, self.unstamped.id, NOT_YET_STAMPED, None, EvidenceBasis.calculations),
+            BasisDifference(STATMECH, self.rowless.id, NO_REVIEW_ROW, None, EvidenceBasis.calculations),
+            BasisDifference(
+                STATMECH,
+                self.stale.id,
+                STALE,
+                EvidenceBasis.calculations,
+                EvidenceBasis.calculations_with_outputs,
+            ),
+        ]
+
+
+@pytest.mark.parametrize("batch_size", [1, 3, 1000])
+def test_unstamped_rowless_and_stale_records_are_reported_apart(db_session, batch_size) -> None:
+    world = _World(db_session)
+    report = compare_evidence_basis(db_session, record_types=[STATMECH], batch_size=batch_size)
+    assert report.differences == world.expected
+    assert report.counts() == {
+        "checked": 4,
+        "agreeing": 1,
+        NO_REVIEW_ROW: 1,
+        NOT_YET_STAMPED: 1,
+        STALE: 1,
+    }
+
+
+def test_the_comparison_writes_nothing(db_session) -> None:
+    world = _World(db_session)
+    compare_evidence_basis(db_session)
+    db_session.expire_all()
+    assert get_record_review(db_session, record_type=STATMECH, record_id=world.unstamped.id).evidence_basis is None
+    assert get_record_review(db_session, record_type=STATMECH, record_id=world.rowless.id) is None
+    stale = get_record_review(db_session, record_type=STATMECH, record_id=world.stale.id)
+    assert stale.evidence_basis is EvidenceBasis.calculations
+
+
+def test_every_product_type_is_read_by_default(db_session) -> None:
+    entry = make_species_entry(db_session, make_species(db_session))
+    thermo = make_thermo_scalar(db_session, species_entry=entry)
+    statmech, _ = _statmech(db_session, entry)
+    report = compare_evidence_basis(db_session)
+    assert report.differences == [
+        BasisDifference(STATMECH, statmech.id, NO_REVIEW_ROW, None, EvidenceBasis.calculations),
+        BasisDifference(SubmissionRecordType.thermo, thermo.id, NO_REVIEW_ROW, None, EvidenceBasis.none),
+    ]
+
+
+def test_a_type_without_a_basis_is_refused(db_session) -> None:
+    with pytest.raises(ValueError, match="calculation"):
+        compare_evidence_basis(db_session, record_types=[SubmissionRecordType.calculation])
+
+
+@pytest.fixture
+def cli(db_session, monkeypatch):
+    from app.api import deps
+    from scripts import check_evidence_basis
+
+    class SessionProxy:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def __getattr__(self, name):
+            return getattr(db_session, name)
+
+        def commit(self):
+            raise AssertionError("the comparison must not commit")
+
+        def rollback(self):
+            pass
+
+    monkeypatch.setattr(deps, "SessionLocal", SessionProxy)
+    return check_evidence_basis
+
+
+def test_cli_passes_on_unstamped_records(db_session, cli, capsys) -> None:
+    entry = make_species_entry(db_session, make_species(db_session))
+    unstamped, _ = _statmech(db_session, entry)
+    ensure_record_review(db_session, record_type=STATMECH, record_id=unstamped.id)
+    _statmech(db_session, entry)
+
+    assert cli.main(["--record-type", "statmech", "--fail-on-stale", "--list"]) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["counts"] == {"checked": 2, "agreeing": 0, NO_REVIEW_ROW: 1, NOT_YET_STAMPED: 1, STALE: 0}
+    assert [row["state"] for row in output["differences"]] == [NOT_YET_STAMPED, NO_REVIEW_ROW]
+
+
+def test_cli_fails_on_a_stale_stamp_only_when_asked(db_session, cli, capsys) -> None:
+    world = _World(db_session)
+    assert cli.main(["--record-type", "statmech"]) == 0
+    assert "differences" not in json.loads(capsys.readouterr().out)
+    assert cli.main(["--record-type", "statmech", "--fail-on-stale", "--list"]) == 1
+    listed = json.loads(capsys.readouterr().out)["differences"]
+    assert {
+        "record_type": "statmech",
+        "record_id": world.stale.id,
+        "state": STALE,
+        "stored": "calculations",
+        "derived": "calculations_with_outputs",
+    } in listed
