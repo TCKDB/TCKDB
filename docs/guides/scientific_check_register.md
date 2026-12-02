@@ -110,19 +110,19 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Escape hatch.** Declare the extra species as participants, or declare a `pseudo` reactant to exempt the reaction.
 
-### 4. A saddle point carries the same total charge as the reactants it sits between.
+### 4. A saddle point carries the same total charge as the reactants it sits between, and a multiplicity whose parity its electron count allows.
 
 | Field | Value |
 | --- | --- |
 | **Tier** | `block` |
-| **Code** | `transition_state_charge_mismatch` |
+| **Code** | `transition_state_charge_mismatch`, `transition_state_multiplicity_parity_mismatch` |
 | **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
 
 **Enforced at.**
 
 - `validate_transition_state_composition` — `backend/app/services/reaction_resolution.py::validate_transition_state_composition`
 
-**Escape hatch.** Omit the transition state's charge to skip the comparison, or declare a `pseudo` reactant, which also exempts it.
+**Escape hatch.** Declare a `pseudo` reactant to exempt the reaction.
 
 ### 5. The saddle-point atoms an IRC mapping assigns to a declared participant are that participant's own atoms, element for element.
 

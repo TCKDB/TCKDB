@@ -3025,6 +3025,15 @@ CATALOGUE: tuple[ApiCode, ...] = (
             shape=Shape.relationship),
     ApiCode("transition_state_key_undeclared", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/local_key_codes.py"),
+    ApiCode("transition_state_multiplicity_parity_mismatch", 422, Surface.coded_exception,
+            "backend/app/services/reaction_resolution.py",
+            shape=Shape.relationship,
+            note=(
+                "Raised on every transition-state deposit when the saddle point's multiplicity has the parity of its "
+                "electron count: the reactants' atomic numbers minus the transition state's charge. "
+                "context.electron_count and multiplicity say which; no SMILES or label is echoed. A pseudo reactant "
+                "exempts the reaction."
+            )),
     ApiCode("transition_state_no_imaginary_mode", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/stationary_point.py"),
     ApiCode("transition_state_reaction_coordinate_ambiguous", 422, Surface.coded_exception,
