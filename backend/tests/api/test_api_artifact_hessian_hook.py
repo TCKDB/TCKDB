@@ -20,6 +20,7 @@ import base64
 from pathlib import Path
 
 import pytest
+from rdkit import Chem
 from sqlalchemy.orm import Session
 
 from app.db.models.calculation import CalculationHessian
@@ -112,6 +113,14 @@ def _smiles_for(xyz: str) -> str:
     return ".".join(f"[{element}]" for element in elements)
 
 
+def _multiplicity_for(xyz: str) -> int:
+    """Lowest multiplicity whose parity fits the atoms' electron count."""
+
+    elements = [line.split()[0] for line in xyz.strip().splitlines()[2:]]
+    electrons = sum(Chem.GetPeriodicTable().GetAtomicNumber(element) for element in elements)
+    return 2 if electrons % 2 else 1
+
+
 def _conformer_payload(
     *,
     natoms: int,
@@ -137,7 +146,7 @@ def _conformer_payload(
         "species_entry": {
             "smiles": _smiles_for(geometry_xyz),
             "charge": 0,
-            "multiplicity": 1,
+            "multiplicity": _multiplicity_for(geometry_xyz),
         },
         "geometry": {"xyz_text": geometry_xyz},
         "calculation": calc,

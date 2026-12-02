@@ -215,19 +215,19 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Recorded divergence.** Only atom counts are compared, so constitutional isomers pass, and a geometry with ghost or dummy centres is refused because no SMILES contains one.
 
-### 11. A species entry's declared charge equals the summed formal charge of its own SMILES.
+### 11. A species entry's declared charge equals the summed formal charge of its own SMILES, and its multiplicity has the parity that the electron count of that structure and charge allows.
 
 | Field | Value |
 | --- | --- |
 | **Tier** | `block` |
-| **Code** | `species_smiles_charge_mismatch` |
+| **Code** | `species_smiles_charge_mismatch`, `species_multiplicity_parity_mismatch` |
 | **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
 
 **Enforced at.**
 
 - `canonical_species_identity` — `backend/app/chemistry/species.py::canonical_species_identity`
 
-**Escape hatch.** A free electron or a pseudo-species is exempt from the comparison.
+**Escape hatch.** A free electron or a pseudo-species is exempt from both comparisons.
 
 ### 12. The charge, spin multiplicity, electronic state and term symbol a depositor declares agree with the calculation's log and with each other.
 

@@ -349,10 +349,12 @@ class RejectionCode(str, Enum):
     SPECIES_HANDLE_CONFLICT = "species_handle_conflict"
     SPECIES_KEY_UNDECLARED = "species_key_undeclared"
     SPECIES_KIND_CONFLICT = "species_kind_conflict"
+    SPECIES_MULTIPLICITY_PARITY_MISMATCH = "species_multiplicity_parity_mismatch"
     SPECIES_NAME_DUPLICATE = "species_name_duplicate"
     SPECIES_NAME_INVALID = "species_name_invalid"
     SPECIES_NAME_QUERY_INVALID = "species_name_query_invalid"
     SPECIES_SMILES_CHARGE_MISMATCH = "species_smiles_charge_mismatch"
+    SPECIES_SMILES_HYDROGEN_DATIVE_DONOR = "species_smiles_hydrogen_dative_donor"
     SPECIES_SMILES_HYDROGEN_FOLDED = "species_smiles_hydrogen_folded"
     SPECIES_SMILES_INVALID = "species_smiles_invalid"
     SPECIES_STEREO_CONTRADICTION = "species_stereo_contradiction"
@@ -696,9 +698,11 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.SPECIES_HANDLE_CONFLICT,
         RejectionCode.SPECIES_KEY_UNDECLARED,
         RejectionCode.SPECIES_KIND_CONFLICT,
+        RejectionCode.SPECIES_MULTIPLICITY_PARITY_MISMATCH,
         RejectionCode.SPECIES_NAME_INVALID,
         RejectionCode.SPECIES_NAME_QUERY_INVALID,
         RejectionCode.SPECIES_SMILES_CHARGE_MISMATCH,
+        RejectionCode.SPECIES_SMILES_HYDROGEN_DATIVE_DONOR,
         RejectionCode.SPECIES_SMILES_HYDROGEN_FOLDED,
         RejectionCode.SPECIES_SMILES_INVALID,
         RejectionCode.SPECIES_STEREO_CONTRADICTION,
@@ -1124,10 +1128,12 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.SPECIES_HANDLE_CONFLICT: frozenset({422}),
     RejectionCode.SPECIES_KEY_UNDECLARED: frozenset({422}),
     RejectionCode.SPECIES_KIND_CONFLICT: frozenset({422}),
+    RejectionCode.SPECIES_MULTIPLICITY_PARITY_MISMATCH: frozenset({422}),
     RejectionCode.SPECIES_NAME_DUPLICATE: frozenset({409}),
     RejectionCode.SPECIES_NAME_INVALID: frozenset({422}),
     RejectionCode.SPECIES_NAME_QUERY_INVALID: frozenset({422}),
     RejectionCode.SPECIES_SMILES_CHARGE_MISMATCH: frozenset({422}),
+    RejectionCode.SPECIES_SMILES_HYDROGEN_DATIVE_DONOR: frozenset({422}),
     RejectionCode.SPECIES_SMILES_HYDROGEN_FOLDED: frozenset({422}),
     RejectionCode.SPECIES_SMILES_INVALID: frozenset({422}),
     RejectionCode.SPECIES_STEREO_CONTRADICTION: frozenset({422}),

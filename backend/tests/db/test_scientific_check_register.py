@@ -791,6 +791,7 @@ _PINNED_NUMBERS: dict[str, int] = {
     "reported_network_solve": 37,
     "network_wide_energy_transfer_scope": 38,
     # Registered by widening an existing entry, so the number is the entry's own.
+    "species_multiplicity_parity_mismatch": 11,
     "term_symbol_mismatch": 12,
     "electronic_state_contradicts_method": 12,
     "freq_list_incomplete_for_geometry": 22,

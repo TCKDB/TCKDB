@@ -105,6 +105,7 @@ def _conformer_payload(
     calc_type: str = "opt",
     software: str = "Gaussian",
     input_geometries: list[str] | None = None,
+    multiplicity: int = 1,
 ) -> dict:
     calc: dict = {
         "type": calc_type,
@@ -116,7 +117,7 @@ def _conformer_payload(
     if input_geometries is not None:
         calc["input_geometries"] = [{"xyz_text": g} for g in input_geometries]
     return {
-        "species_entry": {"smiles": smiles, "charge": 0, "multiplicity": 1},
+        "species_entry": {"smiles": smiles, "charge": 0, "multiplicity": multiplicity},
         "geometry": {"xyz_text": conformer_xyz},
         "calculation": calc,
         "label": "input-geometry-hook",
@@ -131,6 +132,7 @@ def _create_opt_calc(
     calc_type: str = "opt",
     software: str = "Gaussian",
     input_geometries: list[str] | None = None,
+    multiplicity: int = 1,
 ) -> int:
     resp = client.post(
         "/api/v1/uploads/conformers",
@@ -140,6 +142,7 @@ def _create_opt_calc(
             calc_type=calc_type,
             software=software,
             input_geometries=input_geometries,
+            multiplicity=multiplicity,
         ),
     )
     assert resp.status_code == 201, resp.text
@@ -219,6 +222,7 @@ class TestInputGeometryHookFillsAbsent:
                     ["N", "N", "C", "C", "C", "H", "H", "H", "H", "H", "H", "H"]
                 ))
             ),
+            multiplicity=2,
         )
 
         resp = client.post(

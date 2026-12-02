@@ -2,7 +2,9 @@
 
 RDKit's default reading removes hydrogens before it checks the text, so a charge, a dative or a double bond
 written on a hydrogen can vanish: ``C[H+]`` reads as methane. :func:`mol_from_smiles` reads the text the default
-way and refuses it when a second reading that keeps its hydrogens shows the default one lost something.
+way and refuses it when a second reading that keeps its hydrogens shows the default one lost something. It also
+refuses a dative bond donated by a hydrogen with no lone pair, and an isotopically labelled hydrogen whose
+isotope-free form (the one a species row stores) would be read with something lost.
 """
 
 from __future__ import annotations
@@ -17,6 +19,9 @@ from app.api.error_contract import CodedValueError
 
 #: Raised when the default RDKit reading of a SMILES drops a stated hydrogen charge, bond or atom.
 W_SMILES_HYDROGEN_FOLDED = "species_smiles_hydrogen_folded"
+
+#: Raised when a dative bond's donor is a hydrogen atom with no lone pair (formal charge 0 or above).
+W_SMILES_HYDROGEN_DATIVE_DONOR = "species_smiles_hydrogen_dative_donor"
 
 _CACHE_SIZE = 4096
 
@@ -98,6 +103,12 @@ def _fold_report(smiles: str) -> dict[str, Any] | None:
             ),
             "hydrogen_atoms_dropped": 0,
         }
+    return _difference(kept, folded)
+
+
+def _difference(kept: Chem.Mol, folded: Chem.Mol) -> dict[str, Any] | None:
+    """What the *folded* reading drops from the *kept* one, or ``None`` when both hold the same atoms and bonds."""
+
     kept, folded = Chem.AddHs(kept), Chem.AddHs(folded)
     kept_atoms, folded_atoms = _atom_keys(kept), _atom_keys(folded)
     kept_bonds, folded_bonds = _hydrogen_bond_keys(kept), _hydrogen_bond_keys(folded)
@@ -109,6 +120,29 @@ def _fold_report(smiles: str) -> dict[str, Any] | None:
         "hydrogen_bonds": _non_single(kept_bonds - folded_bonds),
         "hydrogen_atoms_dropped": max(0, _hydrogen_count(kept_atoms) - _hydrogen_count(folded_atoms)),
     }
+
+
+@functools.lru_cache(maxsize=_CACHE_SIZE)
+def _isotope_blind_report(smiles: str) -> dict[str, Any] | None:
+    """What reading *smiles* without its hydrogen isotope labels drops, as :func:`_fold_report` reports it."""
+
+    kept = _read(smiles, remove_hs=False)
+    if kept is None:
+        return None
+    for atom in kept.GetAtoms():
+        if atom.GetAtomicNum() == 1:
+            atom.SetIsotope(0)
+    return _difference(kept, Chem.RemoveHs(kept))
+
+
+def _hydrogen_donor_charges(mol: Chem.Mol) -> list[int]:
+    return sorted(
+        bond.GetBeginAtom().GetFormalCharge()
+        for bond in mol.GetBonds()
+        if bond.GetBondType() == Chem.BondType.DATIVE
+        and bond.GetBeginAtom().GetAtomicNum() == 1
+        and bond.GetBeginAtom().GetFormalCharge() >= 0
+    )
 
 
 _BOND_PHRASES = {"aromatic": "an aromatic", "dative": "a dative", "double": "a double", "triple": "a triple"}
@@ -129,13 +163,34 @@ def _lost(report: dict[str, Any]) -> str:
     return " and ".join(parts) if parts else "a hydrogen written explicitly"
 
 
+def _folded_error(report: dict[str, Any], *, isotope_blind: bool) -> CodedValueError:
+    reading = (
+        "RDKit's reading of the SMILES with its isotope labels removed, as the species is stored,"
+        if isotope_blind
+        else "RDKit's default reading of the SMILES"
+    )
+    return CodedValueError(
+        W_SMILES_HYDROGEN_FOLDED,
+        f"{reading} drops {_lost(report)} that the text states, so the structure stored would not be the one "
+        "written. State the charge on the heavy atom or as the species charge, and write bonds to hydrogen as "
+        "single bonds.",
+        context={
+            **{key: list(value) if isinstance(value, list) else value for key, value in report.items()},
+            "isotope_blind": isotope_blind,
+        },
+        message_prefix=False,
+    )
+
+
 def mol_from_smiles(smiles: str) -> Chem.Mol | None:
     """RDKit's default reading of *smiles*, or ``None`` when RDKit cannot read it.
 
     :raises CodedValueError: ``species_smiles_hydrogen_folded`` when a reading that keeps explicit hydrogens shows
-        the default one dropped a charge, a non-single bond or an atom on a hydrogen. The context holds
-        ``readable_with_hydrogens``, ``hydrogen_charges``, ``hydrogen_bonds`` and ``hydrogen_atoms_dropped``; the
-        text is never echoed.
+        the default one dropped a charge, a non-single bond or an atom on a hydrogen, or, with ``isotope_blind``
+        true, when removing the hydrogen isotope labels does. The context holds ``readable_with_hydrogens``,
+        ``hydrogen_charges``, ``hydrogen_bonds``, ``hydrogen_atoms_dropped`` and ``isotope_blind``.
+        ``species_smiles_hydrogen_dative_donor`` when a hydrogen with charge 0 or above donates a dative bond; the
+        context holds ``hydrogen_donor_charges``. The text is never echoed.
     """
 
     mol = Chem.MolFromSmiles(smiles)
@@ -143,12 +198,18 @@ def mol_from_smiles(smiles: str) -> Chem.Mol | None:
         return None
     report = _fold_report(smiles)
     if report is not None:
+        raise _folded_error(report, isotope_blind=False)
+    donors = _hydrogen_donor_charges(mol)
+    if donors:
         raise CodedValueError(
-            W_SMILES_HYDROGEN_FOLDED,
-            f"RDKit's default reading of the SMILES drops {_lost(report)} that the text states, so the structure "
-            "stored would not be the one written. State the charge on the heavy atom or as the species charge, and "
-            "write bonds to hydrogen as single bonds.",
-            context={key: list(value) if isinstance(value, list) else value for key, value in report.items()},
+            W_SMILES_HYDROGEN_DATIVE_DONOR,
+            "A dative bond in the SMILES is donated by a hydrogen atom with charge 0 or above, which has no lone "
+            "pair to donate. Write a bond to that hydrogen as a single bond.",
+            context={"hydrogen_donor_charges": donors},
             message_prefix=False,
         )
+    if any(atom.GetAtomicNum() == 1 and atom.GetIsotope() for atom in mol.GetAtoms()):
+        blind = _isotope_blind_report(smiles)
+        if blind is not None:
+            raise _folded_error(blind, isotope_blind=True)
     return mol

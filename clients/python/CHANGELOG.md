@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.222.0 - 2026-12-02
+
+`RejectionCode` gains `SPECIES_MULTIPLICITY_PARITY_MISMATCH` and `SPECIES_SMILES_HYDROGEN_DATIVE_DONOR`. No client behaviour changed.
+
 ## 0.221.0 - 2026-12-02
 
 The `tckdb-schemas` window moves to `<0.182` (0.181.0: the warning `output_log_not_fully_read`). No client behaviour changed.

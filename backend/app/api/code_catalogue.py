@@ -2492,6 +2492,14 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("species_kind_conflict", 422, Surface.coded_exception,
             "backend/app/services/species_resolution.py",
             shape=Shape.relationship),
+    ApiCode("species_multiplicity_parity_mismatch", 422, Surface.coded_exception,
+            "backend/app/chemistry/species.py",
+            shape=Shape.relationship,
+            note=(
+                "Raised where a species' identity is resolved when its multiplicity has the parity of its electron "
+                "count, counted on the stored structure and the declared charge. context.electron_count and "
+                "multiplicity say which; the SMILES is never echoed. A free electron and a pseudo-species are exempt."
+            )),
     ApiCode("species_name_duplicate", 409, Surface.message_prefix,
             "backend/app/services/species_name_curation.py",
             note="The species already has a live name with the same normalised form; a retired name does not count."),
@@ -2506,6 +2514,14 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("species_smiles_charge_mismatch", 422, Surface.coded_exception,
             "backend/app/chemistry/species.py",
             shape=Shape.relationship),
+    ApiCode("species_smiles_hydrogen_dative_donor", 422, Surface.coded_exception,
+            "backend/app/chemistry/smiles_reading.py",
+            shape=Shape.relationship,
+            note=(
+                "Raised where a depositor's SMILES text becomes a molecule when a dative bond is donated by a "
+                "hydrogen with formal charge 0 or above, which has no lone pair; a hydride may donate. "
+                "context.hydrogen_donor_charges lists the donors' charges; the SMILES is never echoed."
+            )),
     ApiCode("species_smiles_hydrogen_folded", 422, Surface.coded_exception,
             "backend/app/chemistry/smiles_reading.py",
             shape=Shape.relationship,
@@ -2514,7 +2530,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "species or transition-state unmapped_smiles, when RDKit's default reading drops a charge, a "
                 "non-single bond or an atom written on a hydrogen. context.readable_with_hydrogens, "
                 "hydrogen_charges, hydrogen_bonds and hydrogen_atoms_dropped say what was lost; the SMILES is "
-                "never echoed. Reads treat such a text as unparseable."
+                "never echoed. context.isotope_blind is true when the loss only appears once the hydrogen isotope "
+                "labels are removed, as the species row stores it. Reads treat such a text as unparseable."
             )),
     ApiCode("species_stereo_contradiction", 422, Surface.coded_exception,
             "backend/app/chemistry/stereo.py",

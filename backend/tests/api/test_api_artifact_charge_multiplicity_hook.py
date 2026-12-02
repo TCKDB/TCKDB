@@ -46,10 +46,10 @@ _GEOMETRY_BY_SMILES = {
         "H -0.5395  0.9345  0.0000\n"
         "H -0.5395 -0.9345  0.0000"
     ),
-    # Methylene cation, CH2+. C at the origin (index 1), two H at 1.09 A
-    # (indices 2-3); CH2+ is quasi-linear, so they sit opposite each other.
-    "[CH2+]": (
-        "3\nmethylene cation\n"
+    # Methylene dication, CH2 2+. C at the origin (index 1), two H at 1.09 A
+    # (indices 2-3); it is linear, so they sit opposite each other.
+    "[CH2+2]": (
+        "3\nmethylene dication\n"
         "C  0.0000  0.0000  0.0000\n"
         "H  1.0900  0.0000  0.0000\n"
         "H -1.0900  0.0000  0.0000"
@@ -167,7 +167,7 @@ class TestChargeMultiplicityArtifactHook:
     def test_genuine_charge_mismatch_is_detected(
         self, client, stub_store_artifact
     ):
-        calc_id = _create_calc(client, smiles="[CH2+]", charge=1, multiplicity=3)
+        calc_id = _create_calc(client, smiles="[CH2+2]", charge=2, multiplicity=3)
         resp = _post_artifact(client, calc_id, _output_log())
         assert resp.status_code == 201, resp.text
         assert _relevant(resp) == [W_CHARGE]
