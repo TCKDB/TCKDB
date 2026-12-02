@@ -34,6 +34,7 @@ from app.chemistry.atomic_ground_terms import (
     ground_term_for,
     parse_atomic_term,
 )
+from app.chemistry.species import has_structure
 from app.db.models.common import SpeciesEntryStateKind, StationaryPointKind
 from app.schemas.fragments.calculation import (
     CalculationWithResultsPayload,
@@ -459,7 +460,7 @@ def term_symbol_warnings(payload: SpeciesEntryIdentityPayload) -> list[UploadWar
         )
         return warnings
     atomic = parse_atomic_term(term)
-    element = single_atom_element(smiles=payload.smiles)
+    element = single_atom_element(smiles=payload.smiles if has_structure(payload) else None)
     if (
         atomic is not None
         and element is not None

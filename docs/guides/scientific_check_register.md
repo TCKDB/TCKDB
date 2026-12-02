@@ -227,7 +227,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 - `canonical_species_identity` — `backend/app/chemistry/species.py::canonical_species_identity`
 
-**Escape hatch.** A free electron is exempt from the comparison.
+**Escape hatch.** A free electron or a pseudo-species is exempt from the comparison.
 
 ### 12. The charge, spin multiplicity, electronic state and term symbol a depositor declares agree with the calculation's log and with each other.
 

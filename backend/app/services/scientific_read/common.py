@@ -17,12 +17,12 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sqlalchemy import Text, func, select
+from sqlalchemy import Text, case, func, null, select
 from sqlalchemy.orm import Session
 
 from app.api.config import settings
 from app.api.error_contract import CodedValueError
-from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import MoleculeKind, RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.schemas.reads.scientific_common import (
     MAX_LIMIT,
@@ -49,8 +49,11 @@ class PaginatedResponse(Protocol):
     pagination: Pagination
 
 
-def molecular_formula_expr(smiles_column):
+def molecular_formula_expr(smiles_column, kind_column=None):
     """Hill-notation formula for *smiles_column*, derived by the RDKit cartridge.
+
+    With ``kind_column`` (a ``species.kind`` column) the formula is NULL unless the row is a
+    ``molecule``: a pseudo-species' ``smiles`` is a label, never read as a structure.
 
     ``mol_formula()`` over ``mol_from_smiles(smiles_column)`` yields Hill
     notation (e.g. ``H2O``, ``C3H6``), with a trailing charge suffix for
@@ -73,7 +76,10 @@ def molecular_formula_expr(smiles_column):
     EXISTS rdkit`` before any table exists, so a database this code can
     talk to has it.
     """
-    return func.mol_formula(func.mol_from_smiles(smiles_column)).cast(Text)
+    formula = func.mol_formula(func.mol_from_smiles(smiles_column)).cast(Text)
+    if kind_column is None:
+        return formula
+    return case((kind_column == MoleculeKind.molecule, formula), else_=null())
 
 
 # ---------------------------------------------------------------------------

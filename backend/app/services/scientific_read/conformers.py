@@ -801,7 +801,7 @@ def _build_group_fingerprint(
     )
 
 
-def _formula_expr(smiles_column):
+def _formula_expr(smiles_column, kind_column=None):
     """Hill-notation formula for *smiles_column*, via the RDKit cartridge.
 
     Thin wrapper over
@@ -813,7 +813,7 @@ def _formula_expr(smiles_column):
     unparseable SMILES, so an unparseable species yields a NULL formula
     rather than raising.
     """
-    return molecular_formula_expr(smiles_column)
+    return molecular_formula_expr(smiles_column, kind_column)
 
 
 def _build_species_context(
@@ -829,7 +829,7 @@ def _build_species_context(
             Species.inchi_key.label("inchi_key"),
             Species.charge.label("charge"),
             Species.multiplicity.label("multiplicity"),
-            _formula_expr(Species.smiles).label("formula"),
+            _formula_expr(Species.smiles, Species.kind).label("formula"),
             # The entry's identity columns, so the context can say which
             # entry of the species this record belongs to. Selected here
             # under their own names because species_entry_label_for()

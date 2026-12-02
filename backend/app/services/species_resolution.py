@@ -23,6 +23,7 @@ from app.chemistry.species import (
     drawn_identity_mol_from_smiles,
     element_counts_from_smiles,
     format_element_counts,
+    has_structure,
     identity_mol_from_smiles,
     is_electron,
     isotope_substitutions,
@@ -94,7 +95,7 @@ def find_species_entry(
 ) -> SpeciesEntry | None:
     """The live entry of ``species`` that ``payload`` and its resolved stereo name, or ``None``. Read-only."""
 
-    isotope_key = None if is_electron(payload) else canonical_isotope_key(payload.smiles)
+    isotope_key = canonical_isotope_key(payload.smiles) if has_structure(payload) else None
     return session.scalar(
         select(SpeciesEntry).where(
             live(SpeciesEntry),
@@ -154,7 +155,7 @@ def resolve_species(
     # Derive stereo_kind from molecular graph if not explicitly provided
     stereo_kind = payload.stereo_kind
     if stereo_kind == StereoKind.unspecified:
-        if is_electron(payload):
+        if not has_structure(payload):
             # No graph, no stereocentres, and nothing that could ever acquire
             # one — not "unspecified pending better data".
             stereo_kind = StereoKind.achiral
@@ -317,10 +318,8 @@ def assert_geometry_isotopes_match_identity(
     :raises ValueError: If the isotope substitutions disagree.
     """
 
-    if is_electron(payload):
-        # ``[e-]`` is a sentinel, not a SMILES; there are no nuclei to label.
-        # The composition check has already refused any geometry attached to
-        # an electron, so reaching here with one is not possible.
+    if not has_structure(payload):
+        # ``[e-]`` is a sentinel and a pseudo-species' label is not SMILES; neither names nuclei to label.
         return
 
     from_smiles = isotope_substitutions(payload.smiles)
@@ -590,7 +589,7 @@ def resolve_entry_stereo(
         ``species_stereo_on_non_element_bond``.
     """
 
-    if is_electron(payload):
+    if not has_structure(payload):
         return stereo.ResolvedStereo(None, None, None)
     return _resolve_on(_entry_frame_of(payload, display_smiles), payload, geometries)
 
@@ -607,7 +606,7 @@ def query_stereo_patterns(
     :raises CodedValueError: As :func:`resolve_entry_stereo`.
     """
 
-    if is_electron(payload):
+    if not has_structure(payload):
         return None
     entry = _entry_frame_of(payload, display_smiles)
     descriptor = _resolve_on(entry, payload, ()).descriptor
@@ -684,7 +683,7 @@ def resolve_species_entry(
     stored = find_species(session, payload)
     all_geometries = [*(() if geometry is None else (geometry,)), *additional_geometries]
     entry_mol: Chem.Mol | None = None
-    if is_electron(payload):
+    if not has_structure(payload):
         resolved_stereo = stereo.ResolvedStereo(None, None, None)
     else:
         entry_frame = _entry_frame_of(payload, None if stored is None else stored.smiles)
@@ -693,11 +692,11 @@ def resolve_species_entry(
 
     species = resolve_species(session, payload)
 
-    # A free electron has no molecular graph, so every graph-derived column
-    # stays NULL: no isotope key (no nuclei to label), no ``mol`` and no
-    # ``unmapped_smiles`` (nothing for the RDKit cartridge to hold, and nothing
-    # a structure search should ever return).
-    isotope_key = None if is_electron(payload) else canonical_isotope_key(payload.smiles)
+    # A free electron has no molecular graph and a pseudo-species' label is not
+    # one, so every graph-derived column stays NULL: no isotope key (no nuclei
+    # to label), no ``mol`` and no ``unmapped_smiles`` (nothing for the RDKit
+    # cartridge to hold, and nothing a structure search should ever return).
+    isotope_key = canonical_isotope_key(payload.smiles) if has_structure(payload) else None
 
     # A supplied label is stored as sent, so a fold in it is refused; an unreadable one stays accepted.
     if payload.unmapped_smiles is not None:
@@ -800,7 +799,7 @@ def sigma_radical_warning(payload: SpeciesEntryIdentityPayload, *, field: str = 
     Both drawings belong to one species, so the record goes into its ground-state entry; a calculation of a specific
     state (a planar sigma radical) needs its ``electronic_state_label``.
     """
-    if is_electron(payload) or payload.electronic_state_label is not None:
+    if not has_structure(payload) or payload.electronic_state_label is not None:
         return None
     try:
         drawn = drawn_identity_mol_from_smiles(payload.smiles)

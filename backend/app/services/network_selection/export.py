@@ -354,6 +354,7 @@ def _species_content(session: Session, refs: set[str]) -> dict[str, dict[str, An
         select(
             SpeciesEntry.public_ref,
             Species.smiles,
+            Species.kind,
             Species.public_ref,
             SpeciesEntry.stereo_descriptor,
             Species.multiplicity,
@@ -367,6 +368,7 @@ def _species_content(session: Session, refs: set[str]) -> dict[str, dict[str, An
     return {
         entry_ref: {
             "smiles": smiles,
+            "kind": kind,
             "species_ref": species_ref,
             "stereo_descriptor": descriptor,
             "multiplicity": multiplicity,
@@ -374,7 +376,7 @@ def _species_content(session: Session, refs: set[str]) -> dict[str, dict[str, An
             "stereo_smiles": stereo_smiles,
             "isotope_key": isotope_key,
         }
-        for entry_ref, smiles, species_ref, descriptor, multiplicity, resolution, stereo_smiles, isotope_key in rows
+        for entry_ref, smiles, kind, species_ref, descriptor, multiplicity, resolution, stereo_smiles, isotope_key in rows
     }
 
 
@@ -426,7 +428,7 @@ def _plan_names(species: dict[str, dict[str, Any]], naming_policy: str) -> tuple
     used: set[str] = set()
     for ref in sorted(species):
         content = species[ref]
-        comp = _composition(content["smiles"])
+        comp = _composition(content["smiles"], content["kind"])
         if comp is None:
             problems.append({"species_ref": ref, "reason": "species_composition_unavailable"})
             continue

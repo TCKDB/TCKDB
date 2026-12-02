@@ -311,7 +311,7 @@ def _resolve_species_entry_chemistry(
             SpeciesEntry.stereo_resolution,
             SpeciesEntry.isotope_key,
             Species.multiplicity,
-            molecular_formula_expr(Species.smiles).label("formula"),
+            molecular_formula_expr(Species.smiles, Species.kind).label("formula"),
         )
         .join(Species, Species.id == SpeciesEntry.species_id)
         .where(SpeciesEntry.public_ref.in_(refs))
@@ -393,7 +393,7 @@ def _resolve_reaction_entry_chemistry(
             SpeciesEntry.isotope_key,
             Species.id.label("species_id"),
             Species.smiles,
-            molecular_formula_expr(Species.smiles).label("formula"),
+            molecular_formula_expr(Species.smiles, Species.kind).label("formula"),
         )
         .select_from(ReactionEntryStructureParticipant)
         .join(

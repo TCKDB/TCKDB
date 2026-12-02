@@ -871,7 +871,7 @@ def _resolve_participant_formulas(
     if not species_entry_ids:
         return {}
     rows = session.execute(
-        select(SpeciesEntry.id, molecular_formula_expr(Species.smiles))
+        select(SpeciesEntry.id, molecular_formula_expr(Species.smiles, Species.kind))
         .join(Species, Species.id == SpeciesEntry.species_id)
         .where(SpeciesEntry.id.in_(species_entry_ids))
     ).all()

@@ -596,7 +596,7 @@ def _build_species_section(
             ReactionEntryStructureParticipant.participant_index,
             Species.id.label("species_id"),
             Species.smiles,
-            molecular_formula_expr(Species.smiles).label("formula"),
+            molecular_formula_expr(Species.smiles, Species.kind).label("formula"),
             STEREO_DISPLAY.label("stereo_display"),
             SpeciesEntry.electronic_state_kind,
             SpeciesEntry.electronic_state_label,

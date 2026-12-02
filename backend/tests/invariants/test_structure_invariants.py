@@ -528,26 +528,17 @@ def test_species_identity_key_excludes_molecule_kind() -> None:
     assert "kind=" not in canonical.replace("stereo_kind=", "")
 
 
-def test_only_molecule_and_electron_can_reach_a_species_row() -> None:
-    """The write path admits two kinds, and they cannot share one identity.
+def test_a_pseudo_row_sharing_a_molecules_identity_is_refused_by_the_kind_check() -> None:
+    """A pseudo-species is stored by its label, so it can occupy the slot a molecule needs.
 
-    ``resolve_species`` is the application's only ``Species`` writer and it
-    canonicalises through ``canonical_species_identity``, which refuses every
-    ``molecule_kind`` but ``molecule`` and ``electron``. The collision the
-    identity key would otherwise permit — a ``pseudo`` row occupying the slot
-    a ``molecule`` needs, silently handing that molecule the pseudo exemption
-    from elemental balance and charge conservation — is therefore unreachable.
+    ``resolve_species`` returns an existing row for the same identity, so the first writer's ``kind`` would win
+    for every later deposit; ``assert_declared_kind_matches_stored`` (``species_kind_conflict``) refuses the
+    disagreement in both directions, and ``tests/api/test_api_pseudo_species.py`` exercises it end to end.
 
-    ``electron`` is reachable, and safe for a second, independent reason: its
-    payload validator pins ``electron`` to ``[e-]``/-1/2 in both directions,
+    ``electron`` is safe for a second reason: its payload validator pins it to ``[e-]``/-1/2 in both directions,
     so it occupies an identity tuple no molecule can express.
-
-    Should ``pseudo`` ever become depositable, this test fails, and the
-    question it fails on is the one worth answering first: ``resolve_species``
-    returns an existing row without comparing its ``kind`` to the payload's,
-    so the first writer's ``kind`` would silently win for every later deposit.
     """
-    from app.chemistry.species import canonical_species_identity
+    from app.chemistry.species import PSEUDO_INCHI_KEY, canonical_species_identity
 
     electron = SpeciesEntryIdentityPayload(
         molecule_kind=MoleculeKind.electron,
@@ -574,12 +565,11 @@ def test_only_molecule_and_electron_can_reach_a_species_row() -> None:
             multiplicity=1,
         )
 
-    with pytest.raises(ValueError, match="only molecule species"):
-        canonical_species_identity(
-            SpeciesEntryIdentityPayload(
-                molecule_kind=MoleculeKind.pseudo,
-                smiles="CC",
-                charge=0,
-                multiplicity=1,
-            )
+    assert canonical_species_identity(
+        SpeciesEntryIdentityPayload(
+            molecule_kind=MoleculeKind.pseudo,
+            smiles="CC",
+            charge=0,
+            multiplicity=1,
         )
+    ) == ("CC", PSEUDO_INCHI_KEY)

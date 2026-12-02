@@ -89,7 +89,7 @@ def check_species_smiles(value: str, *, allow_wildcard: bool = False, allow_labe
     ``context.position`` is a 0-based index. The message never repeats the text. ``allow_wildcard``
     admits ``*`` for substructure and similarity queries, which are not species. ``allow_label``
     admits printable ASCII outside the alphabet, which RDKit refuses rather than truncates, so a
-    query can still match a species stored under a label; ``~`` and non-ASCII stay refused.
+    query can still match a species stored under a label, and a pseudo-species label is checked in this mode; ``~`` and non-ASCII stay refused.
     """
 
     for index, char in enumerate(value):

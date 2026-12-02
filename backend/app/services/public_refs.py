@@ -270,15 +270,15 @@ def _canonical_species(obj: Any) -> str:
     and changing it is a schema decision (new constraint + migration +
     backfill), not a ref-generation one.
 
-    Nothing reachable can currently collide across ``kind``:
+    A collision across ``kind`` is refused before insert:
     :func:`app.services.species_resolution.resolve_species` is the only
-    writer of a ``species`` row in the application, and
-    :func:`app.chemistry.species.canonical_species_identity` admits only
-    ``molecule`` and ``electron``. ``electron`` is pinned by
+    writer of a ``species`` row in the application, and it raises
+    ``species_kind_conflict`` when a pseudo label equals a stored molecule's
+    SMILES (or the reverse). ``electron`` is pinned by
     ``SpeciesIdentityPayload.check_electron_identity`` to
     ``smiles="[e-]", charge=-1, multiplicity=2`` in *both* directions — a
     molecule may not carry ``[e-]`` and an electron may not carry anything
-    else — so the one live non-``molecule`` kind occupies an identity tuple
+    else — so it occupies an identity tuple
     no molecule can reach. See
     ``tests/invariants/test_structure_invariants.py`` for the executable
     statement of that chain.

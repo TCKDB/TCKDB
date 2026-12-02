@@ -26,7 +26,7 @@ from tckdb_schemas.thermo_declarations import StoredThermoProtocolDeclaration
 
 from app.api.errors import not_found
 from app.chemistry.composite_methods import composite_method_for
-from app.db.models.common import RecordReviewStatus, ScientificOriginKind, SubmissionRecordType
+from app.db.models.common import MoleculeKind, RecordReviewStatus, ScientificOriginKind, SubmissionRecordType
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.species import ConformerGroup, Species, SpeciesEntry
 from app.db.models.thermo import (
@@ -87,8 +87,10 @@ class LoadedPopulation:
     unavailable: frozenset[str] = frozenset()
 
 
-def molecular_formula(smiles: str) -> str | None:
-    """Hill formula of a SMILES, or ``None`` if RDKit cannot read it."""
+def molecular_formula(smiles: str, kind: MoleculeKind) -> str | None:
+    """Hill formula of a SMILES, or ``None`` if RDKit cannot read it or the species is not a molecule (a pseudo label)."""
+    if kind != MoleculeKind.molecule:
+        return None
     mol = Chem.MolFromSmiles(smiles)
     return rdMolDescriptors.CalcMolFormula(mol) if mol is not None else None
 
@@ -259,7 +261,7 @@ def load_subject(session: Session, species_entry_id: int) -> tuple[SpeciesEntry,
     return entry, Subject(
         species_entry_ref=entry.public_ref,
         inchi_key=species.inchi_key,
-        molecular_formula=molecular_formula(species.smiles),
+        molecular_formula=molecular_formula(species.smiles, species.kind),
         charge=species.charge,
         multiplicity=species.multiplicity,
         isotope_key=entry.isotope_key,

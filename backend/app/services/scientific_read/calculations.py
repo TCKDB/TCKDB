@@ -625,7 +625,7 @@ def _build_owner(
     )
 
 
-def _owner_formula_expr(smiles_column):
+def _owner_formula_expr(smiles_column, kind_column=None):
     """Hill-notation formula for *smiles_column*, via the RDKit cartridge.
 
     Thin wrapper over
@@ -637,7 +637,7 @@ def _owner_formula_expr(smiles_column):
     unparseable SMILES, so an unparseable owner yields a NULL formula
     rather than raising.
     """
-    return molecular_formula_expr(smiles_column)
+    return molecular_formula_expr(smiles_column, kind_column)
 
 
 def _build_species_owner(
@@ -661,7 +661,7 @@ def _build_species_owner(
             SpeciesEntry.isotope_key,
             SpeciesEntry.stereo_descriptor,
             SpeciesEntry.stereo_resolution,
-            _owner_formula_expr(Species.smiles).label("formula"),
+            _owner_formula_expr(Species.smiles, Species.kind).label("formula"),
         )
         .join(Species, Species.id == SpeciesEntry.species_id)
         .where(SpeciesEntry.id == species_entry_id)

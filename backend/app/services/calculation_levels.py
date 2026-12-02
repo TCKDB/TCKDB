@@ -108,7 +108,7 @@ from app.chemistry.isotopes import implied_isotope_mass_number
 from app.chemistry.permuted_rigid_match import PreparedGeometry, SearchBudget, match_prepared
 from app.chemistry.torsion_fingerprint import kabsch_rmsd
 from app.db.models.calculation import Calculation, CalculationSpinDiagnostic
-from app.db.models.common import CalculationType, CompositeBindingSource
+from app.db.models.common import CalculationType, CompositeBindingSource, MoleculeKind
 from app.db.models.composite_scheme import CompositeScheme, LevelOfTheoryComposite
 from app.db.models.geometry import Geometry, GeometryAtom
 from app.db.models.level_of_theory import LevelOfTheory, LevelOfTheoryMerge
@@ -1321,12 +1321,16 @@ def one_electron_calculation_ids(session: Session, calculation_ids: Collection[i
     if not ids:
         return set()
     rows = session.execute(
-        select(Calculation.id, Species.smiles, Species.charge)
+        select(Calculation.id, Species.smiles, Species.charge, Species.kind)
         .join(SpeciesEntry, SpeciesEntry.id == Calculation.species_entry_id)
         .join(Species, Species.id == SpeciesEntry.species_id)
         .where(Calculation.id.in_(ids))
     ).all()
-    return {cid for cid, smiles, charge in rows if electron_count_from_smiles(smiles, charge) == 1}
+    return {
+        cid
+        for cid, smiles, charge, kind in rows
+        if kind == MoleculeKind.molecule and electron_count_from_smiles(smiles, charge) == 1
+    }
 
 
 def kinetics_one_electron_hf_substitutions(

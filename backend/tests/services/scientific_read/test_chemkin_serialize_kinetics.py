@@ -32,6 +32,7 @@ import pytest
 from app.db.models.common import (
     ArrheniusAUnits,
     KineticsModelKind,
+    MoleculeKind,
     RecordReviewStatus,
 )
 from app.services.scientific_read.chemkin_serialize import (
@@ -73,8 +74,8 @@ def _nasa():
     )
 
 
-def _species(sid: int, smiles: str, ref: str) -> SpeciesExportRecord:
-    sp = SimpleNamespace(id=sid, smiles=smiles, public_ref=ref, multiplicity=1)
+def _species(sid: int, smiles: str, ref: str, kind: MoleculeKind = MoleculeKind.molecule) -> SpeciesExportRecord:
+    sp = SimpleNamespace(id=sid, smiles=smiles, public_ref=ref, multiplicity=1, kind=kind)
     se = SimpleNamespace(
         id=sid, public_ref=f"{ref}-e", stereo_descriptor=None, stereo_resolution=None, stereo_smiles=None,
         isotope_key=None,
@@ -150,7 +151,7 @@ def _serialize(species_records, reaction_records):
     """Serialize with formula naming + matching collider names, no transport."""
     rs = _record_set(species_records, reaction_records)
     comps = {
-        sr.species_entry.id: _composition(sr.species.smiles)
+        sr.species_entry.id: _composition(sr.species.smiles, sr.species.kind)
         for sr in rs.species_records
     }
     names = _assign_names(rs.species_records, naming_policy="formula", compositions=comps)
@@ -634,3 +635,22 @@ def test_an_out_of_range_reference_temperature_is_an_export_gap_not_a_crash():
     assert len(gaps) == 1
     assert "out of numeric range" in gaps[0].detail
     assert not any("<=>" in line for line in export.files["chem.inp"].splitlines())
+
+
+@pytest.mark.parametrize("label", ["O", "CO"])
+def test_a_pseudo_label_that_parses_as_smiles_yields_no_composition(label):
+    # "O" is water and "CO" is methanol as SMILES; as a pseudo label they name neither.
+    assert _composition(label, MoleculeKind.pseudo) is None
+    assert _composition(label, MoleculeKind.molecule) is not None
+
+
+def test_a_pseudo_species_with_a_parsable_label_is_a_composition_gap_not_a_misread_molecule():
+    record_set = _record_set([_species(1, "CO", "pseudo-co", MoleculeKind.pseudo)], [])
+    export = serialize_chemkin(record_set, options=ChemkinOptions())
+    therm = export.files["therm.dat"]
+    assert "C1" not in therm and "H4" not in therm
+    gap = next(g for g in export.gaps if g.kind == "composition")
+    assert gap.detail == "a pseudo-species has no atom-resolved composition"
+    chem = export.files["chem.inp"]
+    assert "SMILES=CO" not in chem
+    assert "PSEUDO=CO" in chem

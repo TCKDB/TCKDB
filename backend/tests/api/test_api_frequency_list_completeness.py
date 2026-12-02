@@ -535,24 +535,12 @@ class TestSpeciesWithNoAtomsAndSpeciesWithUnknownAtoms:
         resp = client.post("/api/v1/uploads/conformers", json=payload)
         assert resp.status_code == 422, resp.text
 
-    def test_a_pseudo_species_is_refused_by_the_conformer_route_before_this_check(
-        self, client
-    ):
-        """The lumped kind does not reach the conformer route at all.
+    def test_a_pseudo_species_is_stored_by_the_conformer_route(self, client):
+        """A pseudo-species is exempt from the composition check, so its geometry is stored.
 
-        ``pseudo`` is deliberately absent from
-        ``ATOMLESS_MOLECULE_KINDS`` — a lumped construct's composition is
-        unknown rather than empty, so its geometry is not a
-        contradiction the way an electron's is. It is nevertheless out of
-        reach here, because ``app/chemistry/species.py:577`` refuses any
-        non-``molecule`` kind on this route outright. So the lumped case
-        this check might misjudge, where a mode count genuinely is not a
-        function of an atom count, is not reachable through a conformer
-        deposit; it is named in
-        ``tckdb_schemas.frequency_completeness`` as one reason the rule
-        warns rather than blocks, and this test records that the reason
-        is currently hypothetical on this route rather than pretending it
-        was exercised.
+        Its composition is unknown rather than empty, so the atom count the completeness rule reads does not
+        bound its mode count, which is why the rule warns rather than blocks. The label is not a structure, so
+        the geometry files into the entry's no-fingerprint group.
         """
         payload = _conformer_payload(
             smiles="O",
@@ -562,10 +550,7 @@ class TestSpeciesWithNoAtomsAndSpeciesWithUnknownAtoms:
         )
         payload["species_entry"]["molecule_kind"] = "pseudo"
         resp = client.post("/api/v1/uploads/conformers", json=payload)
-        assert resp.status_code == 422, resp.text
-        assert resp.json()["detail"] == (
-            "Conformer upload currently supports only molecule species"
-        )
+        assert resp.status_code == 201, resp.text
 
 
 class TestAbsenceIsStillAccepted:

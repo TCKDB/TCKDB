@@ -172,6 +172,32 @@ def test_polyatomic_species_componentless_bac_total_is_refused(client) -> None:
     assert body["context"]["field"] == "species['ch3'].applied_energy_corrections[0]", body
 
 
+def test_pseudo_species_componentless_bac_total_is_refused_without_parsing_its_label(client, monkeypatch) -> None:
+    """A pseudo-species has no bond list to sum over, and its label is never read as a structure."""
+    from rdkit import Chem
+
+    seen: list[str] = []
+    real = Chem.MolFromSmiles
+
+    def spy(text, *args, **kwargs):
+        seen.append(text)
+        return real(text, *args, **kwargs)
+
+    monkeypatch.setattr(Chem, "MolFromSmiles", spy)
+    payload = _payload_with_aec_carriers()
+    payload["species"][0]["species_entry"] = {"molecule_kind": "pseudo", "smiles": "LUMP", "charge": 0, "multiplicity": 2}
+    payload["species"][0]["applied_energy_corrections"] = [
+        _bac(_bac_petersson_scheme_ref_rxn(), value=0.0, source_calculation_key="ch3-sp")
+    ]
+
+    resp = client.post(_URL, json=payload)
+    assert resp.status_code == 422, resp.text[:800]
+    body = resp.json()
+    assert body["code"] == _CODE, body
+    assert body["context"]["target_kind"] == "species_entry", body
+    assert "LUMP" not in seen
+
+
 def test_monatomic_species_componentless_bac_total_is_accepted(client) -> None:
     """The honest half: ``[H]`` has no bonds, so a componentless zero stands.
 

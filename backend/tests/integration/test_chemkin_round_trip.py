@@ -169,7 +169,7 @@ def _export_chemkin(session, species_entry_refs, reaction_entry_refs):
         ),
     )
     compositions = {
-        sr.species_entry.id: _composition(sr.species.smiles)
+        sr.species_entry.id: _composition(sr.species.smiles, sr.species.kind)
         for sr in rs.species_records
     }
     names = _assign_names(

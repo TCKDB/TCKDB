@@ -32,6 +32,7 @@ from app.api.error_contract import CodedValueError, reject_unsupported_filters
 from app.chemistry.stereo import NOT_STEREOGENIC, UNKNOWN, unrepresented_stereo_kinds
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
+    MoleculeKind,
     RecordReviewStatus,
     SubmissionRecordType,
 )
@@ -218,6 +219,11 @@ def _formula_expr():
     return molecular_formula_expr(Species.smiles)
 
 
+def _served_formula_expr():
+    """:func:`_formula_expr` for a served record: NULL for a pseudo-species, whose ``smiles`` is a label."""
+    return molecular_formula_expr(Species.smiles, Species.kind)
+
+
 def _heavy_atom_count_expr():
     """The species' heavy (non-hydrogen) atom count, via the RDKit cartridge.
 
@@ -252,8 +258,12 @@ def _heavy_atom_count_expr():
     :func:`_formula_expr` — an unparseable SMILES yields SQL NULL, which
     fails every ``<=``/``>=`` comparison and so drops the row from a
     ``max_heavy_atoms``/``min_heavy_atoms`` filter rather than raising.
+    A pseudo-species label is never parsed: its count is NULL.
     """
-    return func.mol_numheavyatoms(func.mol_from_smiles(Species.smiles))
+    return case(
+        (Species.kind == MoleculeKind.molecule, func.mol_numheavyatoms(func.mol_from_smiles(Species.smiles))),
+        else_=None,
+    )
 
 
 def _formula_has_element_expr(symbol: str):
@@ -287,7 +297,7 @@ def _formula_has_element_expr(symbol: str):
         :func:`_validate_element_symbols`) — title case, e.g. ``"Cl"``.
     """
     pattern = re.escape(symbol) + "(?![a-z])"
-    return _formula_expr().op("~")(pattern)
+    return and_(Species.kind == MoleculeKind.molecule, _formula_expr().op("~")(pattern))
 
 
 def _reject_unknown_element(raw: str) -> None:
@@ -942,9 +952,10 @@ def _candidate_species_stmt(
         # rather than raising). Match is case-sensitive and exact; we only
         # strip incidental surrounding whitespace from client input.
         #
-        # _build_page_records() serves the same expression as the record's
+        # A pseudo-species has no formula (its smiles is a label), so the kind test also keeps it out of the
+        # formula index scan's matches. _build_page_records() serves the same expression as the record's
         # `formula`, so what a caller filtered on is what they read back.
-        stmt = stmt.where(_formula_expr() == request.formula.strip())
+        stmt = stmt.where(Species.kind == MoleculeKind.molecule, _formula_expr() == request.formula.strip())
     return stmt
 
 
@@ -1004,7 +1015,7 @@ def _browse_candidate_species_stmt(
         # Same expression, same case-sensitive exact match, same NULL-on-
         # unparseable behavior as _candidate_species_stmt(); see
         # _formula_expr() for the full rationale.
-        stmt = stmt.where(_formula_expr() == request.formula.strip())
+        stmt = stmt.where(Species.kind == MoleculeKind.molecule, _formula_expr() == request.formula.strip())
     if element_symbols:
         element_predicates = [
             _formula_has_element_expr(symbol) for symbol in element_symbols
@@ -1504,7 +1515,7 @@ def _build_page_records(
     # separately: it is derived from a column of that same row, and the page
     # is already bounded, so the cartridge evaluates it at most `limit` times.
     species_rows = session.execute(
-        select(Species, _formula_expr()).where(Species.id.in_(page_species_ids))
+        select(Species, _served_formula_expr()).where(Species.id.in_(page_species_ids))
     ).all()
     species_by_id = {species.id: species for species, _ in species_rows}
     formula_by_id = {species.id: formula for species, formula in species_rows}

@@ -48,6 +48,10 @@ W_SPECIES_SMILES_CHARGE_MISMATCH = "species_smiles_charge_mismatch"
 #: self-describing at every point it can be read.
 ELECTRON_INCHI_KEY = "ELECTRON-NO-INCHIKEY-EXISTS"
 
+#: The ``species.inchi_key`` of a pseudo-species, which has no structure to key. Exactly 27 characters, like
+#: :data:`ELECTRON_INCHI_KEY`, and equally not an InChIKey.
+PSEUDO_INCHI_KEY = "PSEUDO-SPECIES-HAS-NO-INCHI"
+
 
 def is_electron(payload: SpeciesEntryIdentityPayload) -> bool:
     """Return whether an identity payload declares a free electron.
@@ -60,6 +64,21 @@ def is_electron(payload: SpeciesEntryIdentityPayload) -> bool:
     """
 
     return payload.molecule_kind == MoleculeKind.electron
+
+
+def has_structure(payload: SpeciesEntryIdentityPayload) -> bool:
+    """Return whether the payload's ``smiles`` is a structure to parse.
+
+    Only a molecule's is. An electron's is a sentinel and a pseudo-species' is a label, so neither is read as SMILES.
+    """
+
+    return payload.molecule_kind == MoleculeKind.molecule
+
+
+def structure_smiles(payload: SpeciesEntryIdentityPayload) -> str | None:
+    """The payload's SMILES when it is a structure, else ``None`` (a label or the electron sentinel is not one)."""
+
+    return payload.smiles if has_structure(payload) else None
 
 
 def formal_charge(mol: Chem.Mol) -> int:
@@ -518,15 +537,15 @@ def species_identity_key_of(payload: SpeciesEntryIdentityPayload) -> str:
     """The species identity key of ``payload``: the FixedH InChI of its bond-free skeleton (:mod:`app.chemistry.identity_key`).
 
     The key ignores isotopes, stereo and where bonds and charges are drawn; the free electron has a reserved key.
-    A species is its key, charge and multiplicity.
+    A species is its key, charge and multiplicity. A pseudo-species is keyed on its label, unparsed.
 
-    :raises ValueError: If the payload is not a molecule or electron upload, or RDKit cannot read the SMILES.
+    :raises ValueError: If RDKit cannot read a molecule's SMILES.
     """
 
     if payload.molecule_kind == MoleculeKind.electron:
         return ELECTRON_IDENTITY_KEY
-    if payload.molecule_kind != MoleculeKind.molecule:
-        raise ValueError("Conformer upload currently supports only molecule species")
+    if payload.molecule_kind == MoleculeKind.pseudo:
+        return payload.smiles
     return species_identity_key(stereo.constitution_mol(strip_isotopes(drawn_identity_mol_from_smiles(payload.smiles))))
 
 
@@ -550,12 +569,12 @@ def canonical_species_identity(
     :param payload: Upload-facing species-entry identity payload.
     :returns: ``(display_smiles, inchi_key)``.
     :raises ValueError:
-        If the payload is not a supported molecule or electron upload or if
-        the stated charge disagrees with the parsed SMILES identity.
+        If the stated charge disagrees with the parsed SMILES identity of a molecule.
 
     A free electron short-circuits every step below: it has no molecular
     graph and no InChI, so it resolves to the reserved pair (see :data:`ELECTRON_INCHI_KEY`). Its charge is pinned by
-    the payload schema rather than reconciled against a structure.
+    the payload schema rather than reconciled against a structure. A pseudo-species is stored as its label with
+    :data:`PSEUDO_INCHI_KEY`, and its charge is as stated.
 
     Multiplicity is NOT validated against the SMILES: standard SMILES does
     not encode spin state, so the radical count RDKit infers is only a
@@ -572,8 +591,8 @@ def canonical_species_identity(
     if payload.molecule_kind == MoleculeKind.electron:
         return ELECTRON_SMILES, ELECTRON_INCHI_KEY
 
-    if payload.molecule_kind != MoleculeKind.molecule:
-        raise ValueError("Conformer upload currently supports only molecule species")
+    if payload.molecule_kind == MoleculeKind.pseudo:
+        return payload.smiles, PSEUDO_INCHI_KEY
 
     charge = formal_charge(identity_mol_from_smiles(payload.smiles))
 
@@ -604,5 +623,5 @@ CHECK_SMILES_CHARGE_MATCHES_DECLARED = ScientificCheck(
     enforced_by=(
         PythonCheck(canonical_species_identity),
     ),
-    escape_hatch="A free electron is exempt from the comparison.",
+    escape_hatch="A free electron or a pseudo-species is exempt from the comparison.",
 )

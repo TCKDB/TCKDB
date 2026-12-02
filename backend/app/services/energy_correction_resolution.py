@@ -27,6 +27,7 @@ from app.chemistry.units import convert_energy_to_hartree
 from app.db.models.common import (
     AtomParamApplication,
     EnergyUnit,
+    MoleculeKind,
     RecordReviewStatus,
     SubmissionRecordType,
 )
@@ -789,11 +790,15 @@ def assert_bac_total_has_required_components(
             if species_entry is not None
             else None
         )
-        if species is not None and species_smiles_has_any_bonds(species.smiles):
+        # A pseudo-species has no bond list, and its smiles is a label that is never parsed.
+        if species is not None and (
+            species.kind == MoleculeKind.pseudo or species_smiles_has_any_bonds(species.smiles)
+        ):
             raise CodedValueError(
                 W_BAC_TOTAL_REQUIRES_COMPONENTS,
                 f"{field}: application_role='bac_total' with no bond "
-                f"component targets a species with at least one bond, so "
+                f"component targets a species with at least one bond "
+                f"(or with no bond list at all, as a pseudo-species), so "
                 f"a total with nothing behind it can never be shown to be "
                 f"a real bond additivity correction rather than an empty "
                 f"sum. {remedy}",

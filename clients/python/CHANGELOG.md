@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.219.0 - 2026-12-02
+
+The `tckdb-schemas` window moves to `<0.180` (0.179.0: a pseudo-species is storable). No client behaviour changed.
+
 ## 0.218.0 - 2026-12-02
 
 `RejectionCode` gains `SPECIES_SMILES_HYDROGEN_FOLDED`. No client behaviour changed.
