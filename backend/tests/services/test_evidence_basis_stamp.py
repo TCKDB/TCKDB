@@ -136,4 +136,3 @@ def test_a_derivation_failure_fails_the_deposit(db_session, monkeypatch) -> None
     monkeypatch.setattr("app.services.evidence_basis.derive_basis", broken)
     with pytest.raises(RuntimeError, match="derivation failed"):
         _apply(db_session, RecordRef(SubmissionRecordType.statmech, statmech.id))
-
