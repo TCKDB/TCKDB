@@ -39,6 +39,7 @@ from tckdb_schemas.upload_warning import UploadWarning
 from app.chemistry.atomic_ground_terms import (
     ground_term_for,
 )
+from app.chemistry.species import structure_smiles
 from app.db.models.common import (
     AppliedCorrectionComponentKind,
     EnergyCorrectionApplicationRole,
@@ -238,7 +239,7 @@ def collect_bundle_atomic_warnings(
     the identity SMILES, and reads levels, origin and corrections off the
     blocks the bundle actually carries.
     """
-    element = single_atom_element(xyz_texts=list(xyz_texts), smiles=species_entry.smiles)
+    element = single_atom_element(xyz_texts=list(xyz_texts), smiles=structure_smiles(species_entry))
     if element is None:
         return []
     thermo_computed = (
@@ -283,7 +284,7 @@ def collect_thermo_atomic_warnings(request) -> list[UploadWarning]:
             and any(c.calculation_ref is not None for c in protocol.supporting_calculations)
         )
     )
-    element = single_atom_element(smiles=request.species_entry.smiles)
+    element = single_atom_element(smiles=structure_smiles(request.species_entry))
     if element is None:
         return []
     return collect_atomic_electronic_warnings(
@@ -311,7 +312,7 @@ def collect_conformer_atomic_warnings(request) -> list[UploadWarning]:
     ``scientific_origin``, which is what is stored on the statmech row) and the applied corrections, so all three judgements are made on
     what it holds.
     """
-    element = single_atom_element(xyz_texts=[request.geometry.xyz_text], smiles=request.species_entry.smiles)
+    element = single_atom_element(xyz_texts=[request.geometry.xyz_text], smiles=structure_smiles(request.species_entry))
     if element is None:
         return []
     corrections = list(request.applied_energy_corrections)
@@ -343,7 +344,7 @@ def collect_pdep_atomic_warnings(request) -> list[UploadWarning]:
         if sp.statmech is None:
             continue
         element = single_atom_element(
-            xyz_texts=[c.geometry.xyz_text for c in sp.conformers], smiles=sp.species_entry.smiles
+            xyz_texts=[c.geometry.xyz_text for c in sp.conformers], smiles=structure_smiles(sp.species_entry)
         )
         if element is None:
             continue

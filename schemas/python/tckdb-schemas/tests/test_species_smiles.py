@@ -142,5 +142,4 @@ def test_a_pseudo_label_is_refused_where_a_stored_label_could_not_be_found(label
 
     with pytest.raises(ValidationError) as info:
         _pseudo(label)
-    assert "species_smiles_invalid" in str(info.value)
-    assert problem in str(info.value)
+    assert problem.replace("_", " ") in str(info.value)

@@ -19,6 +19,7 @@ from tckdb_schemas.coded_error import CodedValidationError
 from app.api.deps import get_current_user, get_write_db
 from app.api.idempotency import IdempotencyContext, idempotency_dependency
 from app.api.server_faults import ServerFaultRoute
+from app.chemistry.species import structure_smiles
 from app.db.models.app_user import AppUser
 from app.db.models.calculation import Calculation
 from app.db.models.common import ScientificOriginKind, SubmissionKind
@@ -545,13 +546,13 @@ def upload_statmech(
                 item.role.value for item in request.source_calculations
             },
             is_polyatomic=statmech_subject_is_polyatomic(
-                request, smiles=request.species_entry.smiles
+                request, smiles=structure_smiles(request.species_entry)
             ),
         )
     )
     warnings.extend(
         collect_atomic_electronic_warnings(
-            element=single_atom_element(smiles=request.species_entry.smiles),
+            element=single_atom_element(smiles=structure_smiles(request.species_entry)),
             charge=request.species_entry.charge,
             multiplicity=request.species_entry.multiplicity,
             electronic_state_kind=request.species_entry.electronic_state_kind,

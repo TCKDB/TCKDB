@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from rdkit import Chem
 from sqlalchemy.orm import Session
 

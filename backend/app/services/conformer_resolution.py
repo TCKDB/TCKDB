@@ -57,7 +57,7 @@ from app.chemistry.torsion_fingerprint import (
     TorsionFingerprint,
     resolve_atom_mapping,
 )
-from app.db.models.common import SubmissionRecordType
+from app.db.models.common import MoleculeKind, SubmissionRecordType
 from app.db.models.species import (
     ConformerAssignmentScheme,
     ConformerGroup,
@@ -375,6 +375,10 @@ def resolve_conformer_group(
     :returns: (conformer_group, fingerprint_or_none, scheme_or_none).
     """
     lock_basin_resolution(session, species_entry.id)
+
+    if species_entry.species.kind != MoleculeKind.molecule:
+        # A pseudo-species' label is not a structure to fingerprint.
+        smiles = None
 
     scheme = _get_default_scheme(session)
     params = _get_scheme_params(scheme)

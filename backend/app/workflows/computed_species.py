@@ -21,6 +21,7 @@ from tckdb_schemas.hessian_method_assumption import (
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.chemistry.geometry import parse_xyz
+from app.chemistry.species import structure_smiles
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationType,
@@ -575,13 +576,13 @@ def persist_computed_species_upload(
         run_and_persist_geometry_validation(
             session,
             primary_calc,
-            species_smiles=request.species_entry.smiles,
+            species_smiles=structure_smiles(request.species_entry),
         )
         for child_calc in additional_calcs:
             run_and_persist_geometry_validation(
                 session,
                 child_calc,
-                species_smiles=request.species_entry.smiles,
+                species_smiles=structure_smiles(request.species_entry),
             )
 
         conformer_outcomes.append(
@@ -869,7 +870,7 @@ def persist_computed_species_upload(
             created_by=created_by,
             warnings=upload_warnings,
             subject_xyz_texts=[c.geometry.xyz_text for c in request.conformers],
-            subject_smiles=request.species_entry.smiles,
+            subject_smiles=structure_smiles(request.species_entry),
         )
 
         transport_row = (

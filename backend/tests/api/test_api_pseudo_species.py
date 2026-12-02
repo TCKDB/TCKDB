@@ -145,3 +145,67 @@ def test_a_molecule_and_an_electron_deposit_are_unchanged(client, db_session):
     assert methane_row.inchi_key == "VNWKTOKETHGBQD-UHFFFAOYSA-N"
     assert methane_row.identity_inchi_fixedh.startswith("InChI=")
     assert rows[MoleculeKind.electron].inchi_key == "ELECTRON-NO-INCHIKEY-EXISTS"
+
+
+@pytest.mark.parametrize("label", ["a b", "CHé", "x~y", "OH*", "[#0]C"])
+def test_a_label_that_could_not_be_found_again_is_refused_with_its_code(client, db_session, label):
+    response = client.post(ROUTES["thermo"][0], json=_thermo({**LUMP, "smiles": label}))
+    assert response.status_code == 422, response.text[:800]
+    assert response.json()["code"] == "species_smiles_invalid"
+    assert _pseudo_rows(db_session) == []
+
+
+def test_a_pseudo_conformer_is_stored_without_parsing_its_label(client, db_session, monkeypatch):
+    from rdkit import Chem
+
+    seen: list[str] = []
+    real = Chem.MolFromSmiles
+
+    def spy(text, *args, **kwargs):
+        seen.append(text)
+        return real(text, *args, **kwargs)
+
+    monkeypatch.setattr(Chem, "MolFromSmiles", spy)
+    water = "3\nwater\nO 0.0 0.0 0.1173\nH 0.0 0.7572 -0.4692\nH 0.0 -0.7572 -0.4692"
+    payload = {
+        "species_entry": {"molecule_kind": "pseudo", "smiles": "CCO", "charge": 0, "multiplicity": 1},
+        "geometry": {"xyz_text": water},
+        "calculation": {
+            "type": "opt",
+            "software_release": {"name": "Gaussian", "version": "16"},
+            "level_of_theory": {"method": "wb97xd", "basis": "def2tzvp"},
+        },
+        "label": "lump-conformer",
+    }
+    for _ in range(2):
+        response = client.post("/api/v1/uploads/conformers", json=payload)
+        assert response.status_code == 201, response.text[:800]
+
+    assert "CCO" not in seen
+    assert [row.smiles for row in _pseudo_rows(db_session)] == ["CCO"]
+
+
+def test_a_pseudo_bundle_participant_with_a_geometry_never_parses_its_label(client, db_session, monkeypatch):
+    from rdkit import Chem
+
+    from tests.api.test_api_electron_carries_no_structure import _XYZ_H, _XYZ_H2O, _species
+
+    seen: list[str] = []
+    real = Chem.MolFromSmiles
+
+    def spy(text, *args, **kwargs):
+        seen.append(text)
+        return real(text, *args, **kwargs)
+
+    monkeypatch.setattr(Chem, "MolFromSmiles", spy)
+    label = {"molecule_kind": "pseudo", "smiles": "CCO", "charge": 0, "multiplicity": 2}
+    bundle = {
+        "species": [_species("h", H, _XYZ_H), _species("lump", label, _XYZ_H2O), _species("h2", H2, None)],
+        "reversible": False,
+        "reactant_keys": ["h", "lump"],
+        "product_keys": ["h2"],
+    }
+    response = client.post("/api/v1/uploads/computed-reaction", json=bundle)
+    assert response.status_code == 201, response.text[:800]
+    assert "CCO" not in seen
+    assert [row.smiles for row in _pseudo_rows(db_session)] == ["CCO"]

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.chemistry.geometry import parse_xyz
+from app.chemistry.species import structure_smiles
 from app.chemistry.units import convert_ea_to_kj_mol
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
@@ -527,7 +528,7 @@ def _collect_bundle_provenance_warnings(
                     is_polyatomic=statmech_subject_is_polyatomic(
                         sp.statmech,
                         xyz_texts=[c.geometry.xyz_text for c in sp.conformers],
-                        smiles=sp.species_entry.smiles,
+                        smiles=structure_smiles(sp.species_entry),
                     ),
                     field=f"species[{sp.key!r}].statmech",
                 )
@@ -825,7 +826,7 @@ def persist_computed_reaction_upload(
     # ideally IRC endpoint geometries) is the right tool, and is
     # tracked as future work. Until then, no row is written for TS.
     for sp in request.species:
-        species_smiles = sp.species_entry.smiles
+        species_smiles = structure_smiles(sp.species_entry)
         species_calc_keys: list[str] = [sp.conformers[0].calculation.key] if sp.conformers else []
         for conf in sp.conformers[1:]:
             species_calc_keys.append(conf.calculation.key)
