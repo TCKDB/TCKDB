@@ -136,6 +136,7 @@ from app.services.input_geometry_extraction import (
 from app.services.literature_resolution import resolve_or_create_literature
 from app.services.local_key_resolution import resolve_calculation_key
 from app.services.monatomic import statmech_subject_is_polyatomic
+from app.services.output_log_coverage import try_output_log_coverage_warning
 from app.services.provenance_warnings import (
     collect_provenance_warnings,
     collect_statmech_content_warnings,
@@ -839,6 +840,12 @@ def persist_computed_species_upload(
                     )
                     if software_warning is not None:
                         upload_warnings.append(software_warning)
+                    # One warning per calculation for what its output logs left unread.
+                    coverage_warning = try_output_log_coverage_warning(
+                        session, calc_row, calc_in.artifacts, field=f"calculations[{calc_in.key!r}].artifacts"
+                    )
+                    if coverage_warning is not None:
+                        upload_warnings.append(coverage_warning)
 
         # An assembled composite's inputs are written, and its total checked,
         # now that every calculation exists, every ``depends_on`` edge is wired

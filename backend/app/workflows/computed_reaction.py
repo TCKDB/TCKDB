@@ -144,6 +144,7 @@ from app.services.local_key_resolution import (
     resolve_species_key,
 )
 from app.services.monatomic import statmech_subject_is_polyatomic
+from app.services.output_log_coverage import try_output_log_coverage_warning
 from app.services.provenance_warnings import (
     NOT_APPLICABLE,
     collect_provenance_warnings,
@@ -370,6 +371,14 @@ def _persist_calculation_unattributed(
         try_extract_input_geometry_from_artifact_upload(
             session, calculation, artifact_in
         )
+
+    # One warning per calculation for what its output logs left unread, once every reader has run.
+    if calc_in.artifacts:
+        coverage_warning = try_output_log_coverage_warning(
+            session, calculation, calc_in.artifacts, field=f"calculations[{calc_in.key!r}].artifacts"
+        )
+        if coverage_warning is not None and sp_energy_warnings is not None:
+            sp_energy_warnings.append(coverage_warning)
 
     # Persist scan_result for type=scan calcs. The schema layer guarantees
     # scan_result is only present when type=scan. Conformer/TS primaries

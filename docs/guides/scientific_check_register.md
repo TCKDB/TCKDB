@@ -37,22 +37,22 @@ time, and anchors name the function rather than a line.
 | Tier | Entries | Meaning |
 | --- | --- | --- |
 | `block` | 43 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
-| `warn` | 26 | Accepts the payload and records a machine-readable warning. |
+| `warn` | 27 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 8 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 6 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **84** | |
+| **total** | **85** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
 | `error_envelope` | 44 | the `code` field of the 422 error body — a client can branch on it |
-| `upload_warning` | 27 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+| `upload_warning` | 28 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 10 | *nothing carries a code* |
-| **total** | **84** | |
+| **total** | **85** | |
 
 ## Recorded divergences
 
@@ -1529,6 +1529,22 @@ Checks whose guarantee is narrower than their name suggests.
 - `wide_basin_warning` — `backend/app/services/conformer_resolution.py::wide_basin_warning`
 
 **Escape hatch.** The deposit is accepted and the basin is kept whole; nothing is split.
+
+## Output log coverage
+
+### 85. Each part TCKDB reads from a complete output log of a fully supported program, and that applies to the calculation, was read from at least one of the calculation's output logs or has a warning of its own saying what happened to it: a setting from a log is stored, a single-point energy, a charge or multiplicity, a version and a method or basis of the declared program were read, the starting geometry of an optimisation without one of its own was read from a log, a frequency job has a stored Hessian; a calculation with a part neither read nor warned about carries one current warning naming the programs and the parts.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `warn` |
+| **Code** | `output_log_not_fully_read` |
+| **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+
+**Enforced at.**
+
+- `output_log_coverage_warning` — `backend/app/services/output_log_coverage.py::output_log_coverage_warning`
+
+**Escape hatch.** The deposit is accepted and the file is stored; the deposited values stand unchecked.
 
 ---
 

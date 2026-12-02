@@ -152,6 +152,7 @@ from app.services import (
     kinetics_declaration_resolution,
     network_energy_sources,
     observation_identity_attach,
+    output_log_coverage,
     parameter_reconciliation,
     reaction_resolution,
     scan_coordinate_conformance,
@@ -1582,6 +1583,29 @@ CHECK_A_CONFORMER_BASIN_HOLDS_STRUCTURES_ALL_WITHIN_TOLERANCE = ScientificCheck(
     channel=CodeChannel.upload_warning,
     enforced_by=(PythonCheck(conformer_resolution.wide_basin_warning),),
     escape_hatch="The deposit is accepted and the basin is kept whole; nothing is split.",
+)
+
+# ---------------------------------------------------------------------------
+# Output log coverage
+# ---------------------------------------------------------------------------
+
+CHECK_A_STORED_OUTPUT_LOG_IS_READ_IN_FULL = ScientificCheck(
+    group="Output log coverage",
+    sort_key=1,
+    code=output_log_coverage.W_OUTPUT_LOG_NOT_FULLY_READ,
+    asserts=(
+        "Each part TCKDB reads from a complete output log of a fully supported program, and that applies to the "
+        "calculation, was read from at least one of the calculation's output logs or has a warning of its own "
+        "saying what happened to it: a setting from a log is stored, a single-point energy, a charge or "
+        "multiplicity, a version and a method or basis of the declared program were read, the starting geometry "
+        "of an optimisation without one of its own was read from a log, a frequency job has a stored Hessian; a "
+        "calculation with a part neither read nor warned about carries one current warning naming the programs "
+        "and the parts."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(output_log_coverage.output_log_coverage_warning),),
+    escape_hatch="The deposit is accepted and the file is stored; the deposited values stand unchecked.",
 )
 
 

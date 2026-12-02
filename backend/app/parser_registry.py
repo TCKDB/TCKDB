@@ -52,3 +52,31 @@ for _name in (
     PARSERS.register(_name, 1, ParserInfo(_name, 1), current=True)
 del _name
 PARSERS.validate()
+
+#: What TCKDB reads from, or cross-checks against, the output log of a fully supported program.
+OUTPUT_LOG_READS: tuple[str, ...] = (
+    "settings",
+    "single_point_energy",
+    "charge_multiplicity",
+    "program_version",
+    "level_of_theory_check",
+    "input_geometry",
+    "hessian",
+)
+
+_ALL_READS = frozenset(OUTPUT_LOG_READS)
+
+#: What is read from each accepted program's output log. Every reader dispatches on this program name, and
+#: ``tests/services/test_output_log_coverage.py`` holds each of them to its row.
+OUTPUT_LOG_READ_BY_PROGRAM: dict[str, frozenset[str]] = {
+    "gaussian": _ALL_READS,
+    # The Hessian of an ORCA job is read from its ``.hess`` file; the log does not hold the matrix.
+    "orca": _ALL_READS,
+    "molpro": frozenset({"settings", "single_point_energy", "charge_multiplicity", "program_version", "hessian"}),
+    "psi4": frozenset({"charge_multiplicity"}),
+    "xtb": frozenset({"program_version"}),
+    "qchem": frozenset(),
+    "nwchem": frozenset(),
+    "turbomole": frozenset(),
+    "cfour": frozenset(),
+}

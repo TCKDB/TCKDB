@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.221.0 - 2026-12-02
+
+The `tckdb-schemas` window moves to `<0.182` (0.181.0: the warning `output_log_not_fully_read`). No client behaviour changed.
+
 ## 0.220.0 - 2026-12-02
 
 The `tckdb-schemas` window moves to `<0.181` (0.180.0: the warning `conformer_basin_wide`). No client behaviour changed.

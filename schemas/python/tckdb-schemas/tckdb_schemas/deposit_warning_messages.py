@@ -516,6 +516,12 @@ RENDERED: dict[str, str] = {
         "multiplicity implies. The calculation was stored as deposited. Either the declared multiplicity or the spin "
         "state the program ran is wrong; this check cannot tell which."
     ),
+    # -- output logs ---------------------------------------------------------------------------------------------
+    "output_log_not_fully_read": (
+        "The calculation's output files were stored and checksummed, but TCKDB did not read from them everything it "
+        "reads from a complete output file of a fully supported program, so what was deposited for the unread parts "
+        "was not checked against the files and nothing was filled in from them."
+    ),
     # -- conformer basins ----------------------------------------------------------------------------------------
     "conformer_basin_wide": (
         "This optimised structure is in a conformer basin whose optimised structures are linked in a chain but are "
@@ -1622,6 +1628,59 @@ def _basin_wide(context: Mapping[str, Any]) -> str | None:
     )
 
 
+#: Display names of the programs whose output logs are accepted.
+OUTPUT_LOG_PROGRAMS: dict[str, str] = {
+    "gaussian": "Gaussian",
+    "orca": "ORCA",
+    "molpro": "Molpro",
+    "psi4": "Psi4",
+    "xtb": "xtb",
+    "qchem": "Q-Chem",
+    "nwchem": "NWChem",
+    "turbomole": "TURBOMOLE",
+    "cfour": "CFOUR",
+}
+
+#: What an output log can leave unread, in the order a sentence lists it.
+OUTPUT_LOG_NOT_READ: dict[str, str] = {
+    "settings": "the calculation settings",
+    "single_point_energy": "the single-point energy",
+    "charge_multiplicity": "the charge and multiplicity",
+    "program_version": "the program version",
+    "level_of_theory_check": "the level of theory",
+    "input_geometry": "the starting geometry",
+    "hessian": "the Hessian",
+}
+
+_ONE_PROGRAM = "|".join(OUTPUT_LOG_PROGRAMS)
+#: One program, or several joined by ``+`` when a calculation's logs come from more than one.
+_OUTPUT_LOG_PROGRAM = re.compile(rf"({_ONE_PROGRAM})(\+({_ONE_PROGRAM}))*")
+
+
+def _listed(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _output_log_not_fully_read(context: Mapping[str, Any]) -> str | None:
+    program, not_read = context.get("program"), context.get("not_read")
+    if not isinstance(program, str) or not isinstance(not_read, (list, tuple)) or not not_read:
+        return None
+    names = program.split("+")
+    if any(name not in OUTPUT_LOG_PROGRAMS for name in names) or any(t not in OUTPUT_LOG_NOT_READ for t in not_read):
+        return None
+    programs = _listed([OUTPUT_LOG_PROGRAMS[name] for name in names])
+    unread = _listed([phrase for token, phrase in OUTPUT_LOG_NOT_READ.items() if token in not_read])
+    if len(names) == 1:
+        return (
+            f"The {programs} output file was stored and checksummed, but TCKDB did not read {unread} from it, so "
+            "what was deposited for these was not checked against the file and nothing was filled in from it."
+        )
+    return (
+        f"The {programs} output files were stored and checksummed, but TCKDB did not read {unread} from any of them, "
+        "so what was deposited for these was not checked against the files and nothing was filled in from them."
+    )
+
+
 def _tunneling(context: Mapping[str, Any]) -> str | None:
     model = _token(context.get("tunneling_model"), frozenset({"wigner", "eckart", "sct", "other"}))
     if model is None:
@@ -2105,6 +2164,7 @@ _WITH_CONTEXT: dict[str, Any] = {
     "spin_contamination_above_conventional_threshold": _spin_contamination,
     "spin_expected_contradicts_multiplicity": _spin_expected_contradicts,
     "conformer_basin_wide": _basin_wide,
+    "output_log_not_fully_read": _output_log_not_fully_read,
     "hessian_not_stored_unparseable": _hessian_not_stored("hessian_not_stored_unparseable"),
     "hessian_not_stored_failed": _hessian_not_stored("hessian_not_stored_failed"),
     "hessian_not_stored_no_unique_input_geometry": _hessian_not_stored("hessian_not_stored_no_unique_input_geometry"),
@@ -2212,6 +2272,8 @@ def _closed_values(key: str, code: str) -> Any:
         "log_method": _LOWER_TOKEN,
         "refusal_code": _LOWER_TOKEN,
         "tunneling_model": frozenset({"wigner", "eckart", "sct", "other"}),
+        "program": _OUTPUT_LOG_PROGRAM,
+        "not_read": frozenset(OUTPUT_LOG_NOT_READ),
     }
     if key in static:
         return static[key]

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -14,11 +14,13 @@ from app.db.models.calculation import Calculation, CalculationHessian
 from app.db.models.common import CalculationType
 from app.db.models.common import SubmissionRecordType as RT
 from app.db.models.deposit_warning import RETIREMENT_REASONS, DepositWarning, DepositWarningRetirement
+from app.schemas.fragments.artifact import ArtifactIn
 from app.services.calculation_resolution import (
     W_CONVERGED_OPT_NO_USABLE_ENERGY,
     collect_converged_opt_energy_warnings,
 )
 from app.services.deposit_warnings import _json_safe, _row, _Target, current_warnings, reset_deposit_notes
+from app.services.output_log_coverage import EarlierLogs, check_output_log_coverage, current_coverage_rows
 
 #: Codes the file-presence / single-point re-run decides from stored state alone.
 RECHECKED_CODES = frozenset({W_CONVERGED_OPT_NO_USABLE_ENERGY})
@@ -117,6 +119,37 @@ def recheck_calculation_warnings(
     _retire(session, retire_as_cause, cause, written_by)
     _retire(session, retire_as_superseded, "superseded_by_recheck", written_by)
     return added
+
+
+def recheck_output_log_coverage(
+    session: Session,
+    calculation: Calculation,
+    artifacts: Sequence[ArtifactIn],
+    *,
+    earlier: EarlierLogs | None,
+    submission_id: int | None,
+    written_by: int | None,
+) -> list[UploadWarning]:
+    """Make the calculation carry the one ``output_log_not_fully_read`` warning its output logs now earn.
+
+    Returns that warning (new or standing) for the response. An earlier one that no longer holds is retired:
+    superseded when a narrower one replaces it, ``artifact_attached`` when nothing is left unread.
+    """
+    coverage = check_output_log_coverage(session, calculation, artifacts, earlier=earlier)
+    if coverage is None:
+        return []
+    current = current_coverage_rows(session, calculation.id)
+    wanted = coverage.warning
+    if wanted is None:
+        _retire(session, current, "artifact_attached", written_by)
+        return []
+    key = _key(wanted.code, wanted.field, wanted.context)
+    stale = [row for row in current if _key(row.code, row.field, row.context) != key]
+    if len(stale) == len(current):
+        _insert_replacements(session, submission_id, calculation.id, [wanted], written_by)
+    if _is_stored_current(session, calculation.id, _row(None, None, wanted, None)):
+        _retire(session, stale, "superseded_by_recheck", written_by)
+    return [wanted]
 
 
 def recheck_owner_opts_after_single_points(

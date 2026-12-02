@@ -484,6 +484,19 @@ def bind_gaussian_job(
     return matches[0][0] if len(matches) == 1 else None
 
 
+def level_of_theory_is_compared(
+    calculation: Calculation, method_basis: dict | None, jobs: list[dict] | None = None, *, parsed_software: str
+) -> bool:
+    """Whether the artifact states a method or basis and the declared program is the parser's, so the two are compared."""
+    declared = declared_software(calculation)
+    return (
+        bool(_jobs(method_basis, jobs))
+        and calculation.lot is not None
+        and declared is not None
+        and declared == parsed_software.strip().lower()
+    )
+
+
 def level_of_theory_warnings(
     calculation: Calculation,
     method_basis: dict | None,
@@ -499,11 +512,11 @@ def level_of_theory_warnings(
     matches it. Silent when the artifact states nothing, when the declaration states no basis, when the basis is a
     general-basis marker, and when the calculation's declared program is not the parser's program.
     """
+    if not level_of_theory_is_compared(calculation, method_basis, jobs, parsed_software=parsed_software):
+        return []
     lot = calculation.lot
     declared = declared_software(calculation)
     all_jobs = _jobs(method_basis, jobs)
-    if not all_jobs or lot is None or declared is None or declared != parsed_software.strip().lower():
-        return []
 
     stated_dispersions = frozenset(dispersions)
     declared_keys = _method_keys(lot.method, stated_dispersions) if lot.method else set()

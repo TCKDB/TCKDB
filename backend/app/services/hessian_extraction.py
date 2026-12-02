@@ -103,6 +103,7 @@ from app.services.hessian_parsing import (
     ParsedHessian,
     parse_hessian_from_artifact,
 )
+from app.services.output_log_coverage import note_output_log_reported
 
 logger = logging.getLogger(__name__)
 
@@ -209,6 +210,8 @@ def try_extract_hessian_from_artifact_upload(
         lambda: _extract_and_store(session, calculation, artifact_in, field, written_by),
         what=f"hessian extraction for artifact '{artifact_in.filename}'",
     )
+    if outcome is None or outcome.warning is not None:
+        note_output_log_reported(session, calculation.id, "hessian")
     if outcome is None:
         # The attempt itself failed and was rolled back (logged by the wrapper).
         return _not_stored(W_HESSIAN_NOT_STORED_FAILED, artifact_in.filename, "read_failed", field)
