@@ -53,6 +53,16 @@ def _hydrogen_count(atoms: Counter[_AtomKey]) -> int:
     return sum(n for (symbol, _, _), n in atoms.items() if symbol == "H")
 
 
+def _removable_hydrogens(mol: Chem.Mol) -> list[Chem.Atom]:
+    """Hydrogens the default reading removes: unlabelled, with a single neighbour that is not a hydrogen."""
+
+    return [
+        a
+        for a in mol.GetAtoms()
+        if a.GetSymbol() == "H" and not a.GetIsotope() and a.GetDegree() == 1 and a.GetNeighbors()[0].GetSymbol() != "H"
+    ]
+
+
 def _non_single(bonds: Counter[_BondKey]) -> list[str]:
     return sorted({kind for (kind, _), n in bonds.items() if n and kind != "single"})
 
@@ -74,10 +84,18 @@ def _fold_report(smiles: str) -> dict[str, Any] | None:
                 "hydrogen_bonds": [],
                 "hydrogen_atoms_dropped": 0,
             }
+        removable = _removable_hydrogens(stated)
         return {
             "readable_with_hydrogens": False,
-            "hydrogen_charges": _hydrogen_charges(_atom_keys(stated)),
-            "hydrogen_bonds": _non_single(_hydrogen_bond_keys(stated)),
+            "hydrogen_charges": sorted(a.GetFormalCharge() for a in removable if a.GetFormalCharge()),
+            "hydrogen_bonds": sorted(
+                {
+                    bond.GetBondType().name.lower()
+                    for a in removable
+                    for bond in a.GetBonds()
+                    if bond.GetBondType() != Chem.BondType.SINGLE
+                }
+            ),
             "hydrogen_atoms_dropped": 0,
         }
     kept, folded = Chem.AddHs(kept), Chem.AddHs(folded)
@@ -93,12 +111,19 @@ def _fold_report(smiles: str) -> dict[str, Any] | None:
     }
 
 
+_BOND_PHRASES = {"aromatic": "an aromatic", "dative": "a dative", "double": "a double", "triple": "a triple"}
+
+
+def _bond_phrase(kind: str) -> str:
+    return _BOND_PHRASES.get(kind, f"a {kind}")
+
+
 def _lost(report: dict[str, Any]) -> str:
     parts: list[str] = []
     if report["hydrogen_charges"]:
         parts.append("a formal charge on a hydrogen atom")
     if report["hydrogen_bonds"]:
-        parts.append("a " + " or ".join(f"{kind} bond" for kind in report["hydrogen_bonds"]) + " to a hydrogen atom")
+        parts.append(" or ".join(_bond_phrase(kind) for kind in report["hydrogen_bonds"]) + " bond to a hydrogen atom")
     if report["hydrogen_atoms_dropped"]:
         parts.append("a hydrogen atom")
     return " and ".join(parts) if parts else "a hydrogen written explicitly"
@@ -121,7 +146,8 @@ def mol_from_smiles(smiles: str) -> Chem.Mol | None:
         raise CodedValueError(
             W_SMILES_HYDROGEN_FOLDED,
             f"RDKit's default reading of the SMILES drops {_lost(report)} that the text states, so the structure "
-            "stored would not be the one written. Write each such hydrogen inside its neighbour's bracket atom.",
+            "stored would not be the one written. State the charge on the heavy atom or as the species charge, and "
+            "write bonds to hydrogen as single bonds.",
             context={key: list(value) if isinstance(value, list) else value for key, value in report.items()},
             message_prefix=False,
         )

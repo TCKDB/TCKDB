@@ -26,6 +26,9 @@ FOLDED = [
     "O->[H+]",
     "C=[H]",
     "[H]=C",
+    "C:[H]",
+    "[H-].C=[H]",
+    "[Na+].[H-].C=[H]",
 ]
 
 ACCEPTED = [
@@ -84,6 +87,20 @@ def test_the_refusal_context_describes_what_was_lost() -> None:
     double = _refusal("C=[H]").context
     assert double["readable_with_hydrogens"] is False
     assert double["hydrogen_bonds"] == ["double"]
+
+
+def test_the_message_names_the_lost_bond_with_the_right_article() -> None:
+    assert "drops an aromatic bond to a hydrogen atom" in _refusal("C:[H]").detail
+    assert "drops a double bond to a hydrogen atom" in _refusal("C=[H]").detail
+    assert "drops a dative bond to a hydrogen atom" in _refusal("[H]->O").detail
+
+
+@pytest.mark.parametrize("smiles", ["[H-].C=[H]", "[Na+].[H-].C=[H]"])
+def test_an_isolated_charged_hydrogen_is_not_reported_as_lost(smiles: str) -> None:
+    error = _refusal(smiles)
+    assert error.context["hydrogen_charges"] == []
+    assert error.context["hydrogen_bonds"] == ["double"]
+    assert "formal charge" not in error.detail
 
 
 @pytest.mark.parametrize("smiles", ACCEPTED)
