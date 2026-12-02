@@ -180,14 +180,26 @@ class TestDispatch:
         assert result.action is InputGeometryParseAction.extracted
         assert result.origin == "orca_log"
 
-    @pytest.mark.parametrize("software", ["molpro", "psi4"])
     @pytest.mark.parametrize(
-        "kind", [ArtifactKind.input, ArtifactKind.output_log]
+        ("software", "kind"),
+        [("molpro", ArtifactKind.input), ("psi4", ArtifactKind.input), ("psi4", ArtifactKind.output_log)],
     )
     def test_unwired_programs_are_not_determinable(self, software, kind):
         result = extract_input_geometry(software=software, artifact_kind=kind, text="anything")
         assert result.action is InputGeometryParseAction.not_determinable
         assert software in (result.reason or "")
+
+    def test_molpro_output_log(self):
+        text = (FIXTURES / "molpro" / "uccsd_t_optg" / "input.out").read_text()
+        result = extract_input_geometry(software="molpro", artifact_kind=ArtifactKind.output_log, text=text)
+        assert result.action is InputGeometryParseAction.extracted
+        assert result.origin == "molpro_log"
+        assert result.atoms[0] == ("N", -1.38277000, 0.40793700, 0.39052800)
+
+    def test_molpro_output_log_without_an_echoed_geometry_is_not_determinable(self):
+        result = extract_input_geometry(software="molpro", artifact_kind=ArtifactKind.output_log, text="anything")
+        assert result.action is InputGeometryParseAction.not_determinable
+        assert "Molpro" in (result.reason or "")
 
     def test_unsupported_artifact_kind_is_not_determinable(self):
         result = extract_input_geometry(

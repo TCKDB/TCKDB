@@ -149,25 +149,23 @@ def _parse_psi4(text: str) -> tuple[int | None, int | None]:
 
 
 def _parse_molpro(text: str) -> tuple[int | None, int | None]:
-    """Molpro states the spin, but never declares the charge outright.
+    """The charge a Molpro deck writes or its programs state, and the spin.
 
-    In the keyword form (``wf,spin=..,charge=..``) an omitted ``charge=``
-    falls back to Molpro's neutral default, and in the positional MRCI form
-    (``wf,<nelec>,<sym>,<2S>``) the charge is *derived* by subtracting the
-    electron count from a sum of atomic numbers read out of the echoed
-    geometry. A defaulted or derived value is an inference, not something
-    the log declared, so a disagreement with it is not evidence of a
-    contradiction. Only an explicitly written ``charge=`` is trusted here.
+    The charge is an explicitly written ``charge=`` and the programs' own statement (``NUCLEAR CHARGE`` minus the
+    printed electron count), which must agree when both are there. A ``charge=`` left out of the keyword form, and
+    a charge worked out from the atoms of the echoed geometry, are not statements of the log and are not used. The
+    multiplicity is the deck's ``wf`` spin, or the SCF's ``MS2`` when the deck echoes none.
     """
-    from app.services.molpro_parameter_parser import parse_all_charge_multiplicity
+    from app.services.molpro_parameter_parser import parse_all_charge_multiplicity, parse_stated_charge_multiplicity
 
     found = parse_all_charge_multiplicity(text)
+    stated_charge, stated_multiplicity = parse_stated_charge_multiplicity(text)
     charges: list[int | None] = [
         entry["charge"] if entry.get("charge_is_declared") else None
         for entry in found
     ]
     mults: list[int | None] = [entry["multiplicity"] for entry in found]
-    return _unanimous(charges), _unanimous(mults)
+    return _unanimous([*charges, stated_charge]), _unanimous(mults) if mults else stated_multiplicity
 
 
 def parse_charge_multiplicity_from_log(

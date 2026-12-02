@@ -163,10 +163,10 @@ def test_xtb_log_gives_the_program_version_only(client) -> None:
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
-def test_molpro_ccsd_t_f12_single_point_is_read_but_its_level_is_not_checked(client) -> None:
+def test_molpro_ccsd_t_f12_single_point_is_read_in_full(client) -> None:
     calc_id = _create(client, "sp", "Molpro", sp_energy=CH4_ENERGY)
-    (warning,) = _attach(client, calc_id, CH4_LOG)
-    assert warning["context"] == {"program": "molpro", "not_read": ["level_of_theory_check"]}
+    assert _attach(client, calc_id, CH4_LOG) == []
+    assert _stored(client, calc_id) == []
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
@@ -174,10 +174,7 @@ def test_molpro_mrci_f12_single_point_energy_is_named_as_not_read(client) -> Non
     calc_id = _create(client, "sp", "Molpro")
     (warning,) = _attach(client, calc_id, MOLPRO_MRCI_F12_LOG)
     # The synthetic log has no version line either.
-    assert warning["context"] == {
-        "program": "molpro",
-        "not_read": ["level_of_theory_check", "program_version", "single_point_energy"],
-    }
+    assert warning["context"] == {"program": "molpro", "not_read": ["program_version", "single_point_energy"]}
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
@@ -435,16 +432,14 @@ _ETHANE = "8\nethane\n" + "\n".join(f"{el} {i * 5.0:.4f} 0.0 0.0" for i, el in e
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
-def test_complete_molpro_log_after_a_cut_one_drops_the_energy_from_the_warning(client) -> None:
+def test_complete_molpro_log_after_a_cut_one_retires_the_warning(client) -> None:
     calc_id = _create(client, "sp", "Molpro", sp_energy=CH4_ENERGY)
     cut = CH4_LOG[: CH4_LOG.index(b"!CCSD(T)-F12")]
     (first,) = _attach(client, calc_id, cut)
     assert "single_point_energy" in first["context"]["not_read"]
 
-    (second,) = _attach(client, calc_id, CH4_LOG)
-    assert second["context"] == {"program": "molpro", "not_read": ["level_of_theory_check"]}
-    (current,) = _current(client, calc_id)
-    assert current.context == second["context"]
+    assert _attach(client, calc_id, CH4_LOG) == []
+    assert _current(client, calc_id) == []
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
@@ -473,13 +468,18 @@ def test_two_programs_on_one_calculation_name_only_what_neither_gave(client) -> 
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
-def test_level_of_theory_is_checked_for_gaussian_and_not_for_molpro(client) -> None:
+def test_level_of_theory_is_checked_for_gaussian_and_molpro_and_not_for_psi4(client) -> None:
     gaussian = _create_opt(client, "Gaussian", method="b3lyp")
     resp = client.post(artifacts_url(client, gaussian), json={"artifacts": [_log(GAUSSIAN_OPT_LOG)]})
     assert "level_of_theory_disagrees_with_artifact" in [w["code"] for w in resp.json()["warnings"]]
 
-    molpro = _create(client, "sp", "Molpro", sp_energy=CH4_ENERGY)
+    molpro = _create_opt(client, "Molpro", smiles="C", xyz=XYZ_CH4, multiplicity=1)
     resp = client.post(artifacts_url(client, molpro), json={"artifacts": [_log(CH4_LOG)]})
+    assert "level_of_theory_disagrees_with_artifact" in [w["code"] for w in resp.json()["warnings"]]
+    assert CODE not in [w["code"] for w in resp.json()["warnings"]]
+
+    psi4 = _create(client, "opt", "Psi4")
+    resp = client.post(artifacts_url(client, psi4), json={"artifacts": [_log(PSI4_LOG)]})
     codes = [w["code"] for w in resp.json()["warnings"]]
     assert "level_of_theory_disagrees_with_artifact" not in codes
     (warning,) = [w for w in resp.json()["warnings"] if w["code"] == CODE]

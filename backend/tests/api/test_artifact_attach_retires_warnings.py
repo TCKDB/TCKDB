@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 from sqlalchemy import select
 
@@ -18,7 +20,7 @@ from tests.api.test_api_artifact_sp_energy_hook import XYZ_CH4, _molpro_output_l
 from tests.api.test_deposit_warning_reads import _owner_key, _user
 
 CODE = "converged_opt_no_usable_energy"
-#: The Molpro log attached here is not checked against the declared level of theory.
+#: The Molpro log attached here states no unit for its geometry, so the optimisation's starting geometry is not read.
 NOT_FULLY_READ = "output_log_not_fully_read"
 BASE = "/api/v1/scientific"
 
@@ -85,7 +87,10 @@ def _retirements(db_session, calc_id: int) -> list[DepositWarningRetirement]:
 
 
 def _attach(client, calc_id: int, **artifact) -> dict:
-    response = client.post(artifacts_url(client, calc_id), json={"artifacts": [{**_molpro_output_log(), **artifact}]})
+    log = _molpro_output_log()
+    content = base64.b64decode(log["content_base64"]).replace(b"geometry={angstrom;", b"geometry={", 1)
+    log["content_base64"] = base64.b64encode(content).decode("ascii")
+    response = client.post(artifacts_url(client, calc_id), json={"artifacts": [{**log, **artifact}]})
     assert response.status_code == 201, response.text
     return response.json()
 
