@@ -25,6 +25,11 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A deposit into a wide conformer basin is told so (Unreleased)
+
+- A converged optimised structure filed in a conformer basin whose optimised structures are linked in a chain but are not all within the torsion matching tolerance of each other (a wide basin) now carries the warning `conformer_basin_wide` on `/uploads/conformers`, `/uploads/computed-species`, `/uploads/computed-reaction` and `/uploads/networks/pdep`. The warning is returned with the upload and stored on the conformer observation, which shows it under `record_warnings`; its context holds the number of optimised structures and, when the basin has a torsion span, that span and the two tolerances in degrees (a rigid molecule has none). The basin is judged once every structure of the deposit is filed, so each optimised structure of the deposit in a wide basin is warned, in any order. A deposit that links two basins is warned when the two are merged during the upload and the merged basin is wide; when the merge is left to a declared repair, no warning is given for it. A single point, a scan point or an unconverged optimisation filed into a wide basin is not warned.
+- Grouping, the stored basin shape, selection and ordering are unchanged: the basin is kept whole and no deposit is refused. Scientific check register entry 84. `tckdb-schemas` 0.180.0, `tckdb-client` 0.220.0.
+
 ## Failed machine-review text and guard refusals (Unreleased)
 
 - A failed machine-review run's error text is returned only to administrators: `/submissions/{id}/audit-events` and `/submissions/{id}/ai-review-summary` give curators and the submitter `null` in its place.

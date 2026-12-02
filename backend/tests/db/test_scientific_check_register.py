@@ -80,9 +80,9 @@ def test_register_is_non_empty_and_proportionate() -> None:
     has stopped being applied and every entry's claim is diluted.
     """
     # The ceiling is a filter: a new entry has to pass the inclusion test.
-    assert 10 <= len(REGISTER) <= 83, (
+    assert 10 <= len(REGISTER) <= 84, (
         f"{len(REGISTER)} entries. Below ~10 the register is not describing "
-        "the system; above ~83 the inclusion test ('could this check be wrong "
+        "the system; above ~84 the inclusion test ('could this check be wrong "
         "in an interesting way?') has stopped being applied."
     )
 
@@ -887,6 +887,7 @@ _ENTRY_DECLARATIONS: dict[int, str] = {
     81: "CHECK_A_FORMAT_DEFINED_THERMO_DECLARATION_DESCRIBES_WHAT_THE_FORMAT_DEFINES",
     82: "CHECK_A_RECORDED_HESSIAN_METHOD_IS_REFINED_WHEN_IT_CANNOT_HOLD",
     83: "CHECK_A_ONE_ELECTRON_HARTREE_FOCK_ENERGY_STANDS_FOR_THE_CORRELATED_LEVEL",
+    84: "CHECK_A_CONFORMER_BASIN_HOLDS_STRUCTURES_ALL_WITHIN_TOLERANCE",
 }
 
 

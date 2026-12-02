@@ -145,6 +145,7 @@ from app.services import (
     composite_energy_reconciliation,
     composite_input_resolution,
     composite_result_resolution,
+    conformer_resolution,
     energy_correction_resolution,
     frequency_geometry_linearity,
     hessian_method_deck_check,
@@ -1563,6 +1564,24 @@ CHECK_A_ONE_ELECTRON_HARTREE_FOCK_ENERGY_STANDS_FOR_THE_CORRELATED_LEVEL = Scien
         PythonCheck(calculation_levels.is_one_electron_hf_substitute),
     ),
     escape_hatch="The deposit is accepted; link a correlated energy to state a level without the substitution.",
+)
+
+# ---------------------------------------------------------------------------
+# Conformer basins
+# ---------------------------------------------------------------------------
+
+CHECK_A_CONFORMER_BASIN_HOLDS_STRUCTURES_ALL_WITHIN_TOLERANCE = ScientificCheck(
+    group="Conformer basins",
+    sort_key=1,
+    code=conformer_resolution.W_CONFORMER_BASIN_WIDE,
+    asserts=(
+        "The converged optimised structures of one conformer basin are all within the torsion matching tolerance "
+        "of each other; an optimised structure deposited into a basin that is only linked in a chain is told so."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(conformer_resolution.wide_basin_warning),),
+    escape_hatch="The deposit is accepted and the basin is kept whole; nothing is split.",
 )
 
 

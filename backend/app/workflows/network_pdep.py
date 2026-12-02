@@ -88,6 +88,7 @@ from app.services.conformer_anchoring import (
     anchor_species_calculation_to_observation,
 )
 from app.services.conformer_resolution import (
+    collect_wide_basin_warnings,
     current_conformer_group_targets,
     primary_structure,
     resolve_conformer_group,
@@ -525,6 +526,7 @@ def persist_network_pdep_upload(
     # ------------------------------------------------------------------
     # 2. Process conformers (geometry + opt calc + conformer observation)
     # ------------------------------------------------------------------
+    filed_structures: list[tuple[ConformerObservation, object, str]] = []
     for sp_index, sp in enumerate(request.species):
         species_entry = resolve_species_key(
             sp.key, species_key_to_entry, field=f"species[{sp_index}].key"
@@ -579,6 +581,9 @@ def persist_network_pdep_upload(
             session.add(observation)
             session.flush()
             settle_conformer_basin(session, observation, fingerprint, smiles=sp.species_entry.smiles)
+            filed_structures.append(
+                (observation, fingerprint, f"species[{sp.key!r}].conformers[{conf.key!r}].geometry")
+            )
             observation_id_by_geometry_key[conf.geometry.key] = observation.id
             observation_id_by_conformer_key.setdefault(sp.key, {})[
                 conf.key
@@ -601,6 +606,8 @@ def persist_network_pdep_upload(
 
             # Anchor the calculation to this conformer observation
             calculation.conformer_observation_id = observation.id
+
+    warning_sink.extend(collect_wide_basin_warnings(session, filed_structures))
 
     # ------------------------------------------------------------------
     # 3. Process species-level additional calculations (sp, freq, etc.)
