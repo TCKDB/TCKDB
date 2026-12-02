@@ -91,7 +91,7 @@ from app.services.artifact_persistence import (
     link_artifacts_to_deposit_submission,
     persist_artifact_batch,
 )
-from app.services.artifact_warning_recheck import recheck_calculation_warnings
+from app.services.artifact_warning_recheck import recheck_calculation_warnings, recheck_output_log_coverage
 from app.services.calculation_parameter_extraction import (
     inputs_first,
     try_extract_parameters_from_artifact_upload,
@@ -115,7 +115,6 @@ from app.services.scientific_read.handles import (
     is_ref_handle,
 )
 from app.services.scientific_read.lot_identity_filters import basis_matches, method_matches
-from app.services.output_log_coverage import try_output_log_coverage_warning
 from app.services.software_banner_extraction import (
     try_reconcile_software_from_output_uploads,
 )
@@ -860,11 +859,6 @@ def upload_calculation_artifacts(
     if software_warning is not None:
         warnings.append(software_warning)
 
-    # One warning per calculation for what its output logs left unread.
-    coverage_warning = try_output_log_coverage_warning(session, calculation, request.artifacts)
-    if coverage_warning is not None:
-        warnings.append(coverage_warning)
-
     # Stored beside the calculation, under the submission it joined when it joined one; with no live submission to join
     # the rows name the calculation alone, so a warning is never dropped. No marker row: this is not a re-check of the
     # deposit, only what the new evidence earned.
@@ -884,6 +878,17 @@ def upload_calculation_artifacts(
             session,
             calc_pk,
             cause="artifact_attached",
+            submission_id=deposit_submission.id if deposit_submission is not None else None,
+            written_by=current_user.id,
+        )
+    )
+
+    # At most one current warning for what the calculation's output logs leave unread.
+    warnings.extend(
+        recheck_output_log_coverage(
+            session,
+            calculation,
+            request.artifacts,
             submission_id=deposit_submission.id if deposit_submission is not None else None,
             written_by=current_user.id,
         )

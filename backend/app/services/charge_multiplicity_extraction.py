@@ -32,14 +32,17 @@ import base64
 import binascii
 import logging
 
+from sqlalchemy.orm import object_session
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.db.models.calculation import Calculation
 from app.db.models.common import ArtifactKind
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services.charge_multiplicity_reconciliation import (
+    ChargeMultiplicityAction,
     reconcile_charge_multiplicity,
 )
+from app.services.output_log_coverage import note_output_log_read
 
 logger = logging.getLogger(__name__)
 
@@ -119,4 +122,7 @@ def _reconcile(
         log_text=text,
         field_prefix=field_prefix,
     )
+    session = object_session(calculation)
+    if session is not None and outcome.action in (ChargeMultiplicityAction.confirmed, ChargeMultiplicityAction.mismatch):
+        note_output_log_read(session, calculation.id, "charge_multiplicity")
     return outcome.warnings

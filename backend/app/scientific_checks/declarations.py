@@ -151,8 +151,8 @@ from app.services import (
     hessian_method_deck_check,
     kinetics_declaration_resolution,
     network_energy_sources,
-    output_log_coverage,
     observation_identity_attach,
+    output_log_coverage,
     parameter_reconciliation,
     reaction_resolution,
     scan_coordinate_conformance,
@@ -1594,9 +1594,12 @@ CHECK_A_STORED_OUTPUT_LOG_IS_READ_IN_FULL = ScientificCheck(
     sort_key=1,
     code=output_log_coverage.W_OUTPUT_LOG_NOT_FULLY_READ,
     asserts=(
-        "Everything TCKDB reads from the output log of a fully supported program, and that applies to the "
-        "calculation's type, was read from the calculation's output logs; a calculation whose logs leave any of it "
-        "unread is told the program and what was not read."
+        "Each part TCKDB reads from a complete output log of a fully supported program, and that applies to the "
+        "calculation, was read from at least one of the calculation's output logs: a setting from a log is stored, "
+        "a single-point energy, a charge or multiplicity, a version and a method or basis of the declared program "
+        "were read, an optimisation without a starting geometry of its own got one, a frequency job has a stored "
+        "Hessian; a calculation with a part left unread carries one current warning naming the programs and the "
+        "parts."
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,

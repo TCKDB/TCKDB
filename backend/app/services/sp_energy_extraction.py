@@ -40,6 +40,7 @@ from app.services.best_effort import isolated_best_effort
 from app.services.composite_energy_extraction import (
     try_reconcile_composite_energy_from_output_log,
 )
+from app.services.output_log_coverage import note_output_log_read
 from app.services.sp_energy_reconciliation import (
     SpEnergyAction,
     SpEnergyReconciliation,
@@ -130,6 +131,9 @@ def _reconcile_and_fill(
         payload_energy_hartree=payload_energy,
         log_text=text,
     )
+
+    if outcome.log_energy_hartree is not None:
+        note_output_log_read(session, calculation.id, "single_point_energy")
 
     if outcome.unverifiable_reason is not None:
         # The refusal to read a composite job's sub-step energy is deliberate;

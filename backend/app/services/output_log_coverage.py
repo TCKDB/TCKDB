@@ -1,32 +1,67 @@
-"""Tell a depositor what TCKDB did not read from an output log it stored.
+"""Tell a depositor what TCKDB did not read from the output logs it stored for a calculation.
 
 Every accepted output log is stored byte for byte, but how much is read from it depends on the program
-(:data:`app.parser_registry.OUTPUT_LOG_READ_BY_PROGRAM`). A calculation whose output logs leave something unread
-that applies to its type earns one ``output_log_not_fully_read`` warning naming the program and what was not read.
-Nothing is parsed, changed or refused here.
+(:data:`app.parser_registry.OUTPUT_LOG_READ_BY_PROGRAM` says what each program's log can yield) and on the file.
+A calculation carries at most one current ``output_log_not_fully_read`` warning, naming the programs of its logs and
+what none of them yielded. Nothing is parsed, changed or refused here: each reader records its own outcome.
+
+How each part is judged
+-----------------------
+* ``settings``: a setting read from an output log is stored for the calculation.
+* ``hessian``: a Hessian is stored for the calculation (an ORCA one comes from its ``.hess`` file).
+* ``single_point_energy``, ``charge_multiplicity``, ``program_version``, ``level_of_theory_check``,
+  ``input_geometry``: the reader of an uploaded log says so (:func:`note_output_log_read`). A version or a level of
+  theory is read only from a log of the declared program.
+* ``input_geometry`` does not apply to an optimisation that already has a starting geometry of its own
+  (:func:`note_output_log_not_applicable`): the reader has nothing to fill and reads no log.
+
+Several logs count together, whether they arrive in one request or several: a part is unread only when no log
+yielded it. What earlier logs yielded is carried by the calculation's current warning; earlier logs with no current
+warning left nothing unread.
 """
 
 from __future__ import annotations
 
 import base64
 import binascii
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from tckdb_schemas.upload_warning import UploadWarning
 
-from app.db.models.calculation import Calculation, CalculationSPResult
-from app.db.models.common import ArtifactKind, CalculationType
+from app.db.models.calculation import (
+    Calculation,
+    CalculationArtifact,
+    CalculationHessian,
+    CalculationParameter,
+    CalculationSPResult,
+)
+from app.db.models.common import ArtifactKind, CalculationType, ParameterSource
+from app.db.models.common import SubmissionRecordType as RT
+from app.db.models.deposit_warning import DepositWarning
 from app.parser_registry import OUTPUT_LOG_READ_BY_PROGRAM
 from app.schemas.fragments.artifact import ArtifactIn
-from app.services.artifact_storage import OUTPUT_LOG_SIGNATURES
+from app.services.artifact_storage import _SIGNATURE_WINDOW, OUTPUT_LOG_SIGNATURES
 from app.services.best_effort import isolated_best_effort
+from app.services.deposit_warnings import current_warnings
 from app.services.ess_software_detection import detect_software_from_text
-from app.services.sp_energy_reconciliation import parse_sp_energy_from_log
 
 W_OUTPUT_LOG_NOT_FULLY_READ = "output_log_not_fully_read"
 
-_SIGNATURE_WINDOW = 4096
+_READ_KEY = "output_log_reads"
+_NOT_APPLICABLE_KEY = "output_log_reads_not_applicable"
+
+
+def note_output_log_read(session: Session, calculation_id: int, token: str) -> None:
+    """A reader read ``token`` from an output log of this calculation in this request."""
+    session.info.setdefault(_READ_KEY, {}).setdefault(calculation_id, set()).add(token)
+
+
+def note_output_log_not_applicable(session: Session, calculation_id: int, token: str) -> None:
+    """A reader had nothing to read ``token`` for: the calculation already holds it."""
+    session.info.setdefault(_NOT_APPLICABLE_KEY, {}).setdefault(calculation_id, set()).add(token)
 
 
 def applicable_reads(calculation_type: CalculationType, *, has_sp_energy: bool) -> frozenset[str]:
@@ -41,54 +76,122 @@ def applicable_reads(calculation_type: CalculationType, *, has_sp_energy: bool) 
     return frozenset(reads)
 
 
-def _reads_of(content: bytes) -> tuple[str | None, frozenset[str]]:
-    """The program of one output log and what is read from it.
+def program_of(content: bytes) -> str | None:
+    """The program of an accepted output log: its detected banner, else the signature it was accepted on."""
+    detected = detect_software_from_text(content.decode("utf-8", errors="replace"))
+    if detected is not None:
+        return detected
+    head = content[:_SIGNATURE_WINDOW]
+    return next((name for name, signature in OUTPUT_LOG_SIGNATURES.items() if signature in head), None)
 
-    The readers dispatch on the detected banner; a log accepted on its signature alone is read by none of them.
-    A single-point energy counts as read only when the log's parser returns one.
-    """
-    text = content.decode("utf-8", errors="replace")
-    detected = detect_software_from_text(text)
-    if detected is None:
-        head = content[:_SIGNATURE_WINDOW]
-        return next((name for name, signature in OUTPUT_LOG_SIGNATURES.items() if signature in head), None), frozenset()
-    reads = OUTPUT_LOG_READ_BY_PROGRAM[detected]
-    if "single_point_energy" in reads and parse_sp_energy_from_log(text) is None:
-        reads = reads - {"single_point_energy"}
-    return detected, reads
+
+@dataclass(frozen=True)
+class EarlierLogs:
+    """What the calculation's earlier output logs left: their programs, and what none of them yielded."""
+
+    programs: frozenset[str]
+    not_read: frozenset[str]
 
 
 def output_log_coverage_warning(
-    calculation_type: CalculationType, *, has_sp_energy: bool, logs: Sequence[bytes], field: str = "artifacts"
+    calculation_type: CalculationType,
+    *,
+    has_sp_energy: bool,
+    programs: Collection[str],
+    read: Collection[str],
+    stored: Collection[str] = (),
+    not_applicable: Collection[str] = (),
+    earlier: EarlierLogs | None = None,
+    field: str = "artifacts",
 ) -> UploadWarning | None:
     """The warning for a calculation's output logs, or ``None`` when everything that applies was read.
 
-    Several logs count together: something any of them gave is read, and every program is named.
+    ``programs`` are those of the logs just uploaded and ``read`` what their readers reported, counted only where
+    a program's row in the table allows it. ``stored`` is what the calculation holds whatever log gave it. Logs of
+    several programs, and ``earlier`` logs, count together: a part is unread only when none of them yielded it.
     """
-    programs: set[str] = set()
-    read: set[str] = set()
-    for content in logs:
-        program, reads = _reads_of(content)
-        if program is not None:
-            programs.add(program)
-            read |= reads
-    not_read = applicable_reads(calculation_type, has_sp_energy=has_sp_energy) - read
-    if not programs or not not_read:
+    allowed = frozenset().union(*(OUTPUT_LOG_READ_BY_PROGRAM.get(program, frozenset()) for program in programs))
+    applicable = applicable_reads(calculation_type, has_sp_energy=has_sp_energy) - set(not_applicable)
+    not_read = applicable - (set(read) & allowed) - set(stored)
+    named = set(programs)
+    if earlier is not None:
+        not_read &= earlier.not_read
+        named |= earlier.programs
+    if not named or not not_read:
         return None
     return UploadWarning.from_code(
         field=field,
         code=W_OUTPUT_LOG_NOT_FULLY_READ,
-        context={"program": "+".join(sorted(programs)), "not_read": sorted(not_read)},
+        context={"program": "+".join(sorted(named)), "not_read": sorted(not_read)},
     )
 
 
-def try_output_log_coverage_warning(
-    session: Session, calculation: Calculation, artifacts: Sequence[ArtifactIn], *, field: str = "artifacts"
-) -> UploadWarning | None:
-    """Build the warning for the output logs of one upload batch; never raises.
+def current_coverage_rows(session: Session, calculation_id: int) -> list[DepositWarning]:
+    """The calculation's current ``output_log_not_fully_read`` rows, oldest first."""
+    return list(
+        session.scalars(
+            current_warnings(
+                select(DepositWarning).where(
+                    DepositWarning.record_type == RT.calculation,
+                    DepositWarning.record_id == calculation_id,
+                    DepositWarning.code == W_OUTPUT_LOG_NOT_FULLY_READ,
+                )
+            ).order_by(DepositWarning.id)
+        )
+    )
 
-    Runs after the single-point energy hook, so an energy filled from the log is not named as unread.
+
+def _stored_reads(session: Session, calculation_id: int) -> set[str]:
+    stored: set[str] = set()
+    has_log_setting = session.scalar(
+        select(CalculationParameter.id)
+        .where(
+            CalculationParameter.calculation_id == calculation_id,
+            CalculationParameter.source == ParameterSource.parser,
+            CalculationParameter.artifact_kind == ArtifactKind.output_log,
+        )
+        .limit(1)
+    )
+    if has_log_setting is not None:
+        stored.add("settings")
+    if session.get(CalculationHessian, calculation_id) is not None:
+        stored.add("hessian")
+    return stored
+
+
+def _earlier_logs(session: Session, calculation_id: int, uploaded: int) -> EarlierLogs | None:
+    rows = current_coverage_rows(session, calculation_id)
+    if rows:
+        context = rows[-1].context or {}
+        return EarlierLogs(
+            programs=frozenset(str(context.get("program") or "").split("+")) - {""},
+            not_read=frozenset(context.get("not_read") or ()),
+        )
+    on_file = session.scalar(
+        select(func.count(CalculationArtifact.id)).where(
+            CalculationArtifact.calculation_id == calculation_id, CalculationArtifact.kind == ArtifactKind.output_log
+        )
+    )
+    return EarlierLogs(frozenset(), frozenset()) if (on_file or 0) > uploaded else None
+
+
+@dataclass(frozen=True)
+class OutputLogCoverage:
+    """The outcome of one check: the warning the calculation should now carry, if any."""
+
+    warning: UploadWarning | None
+
+
+def check_output_log_coverage(
+    session: Session, calculation: Calculation, artifacts: Sequence[ArtifactIn], *, field: str = "artifacts"
+) -> OutputLogCoverage | None:
+    """What the calculation should carry once this batch is counted; ``None`` when the check itself failed.
+
+    Runs after every reader of the batch, whose notes it consumes. A batch without an output log is judged too: a
+    Hessian file can settle what an earlier log left unread. Never raises.
     """
+    read = session.info.get(_READ_KEY, {}).pop(calculation.id, set())
+    not_applicable = session.info.get(_NOT_APPLICABLE_KEY, {}).pop(calculation.id, set())
     logs: list[bytes] = []
     for artifact_in in artifacts:
         if artifact_in.kind != ArtifactKind.output_log:
@@ -97,16 +200,29 @@ def try_output_log_coverage_warning(
             logs.append(base64.b64decode(artifact_in.content_base64, validate=True))
         except (binascii.Error, ValueError):
             continue
-    if not logs:
-        return None
 
-    def _build() -> UploadWarning | None:
+    def _check() -> OutputLogCoverage:
+        session.flush()
         sp_result = session.get(CalculationSPResult, calculation.id)
-        return output_log_coverage_warning(
-            calculation.type,
-            has_sp_energy=sp_result is not None and sp_result.electronic_energy_hartree is not None,
-            logs=logs,
-            field=field,
+        return OutputLogCoverage(
+            output_log_coverage_warning(
+                calculation.type,
+                has_sp_energy=sp_result is not None and sp_result.electronic_energy_hartree is not None,
+                programs={program for program in map(program_of, logs) if program is not None},
+                read=read,
+                stored=_stored_reads(session, calculation.id),
+                not_applicable=not_applicable,
+                earlier=_earlier_logs(session, calculation.id, len(logs)),
+                field=field,
+            )
         )
 
-    return isolated_best_effort(session, _build, what="output log coverage check")
+    return isolated_best_effort(session, _check, what="output log coverage check")
+
+
+def try_output_log_coverage_warning(
+    session: Session, calculation: Calculation, artifacts: Sequence[ArtifactIn], *, field: str = "artifacts"
+) -> UploadWarning | None:
+    """The warning for the output logs uploaded with a new calculation; never raises."""
+    coverage = check_output_log_coverage(session, calculation, artifacts, field=field)
+    return coverage.warning if coverage is not None else None

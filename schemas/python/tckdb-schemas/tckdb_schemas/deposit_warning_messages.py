@@ -518,9 +518,9 @@ RENDERED: dict[str, str] = {
     ),
     # -- output logs ---------------------------------------------------------------------------------------------
     "output_log_not_fully_read": (
-        "The output file was stored and checksummed, but TCKDB did not read from it everything it reads from a fully "
-        "supported program, so what was deposited for the unread parts was not checked against the file and nothing "
-        "was filled in from it."
+        "The calculation's output files were stored and checksummed, but TCKDB did not read from them everything it "
+        "reads from a complete output file of a fully supported program, so what was deposited for the unread parts "
+        "was not checked against the files and nothing was filled in from them."
     ),
     # -- conformer basins ----------------------------------------------------------------------------------------
     "conformer_basin_wide": (
@@ -1670,10 +1670,14 @@ def _output_log_not_fully_read(context: Mapping[str, Any]) -> str | None:
         return None
     programs = _listed([OUTPUT_LOG_PROGRAMS[name] for name in names])
     unread = _listed([phrase for token, phrase in OUTPUT_LOG_NOT_READ.items() if token in not_read])
-    files, them = ("file was", "it") if len(names) == 1 else ("files were", "them")
+    if len(names) == 1:
+        return (
+            f"The {programs} output file was stored and checksummed, but TCKDB did not read {unread} from it, so "
+            "what was deposited for these was not checked against the file and nothing was filled in from it."
+        )
     return (
-        f"The {programs} output {files} stored and checksummed, but TCKDB did not read {unread} from {them}, so "
-        "what was deposited for these was not checked against the file and nothing was filled in from it."
+        f"The {programs} output files were stored and checksummed, but TCKDB did not read {unread} from any of them, "
+        "so what was deposited for these was not checked against the files and nothing was filled in from them."
     )
 
 

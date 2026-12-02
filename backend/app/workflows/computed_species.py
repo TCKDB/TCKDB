@@ -136,6 +136,7 @@ from app.services.input_geometry_extraction import (
 from app.services.literature_resolution import resolve_or_create_literature
 from app.services.local_key_resolution import resolve_calculation_key
 from app.services.monatomic import statmech_subject_is_polyatomic
+from app.services.output_log_coverage import try_output_log_coverage_warning
 from app.services.provenance_warnings import (
     collect_provenance_warnings,
     collect_statmech_content_warnings,
@@ -147,7 +148,6 @@ from app.services.record_review import (
 )
 from app.services.scan_coordinate_conformance import collect_scan_coordinate_warnings
 from app.services.scf_stability_sources import link_scf_stability_sources
-from app.services.output_log_coverage import try_output_log_coverage_warning
 from app.services.software_banner_extraction import (
     try_reconcile_software_from_output_uploads,
 )

@@ -46,7 +46,6 @@ from app.db.models.common import (
     ParameterSource,
     ParameterStatementKind,
 )
-from app.parser_registry import OUTPUT_LOG_READ_BY_PROGRAM
 from app.schemas.fragments.artifact import ArtifactIn
 from app.schemas.upload_warning import UploadWarning
 from app.services import (
@@ -71,11 +70,13 @@ from app.services.ess_software_detection import (
     SoftwareName,
     detect_software_from_text,
 )
+from app.services.output_log_coverage import note_output_log_read
 from app.services.parameter_observation import ParserObservation
 from app.services.parameter_reconciliation import (
     W_OUTPUT_LOG_JOB_NOT_BOUND,
     bind_gaussian_job,
     declared_parameter_warnings,
+    level_of_theory_is_compared,
     level_of_theory_qualifier_warnings,
     level_of_theory_warnings,
     merge_artifact_observations,
@@ -85,6 +86,9 @@ from app.services.parameter_reconciliation import (
 from app.services.reported_settings_parser import parse_gaussian_reported, parse_orca_reported
 
 logger = logging.getLogger(__name__)
+
+#: Programs whose parsed method and basis are compared with the declared level of theory (decks and logs alike).
+LEVEL_OF_THEORY_CHECKED_PROGRAMS = ("gaussian", "orca")
 
 
 class ParameterExtractionError(RuntimeError):
@@ -448,7 +452,11 @@ def extract_and_store_calculation_parameters(
                     session, calculation, observed, parsed_software=software, artifact_kind=artifact_kind
                 )
             )
-            if "level_of_theory_check" in OUTPUT_LOG_READ_BY_PROGRAM.get(software, ()):
+            if software in LEVEL_OF_THEORY_CHECKED_PROGRAMS:
+                if artifact_kind is ArtifactKind.output_log and level_of_theory_is_compared(
+                    calculation, parsed.get("method_basis"), parsed.get("method_basis_jobs"), parsed_software=software
+                ):
+                    note_output_log_read(session, calculation.id, "level_of_theory_check")
                 warnings.extend(
                     level_of_theory_warnings(
                         calculation,

@@ -83,6 +83,7 @@ from app.services.calculation_resolution import (
     software_release_to_declared_ref,
 )
 from app.services.ess_software_detection import detect_software_from_text
+from app.services.output_log_coverage import note_output_log_read
 from app.services.software_reconciliation import parsed_dict_to_ref
 
 logger = logging.getLogger(__name__)
@@ -191,6 +192,7 @@ def _reconcile(
             same_program.append((artifact_in.filename, parsed))
     if not same_program:
         return None
+    note_output_log_read(session, calculation.id, "program_version")
 
     distinct = {
         (ref.version, ref.revision, ref.build)

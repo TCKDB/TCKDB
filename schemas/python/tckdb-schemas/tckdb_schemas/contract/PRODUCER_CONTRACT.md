@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.181.0 - 2026-12-02
 
-One warning code is added: `output_log_not_fully_read`, returned once per calculation when its output logs were stored but not everything TCKDB reads from a fully supported program, and that applies to the calculation's type, was read from them. Context: `program` (`gaussian`, `orca`, `molpro`, `psi4`, `xtb`, `qchem`, `nwchem`, `turbomole` or `cfour`; several joined by `+` when the logs come from more than one) and `not_read`, a sorted list drawn from `settings`, `single_point_energy`, `charge_multiplicity`, `program_version`, `level_of_theory_check`, `input_geometry` and `hessian`. `deposit_warning_messages.OUTPUT_LOG_PROGRAMS` and `OUTPUT_LOG_NOT_READ` hold the display names and phrases. It is scientific check register entry 85. No model or payload shape changed.
+One warning code is added: `output_log_not_fully_read`, carried by a calculation (at most one current) when its output logs were stored but a part TCKDB reads from a complete log of a fully supported program, and that applies to the calculation, was read from none of them. Context: `program` (`gaussian`, `orca`, `molpro`, `psi4`, `xtb`, `qchem`, `nwchem`, `turbomole` or `cfour`; several joined by `+` when the logs come from more than one) and `not_read`, a sorted list drawn from `settings`, `single_point_energy`, `charge_multiplicity`, `program_version`, `level_of_theory_check`, `input_geometry` and `hessian`. `deposit_warning_messages.OUTPUT_LOG_PROGRAMS` and `OUTPUT_LOG_NOT_READ` hold the display names and phrases. It is scientific check register entry 85. No model or payload shape changed.
 
 ### 0.180.0 - 2026-12-02
 
@@ -582,7 +582,7 @@ If your chemistry is legitimate: Correct whichever statement is wrong, or omit t
 
 `app.services.output_log_coverage:output_log_coverage_warning`. warn; codes `output_log_not_fully_read` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
-Everything TCKDB reads from the output log of a fully supported program, and that applies to the calculation's type, was read from the calculation's output logs; a calculation whose logs leave any of it unread is told the program and what was not read.
+Each part TCKDB reads from a complete output log of a fully supported program, and that applies to the calculation, was read from at least one of the calculation's output logs: a setting from a log is stored, a single-point energy, a charge or multiplicity, a version and a method or basis of the declared program were read, an optimisation without a starting geometry of its own got one, a frequency job has a stored Hessian; a calculation with a part left unread carries one current warning naming the programs and the parts.
 
 If your chemistry is legitimate: The deposit is accepted and the file is stored; the deposited values stand unchecked.
 

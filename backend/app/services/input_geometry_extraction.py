@@ -114,6 +114,7 @@ from app.services.calculation_geometry_composition import (
 from app.services.ess_software_detection import SoftwareName, detect_software_from_text
 from app.services.gaussian_output_parser import extract_first_geometry
 from app.services.geometry_resolution import resolve_geometry_payload
+from app.services.output_log_coverage import note_output_log_not_applicable, note_output_log_read
 
 logger = logging.getLogger(__name__)
 
@@ -1077,6 +1078,11 @@ def _extract_and_link_from_upload(
     outcome = extract_and_link_input_geometry(
         session, calculation, candidates=[(artifact_in.kind, text)]
     )
+    if artifact_in.kind == ArtifactKind.output_log:
+        if outcome.kind in (InputGeometryOutcomeKind.extracted, InputGeometryOutcomeKind.identical_to_output):
+            note_output_log_read(session, calculation.id, "input_geometry")
+        elif outcome.kind is InputGeometryOutcomeKind.already_distinct:
+            note_output_log_not_applicable(session, calculation.id, "input_geometry")
     if outcome.kind is not InputGeometryOutcomeKind.extracted:
         detail = f" ({outcome.reason})" if outcome.reason else ""
         logger.info(
