@@ -191,7 +191,7 @@ def test_a_calculation_already_on_a_merged_row_can_still_be_edited(db_session):
     db_session.execute(text("ALTER TABLE level_of_theory_merge ENABLE TRIGGER trg_lot_merge_guard"))
 
     db_session.execute(
-        text("UPDATE calculation SET quality = quality WHERE id = :c"), {"c": calc.id}
+        text("UPDATE calculation SET type = type WHERE id = :c"), {"c": calc.id}
     )
     db_session.expire_all()
     assert db_session.get(Calculation, calc.id).lot_id == a.id

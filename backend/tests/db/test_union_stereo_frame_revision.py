@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from tests.db._migration_chain import current_head, script_directory
+from tests.db._migration_chain import script_directory
 from tests.db._resonance_seed import REVISION as IDENTITY_REVISION
 from tests.db._resonance_seed import _alembic, _entry_with_stereo, _species, scratch_database
 from tests.services._union_stereo_geometries import xyz_of
@@ -54,9 +54,8 @@ def _ref(conn, entry: int) -> str:
     return conn.scalar(text("SELECT public_ref FROM species_entry WHERE id = :i"), {"i": entry})
 
 
-def test_revision_sits_on_the_identity_key_revision_and_is_the_head():
+def test_revision_sits_on_the_identity_key_revision():
     assert script_directory().get_revision(REVISION).down_revision == IDENTITY_REVISION
-    assert current_head() == REVISION
 
 
 def test_plan_lists_changed_entries_and_ignores_scan_irc_and_path_geometries(scratch_db):

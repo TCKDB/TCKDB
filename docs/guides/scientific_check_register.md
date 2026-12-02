@@ -733,7 +733,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 - `load_artifact_bytes` — `backend/app/services/artifact_storage.py::load_artifact_bytes`
 - `record_integrity_observation` — `backend/app/services/artifact_integrity.py::record_integrity_observation`
-- `_detect_calculation_hard_fail` — `backend/app/services/trust/evaluator.py::_detect_calculation_hard_fail`
+- `calculation_hard_fail_reason` — `backend/app/services/trust/rubrics.py::calculation_hard_fail_reason`
 - `ck_artifact_integrity_event_observed_digest_present_iff_read` (check on `artifact_integrity_event`)
   `(finding = 'object_missing' AND observed_sha256 IS NULL) OR (finding <> 'object_missing' AND observed_sha256 IS NOT NULL)`
 - `ck_artifact_integrity_event_verified_requires_matching_digest` (check on `artifact_integrity_event`)

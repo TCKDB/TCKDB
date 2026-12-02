@@ -64,6 +64,8 @@ REGISTRIES: dict[str, Callable[[], VersionRegistry]] = {
 #: The structure and relative-energy formats moved to 5: a basin determination records its conformer
 #: group's and observation's review statuses apart, so a replay judges the group as a record and the observation as evidence.
 #: The method-family classification is at 2: ``gfn2``, ``wb97xd3`` and ``mrci+davidson`` gained a family.
+#: The calculation quality tag was removed: the structure and relative-energy formats are at 6, the statmech format at 5
+#: and the statmech assessment semantics at 3, and every computed rubric moved up one.
 #: The machine-review payload format is at 2: summaries and findings are length-capped and ``retrieval_sources``
 #: replaces the RAG flag; a payload stored under format 1 is not read.
 EXPECTED: dict[str, int] = {
@@ -72,11 +74,11 @@ EXPECTED: dict[str, int] = {
     "thermo_semantics": 2,
     "kinetics_formats": 5,
     "kinetics_semantics": 2,
-    "statmech_formats": 4,
-    "statmech_semantics": 2,
-    "structure_formats": 5,
+    "statmech_formats": 5,
+    "statmech_semantics": 3,
+    "structure_formats": 6,
     "network_formats": 4,
-    "relative_energy_formats": 5,
+    "relative_energy_formats": 6,
     "method_family_classifications": 2,
 }
 
@@ -86,7 +88,13 @@ EXPECTED: dict[str, int] = {
 #: ``collapse`` / ``selection_policy``, and the ML species record carries ``thermos``, a list, where it carried the one
 #: thermo it had picked.
 EXPECTED_REF: dict[tuple[str, str], int] = {
-    ("rubrics", "computed_transition_state"): 2,
+    ("rubrics", "computed_calculation"): 2,
+    ("rubrics", "computed_kinetics"): 2,
+    ("rubrics", "computed_thermo"): 2,
+    ("rubrics", "computed_statmech"): 2,
+    ("rubrics", "computed_ts_statmech"): 2,
+    ("rubrics", "computed_transport"): 2,
+    ("rubrics", "computed_transition_state"): 3,
     ("document_formats", "tckdb.export"): 2,
     ("document_formats", "tckdb.ml"): 2,
 }
