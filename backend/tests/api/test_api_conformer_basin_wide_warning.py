@@ -7,8 +7,6 @@ The basin is kept whole; the warning changes no group, shape, review status or s
 
 from __future__ import annotations
 
-import re
-
 import pytest
 from sqlalchemy import select
 from tckdb_schemas.deposit_warning_messages import render_message
@@ -68,8 +66,10 @@ def test_the_deposit_that_makes_a_basin_wide_is_warned_and_the_warning_is_stored
     assert warning["context"]["optimised_structures"] == 3
     assert warning["message"] == render_message(CODE, warning["context"])
     assert "20 degrees" in warning["message"] and f"{warning['context']['span_deg']:.1f} degrees" in warning["message"]
-    assert "depositor_supplied" not in warning["context"]
-    assert not re.search(rf"\b{body['id']}\b|\b{body['conformer_group_id']}\b", re.sub(r"\d+\.\d+|20|30", "", warning["message"]))
+    # The sentence is built from these four values alone: no id, nothing the depositor typed.
+    assert set(warning["context"]) == {
+        "span_deg", "tolerance_heavy_deg", "tolerance_terminal_h_deg", "optimised_structures"
+    }
 
     session = client._db_session
     (stored,) = _stored(client)
