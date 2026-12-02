@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0 - 2026-12-02
+
+`tckdb_network_search` takes `surface_key` (`<formula>.q<charge>` of a network's states, for example `H4N2.q0`; a value of another shape is refused before any request is sent) and `well_species_entry_ref` (the species entry of a well of the network). Either one alone satisfies the tool's "at least one filter" rule.
+
 ## 0.17.0 - 2026-12-02
 
 The structure-selection and relative-conformer-energy tools no longer take `permitted_quality`, and the calculation and artifact search tools no longer forward `quality` or `include_rejected_quality`: the server has no calculation quality tag and its calculation, species-calculation and artifact search routes do not refuse unknown parameters, so a removed filter sent to them gives unfiltered results. Use `min_review_status`.

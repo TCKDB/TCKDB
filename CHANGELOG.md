@@ -25,6 +25,16 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Network surface key (Unreleased)
+
+- A pressure-dependent network stores `surface_key`, `<Hill formula>.q<charge>` of its states (`H4N2.q0`, `CHO2.q-1`): the summed element counts and charge of any one state, with stoichiometry counted and a free electron as charge only. The server computes it from the stored species; no upload field takes it. It is not unique, and it is NULL for a network with no states. An isotope counts as its element, so an isotopologue network shares the key. Spin multiplicity and electronic state are not part of it, and only state participants are counted.
+- Uploads, `POST /uploads/networks/pdep`:
+  - `network_state_surface_mismatch` (422): the states do not all have the same key, or the same count of each labelled isotope. `context` holds `reference_state_key`, `state_keys` (the reference and at most nine states that differ), `surfaces`, `isotopic_surfaces` when a label is involved, and `not_listed_count`.
+  - `network_state_surface_undetermined` (422): a state holds a pseudo species or no atoms.
+  - `network_well_not_single_species` (422): a state of kind `well` is not exactly one species with coefficient 1. `context` holds `state_key`, `participant_count` and `molecule_count`.
+- Reads: `surface_key` is on the network block of network records, on a solve record's network block, and on `GET /api/v1/networks`. `GET` and `POST /scientific/networks/search` and `GET /scientific/networks/browse` take `surface_key` and `well_species_entry_ref` (the species entry of a well, not a fragment of a bimolecular state and not a bath gas). The `surface_key` filter accepts the elements in any order, searches the Hill-ordered key and echoes it; a value that is not `<formula>.q<integer charge>` is a 422.
+- Migration `e5a1c7d3b9f4`: adds the column, `ix_network_surface_key`, `ck_network_surface_key_format` and `ix_network_state_participant_species_entry_id`, and fills the key of every network that has states. It stops before any change, listing network public refs, when the states of a network disagree in key or labelled isotopes, a state holds a pseudo species or no atoms, a well is not one species with coefficient 1, or a stored SMILES cannot be read. `tckdb-schemas` 0.182.2, `tckdb-client` 0.225.0, `tckdb-mcp` 0.18.0.
+
 ## Rejecting a submission leaves records in use alone (Unreleased)
 
 - `POST /submissions/{id}/reject` moves the submission's linked records to `rejected`, except an identity record (species, species entry, conformer group, reaction, reaction entry, transition state, transition state entry) that something outside the submission uses: another submission links it, a release selection names it as its subject, or a record the submission does not link refers to it (a thermo record of the entry, a reaction entry it takes part in, a kinetics record naming it as bath gas). Such a record keeps its review status and is listed in the response's new `skipped_records` (`record_type`, `record_ref`, `reason: in_use_by_other_records`) and in the `curator_rejected` event's `details_json.skipped_in_use_records`.

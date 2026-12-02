@@ -106,6 +106,7 @@ class NetworkStateParticipant(Base):
         BigInteger,
         ForeignKey("species_entry.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
+        index=True,
     )
     stoichiometry: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, default=1, server_default="1"

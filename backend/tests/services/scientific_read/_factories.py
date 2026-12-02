@@ -1757,6 +1757,7 @@ def make_network(
     literature_id: int | None = None,
     software_release_id: int | None = None,
     workflow_tool_release_id: int | None = None,
+    surface_key: str | None = None,
 ):
     """Create a Network row."""
     from app.db.models.network import Network
@@ -1767,6 +1768,7 @@ def make_network(
         literature_id=literature_id,
         software_release_id=software_release_id,
         workflow_tool_release_id=workflow_tool_release_id,
+        **({} if surface_key is None else {"surface_key": surface_key}),
     )
     session.add(n)
     session.flush()

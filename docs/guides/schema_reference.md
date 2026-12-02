@@ -2502,12 +2502,17 @@ the gap.
 | `id` | BIGINT | no | — | — | — | not documented |
 | `name` | TEXT | yes | — | — | — | not documented |
 | `description` | TEXT | yes | — | — | — | not documented |
+| `surface_key` | TEXT | yes | — | — | — | ``surface_key`` is ``<Hill formula>.q<charge>`` of any one state of the network, e.g. ``H4N2.q0``: its summed element counts and total charge. The server sets it; it is NULL for a network with no states. An isotope counts as its element, so an isotopologue network shares the key. Spin multiplicity and electronic state are not part of it, and only state participants are counted (not a bath gas). |
 | `literature_id` | BIGINT | yes | — | literature.id | — | not documented |
 | `software_release_id` | BIGINT | yes | — | software_release.id | — | not documented |
 | `workflow_tool_release_id` | BIGINT | yes | — | workflow_tool_release.id | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 | `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_network_surface_key_format`: `surface_key IS NULL OR surface_key ~ '^([A-Z][a-z]?([2-9]|[1-9][0-9]+)?)+\.q(0|-?[1-9][0-9]*)$'`
 
 ### `network_channel`
 

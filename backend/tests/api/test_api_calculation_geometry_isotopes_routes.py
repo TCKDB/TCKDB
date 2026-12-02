@@ -180,16 +180,25 @@ def test_network_pdep_accepts_the_unlabelled_equivalent(client) -> None:
 def test_network_pdep_accepts_a_correctly_labelled_deuterated_ts(client) -> None:
     """The acceptance half: every saddle point of a deuterated well says so.
 
-    Ethylperoxy carries one deuteron (atom 5 of the nine-atom structure is a
-    hydrogen), and so does every transition state whose reactant it is.
+    Every state of the network carries one deuteron, on ethyl, ethylperoxy,
+    its isomer and HO2 (the atom named is a hydrogen in each structure), and
+    so does every transition state.
     """
 
     from tests.workflows.test_network_pdep_upload import _parallel_path_payload
 
     payload = _parallel_path_payload()
-    well = next(s for s in payload["species"] if s["key"] == "ethylperoxy")
-    well["species_entry"]["smiles"] = "[2H]CCO[O]"
-    well["conformers"][0]["geometry"]["isotopes"] = {5: 2}
+    labelled = {
+        "ethyl": ("[2H]C[CH2]", 3),
+        "ethylperoxy": ("[2H]CCO[O]", 5),
+        "ethylperoxy_isomer": ("[2H]C[CH]OO", 5),
+        "HO2": ("[2H]O[O]", 3),
+    }
+    for species in payload["species"]:
+        if species["key"] in labelled:
+            smiles, atom = labelled[species["key"]]
+            species["species_entry"]["smiles"] = smiles
+            species["conformers"][0]["geometry"]["isotopes"] = {atom: 2}
     for ts in payload["transition_states"]:
         ts["geometry"]["isotopes"] = {5: 2}
     response = client.post("/api/v1/uploads/networks/pdep", json=payload)

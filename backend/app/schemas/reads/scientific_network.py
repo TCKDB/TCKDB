@@ -100,6 +100,8 @@ class NetworkCoreBlock(BaseModel):
     network_ref: str
     name: str | None = None
     description: str | None = None
+    #: ``<Hill formula>.q<charge>`` of the network's states; ``null`` for a network with no states.
+    surface_key: str | None = None
     solve_temperature_min_k: float | None = None
     solve_temperature_max_k: float | None = None
     solve_pressure_min_bar: float | None = None
@@ -501,6 +503,7 @@ class NetworkContextSummary(BaseModel):
     network_ref: str
     name: str | None = None
     description: str | None = None
+    surface_key: str | None = None
 
 
 class NetworkSolveEnergyTransferSummary(BaseModel):

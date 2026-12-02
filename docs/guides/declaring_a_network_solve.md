@@ -70,3 +70,28 @@ bimolecular or termolecular to well is `association`, well to bimolecular or ter
 bimolecular or termolecular to bimolecular or termolecular is `exchange`. If you send `kind` it must agree, or the
 deposit is refused as `network_channel_kind_mismatch` (422). `mechanism` (`elementary` or `well_skipping`) is a
 separate axis and does not change the kind.
+
+## Surface key
+
+Every state of a network has the same atoms and the same total charge. The server sums each state's participants
+(stoichiometry counted, a free electron as charge only) and stores the result on the network as `surface_key`,
+`<Hill formula>.q<charge>`: `H4N2.q0`, `CHO2.q-1`. You do not send it.
+
+- The key counts an isotope as its element, so an isotopologue network shares the key of the unlabelled one.
+- The states of one network must also hold the same count of each labelled isotope (D, T, 13C and the rest).
+- Spin multiplicity and electronic state are not part of the key.
+- Only state participants are counted: not a bath gas, not a species the network lists in another role.
+
+A network whose states differ is refused as `network_state_surface_mismatch` (422). `context` names the state most
+states agree with (`reference_state_key`) and at most nine states that differ from it (`state_keys`, with each
+one's key in `surfaces`, its isotopic formula in `isotopic_surfaces` when a label is involved, and the number left
+out in `not_listed_count`). A state that holds a pseudo species, or no atoms, is refused as
+`network_state_surface_undetermined` (422).
+
+A state of kind `well` is exactly one species with coefficient 1; anything else is refused as
+`network_well_not_single_species` (422; `context` gives the state's key, `participant_count` and `molecule_count`).
+
+Search networks on one surface with `surface_key`. The filter takes `<formula>.q<charge>` with the elements in any
+order (`N2H4.q0` finds `H4N2.q0`) and echoes the key it searched; a value of another shape is a 422. Find networks by
+the species of a well with `well_species_entry_ref`.
+`well_species_entry_ref`.

@@ -9,6 +9,7 @@ field stripping.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import quote
@@ -23,6 +24,10 @@ Method = Literal["GET", "POST"]
 REVIEW_FIELDS = frozenset({"min_review_status", "include_rejected", "include_deprecated"})
 PAGING_FIELDS = frozenset({"offset", "limit", "cursor"})
 COMMON_SEARCH_FIELDS = REVIEW_FIELDS | PAGING_FIELDS | frozenset({"include", "sort"})
+
+
+#: A network surface key as the backend accepts it: ``<formula>.q<integer charge>``.
+SURFACE_KEY_PATTERN = r"^([A-Z][a-z]?([1-9][0-9]*)?)+\.q(0|-?[1-9][0-9]*)$"
 
 
 @dataclass(frozen=True)
@@ -313,7 +318,7 @@ _register_search(
 _register_search(
     SearchTool(
         name="tckdb_network_search",
-        description="Search network/PDep records by network/species/reaction refs, content flags, conditions, method, and review state.",
+        description="Search network/PDep records by network/species/reaction refs, surface key (e.g. H4N2.q0), well species entry, content flags, conditions, method, and review state.",
         method="POST",
         path="/scientific/networks/search",
         fields=COMMON_SEARCH_FIELDS
@@ -324,6 +329,8 @@ _register_search(
                 "species_entry_ref",
                 "reaction_ref",
                 "reaction_entry_ref",
+                "surface_key",
+                "well_species_entry_ref",
                 "has_species",
                 "has_reactions",
                 "has_states",
@@ -347,7 +354,7 @@ _register_search(
         ),
         include_tokens=NETWORK_INCLUDES,
         rejected_integer_fields=frozenset({"network_id", "species_id", "species_entry_id", "reaction_id", "reaction_entry_id"}),
-        required_one_of=("network_ref", "species_ref", "species_entry_ref", "reaction_ref", "reaction_entry_ref", "has_kinetics", "method", "basis", "software"),
+        required_one_of=("network_ref", "species_ref", "species_entry_ref", "reaction_ref", "reaction_entry_ref", "surface_key", "well_species_entry_ref", "has_kinetics", "method", "basis", "software"),
     )
 )
 _register_search(
@@ -655,6 +662,7 @@ def run_search(client: TCKDBHttpClient, config: Config, tool: SearchTool, argume
     _reject_integer_fields(args, tool.rejected_integer_fields)
     _reject_unknown(args, tool.fields)
     _require_one(args, tool.required_one_of)
+    _validate_surface_key(args.get("surface_key"))
     include = _validate_include(args.get("include", []), tool.include_tokens)
     offset = _validate_offset(args.get("offset", 0))
     cursor = _validate_cursor(args.get("cursor"), offset)
@@ -752,7 +760,18 @@ def _schema_for_field(field: str) -> dict[str, Any]:
         return {"type": "number"}
     if field in {"reactants", "products"}:
         return {"type": "array", "items": {"type": "string", "minLength": 1}}
+    if field == "surface_key":
+        return {"type": "string", "pattern": SURFACE_KEY_PATTERN}
     return {"type": "string"}
+
+
+def _validate_surface_key(value: Any) -> None:
+    if value is None:
+        return
+    if not isinstance(value, str) or not re.fullmatch(SURFACE_KEY_PATTERN, value):
+        raise invalid_input(
+            f"surface_key must be <formula>.q<integer charge>, such as 'H4N2.q0' or 'CHO2.q-1'; got {value!r}"
+        )
 
 
 def _reject_integer_fields(args: dict[str, Any], fields: frozenset[str]) -> None:

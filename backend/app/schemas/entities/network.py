@@ -129,5 +129,7 @@ class NetworkUpdate(SchemaBase):
 class NetworkRead(NetworkBase, TimestampedCreatedByReadSchema):
     """Read schema for a reaction network."""
 
+    surface_key: str | None = None
+
     reactions: list[NetworkReactionRead] = Field(default_factory=list)
     species_links: list[NetworkSpeciesRead] = Field(default_factory=list)

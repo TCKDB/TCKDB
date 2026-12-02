@@ -3231,6 +3231,7 @@ Table network {
   id bigint [pk, not null]
   name text
   description text
+  surface_key text
   literature_id bigint [ref: > literature.id]
   software_release_id bigint [ref: > software_release.id]
   workflow_tool_release_id bigint [ref: > workflow_tool_release.id]
@@ -3241,6 +3242,11 @@ Table network {
   indexes {
     literature_id [name: 'ix_network_literature_id']
     public_ref [unique, name: 'ix_network_public_ref']
+    surface_key [name: 'ix_network_surface_key']
+  }
+
+  checks {
+    `surface_key IS NULL OR surface_key ~ '^([A-Z][a-z]?([2-9]|[1-9][0-9]+)?)+\.q(0|-?[1-9][0-9]*)$'` [name: 'ck_network_surface_key_format']
   }
 
   Note: 'Reaction network metadata.'
@@ -3611,6 +3617,7 @@ Table network_state_participant {
 
   indexes {
     (species_entry_id, state_id) [pk]
+    species_entry_id [name: 'ix_network_state_participant_species_entry_id']
   }
 
   checks {

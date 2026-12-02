@@ -34,7 +34,7 @@ from app.db.models.network_pdep import (
 )
 from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 from app.workflows.network_pdep import persist_network_pdep_upload
-from tests.workflows.test_network_pdep_upload import _parallel_path_payload
+from tests.workflows.test_network_pdep_upload import _LOT_CC, _LOT_DFT, _SOFTWARE, _parallel_path_payload
 
 _PDEP_URL = "/api/v1/uploads/networks/pdep"
 _MISMATCH = "network_state_energy_sum_mismatch"
@@ -50,6 +50,7 @@ _E = {
     "ethene": -78.4,
     "HO2": -150.8,
     "ethylperoxy_isomer": -229.08,
+    "methylene": -39.3,
 }
 
 # (species key, calculation key) per participant of each state, in payload order.
@@ -388,23 +389,52 @@ def test_an_undeclared_source_calculation_key_is_refused_at_its_index(client) ->
 # ---------------------------------------------------------------------------
 
 
-def _with_dimer_state(payload: dict, energy_kj_mol: float) -> dict:
-    """``entrance`` becomes 2 ethyl + O2: ethyl is one participant with coefficient 2."""
+_METHYLENE = {
+    "key": "methylene",
+    "species_entry": {"smiles": "[CH2]", "charge": 0, "multiplicity": 3},
+    "conformers": [{
+        "key": "ch2_conf",
+        "geometry": {"key": "ch2_geom", "xyz_text": "3\nCH2\nC 0.0 0.0 0.0\nH 1.08 0.0 0.0\nH -0.4 1.0 0.0"},
+        "calculation": {"key": "ch2_opt", "type": "opt", "software_release": _SOFTWARE, "level_of_theory": _LOT_DFT},
+    }],
+    "calculations": [{
+        "key": "ch2_sp", "type": "sp", "geometry_key": "ch2_geom",
+        "software_release": _SOFTWARE, "level_of_theory": _LOT_CC,
+        "sp_electronic_energy_hartree": _E["methylene"],
+    }],
+}
+_DIMER_SOURCES = [("methylene", "ch2_sp"), ("HO2", "HO2_sp")]
+
+
+def _make_entrance_a_dimer_state(payload: dict) -> None:
+    """``entrance`` becomes 2 CH2 + HO2, still C2H5O2: methylene is one participant with coefficient 2."""
+    payload["species"].append(deepcopy(_METHYLENE))
     entrance = next(state for state in payload["states"] if state["key"] == "entrance")
-    entrance["participants"] = [{"species_key": "ethyl", "stoichiometry": 2}, {"species_key": "O2"}]
+    entrance["participants"] = [{"species_key": "methylene", "stoichiometry": 2}, {"species_key": "HO2"}]
+    # Ethyl and O2 are in no state now, so the solve no longer cites them as well energies.
+    cited = payload["solve"]["source_calculations"]
+    cited[:] = [row for row in cited if row["calculation_key"] not in {"ethyl_sp", "O2_sp"}]
+    cited.append({"calculation_key": "ch2_sp", "role": "well_energy"})
+
+
+def _with_dimer_state(payload: dict, energy_kj_mol: float) -> dict:
+    _make_entrance_a_dimer_state(payload)
     entry = payload["solve"]["state_energies"][0]
     entry["energy_kj_mol"] = energy_kj_mol
+    entry["source_calculation_keys"] = [
+        {"species_key": species, "calculation_key": calc} for species, calc in _DIMER_SOURCES
+    ]
     return payload
 
 
-_TWO_ETHYL_PLUS_O2 = (2 * _E["ethyl"] + _E["O2"]) * H
+_TWO_METHYLENE_PLUS_HO2 = (2 * _E["methylene"] + _E["HO2"]) * H
 
 
 def test_a_state_with_coefficient_two_is_the_sum_with_the_term_twice(client, db_session) -> None:
-    payload = _with_dimer_state(_payload(), _TWO_ETHYL_PLUS_O2)
+    payload = _with_dimer_state(_payload(), _TWO_METHYLENE_PLUS_HO2)
     resp = _post(client, payload)
     assert resp.status_code == 201, resp.text
-    row = _row_for(db_session, _TWO_ETHYL_PLUS_O2)
+    row = _row_for(db_session, _TWO_METHYLENE_PLUS_HO2)
     assert (row.source_sum_comparison, row.source_sum_not_compared_reason) == ("agrees", None)
     # One participant row per species, so one source row each: the coefficient is not a copy index.
     sources = [s for s in db_session.scalars(select(NetworkSolveStateEnergySource)).all() if s.state_id == row.state_id]
@@ -412,15 +442,15 @@ def test_a_state_with_coefficient_two_is_the_sum_with_the_term_twice(client, db_
 
 
 def test_a_state_with_coefficient_two_summed_once_is_refused(client) -> None:
-    payload = _with_dimer_state(_payload(), (_E["ethyl"] + _E["O2"]) * H)
+    payload = _with_dimer_state(_payload(), (_E["methylene"] + _E["HO2"]) * H)
     context = _refused(_post(client, payload), _MISMATCH)
     assert context["state_key"] == "entrance"
-    assert context["stored_sum_kj_mol"] == pytest.approx(_TWO_ETHYL_PLUS_O2)
+    assert context["stored_sum_kj_mol"] == pytest.approx(_TWO_METHYLENE_PLUS_HO2)
 
 
 def test_the_tolerance_counts_the_coefficient_as_weight(client, db_session) -> None:
-    """2 ethyl + O2: n = 1 + 2 + 1 = 4 -> 2e-6 Eh. Counting summands (n = 3) would not agree at 1.8e-6."""
-    stated = _TWO_ETHYL_PLUS_O2 + 1.8e-6 * H
+    """2 CH2 + HO2: n = 1 + 2 + 1 = 4 -> 2e-6 Eh. Counting summands (n = 3) would not agree at 1.8e-6."""
+    stated = _TWO_METHYLENE_PLUS_HO2 + 1.8e-6 * H
     resp = _post(client, _with_dimer_state(_payload(), stated))
     assert resp.status_code == 201, resp.text
     row = _row_for(db_session, stated)
@@ -428,7 +458,7 @@ def test_the_tolerance_counts_the_coefficient_as_weight(client, db_session) -> N
 
 
 def test_a_coefficient_two_state_past_its_weighted_tolerance_is_not_compared(client, db_session) -> None:
-    stated = _TWO_ETHYL_PLUS_O2 + 2.5e-6 * H
+    stated = _TWO_METHYLENE_PLUS_HO2 + 2.5e-6 * H
     resp = _post(client, _with_dimer_state(_payload(), stated))
     assert resp.status_code == 201, resp.text
     row = _row_for(db_session, stated)
@@ -440,22 +470,25 @@ def test_a_coefficient_two_state_past_its_weighted_tolerance_is_not_compared(cli
 # ---------------------------------------------------------------------------
 
 
-def _relative_payload(*, two_ethyl: bool = False, sourced: tuple[str, ...] = tuple(_ORDER)) -> dict:
+def _relative_payload(*, dimer: bool = False, sourced: tuple[str, ...] = tuple(_ORDER)) -> dict:
     """``lowest_state`` energies, correct, for the fixture network.
 
-    ``two_ethyl`` turns ``entrance`` into 2 ethyl + O2. States not in ``sourced`` cite nothing, so
+    ``dimer`` turns ``entrance`` into 2 CH2 + HO2. States not in ``sourced`` cite nothing, so
     they take no part in the comparison.
     """
     payload = deepcopy(_parallel_path_payload())
     sums = {state: _sum_hartree(state) for state in _ORDER}
-    if two_ethyl:
-        entrance = next(state for state in payload["states"] if state["key"] == "entrance")
-        entrance["participants"] = [{"species_key": "ethyl", "stoichiometry": 2}, {"species_key": "O2"}]
-        sums["entrance"] = 2 * _E["ethyl"] + _E["O2"]
+    if dimer:
+        _make_entrance_a_dimer_state(payload)
+        sums["entrance"] = 2 * _E["methylene"] + _E["HO2"]
     lowest = min(sums.values())
     entries = []
     for state in _ORDER:
         entry = _entry(state, (sums[state] - lowest) * H, zero="lowest_state")
+        if dimer and state == "entrance":
+            entry["source_calculation_keys"] = [
+                {"species_key": species, "calculation_key": calc} for species, calc in _DIMER_SOURCES
+            ]
         if state not in sourced:
             entry.pop("source_calculation_keys")
         entries.append(entry)
@@ -464,17 +497,17 @@ def _relative_payload(*, two_ethyl: bool = False, sourced: tuple[str, ...] = tup
 
 
 def test_a_coefficient_two_entrance_on_a_shared_zero_summed_correctly_is_accepted(client, db_session) -> None:
-    resp = _post(client, _relative_payload(two_ethyl=True))
+    resp = _post(client, _relative_payload(dimer=True))
     assert resp.status_code == 201, resp.text
     rows = db_session.scalars(select(NetworkSolveStateEnergy)).all()
     assert {(r.source_sum_comparison, r.source_sum_not_compared_reason) for r in rows} == {("agrees", None)}
 
 
 def test_a_coefficient_two_entrance_on_a_shared_zero_summed_once_is_refused(client) -> None:
-    payload = _relative_payload(two_ethyl=True)
-    # The entrance energy as if it were ethyl + O2 (one ethyl term short of 2 ethyl + O2), on the
-    # zero set by the 2 ethyl + O2 sum: the other three are unchanged.
-    once = -_E["ethyl"] * H
+    payload = _relative_payload(dimer=True)
+    # The entrance energy as if it were CH2 + HO2 (one CH2 term short of 2 CH2 + HO2), on the
+    # zero set by the 2 CH2 + HO2 sum: the other three are unchanged.
+    once = -_E["methylene"] * H
     payload["solve"]["state_energies"][0]["energy_kj_mol"] = once
     context = _refused(_post(client, payload), _MISMATCH)
     assert context["state_key"] == "entrance"
@@ -509,8 +542,8 @@ def test_the_difference_tolerance_of_two_single_participant_states(
 def test_the_difference_tolerance_weighs_a_coefficient_two_state(
     client, db_session, gap_hartree: float, band: tuple
 ) -> None:
-    """2 ethyl + O2 against one species: n = 2 + 3 + 1 = 6 -> 3e-6 Eh. Ignoring the coefficient gives 2.5e-6."""
-    payload = _relative_payload(two_ethyl=True, sourced=("entrance", "well_RO2"))
+    """2 CH2 + HO2 against one species: n = 2 + 3 + 1 = 6 -> 3e-6 Eh. Ignoring the coefficient gives 2.5e-6."""
+    payload = _relative_payload(dimer=True, sourced=("entrance", "well_RO2"))
     stated = _shift(payload, 1, gap_hartree)
     resp = _post(client, payload)
     assert resp.status_code == 201, resp.text

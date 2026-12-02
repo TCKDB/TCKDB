@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.182.2 - 2026-12-02
+
+No schema changed. The refusal-code list gains three codes of `POST /uploads/networks/pdep`: `network_state_surface_mismatch` (422: the states of the network do not all have the same atoms, the same total charge and the same labelled isotopes; `context` holds `reference_state_key`, `state_keys`, `surfaces`, `isotopic_surfaces` when a label is involved, and `not_listed_count`), `network_state_surface_undetermined` (422: a state holds a pseudo species or no atoms; `context` holds `state_key` and `species_keys`) and `network_well_not_single_species` (422: a state of kind `well` is not exactly one species with coefficient 1; `context` holds `state_key`, `participant_count` and `molecule_count`). A surface key is `<Hill formula>.q<charge>`, for example `H4N2.q0`; the server computes it and no upload field takes it.
+
 ## 0.182.1 - 2026-12-02
 
 No schema changed. The refusal-code list gains `submission_rejection_blocked` (409: `POST /submissions/{id}/reject` when a record to reject is `approved` or `deprecated`) and `submission_approval_blocked` (409: `POST /submissions/{id}/approve` when a linked record cannot move to `approved`, or a record of the superseded submission cannot move to `deprecated`). For both, `context` holds `submission_ref` and `blocking_records`, each with `record_type`, `record_ref`, `review_status` and `target_status` (`rejected`, `approved` or `deprecated`).
