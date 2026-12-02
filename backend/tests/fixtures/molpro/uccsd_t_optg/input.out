@@ -1,0 +1,180 @@
+
+ Working directory              : /scratch/molpro/JOB
+ Global scratch directory       : /scratch/molpro/JOB
+ Wavefunction directory         : /home/user/wfu/
+ Main file repository           : /scratch/molpro/JOB
+
+
+ Variables initialized (1015), CPU time= 0.01 sec
+ ***,NO
+ file,1,int.int, new                                                             !permanent named integral file (optional)
+ file,2,wfu.wfu, new                                                             !permanent named wavefunction file (optional)
+
+ gprint,orbitals;
+
+ geometry={angstrom;
+ N      -1.38277000    0.40793700    0.39052800
+ N      -2.34834600    0.59978700   -0.36233900
+ H       0.34120000   -0.19564900   -0.27706100
+ H      -1.09722000    1.24501300    0.92502600
+ H      -2.69456300    1.57243300   -0.31578900}
+
+ basis=aug-cc-pvtz
+
+
+
+ int;
+ {hf;
+  maxit,1000;
+  wf,spin=1,charge=0;}
+
+ uccsd(t);
+ optg;
+ Commands initialized (834), CPU time= 0.02 sec, 672 directives.
+ Default parameters read. Elapsed time= 0.22 sec
+
+ Checking input...
+ Passed
+1
+
+
+                                         ***  PROGRAM SYSTEM MOLPRO  ***
+                                       Copyright, TTI GmbH Stuttgart, 2015
+                                    Version 2022.2 linked Thu Sep 29 13:37:28 2022
+
+
+ **********************************************************************************************************************************
+ LABEL *   NO
+
+ ... [trimmed for fixture] ...
+
+ Geometry recognized as XYZ
+
+ SETTING BASIS          =    AUG-CC-PVTZ
+
+ ... [trimmed for fixture] ...
+
+ PROGRAM * SEWARD (Integral evaluation for generally contracted gaussian basis sets)     Author: Roland Lindh, 1990
+
+ Geometry written to block  1 of record 700
+
+
+ Point group  C1
+
+
+
+ ATOMIC COORDINATES
+
+ NR  ATOM    CHARGE       X              Y              Z
+
+   1  N       7.00   -2.613056593    0.770889206    0.737990964
+   2  N       7.00   -4.437730786    1.133433163   -0.684721474
+   3  H       1.00    0.644774554   -0.369723027   -0.523569410
+   4  H       1.00   -2.073445298    2.352733592    1.748045798
+   5  H       1.00   -5.091986096    2.971467719   -0.596754723
+
+ Bond lengths in Bohr (Angstrom)
+
+ 1-2  2.342004422  1-4  1.952849912  2-5  1.952987248
+     ( 1.239335368)     ( 1.033403670)     ( 1.033476345)
+
+ Bond angles
+
+  1-2-5  112.29219308   2-1-4  113.83418359
+
+ NUCLEAR CHARGE:                   17
+ NUMBER OF PRIMITIVE AOS:         215
+ NUMBER OF SYMMETRY AOS:          191
+ NUMBER OF CONTRACTIONS:          161   (  161A   )
+ NUMBER OF INNER CORE ORBITALS:     0   (    0A   )
+ NUMBER OF OUTER CORE ORBITALS:     2   (    2A   )
+ NUMBER OF VALENCE ORBITALS:       11   (   11A   )
+
+
+
+ ... [trimmed for fixture] ...
+
+ Program * Restricted Hartree-Fock
+
+ Orbital guess generated from atomic densities. Full valence occupancy:   13
+
+ Initial alpha occupancy:   9
+ Initial beta  occupancy:   8
+
+ NELEC=   17   SYM=1   MS2= 1   THRE=1.0D-08   THRD=1.0D-06   THRG=1.0D-06  HFMA2=F  DIIS_START=2   DIIS_MAX=10   DIIS_INCORE=F
+
+ ... [trimmed for fixture] ...
+
+ !RHF STATE 1.1 Energy               -110.519794421660
+
+ ... [trimmed for fixture] ...
+
+ PROGRAM * CCSD (Unrestricted open-shell coupled cluster)     Authors: C. Hampel, H.-J. Werner, 1991, M. Deegan, P.J. Knowles, 1992
+
+
+ Convergence thresholds:  THRVAR = 1.00D-12  THRDEN = 1.00D-08
+
+ CCSD(T)     terms to be evaluated (factor= 1.000)
+
+
+ Number of core orbitals:           2 (   2 )
+
+ ... [trimmed for fixture] ...
+
+ !RHF-UCCSD(T) energy                -110.975592685237
+
+ ... [trimmed for fixture] ...
+
+ PROGRAM * OPT (Geometry optimization)     Authors: F. Eckert and H.-J. Werner
+
+
+ BFGS update of hessian
+
+
+ ... [trimmed for fixture] ...
+
+
+
+ Geometry optimization using default procedure for command UCCSD(T)
+
+ Geometry written to block  1 of record 700
+
+ Generated   9 symmetrical displacements
+
+ Making model hessian for cartesian coordinates
+
+ Entering Rational Function Geometry Optimization
+
+ ITER.   ENERGY(OLD)    ENERGY(NEW)      DE          GRADMAX     GRADNORM    GRADRMS     STEPMAX     STEPLEN     STEPRMS   CPU-time
+   1  -110.97559269  -110.97637985    -0.00078717  0.02222669  0.02458807  0.00273201  0.20094990  0.30000000  0.13416408    578.56
+   2  -110.97637985  -110.97727498    -0.00089513  0.00965481  0.01224330  0.00136037  0.28490328  0.30000000  0.13416408   1168.47
+   3  -110.97727498  -110.97824505    -0.00097007  0.02156715  0.02234855  0.00248317  0.29901904  0.30000000  0.13416408   1754.74
+
+ ... [trimmed for fixture] ...
+
+  22  -110.97969244  -110.97969149     0.00000095  0.00016744  0.00018478  0.00002053  0.06947545  0.08868878  0.03966283  12650.46
+
+ END OF GEOMETRY OPTIMIZATION.
+
+ Geometry written to block  1 of record 700
+
+ Current geometry (xyz format, in Angstrom)
+
+    5
+ UCCSD(T)/AUG-CC-PVTZ  ENERGY=-110.97969149
+ N         -1.7762383597        0.3789440705        0.6034818416
+ N         -2.7183681041        0.7103337916       -0.1527021552
+ H          1.1098277894       -0.3445029699       -0.4601526090
+ H         -1.1381287961        1.1749097130        0.7948434603
+ H         -2.6587915294        1.7098363948       -0.4251055377
+
+ **********************************************************************************************************************************
+
+ ... [trimmed for fixture] ...
+
+ UCCSD(T)/aug-cc-pVTZ//UCCSD(T)/aug-cc-pVTZ energy=   -110.979691492187
+
+  OPTG(UCCSD(T))        UCCSD(T)          HF-SCF
+   -110.97969149   -110.97559269   -110.51979442
+ **********************************************************************************************************************************
+ Molpro calculation terminated
