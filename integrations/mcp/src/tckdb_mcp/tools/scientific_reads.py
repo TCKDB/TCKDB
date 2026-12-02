@@ -313,7 +313,7 @@ _register_search(
 _register_search(
     SearchTool(
         name="tckdb_network_search",
-        description="Search network/PDep records by network/species/reaction refs, content flags, conditions, method, and review state.",
+        description="Search network/PDep records by network/species/reaction refs, surface key (e.g. H4N2.q0), well species entry, content flags, conditions, method, and review state.",
         method="POST",
         path="/scientific/networks/search",
         fields=COMMON_SEARCH_FIELDS
@@ -324,6 +324,8 @@ _register_search(
                 "species_entry_ref",
                 "reaction_ref",
                 "reaction_entry_ref",
+                "surface_key",
+                "well_species_entry_ref",
                 "has_species",
                 "has_reactions",
                 "has_states",
@@ -347,7 +349,7 @@ _register_search(
         ),
         include_tokens=NETWORK_INCLUDES,
         rejected_integer_fields=frozenset({"network_id", "species_id", "species_entry_id", "reaction_id", "reaction_entry_id"}),
-        required_one_of=("network_ref", "species_ref", "species_entry_ref", "reaction_ref", "reaction_entry_ref", "has_kinetics", "method", "basis", "software"),
+        required_one_of=("network_ref", "species_ref", "species_entry_ref", "reaction_ref", "reaction_entry_ref", "surface_key", "well_species_entry_ref", "has_kinetics", "method", "basis", "software"),
     )
 )
 _register_search(

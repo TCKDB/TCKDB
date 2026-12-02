@@ -3157,6 +3157,8 @@ class TCKDBClient:
         species_entry_ref: str | None = None,
         reaction_ref: str | None = None,
         reaction_entry_ref: str | None = None,
+        surface_key: str | None = None,
+        well_species_entry_ref: str | None = None,
         has_species: bool | None = None,
         has_reactions: bool | None = None,
         has_states: bool | None = None,
@@ -3186,7 +3188,12 @@ class TCKDBClient:
         profile: str | None = None,
         method_http: _ScientificSearchMethod = "POST",
     ) -> NetworkSearchResponse:
-        """Search pressure-dependence networks by chemistry and provenance."""
+        """Search pressure-dependence networks by chemistry and provenance.
+
+        ``surface_key`` is the exact ``<Hill formula>.q<charge>`` of the network's states (``H4N2.q0``).
+        ``well_species_entry_ref`` matches a network in which that species entry is a well;
+        ``species_entry_ref`` matches it in any role, bath gas included.
+        """
 
         body = {
             "network_ref": network_ref,
@@ -3194,6 +3201,8 @@ class TCKDBClient:
             "species_entry_ref": species_entry_ref,
             "reaction_ref": reaction_ref,
             "reaction_entry_ref": reaction_entry_ref,
+            "surface_key": surface_key,
+            "well_species_entry_ref": well_species_entry_ref,
             "has_species": has_species,
             "has_reactions": has_reactions,
             "has_states": has_states,
@@ -3236,6 +3245,8 @@ class TCKDBClient:
         species_entry_ref: str | None = None,
         reaction_ref: str | None = None,
         reaction_entry_ref: str | None = None,
+        surface_key: str | None = None,
+        well_species_entry_ref: str | None = None,
         has_species: bool | None = None,
         has_reactions: bool | None = None,
         has_states: bool | None = None,
@@ -3291,6 +3302,8 @@ class TCKDBClient:
             "species_entry_ref": species_entry_ref,
             "reaction_ref": reaction_ref,
             "reaction_entry_ref": reaction_entry_ref,
+            "surface_key": surface_key,
+            "well_species_entry_ref": well_species_entry_ref,
             "has_species": has_species,
             "has_reactions": has_reactions,
             "has_states": has_states,

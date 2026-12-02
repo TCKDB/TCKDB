@@ -54,6 +54,7 @@ READING_ORDER: tuple[str, ...] = (
     "One-electron participants",
     "Conformer basins",
     "Output log coverage",
+    "Surface of a network",
 )
 
 

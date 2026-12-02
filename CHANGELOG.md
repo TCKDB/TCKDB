@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Network surface key (Unreleased)
+
+- A pressure-dependent network stores `surface_key`, `<Hill formula>.q<charge>` of its states (`H4N2.q0`, `CHO2.q-1`): the summed element counts and charge of any one state, with stoichiometry counted, isotopes as their element and a free electron as charge only. The server computes it from the stored species; no upload field takes it. It is not unique, and it is NULL for a network with no states.
+- Uploads: `POST /uploads/networks/pdep` refuses a network whose states do not all give the same key with `network_state_surface_mismatch` (422; `context.surfaces` gives each state's key by its local state key), and a state that holds a pseudo species with `network_state_surface_undetermined` (422). Both run after the duplicate-state refusals.
+- Reads: `surface_key` is on the network block of network records, on a solve record's network block, and on `GET /api/v1/networks`. `GET` and `POST /scientific/networks/search` and `GET /scientific/networks/browse` take `surface_key` (exact) and `well_species_entry_ref` (a species entry that is a well of the network, not a fragment of a bimolecular state and not a bath gas).
+- Migration `e5a1c7d3b9f4`: adds the column, `ix_network_surface_key`, `ck_network_surface_key_format` and `ix_network_state_participant_species_entry_id`, and fills the key of every network that has states. It stops before any change, listing network public refs, when the states of a network disagree, a state holds a pseudo species or a stored SMILES cannot be read. `tckdb-schemas` 0.182.1, `tckdb-client` 0.224.0, `tckdb-mcp` 0.18.0.
+
 ## Calculation quality tag removed (Unreleased)
 
 - `calculation.quality` (`raw` / `curated` / `rejected`) and the `calc_quality` type are dropped. A calculation's standing is its review status and the findings recorded about it. The migration refuses to run while any calculation holds a value other than `raw`, and reports how many hold each.

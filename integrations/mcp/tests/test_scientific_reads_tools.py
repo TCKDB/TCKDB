@@ -242,3 +242,16 @@ def _schema_enums(schema: Any) -> set[str]:
             values.update(_schema_enums(child))
         return values
     return set()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [{"surface_key": "H4N2.q0"}, {"well_species_entry_ref": "spe_abc"}],
+)
+def test_network_search_forwards_a_surface_or_well_filter_alone(args: dict[str, Any]) -> None:
+    captured: list[dict[str, Any]] = []
+    client = _make_client(_capture_handler(captured))
+    dispatch_tool("tckdb_network_search", args, client, _cfg())
+    assert captured[0]["path"] == "/api/v1/scientific/networks/search"
+    assert args.items() <= captured[0]["body"].items()
+    client.close()

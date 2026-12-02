@@ -896,30 +896,6 @@ CHECK_NETWORK_STATES_ARE_DISTINCT_COMPOSITIONS = ScientificCheck(
     ),
 )
 
-CHECK_NETWORK_STATES_LIE_ON_ONE_SURFACE = ScientificCheck(
-    group="Network composition and sources",
-    sort_key=3,
-    code=(
-        network_pdep.W_NETWORK_STATE_SURFACE_MISMATCH,
-        network_pdep.W_NETWORK_STATE_SURFACE_UNDETERMINED,
-    ),
-    asserts=(
-        "Every state of a network has the same atoms and the same total charge (stoichiometry counted, "
-        "isotopes as their element, a free electron as charge only), and a state holding a pseudo "
-        "species, whose composition is not known, is refused."
-    ),
-    tier=CheckTier.block,
-    channel=CodeChannel.error_envelope,
-    enforced_by=(
-        PythonCheck(state_surface_key),
-        PythonCheck(network_pdep.refuse_inconsistent_state_surface),
-    ),
-    escape_hatch=(
-        "Correct the participants or stoichiometry of the state that differs, deposit it in its own "
-        "network, or name a pseudo species by structure."
-    ),
-)
-
 # ---------------------------------------------------------------------------
 # Levels and geometries of linked calculations
 # ---------------------------------------------------------------------------
@@ -1629,6 +1605,35 @@ CHECK_A_STORED_OUTPUT_LOG_IS_READ_IN_FULL = ScientificCheck(
     channel=CodeChannel.upload_warning,
     enforced_by=(PythonCheck(output_log_coverage.output_log_coverage_warning),),
     escape_hatch="The deposit is accepted and the file is stored; the deposited values stand unchecked.",
+)
+
+
+# ---------------------------------------------------------------------------
+# Surface of a network
+# ---------------------------------------------------------------------------
+
+CHECK_NETWORK_STATES_LIE_ON_ONE_SURFACE = ScientificCheck(
+    group="Surface of a network",
+    sort_key=1,
+    code=(
+        network_pdep.W_NETWORK_STATE_SURFACE_MISMATCH,
+        network_pdep.W_NETWORK_STATE_SURFACE_UNDETERMINED,
+    ),
+    asserts=(
+        "Every state of a network has the same atoms and the same total charge (stoichiometry counted, "
+        "isotopes as their element, a free electron as charge only), and a state holding a pseudo "
+        "species, whose composition is not known, is refused."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(
+        PythonCheck(state_surface_key),
+        PythonCheck(network_pdep.refuse_inconsistent_state_surface),
+    ),
+    escape_hatch=(
+        "Correct the participants or stoichiometry of the state that differs, deposit it in its own "
+        "network, or name a pseudo species by structure."
+    ),
 )
 
 

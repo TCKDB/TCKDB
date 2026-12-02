@@ -1502,6 +1502,7 @@ Notes:
 - `id`
 - `name`
 - `description`
+- `surface_key`
 - `literature_id`
 - `software_release_id`
 - `workflow_tool_release_id`
@@ -1538,6 +1539,7 @@ Notes:
 - `network_reaction` is keyed by `(network_id, reaction_entry_id)`
 - `network_species` is keyed by `(network_id, role, species_entry_id)`
 - `network_state` is unique on `(network_id, composition_hash)`
+- `network.surface_key` is `<Hill formula>.q<charge>` (`H4N2.q0`, `CHO2.q-1`): the summed element counts and charge of any one state, stoichiometry counted, isotopes as their element, a free electron as charge only. Every state of a network gives the same key. It is set by the server, is not unique, and is NULL for a network with no states.
 - `network_state_participant.stoichiometry >= 1`
 
 ### 9.2 Network Channels and Solves

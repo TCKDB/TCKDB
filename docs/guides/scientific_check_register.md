@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 43 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `block` | 44 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 27 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 8 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 6 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **85** | |
+| **total** | **86** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 44 | the `code` field of the 422 error body — a client can branch on it |
+| `error_envelope` | 45 | the `code` field of the 422 error body — a client can branch on it |
 | `upload_warning` | 28 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 10 | *nothing carries a code* |
-| **total** | **85** | |
+| **total** | **86** | |
 
 ## Recorded divergences
 
@@ -1545,6 +1545,23 @@ Checks whose guarantee is narrower than their name suggests.
 - `output_log_coverage_warning` — `backend/app/services/output_log_coverage.py::output_log_coverage_warning`
 
 **Escape hatch.** The deposit is accepted and the file is stored; the deposited values stand unchecked.
+
+## Surface of a network
+
+### 86. Every state of a network has the same atoms and the same total charge (stoichiometry counted, isotopes as their element, a free electron as charge only), and a state holding a pseudo species, whose composition is not known, is refused.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `network_state_surface_mismatch`, `network_state_surface_undetermined` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `state_surface_key` — `backend/app/services/network_surface.py::state_surface_key`
+- `refuse_inconsistent_state_surface` — `backend/app/workflows/network_pdep.py::refuse_inconsistent_state_surface`
+
+**Escape hatch.** Correct the participants or stoichiometry of the state that differs, deposit it in its own network, or name a pseudo species by structure.
 
 ---
 

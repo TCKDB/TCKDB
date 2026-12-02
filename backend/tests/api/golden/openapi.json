@@ -35247,6 +35247,17 @@
           "network_ref": {
             "title": "Network Ref",
             "type": "string"
+          },
+          "surface_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surface Key"
           }
         },
         "required": [
@@ -35347,6 +35358,17 @@
               }
             ],
             "title": "Solve Temperature Min K"
+          },
+          "surface_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surface Key"
           }
         },
         "required": [
@@ -35476,6 +35498,17 @@
             },
             "title": "States",
             "type": "array"
+          },
+          "surface_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surface Key"
           },
           "workflow_tool_release": {
             "anyOf": [
@@ -37541,6 +37574,17 @@
             "title": "State Count",
             "type": "integer"
           },
+          "surface_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surface Key"
+          },
           "workflow_tool_release": {
             "anyOf": [
               {
@@ -38690,6 +38734,18 @@
             ],
             "title": "Species Ref"
           },
+          "surface_key": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surface Key"
+          },
           "temperature_max": {
             "anyOf": [
               {
@@ -38711,6 +38767,18 @@
               }
             ],
             "title": "Temperature Min"
+          },
+          "well_species_entry_ref": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Well Species Entry Ref"
           },
           "workflow_tool": {
             "anyOf": [
@@ -108128,6 +108196,42 @@
             }
           },
           {
+            "description": "Exact surface key of the network, e.g. H4N2.q0.",
+            "in": "query",
+            "name": "surface_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact surface key of the network, e.g. H4N2.q0.",
+              "title": "Surface Key"
+            }
+          },
+          {
+            "description": "A species entry that is a well of the network (not a fragment, not a bath gas).",
+            "in": "query",
+            "name": "well_species_entry_ref",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A species entry that is a well of the network (not a fragment, not a bath gas).",
+              "title": "Well Species Entry Ref"
+            }
+          },
+          {
             "in": "query",
             "name": "has_species",
             "required": false,
@@ -108687,6 +108791,42 @@
                 }
               ],
               "title": "Reaction Entry Ref"
+            }
+          },
+          {
+            "description": "Exact surface key of the network, e.g. H4N2.q0.",
+            "in": "query",
+            "name": "surface_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact surface key of the network, e.g. H4N2.q0.",
+              "title": "Surface Key"
+            }
+          },
+          {
+            "description": "A species entry that is a well of the network (not a fragment, not a bath gas).",
+            "in": "query",
+            "name": "well_species_entry_ref",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A species entry that is a well of the network (not a fragment, not a bath gas).",
+              "title": "Well Species Entry Ref"
             }
           },
           {

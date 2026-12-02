@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.182.1 - 2026-12-02
+
+No schema changed. The refusal-code list gains two codes of `POST /uploads/networks/pdep`: `network_state_surface_mismatch` (422: the states of the network do not all have the same atoms and the same total charge; `context` holds `state_keys` and `surfaces`, the surface key of each state by its local key) and `network_state_surface_undetermined` (422: a state holds a pseudo species, which has no composition; `context` holds `state_key` and `species_keys`). A surface key is `<Hill formula>.q<charge>`, for example `H4N2.q0`; the server computes it and no upload field takes it.
+
 ## 0.182.0 - 2026-12-02
 
 The calculation `quality` field is removed from every upload schema (`CalculationWithResultsPayload`, `CalculationIn` and the computed-species calculation), and `CalculationQuality` from `tckdb_schemas.enums`. Upload schemas forbid unknown fields, so a payload that still sends `quality` is refused with 422. A calculation's standing is its review status.

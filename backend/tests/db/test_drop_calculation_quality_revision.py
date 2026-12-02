@@ -86,9 +86,8 @@ def _insert_calculation(engine, quality: str) -> None:
         conn.execute(text("ALTER TABLE calculation ENABLE TRIGGER ALL"))
 
 
-def test_the_revision_sits_on_the_previous_head_and_is_the_only_head():
+def test_the_revision_sits_on_the_previous_revision():
     assert script_directory().get_revision(REVISION).down_revision == PREVIOUS
-    assert script_directory().get_heads() == [REVISION]
 
 
 def test_upgrade_drops_the_column_and_the_enum_and_round_trips(scratch_db):

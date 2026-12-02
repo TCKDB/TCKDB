@@ -70,3 +70,13 @@ bimolecular or termolecular to well is `association`, well to bimolecular or ter
 bimolecular or termolecular to bimolecular or termolecular is `exchange`. If you send `kind` it must agree, or the
 deposit is refused as `network_channel_kind_mismatch` (422). `mechanism` (`elementary` or `well_skipping`) is a
 separate axis and does not change the kind.
+
+## Surface key
+
+Every state of a network has the same atoms and the same total charge. The server sums each state's participants
+(stoichiometry counted, isotopes as their element, a free electron as charge only) and stores the result on the
+network as `surface_key`, `<Hill formula>.q<charge>`: `H4N2.q0`, `CHO2.q-1`. You do not send it. A network whose
+states give different keys is refused as `network_state_surface_mismatch` (422; `context.surfaces` gives each
+state's key by its local state key), and a state that holds a pseudo species as `network_state_surface_undetermined`
+(422). Search networks on one surface with `surface_key`, and networks in which a species entry is a well with
+`well_species_entry_ref`.

@@ -75,11 +75,21 @@ def test_a_state_holding_a_pseudo_species_is_refused_and_writes_no_network(db_co
     assert "id=" not in str(error)
 
 
-def test_over_http_each_refusal_is_a_422_with_its_code(client) -> None:
-    for species_entry, code in ((EXTRA_H, MISMATCH), (ANION, MISMATCH), (LUMP, UNDETERMINED)):
-        response = client.post("/api/v1/uploads/networks/pdep", json=_with_well(species_entry))
-        assert response.status_code == 422, response.text
-        assert response.json()["code"] == code
+@pytest.mark.parametrize("species_entry", [EXTRA_H, ANION])
+def test_over_http_a_state_off_the_surface_is_a_422_with_the_code(client, species_entry) -> None:
+    response = client.post("/api/v1/uploads/networks/pdep", json=_with_well(species_entry))
+    assert response.status_code == 422, response.text
+    body = response.json()
+    assert body["code"] == MISMATCH
+    assert body["context"]["state_keys"] == ["entrance", "well_RO2", "exit", "well_odd"]
+
+
+def test_over_http_a_pseudo_species_in_a_state_is_a_422_with_the_code(client) -> None:
+    response = client.post("/api/v1/uploads/networks/pdep", json=_with_well(LUMP))
+    assert response.status_code == 422, response.text
+    body = response.json()
+    assert body["code"] == UNDETERMINED
+    assert body["context"] == {"state_key": "well_odd", "species_keys": ["odd"]}
 
 
 def test_an_accepted_network_stores_its_surface_key(db_conn) -> None:
