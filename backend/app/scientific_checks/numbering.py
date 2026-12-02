@@ -53,6 +53,7 @@ READING_ORDER: tuple[str, ...] = (
     "Hessian method of a stored tolerance",
     "One-electron participants",
     "Conformer basins",
+    "Output log coverage",
 )
 
 

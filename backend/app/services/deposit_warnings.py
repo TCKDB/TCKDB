@@ -155,6 +155,7 @@ REGISTER_ENTRY: dict[str, int] = {
     "hessian_method_refined": 82,
     "one_electron_hf_substitution": 83,
     "conformer_basin_wide": 84,
+    "output_log_not_fully_read": 85,
 }
 
 #: Codes whose subject is a shared, deduplicated identity row (a species, a reaction, a literature entry, a ref

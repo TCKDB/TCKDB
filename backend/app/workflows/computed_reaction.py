@@ -166,6 +166,7 @@ from app.services.record_review import (
 )
 from app.services.scan_coordinate_conformance import collect_scan_coordinate_warnings
 from app.services.scf_stability_sources import link_scf_stability_sources
+from app.services.output_log_coverage import try_output_log_coverage_warning
 from app.services.software_banner_extraction import (
     try_reconcile_software_from_output_uploads,
 )
@@ -326,6 +327,13 @@ def _persist_calculation_unattributed(
     )
     if software_warning is not None and sp_energy_warnings is not None:
         sp_energy_warnings.append(software_warning)
+
+    # One warning per calculation for what its output logs left unread.
+    coverage_warning = try_output_log_coverage_warning(
+        session, calculation, calc_in.artifacts, field=f"calculations[{calc_in.key!r}].artifacts"
+    )
+    if coverage_warning is not None and sp_energy_warnings is not None:
+        sp_energy_warnings.append(coverage_warning)
 
     resolved_geom_id = geometry_id
     if calc_in.geometry_key is not None:

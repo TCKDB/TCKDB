@@ -46,6 +46,7 @@ from app.db.models.common import (
     ParameterSource,
     ParameterStatementKind,
 )
+from app.parser_registry import OUTPUT_LOG_READ_BY_PROGRAM
 from app.schemas.fragments.artifact import ArtifactIn
 from app.schemas.upload_warning import UploadWarning
 from app.services import (
@@ -447,7 +448,7 @@ def extract_and_store_calculation_parameters(
                     session, calculation, observed, parsed_software=software, artifact_kind=artifact_kind
                 )
             )
-            if software in ("gaussian", "orca"):
+            if "level_of_theory_check" in OUTPUT_LOG_READ_BY_PROGRAM.get(software, ()):
                 warnings.extend(
                     level_of_theory_warnings(
                         calculation,

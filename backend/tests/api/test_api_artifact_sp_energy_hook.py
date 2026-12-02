@@ -152,7 +152,8 @@ def _stored_energy(db_session: Session, calc_id: int) -> float | None:
 
 
 def _warning_codes(resp) -> list[str]:
-    return [w["code"] for w in resp.json().get("warnings", [])]
+    """The warning codes of a response, without the Molpro log's own ``output_log_not_fully_read``."""
+    return [w["code"] for w in resp.json().get("warnings", []) if w["code"] != "output_log_not_fully_read"]
 
 
 class TestSpEnergyHook:

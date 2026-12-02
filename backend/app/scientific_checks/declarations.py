@@ -151,6 +151,7 @@ from app.services import (
     hessian_method_deck_check,
     kinetics_declaration_resolution,
     network_energy_sources,
+    output_log_coverage,
     observation_identity_attach,
     parameter_reconciliation,
     reaction_resolution,
@@ -1582,6 +1583,25 @@ CHECK_A_CONFORMER_BASIN_HOLDS_STRUCTURES_ALL_WITHIN_TOLERANCE = ScientificCheck(
     channel=CodeChannel.upload_warning,
     enforced_by=(PythonCheck(conformer_resolution.wide_basin_warning),),
     escape_hatch="The deposit is accepted and the basin is kept whole; nothing is split.",
+)
+
+# ---------------------------------------------------------------------------
+# Output log coverage
+# ---------------------------------------------------------------------------
+
+CHECK_A_STORED_OUTPUT_LOG_IS_READ_IN_FULL = ScientificCheck(
+    group="Output log coverage",
+    sort_key=1,
+    code=output_log_coverage.W_OUTPUT_LOG_NOT_FULLY_READ,
+    asserts=(
+        "Everything TCKDB reads from the output log of a fully supported program, and that applies to the "
+        "calculation's type, was read from the calculation's output logs; a calculation whose logs leave any of it "
+        "unread is told the program and what was not read."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(output_log_coverage.output_log_coverage_warning),),
+    escape_hatch="The deposit is accepted and the file is stored; the deposited values stand unchecked.",
 )
 
 

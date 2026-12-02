@@ -18,6 +18,8 @@ from tests.api.test_api_artifact_sp_energy_hook import XYZ_CH4, _molpro_output_l
 from tests.api.test_deposit_warning_reads import _owner_key, _user
 
 CODE = "converged_opt_no_usable_energy"
+#: The Molpro log attached here is not checked against the declared level of theory.
+NOT_FULLY_READ = "output_log_not_fully_read"
 BASE = "/api/v1/scientific"
 
 
@@ -106,8 +108,9 @@ def test_two_phase_deposit_retires_the_warning_once_the_file_arrives(client, db_
     assert retirement.retired_reason_code == "artifact_attached"
     # History stays queryable through the service.
     kept = deposit_warnings_for(db_session, RT.calculation, [calc_id], include_retired=True)[calc_id]["items"]
-    assert [i.code for i in kept] == [CODE]
-    assert [i.code for i in deposit_warnings_for(db_session, RT.calculation, [calc_id])[calc_id]["items"]] == []
+    assert sorted(i.code for i in kept) == [CODE, NOT_FULLY_READ]
+    current = deposit_warnings_for(db_session, RT.calculation, [calc_id])[calc_id]["items"]
+    assert [i.code for i in current] == [NOT_FULLY_READ]
 
 
 def test_a_later_artifact_changes_nothing_more(client, db_session):
@@ -423,17 +426,17 @@ def test_the_envelope_loads_retired_warnings_only_for_a_published_curator(client
 
     def codes() -> list[str]:
         (entry,) = deposit_warning_envelope(db_session, RT.calculation, {calc_id: ref})["record_warnings"]
-        return [i.code for i in entry.items]
+        return sorted(i.code for i in entry.items)
 
-    assert codes() == []  # no actor published: anonymous
+    assert codes() == [NOT_FULLY_READ]  # no actor published: anonymous
     user = db_session.scalars(select(AppUser).where(AppUser.username == "testuser")).one()
     token = set_read_actor(ReadActor(user_id=user.id, role=AppUserRole.user))
     try:
-        assert codes() == []
+        assert codes() == [NOT_FULLY_READ]
     finally:
         reset_read_actor(token)
     token = set_read_actor(ReadActor(user_id=user.id, role=AppUserRole.curator))
     try:
-        assert codes() == [CODE]
+        assert codes() == [CODE, NOT_FULLY_READ]
     finally:
         reset_read_actor(token)
