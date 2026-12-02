@@ -52,7 +52,6 @@ const CHECK_ASKS: Record<string, string> = {
     polarizability_present: "A polarizability should be given when this representation is used.",
     polarizability_source_present_if_polarizability_present: "A computed polarizability should link the calculation it came from.",
     product_energy_sources_present: "Energy calculations should be linked for every product.",
-    quality_recorded: "A reviewer other than the depositor should have approved this calculation. The depositor's own quality claim does not count.",
     reactant_energy_sources_present: "Energy calculations should be linked for every reactant.",
     reaction_coordinate_designated_for_ts: "The frequency result that represents the entry must say which imaginary mode is the reaction coordinate. With one imaginary mode nothing needs saying. With more than one it does.",
     reaction_entry_present: "The record must be attached to a reaction entry.",

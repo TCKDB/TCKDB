@@ -21,7 +21,6 @@ from app.db.models.common import (
     CalculationDependencyRole,
     CalculationGeometryRole,
     CalculationInputGeometrySource,
-    CalculationQuality,
     CalculationType,
     ConstraintKind,
     CoordinateUnit,
@@ -234,7 +233,6 @@ class CalculationCoreBlock(BaseModel):
     calculation_id: int
     calculation_ref: str
     type: CalculationType
-    quality: CalculationQuality
     created_at: datetime
     review: RecordReviewBadge
 

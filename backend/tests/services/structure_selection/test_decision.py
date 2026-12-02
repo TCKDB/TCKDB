@@ -229,22 +229,21 @@ def test_a_unit_failing_only_on_an_applicable_finding_is_an_evidence_conflict():
 def test_the_administrative_key_directions_are_the_documented_ones():
     later = T0 + timedelta(days=1)
     ok, pending = RecordReviewStatus.approved, RecordReviewStatus.not_reviewed
-    base = admin_key(AdminPolicy.default, review=ok, quality_rank=1, created_at=T0, ordinal=5)
-    assert base < admin_key(AdminPolicy.default, review=pending, quality_rank=0, created_at=later, ordinal=9)  # review leads
-    assert admin_key(AdminPolicy.default, review=ok, quality_rank=0, created_at=T0, ordinal=1) < base  # quality ascending
-    assert admin_key(AdminPolicy.default, review=ok, quality_rank=1, created_at=later, ordinal=1) < base  # time descending
-    assert admin_key(AdminPolicy.default, review=ok, quality_rank=1, created_at=T0, ordinal=9) < base  # ordinal descending
-    assert admin_key(AdminPolicy.latest, review=RecordReviewStatus.rejected, quality_rank=3, created_at=later, ordinal=1) < admin_key(
-        AdminPolicy.latest, review=ok, quality_rank=0, created_at=T0, ordinal=1
+    base = admin_key(AdminPolicy.default, review=ok, created_at=T0, ordinal=5)
+    assert base < admin_key(AdminPolicy.default, review=pending, created_at=later, ordinal=9)  # review leads
+    assert admin_key(AdminPolicy.default, review=ok, created_at=later, ordinal=1) < base  # time descending
+    assert admin_key(AdminPolicy.default, review=ok, created_at=T0, ordinal=9) < base  # ordinal descending
+    assert admin_key(AdminPolicy.latest, review=RecordReviewStatus.rejected, created_at=later, ordinal=1) < admin_key(
+        AdminPolicy.latest, review=ok, created_at=T0, ordinal=1
     )
-    assert admin_key(AdminPolicy.earliest, review=ok, quality_rank=0, created_at=T0, ordinal=1) < admin_key(
-        AdminPolicy.earliest, review=ok, quality_rank=0, created_at=later, ordinal=1
+    assert admin_key(AdminPolicy.earliest, review=ok, created_at=T0, ordinal=1) < admin_key(
+        AdminPolicy.earliest, review=ok, created_at=later, ordinal=1
     )
-    assert ADMIN_KEY_SPEC["version"] == 2 and "ordinal descending" in ADMIN_KEY_SPEC["default"]
+    assert ADMIN_KEY_SPEC["version"] == 3 and "ordinal descending" in ADMIN_KEY_SPEC["default"]
 
 
 def test_under_review_and_not_reviewed_share_a_review_slot_in_the_administrative_key():
-    key = lambda status: admin_key(AdminPolicy.default, review=status, quality_rank=1, created_at=T0, ordinal=5)  # noqa: E731
+    key = lambda status: admin_key(AdminPolicy.default, review=status, created_at=T0, ordinal=5)  # noqa: E731
     assert key(RecordReviewStatus.under_review) == key(RecordReviewStatus.not_reviewed)
     assert key(RecordReviewStatus.approved) < key(RecordReviewStatus.under_review)
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from app.db.models.common import CalculationQuality, StructureDeterminationTargetKind, StructureFindingKind
+from app.db.models.common import RecordReviewStatus, StructureDeterminationTargetKind, StructureFindingKind
 from app.db.models.common import StructureFindingVerdict as V
 from app.services.selection_kernel import Applicability as A
 from app.services.structure_selection import assess_entry_structures
@@ -104,7 +104,7 @@ def test_the_order_of_the_two_same_target_results_does_not_change_the_verdict(db
 
 def test_a_rejected_result_with_one_imaginary_mode_does_not_rescue_a_usable_disproof(db_session):
     world = make_ts_world(db_session)
-    rejected_pass = freq(world, "rejected", [-1500.0, 100.0], quality=CalculationQuality.rejected)
+    rejected_pass = freq(world, "rejected", [-1500.0, 100.0], status=RecordReviewStatus.rejected)
     usable_disproof = freq(world, "usable", [100.0, 200.0])
     d = bundle(world, [rejected_pass, usable_disproof])
     a = assess(db_session, world)[d.public_ref]
@@ -116,7 +116,7 @@ def test_a_rejected_result_with_one_imaginary_mode_does_not_rescue_a_usable_disp
 def test_the_counter_case_a_usable_pass_with_a_rejected_disproof_is_supported(db_session):
     world = make_ts_world(db_session)
     usable_pass = freq(world, "usable", [-1500.0, 100.0])
-    rejected_disproof = freq(world, "rejected", [100.0, 200.0], quality=CalculationQuality.rejected)
+    rejected_disproof = freq(world, "rejected", [100.0, 200.0], status=RecordReviewStatus.rejected)
     d = bundle(world, [usable_pass, rejected_disproof])
     assert assess(db_session, world)[d.public_ref].physically_eligible
 

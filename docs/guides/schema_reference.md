@@ -1634,7 +1634,6 @@ the gap.
 |---|---|---|---|---|---|---|
 | `id` | BIGINT | no | — | — | — | not documented |
 | `type` | CalculationType (enum) | no | — | — | `opt`, `freq`, `sp`, `irc`, `scan`, `path_search`, `conf`, `composite` | not documented |
-| `quality` | CalculationQuality (enum) | no | raw | — | `raw`, `curated`, `rejected` | not documented |
 | `species_entry_id` | BIGINT | yes | — | species_entry.id | — | not documented |
 | `transition_state_entry_id` | BIGINT | yes | — | transition_state_entry.id | — | not documented |
 | `software_release_id` | BIGINT | yes | — | software_release.id | — | not documented |

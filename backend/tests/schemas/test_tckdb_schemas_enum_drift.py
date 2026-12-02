@@ -30,7 +30,6 @@ ENUM_PAIRS: list[tuple[type[Enum], type[Enum]]] = [
     (db_enums.AtomParamApplication, wire_enums.AtomParamApplication),
     (db_enums.CalculationDependencyRole, wire_enums.CalculationDependencyRole),
     (db_enums.CalculationGeometryRole, wire_enums.CalculationGeometryRole),
-    (db_enums.CalculationQuality, wire_enums.CalculationQuality),
     (db_enums.CalculationType, wire_enums.CalculationType),
     (db_enums.CompositeAssembly, wire_enums.CompositeAssembly),
     (db_enums.CompositeExtrapolationFormula, wire_enums.CompositeExtrapolationFormula),

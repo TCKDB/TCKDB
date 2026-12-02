@@ -19,7 +19,6 @@ from app.db.models.common import (
     ArtifactKind,
     CalculationDependencyRole,
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     ConstraintKind,
     IRCDirection,
@@ -600,7 +599,7 @@ def test_get_search_by_scf_stability_status_not_present(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Review / quality trust posture
+# Review trust posture
 # ---------------------------------------------------------------------------
 
 
@@ -653,29 +652,6 @@ def test_get_search_include_rejected_returns_them_sorted_last(
     assert "rejected" in statuses
     # Rejected has the worst review_rank (4), so it sorts last.
     assert statuses[-1] == "rejected"
-
-
-def test_get_search_quality_rejected_requires_opt_in(client, db_session):
-    """Default trust posture also excludes ``CalculationQuality.rejected``
-    even when review status is fine."""
-    _, entry, raw_calc = _make_species_owned_calc(db_session)
-    rejq_calc = make_calculation(
-        db_session, type=CalculationType.opt, species_entry_id=entry.id
-    )
-    rejq_calc.quality = CalculationQuality.rejected
-    db_session.flush()
-
-    body_default = client.get(SEARCH_URL + "?calculation_type=opt").json()
-    refs_default = _refs(body_default["records"])
-    assert raw_calc.public_ref in refs_default
-    assert rejq_calc.public_ref not in refs_default
-
-    body_opt = client.get(
-        SEARCH_URL
-        + "?calculation_type=opt&include_rejected_quality=true"
-    ).json()
-    refs_opt = _refs(body_opt["records"])
-    assert rejq_calc.public_ref in refs_opt
 
 
 # ---------------------------------------------------------------------------

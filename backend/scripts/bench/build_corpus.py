@@ -608,7 +608,6 @@ def build_corpus(db_name: str, plan: CorpusPlan, *, verbose: bool = True) -> dic
                 (
                     calc_id,
                     rng.choice(calc_types),
-                    "curated" if rng.random() < 0.25 else "raw",
                     entry_id,
                     rng.choice(software_release_ids),
                     rng.choice(workflow_release_ids),
@@ -621,7 +620,7 @@ def build_corpus(db_name: str, plan: CorpusPlan, *, verbose: bool = True) -> dic
             conn,
             "calculation",
             [
-                "id", "type", "quality", "species_entry_id",
+                "id", "type", "species_entry_id",
                 "software_release_id", "workflow_tool_release_id", "lot_id",
                 "literature_id", "created_at",
             ],

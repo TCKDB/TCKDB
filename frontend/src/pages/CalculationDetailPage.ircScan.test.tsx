@@ -11,7 +11,7 @@ const RESULT_NULLS = { sp: null, opt: null, freq: null, scan: null, irc: null, p
 
 function record(ref: string, type: "irc" | "scan", results: Record<string, unknown>) {
     return {
-        calculation: { calculation_ref: ref, type, quality: "raw", created_at: "2026-11-09T20:25:23", review: { status: "not_reviewed" } },
+        calculation: { calculation_ref: ref, type, created_at: "2026-11-09T20:25:23", review: { status: "not_reviewed" } },
         owner: {
             kind: "transition_state_entry",
             transition_state_entry: { transition_state_ref: "ts_one", transition_state_entry_ref: "tse_one", charge: 0, multiplicity: 3, status: "optimized", reaction_entry_ref: null },

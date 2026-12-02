@@ -177,9 +177,7 @@ from app.services.provenance_warnings import (
 )
 from app.services.relative_conformer_energy import compare as relative_conformer_energy_compare
 from app.services.scientific_read import species_calculations_search
-from app.services.trust.evaluator import (
-    _detect_calculation_hard_fail as detect_calculation_hard_fail,
-)
+from app.services.trust.rubrics import calculation_hard_fail_reason
 from app.workflows import network_pdep
 from app.workflows.thermo import (
     W_THERMO_SOURCE_ROLE_TYPE_MISMATCH,
@@ -733,7 +731,7 @@ CHECK_STORED_ARTIFACT_BYTES_MATCH_THEIR_DIGEST = ScientificCheck(
     enforced_by=(
         PythonCheck(load_artifact_bytes),
         PythonCheck(record_integrity_observation),
-        PythonCheck(detect_calculation_hard_fail),
+        PythonCheck(calculation_hard_fail_reason),
         DatabaseConstraint(
             table="artifact_integrity_event",
             name="ck_artifact_integrity_event_observed_digest_present_iff_read",

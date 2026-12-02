@@ -23,7 +23,6 @@ from app.db.models.common import (
     CalculationDependencyRole,
     CalculationGeometryRole,
     CalculationInputGeometrySource,
-    CalculationQuality,
     CalculationType,
     ConstraintKind,
     CoordinateUnit,
@@ -72,7 +71,6 @@ class CalculationCreateResolved(CalculationOwnerRequiredMixin, SchemaBase):
     """Internal calculation payload after scientific references are resolved to ids."""
 
     type: CalculationType
-    quality: CalculationQuality = CalculationQuality.raw
 
     species_entry_id: int | None = None
     transition_state_entry_id: int | None = None
@@ -91,7 +89,6 @@ class CalculationCreateResolved(CalculationOwnerRequiredMixin, SchemaBase):
 
 class CalculationUpdate(SchemaBase):
     type: CalculationType | None = None
-    quality: CalculationQuality | None = None
 
     software_release_id: int | None = None
     workflow_tool_release_id: int | None = None
@@ -102,7 +99,6 @@ class CalculationUpdate(SchemaBase):
 
 class CalculationRead(TimestampedReadSchema):
     type: CalculationType
-    quality: CalculationQuality
 
     species_entry_id: int | None = None
     transition_state_entry_id: int | None = None

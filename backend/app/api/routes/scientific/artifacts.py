@@ -30,7 +30,6 @@ from app.db.models.common import (
     ArtifactIntegrityDetectionContext,
     ArtifactIntegrityFinding,
     ArtifactKind,
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
 )
@@ -95,7 +94,6 @@ def artifacts_search_get(
     # calculation filters
     calculation_ref: str | None = Query(None),
     calculation_type: CalculationType | None = Query(None),
-    quality: CalculationQuality | None = Query(None),
     method: str | None = Query(None),
     basis: str | None = Query(None),
     software: str | None = Query(None),
@@ -140,7 +138,6 @@ def artifacts_search_get(
         bytes_max=bytes_max,
         calculation_ref=calculation_ref,
         calculation_type=calculation_type,
-        quality=quality,
         method=method,
         basis=basis,
         software=software,

@@ -3,7 +3,7 @@
 The correction (computed rubrics at the next version): an automated geometry-validation ``fail`` is a curator-attention
 signal (see ``CalculationGeometryValidation``), not a hard failure. A record is not ``hard_failed`` because a source
 calculation's automated identity check said ``fail``, so the H298 assessor, which blocks on ``evidence.hard_fail_reason``,
-does not exclude it for that reason alone. Rejected calculation quality, broken artifact custody and the other
+does not exclude it for that reason alone. Broken artifact custody and the other
 structural hard fails still block exactly as before.
 
 Each scenario states the main-branch answer and the answer now. The H298 golden (``test_h298_golden.py``) is synthetic
@@ -15,9 +15,9 @@ from __future__ import annotations
 import pytest
 
 from app.db.models.calculation import CalculationGeometryValidation
-from app.db.models.common import CalculationQuality, ThermoCalculationRole, ThermoTargetKind, ValidationStatus
+from app.db.models.common import ThermoCalculationRole, ThermoTargetKind, ValidationStatus
 from app.services.thermo_selection import H298Request, Outcome, select_h298
-from tests.services.scientific_read._factories import attach_thermo_source_calculation, make_calculation
+from tests.services.scientific_read._factories import attach_thermo_source_calculation, break_custody, make_calculation
 from tests.services.thermo_selection._support import make_thermo, protocol, species_entry_for
 
 EQUILIBRIUM = H298Request(target_kind=ThermoTargetKind.equilibrium_ensemble)
@@ -31,7 +31,7 @@ def methane(db_session):
 def _source(session, entry, thermo, *, role=ThermoCalculationRole.opt, geometry=None, rejected=False):
     calc = make_calculation(session, species_entry_id=entry.id)
     if rejected:
-        calc.quality = CalculationQuality.rejected
+        break_custody(session, calc)
     if geometry is not None:
         session.add(
             CalculationGeometryValidation(
@@ -79,8 +79,8 @@ def test_p2_a_geometry_fail_does_not_let_a_competitor_win_by_exclusion(db_sessio
     assert _blocking(result, g4) == () and _blocking(result, g3) == ()
 
 
-def test_p3_a_rejected_quality_source_still_blocks_even_with_a_geometry_fail(db_session, methane):
-    """No change: quality=rejected is a confirmed unusable calculation."""
+def test_p3_a_custody_broken_source_still_blocks_even_with_a_geometry_fail(db_session, methane):
+    """Broken artifact custody is a hard failure whatever the geometry check says."""
     thermo = make_thermo(db_session, methane, proto=protocol("g4"))
     _source(db_session, methane, thermo, geometry=ValidationStatus.fail, rejected=True)
     result = _run(db_session, methane)
@@ -113,7 +113,7 @@ def test_p6_the_geometry_fail_stays_visible_as_advisory_evidence(db_session, met
     advisory = next(a for a in result.assessments if a.thermo_ref == thermo.public_ref).advisory
     assert any(item.startswith("evidence_check_warning:") and "geometry_validation" in item for item in advisory), advisory
     # ...and the assessment names the trust-contract version that produced its verdict.
-    assert {"evidence_rubric:computed_thermo", "evidence_rubric_version:1"} <= set(advisory), advisory
+    assert {"evidence_rubric:computed_thermo", "evidence_rubric_version:2"} <= set(advisory), advisory
 
 
 def test_p7_two_g4_records_one_with_a_geometry_fail_compete_and_say_why_there_are_two(db_session, methane):

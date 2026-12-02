@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.db.models.common import CalculationQuality, CalculationType, ConstraintKind
+from app.db.models.common import CalculationType, ConstraintKind
 from app.schemas.entities.calculation import (
     CalculationCreateResolved,
     CalculationDependencyCreate,
@@ -27,7 +27,6 @@ def test_calculation_create_request_requires_exactly_one_owner() -> None:
 
     request = CalculationCreateRequest(
         type=CalculationType.freq,
-        quality=CalculationQuality.curated,
         species_entry_id=1,
         software_release={"name": "Gaussian"},
         level_of_theory={"method": "wB97X-D"},

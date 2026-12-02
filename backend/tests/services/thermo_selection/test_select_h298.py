@@ -10,7 +10,6 @@ from sqlalchemy import func, select
 from app.api.error_contract import CodedValueError
 from app.api.errors import NotFoundError
 from app.db.models.common import (
-    CalculationQuality,
     EnthalpyReferenceKind,
     PhaseKind,
     ScientificOriginKind,
@@ -37,6 +36,7 @@ from app.services.thermo_selection import (
 from app.services.thermo_selection.models import Applicability
 from tests.services.scientific_read._factories import (
     attach_thermo_source_calculation,
+    break_custody,
     make_calculation,
     make_conformer_group,
     make_lot,
@@ -222,7 +222,7 @@ def test_a_records_recipe_evidence_is_only_what_it_links_not_a_siblings(db_sessi
 def test_a_blocking_validation_failure_removes_a_candidate_from_the_competition(db_session, methane):
     bad = g4(db_session, methane, age_days=9)
     calc = make_calculation(db_session, species_entry_id=methane.id)
-    calc.quality = CalculationQuality.rejected
+    break_custody(db_session, calc)
     attach_thermo_source_calculation(db_session, thermo=bad, calculation=calc, role=ThermoCalculationRole.opt)
     kept = g3(db_session, methane, age_days=1)
     result = run(db_session, methane)

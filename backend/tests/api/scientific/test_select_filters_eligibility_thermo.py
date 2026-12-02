@@ -19,7 +19,6 @@ import copy
 import pytest
 
 from app.db.models.common import (
-    CalculationQuality,
     PhaseKind,
     SubmissionRecordType,
     ThermoCalculationRole,
@@ -29,6 +28,7 @@ from app.services.thermo_selection import replay_decision, replay_matches
 from app.services.thermo_selection.manifest import ReplayError
 from tests.services.scientific_read._factories import (
     attach_thermo_source_calculation,
+    break_custody,
     make_calculation,
     make_lot,
     make_software_release,
@@ -91,7 +91,7 @@ def source(
         workflow_tool_release_id=tool.id if tool else None,
     )
     if rejected:
-        calc.quality = CalculationQuality.rejected
+        break_custody(session, calc)
     attach_thermo_source_calculation(session, thermo=thermo, calculation=calc, role=role)
     if calc_status is not None:
         set_review(session, record_type=SubmissionRecordType.calculation, record_id=calc.id, status=calc_status)

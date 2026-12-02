@@ -127,7 +127,6 @@ _register_search(
                 "transition_state_ref",
                 "owner_kind",
                 "calculation_type",
-                "quality",
                 "has_result",
                 "has_artifacts",
                 "has_input_geometry",
@@ -152,7 +151,6 @@ _register_search(
                 "parameter_value",
                 "canonical_parameter_key",
                 "canonical_parameter_value",
-                "include_rejected_quality",
             }
         ),
         include_tokens=CALCULATION_INCLUDES,
@@ -442,7 +440,6 @@ _register_search(
                 "bytes_max",
                 "calculation_ref",
                 "calculation_type",
-                "quality",
                 "method",
                 "basis",
                 "software",

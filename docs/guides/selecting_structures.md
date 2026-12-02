@@ -48,7 +48,7 @@ defaults; the client libraries invent none.
 | `quantity` | `electronic_energy` or `zero_kelvin_energy`. `null` is allowed only for `qualify_evidence` (a structural claim with no number). Enthalpy, Gibbs energy, barrier and rate are recognised but deferred and are refused with `structure_selection_unsupported`. |
 | `coverage_requirement` | `known_values` (order what is known, conditional on it) or `all_requested_members` (every requested member must be eligible and comparable). |
 | `validation_claim` | `local_minimum`, `first_order_saddle`, `higher_order_saddle` or `reactive_connectivity`. |
-| `min_review_status`, `permitted_quality` | Floors on review and calculation quality, applied on top of the read profile. |
+| `min_review_status` | A floor on review status, applied on top of the read profile. |
 | `geometry_ref`, `member_refs` | Restrict to one geometry (`geom_...`) or named members. |
 | `recipe`, `require_stable_reference` | The method recipe the caller asserts, and whether a stable reference is required. |
 | `require_connectivity` | Transition states only. |

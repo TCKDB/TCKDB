@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from tckdb_schemas.fragments.version import VersionRef
 from tckdb_schemas.structure_declarations import ActualProtocolDeclaration
 
-from app.db.models.common import CalculationQuality, RecordReviewStatus
+from app.db.models.common import RecordReviewStatus
 from app.schemas.reads.scientific_common import ProfiledRequestEcho
 from app.schemas.reads.scientific_selection_common import (
     CalculationProvenanceFilters,
@@ -85,11 +85,6 @@ class _StrictRequest(BaseModel):
     min_review_status: RecordReviewStatus | None = Field(
         default=None, description="A stricter review floor than the read profile's. Applied at every owning grain."
     )
-    permitted_quality: list[CalculationQuality] | None = Field(
-        default=None,
-        max_length=3,
-        description="Calculation qualities that qualify. Omitted: raw and curated (never rejected).",
-    )
     geometry_ref: str | None = Field(default=None, min_length=1, max_length=64, description="A fixed-geometry target (a public geom_ ref).")
     member_refs: list[str] | None = Field(
         default=None,
@@ -118,8 +113,7 @@ class _StrictRequest(BaseModel):
     eligibility: FindingsEligibilityIn = Field(
         default_factory=FindingsEligibilityIn,
         description="Lift named eligibility defaults: a unit's rejected or deprecated review status, a confirmed finding "
-        "about a source. A rejected calculation quality is lifted by listing `rejected` in `permitted_quality`. Every "
-        "default is applied unless lifted; the answer lists each.",
+        "about a source. Every default is applied unless lifted; the answer lists each.",
     )
 
     @field_validator("quantity")
@@ -152,7 +146,6 @@ def _build(body: _StrictRequest, grain: Grain, intent: Intent, *, claim: Validat
         coverage=body.coverage_requirement,
         validation_claim=claim,
         min_review_status=body.min_review_status,
-        permitted_quality=frozenset(body.permitted_quality) if body.permitted_quality is not None else None,
         geometry_ref=body.geometry_ref,
         member_refs=tuple(body.member_refs) if body.member_refs is not None else None,
         recipe=body.recipe.model_dump(mode="json", exclude_none=True) if body.recipe is not None else None,
@@ -263,7 +256,6 @@ class StructureSelectionRequestEcho(ProfiledRequestEcho):
     coverage: str
     validation_claim: str | None = None
     min_review_status: RecordReviewStatus | None = None
-    permitted_quality: list[str]
     geometry_ref: str | None = None
     member_refs: list[str] | None = None
     recipe: dict[str, Any] | None = None

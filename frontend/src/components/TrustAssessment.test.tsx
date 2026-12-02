@@ -62,16 +62,16 @@ describe("TrustAssessment", () => {
     })
 
     it("puts a hard failure before the badge and opens the checks", () => {
-        render(<TrustAssessment trust={{ ...TRUST, trust_status: "hard_failed", evidence: { ...TRUST.evidence, hard_fail_reason: "calculation_rejected" } }} headingId="trust-x" />)
+        render(<TrustAssessment trust={{ ...TRUST, trust_status: "hard_failed", evidence: { ...TRUST.evidence, hard_fail_reason: "calculation_missing" } }} headingId="trust-x" />)
         const note = document.querySelector('[data-component="trust-hard-fail"]')!
-        expect(note.textContent).toContain("Hard failure: calculation rejected")
-        expect(note.textContent).toContain("A curator marked the calculation unusable.")
+        expect(note.textContent).toContain("Hard failure: calculation missing")
+        expect(note.textContent).toContain("The calculation this verdict is about could not be loaded.")
         const badge = screen.getByText("hard failed")
         expect(note.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
     it("opens the checks for a hard failure even when every check passed", () => {
-        render(<TrustAssessment trust={{ ...TRUST, trust_status: "hard_failed", evidence: { ...TRUST.evidence, checks: { arrhenius_parameters_complete: "passed" }, hard_fail_reason: "calculation_rejected" } }} headingId="trust-x" />)
+        render(<TrustAssessment trust={{ ...TRUST, trust_status: "hard_failed", evidence: { ...TRUST.evidence, checks: { arrhenius_parameters_complete: "passed" }, hard_fail_reason: "calculation_missing" } }} headingId="trust-x" />)
         expect(document.querySelector("details")).toHaveAttribute("open")
     })
 

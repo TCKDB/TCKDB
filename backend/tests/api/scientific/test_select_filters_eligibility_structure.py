@@ -12,8 +12,8 @@ import copy
 
 import pytest
 
-from app.db.models.common import CalculationQuality, StructureFindingKind, SubmissionRecordType
 from app.db.models.common import RecordReviewStatus as S
+from app.db.models.common import StructureFindingKind, SubmissionRecordType
 from app.services.structure_selection import replay_matches
 from app.services.structure_selection.manifest import ReplayError, replay_structure_decision
 from tests.services.scientific_read._factories import make_lot, make_software_release
@@ -22,7 +22,7 @@ from tests.services.structure_selection._support import declaration, make_world
 
 API = "/api/v1/scientific"
 CALC_DEFAULTS = [
-    "rejected_review_status", "deprecated_review_status", "confirmed_blocking_findings", "rejected_calculation_quality"
+    "rejected_review_status", "deprecated_review_status", "confirmed_blocking_findings"
 ]
 
 
@@ -103,7 +103,7 @@ def test_every_default_is_echoed_per_grain(client, db_session):
     assert [e["name"] for e in body["eligibility"]] == CALC_DEFAULTS
     assert all(e["applied"] and e["source"] == "default" for e in body["eligibility"])
     conformers = client.post(conformer_url(world.entry), json={}).json()
-    assert [e["name"] for e in conformers["eligibility"]] == CALC_DEFAULTS  # the quality default is echoed at every grain
+    assert [e["name"] for e in conformers["eligibility"]] == CALC_DEFAULTS
 
 
 def test_include_rejected_admits_exactly_the_rejected_calculation_and_says_so(client, db_session):
@@ -127,27 +127,6 @@ def test_include_rejected_admits_exactly_the_rejected_calculation_and_says_so(cl
     both = post(client, world, {"eligibility": {"include_rejected": True, "include_deprecated": True}}).json()
     assert unit(both, deprecated)["passed_only_by_override"] == ["deprecated_review_status"]
     assert both["selected_refs"] == [deprecated.public_ref]
-
-
-def test_a_rejected_quality_is_lifted_by_permitting_it_and_the_echo_says_so(client, db_session):
-    world = make_world(db_session)
-    ok = world.sp("ok", -76.40, declared=declaration())
-    bad = world.sp("bad", -76.90, declared=declaration(), quality=CalculationQuality.rejected)
-    world.settle()
-    default = post(client, world).json()
-    assert default["selected_refs"] == [ok.public_ref]
-    assert entry_of(default, "rejected_calculation_quality")["excluded"] == 1
-    assert entry_of(default, "rejected_calculation_quality")["source"] == "default"
-
-    lifted = post(client, world, {"permitted_quality": ["raw", "curated", "rejected"]}).json()
-    echo = entry_of(lifted, "rejected_calculation_quality")
-    assert (echo["applied"], echo["source"], echo["admitted_by_override"]) == (False, "request", 1)
-    assert unit(lifted, bad)["passed_only_by_override"] == ["rejected_calculation_quality"]
-    assert lifted["selected_refs"] == [bad.public_ref]
-    # a quality the caller simply does not permit is the caller's own narrowing, not an eligibility default
-    narrowed = post(client, world, {"permitted_quality": ["curated"]}).json()
-    assert entry_of(narrowed, "rejected_calculation_quality")["applied"] is True
-    assert narrowed["funnel"]["removed_by_filters"] >= 1
 
 
 def test_a_confirmed_finding_excludes_by_default_and_is_still_disclosed_when_lifted(client, db_session):
@@ -175,7 +154,7 @@ def test_an_override_never_lifts_a_failure_of_the_claim_itself(client, db_sessio
     world.sp("no_energy", None, declared=declaration())
     world.settle()
     lift = {"include_rejected": True, "include_deprecated": True, "include_confirmed_findings": True}
-    body = post(client, world, {"eligibility": lift, "permitted_quality": ["raw", "curated", "rejected"]}).json()
+    body = post(client, world, {"eligibility": lift}).json()
     assert body["units"][0]["applicability"] == "unresolved" and body["selected_refs"] == []
 
 

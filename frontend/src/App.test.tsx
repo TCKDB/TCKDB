@@ -420,7 +420,7 @@ describe.each(publicRoutes)("route shell %s", (path, heading, ref) => {
             server.use(http.get("/api/v1/scientific/calculations/:ref", () => HttpResponse.json({
                 record: {
                     calculation: {
-                        calculation_ref: "calc_abc", type: "sp", quality: "raw",
+                        calculation_ref: "calc_abc", type: "sp",
                         created_at: "2026-07-21T12:06:50.748258",
                         review: { status: "not_reviewed" },
                     },

@@ -702,7 +702,7 @@ intent?: string                     # recorded_minimum | protocol_coverage (calc
 quantity?: string | null            # electronic_energy (default) | zero_kelvin_energy; null only for qualify_evidence
 coverage_requirement?: "known_values" | "all_requested_members"
 validation_claim?: "local_minimum" | "first_order_saddle" | "higher_order_saddle" | "reactive_connectivity"
-min_review_status?, permitted_quality?, geometry_ref? ("geom_"), member_refs?, recipe?, require_stable_reference?
+min_review_status?, geometry_ref? ("geom_"), member_refs?, recipe?, require_stable_reference?
 require_connectivity?: boolean      # transition states only
 administrative_policy?, result_mode?, repeat_policy?
 profile?: "exploratory" | "curated"
@@ -729,7 +729,7 @@ certificate: "local_minimum_any_surface" | "local_minimum_on_energy_surface"   #
 level: {level_of_theory_ref ("lot_") | composite_scheme_ref ("csch_")}   # relative energies: required, exactly one ref
 candidate, reference: {level: {level_of_theory_ref | composite_scheme_ref}, recipe?}   # comparison: required
 pairing: "same_geometry" | "same_basin"   # comparison: required, no default
-member_refs? ("cg_"), recipe?, coverage_requirement?, repeat_policy?, min_review_status?, permitted_quality?, require_stable_reference?, profile?
+member_refs? ("cg_"), recipe?, coverage_requirement?, repeat_policy?, min_review_status?, require_stable_reference?, profile?
 ```
 
 Output: the server response, unchanged. Quote `outcome`, `basis` and `claims.statement` verbatim. Members are ordered by conformer ref

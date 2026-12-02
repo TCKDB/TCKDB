@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.db.models.common import (
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     ConformerSelectionKind,
     RecordReviewStatus,
@@ -148,14 +147,11 @@ class SpeciesCalculationsSearchRequest(BaseModel):
     dft_rung_min: DftRungBound = None
     dft_rung_max: DftRungBound = None
     scientific_origin: ScientificOriginKind | None = None
-    calculation_quality: CalculationQuality | None = None
 
     # Trust filters (shallow)
     min_review_status: RecordReviewStatus | None = None
     include_rejected: bool = False
     include_deprecated: bool = False
-    # Orthogonal to review's ``rejected`` — opts in CalculationQuality.rejected.
-    include_rejected_quality: bool = False
 
     # Sort / pagination. ``ranking`` is an explicit request for another display order; it is echoed as
     # ``request.sort.requested_by``.
@@ -215,7 +211,6 @@ class CalculationCoreBlock(BaseModel):
     calculation_id: int
     calculation_ref: str
     calculation_type: CalculationType
-    calculation_quality: CalculationQuality
     created_at: datetime
     review: RecordReviewBadge
 

@@ -16,7 +16,6 @@ from app.db.models.calculation import (
 )
 from app.db.models.common import (
     CalculationDependencyRole,
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -75,7 +74,6 @@ def _ts_calc(db_session, *, reaction_entry, tag: str):
         transition_state_entry_id=tse.id,
         lot_id=make_lot(db_session).id,
     )
-    calc.quality = CalculationQuality.curated
     calc.software_release_id = release.id
     attach_opt_result(db_session, calculation=calc, final_energy_hartree=-10.0)
     attach_geometry_validation(
@@ -222,7 +220,7 @@ def test_full_include_trust_attaches_kinetics_trust(client, db_session):
     assert trust is not None
     assert trust["review_status"] == "approved"
     assert trust["evidence"]["rubric"] == "computed_kinetics"
-    assert trust["evidence"]["rubric_version"] == 1
+    assert trust["evidence"]["rubric_version"] == 2
     assert trust["llm_precheck"] == {
         "enabled": False,
         "label": "not_run",
@@ -298,7 +296,7 @@ def test_full_include_trust_attaches_calculation_trust(client, db_session):
     assert trust is not None
     assert trust["review_status"] == "approved"
     assert trust["evidence"]["rubric"] == "computed_calculation"
-    assert trust["evidence"]["rubric_version"] == 1
+    assert trust["evidence"]["rubric_version"] == 2
     assert trust["llm_precheck"]["enabled"] is False
     assert trust["llm_precheck"]["label"] == "not_run"
     assert "record_id" not in trust["evidence"]
@@ -386,7 +384,7 @@ def test_full_include_trust_exposes_record_id_when_internal_ids_allowed(
 
 
 # ---------------------------------------------------------------------------
-# Quality / mutation guarantees
+# Mutation guarantees
 # ---------------------------------------------------------------------------
 
 
@@ -490,7 +488,7 @@ def test_full_include_trust_attaches_ts_trust(client, db_session):
     assert trust["is_certified"] is False
     assert trust["evidence"]["record_type"] == "transition_state_entry"
     assert trust["evidence"]["rubric"] == "computed_transition_state"
-    assert trust["evidence"]["rubric_version"] == 2
+    assert trust["evidence"]["rubric_version"] == 3
     checks = trust["evidence"]["checks"]
     assert checks, "the TS rubric ran, so the check map cannot be empty"
     assert set(checks.values()) <= {

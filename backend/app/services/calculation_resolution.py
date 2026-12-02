@@ -558,7 +558,6 @@ def resolve_calculation_create_request(
 
     return CalculationCreateResolved(
         type=request.type,
-        quality=request.quality,
         species_entry_id=request.species_entry_id,
         transition_state_entry_id=request.transition_state_entry_id,
         software_release_id=software_release.id if software_release else None,
@@ -588,7 +587,6 @@ def persist_calculation(
 
     calculation = Calculation(
         type=resolved.type,
-        quality=resolved.quality,
         species_entry_id=resolved.species_entry_id,
         transition_state_entry_id=resolved.transition_state_entry_id,
         software_release_id=resolved.software_release_id,
@@ -916,7 +914,7 @@ def _load_sp_owner_ids(
     each other's answer -- a foreign ``sp`` on a different species_entry
     or a different transition_state_entry must never satisfy this.
 
-    Quality and review status are not checked, matching
+    Review status is not checked, matching
     ``_load_sp_lot_pairs``: the question is "was an independent sp
     actually run for this owner", not "was it a good one".
     """
@@ -2360,7 +2358,6 @@ def resolve_and_persist_calculation_with_results(
     )
     request = CalculationCreateRequest(
         type=calc_upload.type,
-        quality=calc_upload.quality,
         species_entry_id=species_entry_id,
         transition_state_entry_id=transition_state_entry_id,
         software_release=calc_upload.software_release,

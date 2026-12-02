@@ -259,7 +259,6 @@ class TestValidationPersistence:
             CalculationGeometryValidation,
         )
         from app.db.models.common import (
-            CalculationQuality,
             CalculationType,
             MoleculeKind,
             StereoKind,
@@ -287,7 +286,6 @@ class TestValidationPersistence:
 
             calc = Calculation(
                 type=CalculationType.opt,
-                quality=CalculationQuality.raw,
                 species_entry_id=entry.id,
             )
             session.add(calc)
@@ -323,7 +321,6 @@ class TestValidationPersistence:
             CalculationGeometryValidation,
         )
         from app.db.models.common import (
-            CalculationQuality,
             CalculationType,
             MoleculeKind,
             StereoKind,
@@ -351,7 +348,6 @@ class TestValidationPersistence:
 
             calc = Calculation(
                 type=CalculationType.opt,
-                quality=CalculationQuality.raw,
                 species_entry_id=entry.id,
             )
             session.add(calc)

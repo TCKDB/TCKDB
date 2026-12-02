@@ -82,7 +82,7 @@ const transportRecord = {
     evidence_summary: { source_calculation_count: 1, has_source_calculations: true, has_lj_parameters: true, has_dipole_moment: true, has_polarizability: true, has_rotational_relaxation: true, has_literature_source: false },
     available_sections: { has_source_calculations: true, has_review: false },
     source_calculations: [{
-        role: "dipole", calculation_ref: "calc_t1", calculation_type: "sp", quality: "ok", created_at: "2026-07-29T08:26:29",
+        role: "dipole", calculation_ref: "calc_t1", calculation_type: "sp", created_at: "2026-07-29T08:26:29",
         review: { status: "not_reviewed" }, level_of_theory: lotB,
     }],
 }

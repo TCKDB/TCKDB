@@ -438,7 +438,6 @@ def _print_species_calc_record(rec: dict[str, Any]) -> None:
         f"    {_ref_id(species, 'species_entry_ref', 'species_entry_id')}",
         f"{_ref_id(calc, 'calculation_ref', 'calculation_id')}",
         f"type={calc.get('calculation_type')}",
-        f"quality={calc.get('calculation_quality')}",
         f"review={(calc.get('review') or {}).get('status')}",
     )
     if energy:

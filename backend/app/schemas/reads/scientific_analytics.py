@@ -30,7 +30,6 @@ from pydantic import BaseModel, Field
 
 from app.db.models.common import (
     ArrheniusAUnits,
-    CalculationQuality,
     CalculationType,
     KineticsDegeneracyConvention,
     KineticsDirection,
@@ -419,7 +418,6 @@ class CalculationAnalyticsRecord(BaseModel):
     calculation_ref: str
 
     calculation_type: CalculationType
-    quality: CalculationQuality
 
     electronic_energy_hartree: float | None = None
     final_energy_hartree: float | None = None

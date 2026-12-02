@@ -187,7 +187,6 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
             {
                 calculation_ref: "calc_yu6nspewwco74qzh6lwgh6ewxy",
                 type: "opt",
-                quality: "raw",
                 review: { status: "not_reviewed" },
                 level_of_theory: { method: "b3lyp", basis: "def2tzvp", display: "b3lyp/def2tzvp" },
                 software_release: { software: "Gaussian" },
@@ -196,7 +195,6 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
             {
                 calculation_ref: "calc_heds3dt3dsqxmqkcchibvbtwi4",
                 type: "irc",
-                quality: "raw",
                 review: { status: "not_reviewed" },
                 level_of_theory: { method: "b3lyp", basis: "def2tzvp", display: "b3lyp/def2tzvp" },
                 software_release: { software: "Gaussian" },
@@ -764,10 +762,10 @@ describe("TransitionStateEntryPage", () => {
             HttpResponse.json({
                 record: mockRecord({
                     calculations: [
-                        { calculation_ref: "calc_irc", type: "irc", quality: "raw", review: { status: "not_reviewed" }, level_of_theory: null, software_release: null, workflow_tool_release: null },
-                        { calculation_ref: "calc_sp", type: "sp", quality: "raw", review: { status: "not_reviewed" }, level_of_theory: null, software_release: null, workflow_tool_release: null },
-                        { calculation_ref: "calc_opt", type: "opt", quality: "raw", review: { status: "not_reviewed" }, level_of_theory: null, software_release: null, workflow_tool_release: null },
-                        { calculation_ref: "calc_freq", type: "freq", quality: "raw", review: { status: "not_reviewed" }, level_of_theory: null, software_release: null, workflow_tool_release: null },
+                        { calculation_ref: "calc_irc", type: "irc", review: { status: "not_reviewed" }, level_of_theory: null, software_release: null, workflow_tool_release: null },
+                        { calculation_ref: "calc_sp", type: "sp", review: { status: "not_reviewed" }, level_of_theory: null, software_release: null, workflow_tool_release: null },
+                        { calculation_ref: "calc_opt", type: "opt", review: { status: "not_reviewed" }, level_of_theory: null, software_release: null, workflow_tool_release: null },
+                        { calculation_ref: "calc_freq", type: "freq", review: { status: "not_reviewed" }, level_of_theory: null, software_release: null, workflow_tool_release: null },
                     ],
                 }),
             })
@@ -787,7 +785,6 @@ describe("TransitionStateEntryPage", () => {
                     calculations: [{
                         calculation_ref: "calc_energy",
                         type: "sp",
-                        quality: "raw",
                         review: { status: "not_reviewed" },
                         level_of_theory: null,
                         software_release: null,
@@ -810,7 +807,6 @@ describe("TransitionStateEntryPage", () => {
                     calculations: [{
                         calculation_ref: "calc_molpro",
                         type: "sp",
-                        quality: "raw",
                         review: { status: "not_reviewed" },
                         level_of_theory: null,
                         software_release: { software: "Molpro", version: null },
@@ -831,7 +827,6 @@ describe("TransitionStateEntryPage", () => {
                     calculations: [{
                         calculation_ref: "calc_versioned",
                         type: "opt",
-                        quality: "raw",
                         review: { status: "not_reviewed" },
                         level_of_theory: { method: "b3lyp", basis: "def2tzvp", display: "b3lyp/def2tzvp" },
                         software_release: { software: "Gaussian", version: "16" },
@@ -1073,7 +1068,7 @@ describe("TransitionStateEntryPage", () => {
                 HttpResponse.json({
                     record: mockRecord({
                         calculations: [{
-                            calculation_ref: "calc_ps", type: "path_search", quality: "raw", review: { status: "not_reviewed" },
+                            calculation_ref: "calc_ps", type: "path_search", review: { status: "not_reviewed" },
                             level_of_theory: { level_of_theory_ref: "lot_gfn2", method: "gfn2", basis: null, display: "gfn2" },
                             software_release: null, workflow_tool_release: null,
                         }],
@@ -1158,7 +1153,6 @@ describe("TransitionStateEntryPage", () => {
                             calculations: [{
                                 calculation_ref: "calc_sib_sp",
                                 type: "sp",
-                                quality: "raw",
                                 review: { status: "not_reviewed" },
                                 level_of_theory: { method: "MRCI+Davidson", basis: "aug-cc-pV(T+d)Z", display: "MRCI+Davidson/aug-cc-pV(T+d)Z" },
                                 software_release: { software: "Molpro", version: null },
@@ -1178,7 +1172,6 @@ describe("TransitionStateEntryPage", () => {
                             calculations: [{
                                 calculation_ref: "calc_sib2_sp",
                                 type: "sp",
-                                quality: "raw",
                                 review: { status: "not_reviewed" },
                                 level_of_theory: { method: "MRCI+Davidson", basis: "aug-cc-pV(T+d)Z", display: "MRCI+Davidson/aug-cc-pV(T+d)Z" },
                                 software_release: { software: "Molpro", version: null },
@@ -1278,7 +1271,6 @@ function siblingCalculation(ref: string, type: string, method: string, softwareN
     return {
         calculation_ref: ref,
         type,
-        quality: "raw",
         review: { status: "not_reviewed" },
         level_of_theory: { method, basis: "def2-tzvp", display: `${method}/def2-tzvp` },
         software_release: { software: softwareName, version: "6.0" },

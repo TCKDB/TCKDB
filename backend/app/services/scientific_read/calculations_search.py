@@ -60,7 +60,6 @@ from app.db.models.calculation import (
     CalculationSPResult,
 )
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     SCFStabilityStatus,
     SubmissionRecordType,
@@ -128,7 +127,6 @@ _MEANINGFUL_FILTER_FIELDS: tuple[str, ...] = (
     "transition_state_ref",
     "owner_kind",
     "calculation_type",
-    "quality",
     "has_result",
     "has_artifacts",
     "has_input_geometry",
@@ -270,7 +268,7 @@ def search_calculations(
     if short_circuit:
         return _empty_response(request, includes, offset, limit)
 
-    # Build the filter query. ``quality`` is a filter (below), never an ordering key.
+    # Build the filter query.
     stmt = select(Calculation.id, Calculation.created_at)
     stmt = _apply_owner_filters(
         stmt,
@@ -296,16 +294,6 @@ def search_calculations(
         dependency_role=request.dependency_role,
     )
     stmt = _apply_parameter_filters(stmt, request)
-
-    # CalculationQuality.rejected is opt-in and orthogonal to review-status.
-    if not request.include_rejected_quality and request.quality is None:
-        stmt = stmt.where(Calculation.quality != CalculationQuality.rejected)
-    elif (
-        not request.include_rejected_quality
-        and request.quality is CalculationQuality.rejected
-    ):
-        # Caller asked for rejected-quality but didn't opt in — empty result.
-        return _empty_response(request, includes, offset, limit)
 
     # Apply the review-status visibility gate. Default trust posture excludes
     # rejected/deprecated unless explicitly opted in; min_review_status
@@ -559,8 +547,6 @@ def _apply_calc_filters(
         )
     if request.calculation_type is not None:
         stmt = stmt.where(Calculation.type == request.calculation_type)
-    if request.quality is not None:
-        stmt = stmt.where(Calculation.quality == request.quality)
     if request.created_before is not None:
         stmt = stmt.where(Calculation.created_at < request.created_before)
     if request.created_after is not None:
@@ -944,7 +930,7 @@ def _request_filter_echo(request: CalculationsSearchRequest) -> dict[str, Any]:
     envelope.
     """
     out: dict[str, Any] = {}
-    for name in (*_MEANINGFUL_FILTER_FIELDS, "include_rejected", "include_deprecated", "include_rejected_quality", "min_review_status"):
+    for name in (*_MEANINGFUL_FILTER_FIELDS, "include_rejected", "include_deprecated", "min_review_status"):
         value = getattr(request, name)
         if value is None:
             continue

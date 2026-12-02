@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     KineticsCalculationRole,
     RecordReviewStatus,
@@ -185,7 +184,7 @@ def _link_source(db_session, *, kinetics, calculation, role):
     db_session.refresh(kinetics)
 
 
-def _source_calculation(db_session, *, quality=CalculationQuality.curated):
+def _source_calculation(db_session):
     species = make_species(
         db_session,
         smiles="C",
@@ -202,7 +201,6 @@ def _source_calculation(db_session, *, quality=CalculationQuality.curated):
         species_entry_id=species_entry.id,
         lot_id=make_lot(db_session).id,
     )
-    calc.quality = quality
     calc.software_release_id = release.id
     attach_opt_result(db_session, calculation=calc, final_energy_hartree=-10.0)
     attach_geometry_validation(
@@ -261,7 +259,7 @@ def test_include_trust_returns_fragment(client, db_session):
     evidence = trust["evidence"]
     assert evidence["record_type"] == "kinetics"
     assert evidence["rubric"] == "computed_kinetics"
-    assert evidence["rubric_version"] == 1
+    assert evidence["rubric_version"] == 2
     assert "record_id" not in evidence
     assert evidence["checks"], "the kinetics rubric ran, so checks cannot be empty"
     assert set(evidence["checks"].values()) <= LEGAL_OUTCOMES

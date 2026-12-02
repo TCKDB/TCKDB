@@ -361,13 +361,13 @@ def test_xtb_log_without_a_readable_version_names_the_program_version(client) ->
 
 @pytest.mark.usefixtures("stub_store_artifact")
 def test_orca_hessian_is_named_until_a_hessian_is_stored(client) -> None:
-    from tests.api.test_api_artifact_hessian_hook import ORCA_HESS, _orca_frame_xyz, _smiles_for
+    from tests.api.test_api_artifact_hessian_hook import ORCA_HESS, _multiplicity_for, _orca_frame_xyz, _smiles_for
 
     xyz = _orca_frame_xyz()
     resp = client.post(
         "/api/v1/uploads/conformers",
         json={
-            "species_entry": {"smiles": _smiles_for(xyz), "charge": 0, "multiplicity": 1},
+            "species_entry": {"smiles": _smiles_for(xyz), "charge": 0, "multiplicity": _multiplicity_for(xyz)},
             "geometry": {"xyz_text": xyz},
             "calculation": {
                 "type": "freq",

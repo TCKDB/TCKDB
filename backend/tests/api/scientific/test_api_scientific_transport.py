@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 import pytest
 
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
     ReproducibilityAssessorKind,
@@ -31,6 +30,7 @@ from tests.services.scientific_read._factories import (
     attach_geometry_validation,
     attach_sp_result,
     attach_transport_source_calculation,
+    break_custody,
     make_calculation,
     make_lot,
     make_species,
@@ -290,7 +290,7 @@ def test_detail_include_trust_returns_transport_fragment(client, db_session):
     assert trust["review_status"] == "not_reviewed"
     assert trust["evidence"]["record_type"] == "transport"
     assert trust["evidence"]["rubric"] == "computed_transport"
-    assert trust["evidence"]["rubric_version"] == 1
+    assert trust["evidence"]["rubric_version"] == 2
     assert trust["llm_precheck"] == {
         "enabled": False,
         "label": "not_run",
@@ -411,7 +411,7 @@ def test_detail_include_trust_source_calc_geometry_fail_is_not_a_hard_fail(clien
 def test_detail_include_trust_rejected_source_calc_still_hard_fails(client, db_session):
     _, entry, tr = _make_transport(db_session)
     calc = _attach_supported_source(db_session, tr, species_entry=entry)
-    calc.quality = CalculationQuality.rejected
+    break_custody(db_session, calc)
 
     body = client.get(_detail_url(tr.public_ref, include="trust")).json()
     evidence = body["record"]["trust"]["evidence"]

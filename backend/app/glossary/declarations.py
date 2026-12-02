@@ -25,7 +25,6 @@ from __future__ import annotations
 from app.db.models.common import (
     ArtifactIntegrityFinding,
     AtomMapSource,
-    CalculationQuality,
     CalculationType,
     CompositeEnergyVerificationState,
     CompositeTermLinearity,
@@ -272,10 +271,6 @@ _HARD_FAIL = Vocabulary(
         Term(
             token="calculation_missing",
             means="The calculation this verdict is about could not be loaded at all.",
-        ),
-        Term(
-            token="calculation_rejected",
-            means="The calculation's `quality` is `rejected` — a curator marked it unusable.",
         ),
         Term(token="kinetics_missing", means="The kinetics record could not be loaded."),
         Term(token="statmech_missing", means="The statistical-mechanics record could not be loaded."),
@@ -1013,37 +1008,6 @@ _CALCULATION_TYPE = Vocabulary(
 )
 
 
-_CALCULATION_QUALITY = Vocabulary(
-    group=Group.provenance,
-    title="Calculation quality",
-    enum=CalculationQuality,
-    carried_by="`quality` on a calculation record, and the filter of the same name",
-    summary=(
-        "A curation flag on one calculation, separate from the review status of "
-        "the record it supports."
-    ),
-    terms=(
-        Term(
-            token="raw",
-            means=(
-                "The default every calculation is stored with. It means nobody "
-                "has curated it, not that anything is wrong."
-            ),
-        ),
-        Term(token="curated", means="Someone has curated this calculation and stands behind it."),
-        Term(
-            token="rejected",
-            means=(
-                "Marked unusable. Such calculations are excluded from results "
-                "unless a request opts in with `include_rejected_quality=true`, "
-                "and a record resting on one is hard-failed with "
-                "`calculation_rejected`."
-            ),
-        ),
-    ),
-)
-
-
 _VALIDATION_STATUS = Vocabulary(
     group=Group.provenance,
     title="Geometry validation status",
@@ -1293,7 +1257,6 @@ VOCABULARIES: tuple[Vocabulary, ...] = (
     _STRUCTURE_QUERY_KIND,
     _ORIGIN,
     _CALCULATION_TYPE,
-    _CALCULATION_QUALITY,
     _COMPOSITE_VERIFICATION,
     _LEGACY_COMPOSITE_SHAPE,
     _COMPOSITE_TERM_LINEARITY,

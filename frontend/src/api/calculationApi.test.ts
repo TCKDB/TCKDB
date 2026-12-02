@@ -23,7 +23,6 @@ function minimalRecord(overrides: Record<string, unknown> = {}) {
         calculation: {
             calculation_ref: "calc_demo",
             type: "opt",
-            quality: "raw",
             created_at: "2026-07-21T12:06:50.748258",
             review: { status: "not_reviewed" },
         },
@@ -125,12 +124,12 @@ describe("deposit warnings and trust on the calculation read", () => {
             includes = new URL(request.url).searchParams.getAll("include")
             return HttpResponse.json({ record: minimalRecord({ trust: {
                 review_status: "not_reviewed", trust_status: "hard_failed",
-                evidence: { passed_count: 1, possible_count: 4, checks: { artifacts_present: "missing" }, hard_fail_reason: "calculation_rejected" },
+                evidence: { passed_count: 1, possible_count: 4, checks: { artifacts_present: "missing" }, hard_fail_reason: "calculation_missing" },
             } }) })
         }))
         const record = await loadCalculation("calc_demo")
         expect(includes).toContain("trust")
-        expect(record.trust?.evidence.hard_fail_reason).toBe("calculation_rejected")
+        expect(record.trust?.evidence.hard_fail_reason).toBe("calculation_missing")
     })
 
     it("returns warnings from an on-demand section read too", async () => {

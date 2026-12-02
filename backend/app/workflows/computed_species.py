@@ -235,7 +235,6 @@ def _to_calc_with_results_payload(
     """
     payload = CalculationWithResultsPayload(
         type=calc_in.type,
-        quality=calc_in.quality,
         software_release=calc_in.software_release,
         workflow_tool_release=calc_in.workflow_tool_release,
         level_of_theory=calc_in.level_of_theory,

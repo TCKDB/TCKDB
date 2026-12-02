@@ -366,7 +366,6 @@
               "role": "final"
             }
           ],
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -414,7 +413,6 @@
             "basis": "def2tzvp",
             "method": "b3lyp"
           },
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -471,7 +469,6 @@
               }
             }
           },
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -531,7 +528,6 @@
                 "role": "final"
               }
             ],
-            "quality": "raw",
             "software_release": {
               "name": "gaussian",
               "version": "Gaussian 09, Revision D.01"
@@ -1004,7 +1000,6 @@
               "role": "final"
             }
           ],
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -1052,7 +1047,6 @@
             "basis": "def2tzvp",
             "method": "b3lyp"
           },
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -1109,7 +1103,6 @@
               }
             }
           },
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -1169,7 +1162,6 @@
                 "role": "final"
               }
             ],
-            "quality": "raw",
             "software_release": {
               "name": "gaussian",
               "version": "Gaussian 09, Revision D.01"
@@ -1640,7 +1632,6 @@
           "role": "final"
         }
       ],
-      "quality": "raw",
       "software_release": {
         "name": "gaussian",
         "version": "Gaussian 09, Revision D.01"
@@ -1802,7 +1793,6 @@
           "selected_ts_point_index": 8,
           "source_endpoint_count": 2
         },
-        "quality": "raw",
         "software_release": {
           "name": "gaussian",
           "version": "Gaussian 09, Revision D.01"
@@ -1850,7 +1840,6 @@
           "basis": "def2tzvp",
           "method": "b3lyp"
         },
-        "quality": "raw",
         "software_release": {
           "name": "gaussian",
           "version": "Gaussian 09, Revision D.01"
@@ -1906,7 +1895,6 @@
             }
           }
         },
-        "quality": "raw",
         "software_release": {
           "name": "gaussian",
           "version": "Gaussian 09, Revision D.01"

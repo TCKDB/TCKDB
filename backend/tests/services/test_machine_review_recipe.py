@@ -76,7 +76,7 @@ def test_active_rubric_is_read_from_the_trust_rubric_registry():
 
 
 def test_a_record_types_rubric_is_its_own_and_the_ref_is_a_fresh_value():
-    assert active_rubric_for_record_type("calculation") == VersionRef(name="computed_calculation", version=1)
+    assert active_rubric_for_record_type("calculation") == VersionRef(name="computed_calculation", version=2)
 
     advisory = AdvisoryResult(target=None, runner="thermo_consistency", rubric=THERMO_CONSISTENCY,
                               findings=(), inputs_json="{}")

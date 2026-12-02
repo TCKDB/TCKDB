@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.app_user import AppUser
 from app.db.models.calculation import (
+    ArtifactIntegrityEvent,
     Calculation,
     CalculationArtifact,
     CalculationDependency,
@@ -33,6 +34,8 @@ from app.db.models.common import (
     AppliedCorrectionComponentKind,
     AppUserRole,
     ArrheniusAUnits,
+    ArtifactIntegrityDetectionContext,
+    ArtifactIntegrityFinding,
     ArtifactKind,
     CalculationDependencyRole,
     CalculationGeometryRole,
@@ -466,7 +469,7 @@ def make_calculation(
 
     Either ``species_entry_id`` or ``transition_state_entry_id`` should be
     provided in realistic data, but neither is enforced here — tests can
-    override. ``quality`` defaults to ``CalculationQuality.raw`` per the schema.
+    override.
     """
     calc = Calculation(
         type=type,
@@ -1349,6 +1352,27 @@ def attach_artifact(
     session.add(row)
     session.flush()
     return row
+
+
+def break_custody(session: Session, calculation: Calculation) -> CalculationArtifact:
+    """Hard-fail ``calculation``: give it an artifact whose latest integrity observation is a digest mismatch."""
+    sha = f"{calculation.id:064x}"
+    artifact = attach_artifact(session, calculation=calculation, sha256=sha, filename=f"broken-{calculation.id}.log")
+    session.add(
+        ArtifactIntegrityEvent(
+            sha256=sha,
+            artifact_id=artifact.id,
+            finding=ArtifactIntegrityFinding.digest_mismatch,
+            detected_during=ArtifactIntegrityDetectionContext.verification_sweep,
+            observed_sha256="f" * 64,
+            expected_bytes=1,
+            observed_bytes=1,
+            detail="test custody break",
+        )
+    )
+    session.flush()
+    session.expire(calculation, ["artifacts"])
+    return artifact
 
 
 def attach_dependency(

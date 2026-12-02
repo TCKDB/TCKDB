@@ -16,7 +16,7 @@ exclusion within what the read profile already shows.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel
@@ -28,7 +28,6 @@ from app.schemas.reads.scientific_selection_common import (
     ELIGIBILITY_DEPRECATED,
     ELIGIBILITY_HARD_FAILED_EVIDENCE,
     ELIGIBILITY_REJECTED,
-    ELIGIBILITY_REJECTED_QUALITY,
     OVERRIDE_FIELD,
     EligibilityDefaultEcho,
     EligibilitySource,
@@ -90,8 +89,7 @@ class Eligibility:
         return cls(**raw, offered=offered)
 
     def lifts(self, name: str) -> bool:
-        """Whether this request lifted the named default. A default with no flag of its own (a calculation quality,
-        lifted by naming ``rejected`` among the permitted qualities) is not lifted here."""
+        """Whether this request lifted the named default."""
         return self.flags().get(OVERRIDE_FIELD[name], False)
 
 
@@ -134,7 +132,7 @@ def judge(
     """Whether a candidate competes under *eligibility*.
 
     A candidate that is not applicable never competes: applicability is the question's answer, not a default.
-    *extra_defaults* are further named defaults the candidate trips (a rejected calculation quality, say).
+    *extra_defaults* are further named defaults the candidate trips.
     A review status that is excluded by default is normally out of the population before this runs; it appears here
     when the caller lifted it, which is how ``passed_only_by_override`` learns of it.
     """
@@ -217,15 +215,11 @@ def echo(
     names: Sequence[str],
     excluded: dict[str, int],
     admitted: dict[str, int],
-    extra_lifts: Collection[str] = (),
 ) -> list[EligibilityDefaultEcho]:
-    """The list every select answer carries: each named default, whether applied, and by whose choice.
-
-    *extra_lifts* names defaults the request lifted by another field than ``eligibility`` (a calculation quality).
-    """
+    """The list every select answer carries: each named default, whether applied, and by whose choice."""
     out: list[EligibilityDefaultEcho] = []
     for name in names:
-        asked_to_lift = (eligibility.lifts(name) or name in extra_lifts) if name in OVERRIDE_FIELD else False
+        asked_to_lift = eligibility.lifts(name) if name in OVERRIDE_FIELD else False
         floor_blocks = profile_floor and name in (ELIGIBILITY_REJECTED, ELIGIBILITY_DEPRECATED)
         if floor_blocks:
             applied, source = True, (EligibilitySource.read_profile if asked_to_lift else EligibilitySource.default)
@@ -253,7 +247,6 @@ def answer_steps(
     funnel_record: dict,
     names: Sequence[str],
     profile_floor: bool,
-    extra_lifts: Collection[str] = (),
     extra_applied: dict | None = None,
 ) -> dict:
     """The ``filters``, ``eligibility`` and ``funnel`` fields of a select answer, built from a manifest's records.
@@ -283,7 +276,6 @@ def answer_steps(
             names=names,
             excluded=funnel_record["excluded_by_default"],
             admitted=funnel_record["admitted_by_override"],
-            extra_lifts=extra_lifts,
         ),
         "funnel": SelectionFunnel(
             **{
@@ -295,7 +287,6 @@ def answer_steps(
 
 
 __all__ = [
-    "ELIGIBILITY_REJECTED_QUALITY",
     "EVIDENCE_HARD_FAIL_PREFIX",
     "OFFER_ALL",
     "OFFER_FINDINGS",

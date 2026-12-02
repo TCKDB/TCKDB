@@ -96,7 +96,6 @@ const energyBlockSchema = z.object({
 const calculationSchema = z.object({
     calculation_ref: z.string(),
     type: z.string(),
-    quality: z.string().optional(),
     review: recordReviewSchema.optional(),
     level_of_theory: levelOfTheorySchema.nullable().optional(),
     // `version` is served alongside the name ('Gaussian' + '16', 'ARC' +

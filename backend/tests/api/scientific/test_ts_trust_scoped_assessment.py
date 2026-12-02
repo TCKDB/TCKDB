@@ -941,8 +941,8 @@ def test_the_pin_is_a_literal_tied_to_the_rubric_version():
     Kills: changing the structure versions (or the dict) while the TS rubric stays at its version.
     """
     assert (COMPUTED_TRANSITION_STATE.version, TS_SCOPED_STRUCTURE_VERSIONS) == (
-        2,
-        {"assessment": 1, "normalizer": 1, "decision": 1, "administrative_key": 2},
+        3,
+        {"assessment": 1, "normalizer": 1, "decision": 1, "administrative_key": 3},
     )
     assert TS_SCOPED_STRUCTURE_VERSIONS == {
         "assessment": ASSESSMENT_VERSION,

@@ -216,7 +216,6 @@ for rec in calcs["records"]:
     print(
         calc["calculation_ref"],
         calc["calculation_type"],
-        calc["calculation_quality"],
         lot["method"], lot["basis"],
         lot["level_of_theory_ref"],
     )

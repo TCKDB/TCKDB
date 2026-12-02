@@ -4,31 +4,31 @@
   "algorithm": 6,
   "pins": {
     "computed_calculation": {
-      "1": "419e9c0293524f2b2432983ebd030f762834d751fe2ce160caa463ea51d259ec"
+      "2": "06ddcd0fb8717ef36e1dbd22f70e11e3c24ea8714007118b84bb70f730d28ce6"
     },
     "computed_kinetics": {
-      "1": "f3e6d4c231a17705d8864b17b4b700b46b2664ec7fd4c1dc1e8cc1477f56fae4"
+      "2": "0b31ac4a845f62538486a37557298d1191e40007b7732e02ae3e57d86665330f"
     },
     "computed_statmech": {
-      "1": "dd26f801bc3a1530bec17437ba96c881998a6c5e7a050054a2612b6002b897ba"
+      "2": "577a4be91ba2bf8a72c55617f1936b8d8c451d8b79c954f4f9ffa5c6fc49b58d"
     },
     "computed_thermo": {
-      "1": "bdeb32a190ad747f7cbac566285e6a44f6f9d1aff6ca1abe40bdc920afe76f93"
+      "2": "ff008a5bf7f855614ad1ac8284cb54557e3c3c94046a87a154e71b3d1ef82ed3"
     },
     "computed_transition_state": {
-      "2": "8d2a975f66dcacfdcd8d744101e62d27fde6b602da7f292f66cef85323bd35b5"
+      "3": "6d8d5c1148c64b98fcdc273310a3c981ca6e1135d0eb01f3cf3531eee844d066"
     },
     "computed_transport": {
-      "1": "5e9bb07ec88201552d890532cb85c50ea43ff2e32f61f92421028104f765797d"
+      "2": "6d4f0342ff26e0c65ec8226c516532005f4ba47707e36ccf5d0609a09cf65707"
     },
     "computed_ts_statmech": {
-      "1": "64e4c0851148d9200ef25c72b3da10c6d0a6c43ea0b38ad39bcacc18b9780cd9"
+      "2": "a329abdf069efa827484f5d75af37bc1bc84dbeaaf7f028bcd2b42a17f923ea1"
     },
     "tckdb_reproducibility": {
-      "1": "8235e3e407d124a121117394d77558fcf243e384373c3663d2dfdbfbbc2a63a6"
+      "1": "6e3ddf515bd67f9923bdecfc2fc96a899e8ebeb67731fd4cdd378e710670f7a9"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "8796c76065b628f9c5132ac22c3c3f26f5c513c53c1182644f526869d81a56b1"
+      "1": "fc71be3374fe06075156a746d42e1307dda1cac6dec355d5755caa976cff7c77"
     }
   },
   "unbumped_overrides": [
@@ -577,6 +577,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "the dropped stereo_frame_smiles column is removed from the derived-column list; no check or grade changed"
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "calculation.quality and its enum removed; no reproducibility check read it. The target snapshot loses the column, so a stored assessment that covers a calculation reads stale by its digest."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "calculation.quality and its enum removed; no reproducibility check read it. The target snapshot loses the column, so a stored assessment that covers a calculation reads stale by its digest."
     }
   ]
 }

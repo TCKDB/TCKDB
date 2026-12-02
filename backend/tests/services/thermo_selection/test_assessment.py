@@ -10,7 +10,6 @@ import pytest
 from sqlalchemy import text
 
 from app.db.models.common import (
-    CalculationQuality,
     PhaseKind,
     ScientificOriginKind,
     ThermoCalculationRole,
@@ -27,6 +26,7 @@ from tests.services.scientific_read._factories import (
     attach_thermo_points,
     attach_thermo_source_calculation,
     attach_thermo_wilhoit,
+    break_custody,
     make_calculation,
     make_conformer_group,
 )
@@ -299,7 +299,7 @@ def test_a_computed_record_with_no_attached_calculations_is_disclosed_not_disqua
 def test_a_hard_failed_required_source_calculation_blocks_a_computed_record(db_session, entry):
     thermo = make_thermo(db_session, entry)
     calc = make_calculation(db_session, species_entry_id=entry.id)
-    calc.quality = CalculationQuality.rejected
+    break_custody(db_session, calc)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=calc, role=ThermoCalculationRole.opt)
     a = assess(db_session, thermo, with_evidence=True)
     assert a.applicability is A.applicable  # physically able to answer ...
@@ -310,7 +310,7 @@ def test_a_hard_failed_required_source_calculation_blocks_a_computed_record(db_s
 def test_a_rejected_calculation_in_a_non_required_role_only_blocks_nothing(db_session, entry):
     thermo = make_thermo(db_session, entry)
     calc = make_calculation(db_session, species_entry_id=entry.id)
-    calc.quality = CalculationQuality.rejected
+    break_custody(db_session, calc)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=calc, role=ThermoCalculationRole.sp)
     a = assess(db_session, thermo, with_evidence=True)
     assert not a.blocking and a.physically_eligible

@@ -1504,11 +1504,6 @@ def _build_calculations_summary(
                 calculation_id=c.id,
                 calculation_ref=c.public_ref,
                 type=c.type.value if hasattr(c.type, "value") else str(c.type),
-                quality=(
-                    c.quality.value
-                    if hasattr(c.quality, "value")
-                    else str(c.quality)
-                ),
                 created_at=c.created_at,
                 review=badges.get(
                     c.id,

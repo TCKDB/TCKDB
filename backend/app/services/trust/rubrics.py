@@ -27,13 +27,11 @@ from typing import Optional
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationDependencyRole,
-    CalculationQuality,
     CalculationType,
     EnergyCorrectionSchemeKind,
     KineticsCalculationRole,
     KineticsModelKind,
     ReactionRole,
-    RecordReviewStatus,
     ScientificOriginKind,
     StatmechCalculationRole,
     StatmechTreatmentKind,
@@ -54,6 +52,7 @@ from app.services.trust.models import (
     EvidenceCheckSpec,
     EvidenceOutcome,
     EvidenceRubric,
+    HardFailReason,
     TransitionStateScopedAssessmentOutcome,
     TransitionStateScopedAssessmentStatus,
     TransitionStateTrustContext,
@@ -175,56 +174,19 @@ def _check_result_block_present(calc: Calculation) -> EvidenceOutcome:
     return _bool_outcome(getattr(calc, attr_name) is not None)
 
 
-def _check_quality_recorded(calc: Calculation) -> EvidenceOutcome:
-    """Return passed only when an independent, approved review backs this calc.
+def calculation_hard_fail_reason(calc: Calculation) -> Optional[HardFailReason]:
+    """The structural failure recorded against ``calc``, or ``None``.
 
-    Trust is deliberately decoupled from ``calculation.quality`` here.
-    ``quality`` is a depositor-authored field on the upload payload
-    (:class:`~app.db.models.common.CalculationQuality`) — nothing stops a
-    contributor from setting it to ``curated`` on their own submission, and
-    before this fix that self-declaration alone was accepted as passed
-    evidence. A trust signal earned by the party being judged is not a
-    trust signal, so this check reads
-    :attr:`~app.db.models.calculation.Calculation.record_review` — the
-    curator-authored row written by :func:`app.services.record_review.set_record_review_status`
-    — instead of the depositor's own claim. ``calculation.quality`` keeps
-    its other jobs (``artifacts_search`` filtering, species read-time
-    product ordering); only its role as an evidence-check input is
-    retired here.
-
-    Three states exist, and only one of them passes:
-
-    * **no ``record_review`` row at all** -- nothing has been checked yet.
-      Returns ``missing``.
-    * **a row exists, ``status`` is anything other than ``approved``**
-      (``not_reviewed``, ``under_review``, ``rejected``, ``deprecated``)
-      -- a reviewer has looked, or the record is merely awaiting review,
-      and neither is a pass. Returns ``missing`` — the same *outcome* as
-      "no row", matching this rubric's existing missing/failing
-      convention for a required-but-unmet check, but a genuinely
-      different *state*: ``calc.record_review`` is ``None`` in the first
-      case and a concrete, inspectable row in this one. Callers that need
-      to tell the two apart (e.g. an admin surface) read
-      ``calc.record_review`` directly rather than this check's outcome.
-    * **a row exists with ``status == approved``** -- an independent
-      reviewer actually signed off. Returns ``passed``.
-
-    ``CalculationQuality.rejected`` is unaffected by this change: it still
-    short-circuits the whole evaluation to ``hard_failed`` via
-    :func:`app.services.trust.evaluator._detect_calculation_hard_fail`
-    before this check's outcome is ever consulted, exactly as before.
-
-    Pure over the loaded graph, per this module's contract: reads
-    ``calc.record_review``, which callers must eager-load (see the
-    relationship's docstring in ``app/db/models/calculation.py``) rather
-    than this function querying for it.
+    The one reason is broken custody: the latest integrity observation of an artifact is a break. The events table is
+    append-only, so a restored object reads as a later ``verified`` observation and clears the failure. An automated
+    geometry-validation ``fail`` is not a hard fail; it stays a ``warning`` outcome on the geometry checks.
     """
-    review = calc.record_review
-    if review is None:
-        return EvidenceOutcome.missing
-    if review.status is RecordReviewStatus.approved:
-        return EvidenceOutcome.passed
-    return EvidenceOutcome.missing
+    if any(
+        artifact.integrity_events and artifact.integrity_events[-1].finding.is_break
+        for artifact in calc.artifacts
+    ):
+        return HardFailReason.artifact_integrity_failed
+    return None
 
 
 def _check_geometry_validation_present(calc: Calculation) -> EvidenceOutcome:
@@ -977,7 +939,7 @@ def _check_source_calculation_has_non_hard_failed_evidence(
         return EvidenceOutcome.missing
     return _bool_outcome(
         all(
-            calc.quality is not CalculationQuality.rejected
+            calculation_hard_fail_reason(calc) is None
             for calc in calcs
         )
     )
@@ -1380,7 +1342,7 @@ def _check_statmech_source_calculation_has_non_hard_failed_evidence(
         return EvidenceOutcome.missing
     return _bool_outcome(
         all(
-            calc.quality is not CalculationQuality.rejected
+            calculation_hard_fail_reason(calc) is None
             for calc in calcs
         )
     )
@@ -1725,7 +1687,7 @@ def _check_transport_source_calculation_has_non_hard_failed_evidence(
         return EvidenceOutcome.missing
     return _bool_outcome(
         all(
-            calc.quality is not CalculationQuality.rejected
+            calculation_hard_fail_reason(calc) is None
             for calc in calcs
         )
     )
@@ -1779,14 +1741,13 @@ def _check_transport_not_rejected_or_deprecated_if_applicable(
 # passed/missing/not_applicable (three checks are not_applicable for a
 # one-atom calculation): trust is computed on read, and the machine-review
 # context_hash already folds in the per-check sets (context_adapter.py).
-# Every rubric is at version 1, the release baseline: the numbering that preceded it (computed rubrics at 2, the
-# transition-state rubric at 5) was discarded with the readers of those versions. Contract of the baseline: an automated
-# geometry-validation ``fail`` is advisory (a ``warning`` outcome on the geometry checks), no longer a hard fail, and
-# the "non hard failed evidence" checks mirror the narrowed hard fail (rejected quality only). A machine review stamped
-# under a different version of a rubric reads stale and is re-planned, never rewritten.
+# Contract of the computed rubrics: an automated geometry-validation ``fail`` is advisory (a ``warning`` outcome on the
+# geometry checks), not a hard fail, and the "non hard failed evidence" checks read the source calculation's own hard
+# fail (broken artifact custody). A machine review stamped under a different version of a rubric reads stale and is
+# re-planned, never rewritten.
 COMPUTED_CALCULATION: EvidenceRubric = EvidenceRubric(
     name="computed_calculation",
-    version=1,
+    version=2,
     record_type="calculation",
     checks=(
         EvidenceCheckSpec(
@@ -1838,16 +1799,6 @@ COMPUTED_CALCULATION: EvidenceRubric = EvidenceRubric(
             runner=_check_result_block_present,
         ),
         EvidenceCheckSpec(
-            name="quality_recorded",
-            kind=EvidenceCheckKind.optional,
-            explain=(
-                "An independent reviewer should have approved this calculation "
-                "via record_review; self-declared CalculationQuality is not "
-                "sufficient (decoupled from trust, see _check_quality_recorded)."
-            ),
-            runner=_check_quality_recorded,
-        ),
-        EvidenceCheckSpec(
             name="geometry_validation_present",
             kind=EvidenceCheckKind.optional,
             explain="Opt calculations should carry geometry-validation evidence.",
@@ -1889,7 +1840,7 @@ COMPUTED_CALCULATION: EvidenceRubric = EvidenceRubric(
 
 COMPUTED_KINETICS: EvidenceRubric = EvidenceRubric(
     name="computed_kinetics",
-    version=1,
+    version=2,
     record_type="kinetics",
     checks=(
         EvidenceCheckSpec(
@@ -2038,7 +1989,7 @@ COMPUTED_KINETICS: EvidenceRubric = EvidenceRubric(
 
 COMPUTED_THERMO: EvidenceRubric = EvidenceRubric(
     name="computed_thermo",
-    version=1,
+    version=2,
     record_type="thermo",
     checks=(
         EvidenceCheckSpec(
@@ -2218,7 +2169,7 @@ COMPUTED_THERMO: EvidenceRubric = EvidenceRubric(
 
 COMPUTED_STATMECH: EvidenceRubric = EvidenceRubric(
     name="computed_statmech",
-    version=1,
+    version=2,
     record_type="statmech",
     checks=(
         EvidenceCheckSpec(
@@ -2383,7 +2334,7 @@ COMPUTED_STATMECH: EvidenceRubric = EvidenceRubric(
 
 COMPUTED_TRANSPORT: EvidenceRubric = EvidenceRubric(
     name="computed_transport",
-    version=1,
+    version=2,
     record_type="transport",
     checks=(
         EvidenceCheckSpec(
@@ -2701,7 +2652,7 @@ TS_SCOPED_STRUCTURE_VERSIONS: dict[str, int] = {
     "assessment": 1,
     "normalizer": 1,
     "decision": 1,
-    "administrative_key": 2,
+    "administrative_key": 3,
 }
 
 
@@ -2949,16 +2900,14 @@ def _check_ts_source_calculation_has_non_hard_failed_evidence(
 ) -> EvidenceOutcome:
     """Return passed when at least one source calc is not deterministically hard-failed.
 
-    "Hard-failed" mirrors the calculation rubric's signals: quality=rejected
-    (rubric v3; an automated geometry-validation ``fail`` is advisory and no
-    longer counts). The evaluator promotes the "all source calcs hard-failed"
+    "Hard-failed" is :func:`calculation_hard_fail_reason`. The evaluator promotes the "all source calcs hard-failed"
     case to its own ``HardFailReason``.
     """
     source = _ts_source_calculations(ts_entry)
     if not source:
         return EvidenceOutcome.missing
     for calc in source:
-        if calc.quality is CalculationQuality.rejected:
+        if calculation_hard_fail_reason(calc) is not None:
             continue
         return EvidenceOutcome.passed
     return EvidenceOutcome.missing
@@ -3176,7 +3125,7 @@ def _check_ts_review_not_rejected_or_deprecated_if_applicable(
 # entry that declares a target.
 COMPUTED_TRANSITION_STATE: EvidenceRubric = EvidenceRubric(
     name="computed_transition_state",
-    version=2,
+    version=3,
     record_type="transition_state_entry",
     checks=(
         EvidenceCheckSpec(
@@ -3414,7 +3363,7 @@ assert COMPUTED_STATMECH.checks[0].name == "species_entry_present", (
 
 COMPUTED_TS_STATMECH: EvidenceRubric = EvidenceRubric(
     name="computed_ts_statmech",
-    version=1,
+    version=2,
     record_type="statmech",
     checks=(
         EvidenceCheckSpec(

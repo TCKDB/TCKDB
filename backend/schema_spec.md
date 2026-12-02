@@ -37,7 +37,7 @@ Unit handling:
 Key enums reflected in the current DB include:
 
 - identity and curation enums such as `MoleculeKind`, `StationaryPointKind`, `SpeciesEntryStateKind`, `TransitionStateEntryStatus`, `ConformerSelectionKind`, and `SpeciesEntryReviewRole`
-- provenance enums such as `ScientificOriginKind`, `CalculationType`, `CalculationQuality`, `CalculationDependencyRole`, and `CalculationGeometryRole`
+- provenance enums such as `ScientificOriginKind`, `CalculationType`, `CalculationDependencyRole`, and `CalculationGeometryRole`
 - scientific-model enums such as `KineticsModelKind`, `NetworkKineticsModelKind`, `RigidRotorKind`, `StatmechTreatmentKind`, `TorsionTreatmentKind`, and `EnergyCorrectionApplicationRole`
 - moderation enums such as `SubmissionKind`, `SubmissionStatus`, `SubmissionSourceKind`, `SubmissionActorKind`, `SubmissionAuditEventKind`, and `SubmissionRecordType`
 
@@ -746,7 +746,6 @@ Fields:
 
 - `id`
 - `type`
-- `quality`
 - `species_entry_id`
 - `transition_state_entry_id`
 - `software_release_id`
@@ -763,7 +762,6 @@ Fields:
 Notes:
 
 - a calculation is owned by exactly one of `species_entry` or `transition_state_entry`
-- `quality` defaults to `raw`
 - the row can optionally point back to the specific conformer observation it supports
 - `conformer_observation_id` is not unique; one observation may own many calculations, while each calculation has zero or one observation anchor
 

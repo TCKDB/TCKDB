@@ -13,7 +13,7 @@ const B3LYP = { level_of_theory_ref: "lot_b3lyp", method: "b3lyp", basis: "def2t
 const RESULT_NULLS = { sp: null, opt: null, freq: null, scan: null, irc: null, path_search: null, composite: null }
 
 const record = {
-    calculation: { calculation_ref: REF, type: "path_search", quality: "raw", created_at: "2026-11-09T20:25:23", review: { status: "not_reviewed" } },
+    calculation: { calculation_ref: REF, type: "path_search", created_at: "2026-11-09T20:25:23", review: { status: "not_reviewed" } },
     owner: {
         kind: "transition_state_entry",
         transition_state_entry: {

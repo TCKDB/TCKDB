@@ -10,7 +10,6 @@ from app.db.models.common import (
     ArtifactKind,
     CalculationDependencyRole,
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationRecordKind,
     CalculationType,
     ConformerSelectionKind,
@@ -704,69 +703,8 @@ def test_supporting_calculation_ids_lists_parent_dependencies(db_session):
 
 
 # ---------------------------------------------------------------------------
-# Quality + review filtering
+# Review filtering
 # ---------------------------------------------------------------------------
-
-
-def test_calculation_quality_rejected_excluded_by_default(db_session):
-    _, entry = _entry(db_session, smiles="Q1")
-    raw = make_calculation(
-        db_session, type=CalculationType.sp, species_entry_id=entry.id
-    )
-    rejected = make_calculation(
-        db_session, type=CalculationType.sp, species_entry_id=entry.id
-    )
-    rejected.quality = CalculationQuality.rejected
-    db_session.flush()
-
-    response = search_species_calculations(
-        db_session,
-        SpeciesCalculationsSearchRequest(smiles="Q1"),
-    )
-    ids = {r.calculation.calculation_id for r in response.records}
-    assert raw.id in ids
-    assert rejected.id not in ids
-
-
-def test_include_rejected_quality_opts_in(db_session):
-    _, entry = _entry(db_session, smiles="Q2")
-    rejected = make_calculation(
-        db_session, type=CalculationType.sp, species_entry_id=entry.id
-    )
-    rejected.quality = CalculationQuality.rejected
-    db_session.flush()
-
-    response = search_species_calculations(
-        db_session,
-        SpeciesCalculationsSearchRequest(
-            smiles="Q2", include_rejected_quality=True
-        ),
-    )
-    assert {r.calculation.calculation_id for r in response.records} == {rejected.id}
-
-
-def test_the_explicit_rejected_quality_filter_still_needs_the_inspection_opt_in(db_session):
-    """Deliberate behaviour change (plan section 9): naming ``calculation_quality=rejected`` is not an opt-in.
-
-    It does not return rejected calculations on its own; it matches the generic calculation search, which answers
-    an empty page unless ``include_rejected_quality`` is also set. The other quality filters are unchanged.
-    """
-    _, entry = _entry(db_session, smiles="Q3")
-    raw = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
-    rejected = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
-    rejected.quality = CalculationQuality.rejected
-    db_session.flush()
-
-    def ids(**kw):
-        response = search_species_calculations(
-            db_session, SpeciesCalculationsSearchRequest(smiles="Q3", **kw)
-        )
-        return {r.calculation.calculation_id for r in response.records}
-
-    assert ids(calculation_quality=CalculationQuality.rejected) == set()
-    assert ids(calculation_quality=CalculationQuality.rejected, include_rejected_quality=True) == {rejected.id}
-    assert ids(calculation_quality=CalculationQuality.raw) == {raw.id}
-    assert ids(include_rejected_quality=True) == {raw.id, rejected.id}
 
 
 def test_min_review_status_filters_calculation_review(db_session):

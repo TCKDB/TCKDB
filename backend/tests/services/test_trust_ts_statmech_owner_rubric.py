@@ -34,7 +34,6 @@ from tckdb_schemas.fragments.version import VersionRef
 
 from app.db.models.calculation import CalculationGeometryValidation
 from app.db.models.common import (
-    CalculationQuality,
     RigidRotorKind,
     ScientificOriginKind,
     StatmechCalculationRole,
@@ -73,6 +72,7 @@ from app.services.trust import (
     evaluate_loaded_statmech_under,
     statmech_rubric_for,
 )
+from tests.services.scientific_read._factories import break_custody
 from tests.services.test_trust_evaluator import _link_statmech_source, _make_frequency_scale_factor
 from tests.services.test_trust_evaluator_transition_state import (
     _attach_ts_freq_calc,
@@ -128,8 +128,8 @@ def _signature(spec):
     return (spec.name, spec.kind, spec.weight, spec.runner)
 
 
-SPECIES_RUBRIC = VersionRef(name="computed_statmech", version=1)
-TS_RUBRIC = VersionRef(name="computed_ts_statmech", version=1)
+SPECIES_RUBRIC = VersionRef(name="computed_statmech", version=2)
+TS_RUBRIC = VersionRef(name="computed_ts_statmech", version=2)
 
 
 def test_the_ts_rubric_is_the_species_rubric_with_only_the_subject_check_swapped():
@@ -143,7 +143,7 @@ def test_the_ts_rubric_is_the_species_rubric_with_only_the_subject_check_swapped
     assert (species_first.name, ts_first.name) == ("species_entry_present", "transition_state_entry_present")
     assert ts_first.kind is species_first.kind
     assert ts_first.runner is not species_first.runner
-    assert (COMPUTED_TS_STATMECH.name, COMPUTED_TS_STATMECH.version) == ("computed_ts_statmech", 1)
+    assert (COMPUTED_TS_STATMECH.name, COMPUTED_TS_STATMECH.version) == ("computed_ts_statmech", 2)
     assert COMPUTED_TS_STATMECH.record_type == COMPUTED_STATMECH.record_type == "statmech"
 
 
@@ -157,7 +157,7 @@ def test_the_ts_rubric_adds_no_ts_specific_check():
 
 def test_the_species_rubric_and_the_registry_default_are_untouched():
     assert RUBRICS.get(RUBRIC_NAME_FOR_RECORD_TYPE["statmech"]) is COMPUTED_STATMECH
-    assert (COMPUTED_STATMECH.name, COMPUTED_STATMECH.version) == ("computed_statmech", 1)
+    assert (COMPUTED_STATMECH.name, COMPUTED_STATMECH.version) == ("computed_statmech", 2)
     assert COMPUTED_STATMECH.checks[0].name == "species_entry_present"
     assert OWNER_SCOPED_RUBRIC_NAMES == (("statmech", "computed_ts_statmech"),)
     assert COMPUTED_TS_STATMECH.name not in RUBRIC_NAME_FOR_RECORD_TYPE.values()
@@ -182,7 +182,7 @@ def test_a_ts_owned_statmech_is_graded_by_the_ts_rubric_and_is_not_hard_failed(d
     statmech = _make_ts_statmech(db_session)
     evaluation = evaluate_computed_statmech(db_session, statmech.id)
 
-    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_ts_statmech", 1)
+    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_ts_statmech", 2)
     assert evaluation.hard_fail_reason is None
     assert evaluation.label is not EvidenceBadge.hard_failed
     assert evaluation.checks["transition_state_entry_present"] is EvidenceOutcome.passed
@@ -205,7 +205,7 @@ def test_a_ts_statmech_whose_entry_is_not_loaded_is_a_structural_failure(db_sess
         transition_state_entry_id=123, scientific_origin=ScientificOriginKind.computed, transition_state_entry=None
     )
     evaluation = evaluate_loaded_statmech(transient)
-    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_ts_statmech", 1)
+    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_ts_statmech", 2)
     assert evaluation.label is EvidenceBadge.hard_failed
     assert evaluation.hard_fail_reason is HardFailReason.transition_state_entry_missing
     assert evaluation.checks["transition_state_entry_present"] is EvidenceOutcome.missing
@@ -216,7 +216,7 @@ def test_a_rejected_required_role_calculation_still_hard_fails_a_ts_record(db_se
     ts_entry = statmech.transition_state_entry
     opt = _attach_ts_opt_calc(db_session, ts_entry)
     freq = _attach_ts_freq_calc(db_session, ts_entry, opt)
-    freq.quality = CalculationQuality.rejected
+    break_custody(db_session, freq)
     db_session.flush()
     _link(db_session, statmech, freq, StatmechCalculationRole.freq)
 
@@ -273,7 +273,7 @@ def test_the_ts_record_forced_through_the_species_rubric_reads_as_it_did_before(
     """The reconstruction the report relies on: the legacy path is still reachable and still wrong for TS."""
     statmech = _make_ts_statmech(db_session)
     evaluation = evaluate_loaded_statmech_under(statmech, COMPUTED_STATMECH)
-    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_statmech", 1)
+    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_statmech", 2)
     assert evaluation.label is EvidenceBadge.hard_failed
     assert evaluation.hard_fail_reason is HardFailReason.species_entry_missing
     assert evaluation.checks["species_entry_present"] is EvidenceOutcome.missing
@@ -281,7 +281,7 @@ def test_the_ts_record_forced_through_the_species_rubric_reads_as_it_did_before(
 
 def test_a_missing_statmech_row_is_still_graded_by_the_species_default(db_session):
     evaluation = evaluate_computed_statmech(db_session, 2_000_000_000)
-    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_statmech", 1)
+    assert (evaluation.rubric, evaluation.rubric_version) == ("computed_statmech", 2)
     assert evaluation.hard_fail_reason is HardFailReason.statmech_missing
 
 
@@ -299,7 +299,7 @@ def test_live_matches_the_species_rubric_run_directly(db_session, name):
     direct = evaluate_loaded_statmech_under(statmech, COMPUTED_STATMECH)
 
     assert live.model_dump(mode="json") == direct.model_dump(mode="json")
-    assert (live.rubric, live.rubric_version) == ("computed_statmech", 1)
+    assert (live.rubric, live.rubric_version) == ("computed_statmech", 2)
     live_fragment, direct_fragment = build_trust_fragment(live), build_trust_fragment(direct)
     assert live_fragment == direct_fragment
 

@@ -181,7 +181,6 @@ const availableSectionsSchema = z.object({
 const calculationCoreSchema = z.object({
     calculation_ref: z.string(),
     type: z.string(),
-    quality: z.string(),
     created_at: z.string(),
     review: reviewBadgeSchema,
 }).passthrough()

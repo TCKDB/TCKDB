@@ -21,9 +21,8 @@ import json
 
 import pytest
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
-from app.db.models.app_user import AppUser
 from app.db.models.calculation import (
     ArtifactIntegrityEvent,
     Calculation,
@@ -37,13 +36,11 @@ from app.db.models.calculation import (
     CalculationSPResult,
 )
 from app.db.models.common import (
-    AppUserRole,
     ArrheniusAUnits,
     ArtifactIntegrityDetectionContext,
     ArtifactIntegrityFinding,
     ArtifactKind,
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     EnergyCorrectionApplicationRole,
     EnergyCorrectionSchemeKind,
@@ -62,7 +59,6 @@ from app.db.models.common import (
     StatmechCalculationRole,
     StatmechTreatmentKind,
     StereoKind,
-    SubmissionRecordType,
     ThermoCalculationRole,
     TorsionTreatmentKind,
     TransportCalculationRole,
@@ -100,7 +96,6 @@ from app.db.models.thermo import (
 )
 from app.db.models.transport import Transport, TransportSourceCalculation
 from app.db.models.workflow import WorkflowTool, WorkflowToolRelease
-from app.services.record_review import set_record_review_status
 from app.services.trust import (
     COMPUTED_CALCULATION,
     COMPUTED_KINETICS,
@@ -129,6 +124,7 @@ from app.services.trust.evaluator import (
     fitting_interval_is_definitionally_invalid,
     validity_range_is_definitionally_invalid,
 )
+from tests.services.scientific_read._factories import break_custody
 
 # ---------------------------------------------------------------------------
 # Local ORM helpers — direct inserts; rolled back at end of test
@@ -207,7 +203,7 @@ def _make_geometry(db_session: Session) -> Geometry:
 def _make_minimal_opt_calc(
     db_session: Session,
     *,
-    quality: CalculationQuality = CalculationQuality.raw,
+    custody_broken: bool = False,
     lot: bool = True,
     software_release: bool = True,
     input_geom: bool = True,
@@ -226,7 +222,6 @@ def _make_minimal_opt_calc(
 
     calc = Calculation(
         type=CalculationType.opt,
-        quality=quality,
         species_entry_id=entry.id,
         lot_id=lot_row.id if lot_row is not None else None,
         software_release_id=release.id if release is not None else None,
@@ -291,6 +286,8 @@ def _make_minimal_opt_calc(
 
     db_session.flush()
     db_session.refresh(calc)
+    if custody_broken:
+        break_custody(db_session, calc)
     return calc
 
 
@@ -302,7 +299,6 @@ def _make_minimal_freq_calc(db_session: Session) -> Calculation:
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.freq,
-        quality=CalculationQuality.raw,
         species_entry_id=entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -804,7 +800,7 @@ class TestRubricRegistry:
         rubric = select_rubric("calculation")
         assert rubric is not None
         assert rubric.name == "computed_calculation"
-        assert rubric.version == 1
+        assert rubric.version == 2
         assert rubric is COMPUTED_CALCULATION
 
     def test_unknown_record_type_returns_none(self):
@@ -852,7 +848,7 @@ class TestMissingCalculation:
         assert result.evidence_completeness == 0.0
         # Should still name the rubric, not bail with an exception.
         assert result.rubric == "computed_calculation"
-        assert result.rubric_version == 1
+        assert result.rubric_version == 2
         assert result.record_id == 999_999_999
 
     def test_missing_calculation_does_not_raise(self, db_session):
@@ -922,7 +918,6 @@ class TestEvidenceCompletenessOrdering:
     def test_loaded_calculation_matches_id_entrypoint(self, db_session):
         calc = _make_minimal_opt_calc(
             db_session,
-            quality=CalculationQuality.curated,
         )
 
         loaded = evaluate_loaded_calculation(calc)
@@ -933,11 +928,9 @@ class TestEvidenceCompletenessOrdering:
     def test_full_provenance_beats_sparse(self, db_session):
         rich_calc = _make_minimal_opt_calc(
             db_session,
-            quality=CalculationQuality.curated,
         )
         sparse_calc = _make_minimal_opt_calc(
             db_session,
-            quality=CalculationQuality.raw,
             software_release=False,
             output_geom=False,
             artifact=False,
@@ -993,13 +986,11 @@ class TestGeometryValidation:
         # Demoted, not erased: the automated mismatch stays visible as a warning outcome.
         assert result.checks["geometry_validation_passed_or_warning"] is EvidenceOutcome.warning
 
-    def test_a_rejected_quality_calculation_with_a_geometry_fail_is_still_hard_failed_for_the_rejection(self, db_session):
-        calc = _make_minimal_opt_calc(
-            db_session, geom_validation=ValidationStatus.fail, quality=CalculationQuality.rejected
-        )
+    def test_a_custody_broken_calculation_with_a_geometry_fail_is_still_hard_failed_for_the_custody_break(self, db_session):
+        calc = _make_minimal_opt_calc(db_session, geom_validation=ValidationStatus.fail, custody_broken=True)
         result = evaluate_computed_calculation(db_session, calc.id)
         assert result.label is EvidenceBadge.hard_failed
-        assert result.hard_fail_reason is HardFailReason.calculation_rejected
+        assert result.hard_fail_reason is HardFailReason.artifact_integrity_failed
 
 
 class TestArtifactIntegrityIsACustodyJudgement:
@@ -1167,215 +1158,6 @@ class TestArtifactIntegrityIsACustodyJudgement:
 
 
 # ---------------------------------------------------------------------------
-# 6. Quality rejected
-# ---------------------------------------------------------------------------
-
-
-class TestRejectedQuality:
-    """A rejected calculation should be hard-failed regardless of other checks."""
-
-    def test_rejected_quality_hard_failed(self, db_session):
-        calc = _make_minimal_opt_calc(
-            db_session,
-            quality=CalculationQuality.rejected,
-        )
-        result = evaluate_computed_calculation(db_session, calc.id)
-        assert result.label is EvidenceBadge.hard_failed
-        assert result.hard_fail_reason is HardFailReason.calculation_rejected
-
-
-# ---------------------------------------------------------------------------
-# 6b. ``quality_recorded`` requires an independent review, not self-declaration
-# ---------------------------------------------------------------------------
-
-
-def _curator(db_session: Session, username: str) -> AppUser:
-    user = AppUser(username=username, role=AppUserRole.curator)
-    db_session.add(user)
-    db_session.flush()
-    return user
-
-
-def _set_calc_review(
-    db_session: Session,
-    *,
-    calc: Calculation,
-    status: RecordReviewStatus,
-    actor: AppUser,
-) -> None:
-    set_record_review_status(
-        db_session,
-        record_type=SubmissionRecordType.calculation,
-        record_id=calc.id,
-        status=status,
-        actor=actor,
-    )
-
-
-def _record_review_of(db_session: Session, calc_id: int):
-    """Reload a calc with ``record_review`` eager-loaded, mirroring the
-    evaluator's own eager-load contract, and return the relationship value.
-    """
-    loaded = db_session.get(
-        Calculation,
-        calc_id,
-        options=(selectinload(Calculation.record_review),),
-    )
-    assert loaded is not None
-    return loaded.record_review
-
-
-class TestQualityRecordedRequiresIndependentReview:
-    """Closes the self-promotion hole: a depositor's own
-    ``CalculationQuality.curated`` must never earn the ``quality_recorded``
-    evidence point on its own. Only an *approved* ``record_review`` row,
-    written by a curator through ``set_record_review_status`` rather than
-    by the depositor, may earn it.
-    """
-
-    def test_self_declared_curated_with_no_review_row_does_not_pass(
-        self, db_session
-    ):
-        """The hole itself: curated + nobody reviewed it must not pass."""
-        calc = _make_minimal_opt_calc(db_session, quality=CalculationQuality.curated)
-
-        # Confirm the premise directly: no record_review row exists at all.
-        assert _record_review_of(db_session, calc.id) is None
-
-        result = evaluate_computed_calculation(db_session, calc.id)
-        assert result.checks["quality_recorded"] is EvidenceOutcome.missing
-        assert result.checks["quality_recorded"] is not EvidenceOutcome.passed
-
-    def test_curated_with_approved_review_passes(self, db_session):
-        calc = _make_minimal_opt_calc(db_session, quality=CalculationQuality.curated)
-        curator = _curator(db_session, "trust-eval-curator-approves")
-        _set_calc_review(
-            db_session,
-            calc=calc,
-            status=RecordReviewStatus.approved,
-            actor=curator,
-        )
-
-        review = _record_review_of(db_session, calc.id)
-        assert review is not None
-        assert review.status is RecordReviewStatus.approved
-
-        result = evaluate_computed_calculation(db_session, calc.id)
-        assert result.checks["quality_recorded"] is EvidenceOutcome.passed
-
-    def test_raw_with_approved_review_also_passes(self, db_session):
-        """Trust is decoupled from ``quality`` entirely: a real review is
-        what matters, not the depositor's self-declared bucket. A ``raw``
-        calculation that a curator actually approved earns the same point
-        a ``curated`` one would — and, symmetrically, ``curated`` earns
-        nothing without one (see the sibling tests in this class).
-        """
-        calc = _make_minimal_opt_calc(db_session, quality=CalculationQuality.raw)
-        curator = _curator(db_session, "trust-eval-curator-approves-raw")
-        _set_calc_review(
-            db_session,
-            calc=calc,
-            status=RecordReviewStatus.approved,
-            actor=curator,
-        )
-
-        result = evaluate_computed_calculation(db_session, calc.id)
-        assert result.checks["quality_recorded"] is EvidenceOutcome.passed
-
-    def test_reviewed_but_not_approved_is_distinguishable_from_no_review_at_all(
-        self, db_session
-    ):
-        """A review row that exists but isn't approving must not pass —
-        and, critically, must be a genuinely different *state* from "no
-        row exists", not merely a different label on the same state.
-
-        Both calcs report ``missing`` on the evidence check (this rubric's
-        existing convention: "applies and did not pass"), so asserting
-        only the check outcome on each in isolation would pass even if the
-        implementation quietly collapsed "reviewed, refused" and "never
-        reviewed" into one code path. What must differ is the underlying
-        ``record_review`` relationship each calc carries — checked here
-        directly, on both calcs, in the same test.
-        """
-        no_review_calc = _make_minimal_opt_calc(
-            db_session, quality=CalculationQuality.curated
-        )
-        reviewed_and_rejected_calc = _make_minimal_opt_calc(
-            db_session, quality=CalculationQuality.curated
-        )
-        curator = _curator(db_session, "trust-eval-curator-rejects")
-        _set_calc_review(
-            db_session,
-            calc=reviewed_and_rejected_calc,
-            status=RecordReviewStatus.rejected,
-            actor=curator,
-        )
-
-        no_review_result = evaluate_computed_calculation(
-            db_session, no_review_calc.id
-        )
-        reviewed_result = evaluate_computed_calculation(
-            db_session, reviewed_and_rejected_calc.id
-        )
-
-        # Same evidence *outcome* for both...
-        assert no_review_result.checks["quality_recorded"] is EvidenceOutcome.missing
-        assert reviewed_result.checks["quality_recorded"] is EvidenceOutcome.missing
-
-        # ...but a genuinely different underlying *state*: one calc has no
-        # record_review row at all, the other has a concrete, inspectable
-        # row recording who rejected it and when.
-        no_review = _record_review_of(db_session, no_review_calc.id)
-        reviewed_and_rejected = _record_review_of(
-            db_session, reviewed_and_rejected_calc.id
-        )
-        assert no_review is None
-        assert reviewed_and_rejected is not None
-        assert reviewed_and_rejected.status is RecordReviewStatus.rejected
-        assert reviewed_and_rejected.status is not RecordReviewStatus.approved
-        assert reviewed_and_rejected.reviewed_by == curator.id
-
-    def test_under_review_status_does_not_pass(self, db_session):
-        calc = _make_minimal_opt_calc(db_session, quality=CalculationQuality.curated)
-        curator = _curator(db_session, "trust-eval-curator-under-review")
-        _set_calc_review(
-            db_session,
-            calc=calc,
-            status=RecordReviewStatus.under_review,
-            actor=curator,
-        )
-        result = evaluate_computed_calculation(db_session, calc.id)
-        assert result.checks["quality_recorded"] is EvidenceOutcome.missing
-
-    def test_loaded_and_by_id_entrypoints_agree(self, db_session):
-        """``evaluate_loaded_calculation`` must see the same review-gated
-        outcome as the session/id wrapper once the caller eager-loads
-        ``record_review`` — the two entrypoints must not disagree just
-        because one call site forgot the eager-load option.
-        """
-        calc = _make_minimal_opt_calc(db_session, quality=CalculationQuality.curated)
-        curator = _curator(db_session, "trust-eval-curator-parity")
-        _set_calc_review(
-            db_session,
-            calc=calc,
-            status=RecordReviewStatus.approved,
-            actor=curator,
-        )
-
-        loaded = db_session.get(
-            Calculation,
-            calc.id,
-            options=(selectinload(Calculation.record_review),),
-        )
-        by_loaded = evaluate_loaded_calculation(loaded)
-        by_id = evaluate_computed_calculation(db_session, calc.id)
-
-        assert by_loaded.checks["quality_recorded"] is EvidenceOutcome.passed
-        assert by_id.checks["quality_recorded"] is EvidenceOutcome.passed
-        assert by_loaded == by_id
-
-
-# ---------------------------------------------------------------------------
 # 7. Result-block detection per calculation type
 # ---------------------------------------------------------------------------
 
@@ -1390,7 +1172,6 @@ class TestResultBlockDetection:
         in_g = _make_geometry(db_session)
         calc = Calculation(
             type=CalculationType.sp,
-            quality=CalculationQuality.raw,
             species_entry_id=entry.id,
             lot_id=lot.id,
         )
@@ -1427,7 +1208,6 @@ class TestResultBlockDetection:
         in_g = _make_geometry(db_session)
         calc = Calculation(
             type=CalculationType.freq,
-            quality=CalculationQuality.raw,
             species_entry_id=entry.id,
             lot_id=lot.id,
         )
@@ -1469,14 +1249,12 @@ class TestEvaluatorPurity:
 
     def test_evaluator_does_not_mutate(self, db_session):
         calc = _make_minimal_opt_calc(db_session)
-        before_quality = calc.quality
         before_lot_id = calc.lot_id
         before_n_artifacts = len(calc.artifacts)
 
         evaluate_computed_calculation(db_session, calc.id)
         db_session.refresh(calc)
 
-        assert calc.quality is before_quality
         assert calc.lot_id == before_lot_id
         assert len(calc.artifacts) == before_n_artifacts
 
@@ -1535,7 +1313,7 @@ class TestAggregationInvariants:
         assert 0.0 <= result.evidence_completeness <= 1.0
 
     def test_is_certified_always_false_from_evaluator(self, db_session):
-        calc = _make_minimal_opt_calc(db_session, quality=CalculationQuality.curated)
+        calc = _make_minimal_opt_calc(db_session)
         result = evaluate_computed_calculation(db_session, calc.id)
         assert result.is_certified is False
 
@@ -1552,7 +1330,7 @@ class TestComputedKineticsEvaluator:
         rubric = select_rubric("kinetics")
         assert rubric is COMPUTED_KINETICS
         assert rubric.name == "computed_kinetics"
-        assert rubric.version == 1
+        assert rubric.version == 2
 
     def test_missing_loaded_kinetics_returns_hard_failed(self):
         result = evaluate_loaded_kinetics(None)
@@ -1621,7 +1399,6 @@ class TestComputedKineticsEvaluator:
         rich = _make_kinetics(db_session)
         calc = _make_minimal_opt_calc(
             db_session,
-            quality=CalculationQuality.curated,
         )
         _link_kinetics_source(
             db_session,
@@ -1767,7 +1544,7 @@ class TestComputedThermoEvaluator:
         rubric = select_rubric("thermo")
         assert rubric is COMPUTED_THERMO
         assert rubric.name == "computed_thermo"
-        assert rubric.version == 1
+        assert rubric.version == 2
 
     def test_missing_loaded_thermo_returns_hard_failed(self):
         result = evaluate_loaded_thermo(None)
@@ -1952,7 +1729,6 @@ class TestComputedThermoEvaluator:
         rich = _make_thermo(db_session, scalar=True)
         calc = _make_minimal_opt_calc(
             db_session,
-            quality=CalculationQuality.curated,
         )
         _link_thermo_source(
             db_session,
@@ -2033,15 +1809,31 @@ class TestComputedThermoEvaluator:
             is EvidenceOutcome.passed
         )
 
-    def test_a_rejected_quality_source_still_hard_fails_and_fails_the_evidence_check(self, db_session):
+    def test_a_custody_broken_source_still_hard_fails_and_fails_the_evidence_check(self, db_session):
         thermo = _make_thermo(db_session, scalar=True)
-        calc = _make_minimal_opt_calc(db_session, quality=CalculationQuality.rejected)
+        calc = _make_minimal_opt_calc(db_session, custody_broken=True)
         _link_thermo_source(db_session, thermo=thermo, calculation=calc, role=ThermoCalculationRole.opt)
 
         result = evaluate_computed_thermo(db_session, thermo.id)
         assert result.label is EvidenceBadge.hard_failed
         assert result.hard_fail_reason is HardFailReason.source_calculation_hard_failed_for_required_role
         assert result.checks["source_calculation_has_non_hard_failed_evidence"] is EvidenceOutcome.missing
+
+    def test_a_custody_break_on_an_optional_source_fails_the_check_and_does_not_hard_fail(self, db_session):
+        thermo = _make_thermo(db_session, scalar=True)
+        opt = _make_minimal_opt_calc(db_session)
+        sp = _make_minimal_opt_calc(db_session)
+        _link_thermo_source(db_session, thermo=thermo, calculation=opt, role=ThermoCalculationRole.opt)
+        _link_thermo_source(db_session, thermo=thermo, calculation=sp, role=ThermoCalculationRole.sp)
+        clean = evaluate_computed_thermo(db_session, thermo.id)
+        assert clean.checks["source_calculation_has_non_hard_failed_evidence"] is EvidenceOutcome.passed
+
+        break_custody(db_session, sp)
+        db_session.expire_all()
+        result = evaluate_computed_thermo(db_session, thermo.id)
+        assert result.checks["source_calculation_has_non_hard_failed_evidence"] is EvidenceOutcome.missing
+        assert result.label is not EvidenceBadge.hard_failed
+        assert result.hard_fail_reason is None
 
     def test_source_geometry_warning_is_advisory(self, db_session):
         thermo = _make_thermo(db_session, scalar=True)
@@ -2297,7 +2089,7 @@ class TestComputedStatmechEvaluator:
         rubric = select_rubric("statmech")
         assert rubric is COMPUTED_STATMECH
         assert rubric.name == "computed_statmech"
-        assert rubric.version == 1
+        assert rubric.version == 2
 
     def test_missing_loaded_statmech_returns_hard_failed(self):
         result = evaluate_loaded_statmech(None)
@@ -2347,7 +2139,6 @@ class TestComputedStatmechEvaluator:
         rich = _make_statmech(db_session)
         calc = _make_minimal_opt_calc(
             db_session,
-            quality=CalculationQuality.curated,
         )
         _link_statmech_source(
             db_session,
@@ -2462,9 +2253,9 @@ class TestComputedStatmechEvaluator:
             is EvidenceOutcome.passed
         )
 
-    def test_a_rejected_quality_source_still_hard_fails_and_fails_the_evidence_check(self, db_session):
+    def test_a_custody_broken_source_still_hard_fails_and_fails_the_evidence_check(self, db_session):
         statmech = _make_statmech(db_session)
-        calc = _make_minimal_opt_calc(db_session, quality=CalculationQuality.rejected)
+        calc = _make_minimal_opt_calc(db_session, custody_broken=True)
         _link_statmech_source(db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.opt)
 
         result = evaluate_computed_statmech(db_session, statmech.id)
@@ -2551,7 +2342,7 @@ class TestComputedTransportEvaluator:
         rubric = select_rubric("transport")
         assert rubric is COMPUTED_TRANSPORT
         assert rubric.name == "computed_transport"
-        assert rubric.version == 1
+        assert rubric.version == 2
 
     def test_missing_loaded_transport_returns_hard_failed(self):
         result = evaluate_loaded_transport(None)
@@ -2624,7 +2415,7 @@ class TestComputedTransportEvaluator:
     def test_source_calculations_raise_evidence_completeness(self, db_session):
         sparse = _make_transport(db_session, lj=True)
         rich = _make_transport(db_session, lj=True)
-        calc = _make_minimal_opt_calc(db_session, quality=CalculationQuality.curated)
+        calc = _make_minimal_opt_calc(db_session)
         _link_transport_source(
             db_session,
             transport=rich,
@@ -2724,11 +2515,11 @@ class TestComputedTransportEvaluator:
             is EvidenceOutcome.passed
         )
 
-    def test_source_calculation_rejected_quality_affects_transport(self, db_session):
+    def test_source_calculation_custody_break_affects_transport(self, db_session):
         transport = _make_transport(db_session, lj=True)
         calc = _make_minimal_opt_calc(
             db_session,
-            quality=CalculationQuality.rejected,
+            custody_broken=True,
         )
         _link_transport_source(
             db_session,

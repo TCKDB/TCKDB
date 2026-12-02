@@ -13,7 +13,6 @@ from app.api.errors import NotFoundError
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationDependencyRole,
-    CalculationQuality,
     RecordReviewStatus,
     StructureDeterminationQuantity,
     StructureDeterminationTargetKind,
@@ -119,35 +118,21 @@ def test_an_unconverged_optimisation_is_a_labelled_value(db_session):
     assert a.applicability is A.applicable and a.energy.scope.value == "unconverged_endpoint"
 
 
-def test_review_status_quality_and_the_callers_floor_exclude_with_a_reason_that_names_only_visible_records(db_session):
+def test_review_status_and_the_callers_floor_exclude_with_a_reason_that_names_only_visible_records(db_session):
     world = make_world(db_session)
     good = world.sp("good", -76.4, declared=declaration())
     rejected_review = world.sp("rej", -76.9, status=RecordReviewStatus.rejected)
     deprecated = world.sp("dep", -76.8, status=RecordReviewStatus.deprecated)
     unreviewed = world.sp("unrev", -76.7, status=None)
-    rejected_quality = world.sp("rq", -76.6, quality=CalculationQuality.rejected)
     result = run(db_session, world, request(min_review_status=RecordReviewStatus.under_review))
     listed = {e["unit_ref"]: e["reason"] for e in result.excluded_by_review}
     assert listed == {
         rejected_review.public_ref: "terminal_review_status",
         deprecated.public_ref: "terminal_review_status",
         unreviewed.public_ref: "below_review_floor",
-        rejected_quality.public_ref: "quality_not_permitted",
     }
     assert [a.unit_ref for a in result.assessments] == [good.public_ref]
-    assert result.excluded_count == 4 and result.total_units == 5 and result.visible_units == 1
-
-
-def test_a_stricter_quality_requirement_qualifies_and_rejected_quality_is_never_automatically_eligible(db_session):
-    world = make_world(db_session)
-    curated_calc = world.sp("c", -76.4, quality=CalculationQuality.curated, declared=declaration())
-    raw = world.sp("r", -76.5, declared=declaration())
-    rejected = world.sp("x", -77.0, quality=CalculationQuality.rejected, declared=declaration())
-    default = run(db_session, world, request())
-    assert {a.unit_ref for a in default.assessments} == {curated_calc.public_ref, raw.public_ref}
-    assert {e["unit_ref"]: e["reason"] for e in default.excluded_by_review} == {rejected.public_ref: "quality_not_permitted"}
-    strict = run(db_session, world, request(permitted_quality=frozenset({CalculationQuality.curated})))
-    assert [a.unit_ref for a in strict.assessments] == [curated_calc.public_ref]
+    assert result.excluded_count == 3 and result.total_units == 4 and result.visible_units == 1
 
 
 def test_an_unapproved_record_is_hidden_without_trace_under_the_curated_profile(db_session):
@@ -369,19 +354,15 @@ def test_a_decision_needs_a_read_only_snapshot_unless_the_caller_says_it_accepts
 
 
 def build_basin(
-    world, *, energy=-76.4, lot=None, geometry=None, declared=None, n_freq=(100.0, 200.0), wire=True, statuses=None, qualities=None, **det
+    world, *, energy=-76.4, lot=None, geometry=None, declared=None, n_freq=(100.0, 200.0), wire=True, statuses=None, **det
 ):
     declared = declaration() if declared is None else declared
     obs = det.get("observation")
     statuses = statuses or {}
-    qualities = qualities or {}
     ok = RecordReviewStatus.approved
-    opt = world.opt(f"o{len(world.calcs)}", energy + 0.01, declared=declared, lot=lot, geometry=geometry, observation=obs, status=statuses.get("opt", ok),
-                    quality=qualities.get("opt"))
-    sp = world.sp(f"s{len(world.calcs)}", energy, declared=declared, lot=lot, geometry=geometry, observation=obs, status=statuses.get("sp", ok),
-                  quality=qualities.get("sp"))
-    f = world.freq(f"f{len(world.calcs)}", frequencies=n_freq, declared=declared, lot=lot, geometry=geometry, observation=obs, status=statuses.get("freq", ok),
-                   quality=qualities.get("freq"))
+    opt = world.opt(f"o{len(world.calcs)}", energy + 0.01, declared=declared, lot=lot, geometry=geometry, observation=obs, status=statuses.get("opt", ok))
+    sp = world.sp(f"s{len(world.calcs)}", energy, declared=declared, lot=lot, geometry=geometry, observation=obs, status=statuses.get("sp", ok))
+    f = world.freq(f"f{len(world.calcs)}", frequencies=n_freq, declared=declared, lot=lot, geometry=geometry, observation=obs, status=statuses.get("freq", ok))
     if wire:
         attach_dependency(world.session, parent=opt, child=sp, role=CalculationDependencyRole.single_point_on)
         attach_dependency(world.session, parent=opt, child=f, role=CalculationDependencyRole.freq_on)
@@ -473,15 +454,11 @@ def test_an_unreviewed_source_is_used_under_curated_and_the_callers_own_floor_st
     assert [r.code for r in by_ref(floored)[d.public_ref].reasons] == ["source_below_review_floor"]
 
 
-def test_a_rejected_source_and_a_rejected_quality_source_are_not_usable_evidence(db_session):
+def test_a_rejected_source_is_not_usable_evidence(db_session):
     world = make_world(db_session)
     rejected, *_ = build_basin(world, statuses={"freq": RecordReviewStatus.rejected})
     a = by_ref(run(db_session, world, minimum_request()))[rejected.public_ref]
     assert [r.code for r in a.reasons] == ["source_terminal_review_status"]
-    poor = make_world(db_session)
-    d, opt, sp, f = build_basin(poor, qualities={"freq": CalculationQuality.rejected})
-    b = by_ref(run(db_session, poor, minimum_request()))[d.public_ref]
-    assert [r.code for r in b.reasons] == ["source_quality_not_permitted"]
 
 
 def test_the_owning_observation_is_judged_at_its_own_grain_not_through_its_group(db_session):

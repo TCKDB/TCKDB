@@ -32,7 +32,6 @@ from app.db.models.common import (
     ArtifactKind,
     CalculationDependencyRole,
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     IRCDirection,
     MoleculeKind,
@@ -62,6 +61,7 @@ from app.services.trust import (
     evaluate_loaded_transition_state_entry,
 )
 from app.services.trust.ts_scoped import not_assessed_on_lists_context
+from tests.services.scientific_read._factories import break_custody
 
 _TS_COUNTER = itertools.count(1)
 
@@ -203,7 +203,6 @@ def _attach_ts_opt_calc(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.opt,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -271,7 +270,6 @@ def _attach_ts_freq_calc(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.freq,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -317,7 +315,6 @@ def _attach_ts_sp_calc(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.sp,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -358,7 +355,6 @@ def _attach_ts_irc_calc(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.irc,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -402,7 +398,6 @@ def _attach_path_search_parent(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.path_search,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -464,7 +459,6 @@ def _attach_scan_child_of_opt(
     owner = _make_species_entry(db_session, _make_species(db_session))
     calc = Calculation(
         type=CalculationType.scan,
-        quality=CalculationQuality.raw,
         species_entry_id=owner.id,
         lot_id=lot.id,
         software_release_id=software_release_id,
@@ -514,7 +508,6 @@ def _attach_irc_followup(
     owner = _make_species_entry(db_session, _make_species(db_session))
     calc = Calculation(
         type=CalculationType.irc,
-        quality=CalculationQuality.raw,
         species_entry_id=owner.id,
         lot_id=lot.id,
         software_release_id=software_release_id,
@@ -556,7 +549,7 @@ def test_none_input_hard_fails():
     assert result.label is EvidenceBadge.hard_failed
     assert result.hard_fail_reason is HardFailReason.transition_state_entry_missing
     assert result.rubric == "computed_transition_state"
-    assert result.rubric_version == 2
+    assert result.rubric_version == 3
     assert result.record_type == "transition_state_entry"
     assert result.record_id is None
 
@@ -1011,11 +1004,29 @@ def test_source_calc_failed_geometry_validation_is_a_warning_not_a_hard_fail(db_
     )
 
 
+def test_the_source_check_passes_while_one_source_keeps_custody_and_fails_when_none_does(db_session: Session):
+    name = "source_calculation_has_non_hard_failed_evidence"
+    ts_entry = _make_ts_entry(db_session)
+    opt = _attach_ts_opt_calc(db_session, ts_entry, geom_validation=None)
+    freq = _attach_ts_freq_calc(db_session, ts_entry, opt)
+    break_custody(db_session, opt)
+    db_session.refresh(ts_entry)
+    mixed = evaluate_loaded_transition_state_entry(ts_entry, context=_LIST)
+    assert mixed.checks[name] is EvidenceOutcome.passed
+    assert mixed.hard_fail_reason is None
+
+    break_custody(db_session, freq)
+    db_session.refresh(ts_entry)
+    none_left = evaluate_loaded_transition_state_entry(ts_entry, context=_LIST)
+    assert none_left.checks[name] is EvidenceOutcome.missing
+    assert none_left.hard_fail_reason is HardFailReason.all_source_calculations_hard_failed
+
+
 def test_all_source_calcs_hard_failed_collapses_to_hard_fail(db_session: Session):
     ts_entry = _make_ts_entry(db_session)
-    # Single source calc, rejected → calc-level hard fail.
+    # Single source calc with broken custody → calc-level hard fail.
     opt = _attach_ts_opt_calc(db_session, ts_entry, geom_validation=None)
-    opt.quality = CalculationQuality.rejected
+    break_custody(db_session, opt)
     db_session.flush()
     db_session.refresh(ts_entry)
 
@@ -1056,14 +1067,12 @@ def test_evaluator_does_not_mutate_records(db_session: Session):
     pre_status = ts_entry.status
     pre_multiplicity = ts_entry.multiplicity
     pre_charge = ts_entry.charge
-    pre_calc_quality = opt.quality
 
     evaluate_loaded_transition_state_entry(ts_entry, context=_LIST)
 
     assert ts_entry.status is pre_status
     assert ts_entry.multiplicity == pre_multiplicity
     assert ts_entry.charge == pre_charge
-    assert opt.quality is pre_calc_quality
 
 
 def test_session_wrapper_returns_hard_fail_for_missing_id(db_session: Session):
@@ -1079,7 +1088,7 @@ def test_rubric_metadata_pinned():
     assert COMPUTED_TRANSITION_STATE.name == "computed_transition_state"
     # Version 2: the badge's qualifying refs are listed in the structure administrative key, version 2 (under_review
     # ranks equal to not_reviewed). A later change to what a check means is a further version bump.
-    assert COMPUTED_TRANSITION_STATE.version == 2
+    assert COMPUTED_TRANSITION_STATE.version == 3
     assert COMPUTED_TRANSITION_STATE.record_type == "transition_state_entry"
     assert len(COMPUTED_TRANSITION_STATE.checks) == 32
     # The undesignated-modes warning sits right after the zero-mode warning and carries no weight.

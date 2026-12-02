@@ -23,7 +23,8 @@ plus integer version), the evidence keys of ``upstream_dependency_snapshot``, th
 member's relative energy carries (a member with no energy keeps its digest, see
 ``snapshot_defaults``), and the mapped columns of a level of theory (removing a column removes
 its key from every digest; a *removed* column cannot be listed in ``snapshot_defaults``, which
-covers added ones). Grades and checks do not change with these. Otherwise these literals are
+covers added ones), and the mapped columns of a calculation in the same way. Grades and checks do
+not change with these. Otherwise these literals are
 expected to stay byte-identical when the owner-scoped rubric changes. If one of them changes,
 species grading changed: that is the failure this file exists to catch, not a literal to refresh.
 """
@@ -632,7 +633,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "bce5a4c754c879dd8947c52612e41d3bf398da454fa39c2261f3b30596303b26",
+        "digest": "8a887aa07786760921cfcb8cbeaf17be3711804940c771dbe17e7914f9fba580",
     },
     "computed_no_sources": {
         "grade": "insufficient",
@@ -670,7 +671,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "21f7293ca99a98696bc7ea5ea680c292a56b6eec7af162188aaa39c1c7d07ee6",
+        "digest": "8a2c1c96a785bc1e322f25ccf19b08bc3e0c9690050dd1bfdbe974070988b18e",
     },
     "custody_break_on_source_artifact": {
         "grade": "described",
@@ -689,7 +690,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'missing'],
         ],
-        "digest": "471ea39555456fc7faffe19c5defac945b0d0e3c9fa284241b4d9642bb3155d4",
+        "digest": "9db2e5f6c76adce8d58cffe48a5add404fcdfbf9280bb7216b911787f0a5f5db",
     },
     "declaration_with_members_and_sources": {
         "grade": "described",
@@ -708,7 +709,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "81b4f8eb98d02003887b1baf421c73ad7989bf3c978dc17260384a8af314556b",
+        "digest": "d192ea033b9580029a4b9759fa8f5d0c30a6c81ae09cdd7082c6c47f6c02521d",
     },
     "dependency_edges": {
         "grade": "described",
@@ -727,7 +728,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "58e3c29bb360e1820828eb5131b8ace2fe07bbdec988e83230ec1bf170f893be",
+        "digest": "66f547de2079256cbd3db48ec436c3f3f6ab65099f6a9a2407b9d642bebbef86",
     },
     "estimated_with_literature": {
         "grade": "described",
@@ -822,7 +823,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "4991e9946c565dba17b6dc4b86b4582c3c9b01293c5983455727e344f1f06763",
+        "digest": "d3ff4bff2b1f4e27866fde22de4550e56ed5d61f42dd109708a893e50ff24e98",
     },
     "object_missing_break_on_source_artifact": {
         "grade": "described",
@@ -841,7 +842,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'missing'],
         ],
-        "digest": "4b7d4769688ab4872075ac53264b374c2e958d26dd773a1a5dbc7e78f1ec7bb6",
+        "digest": "3cf5a597ea81c39aa7a5cfb11d937d7858941c74d2447c64be3a60c86d552c58",
     },
     "point_group_only": {
         "grade": "described",
@@ -860,7 +861,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "ad061614703ae66030be3609498daa00d244fe32e102eb53d466df5b2cd8dd71",
+        "digest": "96f3fe1356d0a6efe1a4149e8088ba335c28149e2cb4b10f3e0e97b9ce91ec81",
     },
     "scan_source_with_result": {
         "grade": "described",
@@ -879,7 +880,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "77262b449faf141eac7723328a897e55fc1f64308f398f10030fd98cdb1fe2d1",
+        "digest": "e20d56aa8d4f5194fb1d80d33ac6d961c0ede35ae4bb8a2bdf81db31f61975ec",
     },
     "source_geometries_and_parameters": {
         "grade": "described",
@@ -898,7 +899,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "ab93dd2570a70270304e3360040f5c988c3fe604c0341cff29be127627098a8b",
+        "digest": "2e14c608b201c14bd2b58e25b9e70db454fdb7b65cefada5e3b5d74c095ee518",
     },
     "sparse": {
         "grade": "insufficient",
@@ -936,7 +937,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "b12f0c8d256e60a266b9fb7606008e3c795830532c97778af79b6effc6bc0912",
+        "digest": "10a91d0d5e95adde5aa96bdd7d2143342e6bb4f2632031b9967566d3f1c0333f",
     },
     "with_model_declaration": {
         "grade": "described",
@@ -955,7 +956,7 @@ FROZEN: dict[str, dict] = {
             ['upstream_dependency_snapshot', 'rerunnable', 'missing'],
             ['evidence_warnings_clear', 'rerunnable', 'passed'],
         ],
-        "digest": "5e648227532b96a02fd1dad2e9c9772d69fcba4b1e8d941286176604ac528e11",
+        "digest": "86b85044d92afb04f78c5f72af28e08a51fadbe7b401ea485224f54dc608b642",
     },
 }
 

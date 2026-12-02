@@ -181,7 +181,6 @@ const sourceCalculationSummarySchema = z.object({
     role: z.string(),
     calculation_ref: z.string(),
     calculation_type: z.string(),
-    quality: z.string(),
     created_at: z.string(),
     review: reviewBadgeSchema,
     level_of_theory: levelOfTheorySchema.nullable().optional(),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.182.0 - 2026-12-02
+
+The calculation `quality` field is removed from every upload schema (`CalculationWithResultsPayload`, `CalculationIn` and the computed-species calculation), and `CalculationQuality` from `tckdb_schemas.enums`. Upload schemas forbid unknown fields, so a payload that still sends `quality` is refused with 422. A calculation's standing is its review status.
+
 ## 0.181.1 - 2026-12-02
 
 No schema changed. The refusal-code list gains `species_multiplicity_parity_mismatch` (422: the multiplicity has the parity of the species' electron count; `context` holds `electron_count` and `multiplicity`) and `species_smiles_hydrogen_dative_donor` (422: a dative bond is donated by a hydrogen with charge 0 or above; `context.hydrogen_donor_charges`). `species_smiles_hydrogen_folded` gains `context.isotope_blind`, true when the loss only appears once the hydrogen isotope labels are removed.

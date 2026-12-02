@@ -20,7 +20,6 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     TransitionStateEntryStatus,
 )
@@ -160,7 +159,6 @@ class TransitionStateCalculationSummary(BaseModel):
     calculation_id: int
     calculation_ref: str
     type: CalculationType
-    quality: CalculationQuality
     created_at: datetime
     review: RecordReviewBadge
     level_of_theory: LevelOfTheorySummary | None = None

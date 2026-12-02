@@ -3,7 +3,7 @@
 Two steps, so a population that is too large is refused before anything heavy is loaded:
 
 1. :func:`scan_population` reads only ids and review states, applies the effective review floor, the terminal
-   (rejected, deprecated) exclusion and the quality filter, counts what is left against the bound and counts
+   (rejected, deprecated) exclusion, counts what is left against the bound and counts
    the nested evidence it will need. Over a bound it raises a coded 422; it never returns a prefix.
 2. :func:`load_population` loads that population with the eager-load graph the assessment needs and
    normalises each unit.
@@ -38,7 +38,6 @@ from app.db.models.calculation import (
     CalculationOutputGeometry,
 )
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -53,7 +52,7 @@ from app.db.models.structure_determination import (
 )
 from app.db.models.transition_state import TransitionStateEntry, TransitionStateValidationEvidence
 from app.schemas.reads.scientific_common import REVIEW_FLOOR_ORDER
-from app.schemas.reads.scientific_selection_common import ELIGIBILITY_ENTRY_STATUS, ELIGIBILITY_REJECTED_QUALITY
+from app.schemas.reads.scientific_selection_common import ELIGIBILITY_ENTRY_STATUS
 from app.services.record_deletion import removed_determination_sources
 from app.services.scientific_read.common import (
     evidence_usable_statuses,
@@ -90,12 +89,10 @@ MAX_EXCLUDED_LISTED = 100
 REASON_TERMINAL = "terminal_review_status"
 REASON_BELOW_FLOOR = "below_review_floor"
 REASON_OWNER_BELOW_FLOOR = "owner_below_review_floor"
-REASON_QUALITY = "quality_not_permitted"
 #: The one reason a hidden, absent or unusable pinned calculation reads as: it names no record.
 REASON_EVIDENCE_UNAVAILABLE = "required_evidence_unavailable"
 REASON_SOURCE_BELOW_FLOOR = "source_below_review_floor"
 REASON_SOURCE_TERMINAL = "source_terminal_review_status"
-REASON_SOURCE_QUALITY = "source_quality_not_permitted"
 
 #: Calculation types that carry an energy a recorded minimum can compare.
 ENERGY_TYPES = (CalculationType.sp, CalculationType.opt, CalculationType.composite)
@@ -287,8 +284,7 @@ def scan_population(session: Session, *, entry_id: int, request: StructureReques
     """Partition the entry's candidate units by review state; load nothing else.
 
     A unit is in the population when every record that owns it passes the effective floor (the caller's
-    ``min_review_status`` combined with the read profile's), is not rejected or deprecated, and (for a
-    calculation) has a permitted quality. Units the caller's own floor, the terminal states or the quality filter
+    ``min_review_status`` combined with the read profile's), is not rejected or deprecated. Units the caller's own floor or the terminal states
     exclude are listed with why; records the *profile* hides are dropped without trace.
 
     :raises NotFoundError: the entry does not exist or the profile hides it (the two are not told apart), or an
@@ -317,13 +313,12 @@ def _scan_calculations(
     profile: frozenset[RecordReviewStatus],
 ) -> PopulationScan:
     rows = session.execute(
-        select(Calculation.id, Calculation.public_ref, Calculation.quality)
+        select(Calculation.id, Calculation.public_ref)
         .where(Calculation.species_entry_id == entry_id, Calculation.type.in_(ENERGY_TYPES))
         .order_by(Calculation.id)
     ).all()
     ids = [r.id for r in rows]
     refs = {r.id: r.public_ref for r in rows}
-    quality = {r.id: r.quality for r in rows}
     badges = fetch_review_badges(session, record_type=SubmissionRecordType.calculation, record_ids=ids)
     ids = [i for i in ids if badges[i].status in profile]
     considered = len(ids)
@@ -359,12 +354,6 @@ def _scan_calculations(
         elif status[i] not in own:
             excluded.append((i, status[i], REASON_BELOW_FLOOR))
             removed_by_floor += 1
-        elif quality[i] not in request.quality_set:
-            excluded.append((i, status[i], REASON_QUALITY))
-            if quality[i] is CalculationQuality.rejected:
-                terminal_excluded[ELIGIBILITY_REJECTED_QUALITY] = terminal_excluded.get(ELIGIBILITY_REJECTED_QUALITY, 0) + 1
-            else:
-                removed_by_filters += 1  # a quality the caller did not permit is the caller's own narrowing
         else:
             population.append(i)
     check_candidates(request.bounds, len(population))
@@ -829,7 +818,6 @@ def _normalize_calculations(
         out[c.id] = NormalizedCalculation(
             calculation_ref=c.public_ref,
             type=c.type.value,
-            quality=c.quality.value,
             review_status=status[c.id],
             created_at=c.created_at,
             id_rank=rank,
@@ -983,15 +971,12 @@ def _load_determinations(
     usable_status: dict[int, str | None] = {}
     for cid in source_calc_ids:
         status = badges[cid].status
-        calc = by_id[cid]
         if status not in scan.evidence_shown:
             usable_status[cid] = REASON_EVIDENCE_UNAVAILABLE
         elif status in _TERMINAL:
             usable_status[cid] = REASON_SOURCE_TERMINAL
         elif status not in scan.evidence_usable:
             usable_status[cid] = REASON_SOURCE_BELOW_FLOOR
-        elif calc.quality not in request.quality_set:
-            usable_status[cid] = REASON_SOURCE_QUALITY
         else:
             usable_status[cid] = None
     usable_calcs = [by_id[c] for c, reason in usable_status.items() if reason is None]

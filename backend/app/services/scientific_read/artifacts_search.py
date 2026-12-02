@@ -24,7 +24,6 @@ from sqlalchemy.orm import Session
 
 from app.db.models.calculation import Calculation, CalculationArtifact
 from app.db.models.common import (
-    CalculationQuality,
     SubmissionRecordType,
 )
 from app.db.models.level_of_theory import LevelOfTheory
@@ -98,7 +97,6 @@ _MEANINGFUL_FILTER_FIELDS: tuple[str, ...] = (
     "bytes_max",
     "calculation_ref",
     "calculation_type",
-    "quality",
     "method",
     "basis",
     "software",
@@ -355,7 +353,6 @@ def _build_record(
         calculation_id=calculation.id,
         calculation_ref=calculation.public_ref,
         calculation_type=calculation.type,
-        quality=calculation.quality,
         created_at=calculation.created_at,
         level_of_theory=lot_summary,
         software_release=software_summary,
@@ -496,17 +493,6 @@ def _apply_calc_filters(
         )
     if request.calculation_type is not None:
         stmt = stmt.where(Calculation.type == request.calculation_type)
-    if request.quality is not None:
-        stmt = stmt.where(Calculation.quality == request.quality)
-    # Default trust posture for calc.quality mirrors the calculations
-    # search: hide rejected-quality unless the caller explicitly opted
-    # in via the matching review knob. We piggy-back on
-    # ``include_rejected`` here since the artifact endpoint does not
-    # expose a separate ``include_rejected_quality`` knob — the simple
-    # rule is "if the caller is opting into rejected review state, also
-    # show rejected-quality calcs".
-    if not request.include_rejected and request.quality is None:
-        stmt = stmt.where(Calculation.quality != CalculationQuality.rejected)
     return stmt
 
 

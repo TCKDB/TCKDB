@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.db.models.calculation import Calculation
-from app.db.models.common import CalculationQuality, StructureFindingKind, ValidationStatus
+from app.db.models.common import StructureFindingKind, ValidationStatus
 from app.db.models.structure_determination import StructureDetermination, StructureEvidenceFinding
 from app.services.structure_selection.inventory import structure_coverage_inventory
 from tests.services.structure_selection._support import declaration, make_ts_world, make_world
@@ -36,7 +36,7 @@ def seeded(db_session):
     world.sp("declared_b", -76.45, declared=declaration())
     world.sp("undeclared", -76.50)
     world.sp("no_energy", None, declared=declaration())
-    rejected = world.sp("rejected", -76.30, declared=declaration(), quality=CalculationQuality.rejected)
+    rejected = world.sp("rejected", -76.30, declared=declaration())
     world.settle()
     ts = make_ts_world(db_session)
     ts.freq("f_ok", frequencies=(-1500.0, 100.0))
@@ -54,7 +54,6 @@ def test_the_inventory_counts_each_unknown_that_is_still_open(db_session, seeded
     assert got["calculations.energy_bearing_without_actual_protocol"] == 1
     assert got["calculations.energy_bearing_species_calculations_without_conformer_observation"] == 4
     assert got["calculations.automated_geometry_validation.fail"] == 1
-    assert got["calculations.rejected_quality"] == 1
     assert got["species_entries.with_two_or_more_energy_bearing_calculations"] == 1
     assert got["species_entries.of_which_some_but_not_all_have_an_actual_protocol"] == 1
     assert "species_entries.of_which_every_calculation_has_an_actual_protocol" not in got

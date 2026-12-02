@@ -80,8 +80,8 @@ from app.versioning import same_value
 #: eligibility settings, the manifest records which review statuses a candidate itself may have and each candidate's
 #: verdict under those settings, and the population records the funnel. Version 4: ``read_profile`` records the review statuses whose linked
 #: evidence the profile withheld; under ``curated`` a not-reviewed or under-review record is shown as
-#: evidence and only a rejected or deprecated one is a token.
-MANIFEST_FORMAT_VERSION = 4
+#: evidence and only a rejected or deprecated one is a token. Version 5: a calculation holds no ``quality``.
+MANIFEST_FORMAT_VERSION = 5
 MANIFEST_FORMAT_NAME = "statmech_selection_manifest"
 MANIFEST_FORMATS = new_format_registry(
     "statmech_selection_manifest_formats", MANIFEST_FORMAT_NAME, MANIFEST_FORMAT_VERSION

@@ -292,7 +292,7 @@ def compute_relative_energies(
     if reference not in groups:
         raise ValueError("the named reference conformer is not among the compared conformer groups")
 
-    built = build_units(determinations, assessments, calculations, AdminPolicy.default)
+    built = build_units(determinations, assessments, AdminPolicy.default)
     by_group: dict[str, list["_U"]] = defaultdict(list)
     for u in built:
         group = u.unit.conformer_group_ref if isinstance(u.unit, NormalizedDetermination) else None

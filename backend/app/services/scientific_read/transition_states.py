@@ -1787,7 +1787,6 @@ def _build_calculations_summary(
                 calculation_id=c.id,
                 calculation_ref=c.public_ref,
                 type=c.type,
-                quality=c.quality,
                 created_at=c.created_at,
                 review=badges.get(
                     c.id,

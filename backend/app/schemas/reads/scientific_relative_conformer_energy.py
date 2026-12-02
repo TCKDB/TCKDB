@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from tckdb_schemas.fragments.version import VersionRef
 from tckdb_schemas.structure_declarations import ActualProtocolDeclaration
 
-from app.db.models.common import CalculationQuality, RecordReviewStatus
+from app.db.models.common import RecordReviewStatus
 from app.schemas.reads.scientific_common import ProfiledRequestEcho, ScientificResponse
 from app.services.relative_conformer_energy.compare import ComparisonOutcome
 from app.services.relative_conformer_energy.compare import Pairing as ComparisonPairing
@@ -101,9 +101,6 @@ class RelativeConformerEnergyRequest(BaseModel):
     min_review_status: RecordReviewStatus | None = Field(
         default=None, description="A stricter review floor than the read profile's."
     )
-    permitted_quality: list[CalculationQuality] | None = Field(
-        default=None, max_length=3, description="Calculation qualities that qualify. Omitted: raw and curated."
-    )
     require_stable_reference: bool = False
 
     @field_validator("member_refs")
@@ -136,7 +133,6 @@ class RelativeConformerEnergyRequest(BaseModel):
             coverage=self.coverage_requirement,
             repeat_policy=self.repeat_policy,
             min_review_status=self.min_review_status,
-            permitted_quality=frozenset(self.permitted_quality) if self.permitted_quality is not None else None,
             require_stable_reference=self.require_stable_reference,
             temperature_k=self.temperature_k,
         )
@@ -166,7 +162,6 @@ class RelativeEnergyRequestEcho(ProfiledRequestEcho):
     coverage_requirement: CoverageRequirement
     repeat_policy: RepeatPolicy
     min_review_status: RecordReviewStatus | None
-    permitted_quality: list[CalculationQuality] | None
     require_stable_reference: bool
 
 
@@ -349,7 +344,6 @@ class RelativeConformerEnergyCompareRequest(BaseModel):
     coverage_requirement: CoverageRequirement = CoverageRequirement.known_values
     repeat_policy: RepeatPolicy = RepeatPolicy.retain_alternates
     min_review_status: RecordReviewStatus | None = None
-    permitted_quality: list[CalculationQuality] | None = Field(default=None, max_length=3)
     require_stable_reference: bool = False
 
     @field_validator("member_refs")
@@ -387,7 +381,6 @@ class RelativeConformerEnergyCompareRequest(BaseModel):
                 coverage=self.coverage_requirement,
                 repeat_policy=self.repeat_policy,
                 min_review_status=self.min_review_status,
-                permitted_quality=frozenset(self.permitted_quality) if self.permitted_quality is not None else None,
                 require_stable_reference=self.require_stable_reference,
                 temperature_k=self.temperature_k,
             )
@@ -414,7 +407,6 @@ class RelativeEnergyCompareRequestEcho(ProfiledRequestEcho):
     coverage_requirement: CoverageRequirement
     repeat_policy: RepeatPolicy
     min_review_status: RecordReviewStatus | None
-    permitted_quality: list[CalculationQuality] | None
     require_stable_reference: bool
     temperature_k: float | None = None
 

@@ -53,7 +53,6 @@ from app.db.models.calculation import (
     CalculationWavefunctionDiagnostic,
 )
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -186,7 +185,6 @@ def list_calculations(
     visibility: LegacyVisibility = Depends(),
     # MVP filters (parent-table columns)
     type: CalculationType | None = Query(None),
-    quality: CalculationQuality | None = Query(None),
     species_entry_id: int | None = Query(None),
     transition_state_entry_id: int | None = Query(None),
     conformer_observation_id: int | None = Query(None),
@@ -205,8 +203,6 @@ def list_calculations(
     base = select(Calculation.id)
     if type is not None:
         base = base.where(Calculation.type == type)
-    if quality is not None:
-        base = base.where(Calculation.quality == quality)
     if species_entry_id is not None:
         base = base.where(Calculation.species_entry_id == species_entry_id)
     if transition_state_entry_id is not None:

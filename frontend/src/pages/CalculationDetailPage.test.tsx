@@ -114,7 +114,6 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
         calculation: {
             calculation_ref: "calc_freq_one",
             type: "freq",
-            quality: "raw",
             created_at: "2026-07-21T12:06:50.748258",
             review: { status: "not_reviewed", reviewed_at: null, reviewer_kind: null },
         },
@@ -1509,14 +1508,6 @@ describe("CalculationDetailPage", () => {
         }
     })
 
-    it("omits the Quality row for the default 'raw' value, but keeps the review-status pill visible", async () => {
-        server.use(http.get(ENDPOINT, () => HttpResponse.json({ record: mockRecord() })))
-        page()
-        await findLoaded("Frequency")
-        expect(screen.queryByText("Quality")).not.toBeInTheDocument()
-        expect(screen.getByText("not reviewed", { selector: ".review-chip" })).toBeVisible()
-    })
-
     // The page does not use `.review-badge` -- the review-status pill is the ONE shared
     // `.value-pill` pill primitive, muted for "not reviewed" (an absent
     // verdict), accent for anything else. Mutation check: swap
@@ -1550,15 +1541,6 @@ describe("CalculationDetailPage", () => {
         expect(headingBlock).not.toBeNull()
         const chip = within(headingBlock).getByText("not reviewed", { selector: ".review-chip" })
         expect(headingBlock.contains(chip)).toBe(true)
-    })
-
-    it("shows the Quality row for 'curated' and 'rejected'", async () => {
-        server.use(http.get(ENDPOINT, () => HttpResponse.json({
-            record: mockRecord({ calculation: { ...mockRecord().calculation, quality: "curated" } }),
-        })))
-        page()
-        await findLoaded("Frequency")
-        expect(screen.getByText("curated")).toBeVisible()
     })
 
     it("renders no submission row at all when the key is absent (anonymous caller)", async () => {
@@ -2089,11 +2071,11 @@ describe("CalculationDetailPage deposit warnings and trust", () => {
 
     it("opens a hard failure with its reason before anything else in the trust section", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json({
-            record: mockRecord({ trust: { ...TRUST, trust_status: "hard_failed", evidence: { ...TRUST.evidence, hard_fail_reason: "calculation_rejected" } } }),
+            record: mockRecord({ trust: { ...TRUST, trust_status: "hard_failed", evidence: { ...TRUST.evidence, hard_fail_reason: "calculation_missing" } } }),
         })))
         page()
         await findLoaded("Frequency")
-        expect(screen.getByText("Hard failure: calculation rejected")).toBeInTheDocument()
+        expect(screen.getByText("Hard failure: calculation missing")).toBeInTheDocument()
     })
 
     it("keeps depositor text out of the page, even with depositor_supplied planted", async () => {

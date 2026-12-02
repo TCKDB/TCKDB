@@ -102,7 +102,6 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
             {
                 calculation_ref: "calc_opt",
                 type: "opt",
-                quality: "raw",
                 review: { status: "reviewed" },
                 level_of_theory: { method: "b3lyp", basis: "def2tzvp" },
                 software_release: { software: "Gaussian" },
@@ -111,7 +110,6 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
             {
                 calculation_ref: "calc_sp",
                 type: "sp",
-                quality: "raw",
                 review: { status: "approved" },
                 level_of_theory: { method: "ccsd(t)", basis: "cc-pvtz" },
                 software_release: { software: "Molpro", version: "2024" },
@@ -119,7 +117,6 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
             {
                 calculation_ref: "calc_freq",
                 type: "freq",
-                quality: "raw",
                 review: { status: "not_reviewed" },
                 level_of_theory: { method: "wb97xd", basis: "def2tzvp" },
                 software_release: { software: "Gaussian" },
@@ -550,10 +547,10 @@ describe("ConformerObservationPage", () => {
                 siblingObservation("co_four"),
             ],
             calculations: [
-                { calculation_ref: "calc_opt", type: "opt", quality: "raw", review: { status: "not_reviewed" }, level_of_theory: { method: "b3lyp", basis: "def2tzvp" }, software_release: { software: "Gaussian" } },
-                { calculation_ref: "calc_freq", type: "freq", quality: "raw", review: { status: "not_reviewed" }, level_of_theory: { method: "wb97xd", basis: "def2tzvp" }, software_release: { software: "Gaussian" } },
-                { calculation_ref: "calc_sp", type: "sp", quality: "raw", review: { status: "not_reviewed" }, level_of_theory: { method: "ccsd(t)", basis: "cbs" }, software_release: { software: "Molpro" } },
-                { calculation_ref: "calc_opt2", type: "opt", quality: "raw", review: { status: "not_reviewed" }, level_of_theory: { method: "b3lyp", basis: "def2tzvp" }, software_release: { software: "Gaussian" } },
+                { calculation_ref: "calc_opt", type: "opt", review: { status: "not_reviewed" }, level_of_theory: { method: "b3lyp", basis: "def2tzvp" }, software_release: { software: "Gaussian" } },
+                { calculation_ref: "calc_freq", type: "freq", review: { status: "not_reviewed" }, level_of_theory: { method: "wb97xd", basis: "def2tzvp" }, software_release: { software: "Gaussian" } },
+                { calculation_ref: "calc_sp", type: "sp", review: { status: "not_reviewed" }, level_of_theory: { method: "ccsd(t)", basis: "cbs" }, software_release: { software: "Molpro" } },
+                { calculation_ref: "calc_opt2", type: "opt", review: { status: "not_reviewed" }, level_of_theory: { method: "b3lyp", basis: "def2tzvp" }, software_release: { software: "Gaussian" } },
             ],
         })
 

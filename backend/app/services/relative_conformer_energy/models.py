@@ -18,7 +18,7 @@ from enum import Enum
 from typing import Any
 
 from app.chemistry.units import HARTREE_TO_KJ_MOL
-from app.db.models.common import CalculationQuality, RecordReviewStatus
+from app.db.models.common import RecordReviewStatus
 from app.services.structure_selection.models import CoverageRequirement, RepeatPolicy
 
 #: Version of the relative-energy semantics (grouping, level filter, repeats, differencing) and of the document that
@@ -184,7 +184,6 @@ class RelativeEnergyRequest:
     coverage: CoverageRequirement = CoverageRequirement.known_values
     repeat_policy: RepeatPolicy = RepeatPolicy.retain_alternates
     min_review_status: RecordReviewStatus | None = None
-    permitted_quality: frozenset[CalculationQuality] | None = None
     require_stable_reference: bool = False
     temperature_k: float | None = None
 
@@ -219,7 +218,6 @@ class RelativeEnergyRequest:
             "coverage_requirement": self.coverage.value,
             "repeat_policy": self.repeat_policy.value,
             "min_review_status": self.min_review_status.value if self.min_review_status else None,
-            "permitted_quality": sorted(q.value for q in self.permitted_quality) if self.permitted_quality else None,
             "require_stable_reference": self.require_stable_reference,
         }
 
@@ -236,9 +234,6 @@ class RelativeEnergyRequest:
             coverage=CoverageRequirement(raw["coverage_requirement"]),
             repeat_policy=RepeatPolicy(raw["repeat_policy"]),
             min_review_status=RecordReviewStatus(raw["min_review_status"]) if raw["min_review_status"] else None,
-            permitted_quality=(
-                frozenset(CalculationQuality(q) for q in raw["permitted_quality"]) if raw["permitted_quality"] else None
-            ),
             require_stable_reference=raw["require_stable_reference"],
         )
 

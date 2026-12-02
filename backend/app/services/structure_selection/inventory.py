@@ -10,7 +10,7 @@ Categories (every count is of stored rows, none is inferred):
 
 * ``calculations``: totals by type; energy-bearing calculations (a stored electronic energy) and, among them, how many
   carry an actual-protocol declaration (the recipe) and a geometry link, and how many are not linked to a
-  conformer observation (grouping); rejected quality; the automated geometry-validation verdicts.
+  conformer observation (grouping); the automated geometry-validation verdicts.
 * ``species_entries``: entries holding two or more energy-bearing calculations (the only entries for which an
   ordering question exists) and how many of those have every such calculation declared, so a justified cohort can
   be formed, versus at least one undeclared.
@@ -38,7 +38,7 @@ from app.db.models.calculation import (
     CalculationOutputGeometry,
     CalculationSPResult,
 )
-from app.db.models.common import CalculationQuality, CalculationType
+from app.db.models.common import CalculationType
 from app.db.models.species import ConformerGroup, ConformerObservation
 from app.db.models.structure_determination import StructureDetermination, StructureEvidenceFinding
 from app.db.models.transition_state import TransitionStateEntry
@@ -109,9 +109,6 @@ def _calculations(session: Session) -> dict[str, Any]:
         "energy_bearing_without_geometry": among_energy(~_has_geometry()),
         "energy_bearing_species_calculations_without_conformer_observation": among_energy(
             Calculation.species_entry_id.is_not(None), Calculation.conformer_observation_id.is_(None)
-        ),
-        "rejected_quality": _count(
-            session, select(func.count()).select_from(Calculation).where(Calculation.quality == CalculationQuality.rejected)
         ),
         "automated_geometry_validation": dict(sorted(verdicts.items())),
     }

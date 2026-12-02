@@ -11,7 +11,6 @@ DEFAULT_NAMES = (
     "deprecated_review_status",
     "evidence_hard_fail",
     "confirmed_blocking_findings",
-    "rejected_calculation_quality",
 )
 
 #: In a response.

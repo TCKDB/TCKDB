@@ -40,7 +40,6 @@ from app.db.models.calculation import (
 )
 from app.db.models.common import (
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     MoleculeKind,
     StereoKind,
@@ -129,7 +128,6 @@ def _make_opt_calc_with_rubric(db_session: Session) -> Calculation:
 
     calc = Calculation(
         type=CalculationType.opt,
-        quality=CalculationQuality.raw,
         species_entry_id=entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -241,7 +239,6 @@ def _scientific_record_snapshot(db_session: Session, calculation_id: int) -> tup
     gv = calc.geometry_validation
     return (
         calc.type,
-        calc.quality,
         calc.species_entry_id,
         calc.lot_id,
         calc.software_release_id,

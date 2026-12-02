@@ -29,7 +29,6 @@ from app.db.models.common import (
     ArtifactKind,
     CalculationDependencyRole,
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     ConstraintKind,
     CoordinateUnit,
@@ -63,6 +62,7 @@ from tests.services.scientific_read._factories import (
     attach_scf_stability,
     attach_sp_result,
     attach_spin_diagnostic,
+    break_custody,
     make_calculation,
     make_calculation_with_conformer,
     make_conformer_group,
@@ -180,7 +180,6 @@ def test_detail_by_calculation_ref_returns_record(client, db_session):
     body = resp.json()
     assert body["record"]["calculation"]["calculation_ref"] == calc.public_ref
     assert body["record"]["calculation"]["type"] == "opt"
-    assert body["record"]["calculation"]["quality"] == "raw"
     # Default: integer calculation_id stripped.
     assert "calculation_id" not in body["record"]["calculation"]
 
@@ -466,7 +465,7 @@ def test_detail_include_trust_returns_fragment(client, db_session):
     evidence = trust["evidence"]
     assert evidence["record_type"] == "calculation"
     assert evidence["rubric"] == "computed_calculation"
-    assert evidence["rubric_version"] == 1
+    assert evidence["rubric_version"] == 2
     assert "evidence_completeness" in evidence
     assert evidence["checks"], "the calculation rubric ran, so checks cannot be empty"
     assert set(evidence["checks"].values()) <= LEGAL_OUTCOMES
@@ -533,7 +532,6 @@ def test_detail_include_trust_rich_calculation_scores_higher(
     _, _, rich = _make_species_owned_calc(
         db_session, lot_id=make_lot(db_session).id
     )
-    rich.quality = CalculationQuality.curated
     _attach_software_release(db_session, calculation=rich)
     _attach_trust_input_geometry(db_session, calculation=rich)
     output_geometry = make_geometry(db_session)
@@ -571,11 +569,11 @@ def test_detail_include_trust_rich_calculation_scores_higher(
     assert rich_score > sparse_score
 
 
-def test_detail_include_trust_rejected_calculation_hard_failed(
+def test_detail_include_trust_custody_broken_calculation_hard_failed(
     client, db_session
 ):
     _, _, calc = _make_species_owned_calc(db_session)
-    calc.quality = CalculationQuality.rejected
+    break_custody(db_session, calc)
     db_session.flush()
 
     body = client.get(
@@ -583,7 +581,7 @@ def test_detail_include_trust_rejected_calculation_hard_failed(
     ).json()
     evidence = body["record"]["trust"]["evidence"]
     assert evidence["label"] == "hard_failed"
-    assert evidence["hard_fail_reason"] == "calculation_rejected"
+    assert evidence["hard_fail_reason"] == "artifact_integrity_failed"
 
 
 def test_detail_include_trust_geometry_validation_fail_is_a_warning_not_a_hard_fail(
@@ -617,7 +615,6 @@ def test_detail_include_trust_does_not_mutate_calculation(client, db_session):
     _, _, calc = _make_species_owned_calc(db_session)
     before = (
         calc.type,
-        calc.quality,
         calc.species_entry_id,
         calc.transition_state_entry_id,
         calc.lot_id,
@@ -633,7 +630,6 @@ def test_detail_include_trust_does_not_mutate_calculation(client, db_session):
     db_session.refresh(calc)
     after = (
         calc.type,
-        calc.quality,
         calc.species_entry_id,
         calc.transition_state_entry_id,
         calc.lot_id,

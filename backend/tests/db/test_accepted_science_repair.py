@@ -274,7 +274,7 @@ def test_a_declaration_covers_one_table_only(db_session) -> None:
 
     with pytest.raises(DBAPIError, match="is immutable"), db_session.begin_nested():
         db_session.execute(
-            text("UPDATE calculation SET quality = 'curated' WHERE id = :id"),
+            text("UPDATE calculation SET type = 'sp' WHERE id = :id"),
             {"id": calculation.id},
         )
 

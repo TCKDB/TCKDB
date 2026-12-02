@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.db.models.common import CalculationQuality, RecordReviewStatus
+from app.db.models.common import RecordReviewStatus
 from app.services.structure_selection.models import (
-    DEFAULT_PERMITTED_QUALITY,
     AdminPolicy,
     CoverageRequirement,
     Grain,
@@ -89,14 +88,6 @@ def test_members_are_named_once_and_never_empty():
         StructureRequest(Grain.calculation, Intent.recorded_minimum, member_refs=())
 
 
-def test_rejected_quality_is_never_permitted_unless_the_caller_names_it():
-    assert CalculationQuality.rejected not in DEFAULT_PERMITTED_QUALITY
-    default = StructureRequest(Grain.calculation, Intent.recorded_minimum)
-    assert default.quality_set == DEFAULT_PERMITTED_QUALITY
-    strict = StructureRequest(Grain.calculation, Intent.recorded_minimum, permitted_quality=frozenset({CalculationQuality.curated}))
-    assert strict.quality_set == frozenset({CalculationQuality.curated})
-
-
 @pytest.mark.parametrize(
     "request_",
     [
@@ -107,7 +98,6 @@ def test_rejected_quality_is_never_permitted_unless_the_caller_names_it():
             quantity=Quantity.zero_kelvin_energy,
             coverage=CoverageRequirement.all_requested_members,
             min_review_status=RecordReviewStatus.approved,
-            permitted_quality=frozenset({CalculationQuality.curated}),
             geometry_ref="geom_x",
             member_refs=("calc_a",),
             recipe={"version": 1, "electronic_state": {"state": "known", "root": 0}},

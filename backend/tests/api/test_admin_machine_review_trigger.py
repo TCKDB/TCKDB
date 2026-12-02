@@ -41,7 +41,6 @@ from app.db.models.calculation import (
 from app.db.models.common import (
     ArtifactKind,
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     MoleculeKind,
     ParameterSource,
@@ -118,7 +117,6 @@ def _make_opt_calc(db_session: Session, *, artifact: bool = True) -> Calculation
 
     calc = Calculation(
         type=CalculationType.opt,
-        quality=CalculationQuality.raw,
         species_entry_id=entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -376,7 +374,7 @@ def test_admin_fake_machine_review_response_contains_context_hash(
     assert isinstance(body["context_hash"], str) and len(body["context_hash"]) == 64
     assert body["context_schema_version"] == MACHINE_REVIEW_CONTEXT_SCHEMA_VERSION
     assert body["prompt"] == {"name": "machine_review", "version": 2}
-    assert body["rubric"] == {"name": "computed_calculation", "version": 1}
+    assert body["rubric"] == {"name": "computed_calculation", "version": 2}
 
     # The stored row's currency key matches what the response reported.
     row = db_session.get(RecordMachineReviewRow, body["appended_review_id"])

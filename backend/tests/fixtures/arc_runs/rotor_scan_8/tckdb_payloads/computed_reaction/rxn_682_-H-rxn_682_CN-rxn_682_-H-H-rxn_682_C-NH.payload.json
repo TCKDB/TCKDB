@@ -159,7 +159,6 @@
             "cabs_basis": "cc-pvtz-f12-cabs",
             "method": "dlpno-ccsd(t)-f12"
           },
-          "quality": "raw",
           "software_release": {
             "name": "orca",
             "version": "ORCA 6.0.0"
@@ -205,7 +204,6 @@
                 "role": "final"
               }
             ],
-            "quality": "raw",
             "software_release": {
               "name": "gaussian",
               "version": "ORCA 6.0.0"
@@ -458,7 +456,6 @@
               "role": "final"
             }
           ],
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -506,7 +503,6 @@
             "basis": "def2tzvp",
             "method": "wb97xd"
           },
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -554,7 +550,6 @@
             "cabs_basis": "cc-pvtz-f12-cabs",
             "method": "dlpno-ccsd(t)-f12"
           },
-          "quality": "raw",
           "software_release": {
             "name": "orca",
             "version": "ORCA 6.0.0"
@@ -580,7 +575,6 @@
             "basis": "def2tzvp",
             "method": "wb97xd"
           },
-          "quality": "raw",
           "scan_result": {
             "coordinates": [
               {
@@ -1353,7 +1347,6 @@
                 "role": "final"
               }
             ],
-            "quality": "raw",
             "software_release": {
               "name": "gaussian",
               "version": "Gaussian 09, Revision D.01"
@@ -1619,7 +1612,6 @@
               "role": "final"
             }
           ],
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -1667,7 +1659,6 @@
             "basis": "def2tzvp",
             "method": "wb97xd"
           },
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -1715,7 +1706,6 @@
             "cabs_basis": "cc-pvtz-f12-cabs",
             "method": "dlpno-ccsd(t)-f12"
           },
-          "quality": "raw",
           "software_release": {
             "name": "orca",
             "version": "ORCA 6.0.0"
@@ -1775,7 +1765,6 @@
                 "role": "final"
               }
             ],
-            "quality": "raw",
             "software_release": {
               "name": "gaussian",
               "version": "Gaussian 09, Revision D.01"
@@ -2037,7 +2026,6 @@
               "role": "final"
             }
           ],
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -2085,7 +2073,6 @@
             "basis": "def2tzvp",
             "method": "wb97xd"
           },
-          "quality": "raw",
           "software_release": {
             "name": "gaussian",
             "version": "Gaussian 09, Revision D.01"
@@ -2133,7 +2120,6 @@
             "cabs_basis": "cc-pvtz-f12-cabs",
             "method": "dlpno-ccsd(t)-f12"
           },
-          "quality": "raw",
           "software_release": {
             "name": "orca",
             "version": "ORCA 6.0.0"
@@ -2159,7 +2145,6 @@
             "basis": "def2tzvp",
             "method": "wb97xd"
           },
-          "quality": "raw",
           "scan_result": {
             "coordinates": [
               {
@@ -2932,7 +2917,6 @@
                 "role": "final"
               }
             ],
-            "quality": "raw",
             "software_release": {
               "name": "gaussian",
               "version": "Gaussian 09, Revision D.01"
@@ -3219,7 +3203,6 @@
           "role": "final"
         }
       ],
-      "quality": "raw",
       "software_release": {
         "name": "gaussian",
         "version": "Gaussian 09, Revision D.01"
@@ -3268,7 +3251,6 @@
           "basis": "def2tzvp",
           "method": "wb97xd"
         },
-        "quality": "raw",
         "software_release": {
           "name": "gaussian",
           "version": "Gaussian 09, Revision D.01"
@@ -3315,7 +3297,6 @@
           "cabs_basis": "cc-pvtz-f12-cabs",
           "method": "dlpno-ccsd(t)-f12"
         },
-        "quality": "raw",
         "software_release": {
           "name": "orca",
           "version": "ORCA 6.0.0"
