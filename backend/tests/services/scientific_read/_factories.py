@@ -153,8 +153,9 @@ def _smiles_for(n: int) -> str:
         return "C" * n
     left, right = divmod(n - _LINEAR_LIMIT, 1000)
     # The arms differ (right arm longer by at least one): the species key is canonical, and ``C..C[Si]C..C`` with equal
-    # or swapped arms canonicalises to the same SMILES, which would make two n one species.
-    return "C" * left + "[Si]" + "C" * (left + 1 + right)
+    # or swapped arms canonicalises to the same SMILES, which would make two n one species. Both arms are non-empty:
+    # one alkyl arm on the bare Si gives an odd electron count, and a generated species is closed-shell.
+    return "C" * (left + 1) + "[Si]" + "C" * (left + 2 + right)
 
 
 def unique_smiles(session: Session | None = None) -> str:
