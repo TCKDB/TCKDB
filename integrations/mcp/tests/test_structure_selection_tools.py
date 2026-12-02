@@ -86,14 +86,14 @@ def test_forwards_what_was_asked_and_drops_nothing_else():
             {
                 "transition_state_entry_ref": TSE, "intent": "qualify_evidence", "quantity": None,
                 "validation_claim": "first_order_saddle", "require_connectivity": True, "result_mode": "first",
-                "geometry_ref": "geom_abc", "member_refs": ["sdet_a", "sdet_b"], "permitted_quality": ["raw"],
+                "geometry_ref": "geom_abc", "member_refs": ["sdet_a", "sdet_b"],
                 "coverage_requirement": "all_requested_members", "profile": "curated",
             },
         )
     assert json.loads(seen[0].content) == {
         "intent": "qualify_evidence", "quantity": None, "validation_claim": "first_order_saddle",
         "require_connectivity": True, "result_mode": "first", "geometry_ref": "geom_abc",
-        "member_refs": ["sdet_a", "sdet_b"], "permitted_quality": ["raw"], "coverage_requirement": "all_requested_members",
+        "member_refs": ["sdet_a", "sdet_b"], "coverage_requirement": "all_requested_members",
     }  # quantity null is sent (no energy asked); a null field is simply not given
     assert dict(seen[0].url.params) == {"profile": "curated"}
     assert out == {"outcome": "qualified_evidence", "basis": "b"}
@@ -154,7 +154,6 @@ def test_no_bound_page_sort_or_rule_can_be_carried(field):
         (CALCULATIONS, "species_entry_ref", SPECIES, {"apply_rules": "yes"}),
         (CALCULATIONS, "species_entry_ref", SPECIES, {"quantity": 5}),
         (CALCULATIONS, "species_entry_ref", SPECIES, {"member_refs": []}),
-        (CALCULATIONS, "species_entry_ref", SPECIES, {"permitted_quality": ["pristine"]}),
         (CALCULATIONS, "species_entry_ref", SPECIES, {"geometry_ref": SPECIES}),  # the wrong kind of ref
         (CALCULATIONS, "species_entry_ref", SPECIES, {"recipe": "restricted"}),
         (CALCULATIONS, "species_entry_ref", SPECIES, {"profile": "gold"}),

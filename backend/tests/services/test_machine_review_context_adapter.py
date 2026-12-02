@@ -252,7 +252,7 @@ def test_context_digest_changes_when_warning_checks_change():
 def test_context_digest_changes_when_hard_fail_reason_changes():
     base = _digest()
     changed = _digest(
-        fragment=_fragment(hard_fail_reason=HardFailReason.calculation_rejected)
+        fragment=_fragment(hard_fail_reason=HardFailReason.calculation_missing)
     )
     assert base != changed
 

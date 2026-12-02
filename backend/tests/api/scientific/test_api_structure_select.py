@@ -209,7 +209,6 @@ def test_an_intent_the_route_does_not_serve_is_refused(client, calc_world, basin
         {"member_refs": []},
         {"member_refs": ["calc_a", "calc_a"]},
         {"quantity": "kinetic_energy"},
-        {"permitted_quality": ["unheard_of"]},
     ],
 )
 def test_a_request_that_contradicts_its_own_rules_is_a_422_naming_the_problem(client, calc_world, body):

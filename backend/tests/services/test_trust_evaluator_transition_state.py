@@ -32,7 +32,6 @@ from app.db.models.common import (
     ArtifactKind,
     CalculationDependencyRole,
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     IRCDirection,
     MoleculeKind,
@@ -62,6 +61,7 @@ from app.services.trust import (
     evaluate_loaded_transition_state_entry,
 )
 from app.services.trust.ts_scoped import not_assessed_on_lists_context
+from tests.services.scientific_read._factories import break_custody
 
 _TS_COUNTER = itertools.count(1)
 
@@ -203,7 +203,6 @@ def _attach_ts_opt_calc(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.opt,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -271,7 +270,6 @@ def _attach_ts_freq_calc(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.freq,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -317,7 +315,6 @@ def _attach_ts_sp_calc(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.sp,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -358,7 +355,6 @@ def _attach_ts_irc_calc(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.irc,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -402,7 +398,6 @@ def _attach_path_search_parent(
     release = _make_software_release(db_session)
     calc = Calculation(
         type=CalculationType.path_search,
-        quality=CalculationQuality.raw,
         transition_state_entry_id=ts_entry.id,
         lot_id=lot.id,
         software_release_id=release.id,
@@ -464,7 +459,6 @@ def _attach_scan_child_of_opt(
     owner = _make_species_entry(db_session, _make_species(db_session))
     calc = Calculation(
         type=CalculationType.scan,
-        quality=CalculationQuality.raw,
         species_entry_id=owner.id,
         lot_id=lot.id,
         software_release_id=software_release_id,
@@ -514,7 +508,6 @@ def _attach_irc_followup(
     owner = _make_species_entry(db_session, _make_species(db_session))
     calc = Calculation(
         type=CalculationType.irc,
-        quality=CalculationQuality.raw,
         species_entry_id=owner.id,
         lot_id=lot.id,
         software_release_id=software_release_id,
@@ -1013,9 +1006,9 @@ def test_source_calc_failed_geometry_validation_is_a_warning_not_a_hard_fail(db_
 
 def test_all_source_calcs_hard_failed_collapses_to_hard_fail(db_session: Session):
     ts_entry = _make_ts_entry(db_session)
-    # Single source calc, rejected → calc-level hard fail.
+    # Single source calc with broken custody → calc-level hard fail.
     opt = _attach_ts_opt_calc(db_session, ts_entry, geom_validation=None)
-    opt.quality = CalculationQuality.rejected
+    break_custody(db_session, opt)
     db_session.flush()
     db_session.refresh(ts_entry)
 
@@ -1056,14 +1049,12 @@ def test_evaluator_does_not_mutate_records(db_session: Session):
     pre_status = ts_entry.status
     pre_multiplicity = ts_entry.multiplicity
     pre_charge = ts_entry.charge
-    pre_calc_quality = opt.quality
 
     evaluate_loaded_transition_state_entry(ts_entry, context=_LIST)
 
     assert ts_entry.status is pre_status
     assert ts_entry.multiplicity == pre_multiplicity
     assert ts_entry.charge == pre_charge
-    assert opt.quality is pre_calc_quality
 
 
 def test_session_wrapper_returns_hard_fail_for_missing_id(db_session: Session):

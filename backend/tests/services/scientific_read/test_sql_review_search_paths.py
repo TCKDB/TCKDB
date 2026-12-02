@@ -37,7 +37,6 @@ from sqlalchemy.orm import aliased
 
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
     SpeciesEntryStateKind,
@@ -486,7 +485,7 @@ def test_species_with_no_review_row_are_kept_and_ranked_not_reviewed(
 
 
 def test_calculations_search_tiebreak_is_id_descending(db_session):
-    """Equal rank, equal quality, equal ``created_at`` — ``id`` decides.
+    """Equal rank, equal ``created_at`` — ``id`` decides.
 
     Every row inserted in one transaction shares ``now()``, so this is the
     common case rather than a contrived one, and it is the axis a SQL
@@ -611,9 +610,6 @@ def _independent_visible_count(
         .where(
             Calculation.type == CalculationType.sp,
             LevelOfTheory.method == method,
-            # The default quality posture the search applies alongside the
-            # review gate; `include_rejected_quality` is left at its default.
-            Calculation.quality != CalculationQuality.rejected,
             seen,
         )
     ).scalar_one()
@@ -772,16 +768,13 @@ def _reference_calculation_order(
     Deliberately a transcription of the pre-SQL implementation rather than a
     tidier equivalent: its value is that it shares no code with the SQL one.
     """
-    stmt = select(
-        Calculation.id, Calculation.created_at, Calculation.quality
-    ).where(Calculation.type == calculation_type)
+    stmt = select(Calculation.id, Calculation.created_at).where(Calculation.type == calculation_type)
     if method is not None:
         from app.db.models.level_of_theory import LevelOfTheory
 
         stmt = stmt.join(
             LevelOfTheory, LevelOfTheory.id == Calculation.lot_id
         ).where(LevelOfTheory.method == method)
-    stmt = stmt.where(Calculation.quality != CalculationQuality.rejected)
 
     rows = session.execute(stmt).all()
     badges = _badges_in_chunks(
@@ -859,7 +852,7 @@ def _reference_species_order(
 
 
 def _mixed_calculation_corpus(session):
-    """One ``sp`` calculation per (review flavour x quality), plus ties.
+    """Two ``sp`` calculations per review flavour, plus ties.
 
     ``created_at`` is spread over three distinct values so the ordering is
     exercised on that axis too, with duplicates so the ``id`` tiebreak still
@@ -870,10 +863,9 @@ def _mixed_calculation_corpus(session):
         session, make_species(session, smiles="[CH4:10]")
     )
     base = datetime(2026, 3, 1, 12, 0, 0)
-    qualities = (CalculationQuality.curated, CalculationQuality.raw)
 
-    for index, (flavour, quality) in enumerate(
-        itertools.product(_REVIEW_FLAVOURS, qualities)
+    for index, (flavour, _) in enumerate(
+        itertools.product(_REVIEW_FLAVOURS, range(2))
     ):
         calc = make_calculation(
             session,
@@ -881,7 +873,6 @@ def _mixed_calculation_corpus(session):
             species_entry_id=entry.id,
             lot_id=lot.id,
         )
-        calc.quality = quality
         calc.created_at = base + timedelta(days=index % 3)
         session.flush()
         if flavour is not None:

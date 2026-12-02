@@ -36,7 +36,6 @@ ENERGY_KINDS = ("electronic_energy", "zero_kelvin_energy")
 CERTIFICATES = ("local_minimum_any_surface", "local_minimum_on_energy_surface")
 PAIRINGS = ("same_geometry", "same_basin")
 COVERAGE = ("known_values", "all_requested_members")
-QUALITIES = ("raw", "curated", "rejected")
 REPEAT_POLICIES = ("retain_alternates", "administrative_representative")
 
 _REJECTED_INTEGER_FIELDS: frozenset[str] = frozenset(
@@ -150,7 +149,6 @@ def _input_schema(tool: RelativeEnergyTool) -> dict[str, Any]:
         "coverage_requirement": {"type": "string", "enum": list(COVERAGE)},
         "repeat_policy": {"type": "string", "enum": list(REPEAT_POLICIES)},
         "min_review_status": {"type": "string", "description": "Optional review floor, applied on top of the profile's floor."},
-        "permitted_quality": {"type": "array", "items": {"type": "string", "enum": list(QUALITIES)}, "maxItems": 3},
         "require_stable_reference": {"type": "boolean"},
         "profile": {"type": "string", "enum": list(PROFILES)},
     }
@@ -281,11 +279,6 @@ def run(name: str, client: TCKDBHttpClient, config: Config, arguments: dict[str,
         body["member_refs"] = [
             validate_path_handle(m, field_name="member_refs[]", expected_prefix="cg_") for m in members
         ]
-    if "permitted_quality" in args:
-        qualities = args["permitted_quality"]
-        if not isinstance(qualities, list) or any(q not in QUALITIES for q in qualities):
-            raise invalid_input(f"permitted_quality must be a list drawn from {list(QUALITIES)!r}")
-        body["permitted_quality"] = list(qualities)
 
     profile = args.get("profile")
     if profile is not None and profile not in PROFILES:

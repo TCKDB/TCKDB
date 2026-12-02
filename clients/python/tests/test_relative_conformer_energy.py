@@ -89,7 +89,7 @@ def test_optional_fields_are_sent_only_when_given():
     assert body["member_refs"] == ["cg_a", "cg_b"]
     assert body["require_stable_reference"] is False  # an explicit False is a choice, so it is sent
     assert body["coverage_requirement"] == "all_requested_members"
-    for key in ("recipe", "repeat_policy", "min_review_status", "permitted_quality", "temperature_k"):
+    for key in ("recipe", "repeat_policy", "min_review_status", "temperature_k"):
         assert key not in body
 
 

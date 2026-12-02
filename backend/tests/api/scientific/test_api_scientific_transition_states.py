@@ -18,7 +18,6 @@ from app.db.models.calculation import (
 from app.db.models.common import (
     CalculationDependencyRole,
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -103,7 +102,6 @@ def _attach_calc(
     *,
     tse,
     calc_type=CalculationType.opt,
-    quality=CalculationQuality.raw,
     lot=None,
     software_release=None,
     workflow_tool_release=None,
@@ -114,8 +112,6 @@ def _attach_calc(
         transition_state_entry_id=tse.id,
         lot_id=lot.id if lot is not None else None,
     )
-    if quality != CalculationQuality.raw:
-        calc.quality = quality
     if software_release is not None:
         calc.software_release_id = software_release.id
     if workflow_tool_release is not None:

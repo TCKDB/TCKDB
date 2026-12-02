@@ -71,7 +71,6 @@ def test_a_model_for_another_scope_is_incompatible_with_this_request():
     [
         pytest.param(lambda c: {}, id="the-curvature-job-is-not-loaded-at-all"),
         pytest.param(lambda c: {"calc_f": freq("calc_f", review_status=__import__("app.db.models.common", fromlist=["x"]).RecordReviewStatus.rejected)}, id="rejected"),
-        pytest.param(lambda c: {"calc_f": freq("calc_f", quality="rejected")}, id="rejected-quality"),
     ],
 )
 def test_a_source_that_is_hidden_rejected_or_below_the_floor_cannot_certify_and_names_no_record(mutate):
@@ -192,7 +191,7 @@ def test_a_confirmed_same_target_disproof_cannot_be_evaded_by_a_passing_older_jo
 
 def test_an_unrelated_failed_rerun_does_not_erase_a_coherent_model():
     """A newer failing job that the model does not pin is not loaded as evidence for it, so it changes nothing."""
-    newer = freq("calc_f_new", n_imag=3, quality="rejected")
+    newer = freq("calc_f_new", n_imag=3)
     calcs = approved_calcs(newer)
     assert assess(declared(), calcs=calcs).applicability is A
 

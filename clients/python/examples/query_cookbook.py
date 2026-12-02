@@ -429,7 +429,6 @@ def recipe_species_calculation_search(
             print(
                 f"  calculation_ref={calc.get('calculation_ref')}"
                 f" type={calc.get('calculation_type')}"
-                f" quality={calc.get('calculation_quality')}"
                 f" LoT={lot.get('method')}/{lot.get('basis')}"
                 f" lot_ref={lot.get('level_of_theory_ref')}"
             )

@@ -5696,7 +5696,6 @@ Unknown keys are refused.
 |---|---|---|---|---|---
 | `key` | string | yes |  | length >= 1
 | `type` | `CalculationType` | yes |  | `opt`, `freq`, `sp`, `irc`, `scan`, `path_search`, `conf`, `composite`
-| `quality` | `CalculationQuality` | no | `"raw"` | `raw`, `curated`, `rejected`
 | `software_release` | [`SoftwareReleaseRef`](#m-softwarereleaseref) \| null | no
 | `workflow_tool_release` | [`WorkflowToolReleaseRef`](#m-workflowtoolreleaseref) \| null | no
 | `level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) | yes
@@ -5877,7 +5876,6 @@ Unknown keys are refused.
 | Field | Type | Req | Default | Values / constraints | Description
 |---|---|---|---|---|---
 | `type` | `CalculationType` | yes |  | `opt`, `freq`, `sp`, `irc`, `scan`, `path_search`, `conf`, `composite` | Calculation type.
-| `quality` | `CalculationQuality` | no | `"raw"` | `raw`, `curated`, `rejected` | Curation quality flag.
 | `software_release` | [`SoftwareReleaseRef`](#m-softwarereleaseref) \| null | no |  |  | The software release that produced the numbers. Required, except on an ``assembled`` composite (arithmetic over other deposited calculations, run by no program).
 | `workflow_tool_release` | [`WorkflowToolReleaseRef`](#m-workflowtoolreleaseref) \| null | no |  |  | Optional workflow tool provenance reference.
 | `level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) | yes |  |  | Required level-of-theory reference.
@@ -6163,7 +6161,6 @@ Unknown keys are refused.
 |---|---|---|---|---|---|---
 | `key` | string | yes |  |  | length >= 1 | Globally unique local key for this calculation.
 | `type` | `CalculationType` | yes |  |  | `opt`, `freq`, `sp`, `irc`, `scan`, `path_search`, `conf`, `composite` | Calculation type (opt, freq, sp, irc, scan).
-| `quality` | `CalculationQuality` | no | `"raw"` |  | `raw`, `curated`, `rejected` | Curation quality flag.
 | `geometry_key` | string \| null | no |  |  | length >= 1 | Local key referencing a geometry defined elsewhere in the payload. For species calculations, typically points to a conformer's geometry. For TS calculations, defaults to the TS geometry.
 | `conformer_key` | string \| null | no |  |  | length >= 1 | Local key of the conformer, declared by this calculation's own species, whose observation this calculation is evidence for. This is the anchor, and it is the only field that means it. A sibling species's conformer is not in scope.
 | `software_release` | [`SoftwareReleaseRef`](#m-softwarereleaseref) \| null | no |  |  |  | Software provenance reference. Required, except on an ``assembled`` composite (arithmetic over other deposited calculations).
@@ -6272,7 +6269,6 @@ Unknown keys are refused.
 | Field | Type | Req | Default | Values / constraints | Description
 |---|---|---|---|---|---
 | `type` | `CalculationType` | yes |  | `opt`, `freq`, `sp`, `irc`, `scan`, `path_search`, `conf`, `composite` | Calculation type.
-| `quality` | `CalculationQuality` | no | `"raw"` | `raw`, `curated`, `rejected` | Curation quality flag.
 | `software_release` | [`SoftwareReleaseRef`](#m-softwarereleaseref) \| null | no |  |  | The software release that produced the numbers. Required, except on an ``assembled`` composite (arithmetic over other deposited calculations, run by no program).
 | `workflow_tool_release` | [`WorkflowToolReleaseRef`](#m-workflowtoolreleaseref) \| null | no |  |  | Optional workflow tool provenance reference.
 | `level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) | yes |  |  | Required level-of-theory reference.
@@ -7658,7 +7654,6 @@ Unknown keys are refused.
 |---|---|---|---|---|---|---
 | `key` | string | yes |  |  | length >= 1 | Globally unique local key for this calculation.
 | `type` | `CalculationType` | yes |  |  | `opt`, `freq`, `sp`, `irc`, `scan`, `path_search`, `conf`, `composite` | Calculation type (opt, freq, sp, irc, scan).
-| `quality` | `CalculationQuality` | no | `"raw"` |  | `raw`, `curated`, `rejected` | Curation quality flag.
 | `geometry_key` | string \| null | no |  |  | length >= 1 | Local key referencing a geometry defined elsewhere in the payload. For species calculations, typically points to a conformer's geometry. For TS calculations, defaults to the TS geometry.
 | `conformer_key` | string \| null | no |  |  | length >= 1 | Local key of the conformer, declared by this calculation's own species, whose observation this calculation is evidence for. This is the anchor, and it is the only field that means it. A sibling species's conformer is not in scope.
 | `software_release` | [`SoftwareReleaseRef`](#m-softwarereleaseref) \| null | no |  |  |  | Software provenance reference. Required, except on an ``assembled`` composite (arithmetic over other deposited calculations).
@@ -9741,7 +9736,6 @@ Unknown keys are refused.
 | Field | Type | Req | Default | Values / constraints | Description
 |---|---|---|---|---|---
 | `type` | `CalculationType` | yes |  | `opt`, `freq`, `sp`, `irc`, `scan`, `path_search`, `conf`, `composite` | Calculation type.
-| `quality` | `CalculationQuality` | no | `"raw"` | `raw`, `curated`, `rejected` | Curation quality flag.
 | `software_release` | [`SoftwareReleaseRef`](#m-softwarereleaseref) \| null | no |  |  | The software release that produced the numbers. Required, except on an ``assembled`` composite (arithmetic over other deposited calculations, run by no program).
 | `workflow_tool_release` | [`WorkflowToolReleaseRef`](#m-workflowtoolreleaseref) \| null | no |  |  | Optional workflow tool provenance reference.
 | `level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) | yes |  |  | Required level-of-theory reference.

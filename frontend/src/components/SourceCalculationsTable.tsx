@@ -8,7 +8,7 @@ const statusLabel = (status: string) => status.replaceAll("_", " ")
  * The `source_calculations` row shape is structurally identical between
  * `StatmechSourceCalculationSummary` (`api/statmechApi.ts`) and
  * `TransportSourceCalculationSummary` (`api/transportApi.ts`) — both are
- * `role, calculation_ref, calculation_type, quality, created_at, review,
+ * `role, calculation_ref, calculation_type, created_at, review,
  * level_of_theory, software_release, workflow_tool_release`, read off the
  * same-shaped backend summary. One shared table renders both rather than
  * two byte-identical copies drifting apart.

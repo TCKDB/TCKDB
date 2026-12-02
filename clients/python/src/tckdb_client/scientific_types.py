@@ -1193,7 +1193,6 @@ class StatmechAnalyticsRecord(TypedDict, total=False):
 class CalculationAnalyticsRecord(TypedDict, total=False):
     calculation_ref: Required[str]
     calculation_type: Required[str]
-    quality: Required[str]
     review_status: Required[str]
     calculation_id: int
     electronic_energy_hartree: float | None
@@ -2048,7 +2047,6 @@ class _StructureSelectionRequestBase(TypedDict, total=False):
     coverage_requirement: Literal["known_values", "all_requested_members"]
     validation_claim: Literal["local_minimum", "first_order_saddle", "higher_order_saddle", "reactive_connectivity"]
     min_review_status: str
-    permitted_quality: list[Literal["raw", "curated", "rejected"]]
     filters: SelectionFilters
     eligibility: SelectionEligibilityIn
     geometry_ref: str

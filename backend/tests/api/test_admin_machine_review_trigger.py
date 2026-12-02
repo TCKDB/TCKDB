@@ -41,7 +41,6 @@ from app.db.models.calculation import (
 from app.db.models.common import (
     ArtifactKind,
     CalculationGeometryRole,
-    CalculationQuality,
     CalculationType,
     MoleculeKind,
     ParameterSource,
@@ -118,7 +117,6 @@ def _make_opt_calc(db_session: Session, *, artifact: bool = True) -> Calculation
 
     calc = Calculation(
         type=CalculationType.opt,
-        quality=CalculationQuality.raw,
         species_entry_id=entry.id,
         lot_id=lot.id,
         software_release_id=release.id,

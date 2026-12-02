@@ -13,7 +13,6 @@ import copy
 import pytest
 
 from app.db.models.common import (
-    CalculationQuality,
     KineticsCalculationRole,
     KineticsModelKind,
     SubmissionRecordType,
@@ -30,6 +29,7 @@ from tests.services.scientific_read._factories import (
     make_workflow_tool_release,
     set_review,
 )
+from tests.services.scientific_read._factories import break_custody
 
 BASE = {
     "direction": "forward",
@@ -72,7 +72,7 @@ def record(session, world, key, *, status=S.not_reviewed, sources=None, created_
                 workflow_tool_release_id=tool.id if tool else None,
             )
             if spec.get("rejected"):
-                calc.quality = CalculationQuality.rejected
+                break_custody(session, calc)
             session.add(KineticsSourceCalculation(
                 kinetics_id=k.id, calculation_id=calc.id, role=spec.get("role", KineticsCalculationRole.ts_energy)
             ))
@@ -165,7 +165,7 @@ def test_include_hard_failed_evidence_admits_a_hard_failed_record_and_still_disc
     default = post(client, world).json()
     c = candidate(default, failing)
     if not c["blocking"]:
-        pytest.skip("a rejected-quality ts_energy source does not hard-fail this rubric; covered at the service level")
+        pytest.skip("a custody-broken ts_energy source does not hard-fail this rubric; covered at the service level")
     assert c["eligible"] is False and c["blocked_by"] == ["evidence_hard_fail"]
     assert default["selection"]["kinetics_refs"] == [clean.public_ref]
     lifted = post(client, world, {"eligibility": {"include_hard_failed_evidence": True}}).json()

@@ -26,7 +26,6 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.db.models.common import (
-    CalculationQuality,
     StatmechCalculationRole,
     StatmechTreatmentKind,
     ValidationStatus,
@@ -71,7 +70,7 @@ def _torsion_bearing_with_scan(db: Session) -> Statmech:
 
 def _rejected_required_role(db: Session) -> Statmech:
     statmech = _make_statmech(db)
-    bad = _make_minimal_opt_calc(db, quality=CalculationQuality.rejected)
+    bad = _make_minimal_opt_calc(db, custody_broken=True)
     _link_statmech_source(db, statmech=statmech, calculation=bad, role=StatmechCalculationRole.opt)
     return statmech
 

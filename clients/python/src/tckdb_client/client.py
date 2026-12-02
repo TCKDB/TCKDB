@@ -347,14 +347,14 @@ def _structure_selection_body(fields: Mapping[str, Any]) -> dict[str, Any]:
             continue
         if key in ("recipe", "filters", "eligibility") and value is not None:
             value = dict(value)
-        elif key in ("member_refs", "permitted_quality") and value is not None:
+        elif key == "member_refs" and value is not None:
             value = list(value)
         body[key] = value
     return body
 
 
 _RELATIVE_ENERGY_OPTIONAL = (
-    "recipe", "member_refs", "coverage_requirement", "repeat_policy", "min_review_status", "permitted_quality",
+    "recipe", "member_refs", "coverage_requirement", "repeat_policy", "min_review_status",
     "require_stable_reference", "temperature_k",
 )
 
@@ -384,7 +384,7 @@ def _relative_energy_body(required: Mapping[str, Any], optional: Mapping[str, An
     for key, value in optional.items():
         if value is None:
             continue
-        if key in ("member_refs", "permitted_quality"):
+        if key == "member_refs":
             value = list(value)
         elif key == "recipe":
             value = dict(value)
@@ -2262,7 +2262,6 @@ class TCKDBClient:
         coverage_requirement: str | None = None,
         validation_claim: str | None = None,
         min_review_status: str | None = None,
-        permitted_quality: Sequence[str] | None = None,
         geometry_ref: str | None = None,
         member_refs: Sequence[str] | None = None,
         recipe: Mapping[str, Any] | None = None,
@@ -2292,7 +2291,7 @@ class TCKDBClient:
             {
                 "intent": intent, "quantity": quantity, "coverage_requirement": coverage_requirement,
                 "validation_claim": validation_claim, "min_review_status": min_review_status,
-                "permitted_quality": permitted_quality, "geometry_ref": geometry_ref, "member_refs": member_refs,
+                "geometry_ref": geometry_ref, "member_refs": member_refs,
                 "recipe": recipe, "require_stable_reference": require_stable_reference,
                 "administrative_policy": administrative_policy, "result_mode": result_mode,
                 "repeat_policy": repeat_policy, "filters": filters, "eligibility": eligibility,
@@ -2323,7 +2322,6 @@ class TCKDBClient:
         coverage_requirement: str | None = None,
         validation_claim: str | None = None,
         min_review_status: str | None = None,
-        permitted_quality: Sequence[str] | None = None,
         geometry_ref: str | None = None,
         member_refs: Sequence[str] | None = None,
         recipe: Mapping[str, Any] | None = None,
@@ -2349,7 +2347,7 @@ class TCKDBClient:
             {
                 "intent": intent, "quantity": quantity, "coverage_requirement": coverage_requirement,
                 "validation_claim": validation_claim, "min_review_status": min_review_status,
-                "permitted_quality": permitted_quality, "geometry_ref": geometry_ref, "member_refs": member_refs,
+                "geometry_ref": geometry_ref, "member_refs": member_refs,
                 "recipe": recipe, "require_stable_reference": require_stable_reference,
                 "administrative_policy": administrative_policy, "result_mode": result_mode,
                 "repeat_policy": repeat_policy, "filters": filters, "eligibility": eligibility,
@@ -2378,7 +2376,6 @@ class TCKDBClient:
         coverage_requirement: str | None = None,
         validation_claim: str | None = None,
         min_review_status: str | None = None,
-        permitted_quality: Sequence[str] | None = None,
         geometry_ref: str | None = None,
         member_refs: Sequence[str] | None = None,
         recipe: Mapping[str, Any] | None = None,
@@ -2404,7 +2401,7 @@ class TCKDBClient:
             {
                 "intent": intent, "quantity": quantity, "coverage_requirement": coverage_requirement,
                 "validation_claim": validation_claim, "min_review_status": min_review_status,
-                "permitted_quality": permitted_quality, "geometry_ref": geometry_ref, "member_refs": member_refs,
+                "geometry_ref": geometry_ref, "member_refs": member_refs,
                 "recipe": recipe, "require_stable_reference": require_stable_reference,
                 "require_connectivity": require_connectivity, "administrative_policy": administrative_policy,
                 "result_mode": result_mode, "repeat_policy": repeat_policy,
@@ -2439,7 +2436,6 @@ class TCKDBClient:
         coverage_requirement: str | None = None,
         repeat_policy: str | None = None,
         min_review_status: str | None = None,
-        permitted_quality: Sequence[str] | None = None,
         require_stable_reference: bool | None = None,
         temperature_k: float | None = None,
         profile: str | None = None,
@@ -2471,7 +2467,6 @@ class TCKDBClient:
         coverage_requirement: str | None = None,
         repeat_policy: str | None = None,
         min_review_status: str | None = None,
-        permitted_quality: Sequence[str] | None = None,
         require_stable_reference: bool | None = None,
         temperature_k: float | None = None,
         profile: str | None = None,
@@ -2500,7 +2495,6 @@ class TCKDBClient:
         coverage_requirement: str | None = None,
         repeat_policy: str | None = None,
         min_review_status: str | None = None,
-        permitted_quality: Sequence[str] | None = None,
         require_stable_reference: bool | None = None,
         temperature_k: float | None = None,
         profile: str | None = None,
@@ -2532,7 +2526,6 @@ class TCKDBClient:
         coverage_requirement: str | None = None,
         repeat_policy: str | None = None,
         min_review_status: str | None = None,
-        permitted_quality: Sequence[str] | None = None,
         require_stable_reference: bool | None = None,
         temperature_k: float | None = None,
         profile: str | None = None,
@@ -3042,11 +3035,9 @@ class TCKDBClient:
         dft_rung_min: int | None = None,
         dft_rung_max: int | None = None,
         scientific_origin: str | None = None,
-        calculation_quality: str | None = None,
         min_review_status: str | None = None,
         include_deprecated: bool | None = None,
         include_rejected: bool | None = None,
-        include_rejected_quality: bool | None = None,
         ranking: str | None = None,
         include: list[str] | None = None,
         offset: int | None = None,
@@ -3094,11 +3085,9 @@ class TCKDBClient:
             "dft_rung_min": dft_rung_min,
             "dft_rung_max": dft_rung_max,
             "scientific_origin": scientific_origin,
-            "calculation_quality": calculation_quality,
             "min_review_status": min_review_status,
             "include_deprecated": include_deprecated,
             "include_rejected": include_rejected,
-            "include_rejected_quality": include_rejected_quality,
             "ranking": ranking,
             "include": include,
             "offset": offset,
@@ -3777,7 +3766,6 @@ class TCKDBClient:
         bytes_max: int | None = None,
         calculation_ref: str | None = None,
         calculation_type: str | None = None,
-        quality: str | None = None,
         method: str | None = None,
         basis: str | None = None,
         software: str | None = None,
@@ -3812,7 +3800,6 @@ class TCKDBClient:
             "bytes_max": bytes_max,
             "calculation_ref": calculation_ref,
             "calculation_type": calculation_type,
-            "quality": quality,
             "method": method,
             "basis": basis,
             "software": software,

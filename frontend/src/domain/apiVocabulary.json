@@ -22,7 +22,6 @@
   },
   "hardFailReason": {
     "calculation_missing": "The calculation this verdict is about could not be loaded at all.",
-    "calculation_rejected": "The calculation's quality is rejected — a curator marked it unusable.",
     "kinetics_missing": "The kinetics record could not be loaded.",
     "statmech_missing": "The statistical-mechanics record could not be loaded.",
     "thermo_missing": "The thermochemistry record could not be loaded.",
@@ -124,7 +123,6 @@
     "computed_transport:polarizability_present": "Polarizability evidence should be populated when this representation is present.",
     "computed_transport:polarizability_source_present_if_polarizability_present": "Computed polarizability transport evidence should link a polarizability source calculation.",
     "computed_kinetics:product_energy_sources_present": "Product energy source calculations should cover all loaded products.",
-    "computed_calculation:quality_recorded": "An independent reviewer should have approved this calculation via record_review; self-declared CalculationQuality is not sufficient (decoupled from trust, see _check_quality_recorded).",
     "computed_kinetics:reactant_energy_sources_present": "Reactant energy source calculations should cover all loaded reactants.",
     "computed_transition_state:reaction_coordinate_designated_for_ts": "Representative freq result (the one a declared saddle target pins, else the newest attached) must identify its reaction coordinate: one imaginary mode needs no designation, more than one does.",
     "computed_kinetics:reaction_entry_present": "Kinetics must be attached to a reaction_entry.",

@@ -88,7 +88,7 @@ describe("EntryTransportSection — a broken Source calculations row", () => {
                     baseRecord({
                         source_calculations: [{
                             role: "full_transport", calculation_ref: "calc_poison", calculation_type: "sp",
-                            quality: "raw", created_at: "2026-07-21T12:00:00", review: { status: "not_reviewed" },
+                            created_at: "2026-07-21T12:00:00", review: { status: "not_reviewed" },
                             level_of_theory: null, software_release: null, workflow_tool_release: null,
                         }],
                     }),
@@ -96,7 +96,7 @@ describe("EntryTransportSection — a broken Source calculations row", () => {
                         transport: { ...baseRecord().transport, transport_ref: "trn_good" },
                         source_calculations: [{
                             role: "full_transport", calculation_ref: "calc_sound", calculation_type: "sp",
-                            quality: "raw", created_at: "2026-07-21T12:00:00", review: { status: "not_reviewed" },
+                            created_at: "2026-07-21T12:00:00", review: { status: "not_reviewed" },
                             level_of_theory: null, software_release: null, workflow_tool_release: null,
                         }],
                     }),

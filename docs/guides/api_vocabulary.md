@@ -60,11 +60,11 @@ Three things are deliberately absent:
 
 | Kind of token | Count | Read from |
 | --- | --- | --- |
-| Status, badge and query words | 123 | 28 enums, declared in `backend/app/glossary/declarations.py` |
+| Status, badge and query words | 119 | 27 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
-| Trust check names | 174 | `backend/app/services/trust/rubrics.py` |
+| Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
 | Refusal codes a caller can receive | 396 | `backend/app/api/code_catalogue.py` |
-| **total** | **739** | |
+| **total** | **734** | |
 
 ## How a record is named
 
@@ -192,7 +192,6 @@ Why a record was hard-failed. Each names one discrete, evidenced structural fail
 | Token | What it means |
 | --- | --- |
 | `calculation_missing` | The calculation this verdict is about could not be loaded at all. |
-| `calculation_rejected` | The calculation's `quality` is `rejected` — a curator marked it unusable. |
 | `kinetics_missing` | The kinetics record could not be loaded. |
 | `statmech_missing` | The statistical-mechanics record could not be loaded. |
 | `thermo_missing` | The thermochemistry record could not be loaded. |
@@ -278,7 +277,7 @@ A check name is an assertion, so read it together with its value: `"irc_evidence
 
 `kind` decides what a failure costs: **required** — failing it stops the record reaching `well_supported`, however good the ratio is; **optional** — contributes to completeness; its absence blocks no badge; **warning** — informational; carries zero weight. `weight` is that check's share of the completeness ratio.
 
-Which rubric applies is decided by the kind of record, and for a statmech record by what owns it (`computed_statmech` for a species entry, `computed_ts_statmech` for a transition-state entry): `computed_calculation` (v1), `computed_kinetics` (v1), `computed_statmech` (v1), `computed_thermo` (v1), `computed_transition_state` (v2), `computed_transport` (v1), `computed_ts_statmech` (v1).
+Which rubric applies is decided by the kind of record, and for a statmech record by what owns it (`computed_statmech` for a species entry, `computed_ts_statmech` for a transition-state entry): `computed_calculation` (v2), `computed_kinetics` (v2), `computed_statmech` (v2), `computed_thermo` (v2), `computed_transition_state` (v3), `computed_transport` (v2), `computed_ts_statmech` (v2).
 
 | Check | Rubric | Kind | Weight | What it asks |
 | --- | --- | --- | --- | --- |
@@ -351,7 +350,6 @@ Which rubric applies is decided by the kind of record, and for a statmech record
 | `polarizability_present` | `computed_transport` | optional | 1 | Polarizability evidence should be populated when this representation is present. |
 | `polarizability_source_present_if_polarizability_present` | `computed_transport` | optional | 1 | Computed polarizability transport evidence should link a polarizability source calculation. |
 | `product_energy_sources_present` | `computed_kinetics` | optional | 1 | Product energy source calculations should cover all loaded products. |
-| `quality_recorded` | `computed_calculation` | optional | 1 | An independent reviewer should have approved this calculation via record_review; self-declared CalculationQuality is not sufficient (decoupled from trust, see _check_quality_recorded). |
 | `reactant_energy_sources_present` | `computed_kinetics` | optional | 1 | Reactant energy source calculations should cover all loaded reactants. |
 | `reaction_coordinate_designated_for_ts` | `computed_transition_state` | required | 1 | Representative freq result (the one a declared saddle target pins, else the newest attached) must identify its reaction coordinate: one imaginary mode needs no designation, more than one does. |
 | `reaction_entry_present` | `computed_kinetics` | required | 1 | Kinetics must be attached to a reaction_entry. |
@@ -625,18 +623,6 @@ What kind of job a stored calculation was. TCKDB records the job, not the intent
 | `path_search` | A reaction-path search producing a TS guess. Which algorithm ran (NEB, GSM, …) is recorded on the result row, not as a separate type. |
 | `conf` | A conformer search — a job exploring the accessible conformations of one species. |
 | `composite` | One composite energy: a named method such as CBS-QB3 or G4 that one program run produced from several internal steps. Its energies are on the result row, and its level of theory is bound to a composite scheme. |
-
-### Calculation quality
-
-*On the wire:* `quality` on a calculation record, and the filter of the same name.
-
-A curation flag on one calculation, separate from the review status of the record it supports.
-
-| Token | What it means |
-| --- | --- |
-| `raw` | The default every calculation is stored with. It means nobody has curated it, not that anything is wrong. |
-| `curated` | Someone has curated this calculation and stands behind it. |
-| `rejected` | Marked unusable. Such calculations are excluded from results unless a request opts in with `include_rejected_quality=true`, and a record resting on one is hard-failed with `calculation_rejected`. |
 
 ### Legacy composite shape
 

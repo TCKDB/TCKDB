@@ -19,7 +19,6 @@ import copy
 import pytest
 
 from app.db.models.common import (
-    CalculationQuality,
     PhaseKind,
     SubmissionRecordType,
     ThermoCalculationRole,
@@ -36,6 +35,7 @@ from tests.services.scientific_read._factories import (
     set_review,
 )
 from tests.services.thermo_selection._support import make_thermo, protocol, species_entry_for
+from tests.services.scientific_read._factories import break_custody
 
 EQUILIBRIUM = {"target": {"kind": "equilibrium_ensemble"}}
 DEFAULTS = ["rejected_review_status", "deprecated_review_status", "evidence_hard_fail", "confirmed_blocking_findings"]
@@ -91,7 +91,7 @@ def source(
         workflow_tool_release_id=tool.id if tool else None,
     )
     if rejected:
-        calc.quality = CalculationQuality.rejected
+        break_custody(session, calc)
     attach_thermo_source_calculation(session, thermo=thermo, calculation=calc, role=role)
     if calc_status is not None:
         set_review(session, record_type=SubmissionRecordType.calculation, record_id=calc.id, status=calc_status)

@@ -72,7 +72,7 @@ function conformerGroupWithCalcs(ref: string, label: string, observationRef: str
 function sourceCalc(role: string, calculationRef: string) {
     return {
         role, calculation_id: null, calculation_ref: calculationRef, calculation_type: role,
-        quality: "raw", created_at: "2026-07-21T12:14:32.845900",
+        created_at: "2026-07-21T12:14:32.845900",
         review: { status: "not_reviewed", reviewed_at: null, reviewer_kind: null },
         level_of_theory: null, software_release: null, workflow_tool_release: null,
     }

@@ -517,15 +517,6 @@ function CalculationDetail({ calculation }: { calculation: CalculationRecord }) 
                             {submissionRefKeyPresent && (
                                 <div><dt>Submission ref</dt><dd>{provenance.submission_ref ?? "not recorded"}</dd></div>
                             )}
-                            {/* `quality`'s own `server_default` is `raw`, so showing
-                                it unconditionally would distinguish nothing on any
-                                record -- see the schema comment this carries
-                                forward. `curated`/`rejected` DO carry information a
-                                reader needs, so only the uninformative default is
-                                hidden, never the field itself. */}
-                            {core.quality !== "raw" && (
-                                <div><dt>Quality</dt><dd>{core.quality}</dd></div>
-                            )}
                         </dl>
 
                         <RefsDisclosure refs={refs} />

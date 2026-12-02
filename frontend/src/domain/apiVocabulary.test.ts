@@ -10,7 +10,7 @@ describe("apiVocabulary", () => {
     })
 
     it("words review status, trust status and hard-fail reasons for a reader, with no API vocabulary", () => {
-        for (const [kind, token] of [["reviewStatus", "approved"], ["reviewStatus", "rejected"], ["reviewStatus", "under_review"], ["trustStatus", "hard_failed"], ["hardFailReason", "calculation_rejected"]] as const) {
+        for (const [kind, token] of [["reviewStatus", "approved"], ["reviewStatus", "rejected"], ["reviewStatus", "under_review"], ["trustStatus", "hard_failed"], ["hardFailReason", "calculation_missing"]] as const) {
             const text = meaningOf(kind, token) ?? ""
             expect(text).not.toBe("")
             expect(text).not.toMatch(/include_|trust\.evidence|[a-z]+_[a-z]+|curated read profile/)

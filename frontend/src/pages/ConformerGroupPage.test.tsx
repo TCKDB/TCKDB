@@ -90,7 +90,6 @@ const payload = {
                 {
                     calculation_ref: "calc_opt",
                     type: "opt",
-                    quality: "ok",
                     review: { status: "reviewed" },
                     level_of_theory: { method: "b3lyp", basis: "def2tzvp" },
                     software_release: { software: "Gaussian" },
@@ -106,7 +105,6 @@ const payload = {
                 {
                     calculation_ref: "calc_freq",
                     type: "freq",
-                    quality: "ok",
                     review: { status: "not_reviewed" },
                     level_of_theory: { method: "wb97xd", basis: "def2tzvp" },
                     software_release: { software: "Gaussian" },

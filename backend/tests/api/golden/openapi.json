@@ -2425,9 +2425,6 @@
               }
             ]
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality"
-          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
           },
@@ -2455,7 +2452,6 @@
         "required": [
           "calculation_ref",
           "calculation_type",
-          "quality",
           "review"
         ],
         "title": "ArtifactCalculationContext",
@@ -5162,9 +5158,6 @@
             ],
             "title": "N Imag"
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality"
-          },
           "review_status": {
             "$ref": "#/components/schemas/RecordReviewStatus"
           },
@@ -5238,7 +5231,6 @@
         "required": [
           "calculation_ref",
           "calculation_type",
-          "quality",
           "review_status"
         ],
         "title": "CalculationAnalyticsRecord",
@@ -7612,10 +7604,6 @@
               }
             ]
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality",
-            "default": "raw"
-          },
           "scan_result": {
             "anyOf": [
               {
@@ -8839,15 +8827,6 @@
         "title": "CalculationProvenanceBlock",
         "type": "object"
       },
-      "CalculationQuality": {
-        "enum": [
-          "raw",
-          "curated",
-          "rejected"
-        ],
-        "title": "CalculationQuality",
-        "type": "string"
-      },
       "CalculationRanking": {
         "description": "Allowed v0 ranking values for species-calculation search.\n\n``lowest_energy`` is only legal when the\nrequest also supplies ``calculation_type=sp`` or ``calculation_type=opt``.",
         "enum": [
@@ -8904,9 +8883,6 @@
             ],
             "title": "Lot Id"
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality"
-          },
           "software_release_id": {
             "anyOf": [
               {
@@ -8958,8 +8934,7 @@
         "required": [
           "id",
           "created_at",
-          "type",
-          "quality"
+          "type"
         ],
         "title": "CalculationRead",
         "type": "object"
@@ -10281,7 +10256,7 @@
           },
           "eligibility": {
             "$ref": "#/components/schemas/FindingsEligibilityIn",
-            "description": "Lift named eligibility defaults: a unit's rejected or deprecated review status, a confirmed finding about a source. A rejected calculation quality is lifted by listing `rejected` in `permitted_quality`. Every default is applied unless lifted; the answer lists each."
+            "description": "Lift named eligibility defaults: a unit's rejected or deprecated review status, a confirmed finding about a source. Every default is applied unless lifted; the answer lists each."
           },
           "filters": {
             "$ref": "#/components/schemas/StructureSelectionFilters",
@@ -10337,22 +10312,6 @@
               }
             ],
             "description": "A stricter review floor than the read profile's. Applied at every owning grain."
-          },
-          "permitted_quality": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                "maxItems": 3,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Calculation qualities that qualify. Omitted: raw and curated (never rejected).",
-            "title": "Permitted Quality"
           },
           "quantity": {
             "anyOf": [
@@ -10903,10 +10862,6 @@
               }
             ]
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality",
-            "default": "raw"
-          },
           "scan_result": {
             "anyOf": [
               {
@@ -11230,11 +11185,6 @@
             "title": "Include Rejected",
             "type": "boolean"
           },
-          "include_rejected_quality": {
-            "default": false,
-            "title": "Include Rejected Quality",
-            "type": "boolean"
-          },
           "limit": {
             "default": 50,
             "title": "Limit",
@@ -11350,16 +11300,6 @@
               }
             ],
             "title": "Parent Calculation Ref"
-          },
-          "quality": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CalculationQuality"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "scf_stability_status": {
             "anyOf": [
@@ -13326,10 +13266,6 @@
               }
             ]
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality",
-            "default": "raw"
-          },
           "scan_result": {
             "anyOf": [
               {
@@ -14329,10 +14265,6 @@
               }
             ]
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality",
-            "default": "raw"
-          },
           "scan_result": {
             "anyOf": [
               {
@@ -14423,7 +14355,7 @@
         "type": "object"
       },
       "ConformerCalculationSummary": {
-        "description": "Compact calculation projection embedded under conformer records.\n\nSame shape conventions as the per-calc summary on the TS surface\n(``calculation_ref`` + type + quality + review + LoT / software /\nworkflow). Heavy include sections (results, parameters, geometry\nvalidation, scan/IRC/path-search points) remain available on the\ncalculation detail endpoint and are not surfaced here.",
+        "description": "Compact calculation projection embedded under conformer records.\n\nSame shape conventions as the per-calc summary on the TS surface\n(``calculation_ref`` + type + review + LoT / software /\nworkflow). Heavy include sections (results, parameters, geometry\nvalidation, scan/IRC/path-search points) remain available on the\ncalculation detail endpoint and are not surfaced here.",
         "properties": {
           "calculation_id": {
             "anyOf": [
@@ -14456,10 +14388,6 @@
               }
             ]
           },
-          "quality": {
-            "title": "Quality",
-            "type": "string"
-          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
           },
@@ -14491,7 +14419,6 @@
         "required": [
           "calculation_ref",
           "type",
-          "quality",
           "created_at",
           "review"
         ],
@@ -15762,7 +15689,7 @@
           },
           "eligibility": {
             "$ref": "#/components/schemas/FindingsEligibilityIn",
-            "description": "Lift named eligibility defaults: a unit's rejected or deprecated review status, a confirmed finding about a source. A rejected calculation quality is lifted by listing `rejected` in `permitted_quality`. Every default is applied unless lifted; the answer lists each."
+            "description": "Lift named eligibility defaults: a unit's rejected or deprecated review status, a confirmed finding about a source. Every default is applied unless lifted; the answer lists each."
           },
           "filters": {
             "$ref": "#/components/schemas/StructureSelectionFilters",
@@ -15819,22 +15746,6 @@
               }
             ],
             "description": "A stricter review floor than the read profile's. Applied at every owning grain."
-          },
-          "permitted_quality": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                "maxItems": 3,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Calculation qualities that qualify. Omitted: raw and curated (never rejected).",
-            "title": "Permitted Quality"
           },
           "quantity": {
             "anyOf": [
@@ -34913,10 +34824,6 @@
               }
             ]
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality",
-            "default": "raw"
-          },
           "scf_stability": {
             "anyOf": [
               {
@@ -47605,21 +47512,6 @@
             "$ref": "#/components/schemas/Pairing",
             "description": "same_geometry: both values must be evaluated at the same geom_ ref. same_basin: each protocol's own geometry of the basin. Required; there is no default."
           },
-          "permitted_quality": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                "maxItems": 3,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Permitted Quality"
-          },
           "reference": {
             "$ref": "#/components/schemas/RelativeEnergyProtocol",
             "description": "The protocol the candidate's values are set against."
@@ -47930,22 +47822,6 @@
               }
             ],
             "description": "A stricter review floor than the read profile's."
-          },
-          "permitted_quality": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                "maxItems": 3,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Calculation qualities that qualify. Omitted: raw and curated.",
-            "title": "Permitted Quality"
           },
           "recipe": {
             "anyOf": [
@@ -48505,20 +48381,6 @@
           "pairing": {
             "$ref": "#/components/schemas/Pairing"
           },
-          "permitted_quality": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Permitted Quality"
-          },
           "profile": {
             "$ref": "#/components/schemas/ReadProfile",
             "default": "exploratory"
@@ -48578,7 +48440,6 @@
           "coverage_requirement",
           "repeat_policy",
           "min_review_status",
-          "permitted_quality",
           "require_stable_reference"
         ],
         "title": "RelativeEnergyCompareRequestEcho",
@@ -49171,20 +49032,6 @@
               }
             ]
           },
-          "permitted_quality": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Permitted Quality"
-          },
           "profile": {
             "$ref": "#/components/schemas/ReadProfile",
             "default": "exploratory"
@@ -49251,7 +49098,6 @@
           "coverage_requirement",
           "repeat_policy",
           "min_review_status",
-          "permitted_quality",
           "require_stable_reference"
         ],
         "title": "RelativeEnergyRequestEcho",
@@ -52122,16 +51968,6 @@
             "default": 0,
             "title": "Offset",
             "type": "integer"
-          },
-          "quality": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CalculationQuality"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "sha256": {
             "anyOf": [
@@ -57963,7 +57799,7 @@
             "type": "integer"
           },
           "removed_by_filters": {
-            "description": "Removed by the caller's filters (including a narrower `permitted_quality`, `member_refs` or `population`, which `filters.applied` also lists).",
+            "description": "Removed by the caller's filters (including a narrower `member_refs` or `population`, which `filters.applied` also lists).",
             "title": "Removed By Filters",
             "type": "integer"
           },
@@ -58499,16 +58335,6 @@
             ],
             "title": "Basis"
           },
-          "calculation_quality": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CalculationQuality"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "calculation_type": {
             "anyOf": [
               {
@@ -58630,11 +58456,6 @@
           "include_rejected": {
             "default": false,
             "title": "Include Rejected",
-            "type": "boolean"
-          },
-          "include_rejected_quality": {
-            "default": false,
-            "title": "Include Rejected Quality",
             "type": "boolean"
           },
           "level_of_theory_id": {
@@ -63089,10 +62910,6 @@
               }
             ]
           },
-          "quality": {
-            "title": "Quality",
-            "type": "string"
-          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
           },
@@ -63124,7 +62941,6 @@
           "role",
           "calculation_ref",
           "calculation_type",
-          "quality",
           "created_at",
           "review"
         ],
@@ -65851,13 +65667,6 @@
               }
             ]
           },
-          "permitted_quality": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Permitted Quality",
-            "type": "array"
-          },
           "profile": {
             "$ref": "#/components/schemas/ReadProfile",
             "default": "exploratory"
@@ -65933,7 +65742,6 @@
           "grain",
           "intent",
           "coverage",
-          "permitted_quality",
           "require_stable_reference",
           "require_connectivity",
           "administrative_policy",
@@ -72778,10 +72586,6 @@
               }
             ]
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality",
-            "default": "raw"
-          },
           "scan_result": {
             "anyOf": [
               {
@@ -72958,9 +72762,6 @@
               }
             ]
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality"
-          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
           },
@@ -72991,7 +72792,6 @@
         "required": [
           "calculation_ref",
           "type",
-          "quality",
           "created_at",
           "review"
         ],
@@ -73658,7 +73458,7 @@
           },
           "eligibility": {
             "$ref": "#/components/schemas/FindingsEligibilityIn",
-            "description": "Lift named eligibility defaults: a unit's rejected or deprecated review status, a confirmed finding about a source. A rejected calculation quality is lifted by listing `rejected` in `permitted_quality`. Every default is applied unless lifted; the answer lists each."
+            "description": "Lift named eligibility defaults: a unit's rejected or deprecated review status, a confirmed finding about a source. Every default is applied unless lifted; the answer lists each."
           },
           "filters": {
             "$ref": "#/components/schemas/StructureSelectionFilters",
@@ -73715,22 +73515,6 @@
               }
             ],
             "description": "A stricter review floor than the read profile's. Applied at every owning grain."
-          },
-          "permitted_quality": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                "maxItems": 3,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Calculation qualities that qualify. Omitted: raw and curated (never rejected).",
-            "title": "Permitted Quality"
           },
           "quantity": {
             "anyOf": [
@@ -76405,10 +76189,6 @@
               }
             ]
           },
-          "quality": {
-            "title": "Quality",
-            "type": "string"
-          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
           },
@@ -76440,7 +76220,6 @@
           "role",
           "calculation_ref",
           "calculation_type",
-          "quality",
           "created_at",
           "review"
         ],
@@ -78223,9 +78002,6 @@
             "title": "Created At",
             "type": "string"
           },
-          "quality": {
-            "$ref": "#/components/schemas/CalculationQuality"
-          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
           },
@@ -78236,7 +78012,6 @@
         "required": [
           "calculation_ref",
           "type",
-          "quality",
           "created_at",
           "review"
         ],
@@ -79737,9 +79512,6 @@
             "type": "integer",
             "x-tckdb-policy-hidden": true
           },
-          "calculation_quality": {
-            "$ref": "#/components/schemas/CalculationQuality"
-          },
           "calculation_ref": {
             "title": "Calculation Ref",
             "type": "string"
@@ -79759,7 +79531,6 @@
         "required": [
           "calculation_ref",
           "calculation_type",
-          "calculation_quality",
           "created_at",
           "review"
         ],
@@ -84481,22 +84252,6 @@
                 }
               ],
               "title": "Type"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quality",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Quality"
             }
           },
           {
@@ -98975,22 +98730,6 @@
           },
           {
             "in": "query",
-            "name": "quality",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Quality"
-            }
-          },
-          {
-            "in": "query",
             "name": "method",
             "required": false,
             "schema": {
@@ -99950,22 +99689,6 @@
           },
           {
             "in": "query",
-            "name": "quality",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Quality"
-            }
-          },
-          {
-            "in": "query",
             "name": "has_result",
             "required": false,
             "schema": {
@@ -100468,16 +100191,6 @@
             "schema": {
               "default": false,
               "title": "Include Deprecated",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "include_rejected_quality",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Include Rejected Quality",
               "type": "boolean"
             }
           },
@@ -112434,22 +112147,6 @@
           },
           {
             "in": "query",
-            "name": "calculation_quality",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/CalculationQuality"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Calculation Quality"
-            }
-          },
-          {
-            "in": "query",
             "name": "min_review_status",
             "required": false,
             "schema": {
@@ -112481,16 +112178,6 @@
             "schema": {
               "default": false,
               "title": "Include Deprecated",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "include_rejected_quality",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Include Rejected Quality",
               "type": "boolean"
             }
           },

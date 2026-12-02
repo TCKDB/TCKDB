@@ -16,7 +16,6 @@ from app.db.models.calculation import (
 )
 from app.db.models.common import (
     CalculationDependencyRole,
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -75,7 +74,6 @@ def _ts_calc(db_session, *, reaction_entry, tag: str):
         transition_state_entry_id=tse.id,
         lot_id=make_lot(db_session).id,
     )
-    calc.quality = CalculationQuality.curated
     calc.software_release_id = release.id
     attach_opt_result(db_session, calculation=calc, final_energy_hartree=-10.0)
     attach_geometry_validation(
@@ -386,7 +384,7 @@ def test_full_include_trust_exposes_record_id_when_internal_ids_allowed(
 
 
 # ---------------------------------------------------------------------------
-# Quality / mutation guarantees
+# Mutation guarantees
 # ---------------------------------------------------------------------------
 
 

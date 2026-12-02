@@ -34,7 +34,6 @@ from tckdb_schemas.fragments.version import VersionRef
 
 from app.db.models.calculation import CalculationGeometryValidation
 from app.db.models.common import (
-    CalculationQuality,
     RigidRotorKind,
     ScientificOriginKind,
     StatmechCalculationRole,
@@ -81,6 +80,7 @@ from tests.services.test_trust_evaluator_transition_state import (
     _make_ts_entry,
 )
 from tests.services.test_trust_statmech_species_frozen import SCENARIOS
+from tests.services.scientific_read._factories import break_custody
 
 BACKEND = Path(__file__).resolve().parents[2]
 
@@ -216,7 +216,7 @@ def test_a_rejected_required_role_calculation_still_hard_fails_a_ts_record(db_se
     ts_entry = statmech.transition_state_entry
     opt = _attach_ts_opt_calc(db_session, ts_entry)
     freq = _attach_ts_freq_calc(db_session, ts_entry, opt)
-    freq.quality = CalculationQuality.rejected
+    break_custody(db_session, freq)
     db_session.flush()
     _link(db_session, statmech, freq, StatmechCalculationRole.freq)
 

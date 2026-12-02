@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.db.models.common import CalculationQuality, SubmissionRecordType
+from app.db.models.common import SubmissionRecordType
 from app.db.models.common import RecordReviewStatus as S
 from app.services.thermo_selection.manifest import ReplayError, replay_decision
 from tests.api.scientific import test_select_filters_eligibility_kinetics as kin
@@ -295,57 +295,11 @@ def test_structure_every_step_counts_its_own_calculations_once_and_the_narrowing
         removed_by_eligibility=0,
         remaining=1,
     )
-    narrowed = st.post(
-        client, world, {"permitted_quality": ["curated"], "member_refs": [world.calcs["orca"].public_ref]}
-    ).json()
-    assert narrowed["filters"]["applied"] == {
-        "permitted_quality": ["curated"],
-        "member_refs": [world.calcs["orca"].public_ref],
-    }
+    narrowed = st.post(client, world, {"member_refs": [world.calcs["orca"].public_ref]}).json()
+    assert narrowed["filters"]["applied"] == {"member_refs": [world.calcs["orca"].public_ref]}
     assert narrowed["filters"]["removed"] == narrowed["funnel"]["removed_by_filters"]
     none = st.post(client, world, {"filters": {"software": "nonesuch"}}).json()
     assert none["filters"]["note"] == "the filters removed all 3 candidates before anything was assessed"
-
-
-def _basin_with_rejected_freq(db_session):
-    from tests.services.structure_selection.test_service import build_basin
-
-    world = make_world(db_session)
-    d, *_ = build_basin(world, qualities={"freq": CalculationQuality.rejected})
-    return world, d
-
-
-def test_structure_the_quality_default_is_echoed_and_applied_at_the_conformer_grain(client, db_session):
-    world, d = _basin_with_rejected_freq(db_session)
-    body = st._conformer_post(client, world).json()
-    echo = st.entry_of(body, "rejected_calculation_quality")
-    assert (echo["applied"], echo["source"]) == (True, "default")
-    (unit,) = body["units"]
-    assert unit["blocked_by"] == ["rejected_calculation_quality"] and unit["eligible"] is False
-    assert echo["excluded"] == 1 and body["funnel"]["removed_by_eligibility"] == 1
-
-
-def test_structure_permitting_a_rejected_quality_admits_a_basin_by_override_and_it_replays(client, db_session):
-    world, d = _basin_with_rejected_freq(db_session)
-    body = st._conformer_post(client, world, {"permitted_quality": ["raw", "curated", "rejected"]}).json()
-    (unit,) = body["units"]
-    assert unit["passed_only_by_override"] == ["rejected_calculation_quality"] and unit["eligible"] is True
-    echo = st.entry_of(body, "rejected_calculation_quality")
-    assert (echo["applied"], echo["source"], echo["admitted_by_override"]) == (False, "request", 1)
-    manifest = st._conformer_post(
-        client, world, {"permitted_quality": ["raw", "curated", "rejected"]}, manifest=True
-    ).json()
-    assert st.replay_matches(manifest)
-
-
-def test_structure_a_ts_evidence_selection_echoes_the_quality_default_too(client, db_session):
-    from tests.services.structure_selection._support import make_ts_world
-
-    world = make_ts_world(db_session)
-    world.sp("a", -76.4, declared=declaration())
-    world.settle()
-    body = client.post(f"{st.API}/transition-state-entries/{world.entry.public_ref}/evidence/select", json={}).json()
-    assert "rejected_calculation_quality" in [e["name"] for e in body["eligibility"]]
 
 
 # -- a source in a role the request does not need cannot block a unit the assessment selects ------------------
@@ -356,34 +310,33 @@ def _qualify_evidence(client, url, extra=None):
     return client.post(url, json=body).json()
 
 
-def test_a_rejected_quality_energy_source_does_not_block_a_conformer_basin_when_no_energy_is_asked_for(
+def test_a_rejected_energy_source_does_not_block_a_conformer_basin_when_no_energy_is_asked_for(
     client, db_session
 ):
     from tests.services.structure_selection.test_service import build_basin
 
     world = make_world(db_session)
-    d, *_ = build_basin(world, qualities={"sp": CalculationQuality.rejected})  # the energy source is rejected
+    d, *_ = build_basin(world, statuses={"sp": S.rejected})  # the energy source is rejected
     body = _qualify_evidence(client, st.conformer_url(world.entry))
     (unit_,) = body["units"]
     assert unit_["unit_ref"] == d.public_ref and unit_["applicability"] == "applicable"
     assert unit_["eligible"] is True and unit_["blocked_by"] == []
     assert body["selected_refs"] == [d.public_ref]
     assert_adds_up(body, 1, considered=1, removed_by_eligibility=0, remaining=1)
-    assert st.entry_of(body, "rejected_calculation_quality")["excluded"] == 0
     # asked for the energy, the same unit rests on a source the default kept out: not applicable, so not selected
     asked = st._conformer_post(client, world).json()
     assert asked["units"][0]["eligible"] is False and asked["selected_refs"] == []
     assert_adds_up(asked, 0, considered=1, removed_by_eligibility=1, remaining=0)
 
 
-def test_a_rejected_quality_energy_source_does_not_block_a_saddle_when_no_energy_is_asked_for(client, db_session):
+def test_a_rejected_energy_source_does_not_block_a_saddle_when_no_energy_is_asked_for(client, db_session):
     from app.db.models.common import StructureDeterminationTargetKind
     from tests.services.structure_selection._support import make_ts_world
 
     world = make_ts_world(db_session)
     freq = world.freq("f", frequencies=(-1500.0, 100.0), reaction_coordinate_mode_index=1, structural_flag=False)
     opt = world.opt("o", -76.0)
-    sp = world.sp("e", -76.0, quality=CalculationQuality.rejected)
+    sp = world.sp("e", -76.0, status=S.rejected)
     d = world.determination(
         [("geometry_optimization", opt), ("curvature", freq), ("energy", sp)],
         target=StructureDeterminationTargetKind.saddle_point,

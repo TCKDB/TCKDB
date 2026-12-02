@@ -711,10 +711,6 @@
           ],
           "default": null
         },
-        "quality": {
-          "$ref": "#/$defs/CalculationQuality",
-          "default": "raw"
-        },
         "scan_result": {
           "anyOf": [
             {
@@ -905,15 +901,6 @@
       ],
       "title": "CalculationParameterObservation",
       "type": "object"
-    },
-    "CalculationQuality": {
-      "enum": [
-        "raw",
-        "curated",
-        "rejected"
-      ],
-      "title": "CalculationQuality",
-      "type": "string"
     },
     "CalculationScanCoordinateCreate": {
       "additionalProperties": false,

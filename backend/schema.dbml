@@ -99,12 +99,6 @@ enum CalculationInputGeometrySource {
   extracted_from_artifact
 }
 
-enum CalculationQuality {
-  raw
-  curated
-  rejected
-}
-
 enum CalculationType {
   opt
   freq
@@ -1819,7 +1813,6 @@ Table calc_wavefunction_diagnostic {
 Table calculation {
   id bigint [pk, not null]
   type CalculationType [not null]
-  quality CalculationQuality [not null, default: 'raw']
   species_entry_id bigint [ref: > species_entry.id]
   transition_state_entry_id bigint [ref: > transition_state_entry.id]
   software_release_id bigint [ref: > software_release.id]

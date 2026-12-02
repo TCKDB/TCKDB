@@ -117,7 +117,6 @@
       "name": "tckdb-qcschema",
       "version": "0.9.6;qcelemental/0.51.2"
     },
-    "quality": "raw",
     "software_release": {
       "name": "Psi4",
       "version": "1.11"

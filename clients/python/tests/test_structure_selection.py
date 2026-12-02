@@ -88,7 +88,7 @@ def test_forwards_every_supplied_field():
     with _client(handler) as client:
         client.select_transition_state_evidence(
             TSE, intent="protocol_coverage", quantity="zero_kelvin_energy", coverage_requirement="all_requested_members",
-            validation_claim="first_order_saddle", min_review_status="approved", permitted_quality=("raw", "curated"),
+            validation_claim="first_order_saddle", min_review_status="approved",
             geometry_ref="geom_x", member_refs=("sdet_a", "sdet_b"), recipe=recipe, require_stable_reference=True,
             require_connectivity=True, administrative_policy="latest", result_mode="first",
             repeat_policy="administrative_representative",
@@ -96,7 +96,7 @@ def test_forwards_every_supplied_field():
         )
     assert json.loads(seen[0].content) == {
         "intent": "protocol_coverage", "quantity": "zero_kelvin_energy", "coverage_requirement": "all_requested_members",
-        "validation_claim": "first_order_saddle", "min_review_status": "approved", "permitted_quality": ["raw", "curated"],
+        "validation_claim": "first_order_saddle", "min_review_status": "approved",
         "geometry_ref": "geom_x", "member_refs": ["sdet_a", "sdet_b"], "recipe": recipe, "require_stable_reference": True,
         "require_connectivity": True, "administrative_policy": "latest", "result_mode": "first",
         "repeat_policy": "administrative_representative",

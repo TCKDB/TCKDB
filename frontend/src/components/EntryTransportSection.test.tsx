@@ -349,7 +349,7 @@ describe("EntryTransportSection: design-system adoption (design/species-entry)",
                 available_sections: { has_source_calculations: true, has_review: true },
                 source_calculations: [{
                     role: "opt", calculation_ref: "calc_1", calculation_type: "opt",
-                    quality: "primary", created_at: "2026-07-21T12:14:32.845900",
+                    created_at: "2026-07-21T12:14:32.845900",
                     review: { status: "not_reviewed" }, level_of_theory: null,
                 }],
                 review_history: [{ status: "not_reviewed", reviewed_at: null, note: null }],

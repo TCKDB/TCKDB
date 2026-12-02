@@ -21,7 +21,6 @@ export const READER_TRUST_STATUS: Record<string, string> = {
 
 export const READER_HARD_FAIL_REASON: Record<string, string> = {
     calculation_missing: "The calculation this verdict is about could not be loaded.",
-    calculation_rejected: "A curator marked the calculation unusable.",
     kinetics_missing: "The kinetics record could not be loaded.",
     statmech_missing: "The statistical mechanics record could not be loaded.",
     thermo_missing: "The thermochemistry record could not be loaded.",

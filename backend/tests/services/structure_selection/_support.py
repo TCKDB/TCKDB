@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     ProfileRecommendation,
     ReadProfile,
@@ -151,7 +150,6 @@ def calc(
     base: dict[str, Any] = {
         "calculation_ref": ref,
         "type": type,
-        "quality": "raw",
         "review_status": RecordReviewStatus.approved,
         "created_at": T0 - timedelta(days=age_days),
         "id_rank": rank,
@@ -357,14 +355,11 @@ class World:
         *,
         declared: dict[str, Any] | None = None,
         status: RecordReviewStatus | None = RecordReviewStatus.approved,
-        quality: CalculationQuality | None = None,
         scf=None,
         validation=None,
     ) -> None:
         if declared is not None:
             c.actual_protocol_declaration = declared
-        if quality is not None:
-            c.quality = quality
         if status is not None:
             self.pending[c.id] = status
         if scf is not None:

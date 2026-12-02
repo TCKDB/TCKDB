@@ -48,7 +48,6 @@ from app.db.models.calculation import (
     CalculationGeometryValidation,
 )
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     MoleculeKind,
     StereoKind,
@@ -227,7 +226,6 @@ def _make_minimal_species_calc(
     session.flush()
     calc = Calculation(
         type=CalculationType.opt,
-        quality=CalculationQuality.raw,
         species_entry_id=entry.id,
     )
     session.add(calc)

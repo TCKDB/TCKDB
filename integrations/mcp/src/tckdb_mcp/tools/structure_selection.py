@@ -44,7 +44,6 @@ from ._path_handles import PUBLIC_REF_MAX_LENGTH, validate_path_handle
 PROFILES = ("exploratory", "curated")
 COVERAGE = ("known_values", "all_requested_members")
 CLAIMS = ("local_minimum", "first_order_saddle", "higher_order_saddle", "reactive_connectivity")
-QUALITIES = ("raw", "curated", "rejected")
 ADMIN_POLICIES = ("default", "latest", "earliest")
 MODES = ("all", "first")
 REPEAT_POLICIES = ("retain_alternates", "administrative_representative")
@@ -156,7 +155,6 @@ def _input_schema(tool: StructureTool) -> dict[str, Any]:
         "coverage_requirement": {"type": "string", "enum": list(COVERAGE), "default": "known_values"},
         "validation_claim": {"type": "string", "enum": list(CLAIMS)},
         "min_review_status": {"type": "string", "description": "Optional review floor, applied on top of the profile's floor."},
-        "permitted_quality": {"type": "array", "items": {"type": "string", "enum": list(QUALITIES)}, "maxItems": 3},
         "geometry_ref": {"type": "string", "description": "A fixed-geometry target (public geom_ ref).", "maxLength": PUBLIC_REF_MAX_LENGTH},
         "member_refs": {
             "type": "array",
@@ -268,11 +266,6 @@ def run(name: str, client: TCKDBHttpClient, config: Config, arguments: dict[str,
         body["member_refs"] = [
             _string({"member": m}, "member", max_length=PUBLIC_REF_MAX_LENGTH) for m in members
         ]
-    if "permitted_quality" in args:
-        qualities = args["permitted_quality"]
-        if not isinstance(qualities, list) or any(q not in QUALITIES for q in qualities):
-            raise invalid_input(f"permitted_quality must be a list drawn from {list(QUALITIES)!r}")
-        body["permitted_quality"] = list(qualities)
     if "recipe" in args:
         if not isinstance(args["recipe"], dict):
             raise invalid_input(f"recipe must be an object; got {type(args['recipe']).__name__}")

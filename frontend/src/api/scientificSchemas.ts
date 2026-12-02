@@ -130,7 +130,6 @@ export const geometrySummarySchema = z.object({
 export const calculationSummarySchema = z.object({
     calculation_ref: z.string(),
     type: z.string(),
-    quality: z.string().optional(),
     review: recordReviewSchema.optional(),
     level_of_theory: levelOfTheorySchema.nullable().optional(),
     software_release: z.object({ software: z.string() }).passthrough().nullable().optional(),

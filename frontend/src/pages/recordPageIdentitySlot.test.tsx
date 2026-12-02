@@ -95,7 +95,6 @@ describe("Every record page routes its header through PageShell's identity slot"
                 calculation: {
                     calculation_ref: "calc_freq_one",
                     type: "freq",
-                    quality: "raw",
                     created_at: "2026-07-21T12:06:50.748258",
                     review: { status: "not_reviewed", reviewed_at: null, reviewer_kind: null },
                 },

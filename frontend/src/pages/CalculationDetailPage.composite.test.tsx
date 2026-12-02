@@ -43,7 +43,6 @@ function record(overrides: Record<string, unknown> = {}, composite: Record<strin
         calculation: {
             calculation_ref: "calc_cbs",
             type: "composite",
-            quality: "raw",
             created_at: "2026-10-03T12:00:00",
             review: { status: "not_reviewed", reviewed_at: null, reviewer_kind: null },
         },

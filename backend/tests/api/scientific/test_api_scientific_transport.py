@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 import pytest
 
 from app.db.models.common import (
-    CalculationQuality,
     CalculationType,
     RecordReviewStatus,
     ReproducibilityAssessorKind,
@@ -39,6 +38,7 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
     set_review,
 )
+from tests.services.scientific_read._factories import break_custody
 
 # ---------------------------------------------------------------------------
 # Local fixtures
@@ -411,7 +411,7 @@ def test_detail_include_trust_source_calc_geometry_fail_is_not_a_hard_fail(clien
 def test_detail_include_trust_rejected_source_calc_still_hard_fails(client, db_session):
     _, entry, tr = _make_transport(db_session)
     calc = _attach_supported_source(db_session, tr, species_entry=entry)
-    calc.quality = CalculationQuality.rejected
+    break_custody(db_session, calc)
 
     body = client.get(_detail_url(tr.public_ref, include="trust")).json()
     evidence = body["record"]["trust"]["evidence"]
