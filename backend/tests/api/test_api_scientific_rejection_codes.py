@@ -288,6 +288,19 @@ class TestAStructureAgainstItsOwnLabel:
         body = _assert_code(response, "species_smiles_charge_mismatch")
         assert "does not match SMILES charge" in str(body["detail"])
 
+    def test_a_multiplicity_the_electron_count_denies_names_the_parity_check(
+        self, client
+    ):
+        response = client.post(
+            "/api/v1/uploads/conformers",
+            json=_conformer_payload(
+                species_entry={"smiles": "C", "charge": 0, "multiplicity": 2},
+                xyz_text=_METHANE_XYZ,
+            ),
+        )
+        body = _assert_code(response, "species_multiplicity_parity_mismatch")
+        assert body["context"] == {"electron_count": 10, "multiplicity": 2}
+
     def test_a_kind_the_stored_identity_denies_names_the_kind_check(
         self, client, db_session
     ):

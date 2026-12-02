@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Species identity checks (Unreleased)
+
+- A species whose multiplicity has the parity of its electron count (an even count with an even multiplicity, an odd count with an odd one) is refused with `species_multiplicity_parity_mismatch` (422) on every route that resolves a species; a free electron and a pseudo-species are exempt.
+- A SMILES with a dative bond donated by a hydrogen with charge 0 or above (`[2H]->O`, `C[H]->O`) is refused with `species_smiles_hydrogen_dative_donor` (422); a hydride (`[H-]->[Fe]`) may donate.
+- A hydrogen isotopologue whose isotope-free form the fold check refuses (`[2H+]C`) is refused with `species_smiles_hydrogen_folded` and `context.isotope_blind` true, instead of being stored as its neutral parent. `tckdb-schemas` 0.181.1, `tckdb-client` 0.222.0.
+
 ## An output log that is not read in full is said so (Unreleased)
 
 - A calculation whose output logs are stored but not read in full now carries the warning `output_log_not_fully_read`, once per calculation, on `POST /calculations/{id}/artifacts`, `/uploads/computed-species`, `/uploads/computed-reaction` and the computed-reaction job route. `/uploads/networks/pdep` stores output logs without reading them and gives no such warning. The warning is returned with the upload and stored on the calculation, which shows it under `record_warnings`. Its context names the program and lists what was not read or not checked against the file: `settings`, `single_point_energy`, `charge_multiplicity`, `program_version`, `level_of_theory_check`, `input_geometry`, `hessian`. Only what applies to the calculation's type is listed: the single-point energy on a single point that has one, the starting geometry on an optimisation, the Hessian on a frequency job.

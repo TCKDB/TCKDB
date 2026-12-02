@@ -180,7 +180,7 @@ class TestSpeciesLookupIdentityKey:
     def test_wrong_multiplicity_is_not_exact(self, client, db_session):
         self._make(db_session, "[CH2]C(C)=O", 2)
         data = client.get(
-            "/api/v1/lookup/species", params={"smiles": "C=C(C)[O]", "charge": 0, "multiplicity": 1}
+            "/api/v1/lookup/species", params={"smiles": "C=C(C)[O]", "charge": 0, "multiplicity": 4}
         ).json()
         assert data["match"]["status"] == "none"
         assert "species_identity_exact" not in data["match"]["detail_codes"]
@@ -241,7 +241,7 @@ class TestSpeciesLookupIdentityKey:
         self._make(db_session, "[CH2]C(C)=O", 2)
         data = client.get(
             "/api/v1/lookup/species-calculation",
-            params={"smiles": "C=C(C)[O]", "charge": 0, "multiplicity": 1, "type": "opt", "method": "x"},
+            params={"smiles": "C=C(C)[O]", "charge": 0, "multiplicity": 4, "type": "opt", "method": "x"},
         ).json()
         assert "species_identity_exact" not in data["match"]["detail_codes"]
         assert "species_identity_none" in data["match"]["detail_codes"]

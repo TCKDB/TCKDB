@@ -49,8 +49,8 @@ def resolve(smiles: str, *, xyz: str | None = None, xyzs=(), label: str | None =
     return stereo.resolve_stereo(frame(smiles), geometries=geometries, supplied_label=label)
 
 
-def species_key(smiles: str) -> tuple[str, str]:
-    return canonical_species_identity(SpeciesEntryIdentityPayload(smiles=smiles, charge=0, multiplicity=1))
+def species_key(smiles: str, multiplicity: int = 1) -> tuple[str, str]:
+    return canonical_species_identity(SpeciesEntryIdentityPayload(smiles=smiles, charge=0, multiplicity=multiplicity))
 
 
 # ---------------------------------------------------------------------------
@@ -73,7 +73,7 @@ def test_species_key_ignores_stereo_marks_and_isotopes(spellings: list[str]) -> 
 
 
 def test_radical_marks_do_not_fork_the_species() -> None:
-    assert species_key("[CH2]/C=C/C") == species_key("[CH2]C=CC")
+    assert species_key("[CH2]/C=C/C", 2) == species_key("[CH2]C=CC", 2)
 
 
 def test_species_key_still_separates_constitutions() -> None:
