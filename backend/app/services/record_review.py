@@ -820,6 +820,27 @@ def bulk_set_record_review_status(
     return out
 
 
+def blocked_transitions(
+    session: Session,
+    *,
+    targets: Iterable[RecordRef],
+    status: RecordReviewStatus,
+) -> list[tuple[RecordRef, RecordReviewStatus]]:
+    """Targets whose current review status may not move to ``status``, with that status.
+
+    A target with no review row is treated as ``not_reviewed``. Order is preserved.
+    """
+    targets = list(dict.fromkeys(targets))
+    reviews = get_reviews_for_records(session, targets=targets)
+    blocked: list[tuple[RecordRef, RecordReviewStatus]] = []
+    for target in targets:
+        review = reviews.get((target.record_type, target.record_id))
+        current = review.status if review is not None else RecordReviewStatus.not_reviewed
+        if current != status and status not in _ALLOWED_TRANSITIONS.get(current, frozenset()):
+            blocked.append((target, current))
+    return blocked
+
+
 def bulk_ensure_record_reviews(
     session: Session,
     *,
@@ -1041,6 +1062,7 @@ __all__ = [
     "RecordRef",
     "ReviewPolicy",
     "apply_review_policy",
+    "blocked_transitions",
     "bulk_ensure_record_reviews",
     "bulk_set_record_review_status",
     "ensure_record_review",

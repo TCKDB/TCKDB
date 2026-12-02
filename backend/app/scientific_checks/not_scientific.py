@@ -52,6 +52,8 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'record_not_found': 'Review workflow: the record does not exist.',
     'record_type_not_reviewable': 'Review workflow: the record type takes no review.',
     'record_self_approval': 'Review workflow: who may approve a record.',
+    'submission_approval_blocked': 'Review workflow: approving a submission would move a record its review status does not allow.',
+    'submission_rejection_blocked': 'Review workflow: rejecting a submission would move a record its review status does not allow.',
     'submission_self_approval': 'Review workflow: who may approve a submission.',
     'account_not_allowlisted': _R04,
     'actor_outside_allowlist': _R04,

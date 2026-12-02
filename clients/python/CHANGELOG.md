@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.224.0 - 2026-12-02
+
+`RejectionCode` gains `SUBMISSION_REJECTION_BLOCKED` and `SUBMISSION_APPROVAL_BLOCKED`. No client behaviour changed.
+
 ## 0.223.0 - 2026-12-02
 
 The calculation quality tag is gone from the server, so the parameters that named it are removed: `permitted_quality` on the structure-selection and relative-conformer-energy methods, `calculation_quality` and `include_rejected_quality` on the species-calculation search, and `quality` on the artifact search. `CalculationAnalyticsRecord` has no `quality` and the structure-selection request echo no `permitted_quality`. The calculation, species-calculation and artifact search routes do not refuse unknown parameters, so a request that still sends a removed filter by hand gets unfiltered results. Filter by review status instead (`min_review_status`, `include_rejected`). The `tckdb-schemas` window moves to `<0.183`.

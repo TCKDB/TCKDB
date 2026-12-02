@@ -33,7 +33,12 @@ from typing import TYPE_CHECKING, Any, Iterable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.errors import DomainError, SubmissionSelfApprovalForbidden, not_found
+from app.api.errors import (
+    DomainError,
+    RecordReviewConflict,
+    SubmissionSelfApprovalForbidden,
+    not_found,
+)
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
@@ -51,9 +56,12 @@ from app.db.models.submission import (
     SubmissionAuditEvent,
     SubmissionRecordLink,
 )
+from app.services.identity_dependents import identity_records_in_use
 from app.services.public_refs import PREFIXES
+from app.services.record_refs import resolve_record_public_refs
 from app.services.record_review import (
     RecordRef,
+    blocked_transitions,
     bulk_set_record_review_status,
     split_superseded_targets,
 )
@@ -521,6 +529,72 @@ def _record_links_as_targets(
     ]
 
 
+#: Why a transition that follows a submission left a linked record as it was.
+SKIPPED_IN_USE_REASON = "in_use_by_other_records"
+
+
+def _split_in_use(
+    session: Session, submission: Submission
+) -> tuple[list[RecordRef], list[dict[str, str]]]:
+    """Split the submission's review targets into ``(movable, skipped)``.
+
+    ``skipped`` are the identity records something outside the submission uses
+    (see :func:`app.services.identity_dependents.identity_records_in_use`), each
+    as ``{record_type, record_ref, reason}`` with public refs only, sorted.
+    ``movable`` keeps link order, without duplicates.
+    """
+    targets = list(dict.fromkeys(_record_links_as_targets(submission)))
+    in_use = identity_records_in_use(session, submission_id=submission.id, targets=targets)
+    movable = [t for t in targets if (t.record_type, t.record_id) not in in_use]
+    refs = resolve_record_public_refs(session, list(in_use))
+    skipped: list[dict[str, str]] = []
+    for key in in_use:
+        entry = {"record_type": key[0].value}
+        if key in refs:
+            entry["record_ref"] = refs[key]
+        entry["reason"] = SKIPPED_IN_USE_REASON
+        skipped.append(entry)
+    skipped.sort(key=lambda item: (item["record_type"], item.get("record_ref", "")))
+    return movable, skipped
+
+
+def _blocking_records(
+    session: Session, targets: list[RecordRef], status: RecordReviewStatus
+) -> list[dict[str, str]]:
+    """The targets whose review status cannot move to ``status``.
+
+    Each as ``{record_type, record_ref, review_status, target_status}``, public refs only.
+    """
+    blocked = blocked_transitions(session, targets=targets, status=status)
+    if not blocked:
+        return []
+    refs = resolve_record_public_refs(
+        session, [(target.record_type, target.record_id) for target, _ in blocked]
+    )
+    blocking: list[dict[str, str]] = []
+    for target, current in blocked:
+        entry = {"record_type": target.record_type.value}
+        key = (target.record_type, target.record_id)
+        if key in refs:
+            entry["record_ref"] = refs[key]
+        entry["review_status"] = current.value
+        entry["target_status"] = status.value
+        blocking.append(entry)
+    return blocking
+
+
+def _refuse_blocked(submission: Submission, blocking: list[dict[str, str]], message: str) -> None:
+    """Raise the 409 that ``message`` opens with the code of, when ``blocking`` is not empty."""
+    if blocking:
+        raise RecordReviewConflict(
+            message,
+            context={
+                "submission_ref": submission.public_ref,
+                "blocking_records": blocking,
+            },
+        )
+
+
 def approve_submission(
     session: Session,
     *,
@@ -536,7 +610,9 @@ def approve_submission(
     ``RecordReviewStatus.deprecated`` here — superseding by itself does
     not deprecate (so a rejected correction never silently demotes the
     record it was meant to replace); approval of the replacement is
-    when retirement takes effect.
+    when retirement takes effect. An identity record of the prior submission
+    that something outside it uses is not deprecated; it is listed in the
+    event's ``details_json.skipped_in_use_records``.
 
     A linked record that a correction has already replaced (it has an outgoing
     supersession edge) is left as it is rather than re-approved, and is listed
@@ -545,6 +621,9 @@ def approve_submission(
     :raises DomainError: If the actor lacks curator/admin role, if the
         actor is also the uploader (self-approval is disallowed), or if
         the submission is not in an approvable state.
+    :raises RecordReviewConflict: ``submission_approval_blocked`` when a linked
+        record cannot move to ``approved``, or a record of the superseded
+        submission cannot move to ``deprecated``. Nothing is written.
     """
     _require_curator(actor)
     submission = _require_submission(session, submission_id)
@@ -566,18 +645,33 @@ def approve_submission(
             f"(current status: {submission.status.value})"
         )
 
-    from_status = submission.status
-    submission.status = SubmissionStatus.approved
-    submission.approved_by = actor.id
-    submission.approved_at = _now_naive_utc()
-    session.flush()
-
     # A member that a correction has already replaced stays deprecated: the
     # single-record path refuses to approve it again, and refusing the whole
     # submission would leave it pending forever (the edge cannot be undone).
     approvable, skipped = split_superseded_targets(
         session, _record_links_as_targets(submission)
     )
+    blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
+    deprecable: list[RecordRef] = []
+    skipped_in_use: list[dict[str, str]] = []
+    if submission.supersedes_submission_id is not None:
+        old = _require_submission(session, submission.supersedes_submission_id)
+        deprecable, skipped_in_use = _split_in_use(session, old)
+        blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
+    _refuse_blocked(
+        submission,
+        blocking,
+        "submission_approval_blocked: approving this submission would move records "
+        "whose review status does not allow it; change the review status of each "
+        "blocking record, then approve the submission.",
+    )
+
+    from_status = submission.status
+    submission.status = SubmissionStatus.approved
+    submission.approved_by = actor.id
+    submission.approved_at = _now_naive_utc()
+    session.flush()
+
     bulk_set_record_review_status(
         session,
         targets=approvable,
@@ -586,11 +680,10 @@ def approve_submission(
         submission_id=submission.id,
     )
 
-    if submission.supersedes_submission_id is not None:
-        old = _require_submission(session, submission.supersedes_submission_id)
+    if deprecable:
         bulk_set_record_review_status(
             session,
-            targets=_record_links_as_targets(old),
+            targets=deprecable,
             status=RecordReviewStatus.deprecated,
             actor=actor,
             submission_id=submission.id,
@@ -610,7 +703,15 @@ def approve_submission(
         to_status=SubmissionStatus.approved,
         summary=summary,
         details_json=(
-            {"skipped_superseded_records": skipped} if skipped else None
+            {
+                key: value
+                for key, value in (
+                    ("skipped_superseded_records", skipped),
+                    ("skipped_in_use_records", skipped_in_use),
+                )
+                if value
+            }
+            or None
         ),
     )
     return submission
@@ -624,12 +725,22 @@ def reject_submission(
     reason: str,
     correction_due_at: datetime | None = None,
     summary: str | None = None,
+    skipped_out: list[dict[str, str]] | None = None,
 ) -> Submission:
     """Reject a submission. ``reason`` is required and recorded on the row.
+
+    The linked records move to ``rejected``, except an identity record that
+    something outside the submission uses: that one is left as it is and listed,
+    as ``{record_type, record_ref, reason}`` (public refs only), in the
+    ``curator_rejected`` event's ``details_json`` and in ``skipped_out``.
 
     If ``correction_due_at`` is supplied, a ``correction_window_opened``
     event is appended alongside the rejection so the uploader's correction
     deadline is part of the audit trail.
+
+    :raises RecordReviewConflict: ``submission_rejection_blocked`` when a record
+        to reject is in a status that cannot move to ``rejected``. Nothing is
+        written.
     """
     _require_curator(actor)
     if not reason or not reason.strip():
@@ -646,6 +757,17 @@ def reject_submission(
             f"(current status: {submission.status.value})"
         )
 
+    rejectable, skipped = _split_in_use(session, submission)
+    _refuse_blocked(
+        submission,
+        _blocking_records(session, rejectable, RecordReviewStatus.rejected),
+        "submission_rejection_blocked: rejecting this submission would move records "
+        "whose review status does not allow it; move each blocking record to "
+        "under_review first, then reject the submission.",
+    )
+    if skipped_out is not None:
+        skipped_out.extend(skipped)
+
     from_status = submission.status
     submission.status = SubmissionStatus.rejected
     submission.rejected_by = actor.id
@@ -656,7 +778,7 @@ def reject_submission(
 
     bulk_set_record_review_status(
         session,
-        targets=_record_links_as_targets(submission),
+        targets=rejectable,
         status=RecordReviewStatus.rejected,
         actor=actor,
         submission_id=submission.id,
@@ -673,6 +795,7 @@ def reject_submission(
         to_status=SubmissionStatus.rejected,
         reason=reason.strip(),
         summary=summary,
+        details_json=({"skipped_in_use_records": skipped} if skipped else None),
     )
     if correction_due_at is not None:
         append_audit_event(

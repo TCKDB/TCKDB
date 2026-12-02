@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.182.1 - 2026-12-02
+
+No schema changed. The refusal-code list gains `submission_rejection_blocked` (409: `POST /submissions/{id}/reject` when a record to reject is `approved` or `deprecated`) and `submission_approval_blocked` (409: `POST /submissions/{id}/approve` when a linked record cannot move to `approved`, or a record of the superseded submission cannot move to `deprecated`). For both, `context` holds `submission_ref` and `blocking_records`, each with `record_type`, `record_ref`, `review_status` and `target_status` (`rejected`, `approved` or `deprecated`).
+
 ## 0.182.0 - 2026-12-02
 
 The calculation `quality` field is removed from every upload schema (`CalculationWithResultsPayload`, `CalculationIn` and the computed-species calculation), and `CalculationQuality` from `tckdb_schemas.enums`. Upload schemas forbid unknown fields, so a payload that still sends `quality` is refused with 422. A calculation's standing is its review status.
