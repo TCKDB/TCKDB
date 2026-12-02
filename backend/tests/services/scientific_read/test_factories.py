@@ -204,3 +204,17 @@ def test_make_literature_default_dois_are_unique_and_independent(db_session):
 
     # And the literature DOI helper produces a stable shape.
     assert _next_literature_doi().startswith("10.0000/test-")
+
+
+def test_generated_species_take_any_parity_whatever_the_counter(db_session):
+    from tests.services.scientific_read import _factories
+
+    saved = _factories._SMILES_COUNTER
+    try:
+        _factories._SMILES_COUNTER = 0  # the first candidate is methane, whose [CH2] variant is still even
+        assert make_species(db_session, multiplicity=2).multiplicity == 2
+        _factories._SMILES_COUNTER = 0
+        assert make_species(db_session, multiplicity=1).multiplicity == 1
+        assert make_species(db_session, multiplicity=3).multiplicity == 3
+    finally:
+        _factories._SMILES_COUNTER = max(saved, _factories._SMILES_COUNTER)

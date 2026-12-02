@@ -197,13 +197,29 @@ def _fits_parity(smiles: str, charge: int, multiplicity: int) -> bool | None:
     return (multiplicity % 2 == 0) == (electron_count(mol, charge) % 2 == 1)
 
 
-def _radical_variant(smiles: str) -> str:
-    """*smiles* with its first methyl turned into a ``[CH2]`` radical: one electron fewer, and distinct from every alkane."""
+def _radical_variant(smiles: str) -> str | None:
+    """*smiles* with its first carbon turned into a ``[CH2]`` radical (one electron fewer); ``None`` without a leading C."""
     if not smiles.startswith("C"):
-        raise ValueError(f"cannot derive a radical from {smiles!r}")
+        return None
     from app.chemistry.species import display_identity
 
     return display_identity("[CH2]" + smiles[1:])[0]
+
+
+def _generated_smiles(session: Session, charge: int, multiplicity: int | None) -> str:
+    """A generated SMILES not yet stored whose electron parity allows *multiplicity* (any when ``None``)."""
+    from app.services.scientific_read.structure_query import identity_key_of_query
+
+    while True:
+        candidate: str | None = unique_smiles(session)
+        if multiplicity is None or _fits_parity(candidate, charge, multiplicity):
+            return candidate
+        candidate = _radical_variant(candidate)
+        if candidate is None or not _fits_parity(candidate, charge, multiplicity):
+            continue
+        key = identity_key_of_query(candidate)
+        if session.scalar(select(Species.id).where(Species.identity_inchi_fixedh == key).limit(1)) is None:
+            return candidate
 
 
 def make_species(
@@ -238,9 +254,7 @@ def make_species(
         # A generated SMILES must not collide with a species another test COMMITTED to the shared session database:
         # `get-or-create` below would then hand back that species (with its entries and reviews) as if it were new, and
         # which counter value collides depends on how many species every earlier test generated.
-        resolved_smiles = unique_smiles(session)
-        if multiplicity is not None and _fits_parity(resolved_smiles, charge, multiplicity) is False:
-            resolved_smiles = _radical_variant(resolved_smiles)
+        resolved_smiles = _generated_smiles(session, charge, multiplicity)
     if multiplicity is None:
         multiplicity = 1 if _fits_parity(resolved_smiles, charge, 1) is not False else 2
     elif _fits_parity(resolved_smiles, charge, multiplicity) is False:
