@@ -631,7 +631,7 @@ def test_ts_opt_does_not_get_geometry_validation(db_conn) -> None:
         "product_keys": ["ch4"],
         "transition_state": {
             "charge": 0,
-            "multiplicity": 2,
+            "multiplicity": 1,
             "geometry": {
                 "key": "ts-geom",
                 "xyz_text": (

@@ -248,7 +248,7 @@ def test_ts_upload_without_results_succeeds(db_conn) -> None:
         request = TransitionStateUploadRequest(
             reaction=_REACTION,
             charge=0,
-            multiplicity=1,
+            multiplicity=2,
             geometry={"xyz_text": _XYZ_TS},
             primary_opt=CalculationWithResultsPayload(
                 type="opt",

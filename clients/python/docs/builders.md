@@ -427,7 +427,7 @@ rxn = ChemReaction(
                Species(smiles="[H]",   charge=0, multiplicity=2)],
     products =[Species(smiles="C",     charge=0, multiplicity=1)],
     family="H_Abstraction",
-    transition_state=TransitionState(charge=0, multiplicity=2, geometry=ts_geom),
+    transition_state=TransitionState(charge=0, multiplicity=1, geometry=ts_geom),
     kinetics=[kin],
 )
 
@@ -580,7 +580,7 @@ kin = Kinetics.modified_arrhenius(
 rxn = ChemReaction(
     reactants=[ch3, h], products=[ch4],
     family="H_Abstraction",
-    transition_state=TransitionState(charge=0, multiplicity=2, geometry=ts_geom),
+    transition_state=TransitionState(charge=0, multiplicity=1, geometry=ts_geom),
     kinetics=[kin],
 )
 upload = ComputedReactionUpload(

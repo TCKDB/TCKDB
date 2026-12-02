@@ -745,7 +745,7 @@ def _standalone(**changes) -> dict:
             ],
         },
         "charge": 0,
-        "multiplicity": 2,
+        "multiplicity": 1,
         "geometry": {"xyz_text": _XYZ_TS},
         "primary_opt": {
             "type": "opt",

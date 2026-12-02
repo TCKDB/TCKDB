@@ -162,7 +162,7 @@ def _bundle(*, ts_xyz: str = _XYZ_TS, ts_charge: int = 0) -> dict:
         "product_keys": ["ch4"],
         "transition_state": {
             "charge": ts_charge,
-            "multiplicity": 2,
+            "multiplicity": 1,
             "geometry": {"key": "ts-geom", "xyz_text": ts_xyz},
             "calculation": {
                 "key": "ts-opt",
@@ -260,7 +260,7 @@ def _chlorine_bundle(*, ts_xyz: str) -> dict:
         "product_keys": ["ch3cl"],
         "transition_state": {
             "charge": 0,
-            "multiplicity": 2,
+            "multiplicity": 1,
             "geometry": {"key": "ts-geom", "xyz_text": ts_xyz},
             "calculation": {
                 "key": "ts-opt",
@@ -326,15 +326,10 @@ def test_normalising_case_does_not_blunt_the_check(db_conn) -> None:
     assert "is CH3, but the reaction it sits in is CH3Cl" in message
 
 
-def test_multiplicity_is_deliberately_not_checked(db_conn) -> None:
-    """Spin is not conserved the way charge and atoms are.
-
-    Two doublets may react over a singlet or a triplet surface, and
-    spin-forbidden reactions are real chemistry. A multiplicity rule would fire
-    on correct novel results, which the blocking-tier rule disqualifies from blocking.
-    """
+def test_spin_conservation_is_not_checked(db_conn) -> None:
+    """Two doublets may react over a singlet or a triplet surface; only the parity is checked."""
     payload = _bundle()
-    payload["transition_state"]["multiplicity"] = 4
+    payload["transition_state"]["multiplicity"] = 3
     with _isolated_session(db_conn) as session:
         result = _upload(session, payload)
     assert result["transition_state_entry_id"] is not None
@@ -358,7 +353,7 @@ def _standalone_ts_payload(xyz: str, *, charge: int = 0) -> dict:
             ],
         },
         "charge": charge,
-        "multiplicity": 2,
+        "multiplicity": 1,
         "geometry": {"xyz_text": xyz},
         "primary_opt": {
             "type": "opt",

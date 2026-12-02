@@ -1011,7 +1011,7 @@ benzene = Species(smiles="c1ccccc1", charge=0, multiplicity=1)
 
 ts = TransitionState(
     charge=0,
-    multiplicity=1,
+    multiplicity=2,
     geometry=Geometry.from_xyz(ts_xyz),
 )
 
