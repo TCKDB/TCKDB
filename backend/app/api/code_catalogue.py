@@ -1293,9 +1293,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/api/errors.py",
             note=(
                 "The operational-error handler's fallback_code, and it is unreachable: that handler always passes an "
-                "explicit code (database_unavailable, or query_timeout on SQLSTATE 57014), and error_envelope reads "
-                "the fallback only when code is falsy. Listed because a future edit that stops setting code would "
-                "emit it, and an enumeration that omits a fallback goes stale silently."
+                "explicit code (database_unavailable; query_timeout on SQLSTATE 57014; record_immutable on 55000), "
+                "and error_envelope reads the fallback only when code is falsy. Listed because a future edit that "
+                "stops setting code would emit it, and an enumeration that omits a fallback goes stale silently."
             )),
     ApiCode("database_request_failed", 500, Surface.response_literal,
             "backend/app/api/errors.py",
@@ -2210,6 +2210,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/record_deletion.py"),
     ApiCode("record_has_no_subject", 422, Surface.message_prefix,
             "backend/app/services/release/curation.py"),
+    ApiCode("record_immutable", 409, Surface.response_literal,
+            "backend/app/api/errors.py",
+            note=(
+                "SQLSTATE 55000 from a database guard: an accepted record's science, an append-only table, or a "
+                "record-review or record-deletion invariant. The body carries no SQLSTATE, statement, row id or "
+                "public ref; the guard's message is logged."
+            )),
     ApiCode("record_not_approved", 422, Surface.message_prefix,
             "backend/app/services/release/curation.py"),
     ApiCode("record_ref_not_selectable", 422, Surface.message_prefix,

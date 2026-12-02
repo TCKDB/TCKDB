@@ -58,6 +58,7 @@ from app.schemas.entities.submission import (
     SubmissionRejectRequest,
     SubmissionSupersedeRequest,
 )
+from app.services.machine_review.audit_adapter import event_is_machine_review, failure_text_withheld
 from app.services.machine_review.submission_overview import (
     list_submission_machine_review_overview,
 )
@@ -101,7 +102,23 @@ def _require_view_permission(submission: Submission, user: AppUser) -> None:
         )
 
 
-def _ai_review_summary_from_event(event) -> SubmissionAIReviewSummaryRead:
+def _failure_text_withheld(event, viewer: AppUser) -> bool:
+    """True for a machine-review event whose stored text the viewer must not read."""
+    return event_is_machine_review(event) and failure_text_withheld(
+        event.details_json.get("status") if isinstance(event.details_json, dict) else None, viewer
+    )
+
+
+def _audit_event_read(event, viewer: AppUser) -> SubmissionAuditEventRead:
+    """The event as read by ``viewer``, built from a copy; the stored row is never edited."""
+    read = SubmissionAuditEventRead.model_validate(event)
+    if _failure_text_withheld(event, viewer):
+        read.summary = None
+        read.details_json = {**(read.details_json or {}), "summary": None}
+    return read
+
+
+def _ai_review_summary_from_event(event, viewer: AppUser) -> SubmissionAIReviewSummaryRead:
     details = event.details_json if isinstance(event.details_json, dict) else {}
     findings = details.get("findings")
     if not isinstance(findings, list):
@@ -115,12 +132,15 @@ def _ai_review_summary_from_event(event) -> SubmissionAIReviewSummaryRead:
         if severity in counts:
             counts[severity] += 1
 
+    withheld = _failure_text_withheld(event, viewer)
     return SubmissionAIReviewSummaryRead(
         # The current event carries the reviewer's verdict as ``status``;
         # ``label`` is the wire name the card uses for it.
         label=details.get("status") if isinstance(details.get("status"), str) else None,
         summary=(
-            details.get("summary")
+            None
+            if withheld
+            else details.get("summary")
             if isinstance(details.get("summary"), str)
             else event.summary
         ),
@@ -289,7 +309,7 @@ def read_audit_events(
     submission = get_submission(session, submission_id)
     _require_view_permission(submission, current_user)
     events = list_audit_events(session, submission_id=submission_id, offset=offset, limit=limit)
-    return [SubmissionAuditEventRead.model_validate(e) for e in events]
+    return [_audit_event_read(e, current_user) for e in events]
 
 
 @router.get(
@@ -309,7 +329,7 @@ def read_ai_review_summary(
     )
     if event is None:
         return None
-    return _ai_review_summary_from_event(event)
+    return _ai_review_summary_from_event(event, current_user)
 
 
 @router.get(

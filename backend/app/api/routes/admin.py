@@ -74,6 +74,7 @@ from app.services.machine_review import (
     select_latest_machine_review_for_record,
     start_curator_task_review,
 )
+from app.services.machine_review.audit_adapter import failure_text_withheld
 from app.services.machine_review.made_under import machine_review_made_under
 from app.services.machine_review.schemas import CuratorPriority
 from app.services.observation_identity_attach import attach_observation_identity
@@ -586,12 +587,9 @@ def inspect_submission_machine_review(
     containers = resolve_record_containers_by_name(session, keys)
     task_ids = curator_task_ids_by_fingerprint(session, submission.id)
     response = _to_admin_inspection_response(inspection, public_refs, containers, task_ids)
-    if user.role is not AppUserRole.admin:
-        # A failed run's stored summary is the exception text, which can quote
-        # model output; it is the admin-only ``failure_detail`` content.
-        for run in response.runs:
-            if run.status is MachineReviewStatus.machine_review_failed:
-                run.summary = None
+    for run in response.runs:
+        if failure_text_withheld(run.status, user):
+            run.summary = None
     return response
 
 

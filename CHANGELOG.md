@@ -25,6 +25,11 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Failed machine-review text and guard refusals (Unreleased)
+
+- A failed machine-review run's error text is returned only to administrators: `/submissions/{id}/audit-events` and `/submissions/{id}/ai-review-summary` give curators and the submitter `null` in its place.
+- A write refused by a database immutability guard (accepted science, an append-only table) returns 409 `record_immutable` instead of 503 `database_unavailable`; connection failures stay 503. `tckdb-schemas` 0.178.2, `tckdb-client` 0.217.0.
+
 ## Species SMILES are checked before RDKit reads them (Unreleased)
 
 - A molecule's SMILES is refused with `species_smiles_invalid` (422) on uploads and `/lookup/*` when it holds whitespace inside the string, a character outside the SMILES alphabet, a wildcard atom (`*` or `[#0]`), an isotope of more than three digits, a hydrogen count above 99 or a charge beyond 118. The species SMILES filters still accept a printable-ASCII label (it matches only a species stored under that label) and refuse non-ASCII, `~`, `*`, inner whitespace and out-of-range numbers. `context.problem` names which; the SMILES is not echoed. Whitespace at either end is still trimmed.

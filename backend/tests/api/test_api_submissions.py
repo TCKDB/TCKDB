@@ -1251,6 +1251,117 @@ class TestAIReviewSummary:
         }
 
 
+_FAILED_RUN_TEXT = "Machine review failed: RuntimeError: model said SECRET-QUOTE-123"
+
+
+def _seed_failed_run(db_session, sub) -> None:
+    record_machine_review_audit_event(
+        db_session,
+        submission=sub,
+        result=MachineReviewProviderResult(
+            format=MACHINE_REVIEW_FORMAT,
+            status=MachineReviewStatus.machine_review_failed,
+            summary=_FAILED_RUN_TEXT,
+            model="fake/test",
+        ),
+    )
+
+
+def _precheck(resp):
+    return next(e for e in resp.json() if e["event_kind"] == SubmissionAuditEventKind.llm_precheck_recorded.value)
+
+
+class TestFailedRunTextWithheld:
+    def test_submitter_and_curator_read_no_failed_run_text_in_audit_events(
+        self, client, db_session, _api_test_user, _api_curator_user, login_as
+    ):
+        sub = _seed_submission(db_session, created_by=_api_test_user)
+        _seed_failed_run(db_session, sub)
+
+        for viewer in (_api_test_user, _api_curator_user):
+            login_as(viewer)
+            resp = client.get(f"/api/v1/submissions/{sub.id}/audit-events")
+            assert resp.status_code == 200
+            assert "SECRET-QUOTE-123" not in resp.text
+            event = _precheck(resp)
+            assert event["summary"] is None
+            assert event["details_json"]["summary"] is None
+            assert event["details_json"]["status"] == "machine_review_failed"
+
+    def test_submitter_and_curator_read_no_failed_run_text_in_the_ai_review_card(
+        self, client, db_session, _api_test_user, _api_curator_user, login_as
+    ):
+        sub = _seed_submission(db_session, created_by=_api_test_user)
+        _seed_failed_run(db_session, sub)
+
+        for viewer in (_api_test_user, _api_curator_user):
+            login_as(viewer)
+            resp = client.get(f"/api/v1/submissions/{sub.id}/ai-review-summary")
+            assert resp.status_code == 200
+            assert "SECRET-QUOTE-123" not in resp.text
+            assert resp.json()["summary"] is None
+            assert resp.json()["label"] == "machine_review_failed"
+
+    def test_an_admin_still_reads_the_failed_run_text(
+        self, client, db_session, _api_test_user, _api_admin_user, login_as
+    ):
+        sub = _seed_submission(db_session, created_by=_api_test_user)
+        _seed_failed_run(db_session, sub)
+        login_as(_api_admin_user)
+
+        events = client.get(f"/api/v1/submissions/{sub.id}/audit-events")
+        event = _precheck(events)
+        assert event["summary"] == _FAILED_RUN_TEXT
+        assert event["details_json"]["summary"] == _FAILED_RUN_TEXT
+        card = client.get(f"/api/v1/submissions/{sub.id}/ai-review-summary")
+        assert card.json()["summary"] == _FAILED_RUN_TEXT
+
+    def test_other_review_events_are_unchanged_for_non_admins(
+        self, client, db_session, _api_test_user, _api_curator_user, _api_admin_user, login_as
+    ):
+        sub = _seed_submission(db_session, created_by=_api_test_user)
+        record_machine_review_audit_event(
+            db_session,
+            submission=sub,
+            result=MachineReviewProviderResult(
+                format=MACHINE_REVIEW_FORMAT,
+                status=MachineReviewStatus.machine_screened_warning,
+                summary="Configured warning",
+                findings=(
+                    MachineReviewProviderFinding(
+                        severity=MachineReviewSeverity.warning,
+                        category=MachineReviewCategory.provenance,
+                        record_type="calculation",
+                        record_ref="42",
+                        message="Missing source artifact summary.",
+                        evidence_keys=("missing_checks.source_artifact_present",),
+                    ),
+                ),
+                model="fake/test",
+            ),
+        )
+        _seed_failed_run(db_session, sub)
+        login_as(_api_admin_user)
+        admin_events = client.get(f"/api/v1/submissions/{sub.id}/audit-events").json()
+
+        for viewer in (_api_test_user, _api_curator_user):
+            login_as(viewer)
+            events = client.get(f"/api/v1/submissions/{sub.id}/audit-events").json()
+            warning = next(
+                e for e in events if (e["details_json"] or {}).get("status") == "machine_screened_warning"
+            )
+            assert warning["summary"] == "Configured warning"
+            assert warning["details_json"]["summary"] == "Configured warning"
+            assert warning["details_json"]["findings"][0]["message"] == "Missing source artifact summary."
+            untouched = [
+                e
+                for e in events
+                if e["details_json"] is None or e["details_json"]["status"] != "machine_review_failed"
+            ]
+            assert untouched == [e for e in admin_events if e["id"] in {u["id"] for u in untouched}]
+            assert len(untouched) == len(admin_events) - 1
+
+
 # ---------------------------------------------------------------------------
 # Bundle ingest creates submission + record links
 # ---------------------------------------------------------------------------

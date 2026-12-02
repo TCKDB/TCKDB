@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.217.0 - 2026-12-01
+
+`RejectionCode` gains `RECORD_IMMUTABLE`. No client behaviour changed.
+
 ## 0.216.0 - 2026-11-30
 
 `RejectionCode` gains `SPECIES_STEREO_ON_NON_ELEMENT_BOND`. No client behaviour changed.
