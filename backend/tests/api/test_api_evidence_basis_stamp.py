@@ -215,11 +215,46 @@ def test_network_pdep_upload_stamps_the_solve(client, db_session) -> None:
     assert _stamps(db_session, SubmissionRecordType.statmech) == [PARTIAL]
 
 
-def test_network_pdep_upload_with_a_well_freq_is_calculations(client, db_session) -> None:
+def test_network_pdep_upload_with_a_fragment_freq_as_well_freq_stays_partial(client, db_session) -> None:
     payload = copy.deepcopy(_pdep_payload())
     payload["solve"]["source_calculations"].append({"calculation_key": "ethyl_freq", "role": "well_freq"})
     _post(client, "/api/v1/uploads/networks/pdep", payload)
-    assert _stamps(db_session, SubmissionRecordType.network_solve) == [CALCULATIONS]
+    assert _stamps(db_session, SubmissionRecordType.network_solve) == [PARTIAL]
+
+
+def _pdep_payload_sourced_per_subject(*, well_freq: bool = True, pairs: bool = True) -> dict:
+    """Every participant of each two-species state sourced, and the well's own frequency job linked."""
+    payload = copy.deepcopy(_pdep_payload())
+    species = {entry["key"]: entry for entry in payload["species"]}
+    freq = copy.deepcopy(next(c for c in species["ethyl"]["calculations"] if c["key"] == "ethyl_freq"))
+    freq["key"] = "etoo_freq"
+    freq["geometry_key"] = species["ethylperoxy"]["conformers"][0]["geometry"]["key"]
+    species["ethylperoxy"]["calculations"].append(freq)
+    if pairs:
+        for state_key, members in (("entrance", ("ethyl", "O2")), ("exit", ("ethene", "HO2"))):
+            energy = next(e for e in payload["solve"]["state_energies"] if e["state_key"] == state_key)
+            del energy["source_calculation_key"]
+            energy["source_calculation_keys"] = [
+                {"species_key": member, "calculation_key": f"{member}_sp"} for member in members
+            ]
+    if well_freq:
+        payload["solve"]["source_calculations"].append({"calculation_key": "etoo_freq", "role": "well_freq"})
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("build", "expected"),
+    [
+        pytest.param({}, CALCULATIONS, id="every-subject-sourced"),
+        pytest.param({"well_freq": False}, PARTIAL, id="no-well-freq"),
+        pytest.param({"pairs": False}, PARTIAL, id="one-fragment-of-each-pair-sourced"),
+    ],
+)
+def test_network_pdep_upload_is_calculations_only_with_every_subject_sourced(
+    client, db_session, build, expected
+) -> None:
+    _post(client, "/api/v1/uploads/networks/pdep", _pdep_payload_sourced_per_subject(**build))
+    assert _stamps(db_session, SubmissionRecordType.network_solve) == [expected]
 
 
 @pytest.mark.parametrize(

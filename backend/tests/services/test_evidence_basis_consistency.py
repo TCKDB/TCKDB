@@ -121,6 +121,11 @@ def test_a_type_without_a_basis_is_refused(db_session) -> None:
         compare_evidence_basis(db_session, record_types=[SubmissionRecordType.calculation])
 
 
+def test_a_batch_size_below_one_is_refused(db_session) -> None:
+    with pytest.raises(ValueError, match="batch_size"):
+        compare_evidence_basis(db_session, batch_size=0)
+
+
 @pytest.fixture
 def cli(db_session, monkeypatch):
     from app.api import deps
@@ -156,6 +161,14 @@ def test_cli_passes_on_unstamped_records(db_session, cli, capsys) -> None:
     output = json.loads(capsys.readouterr().out)
     assert output["counts"] == {"checked": 2, "agreeing": 0, NO_REVIEW_ROW: 1, NOT_YET_STAMPED: 1, STALE: 0}
     assert [row["state"] for row in output["differences"]] == [NOT_YET_STAMPED, NO_REVIEW_ROW]
+
+
+@pytest.mark.parametrize("size", ["0", "-5", "many"])
+def test_cli_refuses_a_batch_size_below_one(cli, capsys, size) -> None:
+    with pytest.raises(SystemExit) as refused:
+        cli.main(["--batch-size", size])
+    assert refused.value.code == 2
+    assert "--batch-size" in capsys.readouterr().err
 
 
 def test_cli_fails_on_a_stale_stamp_only_when_asked(db_session, cli, capsys) -> None:

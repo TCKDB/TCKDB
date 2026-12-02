@@ -39,7 +39,7 @@ def _schema(engine) -> dict[str, object]:
 _ABSENT = {"columns": [], "labels": []}
 _PRESENT = {
     "columns": [("basis_checked_at", "YES", "timestamp"), ("evidence_basis", "YES", "evidence_basis_kind")],
-    "labels": ["calculations_with_outputs", "calculations", "partial_calculations", "none"],
+    "labels": ["none", "partial_calculations", "calculations", "calculations_with_outputs"],
 }
 
 

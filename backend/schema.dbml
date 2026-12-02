@@ -273,10 +273,10 @@ enum EnthalpyReferenceKind {
 }
 
 enum EvidenceBasis {
-  calculations_with_outputs
-  calculations
-  partial_calculations
   none
+  partial_calculations
+  calculations
+  calculations_with_outputs
 }
 
 enum ExternalSourceRecordKind {

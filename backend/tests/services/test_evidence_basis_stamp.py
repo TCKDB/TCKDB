@@ -98,7 +98,7 @@ def test_the_stamp_is_in_the_database_row(db_session) -> None:
     assert review.evidence_basis is EvidenceBasis.calculations
 
 
-def test_a_later_deposit_restamps_only_a_changed_basis(db_session) -> None:
+def test_every_derivation_moves_the_checked_time(db_session) -> None:
     entry = make_species_entry(db_session, make_species(db_session))
     statmech, calcs = _backed_statmech(db_session, entry, logged=False)
     target = RecordRef(SubmissionRecordType.statmech, statmech.id)
@@ -108,14 +108,15 @@ def test_a_later_deposit_restamps_only_a_changed_basis(db_session) -> None:
     first_checked = review.basis_checked_at
 
     _apply(db_session, target)
+    second_checked = review.basis_checked_at
     assert review.evidence_basis is EvidenceBasis.calculations
-    assert review.basis_checked_at == first_checked
+    assert second_checked > first_checked
 
     for calc in calcs:
         attach_artifact(db_session, calculation=calc)
     _apply(db_session, target)
     assert review.evidence_basis is EvidenceBasis.calculations_with_outputs
-    assert review.basis_checked_at > first_checked
+    assert review.basis_checked_at > second_checked
 
 
 def test_no_policy_writes_no_review_row_and_no_stamp(db_session) -> None:

@@ -658,7 +658,7 @@ Fields:
 - `reviewed_at` — nullable; set only for terminal statuses
 - `note`
 - `evidence_basis` — nullable `evidence_basis_kind` enum:
-  `calculations_with_outputs | calculations | partial_calculations | none`;
+  `none | partial_calculations | calculations | calculations_with_outputs`;
   set for statmech, thermo, kinetics, transport and network-solve records
 - `basis_checked_at` — nullable; when the stored basis was derived
 - `created_at`

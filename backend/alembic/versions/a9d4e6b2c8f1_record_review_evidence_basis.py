@@ -20,10 +20,10 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 _BASIS = postgresql.ENUM(
-    "calculations_with_outputs",
-    "calculations",
-    "partial_calculations",
     "none",
+    "partial_calculations",
+    "calculations",
+    "calculations_with_outputs",
     name="evidence_basis_kind",
     create_type=False,
 )

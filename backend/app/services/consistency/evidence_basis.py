@@ -102,8 +102,10 @@ def compare_evidence_basis(
 ) -> BasisReport:
     """Compare stored and derived basis for every record of the given product types.
 
-    :raises ValueError: a requested type carries no evidence basis.
+    :raises ValueError: a requested type carries no evidence basis, or ``batch_size`` is below 1.
     """
+    if batch_size < 1:
+        raise ValueError("batch_size must be at least 1")
     wanted = sorted(PRODUCT_RECORD_TYPES if record_types is None else set(record_types), key=lambda t: t.value)
     unknown = [record_type.value for record_type in wanted if record_type not in PRODUCT_RECORD_TYPES]
     if unknown:

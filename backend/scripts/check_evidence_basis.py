@@ -14,6 +14,13 @@ from app.services.consistency.evidence_basis import STALE, compare_evidence_basi
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 
 
+def _positive(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -22,7 +29,7 @@ def main(argv=None):
         choices=sorted(record_type.value for record_type in PRODUCT_RECORD_TYPES),
         help="Limit the run to this record type; repeatable. Default: every product type.",
     )
-    parser.add_argument("--batch-size", type=int, default=1000)
+    parser.add_argument("--batch-size", type=_positive, default=1000)
     parser.add_argument("--list", action="store_true", help="Print every difference, not only the counts.")
     parser.add_argument(
         "--fail-on-stale",
