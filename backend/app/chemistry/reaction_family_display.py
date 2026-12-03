@@ -1,6 +1,6 @@
 """Human-readable display names for RMG reaction-family identifiers.
 
-``reaction_family`` stores 125 RMG identifiers verbatim — ``H_Abstraction``,
+``reaction_family`` stores 134 RMG identifiers verbatim — ``H_Abstraction``,
 ``R_Addition_MultipleBond``, ``Surface_Adsorption_Bidentate``. RMG publishes
 no expanded names for them, so a readable name has to be *derived* here
 rather than looked up somewhere authoritative.
@@ -63,7 +63,7 @@ The derivation is deliberately two layers plus one refusal:
 
 Nothing here is stored. The display name is derived at read time so it
 improves the moment a token lands in the table below, with no migration, no
-125-row backfill, and no chance of a stored copy drifting from the code that
+134-row backfill, and no chance of a stored copy drifting from the code that
 derives it.
 """
 
@@ -83,7 +83,7 @@ _HYPHENS = re.compile(r"-+")
 # meaning that a general rule flattened -- and it is narrowed the same way:
 # by the one form that can only be read as chemistry.
 #
-# Measured over the 125 stored identifiers, six carry a hyphen and this
+# Measured over the 134 stored identifiers, six carry a hyphen and this
 # pattern matches exactly one of them. ``Baeyer-Villiger_step1_cat`` (two
 # surnames), ``Disproportionation-Y`` and ``1,2-Birad_to_alkene`` all have a
 # multi-character side, so they keep splitting on their hyphen as before.

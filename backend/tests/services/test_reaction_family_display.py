@@ -1,6 +1,6 @@
 """Display names for RMG reaction-family identifiers.
 
-The point of these tests is not that the 125 names render *prettily* — it is
+The point of these tests is not that the 134 names render *prettily* — it is
 that an incomplete chemistry dictionary is safe. Three properties carry that:
 
 * an unmapped token is left alone (never dropped, never guessed);
@@ -48,8 +48,8 @@ EXPECTED_RAW_FAMILIES = {
 
 
 def test_every_canonical_family_renders_non_empty():
-    """All 125 seeded identifiers produce a display name; none raises."""
-    assert len(CANONICAL_REACTION_FAMILIES) == 125
+    """All 134 seeded identifiers produce a display name; none raises."""
+    assert len(CANONICAL_REACTION_FAMILIES) == 134
     for name in sorted(CANONICAL_REACTION_FAMILIES):
         display = reaction_family_display_name(name)
         assert display, f"{name} rendered empty"
@@ -65,7 +65,7 @@ def test_every_seeded_family_row_renders(db_session):
     constant.
     """
     names = list(db_session.scalars(select(ReactionFamily.name)))
-    assert len(names) == 125
+    assert len(names) == 134
     assert set(names) == set(CANONICAL_REACTION_FAMILIES)
     for name in names:
         assert reaction_family_display_name(name)
@@ -165,7 +165,7 @@ def test_a_bond_hyphen_survives_and_every_other_hyphen_splits(identifier, expect
 def test_exactly_one_canonical_family_keeps_a_hyphen():
     """The before/after evidence, as a test rather than as a claim.
 
-    Every one of the 125 stored identifiers is driven through the renderer;
+    Every one of the 134 stored identifiers is driven through the renderer;
     exactly one display name comes out carrying a hyphen. Widening the rule
     (``Baeyer-Villiger`` stops splitting) or reverting it (``C-C`` splits
     again) both change this set, so neither can land quietly.
@@ -330,7 +330,7 @@ def test_unresolved_family_is_returned_verbatim(identifier):
 
 
 def test_exactly_these_canonical_families_are_shown_raw():
-    """Checked over the real vocabulary: six of 125, and no others."""
+    """Checked over the real vocabulary: six of 134, and no others."""
     raw = {
         name
         for name in CANONICAL_REACTION_FAMILIES
