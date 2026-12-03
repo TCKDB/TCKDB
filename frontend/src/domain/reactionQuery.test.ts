@@ -73,8 +73,7 @@ describe("classifyReactionQuery: parse failures are distinct from an empty resul
 
     // A one-sided equation (e.g. `<>[NH2]`, products only) PARSES. See `classifyReactionQuery`'s own
     // comment on why the unwritten side is not a narrowing convenience
-    // (every reaction in this archive is reversible and every search here
-    // already runs `direction=either`): the side given is sent, the other
+    // (every search here already runs `orientation=any`): the side given is sent, the other
     // is simply not constrained, never defaulted to "empty" or rejected.
     it("accepts an equation missing its product side -- products unconstrained, only reactants sent", () => {
         const result = classifyReactionQuery("NN,[H] <> ")

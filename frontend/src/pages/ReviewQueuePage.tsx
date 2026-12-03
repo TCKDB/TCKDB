@@ -401,7 +401,6 @@ function SubjectHeading({ subject }: { subject: ReviewQueueSubject }) {
                 <ReactionEquation
                     reactants={subject.reaction.reactants}
                     products={subject.reaction.products}
-                    reversible={subject.reaction.reversible}
                     linkParticipants={false}
                     formulaOnly={formulaOnly}
                 />

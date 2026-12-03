@@ -76,7 +76,6 @@ const reactionEntrySummarySchema = z.object({
     deposit_position: z.number().int(),
     reaction_ref: z.string(),
     equation: z.string(),
-    reversible: z.boolean(),
     family: z.string().nullable().optional(),
     review: recordReviewSchema,
     atom_maps: z.array(atomMapBadgeSchema).default([]),
@@ -159,11 +158,28 @@ const kineticsProvenanceSchema = z.object({
     network_kinetics_ref: z.string().nullable().optional(),
 }).passthrough()
 
+const rateOrientationSpeciesSchema = z.object({
+    species_entry_ref: z.string(),
+    stoichiometry: z.number(),
+}).passthrough()
+
+// What the rate consumes and produces. Both sides are null when the record states no direction.
+const rateOrientationSchema = z.object({
+    consumes: z.array(rateOrientationSpeciesSchema).nullable().optional(),
+    produces: z.array(rateOrientationSpeciesSchema).nullable().optional(),
+    basis: z.string(),
+    reaction_entry_ref: z.string().nullable().optional(),
+}).passthrough()
+
 export const kineticsRecordSchema = z.object({
     kinetics_ref: z.string(),
     scientific_origin: z.string(),
     model_kind: z.string(),
+    // Relative to the reaction entry as written; `rate_orientation` names the species.
     direction: z.string().nullable().optional(),
+    rate_orientation: rateOrientationSchema.nullable().optional(),
+    // true: the reverse rate follows from equilibrium; false: one way; null: not stated.
+    reversible: z.boolean().nullable().optional(),
     review: recordReviewSchema,
     parameters: arrheniusParametersSchema,
     multi_arrhenius: z.array(multiArrheniusTermSchema).nullable().optional(),

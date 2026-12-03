@@ -49,7 +49,7 @@ export default function ReactionComparePage() {
     const { reactionRef = "" } = useParams<{ reactionRef: string }>()
     const state = useScientificRecord(reactionRef, loadReactionOverview)
     const first = state.status === "ready" ? state.record.records[0] : undefined
-    useDocumentTitle("Compare", first ? equationText(first.reactants, first.products, first.reversible) : null)
+    useDocumentTitle("Compare", first ? equationText(first.reactants, first.products) : null)
 
     if (state.status === "loading" || state.status === "retrying") return <State title="Loading reaction…" busy />
     if (state.status === "missing" || (state.status === "ready" && !first)) {
@@ -201,7 +201,10 @@ function CompareDocument({ reactionRef, first, labels }: { reactionRef: string; 
     const state = useWalked(reactionRef, loadReactionKinetics)
     const data = state.status === "ready" ? state.data : null
     const versions = useMemo(() => new Map((data?.records ?? []).map((row) => [row.entryRef, row.entryPosition] as const)), [data])
-    const equation = <ReactionEquation reactants={first.reactants} products={first.products} reversible={first.reversible} formulaOnly={!equationNeedsStructure(first.reactants, first.products)} />
+    const formulaOnly = !equationNeedsStructure(first.reactants, first.products)
+    const equation = <ReactionEquation reactants={first.reactants} products={first.products} formulaOnly={formulaOnly} />
+    // The breadcrumb is itself a link, so its equation carries no participant links.
+    const crumbEquation = <ReactionEquation reactants={first.reactants} products={first.products} formulaOnly={formulaOnly} linkParticipants={false} />
     const entryOrder = useMemo(() => [...new Set((data?.records ?? []).map((row) => row.entryRef))], [data])
     const readRefs = useMemo(() => entryOrder.slice(0, MAX_PROFILE_ENTRIES), [entryOrder])
     const profiles = useEnergyProfiles(readRefs)
@@ -212,8 +215,8 @@ function CompareDocument({ reactionRef, first, labels }: { reactionRef: string; 
         const entries: Entry[] = full.flatMap((group) => group.columns.map((column) => ({ column, group, index: 0 }))).map((entry, index) => ({ ...entry, index }))
         const positions = new Map(entries.map((entry) => [entry.column.key, entry.index + 1] as const))
         const inline = inlineQualifiers(full.flatMap((group) => (group.level ? [group.level] : [])))
-        return { full, shown, entries, positions, inline, rows: reactionRows(shown), listRows: reactionRows(full), cut: shown.some((group, index) => group.columns.length < full[index].columns.length), total: entries.length }
-    }, [data])
+        return { full, shown, entries, positions, inline, rows: reactionRows(shown, labels), listRows: reactionRows(full, labels), cut: shown.some((group, index) => group.columns.length < full[index].columns.length), total: entries.length }
+    }, [data, labels])
     const tableGroups: CompareTableGroup[] = (model?.shown ?? []).map((group) => ({
         key: group.key,
         header: <GroupHead group={group} />,
@@ -228,7 +231,7 @@ function CompareDocument({ reactionRef, first, labels }: { reactionRef: string; 
                 identity={<>
                     <Breadcrumbs crumbs={[
                         { label: "Reactions", to: BROWSE_KIND_PATHS.reaction },
-                        { label: equation, to: `/reactions/${reactionRef}` },
+                        { label: crumbEquation, to: `/reactions/${reactionRef}` },
                         { label: "Compare" },
                     ]} />
                     <h1>Compare rate coefficients for {equation}</h1>

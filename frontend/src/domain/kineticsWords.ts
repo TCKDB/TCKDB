@@ -24,8 +24,6 @@ const TUNNELLING_WORDS: Readonly<Record<string, string>> = {
     other: "other",
 }
 
-const DIRECTION_WORDS: Readonly<Record<string, string>> = { forward: "Forward", reverse: "Reverse", net: "Net" }
-
 const PRESSURE_CONTEXT_WORDS: Readonly<Record<string, string>> = {
     high_p_limit: "High-pressure limit",
     apparent_at_pressure: "Apparent at a stated pressure",
@@ -60,6 +58,5 @@ export function aUnitsWord(code: string | null | undefined): string {
     return lookup(A_UNIT_WORDS, code) ?? code.replaceAll("_", " ")
 }
 
-export const directionWord = (code: string) => lookup(DIRECTION_WORDS, code)
 export const pressureContextWord = (code: string) => lookup(PRESSURE_CONTEXT_WORDS, code)
 export const degeneracyWord = (code: string) => lookup(DEGENERACY_WORDS, code)

@@ -32,8 +32,7 @@ function record(overrides: Partial<ReactionBrowseRecord> = {}): ReactionBrowseRe
     return {
         reaction_ref: "rxn_one",
         reaction_entry_ref: "rxe_one",
-        equation: "O + [CH3] <=> C + [OH]",
-        reversible: true,
+        equation: "O + [CH3] = C + [OH]",
         family: "R_Addition_MultipleBond",
         review: { status: "not_reviewed" },
         reactants: [
@@ -50,8 +49,8 @@ function record(overrides: Partial<ReactionBrowseRecord> = {}): ReactionBrowseRe
 }
 
 // The row must render the SHARED `ReactionEquation` component, not a
-// forked plain-text rendering: formulas carry subscripts, and the arrow
-// reflects `reversible`. Each assertion here is precise enough that
+// forked plain-text rendering: formulas carry subscripts, and the two sides
+// are joined by `=`. Each assertion here is precise enough that
 // mutating the corresponding field in `record()` (or swapping which prop
 // the row passes to `ReactionEquation`) makes the assertion fail -- not a
 // loose substring check that would still pass on a differently-wrong row.
@@ -70,20 +69,13 @@ describe("ReactionBrowseRow: equation rendering (via the shared ReactionEquation
         expect(title.textContent).toContain("CH3")
     })
 
-    it("renders the reversible arrow (⇌) with its aria-label when reversible=true", () => {
-        renderRow(record({ reversible: true }))
+    it("joins the two sides with = and its own aria-label, and draws no arrow: an entry states no direction", () => {
+        renderRow(record())
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        expect(row.textContent).toContain("⇌")
-        expect(row.querySelector('[aria-label="reacts reversibly with"]')).not.toBeNull()
-        expect(row.textContent).not.toContain("→")
-    })
-
-    it("renders the one-way arrow (→) with its OWN aria-label when reversible=false -- not the reversible one left over", () => {
-        renderRow(record({ reversible: false }))
-        const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        expect(row.textContent).toContain("→")
-        expect(row.querySelector('[aria-label="reacts to form"]')).not.toBeNull()
+        expect(row.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
+        expect(row.textContent).not.toMatch(/[⇌→]/)
         expect(row.querySelector('[aria-label="reacts reversibly with"]')).toBeNull()
+        expect(row.querySelector('[aria-label="reacts to form"]')).toBeNull()
     })
 
     // MUTATION CHECK: if the row re-enabled participant links (dropped
@@ -226,7 +218,7 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
     it("the title links to /reactions/:reaction_ref (the chooser), never /reaction-entries/:ref directly", () => {
         renderRow(record({ reaction_entry_ref: "rxe_specific", reaction_ref: "rxn_specific" }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const title = within(row).getByRole("link", { name: /reacts reversibly with/ })
+        const title = within(row).getByRole("link", { name: /equals/ })
         expect(title).toHaveAttribute("href", "/reactions/rxn_specific")
         expect(title).not.toHaveAttribute("href", "/reaction-entries/rxe_specific")
     })
@@ -244,7 +236,7 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
     it("the entry link is NOT nested inside the title link", () => {
         renderRow(record())
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const title = within(row).getByRole("link", { name: /reacts reversibly with/ })
+        const title = within(row).getByRole("link", { name: /equals/ })
         const entryLink = within(row).getByRole("link", { name: /^View this deposit, / })
         expect(title.contains(entryLink)).toBe(false)
         expect(entryLink.contains(title)).toBe(false)
@@ -261,25 +253,25 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
 
     // `aria-label={record.equation ?? undefined}` on the link would be
     // a WCAG 2.5.3 "Label in Name" failure -- `record.equation` is the raw
-    // SMILES-joined served string (e.g. "[NH2] + [NH2] <=> NN"), which
+    // SMILES-joined served string (e.g. "[NH2] + [NH2] = NN"), which
     // shares no words with the rendered formula text a sighted user sees
-    // ("H2N + H2N ⇌ H4N2"), so a voice-control user saying "click H2N"
+    // ("H2N + H2N = H4N2"), so a voice-control user saying "click H2N"
     // could not activate the row, and a screen reader spelled out SMILES
     // letter by letter instead of reading the formula. The fix is no
     // `aria-label` at all: the browser's own accname computation already
     // reads as a sentence, because the arrow's own nested `aria-label`
-    // ("reacts reversibly with"/"reacts to form") is picked up by that
+    // ("equals") is picked up by that
     // computation same as any other descendant text.
     it("the title link carries NO aria-label -- its accessible name is computed from its own visible content, not `record.equation`", () => {
-        renderRow(record({ reaction_ref: "rxn_specific", equation: "O + [CH3] <=> C + [OH]" }))
+        renderRow(record({ reaction_ref: "rxn_specific", equation: "O + [CH3] = C + [OH]" }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const link = within(row).getByRole("link", { name: /reacts reversibly with/ })
+        const link = within(row).getByRole("link", { name: /equals/ })
         expect(link).toHaveAttribute("href", "/reactions/rxn_specific")
         expect(link).not.toHaveAttribute("aria-label")
         // MUTATION CHECK: the raw served `equation` string must NOT be
         // (part of) the accessible name -- reintroducing the old
         // `aria-label={record.equation}` override would make this match.
-        expect(within(row).queryByRole("link", { name: "O + [CH3] <=> C + [OH]" })).toBeNull()
+        expect(within(row).queryByRole("link", { name: "O + [CH3] = C + [OH]" })).toBeNull()
     })
 
     it("behaves identically when `equation` is absent (older API) -- there was never a code path that used it for aria-label", () => {
@@ -287,7 +279,7 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
         delete withoutEquation.equation
         renderRow(withoutEquation)
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const link = within(row).getByRole("link", { name: /reacts reversibly with/ })
+        const link = within(row).getByRole("link", { name: /equals/ })
         expect(link).toHaveAttribute("href", "/reactions/rxn_specific")
         expect(link).not.toHaveAttribute("aria-label")
         expect(link.textContent).toContain("CH3")
@@ -311,7 +303,7 @@ describe("ReactionBrowseRow: ref, link targets, and the stretched-link/selectabl
     it("the title link wraps the equation content -- no nested <a> inside it", () => {
         renderRow(record())
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const link = within(row).getByRole("link", { name: /reacts reversibly with/ })
+        const link = within(row).getByRole("link", { name: /equals/ })
         expect(link.textContent).toContain("CH3")
         expect(link.querySelector("a")).toBeNull()
     })
@@ -335,7 +327,7 @@ describe("ReactionBrowseRow: stretched-link CSS mechanic (computed styles)", () 
     it("the stretched-link overlay (the title link's own ::after) is absolutely positioned -- same mechanic as the TS row's .browse-row-title::after", () => {
         renderRow(record())
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const link = within(row).getByRole("link", { name: /reacts reversibly with/ })
+        const link = within(row).getByRole("link", { name: /equals/ })
         expect(link).toHaveClass("browse-row-title")
         // jsdom does not compute pseudo-element styles, so the overlay
         // rule itself is covered by source-text assertions in
@@ -365,51 +357,40 @@ describe("ReactionBrowseRow: stretched-link CSS mechanic (computed styles)", () 
     })
 })
 
-// `matched_direction` is served on every row (present even on an
-// unfiltered query, where it is "forward"). Example: `product_smiles=O`
-// returns a reaction ("O + [CH3] <=> C + [OH]", water on the REACTANT side
-// of the served equation) with `matched_direction: "reverse"` -- without
-// rendering that fact, a reader searching for water-as-product sees water on
-// the wrong side with nothing explaining why the filter "misfired". Tested in BOTH
-// directions, per the finding: "forward" (and its absence/null) must stay
-// SILENT, not just "reverse" must speak -- a component that rendered the
-// note unconditionally, or read the wrong field, would still pass a
-// reverse-only test suite.
-describe("ReactionBrowseRow: matched_direction (reverse-match note)", () => {
-    it('matched_direction="reverse": renders the note, exact text, in the footer', () => {
-        renderRow(record({ matched_direction: "reverse" }))
+// `entry_orientation` says how the entry is written against the query's sides. Only `opposite` is news: a
+// reader searching for water as a product then sees water on the left with a note saying why. Every other
+// value, and an absent field, must stay silent.
+describe("ReactionBrowseRow: entry_orientation (written-the-other-way note)", () => {
+    const NOTE = "This entry is written the other way round from your search"
+
+    it('entry_orientation="opposite": renders the note, exact text, in the footer, as a plain note and not a pill', () => {
+        renderRow(record({ entry_orientation: "opposite" }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const note = within(row).getByText("Matched on the reverse direction")
+        const note = within(row).getByText(NOTE)
         expect(note).toBeVisible()
         expect(note).toHaveClass("browse-row-evidence")
+        expect(note).not.toHaveClass("value-pill")
         expect(note.closest(".browse-row-footer")).toBeTruthy()
     })
 
-    it('matched_direction="forward": renders NO note -- an ordinary match is not itself news', () => {
-        renderRow(record({ matched_direction: "forward" }))
+    it.each(["as_queried", "symmetric", null])("entry_orientation=%s: renders no note", (value) => {
+        renderRow(record({ entry_orientation: value }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        expect(within(row).queryByText(/[Mm]atched on the reverse direction/)).not.toBeInTheDocument()
+        expect(within(row).queryByText(/other way round/)).not.toBeInTheDocument()
     })
 
-    it("matched_direction absent (older API, key never served): renders NO note -- an absent field is not a claim of \"forward\"", () => {
+    it("entry_orientation absent: renders no note", () => {
         const withoutField: ReactionBrowseRecord = record()
-        delete withoutField.matched_direction
+        delete withoutField.entry_orientation
         renderRow(withoutField)
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        expect(within(row).queryByText(/[Mm]atched on the reverse direction/)).not.toBeInTheDocument()
+        expect(within(row).queryByText(/other way round/)).not.toBeInTheDocument()
     })
 
-    it("matched_direction=null: renders NO note", () => {
-        renderRow(record({ matched_direction: null }))
+    it("the retired matched_direction field is not read", () => {
+        renderRow({ ...record(), matched_direction: "reverse" } as ReactionBrowseRecord)
         const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        expect(within(row).queryByText(/[Mm]atched on the reverse direction/)).not.toBeInTheDocument()
-    })
-
-    it("the reverse note is a plain note, not a .value-pill -- distinct from the review/availability facts", () => {
-        renderRow(record({ matched_direction: "reverse" }))
-        const row = document.querySelector(".reaction-browse-row") as HTMLElement
-        const note = within(row).getByText("Matched on the reverse direction")
-        expect(note).not.toHaveClass("value-pill")
+        expect(within(row).queryByText(/other way round|reverse direction/)).not.toBeInTheDocument()
     })
 })
 

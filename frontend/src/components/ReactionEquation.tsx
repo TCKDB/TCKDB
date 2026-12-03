@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import { ParticipantChips } from "./ParticipantChips"
 import { Link } from "react-router-dom"
 import { SpeciesFace } from "./Formula"
-import { buildEquationSides, type EquationParticipant, type EquationParticipantInput } from "../domain/reactionEquation"
+import { arrowGlyph, arrowWords, buildEquationSides, type EquationArrow, type EquationParticipant, type EquationParticipantInput } from "../domain/reactionEquation"
 
 const NBSP = " "
 
@@ -41,14 +41,14 @@ const NBSP = " "
  *
  * Every `+` and the arrow itself break with `&nbsp;<symbol><wbr> ` -- an
  * `&nbsp;` before the symbol keeps it glued to the PRECEDING participant
- * (a line never starts with a bare `+`/`⇌`), and the `<wbr>` right after it
+ * (a line never starts with a bare `+`/`=`), and the `<wbr>` right after it
  * is the one legal break point, so a long formula either side wraps at the
  * operator rather than at an arbitrary character. Mirrors the mock's own
  * `H<sub>2</sub>O&nbsp;+<wbr> CH<sub>3</sub>...` markup exactly.
  *
- * The arrow itself carries an `aria-label` (⇌ "reacts reversibly with" /
- * → "reacts to form") -- a screen reader has no other way to distinguish
- * the two Unicode arrow glyphs from each other by ear.
+ * `arrow` says what joins the sides (`EquationArrow`): `equals`, the default, for a reaction entry as written;
+ * `one_way` or `reversible` for a rate, whose sides are what it consumes and produces. The sign carries an
+ * `aria-label` so a screen reader can tell the glyphs apart.
  *
  * `linkParticipants` (default `true`, so every current caller --
  * `ReactionEntryPage`/`ReactionOverviewPage` -- is unaffected) opts a
@@ -64,13 +64,13 @@ const NBSP = " "
 export function ReactionEquation({
     reactants,
     products,
-    reversible,
+    arrow = "equals",
     linkParticipants = true,
     formulaOnly = false,
 }: {
     reactants: EquationParticipantInput[]
     products: EquationParticipantInput[]
-    reversible: boolean
+    arrow?: EquationArrow
     linkParticipants?: boolean
     /** See `SpeciesFace`'s own docstring (`./Formula.tsx`) -- default
      *  `false`, so every existing caller of this component (the reaction
@@ -84,8 +84,8 @@ export function ReactionEquation({
         <>
             {renderSide(reactantSide, "reactant", linkParticipants, formulaOnly)}
             {NBSP}
-            <span aria-label={reversible ? "reacts reversibly with" : "reacts to form"}>
-                {reversible ? "⇌" : "→"}
+            <span aria-label={arrowWords(arrow)}>
+                {arrowGlyph(arrow)}
             </span>
             <wbr />
             {" "}

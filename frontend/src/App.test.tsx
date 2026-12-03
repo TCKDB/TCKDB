@@ -748,7 +748,7 @@ it("routes a transition-state-entry ref to its detail page (finding #1)", async 
             },
             reaction: {
                 reaction_ref: "rxn_abc", reaction_entry_ref: "rxe_abc",
-                equation: "A <=> B", reversible: true, family: "R_Addition_MultipleBond",
+                equation: "A = B", family: "R_Addition_MultipleBond",
             },
             evidence_summary: {
                 calculation_count: 0, has_opt: false, has_freq: false, has_sp: false, has_irc: false,
@@ -776,8 +776,7 @@ it("routes a reaction ref to the chooser page (ReactionOverviewPage)", async () 
             reaction_ref: "rxn_abc",
             reaction_entry_ref: "rxe_abc",
             deposit_position: 1,
-            equation: "A <=> B",
-            reversible: true,
+            equation: "A = B",
             family: null,
             review: { status: "not_reviewed" },
             reactants: [{ species_entry_ref: "spe_a", smiles: "A", participant_index: 0 }],
@@ -793,12 +792,11 @@ it("routes a reaction ref to the chooser page (ReactionOverviewPage)", async () 
     // bare `findByRole("heading", {level: 1})` immediately and race the
     // real content).
     expect(await screen.findByText("rxn_abc")).toBeVisible()
-    // The arrow glyph sits inside a span with its own `aria-label`
-    // ("reacts reversibly with") -- that label REPLACES the glyph in the
-    // accessible NAME `getByRole`'s `name` option matches against, so this
-    // asserts against the h1's visible `textContent` instead.
+    // The sign sits inside a span with its own `aria-label` ("equals"), which replaces the glyph in the
+    // accessible name, so this asserts against the h1's visible `textContent` instead.
     const h1 = document.querySelector("h1")
-    expect(h1?.textContent).toContain("⇌")
+    expect(h1?.textContent).toContain("=")
+    expect(h1?.textContent).not.toMatch(/[⇌→]/)
     expect(screen.getByRole("link", { name: "Reaction entry: Version 1" })).toHaveAttribute("href", "/reaction-entries/rxe_abc")
     // `/reactions` (exact) now renders a real page (BrowsePage) too, not a
     // placeholder -- confirms `/reactions/:reactionRef` still resolves to
@@ -814,8 +812,8 @@ it("an rxe_ ref handed to /reactions/:ref redirects to /reaction-entries/:ref wi
     // redirect) would fail this test outright on that request alone.
     server.use(http.get("/api/v1/scientific/reaction-entries/rxe_abc/full", () => HttpResponse.json({
         reaction_entry: {
-            reaction_entry_ref: "rxe_abc", deposit_position: 1, reaction_ref: "rxn_abc", equation: "A <=> B",
-            reversible: true, family: null, review: { status: "not_reviewed" }, atom_maps: [],
+            reaction_entry_ref: "rxe_abc", deposit_position: 1, reaction_ref: "rxn_abc", equation: "A = B",
+            family: null, review: { status: "not_reviewed" }, atom_maps: [],
         },
         review_summary: { total: 0, not_reviewed: 0, approved: 0, under_review: 0, deprecated: 0, rejected: 0 },
         species: { reactants: [], products: [] },
@@ -851,8 +849,7 @@ describe("the home-page identifier search recognizes and routes public reference
                 reaction_ref: `rxn_${REF_BODY}`,
                 reaction_entry_ref: `rxe_${REF_BODY}`,
                 deposit_position: 1,
-                equation: "A <=> B",
-                reversible: true,
+                equation: "A = B",
                 family: null,
                 review: { status: "not_reviewed" },
                 reactants: [{ species_entry_ref: "spe_a", smiles: "A", participant_index: 0 }],
@@ -876,8 +873,8 @@ describe("the home-page identifier search recognizes and routes public reference
         // that request alone.
         server.use(http.get(`/api/v1/scientific/reaction-entries/rxe_${REF_BODY}/full`, () => HttpResponse.json({
             reaction_entry: {
-                reaction_entry_ref: `rxe_${REF_BODY}`, deposit_position: 1, reaction_ref: `rxn_${REF_BODY}`, equation: "A <=> B",
-                reversible: true, family: null, review: { status: "not_reviewed" }, atom_maps: [],
+                reaction_entry_ref: `rxe_${REF_BODY}`, deposit_position: 1, reaction_ref: `rxn_${REF_BODY}`, equation: "A = B",
+                family: null, review: { status: "not_reviewed" }, atom_maps: [],
             },
             review_summary: { total: 0, not_reviewed: 0, approved: 0, under_review: 0, deprecated: 0, rejected: 0 },
             species: { reactants: [], products: [] },
@@ -906,7 +903,7 @@ describe("the home-page identifier search recognizes and routes public reference
                     },
                     reaction: {
                         reaction_ref: `rxn_${REF_BODY}`, reaction_entry_ref: `rxe_${REF_BODY}`,
-                        equation: "A <=> B", reversible: true, family: "R_Addition_MultipleBond",
+                        equation: "A = B", family: "R_Addition_MultipleBond",
                     },
                     evidence_summary: {
                         calculation_count: 0, has_opt: false, has_freq: false, has_sp: false, has_irc: false,

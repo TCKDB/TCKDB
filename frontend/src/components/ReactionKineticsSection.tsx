@@ -12,6 +12,8 @@ import { softwareLabel, toolReleaseLabel } from "../domain/provenanceFormat"
 import { lotLabel } from "../api/scientificSchemas"
 import { aUnitsWord, modelKindWord, originWord, tunnellingWord } from "../domain/kineticsWords"
 import { OrderNote } from "./OrderNote"
+import { RateOrientationFacts } from "./RateOrientationFacts"
+import type { EquationParticipantInput } from "../domain/reactionEquation"
 import { ReviewChip } from "./ReviewChip"
 import { ValueSource } from "./ValueSource"
 import { LiteratureCitation } from "./LiteratureCitation"
@@ -81,8 +83,10 @@ function softwareCellText(release: { software: string; version?: string | null }
     return softwareLabel(release)
 }
 
-export function ReactionKineticsSection({ kinetics, calculations, transitionStates, networksStatus, networkRefs, recordNumbers, evidence = "loading" }: {
+export function ReactionKineticsSection({ kinetics, participants, calculations, transitionStates, networksStatus, networkRefs, recordNumbers, evidence = "loading" }: {
     kinetics: ReactionKineticsRecord[]
+    /** The entry's participants, both sides: each record's rate is written with them. */
+    participants: readonly EquationParticipantInput[]
     /** Trust, reproducibility and deposit warnings for these records, from one supplementary read. */
     evidence?: KineticsEvidence
     /** The page's one "Record N" numbering, by kinetics ref; the list order when absent. */
@@ -131,6 +135,7 @@ export function ReactionKineticsSection({ kinetics, calculations, transitionStat
                         key={record.kinetics_ref}
                         record={record}
                         position={numbers.get(record.kinetics_ref) ?? 1}
+                        participants={participants}
                         calculationsByRef={calculationsByRef}
                         dependencyEdgesByChildRef={dependencyEdgesByChildRef}
                         evidence={evidence}
@@ -159,8 +164,9 @@ export function ReactionKineticsSection({ kinetics, calculations, transitionStat
     )
 }
 
-function KineticsRecordCard({ record, position, calculationsByRef, dependencyEdgesByChildRef, evidence }: {
+function KineticsRecordCard({ record, position, participants, calculationsByRef, dependencyEdgesByChildRef, evidence }: {
     record: ReactionKineticsRecord
+    participants: readonly EquationParticipantInput[]
     evidence: KineticsEvidence
     position: number
     calculationsByRef: ReturnType<typeof buildCalculationsByRef>
@@ -215,6 +221,7 @@ function KineticsRecordCard({ record, position, calculationsByRef, dependencyEdg
         <div className="card" id={`kinetics-${record.kinetics_ref}`}>
             <h3 className="t-heading-2">{recordWords(position)}</h3>
             <dl className="kv-list">
+                <RateOrientationFacts statement={record} participants={participants} />
                 <div><dt>Model kind</dt><dd><WordOrCode word={modelKindWord(record.model_kind)} code={record.model_kind} /></dd></div>
                 <div><dt>Origin</dt><dd><WordOrCode word={originWord(record.scientific_origin)} code={record.scientific_origin} /></dd></div>
                 <div><dt>Review</dt><dd><ReviewChip status={record.review.status} explain={false} /> <HardFailFlag trust={typeof evidence === "object" ? evidence.byKineticsRef.get(record.kinetics_ref)?.trust : null} /></dd></div>

@@ -960,41 +960,41 @@ describe("reaction kind: the two structure fields are independent, and the evide
 })
 
 // ---------------------------------------------------------------------------
-// The reaction browse endpoint's `direction`
-// param defaults to `forward` server-side. This form must offer the
+// The reaction browse endpoint's `orientation`
+// param defaults to `as_queried` server-side. This form must offer the
 // honest choice (match the named sides, or match either orientation) and
 // its own untouched default must agree with a bare API call -- i.e. it
-// must NOT send `direction` at all until the reader opts in.
+// must NOT send `orientation` at all until the reader opts in.
 // ---------------------------------------------------------------------------
 
-describe("reaction kind: the direction control defaults to the backend's own default and opts into either-orientation matching explicitly", () => {
-    it('renders "Also match the reverse direction", unchecked by default', async () => {
+describe("reaction kind: the orientation control defaults to the backend's own default and opts into either-orientation matching explicitly", () => {
+    it('renders "Also match entries written the other way round", unchecked by default', async () => {
         server.use(...metaHandlers())
         renderForm("reaction")
         await waitFor(() => expect(screen.getByLabelText("Family").querySelectorAll("option")).toHaveLength(3))
-        expect(screen.getByLabelText("Also match the reverse direction")).not.toBeChecked()
+        expect(screen.getByLabelText("Also match entries written the other way round")).not.toBeChecked()
     })
 
-    it('an untouched form patches nothing -- EMPTY_BROWSE_FILTERS.direction is "", the same "let the backend default" value the checkbox reads as unchecked', () => {
-        expect(EMPTY_BROWSE_FILTERS.direction).toBe("")
+    it('an untouched form patches nothing -- EMPTY_BROWSE_FILTERS.orientation is "", the same "let the backend default" value the checkbox reads as unchecked', () => {
+        expect(EMPTY_BROWSE_FILTERS.orientation).toBe("")
     })
 
-    it("checking the control patches direction to \"either\"; unchecking it patches direction back to \"\"", async () => {
+    it("checking the control patches orientation to \"any\"; unchecking it patches orientation back to \"\"", async () => {
         const user = userEvent.setup()
         server.use(...metaHandlers())
         function Wrapper() {
             const [filters, setFilters] = useState<BrowseFilters>(EMPTY_BROWSE_FILTERS)
             return <>
                 <BrowseFilterForm filters={filters} kind="reaction" onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))} />
-                <output data-direction={filters.direction} data-testid="debug-direction" />
+                <output data-direction={filters.orientation} data-testid="debug-direction" />
             </>
         }
         render(<Wrapper />)
         await waitFor(() => expect(screen.getByLabelText("Family").querySelectorAll("option")).toHaveLength(3))
 
-        const checkbox = screen.getByLabelText("Also match the reverse direction")
+        const checkbox = screen.getByLabelText("Also match entries written the other way round")
         await user.click(checkbox)
-        expect(screen.getByTestId("debug-direction")).toHaveAttribute("data-direction", "either")
+        expect(screen.getByTestId("debug-direction")).toHaveAttribute("data-direction", "any")
         expect(checkbox).toBeChecked()
 
         await user.click(checkbox)
@@ -1002,12 +1002,12 @@ describe("reaction kind: the direction control defaults to the backend's own def
         expect(checkbox).not.toBeChecked()
     })
 
-    it('kind="species"/"vdw"/"transition_state": the direction control does not render -- /species/browse and /transition-states/browse have no such param', async () => {
+    it('kind="species"/"vdw"/"transition_state": the orientation control does not render -- /species/browse and /transition-states/browse have no such param', async () => {
         for (const kind of ["species", "vdw", "transition_state"] as const) {
             server.use(...metaHandlers())
             renderForm(kind)
             await waitFor(() => expect(screen.getByLabelText("Method").querySelectorAll("option")).toHaveLength(METHODS.length + 1))
-            expect(screen.queryByLabelText("Also match the reverse direction")).not.toBeInTheDocument()
+            expect(screen.queryByLabelText("Also match entries written the other way round")).not.toBeInTheDocument()
             cleanup()
         }
     })
@@ -1027,30 +1027,30 @@ describe("Reactant and product structures: the matching rules sit in notes opene
         expect(document.querySelectorAll(".browse-filter-hint")).toHaveLength(0)
     })
 
-    it("the Reactant structures hint states comma separation, same-side grouping, the forward-by-default behaviour, the reverse-direction control, and that an unheld SMILES empties the result", async () => {
+    it("the Reactant structures hint states comma separation, same-side grouping, the as-written default, the other-way-round control, and that an unheld SMILES empties the result", async () => {
         server.use(...metaHandlers())
         renderForm("reaction")
         await waitFor(() => expect(screen.getByLabelText("Family").querySelectorAll("option")).toHaveLength(3))
         const note = screen.getByText(/every one of them must sit together on the SAME side/)
         expect(note.textContent).toMatch(/Comma-separated/)
         expect(note.textContent).toMatch(/SAME side/)
-        expect(note.textContent).toMatch(/stored reactant side by default/)
-        expect(note.textContent).toMatch(/Also match the reverse direction/)
-        expect(note.textContent).toMatch(/deposited as products/)
-        expect(note.textContent).toMatch(/reverse direction/)
+        expect(note.textContent).toMatch(/left side of an entry as it is written by default/)
+        expect(note.textContent).toMatch(/Also match entries written the other way round/)
+        expect(note.textContent).toMatch(/on the right side too/)
+        expect(note.textContent).not.toMatch(/reverse direction/)
         expect(note.textContent).toMatch(/does not hold empties the result/)
         expect(note.textContent).not.toContain("--")
     })
 
-    it("the Product structures hint states comma separation, opposite-side grouping, and the forward-by-default behaviour", async () => {
+    it("the Product structures hint states comma separation, opposite-side grouping, and the as-written default", async () => {
         server.use(...metaHandlers())
         renderForm("reaction")
         await waitFor(() => expect(screen.getByLabelText("Family").querySelectorAll("option")).toHaveLength(3))
         const note = screen.getByText(/every one of them must sit together on the side OPPOSITE/)
         expect(note.textContent).toMatch(/Comma-separated/)
         expect(note.textContent).toMatch(/OPPOSITE/)
-        expect(note.textContent).toMatch(/stored product side by default/)
-        expect(note.textContent).toMatch(/Also match the reverse direction/)
+        expect(note.textContent).toMatch(/right side of an entry as it is written by default/)
+        expect(note.textContent).toMatch(/Also match entries written the other way round/)
         expect(note.textContent).not.toContain("--")
     })
 

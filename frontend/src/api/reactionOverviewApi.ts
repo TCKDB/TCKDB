@@ -40,7 +40,6 @@ const reactionRecordSchema = z.object({
     reaction_entry_ref: z.string(),
     deposit_position: z.number().int(),
     equation: z.string(),
-    reversible: z.boolean(),
     family: z.string().nullable().optional(),
     review: recordReviewSchema,
     reactants: z.array(participantSchema),

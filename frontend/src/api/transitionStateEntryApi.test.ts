@@ -15,7 +15,7 @@ function record(overrides: Record<string, unknown> = {}) {
     return {
         transition_state_entry: { transition_state_entry_ref: REF, charge: 0, multiplicity: 2, status: "optimized", created_at: "2026-08-05T14:04:16", review: { status: "not_reviewed" } },
         transition_state: { transition_state_ref: "ts_demo", label: "TS0", note: null, created_at: "2026-08-05T14:04:16", review: { status: "not_reviewed" } },
-        reaction: { reaction_ref: "rxn_demo", reaction_entry_ref: "rxe_demo", equation: "A <=> B", reversible: true, family: null },
+        reaction: { reaction_ref: "rxn_demo", reaction_entry_ref: "rxe_demo", equation: "A = B", family: null },
         evidence_summary: { calculation_count: 1, has_opt: true, has_freq: true, has_sp: false, has_irc: false, has_path_search: false, has_geometry_validation: false, has_scf_stability: false, levels_of_theory: {} },
         validation: { irc: "absent" },
         available_sections: { has_entries: true, has_calculations: true, has_geometries: true, has_review: true, has_validation_evidence: false },

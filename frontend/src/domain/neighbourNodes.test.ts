@@ -38,7 +38,7 @@ describe("speciesEntryNodes", () => {
 
     it("opens the reactions listing filtered to this molecule when several reaction entries have it", () => {
         const node = byId(speciesEntryNodes("spe_1", several, new Set(), "[CH2]C=C"), "reactions")!
-        expect(node.to).toBe("/reactions?reactant_smiles=%5BCH2%5DC%3DC&direction=either")
+        expect(node.to).toBe("/reactions?reactant_smiles=%5BCH2%5DC%3DC&orientation=any")
         expect(node.found).toBe("5 reaction entries")
     })
 

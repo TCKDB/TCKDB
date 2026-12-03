@@ -55,7 +55,6 @@ const reactionContextSchema = z.object({
     reaction_ref: z.string().nullable().optional(),
     reaction_entry_ref: z.string().nullable().optional(),
     equation: z.string().nullable().optional(),
-    reversible: z.boolean().nullable().optional(),
     family: z.string().nullable().optional(),
 }).passthrough()
 

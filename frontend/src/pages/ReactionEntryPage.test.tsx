@@ -46,8 +46,7 @@ function mockFull(overrides: Record<string, unknown> = {}) {
             reaction_entry_ref: ENTRY_REF,
             deposit_position: 1,
             reaction_ref: "rxn_test1",
-            equation: "O + [CH3] <=> C + [OH]",
-            reversible: true,
+            equation: "O + [CH3] = C + [OH]",
             family: "H_Abstraction",
             review: { status: "not_reviewed" },
             atom_maps: [],
@@ -836,7 +835,7 @@ describe("ReactionEntryPage -- Participants table: the reference has its own col
         const facets = { species_entry_kind: "minimum", electronic_state_kind: "ground", isotope_key: null, stereo_resolution: "resolved" }
         handleFull({
             ...base,
-            reaction_entry: { ...base.reaction_entry, equation: "CC=CC -> CC=CC", reversible: false },
+            reaction_entry: { ...base.reaction_entry, equation: "CC=CC = CC=CC" },
             species: {
                 reactants: [{
                     species_entry_ref: "spe_z", species_entry_label: "Z", ...facets, stereo_label: "Z", stereo_descriptor: "Z",
@@ -851,7 +850,7 @@ describe("ReactionEntryPage -- Participants table: the reference has its own col
         const { container } = page()
         await screen.findAllByText("Model kind")
         const fact = Array.from(container.querySelectorAll(".record-identity-header dt")).find((el) => el.textContent === "Equation (as deposited)")
-        expect(fact?.nextElementSibling?.textContent).toBe("CC=CC [Z isomer] -> CC=CC [E isomer]")
+        expect(fact?.nextElementSibling?.textContent).toBe("CC=CC [Z isomer] = CC=CC [E isomer]")
         const reactantCell = container.querySelector('table[aria-label="Reactant participants"] td[data-label="Species"]')
         expect(reactantCell?.textContent).toContain("Z isomer")
         const productCell = container.querySelector('table[aria-label="Product participants"] td[data-label="Species"]')
@@ -881,13 +880,13 @@ describe("ReactionEntryPage -- Participants table: the reference has its own col
         return fact?.nextElementSibling?.textContent
     }
 
-    // `/full` serves each distinct entry once per side with its own occurrence count (`H + H -> H2` is ONE H row,
+    // `/full` serves each distinct entry once per side with its own occurrence count (`H + H = H2` is ONE H row,
     // stoichiometry 2). Both the hero equation and the as-deposited line read the coefficient from that row.
-    it("H + H -> H2 shows 2 H in both the hero equation and the as-deposited line", async () => {
+    it("H + H = H2 shows 2 H in both the hero equation and the as-deposited line", async () => {
         const base = mockFull()
         handleFull({
             ...base,
-            reaction_entry: { ...base.reaction_entry, equation: "[H] + [H] -> [H][H]", reversible: false },
+            reaction_entry: { ...base.reaction_entry, equation: "[H] + [H] = [H][H]" },
             species: {
                 reactants: [{ species_entry_ref: "spe_h", smiles: "[H]", formula: "H", stoichiometry: 2, participant_index: 1, review: { status: "not_reviewed" } }],
                 products: [{ species_entry_ref: "spe_h2", smiles: "[H][H]", formula: "H2", stoichiometry: 1, participant_index: 1, review: { status: "not_reviewed" } }],
@@ -895,7 +894,7 @@ describe("ReactionEntryPage -- Participants table: the reference has its own col
         })
         const { container } = page()
         await screen.findAllByText("Model kind")
-        expect(factText(container)).toBe("2 [H] -> [H][H]")
+        expect(factText(container)).toBe("2 [H] = [H][H]")
         const hero = container.querySelector("h1")?.textContent ?? ""
         expect(hero).toMatch(/^2 /)
         expect(hero).not.toMatch(/4/)
@@ -905,7 +904,7 @@ describe("ReactionEntryPage -- Participants table: the reference has its own col
         handleFull(mockFull())
         const { container } = page()
         await screen.findAllByText("Model kind")
-        expect(factText(container)).toBe("O + [CH3] <=> C + [OH]")
+        expect(factText(container)).toBe("O + [CH3] = C + [OH]")
     })
 
     it("no participant ref is printed outside References", async () => {
@@ -1291,11 +1290,71 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         expect(section.querySelector(".value-source")).not.toHaveTextContent("Review of this record")
     })
 
+    const side = (...refs: string[]) => refs.map((ref) => ({ species_entry_ref: ref, stoichiometry: 1 }))
+    const withRate = (rate: Record<string, unknown>) => {
+        const base = mockFull()
+        return { ...base, kinetics: [{ ...base.kinetics[0], ...rate }] }
+    }
+    const fact = (card: HTMLElement, label: string) => {
+        const term = within(card).getAllByText(label).find((node) => node.tagName === "DT")
+        return term?.nextElementSibling as HTMLElement
+    }
+
+    it("the entry states no reversibility: no Reversible fact in its header and = in its title", async () => {
+        handleFull(mockFull())
+        page()
+        const title = await screen.findByRole("heading", { level: 1, name: /H2O/ })
+        expect(title.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
+        expect(title.textContent).not.toMatch(/[⇌→]/)
+        const header = document.querySelector(".record-identity-facts") as HTMLElement
+        expect(within(header).queryByText("Reversible")).not.toBeInTheDocument()
+    })
+
+    it("a forward reversible rate is written as the entry is, with the reversible arrow", async () => {
+        handleFull(withRate({
+            direction: "forward", reversible: true,
+            rate_orientation: { consumes: side("spe_water", "spe_ch3"), produces: side("spe_ch4", "spe_oh"), basis: "entry_as_written", reaction_entry_ref: ENTRY_REF },
+        }))
+        page()
+        await screen.findAllByText("Model kind")
+        const card = document.getElementById("kinetics-kin_test1") as HTMLElement
+        expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("H2O + CH3 ⇌ CH4 + HO")
+        expect(fact(card, "Direction")).toHaveTextContent("Forward, as this entry is written")
+        expect(fact(card, "Reversible")).toHaveTextContent("Yes")
+    })
+
+    it("a reverse one-way rate is written from what it consumes, the opposite way round from the entry", async () => {
+        handleFull(withRate({
+            direction: "reverse", reversible: false,
+            rate_orientation: { consumes: side("spe_ch4", "spe_oh"), produces: side("spe_water", "spe_ch3"), basis: "entry_reversed", reaction_entry_ref: ENTRY_REF },
+        }))
+        page()
+        await screen.findAllByText("Model kind")
+        const card = document.getElementById("kinetics-kin_test1") as HTMLElement
+        expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("CH4 + HO → H2O + CH3")
+        expect(fact(card, "Direction")).toHaveTextContent("Reverse, opposite to how this entry is written")
+        expect(fact(card, "Reversible")).toHaveTextContent("No")
+    })
+
+    it("a rate that states no direction says so, and null reversible is not read as no", async () => {
+        handleFull(withRate({
+            direction: null, reversible: null,
+            rate_orientation: { consumes: null, produces: null, basis: "not_recorded", reaction_entry_ref: ENTRY_REF },
+        }))
+        page()
+        await screen.findAllByText("Model kind")
+        const card = document.getElementById("kinetics-kin_test1") as HTMLElement
+        expect(fact(card, "Rate of")).toHaveTextContent("Direction not stated")
+        expect(fact(card, "Rate of").textContent).not.toMatch(/[⇌→=]/)
+        expect(fact(card, "Direction")).toHaveTextContent("Not stated")
+        expect(fact(card, "Reversible")).toHaveTextContent("Not stated")
+    })
+
     it("spells the equation out for a screen reader and links each molecule of the scheme", async () => {
         handleFull(mockFull())
         page()
         await screen.findAllByText("Model kind")
-        const scheme = screen.getByRole("group", { name: "H2O plus CH3 reacts reversibly with CH4 plus HO" })
+        const scheme = screen.getByRole("group", { name: "H2O plus CH3 equals CH4 plus HO" })
         expect(within(scheme).getAllByRole("link")).toHaveLength(4)
     })
 
@@ -1318,7 +1377,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" })
         expect(within(crumbs).getByRole("link", { name: "Reactions" })).toHaveAttribute("href", "/reactions")
         expect(crumbs.querySelector('a[href="/reactions/rxn_test1"]')).not.toBeNull()
-        expect(document.querySelector(".record-lede")).toHaveTextContent("Reversible, family H Abstraction, 1 rate record and 1 transition-state entry.")
+        expect(document.querySelector(".record-lede")).toHaveTextContent("Family H Abstraction, 1 rate record and 1 transition-state entry.")
         expect(screen.getAllByText("not reviewed").length).toBeGreaterThan(0)
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
     })

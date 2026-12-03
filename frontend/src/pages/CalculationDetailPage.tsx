@@ -401,7 +401,6 @@ function CalculationDetail({ calculation }: { calculation: CalculationRecord }) 
             <ReactionEquation
                 reactants={reactants}
                 products={products}
-                reversible={participants.data.reaction_entry.reversible}
                 formulaOnly={!equationNeedsStructure(reactants, products)}
                 linkParticipants={false}
             />
