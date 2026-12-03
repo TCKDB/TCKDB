@@ -250,8 +250,14 @@ class RejectionCode(str, Enum):
     ML_EXPORT_SEED_UNRESOLVED = "ml_export_seed_unresolved"
     MULTIPLE_STRUCTURE_QUERIES = "multiple_structure_queries"
     N_IMAG_CONTRADICTS_MINIMUM = "n_imag_contradicts_minimum"
+    NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT = "network_channel_high_pressure_kinetics_without_ilt"
+    NETWORK_CHANNEL_ILT_KINETICS_NOT_HIGH_PRESSURE_LIMIT = "network_channel_ilt_kinetics_not_high_pressure_limit"
+    NETWORK_CHANNEL_ILT_KINETICS_REACTION_MISMATCH = "network_channel_ilt_kinetics_reaction_mismatch"
+    NETWORK_CHANNEL_ILT_KINETICS_REQUIRED = "network_channel_ilt_kinetics_required"
     NETWORK_CHANNEL_KEY_UNDECLARED = "network_channel_key_undeclared"
     NETWORK_CHANNEL_KIND_MISMATCH = "network_channel_kind_mismatch"
+    NETWORK_CHANNEL_TREATMENT_INCONSISTENT = "network_channel_treatment_inconsistent"
+    NETWORK_CHANNEL_TREATMENT_PATH_UNDECLARED = "network_channel_treatment_path_undeclared"
     NETWORK_DECLARATION_INVALID = "network_declaration_invalid"
     NETWORK_DECLARATION_VERSION_UNSUPPORTED = "network_declaration_version_unsupported"
     NETWORK_ENERGY_SOURCE_SUBJECT_MISMATCH = "network_energy_source_subject_mismatch"
@@ -272,6 +278,10 @@ class RejectionCode(str, Enum):
     NETWORK_SELECTION_POPULATION_TOO_LARGE = "network_selection_population_too_large"
     NETWORK_SELECTION_SNAPSHOT_TOO_LARGE = "network_selection_snapshot_too_large"
     NETWORK_SOLVE_REPORTED_REQUIRES_LITERATURE = "network_solve_reported_requires_literature"
+    NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES = "network_solve_transport_no_lennard_jones"
+    NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH = "network_solve_transport_species_mismatch"
+    NETWORK_SOLVE_TRANSPORT_SPECIES_OUTSIDE_SOLVE = "network_solve_transport_species_outside_solve"
+    NETWORK_SOLVE_TRANSPORT_UNDECLARED = "network_solve_transport_undeclared"
     NETWORK_STATE_DUPLICATE_COMPOSITION = "network_state_duplicate_composition"
     NETWORK_STATE_DUPLICATE_PARTICIPANT = "network_state_duplicate_participant"
     NETWORK_STATE_ENERGY_SUM_MISMATCH = "network_state_energy_sum_mismatch"
@@ -464,6 +474,7 @@ class RejectionCode(str, Enum):
     UNKNOWN_ELEMENT_SYMBOL = "unknown_element_symbol"
     UNKNOWN_INCLUDE_TOKEN = "unknown_include_token"
     UNKNOWN_KINETICS_DETERMINATION_REF = "unknown_kinetics_determination_ref"
+    UNKNOWN_KINETICS_REF = "unknown_kinetics_ref"
     UNKNOWN_MANIFEST_SCHEMA = "unknown_manifest_schema"
     UNKNOWN_NETWORK_CHANNEL = "unknown_network_channel"
     UNKNOWN_NETWORK_KINETICS_REF = "unknown_network_kinetics_ref"
@@ -479,6 +490,7 @@ class RejectionCode(str, Enum):
     UNKNOWN_STRUCTURE_DETERMINATION_REF = "unknown_structure_determination_ref"
     UNKNOWN_STRUCTURE_MEMBER_REF = "unknown_structure_member_ref"
     UNKNOWN_TRANSITION_STATE_ENTRY_REF = "unknown_transition_state_entry_ref"
+    UNKNOWN_TRANSPORT_REF = "unknown_transport_ref"
     UNSAFE_LOWEST_ENERGY_COMPARISON = "unsafe_lowest_energy_comparison"
     UNSUPPORTED_DIRECTION = "unsupported_direction"
     UNSUPPORTED_FILTER = "unsupported_filter"
@@ -629,8 +641,14 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ML_EXPORT_SEED_UNRESOLVED,
         RejectionCode.MULTIPLE_STRUCTURE_QUERIES,
         RejectionCode.N_IMAG_CONTRADICTS_MINIMUM,
+        RejectionCode.NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT,
+        RejectionCode.NETWORK_CHANNEL_ILT_KINETICS_NOT_HIGH_PRESSURE_LIMIT,
+        RejectionCode.NETWORK_CHANNEL_ILT_KINETICS_REACTION_MISMATCH,
+        RejectionCode.NETWORK_CHANNEL_ILT_KINETICS_REQUIRED,
         RejectionCode.NETWORK_CHANNEL_KEY_UNDECLARED,
         RejectionCode.NETWORK_CHANNEL_KIND_MISMATCH,
+        RejectionCode.NETWORK_CHANNEL_TREATMENT_INCONSISTENT,
+        RejectionCode.NETWORK_CHANNEL_TREATMENT_PATH_UNDECLARED,
         RejectionCode.NETWORK_DECLARATION_INVALID,
         RejectionCode.NETWORK_DECLARATION_VERSION_UNSUPPORTED,
         RejectionCode.NETWORK_ENERGY_SOURCE_SUBJECT_MISMATCH,
@@ -649,6 +667,10 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.NETWORK_KINETICS_RATE_UNITS_MISSING,
         RejectionCode.NETWORK_SELECTION_POPULATION_TOO_LARGE,
         RejectionCode.NETWORK_SELECTION_SNAPSHOT_TOO_LARGE,
+        RejectionCode.NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES,
+        RejectionCode.NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH,
+        RejectionCode.NETWORK_SOLVE_TRANSPORT_SPECIES_OUTSIDE_SOLVE,
+        RejectionCode.NETWORK_SOLVE_TRANSPORT_UNDECLARED,
         RejectionCode.NETWORK_STATE_DUPLICATE_COMPOSITION,
         RejectionCode.NETWORK_STATE_DUPLICATE_PARTICIPANT,
         RejectionCode.NETWORK_STATE_ENERGY_SUM_MISMATCH,
@@ -1045,8 +1067,14 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.ML_EXPORT_SEED_UNRESOLVED: frozenset({422}),
     RejectionCode.MULTIPLE_STRUCTURE_QUERIES: frozenset({422}),
     RejectionCode.N_IMAG_CONTRADICTS_MINIMUM: frozenset({422}),
+    RejectionCode.NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT: frozenset({422}),
+    RejectionCode.NETWORK_CHANNEL_ILT_KINETICS_NOT_HIGH_PRESSURE_LIMIT: frozenset({422}),
+    RejectionCode.NETWORK_CHANNEL_ILT_KINETICS_REACTION_MISMATCH: frozenset({422}),
+    RejectionCode.NETWORK_CHANNEL_ILT_KINETICS_REQUIRED: frozenset({422}),
     RejectionCode.NETWORK_CHANNEL_KEY_UNDECLARED: frozenset({422}),
     RejectionCode.NETWORK_CHANNEL_KIND_MISMATCH: frozenset({422}),
+    RejectionCode.NETWORK_CHANNEL_TREATMENT_INCONSISTENT: frozenset({422}),
+    RejectionCode.NETWORK_CHANNEL_TREATMENT_PATH_UNDECLARED: frozenset({422}),
     RejectionCode.NETWORK_DECLARATION_INVALID: frozenset({422}),
     RejectionCode.NETWORK_DECLARATION_VERSION_UNSUPPORTED: frozenset({422}),
     RejectionCode.NETWORK_ENERGY_SOURCE_SUBJECT_MISMATCH: frozenset({422}),
@@ -1067,6 +1095,10 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.NETWORK_SELECTION_POPULATION_TOO_LARGE: frozenset({422}),
     RejectionCode.NETWORK_SELECTION_SNAPSHOT_TOO_LARGE: frozenset({422}),
     RejectionCode.NETWORK_SOLVE_REPORTED_REQUIRES_LITERATURE: frozenset({409}),
+    RejectionCode.NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES: frozenset({422}),
+    RejectionCode.NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH: frozenset({422}),
+    RejectionCode.NETWORK_SOLVE_TRANSPORT_SPECIES_OUTSIDE_SOLVE: frozenset({422}),
+    RejectionCode.NETWORK_SOLVE_TRANSPORT_UNDECLARED: frozenset({422}),
     RejectionCode.NETWORK_STATE_DUPLICATE_COMPOSITION: frozenset({422}),
     RejectionCode.NETWORK_STATE_DUPLICATE_PARTICIPANT: frozenset({422}),
     RejectionCode.NETWORK_STATE_ENERGY_SUM_MISMATCH: frozenset({422}),
@@ -1259,6 +1291,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.UNKNOWN_ELEMENT_SYMBOL: frozenset({422}),
     RejectionCode.UNKNOWN_INCLUDE_TOKEN: frozenset({422}),
     RejectionCode.UNKNOWN_KINETICS_DETERMINATION_REF: frozenset({404}),
+    RejectionCode.UNKNOWN_KINETICS_REF: frozenset({404}),
     RejectionCode.UNKNOWN_MANIFEST_SCHEMA: frozenset({409}),
     RejectionCode.UNKNOWN_NETWORK_CHANNEL: frozenset({404}),
     RejectionCode.UNKNOWN_NETWORK_KINETICS_REF: frozenset({404}),
@@ -1274,6 +1307,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.UNKNOWN_STRUCTURE_DETERMINATION_REF: frozenset({404}),
     RejectionCode.UNKNOWN_STRUCTURE_MEMBER_REF: frozenset({404}),
     RejectionCode.UNKNOWN_TRANSITION_STATE_ENTRY_REF: frozenset({404}),
+    RejectionCode.UNKNOWN_TRANSPORT_REF: frozenset({404}),
     RejectionCode.UNSAFE_LOWEST_ENERGY_COMPARISON: frozenset({422}),
     RejectionCode.UNSUPPORTED_DIRECTION: frozenset({422}),
     RejectionCode.UNSUPPORTED_FILTER: frozenset({422}),

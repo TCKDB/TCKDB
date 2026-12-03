@@ -452,12 +452,6 @@ class NetworkSolve(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     channel_barriers: Mapped[list["NetworkSolveChannelBarrier"]] = relationship(
         back_populates="solve", cascade="all, delete-orphan"
     )
-    transport_links: Mapped[list["NetworkSolveTransport"]] = relationship(
-        back_populates="solve", cascade="all, delete-orphan"
-    )
-    channel_treatments: Mapped[list["NetworkSolveChannelTreatment"]] = relationship(
-        back_populates="solve", cascade="all, delete-orphan"
-    )
 
     __table_args__ = (
         # A ``reported`` solve's whole claim is "this paper says so", which is
@@ -813,7 +807,6 @@ class NetworkSolveTransport(Base):
         index=True,
     )
 
-    solve: Mapped["NetworkSolve"] = relationship(back_populates="transport_links")
     species_entry: Mapped["SpeciesEntry"] = relationship()
     transport: Mapped["Transport"] = relationship(foreign_keys=[transport_id])
 
@@ -868,7 +861,6 @@ class NetworkSolveChannelTreatment(Base):
         index=True,
     )
 
-    solve: Mapped["NetworkSolve"] = relationship(back_populates="channel_treatments")
     channel_microreaction: Mapped["NetworkChannelMicroReaction"] = relationship()
     high_pressure_kinetics: Mapped[Optional["Kinetics"]] = relationship()
 

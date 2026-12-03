@@ -2706,6 +2706,23 @@ the gap.
 - `ck_network_solve_channel_barrier_barriers_finite`: `forward_barrier_kj_mol <> 'NaN'::double precision AND reverse_barrier_kj_mol <> 'NaN'::double precision`
 - `ck_network_solve_channel_barrier_other_note`: `(energy_zero_convention <> 'other' AND correction_convention <> 'other') OR convention_note IS NOT NULL`
 
+### `network_solve_channel_treatment`
+
+**Role:** role not stated on the model
+
+**Purpose:** How a solve obtained the microcanonical rate of one elementary path of a channel.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `solve_id` | BIGINT | no | — | network_solve.id | — | not documented |
+| `channel_microreaction_id` | BIGINT | no | — | network_channel_microreaction.id | — | not documented |
+| `treatment` | NetworkChannelRateTreatment (enum) | no | — | — | `rrkm`, `variational_tst`, `phase_space_theory`, `inverse_laplace_transform` | not documented |
+| `high_pressure_kinetics_id` | BIGINT | yes | — | kinetics.id | — | not documented |
+
+**Check constraints:**
+
+- `ck_network_solve_channel_treatment_ilt_cites_kinetics`: `(treatment = 'inverse_laplace_transform') = (high_pressure_kinetics_id IS NOT NULL)`
+
 ### `network_solve_energy_transfer`
 
 **Role:** role not stated on the model
@@ -2783,6 +2800,18 @@ the gap.
 | `species_entry_id` | BIGINT | no | — | network_state_participant.species_entry_id | — | not documented |
 | `calculation_id` | BIGINT | no | — | calculation.id | — | not documented |
 | `zpe_calculation_id` | BIGINT | yes | — | calculation.id | — | not documented |
+
+### `network_solve_transport`
+
+**Role:** role not stated on the model
+
+**Purpose:** The transport record whose Lennard-Jones parameters a solve used for one species.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `solve_id` | BIGINT | no | — | network_solve.id | — | not documented |
+| `species_entry_id` | BIGINT | no | — | species_entry.id | — | not documented |
+| `transport_id` | BIGINT | no | — | transport.id | — | not documented |
 
 ### `network_species`
 

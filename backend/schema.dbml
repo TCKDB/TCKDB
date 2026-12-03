@@ -550,6 +550,13 @@ enum NetworkChannelMechanism {
   well_skipping
 }
 
+enum NetworkChannelRateTreatment {
+  rrkm
+  variational_tst
+  phase_space_theory
+  inverse_laplace_transform
+}
+
 enum NetworkEnergyTransferScope {
   per_well
   network_wide
@@ -3518,6 +3525,25 @@ Table network_solve_channel_barrier {
   Note: 'Solve input barrier for one explicitly identified microscopic path.'
 }
 
+Table network_solve_channel_treatment {
+  solve_id bigint [not null, ref: > network_solve.id]
+  channel_microreaction_id bigint [not null, ref: > network_channel_microreaction.id]
+  treatment NetworkChannelRateTreatment [not null]
+  high_pressure_kinetics_id bigint [ref: > kinetics.id]
+
+  indexes {
+    (channel_microreaction_id, solve_id) [pk]
+    channel_microreaction_id [name: 'ix_network_solve_channel_treatment_channel_microreaction_id']
+    high_pressure_kinetics_id [name: 'ix_network_solve_channel_treatment_high_pressure_kinetics_id']
+  }
+
+  checks {
+    `(treatment = 'inverse_laplace_transform') = (high_pressure_kinetics_id IS NOT NULL)` [name: 'ck_network_solve_channel_treatment_ilt_cites_kinetics']
+  }
+
+  Note: 'How a solve obtained the microcanonical rate of one elementary path of a channel.'
+}
+
 Table network_solve_energy_transfer {
   id bigint [pk, not null]
   solve_id bigint [not null, ref: > network_solve.id]
@@ -3598,6 +3624,20 @@ Table network_solve_state_energy_source {
   }
 
   Note: 'The calculation one participant of a state contributes to its energy.'
+}
+
+Table network_solve_transport {
+  solve_id bigint [not null, ref: > network_solve.id]
+  species_entry_id bigint [not null, ref: > species_entry.id]
+  transport_id bigint [not null, ref: > transport.id]
+
+  indexes {
+    (solve_id, species_entry_id) [pk]
+    species_entry_id [name: 'ix_network_solve_transport_species_entry_id']
+    transport_id [name: 'ix_network_solve_transport_transport_id']
+  }
+
+  Note: 'The transport record whose Lennard-Jones parameters a solve used for one species.'
 }
 
 Table network_species {
@@ -4981,6 +5021,7 @@ Table transport {
   indexes {
     literature_id [name: 'ix_transport_literature_id']
     public_ref [unique, name: 'ix_transport_public_ref']
+    (id, species_entry_id) [unique, name: 'uq_transport_scope_species']
   }
 
   checks {
@@ -5088,6 +5129,8 @@ Ref fk_network_kinetics_determination_scope: network_kinetics.(determination_id,
 Ref fk_nsse_source_participant: network_solve_state_energy_source.(state_id, species_entry_id) > network_state_participant.(state_id, species_entry_id)
 
 Ref fk_nsse_source_state_energy: network_solve_state_energy_source.(solve_id, state_id) > network_solve_state_energy.(solve_id, state_id)
+
+Ref fk_network_solve_transport_species_scope: network_solve_transport.(transport_id, species_entry_id) > transport.(id, species_entry_id)
 
 Ref fk_reaction_atom_map_pair_atom_map_id_reaction_atom_map: reaction_atom_map_pair.(atom_map_id, transition_state_geometry_id) > reaction_atom_map.(id, transition_state_geometry_id)
 
