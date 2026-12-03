@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0 - 2026-12-03
+
+The network-solve search and record tools accept four more `include` tokens the server already serves: `state_energies`, `channel_barriers`, `collision_parameters` (the Lennard-Jones parameters a solve used per species, with the transport record they are from) and `channel_treatments` (the rate treatment of each channel path).
+
 ## 0.18.0 - 2026-12-02
 
 `tckdb_network_search` takes `surface_key` (`<formula>.q<charge>` of a network's states, for example `H4N2.q0`; a value of another shape is refused before any request is sent) and `well_species_entry_ref` (the species entry of a well of the network). Either one alone satisfies the tool's "at least one filter" rule.

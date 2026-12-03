@@ -131,9 +131,11 @@ from app.services.network_energy_sources import (
     compare_state_energy_sums,
     refuse_source_species_outside_state,
 )
+from app.services.network_solve_links import persist_solve_channel_treatments, persist_solve_transport_links
 from app.services.network_surface import StateSurface, SurfaceUndetermined, state_surface
 from app.services.provenance_warnings import (
     collect_network_energy_transfer_warnings,
+    collect_network_solve_completeness_warnings,
     collect_network_solve_kind_warnings,
 )
 from app.services.reaction_atom_map import persist_reaction_atom_map
@@ -767,6 +769,7 @@ def persist_network_pdep_upload(
     # ------------------------------------------------------------------
     # 3b. Process species-level transport
     # ------------------------------------------------------------------
+    transport_by_species_key: dict[str, Any] = {}
     for sp_index, sp in enumerate(request.species):
         if sp.transport is not None:
             transport_row = resolve_and_create_transport(
@@ -779,6 +782,7 @@ def persist_network_pdep_upload(
                 ).id,
                 created_by=created_by,
             )
+            transport_by_species_key[sp.key] = transport_row
             review_targets.append(
                 RecordRef(SubmissionRecordType.transport, transport_row.id)
             )
@@ -1387,6 +1391,9 @@ def persist_network_pdep_upload(
             collect_network_energy_transfer_warnings(solve_in)
         )
         warning_sink.extend(collect_network_solve_kind_warnings(solve_in))
+        warning_sink.extend(
+            collect_network_solve_completeness_warnings(solve_in, states=request.states, channels=request.channels)
+        )
 
         # The four lookups in this block and the next were guarded only
         # inside the ``kind == 'computed'`` branch of
@@ -1667,6 +1674,29 @@ def persist_network_pdep_upload(
             )
         )
         network_ts_entry_ids = {entry.id for entry in ts_key_to_entry.values()}
+
+        persist_solve_transport_links(
+            session,
+            solve=solve,
+            sources=solve_in.transport_sources,
+            species_key_to_entry=species_key_to_entry,
+            transport_by_species_key=transport_by_species_key,
+            solve_species_entry_ids=network_species_entry_ids
+            | {
+                resolve_species_key(
+                    bath.species_key, species_key_to_entry, field=f"solve.bath_gas[{bath_index}].species_key"
+                ).id
+                for bath_index, bath in enumerate(solve_in.bath_gas)
+            },
+        )
+        persist_solve_channel_treatments(
+            session,
+            solve=solve,
+            treatments=solve_in.channel_treatments,
+            channel_key_to_row=channel_key_to_row,
+            reaction_key_to_entry=reaction_key_to_entry,
+            ts_key_to_entry=ts_key_to_entry,
+        )
 
         # Source calculations
         for sc_index, sc in enumerate(solve_in.source_calculations):

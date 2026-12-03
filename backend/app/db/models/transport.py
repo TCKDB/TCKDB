@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     PrimaryKeyConstraint,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -104,6 +105,8 @@ class Transport(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
             "OR (sigma_angstrom IS NOT NULL AND epsilon_over_k_k IS NOT NULL)",
             name="lj_pair_both_or_neither",
         ),
+        # Target of the composite foreign key of ``network_solve_transport``.
+        UniqueConstraint("id", "species_entry_id", name="uq_transport_scope_species"),
     )
 
 

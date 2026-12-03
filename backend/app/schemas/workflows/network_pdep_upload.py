@@ -31,6 +31,7 @@ from app.db.models.common import (
     EnergyZeroConvention,
     NetworkChannelKind,
     NetworkChannelMechanism,
+    NetworkChannelRateTreatment,
     NetworkEnergyTransferScope,
     NetworkKineticsModelKind,
     NetworkSolveCalculationRole,
@@ -132,6 +133,13 @@ _ZPE_INCLUDING_CONVENTIONS = frozenset(
         EnergyCorrectionConvention.thermal_enthalpy_298k,
     }
 )
+
+#: ``solve.channel_treatments[]`` names a channel path the upload does not declare.
+W_NETWORK_CHANNEL_TREATMENT_PATH_UNDECLARED = "network_channel_treatment_path_undeclared"
+#: An ``inverse_laplace_transform`` treatment cites no ``high_pressure_kinetics_ref``.
+W_NETWORK_CHANNEL_ILT_KINETICS_REQUIRED = "network_channel_ilt_kinetics_required"
+#: A treatment other than ``inverse_laplace_transform`` cites a ``high_pressure_kinetics_ref``.
+W_NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT = "network_channel_high_pressure_kinetics_without_ilt"
 
 # ---------------------------------------------------------------------------
 # Species
@@ -982,6 +990,73 @@ class ChannelBarrierIn(ConventionBlock):
         return self
 
 
+class SolveTransportSourceIn(SchemaBase):
+    """The transport record a solve took one species' Lennard-Jones parameters from.
+
+    :param species_key: Local key of a species of the solve: a participant of a state, or a bath gas.
+    :param transport_ref: Public ref of a stored transport record of that species entry. Omit it to cite the
+        species' own ``transport`` block of this upload. Either way the record must hold a Lennard-Jones pair
+        (``sigma_angstrom`` and ``epsilon_over_k_k``).
+    """
+
+    species_key: str = Field(min_length=1)
+    transport_ref: str | None = Field(default=None, min_length=1)
+
+
+class ChannelTreatmentIn(SchemaBase):
+    """How the microcanonical rate of one channel path was obtained in this solve.
+
+    The path is addressed as in ``channel_barriers``, except that ``transition_state_key`` is ``null`` for a
+    barrierless path. Paths of two channels that are the same elementary reaction through the same transition
+    state (a channel and its reverse) must state the same treatment.
+
+    :param channel_key: Local key of the channel.
+    :param micro_reaction_key: Local key of the elementary step of the path.
+    :param transition_state_key: Local key of the path's saddle point, or ``null`` for a barrierless path.
+    :param treatment: ``rrkm``, ``variational_tst``, ``phase_space_theory`` or ``inverse_laplace_transform``.
+    :param high_pressure_kinetics_ref: Public ref of the stored kinetics record the inverse Laplace transform
+        started from. Required for ``inverse_laplace_transform`` and refused with any other treatment. The record
+        must be a rate of the path's own reaction with ``pressure_context`` ``high_p_limit``.
+    """
+
+    channel_key: str = Field(min_length=1)
+    micro_reaction_key: str = Field(min_length=1)
+    transition_state_key: str | None = Field(default=None, min_length=1)
+    treatment: NetworkChannelRateTreatment
+    high_pressure_kinetics_ref: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_inverse_laplace_cites_kinetics(self) -> Self:
+        inverse_laplace = self.treatment is NetworkChannelRateTreatment.inverse_laplace_transform
+        if inverse_laplace and self.high_pressure_kinetics_ref is None:
+            raise CodedValidationError(
+                W_NETWORK_CHANNEL_ILT_KINETICS_REQUIRED,
+                "an inverse_laplace_transform treatment must cite the high-pressure-limit kinetics record it was "
+                "transformed from, as high_pressure_kinetics_ref. Deposit that rate first.",
+                context={
+                    "field": "high_pressure_kinetics_ref",
+                    "channel_key": self.channel_key,
+                    "micro_reaction_key": self.micro_reaction_key,
+                    "treatment": self.treatment.value,
+                },
+                message_prefix=False,
+            )
+        if not inverse_laplace and self.high_pressure_kinetics_ref is not None:
+            raise CodedValidationError(
+                W_NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT,
+                f"high_pressure_kinetics_ref is cited only by an inverse_laplace_transform treatment, not by "
+                f"'{self.treatment.value}'. Remove the ref or correct the treatment.",
+                context={
+                    "field": "high_pressure_kinetics_ref",
+                    "channel_key": self.channel_key,
+                    "micro_reaction_key": self.micro_reaction_key,
+                    "treatment": self.treatment.value,
+                },
+                message_prefix=False,
+            )
+        return self
+
+
 class SolveSourceCalculationIn(SchemaBase):
     """Links a calculation (by local key) to the solve with a specific role.
 
@@ -1266,6 +1341,12 @@ class NetworkSolveIn(SchemaBase):
         ``per_well`` entry per (well, bath collider) pair, or a single
         ``network_wide`` entry.
     :param source_calculations: Calculations used in this solve, by local key and role.
+    :param transport_sources: Optional. Per species of the solve, the transport record its Lennard-Jones
+        parameters came from. A computed solve that leaves out a well or a bath gas is accepted with a
+        ``network_solve_lennard_jones_not_linked`` warning.
+    :param channel_treatments: Optional. Per channel path, how its microcanonical rate was obtained. A computed
+        solve that leaves out a barrierless path is accepted with a
+        ``network_channel_barrierless_treatment_not_stated`` warning.
     :param channel_kinetics: Fitted phenomenological k(T,P) for channels, each
         referencing its channel by ``(source_state_key, sink_state_key)``.
     :param target: Optional. What the solve's outputs are outputs of (partition, boundaries, regime,
@@ -1306,6 +1387,8 @@ class NetworkSolveIn(SchemaBase):
     state_energies: list[StateEnergyIn] = Field(default_factory=list)
     channel_barriers: list[ChannelBarrierIn] = Field(default_factory=list)
     source_calculations: list[SolveSourceCalculationIn] = Field(default_factory=list)
+    transport_sources: list[SolveTransportSourceIn] = Field(default_factory=list)
+    channel_treatments: list[ChannelTreatmentIn] = Field(default_factory=list)
     channel_kinetics: list[NetworkKineticsIn] = Field(default_factory=list)
     target: NetworkTargetDeclaration | None = None
     protocol: NetworkProtocolDeclaration | None = None
@@ -1332,6 +1415,20 @@ class NetworkSolveIn(SchemaBase):
         keys = [bg.species_key for bg in self.bath_gas]
         if len(set(keys)) != len(keys):
             raise ValueError("Bath gas entries must reference distinct species_key values.")
+        return self
+
+    @model_validator(mode="after")
+    def validate_unique_links(self) -> Self:
+        species = [source.species_key for source in self.transport_sources]
+        if len(set(species)) != len(species):
+            raise ValueError("transport_sources must name each species_key at most once.")
+        paths = [
+            (item.channel_key, item.micro_reaction_key, item.transition_state_key) for item in self.channel_treatments
+        ]
+        if len(set(paths)) != len(paths):
+            raise ValueError(
+                "channel_treatments must be unique by (channel_key, micro_reaction_key, transition_state_key)."
+            )
         return self
 
     @model_validator(mode="after")
@@ -2251,6 +2348,38 @@ class NetworkPDepUploadRequest(SchemaBase):
                         ),
                         key=barrier.source_calculation_key,
                         declared=calc_keys,
+                    )
+
+            for source_index, transport_source in enumerate(self.solve.transport_sources):
+                if transport_source.species_key not in species_keys:
+                    raise undeclared_key_error(
+                        W_SPECIES_KEY_UNDECLARED,
+                        "transport_sources references undefined species_key.",
+                        field=f"solve.transport_sources[{source_index}].species_key",
+                        key=transport_source.species_key,
+                        declared=species_keys,
+                    )
+            declared_paths = {
+                (channel.key, path.micro_reaction_key, path.transition_state_key)
+                for channel in self.channels
+                for path in channel.microreaction_paths
+            }
+            for treatment_index, treatment in enumerate(self.solve.channel_treatments):
+                path_key = (treatment.channel_key, treatment.micro_reaction_key, treatment.transition_state_key)
+                if path_key not in declared_paths:
+                    raise CodedValidationError(
+                        W_NETWORK_CHANNEL_TREATMENT_PATH_UNDECLARED,
+                        f"channel_treatments[{treatment_index}] names a path that channel "
+                        f"'{treatment.channel_key}' does not declare in microreaction_paths: micro reaction "
+                        f"'{treatment.micro_reaction_key}', transition state "
+                        f"{treatment.transition_state_key!r}. A barrierless path has transition_state_key null.",
+                        context={
+                            "field": f"solve.channel_treatments[{treatment_index}]",
+                            "channel_key": treatment.channel_key,
+                            "micro_reaction_key": treatment.micro_reaction_key,
+                            "transition_state_key": treatment.transition_state_key,
+                        },
+                        message_prefix=False,
                     )
 
         # The three coverage rules below check master-equation *inputs*

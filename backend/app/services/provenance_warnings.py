@@ -68,6 +68,14 @@ W_MISSING_TUNNELING_APPLICATION = "missing_tunneling_application_evidence"
 W_MISSING_TS_INTERPRETATION = "missing_kinetics_transition_state_interpretation"
 W_NETWORK_WIDE_ENERGY_TRANSFER = "network_wide_energy_transfer_scope"
 W_REPORTED_NETWORK_SOLVE = "reported_network_solve"
+#: A computed solve states neither a grain size nor a grain count.
+W_NETWORK_SOLVE_ENERGY_GRID_NOT_STATED = "network_solve_energy_grid_not_stated"
+#: A well or a bath gas of a computed solve has no ``transport_sources`` entry.
+W_NETWORK_SOLVE_LENNARD_JONES_NOT_LINKED = "network_solve_lennard_jones_not_linked"
+#: A computed solve does not say whether its master equation was resolved in E or in E and J.
+W_NETWORK_SOLVE_RESOLUTION_NOT_STATED = "network_solve_resolution_not_stated"
+#: A barrierless path of a computed solve has no ``channel_treatments`` entry.
+W_NETWORK_CHANNEL_BARRIERLESS_TREATMENT_NOT_STATED = "network_channel_barrierless_treatment_not_stated"
 
 # A DOI/ISBN was supplied *and* resolved metadata, and the depositor also
 # declared a conflicting value for a field the fetched metadata authored.
@@ -565,6 +573,65 @@ def collect_network_energy_transfer_warnings(solve) -> list[UploadWarning]:
             UploadWarning.from_code(
                 field="solve.energy_transfer",
                 code=W_NETWORK_WIDE_ENERGY_TRANSFER,
+            )
+        )
+    return warnings
+
+
+def collect_network_solve_completeness_warnings(solve, *, states, channels) -> list[UploadWarning]:
+    """Report the settings a computed solve leaves unstated: energy grid, Lennard-Jones links, E or E,J
+    resolution, and the treatment of each barrierless path.
+
+    Each is read from the payload alone and none blocks. A ``reported`` solve is silent: it holds none of the
+    master-equation inputs by declaration.
+
+    :param solve: The ``NetworkSolveIn`` block of a PDep upload request.
+    :param states: The request's ``states``.
+    :param channels: The request's ``channels``.
+    """
+    warnings: list[UploadWarning] = []
+    if solve is None or solve.kind is not NetworkSolveKind.computed:
+        return warnings
+    if solve.grain_size_cm_inv is None and solve.grain_count is None:
+        warnings.append(UploadWarning.from_code(field="solve", code=W_NETWORK_SOLVE_ENERGY_GRID_NOT_STATED))
+
+    colliding = [
+        participant.species_key
+        for state in states
+        if state.kind == "well"
+        for participant in state.participants
+    ] + [bath.species_key for bath in solve.bath_gas]
+    linked = {source.species_key for source in solve.transport_sources}
+    unlinked = [key for key in dict.fromkeys(colliding) if key not in linked]
+    if unlinked:
+        warnings.append(
+            UploadWarning.from_code(
+                field="solve.transport_sources",
+                code=W_NETWORK_SOLVE_LENNARD_JONES_NOT_LINKED,
+                context={"species_not_linked": len(unlinked), "depositor_supplied": {"species_keys": unlinked}},
+            )
+        )
+
+    if solve.protocol is None or solve.protocol.resolution is None:
+        warnings.append(UploadWarning.from_code(field="solve.protocol", code=W_NETWORK_SOLVE_RESOLUTION_NOT_STATED))
+
+    treated = {
+        (item.channel_key, item.micro_reaction_key)
+        for item in solve.channel_treatments
+        if item.transition_state_key is None
+    }
+    untreated = [
+        {"channel_key": channel.key, "micro_reaction_key": path.micro_reaction_key}
+        for channel in channels
+        for path in channel.microreaction_paths
+        if path.transition_state_key is None and (channel.key, path.micro_reaction_key) not in treated
+    ]
+    if untreated:
+        warnings.append(
+            UploadWarning.from_code(
+                field="solve.channel_treatments",
+                code=W_NETWORK_CHANNEL_BARRIERLESS_TREATMENT_NOT_STATED,
+                context={"paths_not_stated": len(untreated), "depositor_supplied": {"paths": untreated}},
             )
         )
     return warnings

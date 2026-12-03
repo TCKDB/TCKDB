@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 46 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
-| `warn` | 27 | Accepts the payload and records a machine-readable warning. |
+| `block` | 49 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `warn` | 28 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 8 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 6 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **88** | |
+| **total** | **92** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 47 | the `code` field of the 422 error body — a client can branch on it |
-| `upload_warning` | 28 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+| `error_envelope` | 50 | the `code` field of the 422 error body — a client can branch on it |
+| `upload_warning` | 29 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 10 | *nothing carries a code* |
-| **total** | **88** | |
+| **total** | **92** | |
 
 ## Recorded divergences
 
@@ -1592,6 +1592,66 @@ Checks whose guarantee is narrower than their name suggests.
 - `refuse_reversible_contradiction` — `backend/app/services/kinetics_resolution.py::refuse_reversible_contradiction`
 
 **Escape hatch.** State the same value on the record and on its reaction, or omit it on the record.
+
+## Settings of a network solve
+
+### 89. A computed solve states its energy grid (a grain size or a grain count), the transport record behind the Lennard-Jones parameters of each well and bath gas, whether its master equation was resolved in E or in E and J, and the treatment of each barrierless path; a solve that leaves one out is told so (a reported solve is not asked, and a missing maximum energy is not reported).
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `warn` |
+| **Code** | `network_solve_energy_grid_not_stated`, `network_solve_lennard_jones_not_linked`, `network_solve_resolution_not_stated`, `network_channel_barrierless_treatment_not_stated` |
+| **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+
+**Enforced at.**
+
+- `collect_network_solve_completeness_warnings` — `backend/app/services/provenance_warnings.py::collect_network_solve_completeness_warnings`
+
+**Escape hatch.** The deposit is accepted and nothing is assumed in place of what was not stated.
+
+### 90. A transport record a solve cites for a species is a record of that species entry, holds a Lennard-Jones sigma and epsilon, and the species is a participant of a state of the network or a bath gas of the solve.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `network_solve_transport_species_mismatch`, `network_solve_transport_no_lennard_jones`, `network_solve_transport_species_outside_solve` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `assert_lennard_jones_of_species` — `backend/app/services/network_solve_links.py::assert_lennard_jones_of_species`
+- `persist_solve_transport_links` — `backend/app/services/network_solve_links.py::persist_solve_transport_links`
+
+**Escape hatch.** Cite a transport record of the species that holds the pair, or leave the link out.
+
+### 91. Two channel paths of a solve that are the same elementary reaction through the same transition state (or both barrierless) state the same rate treatment and cite the same high-pressure-limit rate.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `network_channel_treatment_inconsistent` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `persist_solve_channel_treatments` — `backend/app/services/network_solve_links.py::persist_solve_channel_treatments`
+
+**Escape hatch.** State one treatment for the path under every channel that names it.
+
+### 92. A path treated by inverse Laplace transform cites a stored kinetics record of the path's own reaction whose pressure context is the high-pressure limit, and no other treatment cites one.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `network_channel_ilt_kinetics_required`, `network_channel_high_pressure_kinetics_without_ilt`, `network_channel_ilt_kinetics_reaction_mismatch`, `network_channel_ilt_kinetics_not_high_pressure_limit` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `ChannelTreatmentIn.validate_inverse_laplace_cites_kinetics` — `backend/app/schemas/workflows/network_pdep_upload.py::ChannelTreatmentIn.validate_inverse_laplace_cites_kinetics`
+- `assert_high_pressure_limit_rate_of` — `backend/app/services/network_solve_links.py::assert_high_pressure_limit_rate_of`
+
+**Escape hatch.** Deposit the high-pressure-limit rate of the path's reaction with pressure_context high_p_limit and cite it, or state the treatment that was used.
 
 ---
 

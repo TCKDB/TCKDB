@@ -250,6 +250,8 @@ def _blocks(db_session, world):
         ("NetworkSourceCalculationSummary", solve_record("source_calculations")),
         ("NetworkChannelMicroreactionSummary", network("channels")),
         ("NetworkSolveStateEnergySourceSummary", solve_record("state_energies")),
+        ("NetworkSolveCollisionParameterSummary", solve_record("collision_parameters")),
+        ("NetworkSolveChannelTreatmentSummary", solve_record("channel_treatments")),
         (
             "NetworkKineticsBatchFitEvaluation",
             lambda: evaluate_network_kinetics_batch(

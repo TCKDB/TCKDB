@@ -34,7 +34,7 @@ from pydantic import Field, StrictInt, StringConstraints, field_validator, model
 
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.common import SchemaBase
-from tckdb_schemas.enums import NetworkRepresentationRole
+from tckdb_schemas.enums import NetworkMasterEquationResolution, NetworkRepresentationRole
 
 __all__ = [
     "NETWORK_DECLARATION_VERSIONS",
@@ -53,6 +53,7 @@ __all__ = [
     "NetworkDeterminationDeclaration",
     "NetworkFitOrigin",
     "NetworkLump",
+    "NetworkMasterEquationResolution",
     "NetworkMicrocanonicalTreatment",
     "NetworkObservable",
     "NetworkObservableDeclaration",
@@ -577,6 +578,8 @@ class NetworkProtocolDeclaration(SchemaBase):
     columns and rows and are not repeated here.
 
     :param version: Only the integer ``1``.
+    :param resolution: Whether the master equation was resolved in the energy alone (``energy``) or in the energy
+        and the total angular momentum (``energy_angular_momentum``).
     """
 
     version: StrictInt
@@ -587,6 +590,7 @@ class NetworkProtocolDeclaration(SchemaBase):
     conformer_treatment: NetworkConformerTreatment | None = None
     tunneling_treatment: NetworkTunnelingTreatment | None = None
     collision_frequency_model: NetworkCollisionFrequencyModel | None = None
+    resolution: NetworkMasterEquationResolution | None = None
 
     @field_validator("version")
     @classmethod

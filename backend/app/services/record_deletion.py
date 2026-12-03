@@ -208,10 +208,12 @@ def _network_solve_owned() -> tuple[OwnedTable, ...]:
             "network_kinetics_determination",
             "network_solve_bath_gas",
             "network_solve_channel_barrier",
+            "network_solve_channel_treatment",
             "network_solve_energy_transfer",
             "network_solve_source_calculation",
             "network_solve_state_energy",
             "network_solve_state_energy_source",
+            "network_solve_transport",
         ),
     )
     fit = direct[0]
@@ -374,12 +376,21 @@ CITATIONS: tuple[Citation, ...] = (
         "structure_determination",
         _DETERMINATION,
     ),
+    # -- kinetics --
+    Citation("network_solve_channel_treatment", "high_pressure_kinetics_id", "kinetics", "network_solve", _SOLVE),
     # -- network --
     Citation("network_solve", "network_id", "network", "network_solve", _SELF),
     Citation("kinetics_determination", "target_network_channel_id", "network_channel", "kinetics_determination", _SELF),
     Citation("network_kinetics", "channel_id", "network_channel", "network_solve", _SOLVE),
     Citation("network_kinetics_determination", "channel_id", "network_channel", "network_solve", _SOLVE),
     Citation("network_solve_channel_barrier", "channel_id", "network_channel", "network_solve", _SOLVE),
+    Citation(
+        "network_solve_channel_treatment",
+        "channel_microreaction_id",
+        "network_channel_microreaction",
+        "network_solve",
+        _SOLVE,
+    ),
     Citation("network_solve_energy_transfer", "state_id", "network_state", "network_solve", _SOLVE),
     Citation("network_solve_state_energy", "state_id", "network_state", "network_solve", _SOLVE),
     Citation("network_solve_state_energy_source", "state_id", "network_state", "network_solve", _SOLVE),
@@ -445,6 +456,8 @@ CITATIONS: tuple[Citation, ...] = (
         "structure_determination",
         _DETERMINATION,
     ),
+    # -- transport --
+    Citation("network_solve_transport", "transport_id", "transport", "network_solve", _SOLVE),
 )
 
 

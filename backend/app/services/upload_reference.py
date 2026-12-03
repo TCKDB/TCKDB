@@ -128,6 +128,12 @@ W_UNKNOWN_NETWORK_CHANNEL = "unknown_network_channel"
 #: caller whether a solve it cannot see exists.
 W_UNKNOWN_NETWORK_SOLVE_REF = "unknown_network_solve_ref"
 
+#: A solve's ``transport_sources[].transport_ref`` names no transport record.
+W_UNKNOWN_TRANSPORT_REF = "unknown_transport_ref"
+
+#: A solve's ``channel_treatments[].high_pressure_kinetics_ref`` names no kinetics record.
+W_UNKNOWN_KINETICS_REF = "unknown_kinetics_ref"
+
 #: A ``conformer_selection.conformer_group_ref`` names no conformer group.
 #: Its own code rather than
 #: :data:`app.services.conformer_selection_locator.W_UNKNOWN_CONFORMER_SELECTION`,
@@ -214,10 +220,12 @@ __all__ = [
     "W_UNKNOWN_CALCULATION_REF",
     "W_UNKNOWN_CONFORMER_GROUP_REF",
     "W_UNKNOWN_KINETICS_DETERMINATION_REF",
+    "W_UNKNOWN_KINETICS_REF",
     "W_UNKNOWN_NETWORK_CHANNEL",
     "W_UNKNOWN_NETWORK_KINETICS_REF",
     "W_UNKNOWN_NETWORK_SOLVE_REF",
     "W_UNKNOWN_STATMECH_REF",
     "W_UNKNOWN_TRANSITION_STATE_ENTRY_REF",
+    "W_UNKNOWN_TRANSPORT_REF",
     "unknown_reference",
 ]

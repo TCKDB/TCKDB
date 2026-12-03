@@ -156,6 +156,10 @@ REGISTER_ENTRY: dict[str, int] = {
     "one_electron_hf_substitution": 83,
     "conformer_basin_wide": 84,
     "output_log_not_fully_read": 85,
+    "network_solve_energy_grid_not_stated": 89,
+    "network_solve_lennard_jones_not_linked": 89,
+    "network_solve_resolution_not_stated": 89,
+    "network_channel_barrierless_treatment_not_stated": 89,
 }
 
 #: Codes whose subject is a shared, deduplicated identity row (a species, a reaction, a literature entry, a ref

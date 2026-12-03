@@ -1570,6 +1570,31 @@ class NetworkRepresentationRole(str, Enum):
     overlapping_contribution = "overlapping_contribution"
 
 
+class NetworkMasterEquationResolution(str, Enum):
+    """What the master equation of a solve was resolved in.
+
+    ``energy``: a one-dimensional master equation in the total energy E. ``energy_angular_momentum``: a
+    two-dimensional one in E and the total angular momentum J.
+    """
+
+    energy = "energy"
+    energy_angular_momentum = "energy_angular_momentum"
+
+
+class NetworkChannelRateTreatment(str, Enum):
+    """How the microcanonical rate of one elementary path of a solve was obtained.
+
+    ``rrkm``: RRKM theory at a fixed transition state. ``variational_tst``: a variationally located dividing
+    surface. ``phase_space_theory``: phase space theory. ``inverse_laplace_transform``: k(E) from the inverse Laplace
+    transform of a high-pressure-limit rate, which the row then cites.
+    """
+
+    rrkm = "rrkm"
+    variational_tst = "variational_tst"
+    phase_space_theory = "phase_space_theory"
+    inverse_laplace_transform = "inverse_laplace_transform"
+
+
 class NetworkSolveCalculationRole(str, Enum):
     well_energy = "well_energy"
     barrier_energy = "barrier_energy"

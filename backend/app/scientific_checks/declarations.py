@@ -121,6 +121,7 @@ from app.api.routes import lookup as lookup_routes
 from app.chemistry import species as chemistry_species
 from app.chemistry import stereo as chemistry_stereo
 from app.chemistry import units as chemistry_units
+from app.schemas.workflows import network_pdep_upload
 from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 from app.scientific_checks import (
     CheckTier,
@@ -152,6 +153,7 @@ from app.services import (
     kinetics_declaration_resolution,
     kinetics_resolution,
     network_energy_sources,
+    network_solve_links,
     observation_identity_attach,
     output_log_coverage,
     parameter_reconciliation,
@@ -174,8 +176,13 @@ from app.services.artifact_integrity import record_integrity_observation
 from app.services.artifact_storage import load_artifact_bytes
 from app.services.network_surface import state_surface
 from app.services.provenance_warnings import (
+    W_NETWORK_CHANNEL_BARRIERLESS_TREATMENT_NOT_STATED,
+    W_NETWORK_SOLVE_ENERGY_GRID_NOT_STATED,
+    W_NETWORK_SOLVE_LENNARD_JONES_NOT_LINKED,
+    W_NETWORK_SOLVE_RESOLUTION_NOT_STATED,
     W_NETWORK_WIDE_ENERGY_TRANSFER,
     W_REPORTED_NETWORK_SOLVE,
+    collect_network_solve_completeness_warnings,
 )
 from app.services.relative_conformer_energy import compare as relative_conformer_energy_compare
 from app.services.scientific_read import species_calculations_search
@@ -1663,6 +1670,93 @@ CHECK_NETWORK_WELL_IS_ONE_SPECIES = ScientificCheck(
     channel=CodeChannel.error_envelope,
     enforced_by=(PythonCheck(network_pdep.refuse_well_not_single_species),),
     escape_hatch="Declare a state of two species as bimolecular and of three as termolecular.",
+)
+
+
+# ---------------------------------------------------------------------------
+# Settings of a network solve
+# ---------------------------------------------------------------------------
+
+CHECK_A_COMPUTED_SOLVE_STATES_ITS_SETTINGS = ScientificCheck(
+    group="Settings of a network solve",
+    sort_key=1,
+    code=(
+        W_NETWORK_SOLVE_ENERGY_GRID_NOT_STATED,
+        W_NETWORK_SOLVE_LENNARD_JONES_NOT_LINKED,
+        W_NETWORK_SOLVE_RESOLUTION_NOT_STATED,
+        W_NETWORK_CHANNEL_BARRIERLESS_TREATMENT_NOT_STATED,
+    ),
+    asserts=(
+        "A computed solve states its energy grid (a grain size or a grain count), the transport record behind "
+        "the Lennard-Jones parameters of each well and bath gas, whether its master equation was resolved in E or "
+        "in E and J, and the treatment of each barrierless path; a solve that leaves one out is told so (a "
+        "reported solve is not asked, and a missing maximum energy is not reported)."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(collect_network_solve_completeness_warnings),),
+    escape_hatch="The deposit is accepted and nothing is assumed in place of what was not stated.",
+)
+
+CHECK_A_SOLVE_CITES_LENNARD_JONES_PARAMETERS_OF_ITS_OWN_SPECIES = ScientificCheck(
+    group="Settings of a network solve",
+    sort_key=2,
+    code=(
+        network_solve_links.W_NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH,
+        network_solve_links.W_NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES,
+        network_solve_links.W_NETWORK_SOLVE_TRANSPORT_SPECIES_OUTSIDE_SOLVE,
+    ),
+    asserts=(
+        "A transport record a solve cites for a species is a record of that species entry, holds a "
+        "Lennard-Jones sigma and epsilon, and the species is a participant of a state of the network or a bath "
+        "gas of the solve."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(
+        PythonCheck(network_solve_links.assert_lennard_jones_of_species),
+        PythonCheck(network_solve_links.persist_solve_transport_links),
+    ),
+    escape_hatch="Cite a transport record of the species that holds the pair, or leave the link out.",
+)
+
+CHECK_A_PATH_HAS_ONE_TREATMENT_IN_BOTH_DIRECTIONS = ScientificCheck(
+    group="Settings of a network solve",
+    sort_key=3,
+    code=network_solve_links.W_NETWORK_CHANNEL_TREATMENT_INCONSISTENT,
+    asserts=(
+        "Two channel paths of a solve that are the same elementary reaction through the same transition state "
+        "(or both barrierless) state the same rate treatment and cite the same high-pressure-limit rate."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(PythonCheck(network_solve_links.persist_solve_channel_treatments),),
+    escape_hatch="State one treatment for the path under every channel that names it.",
+)
+
+CHECK_AN_INVERSE_LAPLACE_TRANSFORM_CITES_A_HIGH_PRESSURE_LIMIT_RATE = ScientificCheck(
+    group="Settings of a network solve",
+    sort_key=4,
+    code=(
+        network_pdep_upload.W_NETWORK_CHANNEL_ILT_KINETICS_REQUIRED,
+        network_pdep_upload.W_NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT,
+        network_solve_links.W_NETWORK_CHANNEL_ILT_KINETICS_REACTION_MISMATCH,
+        network_solve_links.W_NETWORK_CHANNEL_ILT_KINETICS_NOT_HIGH_PRESSURE_LIMIT,
+    ),
+    asserts=(
+        "A path treated by inverse Laplace transform cites a stored kinetics record of the path's own reaction "
+        "whose pressure context is the high-pressure limit, and no other treatment cites one."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(
+        PythonCheck(network_pdep_upload.ChannelTreatmentIn.validate_inverse_laplace_cites_kinetics),
+        PythonCheck(network_solve_links.assert_high_pressure_limit_rate_of),
+    ),
+    escape_hatch=(
+        "Deposit the high-pressure-limit rate of the path's reaction with pressure_context high_p_limit and "
+        "cite it, or state the treatment that was used."
+    ),
 )
 
 

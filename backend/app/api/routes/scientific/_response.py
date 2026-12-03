@@ -402,6 +402,8 @@ NETWORK_SOLVE_RECORD_SECTIONS = IncludeGatedSections(
         "energy_transfer": ("energy_transfer",),
         "state_energies": ("state_energies",),
         "channel_barriers": ("channel_barriers",),
+        "collision_parameters": ("collision_parameters",),
+        "channel_treatments": ("channel_treatments",),
         "kinetics": ("kinetics",),
         "source_calculations": ("source_calculations",),
         "review": ("review_history",),

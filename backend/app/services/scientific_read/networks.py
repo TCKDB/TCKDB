@@ -22,7 +22,7 @@ payloads under explicit, bounded include tokens.
 
 from __future__ import annotations
 
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.api.config import settings
@@ -33,6 +33,7 @@ from app.db.models.common import (
     RecordReviewStatus,
     SubmissionRecordType,
 )
+from app.db.models.kinetics import Kinetics
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.literature import Literature
 from app.db.models.network import Network, NetworkReaction, NetworkSpecies
@@ -46,10 +47,12 @@ from app.db.models.network_pdep import (
     NetworkSolve,
     NetworkSolveBathGas,
     NetworkSolveChannelBarrier,
+    NetworkSolveChannelTreatment,
     NetworkSolveEnergyTransfer,
     NetworkSolveSourceCalculation,
     NetworkSolveStateEnergy,
     NetworkSolveStateEnergySource,
+    NetworkSolveTransport,
     NetworkState,
     NetworkStateParticipant,
 )
@@ -58,6 +61,7 @@ from app.db.models.record_review import RecordReview
 from app.db.models.software import Software, SoftwareRelease
 from app.db.models.species import Species, SpeciesEntry
 from app.db.models.transition_state import TransitionStateEntry
+from app.db.models.transport import Transport
 from app.db.models.workflow import WorkflowTool, WorkflowToolRelease
 from app.schemas.reads.scientific_common import (
     LevelOfTheorySummary,
@@ -79,6 +83,8 @@ from app.schemas.reads.scientific_network import (
     NetworkReviewEntry,
     NetworkSolveBathGasSummary,
     NetworkSolveChannelBarrierSummary,
+    NetworkSolveChannelTreatmentSummary,
+    NetworkSolveCollisionParameterSummary,
     NetworkSolveCoreBlock,
     NetworkSolveEnergyTransferSummary,
     NetworkSolveEvidenceSummary,
@@ -1109,6 +1115,8 @@ _SOLVE_LEGAL_INCLUDE_TOKENS: set[str] = {
     "energy_transfer",
     "state_energies",
     "channel_barriers",
+    "collision_parameters",
+    "channel_treatments",
     "source_calculations",
     "kinetics",
     "review",
@@ -1222,6 +1230,12 @@ def build_network_solve_record(
         )
         or 0
     )
+    collision_parameter_count = int(
+        session.scalar(_collision_parameter_rows(s.id, select(func.count()))) or 0
+    )
+    channel_treatment_count = int(
+        session.scalar(_channel_treatment_rows(s.id, select(func.count()), detail=detail)) or 0
+    )
     source_calculation_count = int(
         session.scalar(
             where_visible(
@@ -1279,6 +1293,8 @@ def build_network_solve_record(
         has_energy_transfer=energy_transfer_count > 0,
         has_state_energies=state_energy_count > 0,
         has_channel_barriers=channel_barrier_count > 0,
+        has_collision_parameters=collision_parameter_count > 0,
+        has_channel_treatments=channel_treatment_count > 0,
         has_source_calculations=source_calculation_count > 0,
         has_kinetics=kinetics_count > 0,
         has_review=_exists_review_for(
@@ -1301,6 +1317,14 @@ def build_network_solve_record(
     channel_barrier_block: list[NetworkSolveChannelBarrierSummary] | None = None
     if "channel_barriers" in includes:
         channel_barrier_block = _build_channel_barriers_for_solve(session, s.id, detail=detail)
+
+    collision_block: list[NetworkSolveCollisionParameterSummary] | None = None
+    if "collision_parameters" in includes:
+        collision_block = _build_collision_parameters_for_solve(session, s.id)
+
+    treatment_block: list[NetworkSolveChannelTreatmentSummary] | None = None
+    if "channel_treatments" in includes:
+        treatment_block = _build_channel_treatments_for_solve(session, s.id, detail=detail)
 
     sources_block: list[NetworkSourceCalculationSummary] | None = None
     if "source_calculations" in includes:
@@ -1326,6 +1350,8 @@ def build_network_solve_record(
         energy_transfer=et_block,
         state_energies=state_energy_block,
         channel_barriers=channel_barrier_block,
+        collision_parameters=collision_block,
+        channel_treatments=treatment_block,
         source_calculations=sources_block,
         kinetics=kinetics_block,
         review_history=review_block,
@@ -1569,6 +1595,110 @@ def _build_channel_barriers_for_solve(
             correction_convention=row.NetworkSolveChannelBarrier.correction_convention,
             convention_note=row.NetworkSolveChannelBarrier.convention_note,
             source_calculation_ref=row.source_calculation_ref,
+        )
+        for row in rows
+    ]
+
+
+def _collision_parameter_rows(solve_id: int, stmt):
+    """``stmt`` over the solve's transport links whose transport record the evidence rule shows."""
+    return where_visible(
+        stmt.select_from(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve_id),
+        linked_evidence_predicate(NetworkSolveTransport.transport_id, SubmissionRecordType.transport),
+    )
+
+
+def _build_collision_parameters_for_solve(
+    session: Session, solve_id: int
+) -> list[NetworkSolveCollisionParameterSummary]:
+    rows = session.execute(
+        _collision_parameter_rows(
+            solve_id,
+            select(
+                NetworkSolveTransport.transport_id,
+                SpeciesEntry.public_ref.label("species_entry_ref"),
+                Transport.public_ref.label("transport_ref"),
+                Transport.sigma_angstrom,
+                Transport.epsilon_over_k_k,
+            ),
+        )
+        .join(SpeciesEntry, SpeciesEntry.id == NetworkSolveTransport.species_entry_id)
+        .join(Transport, Transport.id == NetworkSolveTransport.transport_id)
+        .order_by(SpeciesEntry.public_ref)
+    ).all()
+    badges = fetch_review_badges(
+        session, record_type=SubmissionRecordType.transport, record_ids=[row.transport_id for row in rows]
+    )
+    return [
+        NetworkSolveCollisionParameterSummary(
+            species_entry_ref=row.species_entry_ref,
+            transport_ref=row.transport_ref,
+            sigma_angstrom=row.sigma_angstrom,
+            epsilon_over_k_k=row.epsilon_over_k_k,
+            review=badges[row.transport_id],
+        )
+        for row in rows
+    ]
+
+
+def _channel_treatment_rows(solve_id: int, stmt, *, detail: bool):
+    """``stmt`` over the solve's channel treatments.
+
+    A path's transition-state entry is shown as a channel barrier's is: the record floor for a list row, the evidence
+    rule for a served solve detail. A row whose cited kinetics record is withheld stays: the path is still treated.
+    """
+    stmt = (
+        stmt.select_from(NetworkSolveChannelTreatment)
+        .join(
+            NetworkChannelMicroReaction,
+            NetworkChannelMicroReaction.id == NetworkSolveChannelTreatment.channel_microreaction_id,
+        )
+        .where(NetworkSolveChannelTreatment.solve_id == solve_id)
+    )
+    entry_id = NetworkChannelMicroReaction.transition_state_entry_id
+    entry_shown = shown_predicate(entry_id, SubmissionRecordType.transition_state_entry, detail=detail)
+    return where_visible(stmt, None if entry_shown is None else or_(entry_id.is_(None), entry_shown))
+
+
+def _cited_rate_join():
+    """``kinetics.id = high_pressure_kinetics_id`` that holds only for a rate the evidence rule shows, so the ref of a
+    rejected or deprecated rate reads as null on a row that is kept."""
+    on = Kinetics.id == NetworkSolveChannelTreatment.high_pressure_kinetics_id
+    visible = linked_evidence_predicate(Kinetics.id, SubmissionRecordType.kinetics)
+    return on if visible is None else and_(on, visible)
+
+
+def _build_channel_treatments_for_solve(
+    session: Session, solve_id: int, *, detail: bool = False
+) -> list[NetworkSolveChannelTreatmentSummary]:
+    rows = session.execute(
+        _channel_treatment_rows(
+            solve_id,
+            select(
+                NetworkSolveChannelTreatment.treatment,
+                NetworkChannel.channel_key,
+                ReactionEntry.public_ref.label("reaction_entry_ref"),
+                TransitionStateEntry.public_ref.label("transition_state_entry_ref"),
+                Kinetics.public_ref.label("high_pressure_kinetics_ref"),
+            ),
+            detail=detail,
+        )
+        .join(NetworkChannel, NetworkChannel.id == NetworkChannelMicroReaction.channel_id)
+        .join(ReactionEntry, ReactionEntry.id == NetworkChannelMicroReaction.reaction_entry_id)
+        .outerjoin(
+            TransitionStateEntry, TransitionStateEntry.id == NetworkChannelMicroReaction.transition_state_entry_id
+        )
+        .outerjoin(Kinetics, _cited_rate_join())
+        .order_by(NetworkChannel.channel_key, ReactionEntry.public_ref, TransitionStateEntry.public_ref)
+    ).all()
+    return [
+        NetworkSolveChannelTreatmentSummary(
+            channel_key=row.channel_key,
+            reaction_entry_ref=row.reaction_entry_ref,
+            transition_state_entry_ref=row.transition_state_entry_ref,
+            path_kind="barrierless" if row.transition_state_entry_ref is None else "saddle_point",
+            treatment=row.treatment,
+            high_pressure_kinetics_ref=row.high_pressure_kinetics_ref,
         )
         for row in rows
     ]

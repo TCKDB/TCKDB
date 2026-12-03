@@ -39,6 +39,7 @@ from app.db.models.common import (
     EnergyZeroConvention,
     NetworkChannelKind,
     NetworkChannelMechanism,
+    NetworkChannelRateTreatment,
     NetworkEnergyTransferScope,
     NetworkKineticsModelKind,
     NetworkSolveCalculationRole,
@@ -598,6 +599,36 @@ class NetworkSolveChannelBarrierSummary(BaseModel):
     source_calculation_ref: str | None = None
 
 
+class NetworkSolveCollisionParameterSummary(BaseModel):
+    """The Lennard-Jones parameters a solve used for one species, with the transport record they are from.
+
+    One row per link the depositor stated; a species with no row was not linked, and nothing is filled in from
+    another transport record of the species. ``review`` is the transport record's own review badge.
+    """
+
+    species_entry_ref: str
+    transport_ref: str
+    sigma_angstrom: float
+    epsilon_over_k_k: float
+    review: RecordReviewBadge
+
+
+class NetworkSolveChannelTreatmentSummary(BaseModel):
+    """How a solve obtained the microcanonical rate of one channel path.
+
+    One row per treatment the depositor stated. ``transition_state_entry_ref`` is ``null`` for a barrierless
+    path. ``high_pressure_kinetics_ref`` is the high-pressure-limit rate an ``inverse_laplace_transform`` started
+    from. It is ``null`` for every other treatment, and for a transform whose rate the read profile withholds.
+    """
+
+    channel_key: str
+    reaction_entry_ref: str
+    transition_state_entry_ref: str | None = None
+    path_kind: Literal["saddle_point", "barrierless"]
+    treatment: NetworkChannelRateTreatment
+    high_pressure_kinetics_ref: str | None = None
+
+
 class NetworkSolveEvidenceSummary(BaseModel):
     """Bounded evidence projection for one network solve."""
 
@@ -618,6 +649,8 @@ class AvailableNetworkSolveSections(BaseModel):
     has_energy_transfer: bool
     has_state_energies: bool
     has_channel_barriers: bool
+    has_collision_parameters: bool = False
+    has_channel_treatments: bool = False
     has_source_calculations: bool
     has_kinetics: bool
     has_review: bool
@@ -655,6 +688,8 @@ class ScientificNetworkSolveRecord(BaseModel):
     energy_transfer: list[NetworkSolveEnergyTransferSummary] | None = None
     state_energies: list[NetworkSolveStateEnergySummary] | None = None
     channel_barriers: list[NetworkSolveChannelBarrierSummary] | None = None
+    collision_parameters: list[NetworkSolveCollisionParameterSummary] | None = None
+    channel_treatments: list[NetworkSolveChannelTreatmentSummary] | None = None
     source_calculations: list[NetworkSourceCalculationSummary] | None = None
     kinetics: list[NetworkKineticsSummary] | None = None
     review_history: list[NetworkReviewEntry] | None = None

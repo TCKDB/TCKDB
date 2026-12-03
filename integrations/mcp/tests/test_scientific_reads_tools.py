@@ -179,6 +179,27 @@ def test_network_kinetics_points_are_explicit_only() -> None:
     client.close()
 
 
+_SOLVE_SECTIONS = ["state_energies", "channel_barriers", "collision_parameters", "channel_treatments"]
+
+
+@pytest.mark.parametrize("token", _SOLVE_SECTIONS)
+def test_network_solve_tools_forward_each_solve_section(token: str) -> None:
+    captured: list[dict[str, Any]] = []
+    client = _make_client(_capture_handler(captured))
+    dispatch_tool("tckdb_network_solve_detail", {"network_solve_ref": "nsolve_abc", "include": [token]}, client, _cfg())
+    assert captured[0]["query"]["include"] == token
+    dispatch_tool("tckdb_network_solve_search", {"network_solve_ref": "nsolve_abc", "include": [token]}, client, _cfg())
+    assert captured[1]["body"]["include"] == [token]
+    client.close()
+
+
+def test_network_solve_include_tokens_are_ones_the_server_accepts() -> None:
+    source = Path(__file__).resolve().parents[3] / "backend" / "app" / "services" / "scientific_read" / "networks.py"
+    block = source.read_text().split("_SOLVE_LEGAL_INCLUDE_TOKENS: set[str] = {", 1)[1].split("}", 1)[0]
+    served = {token.strip().strip('",') for token in block.splitlines() if token.strip()}
+    assert set(_SOLVE_SECTIONS) <= tools.NETWORK_SOLVE_INCLUDES <= served
+
+
 def test_network_kinetics_plog_response_is_forwarded_unchanged() -> None:
     response = {
         "network_kinetics_ref": "nkin_abc",
