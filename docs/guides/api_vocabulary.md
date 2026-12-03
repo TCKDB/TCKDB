@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 121 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 424 | `backend/app/api/code_catalogue.py` |
-| **total** | **764** | |
+| Refusal codes a caller can receive | 425 | `backend/app/api/code_catalogue.py` |
+| **total** | **765** | |
 
 ## How a record is named
 
@@ -839,7 +839,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (332 codes)
+### HTTP 422 (333 codes)
 
 | Code | Names |
 | --- | --- |
@@ -1146,6 +1146,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `thermo_target_group_not_allowed` | a relationship — read `context` |
 | `thermo_target_group_owner_mismatch` | a relationship — read `context` |
 | `thermo_target_group_required` | a relationship — read `context` |
+| `thermo_target_required` | a thing |
 | `thermoml_doi_conflict` | a relationship — read `context` |
 | `thermoml_file_too_large` | a relationship — read `context` |
 | `thermoml_invalid_base64` | a thing |
