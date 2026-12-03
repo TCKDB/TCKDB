@@ -22,7 +22,7 @@ from pathlib import Path
 from tckdb_schemas.enthalpy_reference import enthalpy_reference_error
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.arc_ingestion.thermo_target import arc_thermo_target, conformer_key  # noqa: E402
+from scripts.arc_ingestion.thermo_target import arc_thermo_target, conformer_key
 
 _CALMOLK_TO_JMOLK = 4.184
 _KJMOL_TO_HARTREE = 1.0 / 2625.5
