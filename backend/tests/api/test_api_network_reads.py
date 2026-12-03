@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.db.models.common import (
     ArrheniusAUnits,
     NetworkKineticsModelKind,
+    NetworkSolveMethod,
     PressureUnit,
     TemperatureUnit,
 )
@@ -187,6 +188,7 @@ def _pdep_payload(name: str = "ethyl + O2") -> dict:
         ],
         "solve": {
             "me_method": "reservoir_state",
+            "software_release": {"name": "Arkane", "version": "3.2.0"},
             "tmin_k": 300,
             "tmax_k": 2000,
             "pmin_bar": 0.01,
@@ -536,7 +538,7 @@ class TestChannelKinetics:
         channel_id = _first_channel_id(db_session, network_id)
 
         # Insert a second solve on the same network directly.
-        other_solve = NetworkSolve(network_id=network_id, me_method="alt")
+        other_solve = NetworkSolve(network_id=network_id, me_method=NetworkSolveMethod.modified_strong_collision)
         db_session.add(other_solve)
         db_session.flush()
 
@@ -712,7 +714,7 @@ class TestStructuralEmpty:
         """
         net_id = _bare_network(db_session, "no-channels")
         # Add a solve directly so solve_count > 0 but channels remain empty.
-        db_session.add(NetworkSolve(network_id=net_id, me_method="curated"))
+        db_session.add(NetworkSolve(network_id=net_id, me_method=NetworkSolveMethod.other, note="curated"))
         db_session.flush()
 
         resp = client.get(f"/api/v1/networks/{net_id}")

@@ -1,0 +1,26 @@
+Arkane execution initiated at Tue Jul 23 14:07:31 2024
+
+################################################################
+#                                                              #
+# Automated Reaction Kinetics and Network Exploration (Arkane) #
+#                                                              #
+#   Version: 3.2.0                                             #
+#   Website: http://reactionmechanismgenerator.github.io/      #
+#                                                              #
+################################################################
+
+The current git HEAD for RMG-Py is:
+	b53f63bf7826440c1e410e311136fa606167c332
+	Tue Jan 30 17:19:07 2024 -0500
+
+The current git HEAD for RMG-database is:
+	f058b76c0e7b3bf88b216b79d86ef6dd67f104e7
+	Fri Feb 24 13:39:43 2023 -0500
+
+Loading species N2H4...
+Loading species H2NN...
+Loading species H2...
+Loading transition state TS1...
+Loading species nitrogen...
+Loading reaction N2H4 <=> H2 + NH2N...
+Loading network hydrazine...

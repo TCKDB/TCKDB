@@ -3592,6 +3592,13 @@ class TCKDBClient:
         master-equation inputs this database holds, ``"reported"`` for k(T,P)
         transcribed from a publication. Every solve record carries the same
         token, so the distinction is also readable without filtering.
+
+        ``solve_method`` filters by master-equation method and takes one of
+        the tokens a solve record's ``me_method`` carries:
+        ``"modified_strong_collision"``, ``"reservoir_state"``,
+        ``"chemically_significant_eigenvalues"``,
+        ``"simulation_least_squares"`` or ``"other"``. The server refuses
+        any other text with a 422.
         """
 
         body = {

@@ -1579,7 +1579,7 @@ Notes:
 - `literature_id`
 - `software_release_id`
 - `workflow_tool_release_id`
-- `me_method`
+- `me_method` (enum `network_solve_method`: `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`)
 - `interpolation_model`
 - `grain_size_cm_inv`
 - `grain_count`

@@ -390,6 +390,18 @@ def parse_pdep_arrhenius_reactions(text: str) -> list[PlogFit]:
 
 
 @dataclass
+class CollisionModel:
+    """A species' ``collisionModel = TransportData(...)``, each quantity as ``(value, units)`` as written."""
+
+    sigma: tuple[float, str] | None = None
+    epsilon: tuple[float, str] | None = None
+    dipole_moment: tuple[float, str] | None = None
+    polarizability: tuple[float, str] | None = None
+    rotational_relaxation: float | None = None
+    comment: str | None = None
+
+
+@dataclass
 class InputSpecies:
     label: str
     data_file: str | None            # e.g. 'Data/N2H4.py' (None for bath gas)
@@ -398,6 +410,7 @@ class InputSpecies:
     e0_kj_mol: float | None = None   # for non-ab-initio species (bath gas)
     spin_multiplicity: int | None = None
     optical_isomers: int | None = None
+    collision_model: CollisionModel | None = None
 
 
 @dataclass
@@ -437,6 +450,9 @@ class PressureDependence:
     interpolation_model: str | None
     n_cheb_t: int | None
     n_cheb_p: int | None
+    # ``activeJRotor`` / ``activeKRotor`` as written; None when the block does not set the keyword.
+    active_j_rotor: bool | None = None
+    active_k_rotor: bool | None = None
 
 
 @dataclass
@@ -462,6 +478,47 @@ class ArkaneInput:
 def _first(pattern: str, text: str, flags: int = 0) -> str | None:
     m = re.search(pattern, text, flags)
     return m.group(1) if m else None
+
+
+def _parse_collision_model(block: str) -> CollisionModel | None:
+    """Read the ``TransportData(...)`` of one ``species(...)`` block."""
+    body = extract_first_call(block, "TransportData")
+    if body is None:
+        return None
+    relaxation = _first(r"\brotrelaxcollnum\s*=\s*([-\d.eE+]+)", body)
+    return CollisionModel(
+        sigma=_extract_value_units(body, "sigma"),
+        epsilon=_extract_value_units(body, "epsilon"),
+        dipole_moment=_extract_value_units(body, "dipoleMoment"),
+        polarizability=_extract_value_units(body, "polarizability"),
+        rotational_relaxation=float(relaxation) if relaxation else None,
+        comment=_first(r'comment\s*=\s*"""(.*?)"""', body, re.DOTALL)
+        or _first(r"comment\s*=\s*['\"]([^'\"]*)['\"]", body),
+    )
+
+
+def _keyword_flag(block: str, name: str) -> bool | None:
+    """``name = True|False`` on a line of its own that is not commented out; None when absent."""
+    value = _first(rf"^[ \t]*{name}\s*=\s*(True|False)\b", block, re.MULTILINE)
+    return None if value is None else value == "True"
+
+
+@dataclass
+class ArkaneLogHeader:
+    """What the banner of an ``arkane.log`` states about the program that ran."""
+
+    version: str | None
+    rmg_py_commit: str | None
+
+
+def parse_arkane_log(text: str) -> ArkaneLogHeader:
+    """Read the Arkane version and the RMG-Py git HEAD from the first banner of an ``arkane.log``."""
+    banner = re.search(r"\(Arkane\)\s*#\s*\n(?:#.*\n)*?#\s*Version:\s*(\S+)", text)
+    commit = re.search(r"The current git HEAD for RMG-Py is:\s*\n\s*([0-9a-f]{40})\b", text)
+    return ArkaneLogHeader(
+        version=banner.group(1) if banner else None,
+        rmg_py_commit=commit.group(1) if commit else None,
+    )
 
 
 def parse_input_file(text: str) -> ArkaneInput:
@@ -503,6 +560,7 @@ def parse_input_file(text: str) -> ArkaneInput:
             e0_kj_mol=(e0[0] if e0 and e0[1] == "kJ/mol" else None),
             spin_multiplicity=int(spin) if spin else None,
             optical_isomers=int(optical) if optical else None,
+            collision_model=_parse_collision_model(block),
         )
 
     # --- transitionState(...) blocks ---
@@ -595,6 +653,8 @@ def parse_input_file(text: str) -> ArkaneInput:
             interpolation_model=interp_m.group(1) if interp_m else None,
             n_cheb_t=int(interp_m.group(2)) if interp_m else None,
             n_cheb_p=int(interp_m.group(3)) if interp_m else None,
+            active_j_rotor=_keyword_flag(pb, "activeJRotor"),
+            active_k_rotor=_keyword_flag(pb, "activeKRotor"),
         )
 
     # --- energyTransferModel (first SingleExponentialDown found) ---

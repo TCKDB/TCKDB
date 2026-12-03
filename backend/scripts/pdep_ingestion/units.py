@@ -62,3 +62,52 @@ def ea_to_kj_mol(value: float, units: str) -> float:
     if units == "cal/mol":
         return value * KJ_PER_KCAL / 1000.0
     raise ValueError(f"Unexpected Ea units {units!r} (expected kJ/mol, J/mol, kcal/mol, cal/mol).")
+
+
+# Molar gas constant in J/(mol K) (CODATA 2018, exact).
+GAS_CONSTANT_J_MOL_K: float = 8.31446261815324
+
+# 1 debye = 3.33564e-30 C m.
+COULOMB_METRE_PER_DEBYE: float = 3.33564e-30
+
+
+def sigma_to_angstrom(value: float, units: str) -> float:
+    """Convert a Lennard-Jones collision diameter to angstrom."""
+    if units in ("angstrom", "angstroms"):
+        return value
+    if units == "nm":
+        return value * 10.0
+    if units == "m":
+        return value * 1.0e10
+    raise ValueError(f"Unexpected sigma units {units!r} (expected angstrom, nm, m).")
+
+
+def epsilon_to_kelvin(value: float, units: str) -> float:
+    """Convert a Lennard-Jones well depth to epsilon/k_B in K."""
+    if units == "K":
+        return value
+    if units == "J/mol":
+        return value / GAS_CONSTANT_J_MOL_K
+    if units == "kJ/mol":
+        return value * 1000.0 / GAS_CONSTANT_J_MOL_K
+    if units == "kcal/mol":
+        return value * KJ_PER_KCAL * 1000.0 / GAS_CONSTANT_J_MOL_K
+    if units == "cal/mol":
+        return value * KJ_PER_KCAL / GAS_CONSTANT_J_MOL_K
+    raise ValueError(f"Unexpected epsilon units {units!r} (expected K, J/mol, kJ/mol, kcal/mol, cal/mol).")
+
+
+def dipole_to_debye(value: float, units: str) -> float:
+    """Convert a dipole moment to debye."""
+    if units in ("De", "debye", "D"):
+        return value
+    if units == "C*m":
+        return value / COULOMB_METRE_PER_DEBYE
+    raise ValueError(f"Unexpected dipole moment units {units!r} (expected De, C*m).")
+
+
+def polarizability_to_angstrom3(value: float, units: str) -> float:
+    """Convert a polarizability volume to cubic angstrom."""
+    if units in ("angstrom^3", "angstroms^3"):
+        return value
+    raise ValueError(f"Unexpected polarizability units {units!r} (expected angstroms^3).")

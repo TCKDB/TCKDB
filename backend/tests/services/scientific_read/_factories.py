@@ -1946,7 +1946,7 @@ def make_network_solve(
     session: Session,
     *,
     network,
-    me_method: str | None = "RRKM/ME",
+    me_method: "NetworkSolveMethod | str | None" = "reservoir_state",
     tmin_k: float | None = 300.0,
     tmax_k: float | None = 2000.0,
     pmin_bar: float | None = 0.01,
@@ -1957,13 +1957,13 @@ def make_network_solve(
     note: str | None = None,
     kind=None,
 ):
-    from app.db.models.common import NetworkSolveKind
+    from app.db.models.common import NetworkSolveKind, NetworkSolveMethod
     from app.db.models.network_pdep import NetworkSolve
 
     row = NetworkSolve(
         network_id=network.id,
         kind=kind if kind is not None else NetworkSolveKind.computed,
-        me_method=me_method,
+        me_method=NetworkSolveMethod(me_method) if me_method is not None else None,
         tmin_k=tmin_k,
         tmax_k=tmax_k,
         pmin_bar=pmin_bar,

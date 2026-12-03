@@ -29,6 +29,15 @@ COMMON_SEARCH_FIELDS = REVIEW_FIELDS | PAGING_FIELDS | frozenset({"include", "so
 #: A network surface key as the backend accepts it: ``<formula>.q<integer charge>``.
 SURFACE_KEY_PATTERN = r"^([A-Z][a-z]?([1-9][0-9]*)?)+\.q(0|-?[1-9][0-9]*)$"
 
+#: The master-equation method tokens the backend's ``solve_method`` filter accepts.
+NETWORK_SOLVE_METHODS: tuple[str, ...] = (
+    "modified_strong_collision",
+    "reservoir_state",
+    "chemically_significant_eigenvalues",
+    "simulation_least_squares",
+    "other",
+)
+
 
 @dataclass(frozen=True)
 class SearchTool:
@@ -365,7 +374,7 @@ _register_search(
 _register_search(
     SearchTool(
         name="tckdb_network_solve_search",
-        description="Search network solve records by solve/network refs, origin kind (computed vs literature-reported), conditions, kinetics flags, method, and review state.",
+        description="Search network solve records by solve/network refs, origin kind (computed vs literature-reported), master-equation method (solve_method, one of a fixed list of tokens), conditions, kinetics flags, level-of-theory method, and review state.",
         method="POST",
         path="/scientific/network-solves/search",
         fields=COMMON_SEARCH_FIELDS
@@ -666,6 +675,7 @@ def run_search(client: TCKDBHttpClient, config: Config, tool: SearchTool, argume
     args = dict(arguments or {})
     _reject_integer_fields(args, tool.rejected_integer_fields)
     _reject_unknown(args, tool.fields)
+    _validate_solve_method(args.get("solve_method"))
     _require_one(args, tool.required_one_of)
     _validate_surface_key(args.get("surface_key"))
     include = _validate_include(args.get("include", []), tool.include_tokens)
@@ -767,6 +777,8 @@ def _schema_for_field(field: str) -> dict[str, Any]:
         return {"type": "array", "items": {"type": "string", "minLength": 1}}
     if field == "surface_key":
         return {"type": "string", "pattern": SURFACE_KEY_PATTERN}
+    if field == "solve_method":
+        return {"type": "string", "enum": list(NETWORK_SOLVE_METHODS)}
     return {"type": "string"}
 
 
@@ -777,6 +789,13 @@ def _validate_surface_key(value: Any) -> None:
         raise invalid_input(
             f"surface_key must be <formula>.q<integer charge>, such as 'H4N2.q0' or 'CHO2.q-1'; got {value!r}"
         )
+
+
+def _validate_solve_method(value: Any) -> None:
+    if value is None:
+        return
+    if value not in NETWORK_SOLVE_METHODS:
+        raise invalid_input(f"solve_method must be one of {', '.join(NETWORK_SOLVE_METHODS)}; got {value!r}")
 
 
 def _reject_integer_fields(args: dict[str, Any], fields: frozenset[str]) -> None:

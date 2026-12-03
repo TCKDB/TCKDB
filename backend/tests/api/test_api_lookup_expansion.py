@@ -175,6 +175,7 @@ def _pdep_payload(name: str = "net-lookup") -> dict:
         }],
         "solve": {
             "me_method": "reservoir_state",
+            "software_release": {"name": "Arkane", "version": "3.2.0"},
             "tmin_k": 300, "tmax_k": 2000,
             "pmin_bar": 0.01, "pmax_bar": 100,
             "grain_count": 250,
