@@ -73,6 +73,7 @@ from app.db.models.record_review import RecordReview
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_record_supersession import supersede_scientific_record
 from tests.api.scientific._curated_sweep_selection_world import extend_for_selection_documents
+from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_conformer_selection,
@@ -265,6 +266,9 @@ def _build_unlisted_world(session) -> SweepWorld:
     calc_vf = make_calculation(session, type=CalculationType.freq, species_entry_id=sa.id, lot_id=lot_vf.id)
     vis["calc_vopt"], vis["calc_vsp"], vis["calc_vf"] = calc_vopt, calc_vsp, calc_vf
     hid["calc_h"] = calc_h
+    # A hidden single point: the hidden calculation that can source a state energy.
+    calc_hsp = make_calculation(session, type=CalculationType.sp, species_entry_id=sa.id, lot_id=lot.id)
+    hid["calc_hsp"] = calc_hsp
     geom_h = make_geometry(session)
     attach_output_geometry(session, calculation=calc_h, geometry=geom_h)
     ext["geometry_hidden_calc"] = geom_h
@@ -636,6 +640,7 @@ def _build_unlisted_world(session) -> SweepWorld:
     ext["curator"] = curator
     # The write path requires an approved successor, so thm_h is approved for the edge and moved back to under_review.
     for row in (thm_v, thm_h):
+        back_with_outputs(session, R.thermo, row.id)
         ensure_record_review(session, record_type=R.thermo, record_id=row.id)
         set_record_review_status(session, record_type=R.thermo, record_id=row.id, status=APPROVED, actor=curator)
     supersede_scientific_record(
@@ -656,6 +661,7 @@ def _build_unlisted_world(session) -> SweepWorld:
     # The same legacy edge for kinetics: an approved predecessor (kin_vs) names a hidden successor (kin_h).
     kin_vs, kin_h = vis["kin_vs"], hid["kin_h"]
     for row in (kin_vs, kin_h):
+        back_with_outputs(session, R.kinetics, row.id)
         ensure_record_review(session, record_type=R.kinetics, record_id=row.id)
         set_record_review_status(session, record_type=R.kinetics, record_id=row.id, status=APPROVED, actor=curator)
     supersede_scientific_record(
@@ -677,6 +683,7 @@ def _build_unlisted_world(session) -> SweepWorld:
     # successor, so a statmech selection candidate carries that ref in its notice.
     sm_vsup, sm_hsucc = vis["sm_vsup"], hid["sm_hsucc"]
     for row in (sm_vsup, sm_hsucc):
+        back_with_outputs(session, R.statmech, row.id)
         ensure_record_review(session, record_type=R.statmech, record_id=row.id)
         set_record_review_status(session, record_type=R.statmech, record_id=row.id, status=APPROVED, actor=curator)
     supersede_scientific_record(
@@ -1362,6 +1369,7 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
     vis, hid, ext = w.visible, w.hidden, w.extra
     tse_h, tse_v2 = hid["tse_h"], vis["tse_v2"]
     calc_h, calc_vopt, calc_vf = hid["calc_h"], vis["calc_vopt"], vis["calc_vf"]
+    calc_hsp = hid["calc_hsp"]
     net_v = vis["net_v"]
     nsolve_v, nsolve_h = vis["nsolve_v"], hid["nsolve_h"]
 
@@ -1452,7 +1460,7 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
     state_d = make_network_state(session, network=net_v, kind=NetworkStateKind.well, composition_hash=_hash("d-state"))
     attach_network_state_participant(session, state=state_c, species_entry=sa)
     attach_network_state_participant(session, state=state_d, species_entry=sa)
-    for state, single in ((state_a, None), (state_b, None), (state_c, calc_h), (state_d, None)):
+    for state, single in ((state_a, None), (state_b, None), (state_c, calc_hsp), (state_d, None)):
         session.add(
             NetworkSolveStateEnergy(
                 solve_id=nsolve_v.id,
@@ -1464,7 +1472,7 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
             )
         )
     session.flush()
-    for state, calc, zpe in ((state_a, calc_h, calc_vf), (state_b, calc_vopt, calc_h), (state_d, calc_vopt, calc_vf)):
+    for state, calc, zpe in ((state_a, calc_hsp, calc_vf), (state_b, calc_vopt, calc_h), (state_d, calc_vopt, calc_vf)):
         session.add(
             NetworkSolveStateEnergySource(
                 solve_id=nsolve_v.id,
@@ -1480,6 +1488,11 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
     # participant's zero-point calculation is hidden; F: its source calculation is hidden. Under curated the second
     # source is withheld and the state says its sources are incomplete.
     p2 = make_species_entry(session, make_species(session, inchi_key=next_inchi_key("SWP2")))
+    # Single points of the second participant, one visible and one hidden.
+    calc_v_p2 = make_calculation(session, type=CalculationType.sp, species_entry_id=p2.id, lot_id=None)
+    vis["calc_vp2"] = calc_v_p2
+    calc_h_p2 = make_calculation(session, type=CalculationType.sp, species_entry_id=p2.id, lot_id=None)
+    hid["calc_h_p2"] = calc_h_p2
     state_e = make_network_state(session, network=net_v, kind=NetworkStateKind.well, composition_hash=_hash("e-state"))
     state_f = make_network_state(session, network=net_v, kind=NetworkStateKind.well, composition_hash=_hash("f-state"))
     for state in (state_e, state_f):
@@ -1497,9 +1510,9 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
     session.flush()
     for state, entry, calc, zpe in (
         (state_e, sa, calc_vopt, None),
-        (state_e, p2, calc_vf, calc_h),
+        (state_e, p2, calc_v_p2, calc_h),
         (state_f, sa, calc_vopt, None),
-        (state_f, p2, calc_h, None),
+        (state_f, p2, calc_h_p2, None),
     ):
         session.add(
             NetworkSolveStateEnergySource(
@@ -1514,8 +1527,6 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
 
     # The older single slot, hidden, in the two shapes where it feeds ``partial_sources``: G, a two-participant state
     # whose only source it is; H, a one-participant state whose single slot is owned by no participant of the state.
-    calc_h_p2 = make_calculation(session, type=CalculationType.sp, species_entry_id=p2.id, lot_id=None)
-    hid["calc_h_p2"] = calc_h_p2
     state_g = make_network_state(session, network=net_v, kind=NetworkStateKind.well, composition_hash=_hash("g-state"))
     state_h = make_network_state(session, network=net_v, kind=NetworkStateKind.well, composition_hash=_hash("h-state"))
     attach_network_state_participant(session, state=state_g, species_entry=sa)

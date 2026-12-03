@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 
 import pytest
+from sqlalchemy import text
+
 
 from app.db.models.common import (
     CalculationType,
@@ -107,7 +109,12 @@ def test_no_row_id_ships_and_a_member_is_cited_not_embedded(db_session, released
 def test_the_calculations_a_declared_model_rests_on_are_cited_provenance(db_session, released):
     host = released["host"]
     cited = cited_calculation_ids(db_session, record_type=SubmissionRecordType.statmech, record_ids=[host.id])
-    assert cited[host.id] == [released["freq"].id]
+    # The model's curvature source, and the energy and frequency calculations the approved record itself links.
+    linked = db_session.scalars(
+        text("SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :id"), {"id": host.id}
+    ).all()
+    assert len(linked) == 2 and released["freq"].id not in linked
+    assert cited[host.id] == sorted([released["freq"].id, *linked])
 
 
 def test_a_record_without_a_declaration_ships_exactly_what_it_always_shipped(db_session, curator):

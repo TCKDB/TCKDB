@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from alembic import op
 
 revision: str = "c9f3b7a1e5d2"
-down_revision: Union[str, Sequence[str], None] = "d2a6f8c4e1b9"
+down_revision: Union[str, Sequence[str], None] = "c4a8e1f7d2b6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -109,6 +109,8 @@ class Scene(SimpleNamespace):
     """What a scene hands the comparison: a runner and the labels of every ref it created."""
 
     collapse: frozenset = frozenset()  # ref prefixes this scene names by kind (see the scene that sets it)
+    #: The calculations ``back_with_outputs`` adds under an approved record carry no name; they read by kind.
+    BACKING = frozenset({"calc"})
     #: Paths of the lists the ENGINE sorts by a ref (a random string), so their order says nothing: compared as sets.
     #: Every other list is compared in order. Each is read from the sort key the engine uses (named beside it).
     ref_sorted: frozenset = frozenset()
@@ -457,6 +459,9 @@ def thermo_scene(session, hidden: bool) -> Scene:
     session.flush()
     attach_thermo_source_calculation(session, thermo=cites, calculation=calc_visible, role=ThermoCalculationRole.sp)
     attach_thermo_source_calculation(session, thermo=cites, calculation=shared, role=ThermoCalculationRole.sp)
+    # The frequencies an approved record has in both worlds; the hidden calculation is one more.
+    calc_freq = make_calculation(session, type=CalculationType.freq, species_entry_id=entry.id, lot_id=lot.id)
+    attach_thermo_source_calculation(session, thermo=cites, calculation=calc_freq, role=ThermoCalculationRole.freq)
     if calc_hidden is not None:
         attach_thermo_source_calculation(session, thermo=cites, calculation=calc_hidden, role=ThermoCalculationRole.freq)
     targets_group = make_thermo_scalar(session, species_entry=entry, h298_kj_mol=-11.0)
@@ -466,10 +471,12 @@ def thermo_scene(session, hidden: bool) -> Scene:
     session.flush()
     approve(session, R.calculation, calc_visible)
     approve(session, R.calculation, shared)
+    approve(session, R.calculation, calc_freq)
     approve(session, R.thermo, cites)
     approve(session, R.thermo, targets_group)
     labels = label_all(
-        cv=calc_visible, ch=calc_hidden, cites=cites, targets=targets_group, group=group, entry=entry, shared=shared
+        cv=calc_visible, ch=calc_hidden, cites=cites, targets=targets_group, group=group, entry=entry, shared=shared,
+        cf=calc_freq,
     )
     labels.update(label_all(shared_det=shared_det, shared_obs=shared_obs))
 
@@ -607,7 +614,7 @@ def kinetics_scene(session, hidden: bool) -> Scene:
         return kinetics_public.redact_manifest(selection.manifest, withhold_excluded=kinetics_public.profile_has_floor())
 
     hidden_refs = [r.public_ref for r in (calc_hidden, solve, fit, only_hidden, shared_obs) if r is not None]
-    return Scene(run=run, labels=labels, hidden_refs=hidden_refs)
+    return Scene(run=run, labels=labels, hidden_refs=hidden_refs, collapse=Scene.BACKING)
 
 
 def test_kinetics_hidden_equals_absent(db_session, captured):
@@ -886,6 +893,7 @@ def statmech_scene(session, hidden: bool) -> Scene:
         labels=labels,
         hidden_refs=[away.public_ref, away_obs.public_ref] if hidden else [],
         ref_sorted=STATMECH_REF_SORTED,
+        collapse=Scene.BACKING,
     )
 
 
@@ -1016,7 +1024,7 @@ def hidden_entry_determination_scene(session, hidden: bool) -> Scene:
         )
         return kinetics_public.redact_manifest(selection.manifest, withhold_excluded=kinetics_public.profile_has_floor())
 
-    return Scene(run=run, labels=labels, hidden_refs=[], collapse=frozenset({"spe"}))
+    return Scene(run=run, labels=labels, hidden_refs=[], collapse=frozenset({"spe"}) | Scene.BACKING)
 
 
 def test_a_determination_hidden_only_by_its_transition_state_entry_blocks_nothing(db_session, captured):

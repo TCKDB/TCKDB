@@ -396,8 +396,8 @@ def test_archive_round_trip_preserves_rows_and_artifact_bytes(db_session, monkey
     report = restore_archive(db_session, io.BytesIO(archive_bytes))
 
     assert report.rows_restored == manifest["rows"]["count"]
-    assert report.blobs_restored == 1
-    assert restored_objects == {artifact_sha: artifact_content}
+    assert report.blobs_restored == 5
+    assert restored_objects == {artifact_sha: artifact_content, **{sha: BACKING_LOGS[sha] for sha in backing}}
     assert db_session.scalar(select(func.count()).select_from(ApiKey)) == 0
 
     restored_actor = db_session.get(AppUser, original["actor_id"])

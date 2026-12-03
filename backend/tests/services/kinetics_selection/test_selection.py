@@ -269,7 +269,8 @@ def test_the_energy_levels_are_the_records_own_declared_and_linked_calculations_
     scan = scan_population(db_session, reaction_entry_id=world.entry.id, request=REQUEST)
     candidates = {c.kinetics_ref: c for c in load_population(db_session, scan).candidates.values()}
     levels = candidates[mine.public_ref].energy_levels
-    assert [(lv["source"], lv["role"], lv["method"], lv["basis"]) for lv in levels] == [
+    # Two links in one role are ordered by calculation ref, which is random.
+    assert sorted(((lv["source"], lv["role"], lv["method"], lv["basis"]) for lv in levels), key=str) == [
         ("protocol_declared", "electronic_energy", "XYG3", "6-311+G(3df,2p)"),  # only the electronic-energy purpose
         # The record's own energy links for each side of the reaction and its saddle point, which approval needs.
         ("source_link", "product_energy", None, None),
@@ -281,7 +282,9 @@ def test_the_energy_levels_are_the_records_own_declared_and_linked_calculations_
     ]
     assert all(lv["calculation_ref"].startswith("calc_") for lv in levels)
     # The sibling's own link is read for the sibling and never for this record.
-    assert [(lv["source"], lv["role"], lv["method"]) for lv in candidates[sibling.public_ref].energy_levels] == [
+    assert sorted(
+        ((lv["source"], lv["role"], lv["method"]) for lv in candidates[sibling.public_ref].energy_levels), key=str
+    ) == [
         ("source_link", "product_energy", None),
         ("source_link", "product_energy", None),
         ("source_link", "reactant_energy", None),
