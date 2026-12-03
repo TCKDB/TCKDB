@@ -2918,6 +2918,10 @@ the gap.
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 | `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
 
+**Check constraints:**
+
+- `ck_reaction_entry_reaction_family_raw_requires_source_note`: `reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL`
+
 ### `reaction_entry_structure_participant`
 
 **Role:** role not stated on the model

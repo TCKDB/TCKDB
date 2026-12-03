@@ -159,6 +159,13 @@ class ReactionEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
         cascade="all, delete-orphan",
     )
 
+    __table_args__ = (
+        CheckConstraint(
+            "reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL",
+            name="reaction_family_raw_requires_source_note",
+        ),
+    )
+
 
 class ReactionEntryStructureParticipant(Base, TimestampMixin, CreatedByMixin):
     __tablename__ = "reaction_entry_structure_participant"

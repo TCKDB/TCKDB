@@ -3743,6 +3743,10 @@ Table reaction_entry {
     public_ref [unique, name: 'ix_reaction_entry_public_ref']
     reaction_family_id [name: 'ix_reaction_entry_reaction_family_id']
   }
+
+  checks {
+    `reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL` [name: 'ck_reaction_entry_reaction_family_raw_requires_source_note']
+  }
 }
 
 Table reaction_entry_structure_participant {
