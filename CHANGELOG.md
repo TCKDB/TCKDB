@@ -25,6 +25,11 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## The origin of PDep collision parameters is declared, not assumed (Unreleased)
+
+- The pressure-dependent network ingestion script (`backend/scripts/pdep_ingestion`) takes `--transport-sources FILE`, a JSON object from species label to `scientific_origin`, optional `note` and optional `literature`. A species with a `collisionModel` and no entry gets no transport block and is not cited in `solve.transport_sources`; the coverage report names it. A label the run does not define is an error. Sigma and epsilon always come from the Arkane input.
+- No schema, migration or package version change.
+
 ## Admins can delete a record that was never approved (Unreleased)
 
 - **Behaviour:** `POST /api/v1/admin/record-deletions` deletes a record that was never approved by the same path as an approved one: the same owned rows, the same refusals (`record_deletion_cited`, `record_deletion_in_published_release`), the same audit row written first, one savepoint. The refusal `record_deletion_not_approved` is removed.
