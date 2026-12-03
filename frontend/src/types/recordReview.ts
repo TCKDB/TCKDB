@@ -219,7 +219,6 @@ export const ReviewQueueReactionParticipantSchema = z.object({
     participant_index: z.number().int(),
 })
 export const ReviewQueueReactionEquationSchema = z.object({
-    reversible: z.boolean(),
     reactants: z.array(ReviewQueueReactionParticipantSchema),
     products: z.array(ReviewQueueReactionParticipantSchema),
 })

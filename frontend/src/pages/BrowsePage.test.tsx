@@ -82,7 +82,7 @@ function tsRecord(overrides: {
         },
         reaction: {
             reaction_ref: overrides.reactionRef, reaction_entry_ref: `rxe_${overrides.reactionRef}`,
-            equation: overrides.equation, reversible: true, family: overrides.family,
+            equation: overrides.equation, family: overrides.family,
         },
         evidence_summary: {
             calculation_count: 4, has_opt: true, has_freq: true, has_sp: true, has_irc: overrides.hasIrc,
@@ -119,11 +119,11 @@ const twoSpecies = [
 
 const twoTs = [
     tsRecord({
-        tsEntryRef: "tse_one", reactionRef: "rxn_one", equation: "A <=> B", family: "R_Addition_MultipleBond", label: "TS0",
+        tsEntryRef: "tse_one", reactionRef: "rxn_one", equation: "A = B", family: "R_Addition_MultipleBond", label: "TS0",
         hasIrc: true, charge: 0, multiplicity: 2, hasGeometryValidation: true, hasScfStability: false,
     }),
     tsRecord({
-        tsEntryRef: "tse_two", reactionRef: "rxn_two", equation: "C <=> D + [H]", family: "H_Abstraction", label: "TS1",
+        tsEntryRef: "tse_two", reactionRef: "rxn_two", equation: "C = D + [H]", family: "H_Abstraction", label: "TS1",
         hasIrc: false, charge: -1, multiplicity: 1, hasGeometryValidation: false, hasScfStability: true,
     }),
 ]
@@ -224,14 +224,14 @@ describe("seedFiltersFromUrl: reads the initial URL into filter state, per kind"
     // joined into this filter's own on-the-wire shape -- `.get` alone would
     // silently keep only the first and understate what the link promised.
     //
-    // Every reaction-kind case below also carries `direction: ""` in its
+    // Every reaction-kind case below also carries `orientation: ""` in its
     // expected shape: a link that carries
-    // structures but no `direction` must seed the backend's own default
+    // structures but no `orientation` must seed the backend's own default
     // ("" -- omitted on the next request, per `buildReactionBrowseQuery`),
     // not silently drop the field from the seeded object.
-    it("reaction: a single reactant_smiles/product_smiles seeds one token each, and no direction", () => {
+    it("reaction: a single reactant_smiles/product_smiles seeds one token each, and no orientation", () => {
         expect(seedFiltersFromUrl("reaction", new URLSearchParams("reactant_smiles=NN&product_smiles=C"))).toEqual({
-            reactantSmiles: "NN", productSmiles: "C", direction: "",
+            reactantSmiles: "NN", productSmiles: "C", orientation: "",
         })
     })
 
@@ -239,45 +239,48 @@ describe("seedFiltersFromUrl: reads the initial URL into filter state, per kind"
         const params = new URLSearchParams()
         params.append("reactant_smiles", "NN")
         params.append("reactant_smiles", "[H]")
-        expect(seedFiltersFromUrl("reaction", params)).toEqual({ reactantSmiles: "NN,[H]", productSmiles: "", direction: "" })
+        expect(seedFiltersFromUrl("reaction", params)).toEqual({ reactantSmiles: "NN,[H]", productSmiles: "", orientation: "" })
     })
 
     it("reaction: a repeated product_smiles seeds both values too, independently of reactant_smiles", () => {
         const params = new URLSearchParams()
         params.append("product_smiles", "C")
         params.append("product_smiles", "[OH]")
-        expect(seedFiltersFromUrl("reaction", params)).toEqual({ reactantSmiles: "", productSmiles: "C,[OH]", direction: "" })
+        expect(seedFiltersFromUrl("reaction", params)).toEqual({ reactantSmiles: "", productSmiles: "C,[OH]", orientation: "" })
     })
 
     it("reaction: an empty-value param (?reactant_smiles=) seeds nothing -- 'present but blank' means unfiltered, same as the backend's own contract", () => {
         expect(seedFiltersFromUrl("reaction", new URLSearchParams("reactant_smiles="))).toEqual({
-            reactantSmiles: "", productSmiles: "", direction: "",
+            reactantSmiles: "", productSmiles: "", orientation: "",
         })
     })
 
-    it("reaction: no reactant_smiles/product_smiles at all seeds empty strings for both, and no direction", () => {
+    it("reaction: no reactant_smiles/product_smiles at all seeds empty strings for both, and no orientation", () => {
         expect(seedFiltersFromUrl("reaction", new URLSearchParams())).toEqual({
-            reactantSmiles: "", productSmiles: "", direction: "",
+            reactantSmiles: "", productSmiles: "", orientation: "",
         })
     })
 
-    // A link built with an explicit `direction` (e.g.
-    // `?reactant_smiles=NN&direction=either`, the shape a future "reactions
+    // A link built with an explicit `orientation` (e.g.
+    // `?reactant_smiles=NN&orientation=any`, the shape a future "reactions
     // involving X, either side" linker would use) must seed that value into
     // the form -- a shared link that carries structures but silently loses
-    // `direction` would return a DIFFERENT result set from the one the
+    // `orientation` would return a DIFFERENT result set from the one the
     // sender saw.
-    it("reaction: an explicit direction param is seeded verbatim", () => {
+    it("reaction: an explicit orientation param is seeded verbatim, and the retired direction param is not read", () => {
         expect(seedFiltersFromUrl("reaction", new URLSearchParams("reactant_smiles=NN&direction=either"))).toEqual({
-            reactantSmiles: "NN", productSmiles: "", direction: "either",
+            reactantSmiles: "NN", productSmiles: "", orientation: "",
+        })
+        expect(seedFiltersFromUrl("reaction", new URLSearchParams("reactant_smiles=NN&orientation=any"))).toEqual({
+            reactantSmiles: "NN", productSmiles: "", orientation: "any",
         })
     })
 
-    it("reaction: species/vdw/transition_state never see a direction param leak in", () => {
-        const params = new URLSearchParams("participant_smiles=CCO&direction=either")
+    it("reaction: species/vdw/transition_state never see an orientation param leak in", () => {
+        const params = new URLSearchParams("participant_smiles=CCO&orientation=any")
         expect(seedFiltersFromUrl("species", params)).toEqual({})
         expect(seedFiltersFromUrl("vdw", params)).toEqual({})
-        expect(seedFiltersFromUrl("transition_state", params)).not.toHaveProperty("direction")
+        expect(seedFiltersFromUrl("transition_state", params)).not.toHaveProperty("orientation")
     })
 
     // A reaction-kind linker's params must not leak into an unrelated kind,
@@ -350,7 +353,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         await screen.findByText(/records · showing/)
         server.use(http.get("/api/v1/scientific/species/browse", () => { speciesCallsAfterSwitch += 1; return HttpResponse.json(speciesEnvelope(0, 20, twoSpecies)) }))
         await clickKindLink("Transition states")
-        expect(await screen.findByText("A <=> B")).toBeVisible()
+        expect(await screen.findByText("A = B")).toBeVisible()
         await waitFor(() => expect(tsCalls).toBeGreaterThan(0))
         expect(speciesCallsAfterSwitch).toBe(0)
         await waitFor(() => expect(window.location.pathname).toBe("/transition-states"))
@@ -373,7 +376,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         server.use(...handlers())
         renderAt("/transition-states")
         expect(await screen.findByRole("heading", { name: "Browse transition states" })).toBeVisible()
-        expect(await screen.findByText("A <=> B")).toBeVisible()
+        expect(await screen.findByText("A = B")).toBeVisible()
         expect(window.location.pathname).toBe("/transition-states")
     })
 
@@ -406,7 +409,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         let capturedUrl: URL | undefined
         server.use(...handlers({ captureTsUrl: (url) => { capturedUrl = url } }))
         renderAt("/transition-states?participant_smiles=CCO")
-        expect(await screen.findByText("A <=> B")).toBeVisible()
+        expect(await screen.findByText("A = B")).toBeVisible()
         expect(screen.getByLabelText("SMILES")).toHaveValue("CCO")
         await waitFor(() => expect(capturedUrl?.searchParams.get("participant_smiles")).toBe("CCO"))
     })
@@ -415,7 +418,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         let capturedUrl: URL | undefined
         server.use(...handlers({ captureTsUrl: (url) => { capturedUrl = url } }))
         renderAt("/transition-states")
-        expect(await screen.findByText("A <=> B")).toBeVisible()
+        expect(await screen.findByText("A = B")).toBeVisible()
         expect(screen.getByLabelText("SMILES")).toHaveValue("")
         await waitFor(() => expect(capturedUrl).toBeDefined())
         expect(capturedUrl?.searchParams.has("participant_smiles")).toBe(false)
@@ -426,7 +429,7 @@ describe("browse page: kind selection queries the right endpoint with the right 
         renderAt("/species?participant_smiles=CCO")
         await screen.findByText(/records · showing/)
         await clickKindLink("Transition states")
-        expect(await screen.findByText("A <=> B")).toBeVisible()
+        expect(await screen.findByText("A = B")).toBeVisible()
         // Switching to transition_state AFTER mount does not retroactively
         // apply a species-kind URL's participant_smiles -- the seed is
         // read once, on mount, for whatever kind was resolved then.
@@ -483,7 +486,7 @@ describe("browse page: legacy /species?kind= redirects to the kind's own path", 
         renderAt("/species?kind=transition_state&participant_smiles=CCO")
         await waitFor(() => expect(window.location.pathname).toBe("/transition-states"))
         expect(new URLSearchParams(window.location.search).get("participant_smiles")).toBe("CCO")
-        expect(await screen.findByText("A <=> B")).toBeVisible()
+        expect(await screen.findByText("A = B")).toBeVisible()
         expect(screen.getByLabelText("SMILES")).toHaveValue("CCO")
         expect(window.history.length).toBe(historyLengthBefore)
     })
@@ -547,7 +550,7 @@ describe("browse page: switching kinds preserves shared filters and drops inappl
         let lastSpeciesUrl: URL | undefined
         server.use(...handlers({ captureSpeciesUrl: (url) => { lastSpeciesUrl = url } }))
         renderAt("/transition-states")
-        await screen.findByText("A <=> B")
+        await screen.findByText("A = B")
 
         await user.selectOptions(screen.getByLabelText("Status"), "optimized")
         await waitFor(() => expect(screen.getByLabelText("Status")).toHaveValue("optimized"))
@@ -575,7 +578,7 @@ describe("browse page: switching kinds preserves shared filters and drops inappl
             }),
         )
         renderAt("/transition-states")
-        await screen.findByText("A <=> B")
+        await screen.findByText("A = B")
 
         await waitFor(() => expect(screen.getByLabelText("Method").querySelectorAll("option")).toHaveLength(2))
         await user.selectOptions(screen.getByLabelText("Method"), "b3lyp")
@@ -602,7 +605,7 @@ describe("browse page: switching kinds preserves shared filters and drops inappl
             captureTsUrl: (url) => { lastTsUrl = url },
         }))
         renderAt("/transition-states")
-        await screen.findByText("A <=> B")
+        await screen.findByText("A = B")
 
         await user.type(screen.getByLabelText("Charge"), "0")
         await user.type(screen.getByLabelText("Multiplicity"), "2")
@@ -884,36 +887,36 @@ describe("browse page: a species row and a TS row each render their OWN fields",
         renderAt("/species")
         await screen.findByText(/records · showing/)
         await clickKindLink("Transition states")
-        await screen.findByText("A <=> B")
+        await screen.findByText("A = B")
         const rows = document.querySelectorAll(".ts-browse-row")
         expect(rows).toHaveLength(2)
         const rowOne = rows[0] as HTMLElement
         const rowTwo = rows[1] as HTMLElement
 
-        expect(within(rowOne).getByText("A <=> B")).toBeVisible()
+        expect(within(rowOne).getByText("A = B")).toBeVisible()
         expect(within(rowOne).getByText(/R Addition MultipleBond/)).toBeVisible()
         expect(within(rowOne).getByText(/charge 0 · spin doublet/)).toBeVisible()
         expect(within(rowOne).getByText(/Evidence: opt · freq · sp · irc · geometry validation \(4 calculations\)/)).toBeVisible()
         expect(within(rowOne).queryByText(/scf stability/)).not.toBeInTheDocument()
-        expect(within(rowOne).queryByText("C <=> D + [H]")).not.toBeInTheDocument()
+        expect(within(rowOne).queryByText("C = D + [H]")).not.toBeInTheDocument()
 
-        expect(within(rowTwo).getByText("C <=> D + [H]")).toBeVisible()
+        expect(within(rowTwo).getByText("C = D + [H]")).toBeVisible()
         expect(within(rowTwo).getByText(/H Abstraction/)).toBeVisible()
         expect(within(rowTwo).getByText(/charge −1 · spin singlet/)).toBeVisible()
         expect(within(rowTwo).getByText(/Evidence: opt · freq · sp · scf stability \(4 calculations\)/)).toBeVisible()
         expect(within(rowTwo).queryByText(/geometry validation/)).not.toBeInTheDocument()
         expect(within(rowTwo).queryByText(/· irc/)).not.toBeInTheDocument()
-        expect(within(rowTwo).queryByText("A <=> B")).not.toBeInTheDocument()
+        expect(within(rowTwo).queryByText("A = B")).not.toBeInTheDocument()
     })
 
     it("renders 'family not recorded' and 'Equation not recorded' fallbacks -- the live archive has 16/34 TS records with family: null", async () => {
-        const nullFamily = tsRecord({ tsEntryRef: "tse_nullfamily", reactionRef: "rxn_nullfamily", equation: "E <=> F", family: null, label: "TS2", hasIrc: false })
+        const nullFamily = tsRecord({ tsEntryRef: "tse_nullfamily", reactionRef: "rxn_nullfamily", equation: "E = F", family: null, label: "TS2", hasIrc: false })
         const nullEquation = tsRecord({ tsEntryRef: "tse_nullequation", reactionRef: "rxn_nullequation", equation: null, family: "Disproportionation", label: "TS3", hasIrc: false })
         server.use(...handlers({ tsRecords: [nullFamily, nullEquation] }))
         renderAt("/species")
         await screen.findByText(/records · showing/)
         await clickKindLink("Transition states")
-        await screen.findByText("E <=> F")
+        await screen.findByText("E = F")
         const rows = document.querySelectorAll(".ts-browse-row")
         expect(rows).toHaveLength(2)
         expect(within(rows[0] as HTMLElement).getByText(/family not recorded/)).toBeVisible()
@@ -977,10 +980,10 @@ describe("browse page: vocabulary-backed filters reach the real browse query, an
             ...handlers(),
         )
         renderAt("/transition-states")
-        expect(await screen.findByText("A <=> B")).toBeVisible()
+        expect(await screen.findByText("A = B")).toBeVisible()
         expect(await screen.findByText("Could not load method list.")).toBeVisible()
         // The listing behind it is unaffected -- both TS rows are still there.
-        expect(screen.getByText("C <=> D + [H]")).toBeVisible()
+        expect(screen.getByText("C = D + [H]")).toBeVisible()
     })
 
     it("selecting a Method value, then switching back to Any, adds then removes method= on the outgoing /transition-states/browse request", async () => {
@@ -991,7 +994,7 @@ describe("browse page: vocabulary-backed filters reach the real browse query, an
             ...handlers({ captureTsUrl: (url) => { lastTsUrl = url } }),
         )
         renderAt("/transition-states")
-        await screen.findByText("A <=> B")
+        await screen.findByText("A = B")
         await waitFor(() => expect(screen.getByLabelText("Method").querySelectorAll("option")).toHaveLength(2))
 
         await user.selectOptions(screen.getByLabelText("Method"), "b3lyp")
@@ -1077,21 +1080,19 @@ function reactionRecord(overrides: {
     reactionEntryRef: string
     reactionRef: string
     equation: string
-    reversible: boolean
     family: string | null
     reviewStatus?: string
     hasKinetics: boolean
     hasTransitionState: boolean
     reactants: { ref: string; smiles: string; formula: string | null }[]
     products: { ref: string; smiles: string; formula: string | null }[]
-    matchedDirection?: string
+    entryOrientation?: string
 }) {
     return {
         reaction_ref: overrides.reactionRef,
         reaction_entry_ref: overrides.reactionEntryRef,
         equation: overrides.equation,
-        matched_direction: overrides.matchedDirection ?? "forward",
-        reversible: overrides.reversible,
+        entry_orientation: overrides.entryOrientation ?? "as_queried",
         family: overrides.family,
         review: { status: overrides.reviewStatus ?? "not_reviewed", reviewed_at: null, reviewer_kind: null },
         reactants: overrides.reactants.map((p, index) => (
@@ -1119,13 +1120,13 @@ function reactionEnvelope(offset: number, limit: number, allRecords: ReturnType<
 
 const twoReactions = [
     reactionRecord({
-        reactionEntryRef: "rxe_one", reactionRef: "rxn_one", equation: "O + [CH3] <=> C + [OH]", reversible: true,
+        reactionEntryRef: "rxe_one", reactionRef: "rxn_one", equation: "O + [CH3] = C + [OH]",
         family: "R_Addition_MultipleBond", hasKinetics: true, hasTransitionState: true,
         reactants: [{ ref: "spe_o", smiles: "[O]", formula: "O" }, { ref: "spe_ch3", smiles: "[CH3]", formula: "CH3" }],
         products: [{ ref: "spe_ch4", smiles: "C", formula: "CH4" }, { ref: "spe_oh", smiles: "[OH]", formula: "OH" }],
     }),
     reactionRecord({
-        reactionEntryRef: "rxe_two", reactionRef: "rxn_two", equation: "N=N <=> [NH2] + [NH2]", reversible: false,
+        reactionEntryRef: "rxe_two", reactionRef: "rxn_two", equation: "N=N = [NH2] + [NH2]",
         family: null, hasKinetics: false, hasTransitionState: false, reviewStatus: "approved",
         reactants: [{ ref: "spe_nn", smiles: "N=N", formula: "H2N2" }],
         products: [{ ref: "spe_nh2a", smiles: "[NH2]", formula: "H2N" }, { ref: "spe_nh2b", smiles: "[NH2]", formula: "H2N" }],
@@ -1437,18 +1438,18 @@ describe("browse page: the 'reaction' kind, end to end", () => {
     })
 
     // A `product_smiles=O` search returns
-    // `rxe_ed66mj3ohtyien5rm2x3sb3rdu` ("O + [CH3] <=> C + [OH]", water on
-    // the REACTANT side) with `matched_direction: "reverse"` -- without
+    // `rxe_ed66mj3ohtyien5rm2x3sb3rdu` ("O + [CH3] = C + [OH]", water on
+    // the REACTANT side) with `entry_orientation: "opposite"` -- without
     // this note, a reader searching Product SMILES "O" sees water on the
     // wrong side with no explanation. End to end through the real page
     // (typed filter -> outgoing request -> served row -> rendered note),
     // not just the component-level fixture in `ReactionBrowseRow.test.tsx`.
-    it("a product-SMILES search that matches the REVERSE direction renders the note on that row, through the real page", async () => {
+    it("a product-SMILES search that matches an entry written the other way round renders the note on that row, through the real page", async () => {
         const user = userEvent.setup()
         const reverseMatch = reactionRecord({
             reactionEntryRef: "rxe_ed66mj3ohtyien5rm2x3sb3rdu", reactionRef: "rxn_zicx5swji2nqkg2v263rnwxn4m",
-            equation: "O + [CH3] <=> C + [OH]", reversible: true, family: "H_Abstraction",
-            hasKinetics: true, hasTransitionState: true, matchedDirection: "reverse",
+            equation: "O + [CH3] = C + [OH]", family: "H_Abstraction",
+            hasKinetics: true, hasTransitionState: true, entryOrientation: "opposite",
             reactants: [{ ref: "spe_o", smiles: "O", formula: "H2O" }, { ref: "spe_ch3", smiles: "[CH3]", formula: "CH3" }],
             products: [{ ref: "spe_ch4", smiles: "C", formula: "CH4" }, { ref: "spe_oh", smiles: "[OH]", formula: "OH" }],
         })
@@ -1466,11 +1467,11 @@ describe("browse page: the 'reaction' kind, end to end", () => {
         renderAt("/reactions")
         await screen.findByText(/records · showing/)
         await user.type(screen.getByLabelText("Product structures"), "O")
-        await screen.findByText("Matched on the reverse direction")
+        await screen.findByText("This entry is written the other way round from your search")
 
         const rows = document.querySelectorAll(".reaction-browse-row")
         expect(rows).toHaveLength(1)
-        expect(within(rows[0] as HTMLElement).getByText("Matched on the reverse direction")).toBeVisible()
+        expect(within(rows[0] as HTMLElement).getByText("This entry is written the other way round from your search")).toBeVisible()
 
         // The other (forward-matched) fixture never carries the note.
         const forwardRows = twoReactions.map((r) => r.reaction_entry_ref)
@@ -1491,7 +1492,7 @@ describe("phone filters: one disclosure above the list", () => {
         narrowScreen()
         server.use(...handlers())
         renderAt("/transition-states")
-        expect(await screen.findByText("A <=> B")).toBeVisible()
+        expect(await screen.findByText("A = B")).toBeVisible()
         const summary = screen.getByText("Filters")
         const details = summary.closest("details") as HTMLDetailsElement
         expect(details.open).toBe(false)
@@ -1503,7 +1504,7 @@ describe("phone filters: one disclosure above the list", () => {
         narrowScreen()
         server.use(...handlers())
         renderAt("/transition-states?participant_smiles=CCO")
-        expect(await screen.findByText("A <=> B")).toBeVisible()
+        expect(await screen.findByText("A = B")).toBeVisible()
         const summary = screen.getByText("Filters (1)")
         expect((summary.closest("details") as HTMLDetailsElement).open).toBe(true)
         expect(screen.getByLabelText("SMILES")).toHaveValue("CCO")

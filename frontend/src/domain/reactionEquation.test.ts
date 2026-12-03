@@ -102,14 +102,15 @@ describe("buildEquationSides", () => {
 })
 
 describe("equationText", () => {
-    it("writes formulas with coefficients, falling back to SMILES, and the arrow for reversibility", () => {
+    it("writes formulas with coefficients, falling back to SMILES; an entry's sides are joined by =, a rate's by its arrow", () => {
         const reactants = [
             participant({ species_entry_ref: "spe_a", smiles: "[NH2]", formula: "NH2", participant_index: 0 }),
             participant({ species_entry_ref: "spe_a", smiles: "[NH2]", formula: "NH2", participant_index: 1 }),
         ]
         const products = [participant({ species_entry_ref: "spe_b", smiles: "NN", participant_index: 0 })]
-        expect(equationText(reactants, products, true)).toBe("2 NH2 ⇌ NN")
-        expect(equationText(reactants, products, false)).toBe("2 NH2 → NN")
+        expect(equationText(reactants, products)).toBe("2 NH2 = NN")
+        expect(equationText(reactants, products, "reversible")).toBe("2 NH2 ⇌ NN")
+        expect(equationText(reactants, products, "one_way")).toBe("2 NH2 → NN")
     })
 })
 

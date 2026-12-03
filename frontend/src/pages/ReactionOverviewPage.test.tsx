@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom"
 import ReactionOverviewPage from "./ReactionOverviewPage"
 import { ADVERSARIAL, expectNoAdversarialText, expectNoDepositorText, expectPlanted, plantSentinels, setAt } from "../test/depositorSentinel"
@@ -42,8 +42,7 @@ function searchResponse() {
                 reaction_ref: REACTION_REF,
                 reaction_entry_ref: "rxe_tku6xu2lt3girf2rsiwl5uds4e",
                 deposit_position: 1,
-                equation: "NN <=> [H][H] + N=N",
-                reversible: true,
+                equation: "NN = [H][H] + N=N",
                 family: null,
                 review: { status: "not_reviewed" },
                 reactants: [participant("spe_wi6mz65sb47vzsyop3tqrqrcai", "H4N2", "NN")],
@@ -57,8 +56,7 @@ function searchResponse() {
                 reaction_ref: REACTION_REF,
                 reaction_entry_ref: "rxe_kftcgjn7zalusaouojwi23z3gy",
                 deposit_position: 2,
-                equation: "NN <=> [H][H] + N=N",
-                reversible: true,
+                equation: "NN = [H][H] + N=N",
                 family: null,
                 review: { status: "not_reviewed" },
                 reactants: [participant("spe_wi6mz65sb47vzsyop3tqrqrcai", "H4N2", "NN")],
@@ -176,14 +174,30 @@ describe("ReactionOverviewPage", () => {
         expect(screen.getByText("Not reviewed").closest("div")?.textContent).toContain("4")
     })
 
-    it("renders the h1 from the first entry's participants and reversible flag", async () => {
+    it("renders the h1 from the first entry's participants, joined by = with no arrow", async () => {
         server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(searchResponse())))
         page(REACTION_REF)
         // `findByRole` retries until a match appears -- the LOADING state
         // also renders an `<h1>` ("Loading reaction…"), so this specifically
         // waits for the one carrying the equation, not just any h1.
         const h1 = await screen.findByRole("heading", { level: 1, name: /H4N2/ })
-        expect(h1.textContent).toContain("⇌")
+        expect(h1.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
+        expect(h1.textContent).not.toMatch(/[⇌→]/)
+    })
+
+    it("states the family per entry, never one family or a reversibility for the whole reaction", async () => {
+        const response = searchResponse()
+        response.records[0].family = "H_Abstraction" as unknown as null
+        response.records[1].family = "Disproportionation" as unknown as null
+        server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(response)))
+        page(REACTION_REF)
+        await screen.findByRole("link", { name: "Reaction entry: Version 1" })
+        const rows = screen.getAllByRole("row").slice(1)
+        expect(rows[0].querySelector('td[data-label="Family"]')?.textContent).toBe("H Abstraction")
+        expect(rows[1].querySelector('td[data-label="Family"]')?.textContent).toBe("Disproportionation")
+        const header = document.querySelector(".record-identity-facts") as HTMLElement
+        expect(within(header).queryByText("Family")).not.toBeInTheDocument()
+        expect(within(header).queryByText("Reversible")).not.toBeInTheDocument()
     })
 
     // Every participant cell renders the formula link and the stereo-label chip, one per line.
@@ -211,7 +225,7 @@ describe("ReactionOverviewPage", () => {
         page(REACTION_REF)
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
         const rows = screen.getAllByRole("row").slice(1)
-        const productsCell = rows[0].querySelector('td[data-label="Products"]')!
+        const productsCell = rows[0].querySelector('td[data-label="Right side as written"]')!
         const lines = productsCell.querySelectorAll("ul.participant-lines > li")
         expect(lines).toHaveLength(2)
         expect(productsCell.textContent).not.toContain("·")
@@ -225,7 +239,7 @@ describe("ReactionOverviewPage", () => {
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
         const dt = Array.from(document.querySelectorAll(".record-identity-header dt")).find((el) => el.textContent === "Equation (as deposited)")
         expect(dt).not.toBeUndefined()
-        expect(dt!.nextElementSibling?.textContent).toBe("NN <=> [H][H] + N=N")
+        expect(dt!.nextElementSibling?.textContent).toBe("NN = [H][H] + N=N")
     })
 
     // `EvidenceChecklist`'s collapsed summary must not be a fixed 6-row

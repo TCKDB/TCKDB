@@ -26,13 +26,9 @@
  * **Every recognized arrow means the same thing**: a
  * hidden mode (`<>` meaning one direction, `->` another) is one the syntax
  * itself could never teach. The arrow here ONLY separates reactants from
- * products; `IdentifierSearch.tsx` always searches `direction=either`
- * regardless of which arrow was typed, and labels each individual result
- * with how it actually matched (`ReactionParticipationMatch.matchedDirection`,
- * the same `matched_direction`/"Matched on the reverse direction" the
- * archive's own `/reactions` browse index already surfaces via
- * `ReactionBrowseRow.tsx`) rather than asking the reader to already know a
- * second arrow exists. One syntax, everything found, each row says how.
+ * products; `IdentifierSearch.tsx` always searches `orientation=any`
+ * regardless of which arrow was typed, and each result whose entry is written the other way round says so
+ * (`ReactionParticipationMatch.entryOrientation`). One syntax, everything found, each row says how.
  *
  * A recognized or reference-SHAPED value (`rxn_…`, `spc_…`, an unrouted
  * `thm_…`, …) never reaches this grammar at all -- `IdentifierSearch.tsx`
@@ -94,17 +90,13 @@ export function classifyReactionQuery(input: string): ReactionQueryClassificatio
     // "what if they only know the products but not the reactants"). The
     // ONLY rejected shape is an arrow with NOTHING on either side, still a
     // parse error, not a valid empty-both-sides query. This is honest
-    // rather than a narrowing convenience: every reaction in this archive
-    // is reversible and every search here already runs `direction=either`
-    // (see this module's own top comment), so `<> [NH2]` and a bare
-    // `[NH2]` participation query hit the exact same rows -- e.g.
-    // `[NH2]` stored only as a reactant is still returned by
-    // `product_smiles=[NH2]&direction=either` (an either-direction match
-    // finds it on whichever side it actually sits). The side written does not filter anything;
+    // rather than a narrowing convenience: every search here runs `orientation=any` (see this module's own top
+    // comment), so `<> [NH2]` and a bare `[NH2]` participation query hit the same rows, whichever side an entry
+    // writes it on. The side written does not filter anything;
     // `IdentifierSearch.tsx` sends only the side actually given (the empty
     // side contributes no query param at all, matching how a bare
     // "participation" query already sends only `reactant_smiles`), and each
-    // row's own `matchedDirection` label is what tells the reader how it
+    // row's own `entryOrientation` note is what tells the reader how it
     // matched -- never a second sentence here explaining the asymmetry.
     if (reactants.length === 0 && products.length === 0) {
         return {

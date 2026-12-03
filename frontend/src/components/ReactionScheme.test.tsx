@@ -11,23 +11,23 @@ const participant = (ref: string, formula: string | null, smiles: string, index:
 })
 
 describe("ReactionScheme", () => {
-    it("spells out formulas, plus signs and the arrow for a screen reader, with coefficients", () => {
+    it("spells out formulas, plus signs and the sign between the sides for a screen reader, with coefficients", () => {
         render(
             <MemoryRouter>
                 <ReactionScheme
                     reactants={[participant("spe_a", "NH2", "[NH2]", 0), participant("spe_a", "NH2", "[NH2]", 1)]}
                     products={[participant("spe_b", "N2H4", "NN", 0)]}
-                    reversible={false}
                 />
             </MemoryRouter>,
         )
-        expect(screen.getByRole("group", { name: "2 NH2 reacts to form N2H4" })).toBeInTheDocument()
+        expect(screen.getByRole("group", { name: "2 NH2 equals N2H4" })).toBeInTheDocument()
+        expect(document.querySelector(".reaction-scheme-arrow")?.textContent).toBe("=")
     })
 
-    it("says reacts reversibly with for a reversible reaction and falls back to the SMILES without a formula", () => {
+    it("says reacts reversibly with for a reversible rate and falls back to the SMILES without a formula", () => {
         render(
             <MemoryRouter>
-                <ReactionScheme reactants={[participant("spe_a", null, "[OH]", 0)]} products={[participant("spe_b", "H2O", "O", 0)]} reversible />
+                <ReactionScheme reactants={[participant("spe_a", null, "[OH]", 0)]} products={[participant("spe_b", "H2O", "O", 0)]} arrow="reversible" />
             </MemoryRouter>,
         )
         const scheme = screen.getByRole("group", { name: "[OH] reacts reversibly with H2O" })

@@ -493,7 +493,7 @@ describe("CalculationDetailPage", () => {
         )
         server.use(http.get("/api/v1/scientific/reaction-entries/rxe_demo/full", () => HttpResponse.json({
             reaction_entry: {
-                reaction_entry_ref: "rxe_demo", deposit_position: 1, reaction_ref: "rxn_demo", equation: "as deposited", reversible: true,
+                reaction_entry_ref: "rxe_demo", deposit_position: 1, reaction_ref: "rxn_demo", equation: "as deposited",
                 family: null, review: { status: "not_reviewed" }, atom_maps: [],
             },
             review_summary: { total: 1, not_reviewed: 1, approved: 0, under_review: 0, deprecated: 0, rejected: 0 },
@@ -521,7 +521,7 @@ describe("CalculationDetailPage", () => {
         })))
         page()
         const h1 = await findLoaded("Frequency")
-        await waitFor(() => expect(h1).toHaveTextContent("Frequency calculation of the CH4 + OH ⇌ CH3 + H2O transition state"))
+        await waitFor(() => expect(h1).toHaveTextContent("Frequency calculation of the CH4 + OH = CH3 + H2O transition state"))
         // The title names the reaction, so the identity sentence is not repeated, and the equation is not a link row.
         expect(within(h1).queryByRole("link")).toBeNull()
         expect(screen.queryByText(/A transition state has no SMILES identity/)).toBeNull()

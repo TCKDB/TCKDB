@@ -2,7 +2,8 @@ import type { EnergyProfileRecord } from "../api/reactionEnergyProfileApi"
 import type { ReactionKineticsEntry } from "../api/reactionKineticsApi"
 import { lotLabel, type LevelOfTheory } from "../api/scientificSchemas"
 import { programText } from "./energyProfile"
-import { aUnitsWord, degeneracyWord, directionWord, modelKindWord, originWord, pressureContextWord, tunnellingWord } from "./kineticsWords"
+import { aUnitsWord, degeneracyWord, modelKindWord, originWord, pressureContextWord, tunnellingWord } from "./kineticsWords"
+import { rateOrientationKey, rateOrientationText, reversibleWord } from "./rateOrientation"
 import { kineticsAt } from "./kineticsTable"
 import { deposited, evaluated, formatQuantity, type QuantitySpecKey } from "./quantityFormat"
 import { NOT_RECORDED, type CompareCell, type CompareRow } from "./speciesCompare"
@@ -180,8 +181,10 @@ export function deltaReason(group: KineticsGroup): string | null {
     if (group.columns.length !== 2) return "Differences are formed only for a group of two records"
     const [a, b] = [group.columns[0], group.columns[1]]
     const [x, y] = [a.record, b.record]
-    if (!x.direction || !y.direction) return "Direction is not stated in both records"
-    if (x.direction !== y.direction) return "The records have different directions"
+    // Direction is relative to each record's own entry, and two entries can write one reaction opposite ways round.
+    const [consumedByX, consumedByY] = [rateOrientationKey(x.rate_orientation), rateOrientationKey(y.rate_orientation)]
+    if (!consumedByX || !consumedByY) return "Direction is not stated in both records"
+    if (consumedByX !== consumedByY) return "The records are rates of opposite directions"
     if (x.model_kind !== y.model_kind) return "The records have different model kinds"
     if (formOf(x) !== "simple") return "Differences are formed only for single-term records"
     if ((x.parameters.T0_k ?? null) !== (y.parameters.T0_k ?? null)) return "The records have different reference temperatures"
@@ -209,12 +212,20 @@ function plainNumber(label: string, value: number | null | undefined): CompareCe
 }
 
 /**
- * One row per quantity, one cell per record. Settings (origin, direction, model kind, pressure, degeneracy, tunnelling,
+ * One row per quantity, one cell per record. Settings (origin, what the rate consumes and produces, model kind, pressure, degeneracy, tunnelling,
  * reference temperature) are the `exact` rows. A group of exactly two records closes with a difference (second minus
  * first) in Ea and n, only when the settings that give those numbers their meaning match; otherwise the cell says why
  * there is none. No difference is ever formed between records of different groups.
  */
-export function reactionRows(groups: readonly KineticsGroup[]): CompareRow[] {
+export function reactionRows(groups: readonly KineticsGroup[], speciesLabels: ReadonlyMap<string, string> = new Map()): CompareRow[] {
+    const speciesLabel = (ref: string) => speciesLabels.get(ref) ?? ref
+    const rateCell = (column: KineticsColumn): CompareCell => {
+        const text = rateOrientationText(column.record, speciesLabel)
+        return text ? { kind: "value", value: { label: "Rate of", kind: "text", value: text, unit: null } } : absent("Direction not stated")
+    }
+    const reversibleCell = (column: KineticsColumn): CompareCell => (column.record.reversible == null
+        ? absent("Not stated")
+        : { kind: "value", value: { label: "Reversible", kind: "text", value: reversibleWord(column.record.reversible), unit: null } })
     const columns = groups.flatMap((group) => group.columns)
     const cells = (make: (column: KineticsColumn) => CompareCell) => columns.map(make)
     const deltaOf = (read: (column: KineticsColumn) => number | null | undefined, make: (first: number | null | undefined, second: number | null | undefined) => CompareCell | null): (CompareCell | null)[] =>
@@ -234,7 +245,8 @@ export function reactionRows(groups: readonly KineticsGroup[]): CompareRow[] {
     }
     const rows: CompareRow[] = [
         { key: "origin", label: "Origin", unit: null, compare: "exact", cells: cells((c) => wordCell("Origin", c.record.scientific_origin, originWord)) },
-        { key: "direction", label: "Direction", unit: null, compare: "exact", cells: cells((c) => wordCell("Direction", c.record.direction, directionWord, "Not stated")) },
+        { key: "rate-of", label: "Rate of", unit: null, compare: "exact", cells: cells(rateCell) },
+        { key: "reversible", label: "Reversible", unit: null, compare: "exact", cells: cells(reversibleCell) },
         { key: "model", label: "Model kind", unit: null, compare: "exact", cells: cells((c) => wordCell("Model kind", c.record.model_kind, modelKindWord)) },
         { key: "pressure-context", label: "Pressure context", unit: null, compare: "exact", cells: cells((c) => wordCell("Pressure context", c.record.pressure_context, pressureContextWord, "Not stated")) },
         { key: "pressure", label: "Pressure", unit: "bar", compare: "exact", cells: cells((c) => (c.record.pressure_bar == null ? absent("Not stated") : numberCell("Pressure", "thermo_reference_pressure_bar", c.record.pressure_bar))) },

@@ -9,12 +9,11 @@ function composed(text: string): LedeWord {
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 /** The one sentence under a reaction entry's title, built from codes and counts only. */
-export function reactionEntryLede(entry: { family?: string | null; reversible: boolean }, counts: { kinetics: number; transitionStates: number }): LedeText {
-    const direction = composed(entry.reversible ? "Reversible" : "Not reversible")
-    const family = composed(entry.family ? `family ${words(entry.family) ?? "not recorded"}` : "no family recorded")
+export function reactionEntryLede(entry: { family?: string | null }, counts: { kinetics: number; transitionStates: number }): LedeText {
+    const family = composed(entry.family ? `Family ${words(entry.family) ?? "not recorded"}` : "No family recorded")
     const kinetics = composed(plural(counts.kinetics, "rate record", "rate records"))
     const states = composed(plural(counts.transitionStates, "transition-state entry", "transition-state entries"))
-    return ledeText`${direction}, ${family}, ${kinetics} and ${states}.`
+    return ledeText`${family}, ${kinetics} and ${states}.`
 }
 
 /** The sentence under a reaction's title on the page that lists its versions. */

@@ -39,7 +39,7 @@ export function HomeExample({ state }: { state: HomeExampleState }) {
                     <span className="home-example-name">
                         {state.status === "molecule"
                             ? <SpeciesFace smiles={state.smiles} formula={state.formula} />
-                            : <ReactionEquation reactants={state.record.species?.reactants ?? []} products={state.record.species?.products ?? []} reversible={state.record.reaction_entry.reversible} />}
+                            : <ReactionEquation reactants={state.record.species?.reactants ?? []} products={state.record.species?.products ?? []} />}
                     </span>
                     <Link className="home-example-open" to={path}>{state.status === "molecule" ? "Open this molecule" : "Open this reaction"}</Link>
                 </header>

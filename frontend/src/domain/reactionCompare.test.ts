@@ -9,12 +9,19 @@ const gaussian = { software: "Gaussian", version: "16" }
 const orca = { software: "Orca", version: "6.0" }
 
 type Over = Record<string, unknown>
+const side = (...refs: string[]) => refs.map((ref) => ({ species_entry_ref: ref, stoichiometry: 1 }))
+/** CH4 + OH -> CH3 + H2O, the rate of an entry written that way round. */
+const asWritten = { consumes: side("spe_ch4", "spe_oh"), produces: side("spe_ch3", "spe_h2o"), basis: "entry_as_written", reaction_entry_ref: "rxe_one" }
+/** The same species the other way round: the forward rate of an entry written CH3 + H2O = CH4 + OH. */
+const mirrored = { consumes: side("spe_ch3", "spe_h2o"), produces: side("spe_ch4", "spe_oh"), basis: "entry_as_written", reaction_entry_ref: "rxe_two" }
+const notStated = { consumes: null, produces: null, basis: "not_recorded", reaction_entry_ref: "rxe_one" }
+const labels = new Map([["spe_ch4", "CH4"], ["spe_oh", "HO"], ["spe_ch3", "CH3"], ["spe_h2o", "H2O"]])
 function entry(ref: string, over: Over = {}, levels: Over = { energy: lotA }, software: object | null = gaussian): ReactionKineticsEntry {
     return {
         entryRef: "rxe_one",
         entryPosition: 1,
         record: {
-            kinetics_ref: ref, scientific_origin: "computed", model_kind: "modified_arrhenius", direction: "forward", review: { status: "not_reviewed" },
+            kinetics_ref: ref, scientific_origin: "computed", model_kind: "modified_arrhenius", direction: "forward", rate_orientation: asWritten, reversible: null, review: { status: "not_reviewed" },
             parameters: { A: 1e10, A_units: "cm3_mol_s", n: 1, Ea_kj_mol: 40 }, is_third_body: false, uncertainty: {},
             temperature_coverage: { record_min_k: 300, record_max_k: 2000 },
             evidence_completeness: { score: 0, max: 9, checklist: {} },
@@ -25,7 +32,7 @@ function entry(ref: string, over: Over = {}, levels: Over = { energy: lotA }, so
 }
 
 const groupsOf = (...entries: ReactionKineticsEntry[]) => groupKinetics(kineticsColumns(entries))
-const row = (groups: ReturnType<typeof groupsOf>, key: string) => reactionRows(groups).find((candidate) => candidate.key === key)
+const row = (groups: ReturnType<typeof groupsOf>, key: string) => reactionRows(groups, labels).find((candidate) => candidate.key === key)
 
 function profile(level: object, program: string, versions: (string | null)[]): EnergyProfileRecord {
     return { transition_state_entry_ref: "tse_one", level_of_theory: level, program, versions } as unknown as EnergyProfileRecord
@@ -98,8 +105,9 @@ describe("difference", () => {
     })
 
     it.each([
-        ["direction not stated", { direction: null }, /Direction is not stated/],
-        ["different directions", { direction: "reverse" }, /different directions/],
+        ["direction not stated", { direction: null, rate_orientation: notStated }, /Direction is not stated/],
+        // Both records say "forward", each of its own entry; the entries are written opposite ways round.
+        ["forward rates of entries written opposite ways round", { direction: "forward", rate_orientation: mirrored }, /rates of opposite directions/],
         ["different model kinds", { model_kind: "arrhenius" }, /different model kinds/],
         ["different T0", { parameters: { A: 1e10, A_units: "cm3_mol_s", n: 1, Ea_kj_mol: 40, T0_k: 298 } }, /reference temperatures/],
         ["different units of A", { parameters: { A: 1e10, A_units: "m3_mol_s", n: 1, Ea_kj_mol: 40 } }, /different units/],
@@ -153,9 +161,23 @@ describe("rows", () => {
         expect(cell?.kind === "value" ? cell.note : "absent").toBe(note)
     })
 
-    it("states direction, pressure context and degeneracy, with Not stated when absent", () => {
-        const groups = groupsOf(entry("a", { direction: null, pressure_context: "high_p_limit", reaction_path_degeneracy: { value: 2, convention: "not_applied" } }))
-        expect(row(groups, "direction")?.cells[0]).toEqual({ kind: "absent", words: "Not stated" })
+    it("writes what each rate consumes and produces, with the arrow from the record's own reversible", () => {
+        const groups = groupsOf(
+            entry("a", { reversible: true }),
+            entry("b", { rate_orientation: mirrored, reversible: false }),
+            entry("c", { direction: "reverse", rate_orientation: { ...mirrored, basis: "entry_reversed", reaction_entry_ref: "rxe_one" } }),
+        )
+        const cells = row(groups, "rate-of")?.cells.map((cell) => (cell.kind === "value" ? cell.value.value : cell.words))
+        expect(cells).toEqual(["CH4 + HO ⇌ CH3 + H2O", "CH3 + H2O → CH4 + HO", "CH3 + H2O → CH4 + HO"])
+        const reversible = row(groups, "reversible")?.cells.map((cell) => (cell.kind === "value" ? cell.value.value : cell.words))
+        expect(reversible).toEqual(["Yes", "No", "Not stated"])
+        expect(reactionRows(groups, labels).map((candidate) => candidate.key)).not.toContain("direction")
+    })
+
+    it("states the rate, pressure context and degeneracy, with the absence said when not stated", () => {
+        const groups = groupsOf(entry("a", { direction: null, rate_orientation: notStated, pressure_context: "high_p_limit", reaction_path_degeneracy: { value: 2, convention: "not_applied" } }))
+        expect(row(groups, "rate-of")?.cells[0]).toEqual({ kind: "absent", words: "Direction not stated" })
+        expect(row(groups, "reversible")?.cells[0]).toEqual({ kind: "absent", words: "Not stated" })
         expect(row(groups, "pressure-context")?.cells[0]).toMatchObject({ kind: "value", value: { value: "High-pressure limit" } })
         expect(row(groups, "degeneracy")?.cells[0]).toMatchObject({ kind: "value", value: { value: "2" } })
         expect(row(groups, "degeneracy-in-k")?.cells[0]).toMatchObject({ value: { value: "Not included in the reported k" } })

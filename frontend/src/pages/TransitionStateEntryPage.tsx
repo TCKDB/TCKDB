@@ -180,13 +180,12 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
     const reactants = useMemo(() => species?.reactants ?? [], [species])
     const products = useMemo(() => species?.products ?? [], [species])
     const equationKnown = reactants.length > 0 && products.length > 0
-    const reversible = participants.status === "ready" ? participants.data.reaction_entry.reversible : (reaction.reversible ?? false)
     const formulaOnly = !equationNeedsStructure(reactants, products)
     const speciesLabels = useMemo(
         () => new Map([...reactants, ...products].map((participant) => [participant.species_entry_ref, participant.formula ?? participant.smiles])),
         [reactants, products],
     )
-    useDocumentTitle("Transition state", equationKnown ? equationText(reactants, products, reversible) : null)
+    useDocumentTitle("Transition state", equationKnown ? equationText(reactants, products) : null)
 
     // No `transitionStateEntryRef`: this page is that entry; its own ref is `ownRef`. The producer's label is not read.
     const identity: TransitionStateIdentity = {
@@ -252,14 +251,14 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
     const siblingsFailed = siblingsStatus === "error"
 
     const equation = equationKnown
-        ? <ReactionEquation reactants={reactants} products={products} reversible={reversible} formulaOnly={formulaOnly} />
+        ? <ReactionEquation reactants={reactants} products={products} formulaOnly={formulaOnly} />
         : null
     const crumbs = [
         { label: "Reactions", to: BROWSE_KIND_PATHS.reaction },
         ...(reaction.reaction_ref
             ? [{
                 label: equationKnown
-                    ? <ReactionEquation reactants={reactants} products={products} reversible={reversible} formulaOnly={formulaOnly} linkParticipants={false} />
+                    ? <ReactionEquation reactants={reactants} products={products} formulaOnly={formulaOnly} linkParticipants={false} />
                     : "This reaction",
                 to: `/reactions/${reaction.reaction_ref}`,
             }]
@@ -414,7 +413,6 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
                     </SectionHeading>
                     <dl className="kv-list">
                         <div><dt>Family</dt><dd>{reaction.family ? statusLabel(reaction.family) : "not recorded"}</dd></div>
-                        <div><dt>Reversible</dt><dd>{reaction.reversible === null || reaction.reversible === undefined ? "not recorded" : (reaction.reversible ? "yes" : "no")}</dd></div>
                         {reaction.reaction_ref && (
                             <div>
                                 <dt>Reaction record</dt>

@@ -95,12 +95,11 @@ async function searchReactions(user: ReturnType<typeof userEvent.setup>, value: 
  * `reactionBrowseRecordSchema` (`api/browseApi.ts`) requires `review` and
  * `availability`, which the old participation-only fixtures never needed.
  */
-function reactionRecord(entryRef: string, reversible = true, matchedDirection: string | null = null) {
+function reactionRecord(entryRef: string, entryOrientation: string | null = null) {
     return {
         reaction_ref: `rxn_${entryRef.slice(4)}`,
         reaction_entry_ref: entryRef,
-        reversible,
-        matched_direction: matchedDirection,
+        entry_orientation: entryOrientation,
         review: { status: "not_reviewed" },
         reactants: [{ species_entry_ref: "spe_h2n_a", smiles: "[NH2]", stoichiometry: 2, participant_index: 0 }],
         products: [{ species_entry_ref: "spe_nn_a", smiles: "NN", stoichiometry: 1, participant_index: 0 }],
@@ -474,7 +473,7 @@ describe("reaction mode: label, placeholder, and help text are reaction-specific
         const input = screen.getByLabelText("Reaction: exact equation, SMILES or TCKDB ref")
         expect(input.getAttribute("placeholder")).toMatch(/rxn_|rxe_/)
         expect(input.getAttribute("placeholder")).not.toContain("formula")
-        expect(screen.getByText(/Both directions are searched/)).toBeVisible()
+        expect(screen.getByText(/Entries written either way round are found/)).toBeVisible()
         // The help text does not explain arrow semantics at all -- every
         // arrow means the same thing, so there is
         // no per-arrow behaviour left to document here.
@@ -497,7 +496,7 @@ describe("reaction mode: a bare structure is a participation search (either side
             "href", "/reaction-entries/rxe_a0000000000000000000000001",
         )
         expect(capturedUrl()?.searchParams.getAll("reactant_smiles")).toEqual(["NN"])
-        expect(capturedUrl()?.searchParams.get("direction")).toBe("either")
+        expect(capturedUrl()?.searchParams.get("orientation")).toBe("any")
         expect(capturedUrl()?.searchParams.getAll("product_smiles")).toEqual([])
     })
 
@@ -510,7 +509,7 @@ describe("reaction mode: a bare structure is a participation search (either side
         const region = await screen.findByRole("region", { name: "Reactions found" })
         expect(within(region).getAllByRole("listitem")).toHaveLength(5)
         const seeAll = within(region).getByRole("link", { name: /See all 20 reactions/ })
-        expect(seeAll).toHaveAttribute("href", `/reactions?reactant_smiles=${encodeURIComponent("NN")}&direction=either`)
+        expect(seeAll).toHaveAttribute("href", `/reactions?reactant_smiles=${encodeURIComponent("NN")}&orientation=any`)
     })
 
     // Mutation-table item (f): commas -- never `+` -- separate species on
@@ -539,11 +538,11 @@ describe("reaction mode: a bare structure is a participation search (either side
 /**
  * Every arrow means the same thing: all five
  * recognised arrows split reactants from products identically and the
- * request is ALWAYS `direction=either`, regardless of which one was
+ * request is ALWAYS `orientation=any`, regardless of which one was
  * typed. Which individual rows only matched because the archive checked
  * the reverse orientation is stated per-row instead (next describe block).
  */
-describe("reaction mode: every arrow splits reactants/products the same way and always searches direction=either", () => {
+describe("reaction mode: every arrow splits reactants/products the same way and always searches orientation=any", () => {
     it.each(["<=>", "<->", "<>", "=>", "->"])("arrow %s sends the identical request", async (arrow) => {
         const { handler, capturedUrl } = reactionsBrowseHandler([reactionRecord("rxe_a0000000000000000000000001")], 1)
         server.use(handler)
@@ -553,17 +552,17 @@ describe("reaction mode: every arrow splits reactants/products the same way and 
         await screen.findByRole("region", { name: "Reactions found" })
         expect(capturedUrl()?.searchParams.getAll("reactant_smiles")).toEqual(["NN", "[H]"])
         expect(capturedUrl()?.searchParams.getAll("product_smiles")).toEqual(["N", "[NH2]"])
-        expect(capturedUrl()?.searchParams.get("direction")).toBe("either")
+        expect(capturedUrl()?.searchParams.get("orientation")).toBe("any")
     })
 
     // Mutation-table item (e'): if the request silently narrowed to
-    // `direction=forward`, a reaction the archive holds only in the
+    // the default `as_queried`, a reaction the archive holds only in the
     // opposite orientation would be lost from the result entirely --
     // not mislabelled, GONE. This is the regression the always-either
     // rule exists to prevent.
-    it("finds a reaction that only matches in reverse -- proving direction=either actually reaches the request, not a narrower default", async () => {
+    it("finds a reaction that only matches in reverse -- proving orientation=any actually reaches the request, not a narrower default", async () => {
         const { handler, capturedUrl } = reactionsBrowseHandler(
-            [reactionRecord("rxe_a0000000000000000000000001", true, "reverse")], 1,
+            [reactionRecord("rxe_a0000000000000000000000001", "opposite")], 1,
         )
         server.use(handler)
         const user = userEvent.setup(); page()
@@ -571,7 +570,7 @@ describe("reaction mode: every arrow splits reactants/products the same way and 
 
         const region = await screen.findByRole("region", { name: "Reactions found" })
         expect(within(region).getByRole("heading")).toBeVisible()
-        expect(capturedUrl()?.searchParams.get("direction")).toBe("either")
+        expect(capturedUrl()?.searchParams.get("orientation")).toBe("any")
     })
 })
 
@@ -583,11 +582,11 @@ describe("reaction mode: every arrow splits reactants/products the same way and 
  * implies, so it is stated per row instead.
  */
 describe("reaction mode: a reverse match is labelled on the row itself, the same wording /reactions uses", () => {
-    it("renders 'Matched on the reverse direction' only for a row whose matched_direction is reverse", async () => {
+    it("renders 'This entry is written the other way round from your search' only for a row whose entry_orientation is opposite", async () => {
         server.use(reactionsBrowseHandler(
             [
-                reactionRecord("rxe_a0000000000000000000000001", true, "reverse"),
-                reactionRecord("rxe_b0000000000000000000000002", true, "forward"),
+                reactionRecord("rxe_a0000000000000000000000001", "opposite"),
+                reactionRecord("rxe_b0000000000000000000000002", "as_queried"),
             ],
             2,
         ).handler)
@@ -596,17 +595,17 @@ describe("reaction mode: a reverse match is labelled on the row itself, the same
 
         const region = await screen.findByRole("region", { name: "Reactions found" })
         const rows = within(region).getAllByRole("listitem")
-        expect(within(rows[0]).getByText("Matched on the reverse direction")).toBeVisible()
-        expect(within(rows[1]).queryByText("Matched on the reverse direction")).not.toBeInTheDocument()
+        expect(within(rows[0]).getByText("This entry is written the other way round from your search")).toBeVisible()
+        expect(within(rows[1]).queryByText("This entry is written the other way round from your search")).not.toBeInTheDocument()
     })
 
-    it("renders no note at all when matched_direction is absent (an older API) -- never asserts a fact the archive did not send", async () => {
-        server.use(reactionsBrowseHandler([reactionRecord("rxe_a0000000000000000000000001", true, null)], 1).handler)
+    it("renders no note at all when entry_orientation is absent (an older API) -- never asserts a fact the archive did not send", async () => {
+        server.use(reactionsBrowseHandler([reactionRecord("rxe_a0000000000000000000000001", null)], 1).handler)
         const user = userEvent.setup(); page()
         await searchReactions(user, "NN")
 
         await screen.findByRole("region", { name: "Reactions found" })
-        expect(screen.queryByText("Matched on the reverse direction")).not.toBeInTheDocument()
+        expect(screen.queryByText("This entry is written the other way round from your search")).not.toBeInTheDocument()
     })
 })
 
@@ -643,16 +642,15 @@ describe("reaction mode: a malformed equation is a parse failure, distinct from 
  * (`buildReactionBrowseQuery`/`splitSmilesList` already omit the param
  * entirely for an empty array, the same mechanic a bare "participation"
  * query's missing `product_smiles` already relies on). Still always
- * `direction=either`, same as every other reaction-mode query -- there is
+ * `orientation=any`, same as every other reaction-mode query -- there is
  * no separate mode this shape narrows into. The side
- * written does not filter the result (every reaction here is reversible,
- * and either-direction matching finds a structure on whichever side it
- * actually sits) -- so this suite asserts the REQUEST shape and that rows
- * still carry their own honest `matchedDirection` label, never a message
+ * written does not filter the result (every search finds a structure on whichever side an entry
+ * writes it) -- so this suite asserts the REQUEST shape and that rows
+ * still carry their own honest `entryOrientation` label, never a message
  * claiming the query was narrowed by the side written.
  */
 describe("reaction mode: a one-sided equation (products-only or reactants-only) sends only the side given", () => {
-    it("'<> [NH2]' sends only product_smiles, no reactant_smiles, still direction=either", async () => {
+    it("'<> [NH2]' sends only product_smiles, no reactant_smiles, still orientation=any", async () => {
         const { handler, capturedUrl } = reactionsBrowseHandler([reactionRecord("rxe_a0000000000000000000000001")], 1)
         server.use(handler)
         const user = userEvent.setup(); page()
@@ -661,10 +659,10 @@ describe("reaction mode: a one-sided equation (products-only or reactants-only) 
         await screen.findByRole("region", { name: "Reactions found" })
         expect(capturedUrl()?.searchParams.getAll("product_smiles")).toEqual(["[NH2]"])
         expect(capturedUrl()?.searchParams.getAll("reactant_smiles")).toEqual([])
-        expect(capturedUrl()?.searchParams.get("direction")).toBe("either")
+        expect(capturedUrl()?.searchParams.get("orientation")).toBe("any")
     })
 
-    it("'[NH2] <>' sends only reactant_smiles, no product_smiles, still direction=either", async () => {
+    it("'[NH2] <>' sends only reactant_smiles, no product_smiles, still orientation=any", async () => {
         const { handler, capturedUrl } = reactionsBrowseHandler([reactionRecord("rxe_a0000000000000000000000001")], 1)
         server.use(handler)
         const user = userEvent.setup(); page()
@@ -673,19 +671,19 @@ describe("reaction mode: a one-sided equation (products-only or reactants-only) 
         await screen.findByRole("region", { name: "Reactions found" })
         expect(capturedUrl()?.searchParams.getAll("reactant_smiles")).toEqual(["[NH2]"])
         expect(capturedUrl()?.searchParams.getAll("product_smiles")).toEqual([])
-        expect(capturedUrl()?.searchParams.get("direction")).toBe("either")
+        expect(capturedUrl()?.searchParams.get("orientation")).toBe("any")
     })
 
     // A one-sided query's results are ordinary reaction rows, each still
-    // carrying its own `matchedDirection` -- the per-row label is the
+    // carrying its own `entryOrientation` -- the per-row label is the
     // honest signal for how a match was found, not a sentence attached to
     // the query description explaining that the unwritten side did not
     // narrow anything.
     it("a one-sided query's rows still carry their own matched-direction label", async () => {
         server.use(reactionsBrowseHandler(
             [
-                reactionRecord("rxe_a0000000000000000000000001", true, "reverse"),
-                reactionRecord("rxe_b0000000000000000000000002", true, "forward"),
+                reactionRecord("rxe_a0000000000000000000000001", "opposite"),
+                reactionRecord("rxe_b0000000000000000000000002", "as_queried"),
             ],
             2,
         ).handler)
@@ -694,8 +692,8 @@ describe("reaction mode: a one-sided equation (products-only or reactants-only) 
 
         const region = await screen.findByRole("region", { name: "Reactions found" })
         const rows = within(region).getAllByRole("listitem")
-        expect(within(rows[0]).getByText("Matched on the reverse direction")).toBeVisible()
-        expect(within(rows[1]).queryByText("Matched on the reverse direction")).not.toBeInTheDocument()
+        expect(within(rows[0]).getByText("This entry is written the other way round from your search")).toBeVisible()
+        expect(within(rows[1]).queryByText("This entry is written the other way round from your search")).not.toBeInTheDocument()
     })
 
     it("the heading reads cleanly with no stray space next to the arrow on either side", async () => {
@@ -704,7 +702,7 @@ describe("reaction mode: a one-sided equation (products-only or reactants-only) 
         await searchReactions(user, "<> [NH2]")
 
         const region = await screen.findByRole("region", { name: "Reactions found" })
-        expect(within(region).getByRole("heading", { name: "Reactions matching ⇌ [NH2]" })).toBeVisible()
+        expect(within(region).getByRole("heading", { name: "Reactions matching = [NH2]" })).toBeVisible()
     })
 })
 

@@ -89,7 +89,6 @@ function chemistry(over: Record<string, unknown> = {}) {
 /** A reaction_entry subject's own equation, in the shape `/queue` serves. */
 function reactionEquation(over: Record<string, unknown> = {}) {
     return {
-        reversible: true,
         reactants: [],
         products: [],
         ...over,
@@ -549,7 +548,6 @@ describe("what a subject block shows", () => {
                     subject_ref: "rxe_ab12",
                     chemistry: chemistry(),
                     reaction: reactionEquation({
-                        reversible: true,
                         reactants: [
                             reactionParticipant({ species_entry_ref: "spe_ch3", smiles: "[CH3]", formula: "CH3" }),
                         ],
@@ -584,7 +582,6 @@ describe("what a subject block shows", () => {
                     subject_ref: "rxe_formula_only",
                     chemistry: chemistry(),
                     reaction: reactionEquation({
-                        reversible: true,
                         reactants: [
                             reactionParticipant({ species_entry_ref: "spe_ch3", smiles: "[CH3]", formula: "CH3" }),
                             reactionParticipant({ species_entry_ref: "spe_h", smiles: "[H]", formula: "H", participant_index: 2 }),
@@ -613,10 +610,10 @@ describe("what a subject block shows", () => {
         expect(heading.textContent).not.toContain("(CH3)")
     })
 
-    it("falls back to SMILES-leading form for an isomerisation, so it never renders X <=> X", async () => {
+    it("falls back to SMILES-leading form for an isomerisation, so it never renders X = X", async () => {
         // The coordinator's own catch: formula-only would render this
         // reactant/product pair (same formula C9H8, different structures)
-        // as "C9H8 <=> C9H8" -- the exact species-reacting-with-itself
+        // as "C9H8 = C9H8" -- the exact species-reacting-with-itself
         // defect `SpeciesFace`'s SMILES-leading design exists to prevent
         // (rxn_fktlilofmrdaylunqva2hbltpq). This equation must fall back
         // to the ordinary SMILES+formula rendering for ALL its
@@ -630,7 +627,6 @@ describe("what a subject block shows", () => {
                     subject_ref: "rxe_isomerisation",
                     chemistry: chemistry(),
                     reaction: reactionEquation({
-                        reversible: true,
                         reactants: [
                             reactionParticipant({
                                 species_entry_ref: "spe_indene",
@@ -678,7 +674,6 @@ describe("what a subject block shows", () => {
                     subject_ref: "rxe_catalyst",
                     chemistry: chemistry(),
                     reaction: reactionEquation({
-                        reversible: false,
                         reactants: [
                             reactionParticipant({ species_entry_ref: "spe_cat", smiles: "[Pt]", formula: "Pt", participant_index: 1 }),
                             reactionParticipant({ species_entry_ref: "spe_h2", smiles: "[H][H]", formula: "H2", participant_index: 2 }),
@@ -702,7 +697,7 @@ describe("what a subject block shows", () => {
 
     it("falls back when one participant has no formula, so it never mixes notations on one line", async () => {
         // With no duplicate at all, a participant with `formula: null`
-        // must not give mixed notation -- "C9H8 <=> CC1=CC=CC=1", formula on one
+        // must not give mixed notation -- "C9H8 = CC1=CC=CC=1", formula on one
         // side, SMILES on the other, exactly the confusion this page's
         // own comment names. A missing formula must force the
         // WHOLE equation to the SMILES-leading form, on its own, with no
@@ -716,7 +711,6 @@ describe("what a subject block shows", () => {
                     subject_ref: "rxe_no_formula",
                     chemistry: chemistry(),
                     reaction: reactionEquation({
-                        reversible: true,
                         reactants: [
                             reactionParticipant({
                                 species_entry_ref: "spe_known",
