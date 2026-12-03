@@ -12,6 +12,7 @@ from app.db.models.common import (
     CalculationGeometryRole,
     CalculationType,
     KineticsDegeneracyConvention,
+    KineticsDirection,
     KineticsModelKind,
     KineticsUncertaintyKind,
     PressureContext,
@@ -467,6 +468,7 @@ def test_chemkin_falloff_emits_low_and_troe(db_session):
         model_kind=KineticsModelKind.troe,
         a=1.0e13,
         a_units=ArrheniusAUnits.cm3_mol_s,
+        direction=KineticsDirection.forward,
     )
     db_session.add(
         KineticsFalloff(

@@ -3952,6 +3952,18 @@
               }
             ]
           },
+          "reversible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated. A stated value that differs from the reaction's reversible is refused. For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.",
+            "title": "Reversible"
+          },
           "scientific_origin": {
             "$ref": "#/components/schemas/ScientificOriginKind",
             "default": "computed"
@@ -25033,6 +25045,9 @@
               }
             ]
           },
+          "rate_orientation": {
+            "$ref": "#/components/schemas/RateOrientation"
+          },
           "reaction_entry_id": {
             "title": "Reaction Entry Id",
             "type": "integer",
@@ -25041,6 +25056,17 @@
           "reaction_entry_ref": {
             "title": "Reaction Entry Ref",
             "type": "string"
+          },
+          "reversible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversible"
           },
           "review_status": {
             "$ref": "#/components/schemas/RecordReviewStatus"
@@ -25091,6 +25117,7 @@
           "reaction_entry_ref",
           "scientific_origin",
           "model_kind",
+          "rate_orientation",
           "is_third_body",
           "degeneracy_convention",
           "has_literature",
@@ -26659,6 +26686,9 @@
               }
             ]
           },
+          "rate_orientation": {
+            "$ref": "#/components/schemas/RateOrientation"
+          },
           "reaction_entry_id": {
             "title": "Reaction Entry Id",
             "type": "integer"
@@ -26672,6 +26702,17 @@
                 "type": "null"
               }
             ]
+          },
+          "reversible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversible"
           },
           "scientific_origin": {
             "$ref": "#/components/schemas/ScientificOriginKind"
@@ -26751,7 +26792,8 @@
           "id",
           "created_at",
           "reaction_entry_id",
-          "scientific_origin"
+          "scientific_origin",
+          "rate_orientation"
         ],
         "title": "KineticsRead",
         "type": "object"
@@ -26955,6 +26997,9 @@
           "provenance": {
             "$ref": "#/components/schemas/KineticsProvenance"
           },
+          "rate_orientation": {
+            "$ref": "#/components/schemas/RateOrientation"
+          },
           "reaction_path_degeneracy": {
             "anyOf": [
               {
@@ -26964,6 +27009,17 @@
                 "type": "null"
               }
             ]
+          },
+          "reversible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversible"
           },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
@@ -27046,6 +27102,7 @@
           "created_at",
           "scientific_origin",
           "model_kind",
+          "rate_orientation",
           "review",
           "parameters",
           "uncertainty",
@@ -27624,6 +27681,9 @@
             "title": "Protocol State",
             "type": "string"
           },
+          "rate_orientation": {
+            "$ref": "#/components/schemas/RateOrientation"
+          },
           "reasons": {
             "items": {
               "$ref": "#/components/schemas/KineticsSelectionReason"
@@ -27656,6 +27716,7 @@
           "created_at",
           "scientific_origin",
           "model_kind",
+          "rate_orientation",
           "applicability_state",
           "protocol_state",
           "applicability",
@@ -29640,6 +29701,18 @@
                 "type": "null"
               }
             ]
+          },
+          "reversible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated. A stated value that differs from the reaction's reversible is refused. For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.",
+            "title": "Reversible"
           },
           "rights": {
             "anyOf": [
@@ -45130,6 +45203,83 @@
           "reproducibility"
         ],
         "title": "PublicAssessmentSummary",
+        "type": "object"
+      },
+      "RateOrientation": {
+        "description": "What a rate consumes and produces, and what that statement rests on.\n\n``consumes`` and ``produces`` are ``null`` when the record states no one-way direction (``not_recorded``,\n``net_of_entry``); otherwise each lists its species entries in the order the entry writes them.",
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/RateOrientationBasis"
+          },
+          "consumes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RateOrientationSpecies"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumes"
+          },
+          "produces": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RateOrientationSpecies"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Produces"
+          },
+          "reaction_entry_ref": {
+            "title": "Reaction Entry Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis",
+          "reaction_entry_ref"
+        ],
+        "title": "RateOrientation",
+        "type": "object"
+      },
+      "RateOrientationBasis": {
+        "description": "What a read's statement of the sides a rate consumes and produces rests on.\n\n``entry_as_written`` / ``entry_reversed``: the record's direction is forward / reverse of its reaction entry.\n``symmetric``: the entry's two sides are the same species entries. ``net_of_entry``: a net rate, which consumes\nneither side. ``not_recorded``: the record states no direction, or its entry has no participant.",
+        "enum": [
+          "entry_as_written",
+          "entry_reversed",
+          "symmetric",
+          "net_of_entry",
+          "not_recorded"
+        ],
+        "title": "RateOrientationBasis",
+        "type": "string"
+      },
+      "RateOrientationSpecies": {
+        "description": "One species entry on a side and how many of it.",
+        "properties": {
+          "species_entry_ref": {
+            "title": "Species Entry Ref",
+            "type": "string"
+          },
+          "stoichiometry": {
+            "title": "Stoichiometry",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "species_entry_ref",
+          "stoichiometry"
+        ],
+        "title": "RateOrientationSpecies",
         "type": "object"
       },
       "ReactionAtomMapBadge": {
@@ -102826,7 +102976,7 @@
     },
     "/api/v1/scientific/export/chemkin": {
       "post": {
-        "description": "Export a CHEMKIN mechanism zip (chem.inp, therm.dat, optional tran.dat, and a manifest).\n\n``tran.dat`` is written only when at least one transport line can be\nwritten; otherwise ``manifest.json`` says so under ``transport_file`` with a\n``reason_code``.\n\nCHEMKIN holds exactly one thermo, transport and kinetics record per\nspecies or reaction, and the exporter never picks one. Where a species or\nreaction has more than one candidate, name the record in ``thermo_refs`` /\n``transport_refs`` / ``kinetics_refs``; otherwise the request is refused\nwith 422 ``export_selection_ambiguous``, which lists every ambiguous\nspecies/reaction with its candidate refs. Curator/admin only.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
+        "description": "Export a CHEMKIN mechanism zip (chem.inp, therm.dat, optional tran.dat, and a manifest).\n\n``tran.dat`` is written only when at least one transport line can be\nwritten; otherwise ``manifest.json`` says so under ``transport_file`` with a\n``reason_code``.\n\nCHEMKIN holds exactly one thermo, transport and kinetics record per\nspecies or reaction, and the exporter never picks one. Where a species or\nreaction has more than one candidate, name the record in ``thermo_refs`` /\n``transport_refs`` / ``kinetics_refs``; otherwise the request is refused\nwith 422 ``export_selection_ambiguous``, which lists every ambiguous\nspecies/reaction with its candidate refs. Curator/admin only.\n\nA reaction line is a rate in one direction. A kinetics record that states\nno direction, or ``net``, is written as no line and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the lines written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
         "operationId": "export_chemkin_api_v1_scientific_export_chemkin_post",
         "parameters": [
           {
@@ -102908,7 +103058,21 @@
                 "schema": {}
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-TCKDB-Direction-Gaps": {
+                "description": "Kinetics records written as no line because they state no forward or reverse direction, the same number as counts.gaps_by_kind.kinetics_direction in manifest.json.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-TCKDB-Reaction-Lines": {
+                "description": "Reaction lines written to chem.inp, the same number as counts.reaction_lines in manifest.json. A multi-term record writes one line per term.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {

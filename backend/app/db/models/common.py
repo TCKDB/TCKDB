@@ -890,6 +890,30 @@ class KineticsDirection(str, Enum):
     net = "net"
 
 
+class RateOrientationBasis(str, Enum):
+    """What a read's statement of the sides a rate consumes and produces rests on.
+
+    ``entry_as_written`` / ``entry_reversed``: the record's direction is forward / reverse of its reaction entry.
+    ``symmetric``: the entry's two sides are the same species entries. ``net_of_entry``: a net rate, which consumes
+    neither side. ``not_recorded``: the record states no direction, or its entry has no participant.
+    """
+
+    entry_as_written = "entry_as_written"
+    entry_reversed = "entry_reversed"
+    symmetric = "symmetric"
+    net_of_entry = "net_of_entry"
+    not_recorded = "not_recorded"
+
+
+class SideRelation(str, Enum):
+    """How two pairs of reaction sides relate."""
+
+    same = "same"
+    opposite = "opposite"
+    symmetric = "symmetric"
+    unrelated = "unrelated"
+
+
 class KineticsRepresentationRole(str, Enum):
     """What a kinetics record is within the determination it belongs to.
 

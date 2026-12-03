@@ -46,6 +46,7 @@ from tckdb_chemkin.payloads import ImportConfig, build_all_payloads
 from tckdb_chemkin.transport import parse_transport_file
 
 # --- backend upload schemas + persist workflows
+from app.api.error_contract import CodedValueError
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.schemas.workflows.kinetics_upload import KineticsUploadRequest
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
@@ -56,6 +57,7 @@ from app.services.scientific_read.chemkin_serialize import (
     ChemkinOptions,
     _assign_names,
     _composition,
+    refuse_export_without_reaction_line,
     serialize_chemkin,
     validate_chemkin_mechanism,
 )
@@ -102,7 +104,7 @@ def _import_payloads():
     return mech, resolved, normalized, built
 
 
-def _persist_and_approve(session, built):
+def _persist_and_approve(session, built, *, state_direction: bool = True):
     """Validate every payload through the real Pydantic upload schema, persist
     it via the backend workflow, and approve it so the default export trust
     filter (``min_review_status=approved``) includes it.
@@ -138,7 +140,8 @@ def _persist_and_approve(session, built):
         )
 
     for payload in built.kinetics:
-        req = KineticsUploadRequest(**payload)
+        # The pinned importer states no direction; a CHEMKIN line is the forward rate of the reaction it writes.
+        req = KineticsUploadRequest(**({"direction": "forward", **payload} if state_direction else payload))
         row = persist_kinetics_upload(session, req, review_policy=None)
         set_review(
             session,
@@ -195,7 +198,7 @@ def round_trip(db_session):
 
     # No serialization gaps for a fully-populated mechanism (every species
     # has approved NASA thermo + transport, every reaction approved kinetics).
-    blocking = [g for g in export.gaps if g.kind in ("thermo_nasa", "kinetics")]
+    blocking = [g for g in export.gaps if g.kind in ("thermo_nasa", "kinetics", "kinetics_direction")]
     assert blocking == [], f"unexpected export gaps: {blocking}"
 
     # The importer's parse stages, run again on the *exported* text. Identity is
@@ -217,6 +220,21 @@ def round_trip(db_session):
         "record_set": rs,
         "export": export,
     }
+
+
+def test_the_importer_s_payloads_as_sent_state_no_direction_and_the_export_is_refused(db_session):
+    """What the pinned importer deposits today: no rate states a direction, so no reaction line can be written."""
+    _, _, _, built = _import_payloads()
+    assert built.kinetics and all("direction" not in payload for payload in built.kinetics)
+    species_refs, reaction_refs = _persist_and_approve(db_session, built, state_direction=False)
+    _, export = _export_chemkin(db_session, species_refs, reaction_refs)
+
+    assert export.reaction_lines == 0
+    assert export.direction_gaps == export.reactions_with_kinetics == len(reaction_refs) > 0
+    with pytest.raises(CodedValueError) as refused:
+        refuse_export_without_reaction_line(export)
+    assert refused.value.code == "export_no_reaction_direction"
+    assert refused.value.context == {"reactions": len(reaction_refs), "without_direction": len(reaction_refs)}
 
 
 # ---------------------------------------------------------------------------

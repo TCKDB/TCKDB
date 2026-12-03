@@ -50,7 +50,7 @@ def _reaction(db_session):
     reaction_entry = make_reaction_entry(
         db_session, reaction=chem, reactant_entries=[entries["a"]], product_entries=[entries["c"]]
     )
-    kinetics = make_kinetics(db_session, reaction_entry=reaction_entry)
+    kinetics = make_kinetics(db_session, reaction_entry=reaction_entry, direction="forward")
     set_review(
         db_session, record_type=SubmissionRecordType.kinetics, record_id=kinetics.id, status=RecordReviewStatus.approved
     )

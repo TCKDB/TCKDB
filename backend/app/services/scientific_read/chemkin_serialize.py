@@ -12,6 +12,9 @@ request names them or is refused) and emits the three canonical mechanism files:
 * ``tran.dat``  — transport (geometry index, epsilon/kB, sigma, dipole,
   polarizability, rotational relaxation).
 
+A reaction line is written from the side its rate consumes: a ``reverse`` record is the reverse line. A record that
+states no direction, or a ``net`` one, is written as no line and reported as a ``kinetics_direction`` gap.
+
 Every species carries a ``!``-comment with its SMILES + TCKDB public ref
 so an exported mechanism stays traceable back to the database. Anything
 that cannot be represented (a species with only points/scalar thermo and
@@ -31,9 +34,11 @@ from dataclasses import dataclass, field
 from pydantic import ValidationError
 from tckdb_schemas.thermo import ThermoNASACreate
 
+from app.api.error_contract import CodedValueError
 from app.chemistry.arrhenius import ArrheniusRangeError, a_at_unit_t0
 from app.chemistry.stereo import unrepresented_stereo_kinds
 from app.db.models.common import ArrheniusAUnits, KineticsModelKind, MoleculeKind
+from app.services.reaction_orientation import Sides, effective_sides
 from app.services.scientific_read.export import (
     ExportGap,
     ExportRecordSet,
@@ -86,6 +91,42 @@ class ChemkinExport:
     #: ``reason`` when it was not. Carried into the export manifest so a missing
     #: transport file is stated, not inferred from an absent zip member.
     transport: dict[str, object] = field(default_factory=dict)
+    #: Reaction lines written to ``chem.inp`` (a multi-term record writes one per term).
+    reaction_lines: int = 0
+    #: Reaction records that held a kinetics record to write.
+    reactions_with_kinetics: int = 0
+
+    @property
+    def direction_gaps(self) -> int:
+        return sum(1 for g in self.gaps if g.kind == "kinetics_direction")
+
+    def counts(self) -> dict[str, object]:
+        """What the manifest adds to its ``counts``: lines written and the gaps by kind."""
+        return {
+            "gaps": len(self.gaps),
+            "gaps_by_kind": dict(sorted(Counter(g.kind for g in self.gaps).items())),
+            "reaction_lines": self.reaction_lines,
+        }
+
+
+CODE_EXPORT_NO_REACTION_DIRECTION = "export_no_reaction_direction"
+
+
+def refuse_export_without_reaction_line(export: ChemkinExport) -> None:
+    """Refuse a mechanism that would hold no reaction line while a kinetics record states no one-way direction.
+
+    :raises CodedValueError: ``export_no_reaction_direction`` (422).
+    """
+    if export.reaction_lines or not export.direction_gaps:
+        return
+    raise CodedValueError(
+        CODE_EXPORT_NO_REACTION_DIRECTION,
+        f"This export would write no reaction line: {export.direction_gaps} of its "
+        f"{export.reactions_with_kinetics} reaction(s) has a kinetics record that does not state forward or reverse. "
+        "A CHEMKIN line is a rate in one direction.",
+        context={"reactions": export.reactions_with_kinetics, "without_direction": export.direction_gaps},
+        message_prefix=False,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -426,21 +467,32 @@ def _elements(compositions: dict[int, Counter | None]) -> list[str]:
     return ordered
 
 
+def _rate_sides(rr: ReactionExportRecord, k) -> Sides | None:
+    """The sides the record's rate runs between, as species-entry refs; ``None`` when it states no one-way direction."""
+    return effective_sides(Sides(tuple(rr.reactant_refs), tuple(rr.product_refs)), k.direction)
+
+
 def _reaction_equation(
     rr: ReactionExportRecord,
+    k,
     names_by_ref: dict[str, str],
     *,
     third_body: bool,
     simple_third_body: bool = False,
 ) -> str:
-    def side(refs: list[str]) -> str:
+    """The equation of the rate ``k``: written from the side it consumes, with the record's own arrow when it states one."""
+
+    def side(refs: tuple) -> str:
         toks = [names_by_ref.get(r, r) for r in refs]
         joined = " + ".join(toks) if toks else "M"
         return joined
 
-    arrow = "<=>" if rr.reaction.reversible else "=>"
-    lhs = side(rr.reactant_refs)
-    rhs = side(rr.product_refs)
+    sides = _rate_sides(rr, k)
+    assert sides is not None  # a record with no one-way direction is a gap, never a line
+    reversible = k.reversible if k.reversible is not None else rr.reaction.reversible
+    arrow = "<=>" if reversible else "=>"
+    lhs = side(sides.consumes)
+    rhs = side(sides.produces)
     # Two mutually-exclusive third-body forms. A *simple* third-body reaction
     # (generic ``+M`` collider, no falloff) carries a BARE ``+ M`` on both sides,
     # which raises the concentration order by one. Falloff / Chebyshev (pressure
@@ -502,6 +554,7 @@ def _kinetics_lines(
     # written in the ``(+M)`` third-body form, exactly like falloff.
     eq = _reaction_equation(
         rr,
+        k,
         names_by_ref,
         third_body=is_falloff or is_chebyshev,
         simple_third_body=is_simple_third_body,
@@ -634,7 +687,8 @@ def _build_chem_inp(
     collider_names: dict[int, str],
     options: ChemkinOptions,
     gaps: list[ExportGap],
-) -> str:
+) -> tuple[str, int, int]:
+    """``chem.inp``, the reaction lines written, and the reaction records that held a kinetics record."""
     names_by_ref = {
         sr.species_entry.public_ref: names[sr.species_entry.id]
         for sr in record_set.species_records
@@ -705,6 +759,17 @@ def _build_chem_inp(
     dup_counts: Counter = Counter()
     for rr in emitted:
         sk = rr.kinetics[0]
+        if _rate_sides(rr, sk.kinetics) is None:
+            stated = "direction not recorded" if sk.kinetics.direction is None else "net rate of the entry"
+            # The detail names no kinetics record: the gap's ref is the reaction entry, as for every kinetics gap.
+            gaps.append(
+                ExportGap(
+                    kind="kinetics_direction",
+                    ref=rr.reaction_entry.public_ref,
+                    detail=f"{stated}: no line written",
+                )
+            )
+            continue
         try:
             blocks = _kinetics_lines(rr, sk, names_by_ref, collider_names, options)
         except ArrheniusRangeError as exc:
@@ -736,7 +801,8 @@ def _build_chem_inp(
             if mark:
                 lines.append("    DUPLICATE")
     lines.append("END")
-    return "\n".join(lines) + "\n"
+    written = sum(len(blocks) for _, blocks in record_blocks)
+    return "\n".join(lines) + "\n", written, len(emitted)
 
 
 # ---------------------------------------------------------------------------
@@ -897,12 +963,11 @@ def serialize_chemkin(
     # add serialization-specific gaps as files are built.
     gaps: list[ExportGap] = list(record_set.gaps)
 
-    files: dict[str, str] = {
-        "therm.dat": _build_therm_dat(record_set, names, compositions, gaps),
-        "chem.inp": _build_chem_inp(
-            record_set, names, compositions, collider_names, options, gaps
-        ),
-    }
+    therm_dat = _build_therm_dat(record_set, names, compositions, gaps)
+    chem_inp, reaction_lines, reactions_with_kinetics = _build_chem_inp(
+        record_set, names, compositions, collider_names, options, gaps
+    )
+    files: dict[str, str] = {"therm.dat": therm_dat, "chem.inp": chem_inp}
     # An empty tran.dat is not a neutral file: Cantera's ck2yaml reads it and then
     # fails the species it finds no line for. Write the file only if it has a
     # line, and say why when it does not.
@@ -933,7 +998,13 @@ def serialize_chemkin(
                 ),
             }
 
-    return ChemkinExport(files=files, gaps=gaps, transport=transport)
+    return ChemkinExport(
+        files=files,
+        gaps=gaps,
+        transport=transport,
+        reaction_lines=reaction_lines,
+        reactions_with_kinetics=reactions_with_kinetics,
+    )
 
 
 def validate_chemkin_mechanism(files: dict[str, str]) -> None:

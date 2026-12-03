@@ -99,6 +99,7 @@ def _row(t0_k: float) -> Kinetics:
         tmin_k=300.0,
         tmax_k=2000.0,
         is_third_body=False,
+        direction="forward",
         pressure_context="high_p_limit",
         degeneracy_convention="already_applied",
     )

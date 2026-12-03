@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.227.0 - 2026-12-02
+
+The `tckdb-schemas` window moves to `<0.184` (0.183.0: the optional `reversible` field of a kinetics upload). `RejectionCode` gains `KINETICS_REVERSIBLE_CONTRADICTS_REACTION` and `EXPORT_NO_REACTION_DIRECTION`.
+
 ## 0.226.0 - 2026-12-02
 
 `RejectionCode` gains `TRANSITION_STATE_MULTIPLICITY_PARITY_MISMATCH`. The computed-reaction examples give their transition states a multiplicity the electron count allows: CH3 + H -> CH4 is a singlet (`builder_computed_reaction_demo.py`, its notebook and `docs/builders.md`) and CH4 + phenyl a doublet (`docs/builder_api_mvp.md`).

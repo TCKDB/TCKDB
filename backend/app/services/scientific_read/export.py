@@ -80,6 +80,7 @@ from app.services.frequency_geometry_linearity import (
     GeometryLinearity,
     classify_xyz_linearity,
 )
+from app.services.reaction_orientation import Sides, rate_orientation
 from app.services.scientific_read.common import (
     fetch_review_badges,
     linked_evidence_predicate,
@@ -183,7 +184,7 @@ class ExportGap:
     ``detail`` say which).
     """
 
-    kind: str  # thermo | transport | kinetics | thermo_nasa | composition
+    kind: str  # thermo | transport | kinetics | kinetics_direction | thermo_nasa | composition
     ref: str  # public ref of the species_entry / reaction_entry
     detail: str
 
@@ -325,6 +326,7 @@ class SelectedKinetics:
             "scientific_origin": k.scientific_origin.value,
             "model_kind": k.model_kind.value,
             "direction": _enum_value(k.direction),
+            "reversible": k.reversible,
             # Scalar modified-Arrhenius params. Null for multi_arrhenius /
             # chebyshev rows (their rate lives entirely in the children).
             "a": k.a,
@@ -539,6 +541,7 @@ class ReactionExportRecord:
     kinetics: list[SelectedKinetics] = field(default_factory=list)
 
     def to_ndjson(self) -> dict:
+        sides = Sides(tuple(self.reactant_refs), tuple(self.product_refs))
         return {
             "record_type": "reaction",
             "reaction_ref": self.reaction.public_ref,
@@ -547,7 +550,15 @@ class ReactionExportRecord:
             "reaction_family": self.reaction_family,
             "reactants": list(self.reactant_refs),
             "products": list(self.product_refs),
-            "kinetics": [k.to_dict() for k in self.kinetics],
+            "kinetics": [
+                {
+                    **k.to_dict(),
+                    "rate_orientation": rate_orientation(
+                        sides, k.kinetics.direction, reaction_entry_ref=self.reaction_entry.public_ref
+                    ).model_dump(mode="json"),
+                }
+                for k in self.kinetics
+            ],
         }
 
 

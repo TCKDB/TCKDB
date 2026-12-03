@@ -165,7 +165,12 @@ def create_app() -> FastAPI:
             allow_headers=settings.cors_allow_headers,
             # Response headers a browser client may read: the served record's review status and the default-exclusion
             # disclosure on bare-array lists (legacy reads).
-            expose_headers=["X-TCKDB-Review-Status", "X-TCKDB-Hidden-By-Default"],
+            expose_headers=[
+                "X-TCKDB-Review-Status",
+                "X-TCKDB-Hidden-By-Default",
+                "X-TCKDB-Reaction-Lines",
+                "X-TCKDB-Direction-Gaps",
+            ],
         )
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(RequestIDMiddleware)

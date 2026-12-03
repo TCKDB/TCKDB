@@ -100,7 +100,6 @@ from tests.services.scientific_read._factories import (
     make_energy_correction_scheme,
     make_frequency_scale_factor,
     make_geometry,
-    make_kinetics,
     make_literature,
     make_lot,
     make_network,
@@ -122,6 +121,7 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
     set_review,
 )
+from tests.services.scientific_read._factories import make_kinetics as _make_kinetics
 
 R = SubmissionRecordType
 APPROVED = RecordReviewStatus.approved
@@ -174,6 +174,13 @@ class SweepWorld:
             out[key] = status
         session.flush()
         return out
+
+
+def make_kinetics(session, **kwargs):
+    """A rate with a stated direction, so the CHEMKIN export of the world writes its reaction lines."""
+    kwargs.setdefault("direction", KineticsDirection.forward)
+    return _make_kinetics(session, **kwargs)
+
 
 
 def _approve(session, record_type, row):

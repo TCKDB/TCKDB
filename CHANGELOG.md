@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Rate orientation and kinetics-level reversibility (Unreleased)
+
+- A kinetics record stores `reversible` (`true`: the reverse rate follows from the equilibrium constant; `false`: one-way; NULL: not stated). `POST /uploads/kinetics` and a bundle kinetics record take it as an optional field with no default. The reaction's `reversible` is unchanged on uploads and reads, and is not copied onto the record. A stated value that differs from the reaction's is refused with `kinetics_reversible_contradicts_reaction` (422; `context.kinetics_reversible`, `context.reaction_reversible`). For an irreversible rate, state `reversible: false` on the reaction; the kinetics-level field is optional and must agree.
+- Reads: every response that carries a kinetics record carries `rate_orientation`: `consumes` and `produces` (species entry refs with stoichiometry, in the order the entry writes them), `basis` (`entry_as_written`, `entry_reversed`, `symmetric`, `net_of_entry`, `not_recorded`) and `reaction_entry_ref`. `consumes` and `produces` are null for `net_of_entry` and `not_recorded`. It is on `GET /kinetics`, `GET /reaction-entries/{id}/kinetics`, the scientific kinetics, search, analytics and selection reads, and each kinetics record of the native and ML exports, which also carry `reversible`.
+- CHEMKIN export: a reaction line is written from the side the rate consumes, so a `reverse` record is written as the reverse line. A record with no direction, or a `net` one, is written as no line and listed as a `kinetics_direction` gap. The arrow is the record's `reversible` when stated, else the reaction's. `manifest.json` gains `counts.reaction_lines` (lines written) and `counts.gaps_by_kind`; the response headers `X-TCKDB-Reaction-Lines` and `X-TCKDB-Direction-Gaps` give the lines written and the direction gaps. An export that would write no reaction line, with at least one kinetics record that states neither `forward` nor `reverse`, is refused with `export_no_reaction_direction` (422; `context.reactions`, `context.without_direction`).
+- Kinetics selection reads stoichiometry from the reaction entry's own participants.
+- Migration `f6b2d8e4a1c7`: adds `kinetics.reversible`. No stored record is changed. `tckdb-schemas` 0.183.0, `tckdb-client` 0.227.0.
+
 ## Evidence basis stored on review rows (Unreleased)
 
 - `record_review` gains two nullable columns, `evidence_basis` (new `evidence_basis_kind` type, weakest first: `none`, `partial_calculations`, `calculations`, `calculations_with_outputs`) and `basis_checked_at`. Rows that exist before the migration stay NULL.

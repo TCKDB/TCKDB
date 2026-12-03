@@ -188,6 +188,8 @@ class Kinetics(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
         SAEnum(KineticsDirection, name="kinetics_direction"),
         nullable=True,
     )
+    # True: the reverse rate follows from equilibrium. False: the rate is one-way. NULL: not stated.
+    reversible: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     # True for a *simple* third-body reaction (generic ``+M`` collider, no
     # falloff): the ``[M]`` term raises the effective concentration order of
     # the main-line Arrhenius rate by one (e.g. ``A + B + M`` is order-3).

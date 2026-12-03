@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.183.0 - 2026-12-02
+
+`BundleKineticsIn` gains `reversible` (optional boolean, no default): `true` when the reverse rate follows from the equilibrium constant, `false` for a one-way rate, omitted when not stated. `POST /uploads/kinetics` takes the same field. It is stored on the kinetics record; the reaction's own `reversible` is unchanged. A stated value that differs from the reaction's is refused with `kinetics_reversible_contradicts_reaction` (422; `context` holds `kinetics_reversible` and `reaction_reversible`). The refusal-code list also gains `export_no_reaction_direction` (422) of `POST /scientific/export/chemkin`: the export would write no reaction line and at least one kinetics record states neither `forward` nor `reverse`; `context` holds `reactions` and `without_direction`. For an irreversible rate, state `reversible: false` on the reaction; the kinetics-level field is optional and must agree.
+
 ## 0.182.3 - 2026-12-02
 
 No schema changed. The refusal-code list gains `transition_state_multiplicity_parity_mismatch` (422: a transition state's multiplicity has the parity of its electron count, the reactants' atomic numbers minus its charge; `context` holds `electron_count` and `multiplicity`). A pseudo reactant exempts the reaction.

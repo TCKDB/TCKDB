@@ -175,6 +175,7 @@ class RejectionCode(str, Enum):
     ENTHALPY_QUANTITY_NOT_STORABLE_HERE = "enthalpy_quantity_not_storable_here"
     ENTHALPY_REFERENCE_KIND_UNRECOGNIZED = "enthalpy_reference_kind_unrecognized"
     EXPORT_ALL_CAP_EXCEEDED = "export_all_cap_exceeded"
+    EXPORT_NO_REACTION_DIRECTION = "export_no_reaction_direction"
     EXPORT_REF_UNMATCHED = "export_ref_unmatched"
     EXPORT_SEED_EMPTY = "export_seed_empty"
     EXPORT_SEED_UNRESOLVED = "export_seed_unresolved"
@@ -212,6 +213,7 @@ class RejectionCode(str, Enum):
     KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH = "kinetics_interpretation_conformer_selection_owner_mismatch"
     KINETICS_INTERPRETATION_STATMECH_OWNER_MISMATCH = "kinetics_interpretation_statmech_owner_mismatch"
     KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH = "kinetics_protocol_calculation_owner_mismatch"
+    KINETICS_REVERSIBLE_CONTRADICTS_REACTION = "kinetics_reversible_contradicts_reaction"
     KINETICS_SELECTION_POPULATION_TOO_LARGE = "kinetics_selection_population_too_large"
     LAST_ADMIN_DEMOTION = "last_admin_demotion"
     LEVEL_OF_THEORY_HANDLE_CONFLICT = "level_of_theory_handle_conflict"
@@ -572,6 +574,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ENTHALPY_QUANTITY_NOT_STORABLE_HERE,
         RejectionCode.ENTHALPY_REFERENCE_KIND_UNRECOGNIZED,
         RejectionCode.EXPORT_ALL_CAP_EXCEEDED,
+        RejectionCode.EXPORT_NO_REACTION_DIRECTION,
         RejectionCode.EXPORT_REF_UNMATCHED,
         RejectionCode.EXPORT_SEED_EMPTY,
         RejectionCode.EXPORT_SEED_UNRESOLVED,
@@ -604,6 +607,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH,
         RejectionCode.KINETICS_INTERPRETATION_STATMECH_OWNER_MISMATCH,
         RejectionCode.KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH,
+        RejectionCode.KINETICS_REVERSIBLE_CONTRADICTS_REACTION,
         RejectionCode.KINETICS_SELECTION_POPULATION_TOO_LARGE,
         RejectionCode.LEVEL_OF_THEORY_HANDLE_CONFLICT,
         RejectionCode.LEVEL_OF_THEORY_METHOD_IS_COMPOUND,
@@ -966,6 +970,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.ENTHALPY_QUANTITY_NOT_STORABLE_HERE: frozenset({422}),
     RejectionCode.ENTHALPY_REFERENCE_KIND_UNRECOGNIZED: frozenset({422}),
     RejectionCode.EXPORT_ALL_CAP_EXCEEDED: frozenset({422}),
+    RejectionCode.EXPORT_NO_REACTION_DIRECTION: frozenset({422}),
     RejectionCode.EXPORT_REF_UNMATCHED: frozenset({422}),
     RejectionCode.EXPORT_SEED_EMPTY: frozenset({422}),
     RejectionCode.EXPORT_SEED_UNRESOLVED: frozenset({422}),
@@ -1003,6 +1008,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.KINETICS_INTERPRETATION_STATMECH_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH: frozenset({422}),
+    RejectionCode.KINETICS_REVERSIBLE_CONTRADICTS_REACTION: frozenset({422}),
     RejectionCode.KINETICS_SELECTION_POPULATION_TOO_LARGE: frozenset({422}),
     RejectionCode.LAST_ADMIN_DEMOTION: frozenset({409}),
     RejectionCode.LEVEL_OF_THEORY_HANDLE_CONFLICT: frozenset({422}),

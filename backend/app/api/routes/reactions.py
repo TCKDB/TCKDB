@@ -24,6 +24,7 @@ from app.db.models.transition_state import TransitionState
 from app.schemas.entities.kinetics import KineticsRead
 from app.schemas.entities.reaction import ChemReactionRead, ReactionEntryRead
 from app.schemas.entities.transition_state import TransitionStateRead
+from app.services.reaction_orientation import kinetics_reads
 
 router = APIRouter(route_class=LegacyReadRoute)
 
@@ -121,7 +122,7 @@ def list_kinetics_for_entry(
             SubmissionRecordType.kinetics,
         ).order_by(Kinetics.id)
     ).all()
-    return [KineticsRead.model_validate(r) for r in rows]
+    return kinetics_reads(session, list(rows))
 
 
 @entries_router.get(

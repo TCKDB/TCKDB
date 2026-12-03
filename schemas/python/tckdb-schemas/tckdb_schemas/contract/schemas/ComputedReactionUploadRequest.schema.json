@@ -713,6 +713,19 @@
           ],
           "default": null
         },
+        "reversible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated. A stated value that differs from the reaction's reversible is refused. For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.",
+          "title": "Reversible"
+        },
         "scientific_origin": {
           "$ref": "#/$defs/ScientificOriginKind",
           "default": "computed"

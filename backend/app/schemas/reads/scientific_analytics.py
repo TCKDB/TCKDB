@@ -44,6 +44,7 @@ from app.db.models.common import (
     ThermoModelKind,
     TunnelingModel,
 )
+from app.schemas.fragments.rate_orientation import RateOrientation
 from app.schemas.reads._field_bounds import (
     MAX_BASIS_LENGTH,
     MAX_METHOD_LENGTH,
@@ -170,6 +171,8 @@ class KineticsAnalyticsRecord(BaseModel):
     scientific_origin: ScientificOriginKind
     model_kind: KineticsModelKind
     direction: KineticsDirection | None = None
+    rate_orientation: RateOrientation
+    reversible: bool | None = None
     is_third_body: bool
 
     a: float | None = None

@@ -367,6 +367,12 @@ class KineticsUploadRequest(SchemaBase):
     scientific_origin: ScientificOriginKind
     model_kind: KineticsModelKind = KineticsModelKind.modified_arrhenius
     direction: KineticsDirection | None = None
+    reversible: bool | None = Field(
+        default=None,
+        description="Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). "
+        "Omitted: not stated. A stated value that differs from the reaction's reversible is refused. "
+        "For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.",
+    )
     is_third_body: bool = False
 
     # Optional, attributed claims (never inferred, never defaulted, null when not

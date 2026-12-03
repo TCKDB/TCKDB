@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 119 | 27 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 404 | `backend/app/api/code_catalogue.py` |
-| **total** | **742** | |
+| Refusal codes a caller can receive | 406 | `backend/app/api/code_catalogue.py` |
+| **total** | **744** | |
 
 ## How a record is named
 
@@ -826,7 +826,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (314 codes)
+### HTTP 422 (316 codes)
 
 | Code | Names |
 | --- | --- |
@@ -910,6 +910,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `enthalpy_quantity_not_storable_here` | a relationship — read `context` |
 | `enthalpy_reference_kind_unrecognized` | a relationship — read `context` |
 | `export_all_cap_exceeded` | a relationship — read `context` |
+| `export_no_reaction_direction` | a thing |
 | `export_ref_unmatched` | a relationship — read `context` |
 | `export_seed_empty` | a thing |
 | `export_seed_unresolved` | a thing |
@@ -942,6 +943,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `kinetics_interpretation_conformer_selection_owner_mismatch` | a relationship — read `context` |
 | `kinetics_interpretation_statmech_owner_mismatch` | a relationship — read `context` |
 | `kinetics_protocol_calculation_owner_mismatch` | a relationship — read `context` |
+| `kinetics_reversible_contradicts_reaction` | a relationship — read `context` |
 | `kinetics_selection_population_too_large` | a thing |
 | `level_of_theory_handle_conflict` | a relationship — read `context` |
 | `level_of_theory_method_is_compound` | a thing |
