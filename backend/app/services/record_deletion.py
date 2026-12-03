@@ -96,6 +96,8 @@ class Citation:
     ref_sql: str
     #: The citing row has no public ref: ``ref_sql`` selects its id, and the record it belongs to is named instead.
     named_by_container: bool = False
+    #: The column of ``cites`` that ``column`` holds.
+    cites_column: str = "id"
 
 
 def _direct(table: str, column: str, root: str) -> OwnedTable:
@@ -381,7 +383,14 @@ CITATIONS: tuple[Citation, ...] = (
     Citation("network_solve_energy_transfer", "state_id", "network_state", "network_solve", _SOLVE),
     Citation("network_solve_state_energy", "state_id", "network_state", "network_solve", _SOLVE),
     Citation("network_solve_state_energy_source", "state_id", "network_state", "network_solve", _SOLVE),
-    Citation("network_solve_state_energy_source", "state_id", "network_state_participant", "network_solve", _SOLVE),
+    Citation(
+        "network_solve_state_energy_source",
+        "state_id",
+        "network_state_participant",
+        "network_solve",
+        _SOLVE,
+        cites_column="state_id",
+    ),
     # -- network_solve --
     Citation("kinetics", "network_kinetics_id", "network_kinetics", "kinetics", _SELF),
     # -- statmech --
@@ -571,7 +580,7 @@ def _citations(session: Session, record_type: SubmissionRecordType, record_id: i
         if citation.cites == root:
             cited = ":id"
         elif citation.cites in owned:
-            cited = f"SELECT id FROM {citation.cites} WHERE {owned[citation.cites].predicate}"
+            cited = f"SELECT {citation.cites_column} FROM {citation.cites} WHERE {owned[citation.cites].predicate}"
         else:
             continue
         exclude = f" AND NOT ({owned[citation.table].predicate})" if citation.table in owned else ""

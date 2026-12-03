@@ -364,8 +364,12 @@ def ensure_record_review(
     submission_id: Optional[int] = None,
     created_by: Optional[int] = None,
     note: Optional[str] = None,
+    stamp: bool = True,
 ) -> RecordReview:
     """Idempotently ensure a review row exists for ``(record_type, record_id)``.
+
+    A row created here for a product record gets its evidence basis stamped;
+    ``stamp=False`` is for a caller that stamps its whole batch itself.
 
     First call inserts. Subsequent calls return the existing row unchanged
     — this helper does not mutate ``status`` once written. Use
@@ -421,6 +425,8 @@ def ensure_record_review(
         actor_user_id=created_by,
         reason=note,
     )
+    if stamp:
+        stamp_evidence_basis(session, [review])
     return review
 
 
@@ -708,6 +714,7 @@ def set_record_review_status(
                 to_status=RecordReviewStatus.not_reviewed,
                 actor_user_id=None,
             )
+            stamp_evidence_basis(session, [existing])
 
     if (
         restamp_exempt
@@ -851,8 +858,13 @@ def bulk_ensure_record_reviews(
     submission_id: Optional[int] = None,
     created_by: Optional[int] = None,
     note: Optional[str] = None,
+    stamp: bool = True,
 ) -> list[RecordReview]:
-    """Idempotently ensure review rows exist for many records."""
+    """Idempotently ensure review rows exist for many records.
+
+    Rows without an evidence basis are stamped in one batch afterwards, unless
+    ``stamp=False`` (a caller that stamps the returned rows itself).
+    """
     out: list[RecordReview] = []
     for target in targets:
         out.append(
@@ -864,8 +876,11 @@ def bulk_ensure_record_reviews(
                 submission_id=submission_id,
                 created_by=created_by,
                 note=note,
+                stamp=False,
             )
         )
+    if stamp:
+        stamp_evidence_basis(session, [review for review in out if review.evidence_basis is None])
     return out
 
 
@@ -1038,6 +1053,7 @@ def apply_review_policy(
         status=policy.status,
         submission_id=policy.submission_id,
         created_by=created_by,
+        stamp=False,
     )
     # A derivation failure fails the deposit, like a failed review row.
     stamp_evidence_basis(session, reviews)

@@ -22,6 +22,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
     DatasetReleaseStatus,
+    NetworkStateKind,
     RecordReviewStatus,
     ReleaseSelectionAction,
     SubmissionKind,
@@ -30,6 +31,7 @@ from app.db.models.common import (
 from app.db.models.dataset_release import CurationPolicy, DatasetRelease, ReleaseSelection
 from app.db.models.deposit_warning import DepositWarning
 from app.db.models.record_deletion import RecordDeletion
+from app.services.consistency.evidence_basis import compare_evidence_basis
 from app.services.deposit_warnings import content_hash
 from app.services.record_deletion import OVERLAY_ROWS, OWNED_ROWS
 from app.services.record_review import ensure_record_review, set_record_review_status
@@ -38,12 +40,17 @@ from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_dependency,
     attach_input_geometry,
+    attach_network_state_participant,
     attach_sp_result,
     attach_thermo_source_calculation,
     make_calculation,
     make_chem_reaction,
     make_geometry,
     make_kinetics,
+    make_network,
+    make_network_channel,
+    make_network_solve,
+    make_network_state,
     make_reaction_entry,
     make_species,
     make_species_entry,
@@ -474,3 +481,58 @@ def test_the_audit_is_listed_newest_first_and_read_with_its_copy(client, db_sess
     assert detail.json()["snapshot"]["record"]["public_ref"] == first
     assert client.get("/api/v1/admin/record-deletions/kin_nothing").status_code == 404
     assert db_session.scalar(select(func.count()).select_from(RecordDeletion)) == 2
+
+
+# ---------------------------------------------------------------------------
+# networks
+# ---------------------------------------------------------------------------
+
+
+def _network(session: Session):
+    """An approved network of a well and a two-species state joined by one channel."""
+    network = make_network(session, name=None)
+    well = make_network_state(session, network=network, kind=NetworkStateKind.well, composition_hash="del-well")
+    pair = make_network_state(session, network=network, kind=NetworkStateKind.bimolecular, composition_hash="del-pair")
+    attach_network_state_participant(session, state=well, species_entry=_species_entry(session))
+    attach_network_state_participant(session, state=pair, species_entry=_species_entry(session))
+    attach_network_state_participant(session, state=pair, species_entry=_species_entry(session))
+    make_network_channel(session, network=network, source_state=well, sink_state=pair)
+    _approve(session, _RT.network, network.id)
+    return network
+
+
+def test_an_approved_network_with_a_solve_is_refused_as_cited(client, db_session, login_as, _api_admin_user) -> None:
+    network = _network(db_session)
+    solve = make_network_solve(db_session, network=network)
+    login_as(_api_admin_user)
+
+    response = _delete(client, "network", network.public_ref)
+
+    assert response.status_code == 409, response.json()
+    body = response.json()
+    assert body["code"] == "record_deletion_cited"
+    assert body["context"]["cited_by"] == [
+        {"record_type": "network_solve", "public_ref": solve.public_ref, "via": "network_solve.network_id"}
+    ]
+    assert _count(db_session, "SELECT count(*) FROM network WHERE id = :id", id=network.id) == 1
+    assert _count(db_session, "SELECT count(*) FROM record_deletion") == 0
+
+
+def test_an_approved_network_without_a_solve_is_deleted_with_its_states(
+    client, db_session, login_as, _api_admin_user
+) -> None:
+    network = _network(db_session)
+    network_id, ref = network.id, network.public_ref
+    login_as(_api_admin_user)
+
+    response = _delete(client, "network", ref)
+
+    assert response.status_code == 201, response.json()
+    removed = response.json()["removed_rows"]
+    assert removed["network"] == 1
+    assert removed["network_state"] == 2
+    assert removed["network_state_participant"] == 3
+    assert removed["network_channel"] == 1
+    assert _count(db_session, "SELECT count(*) FROM network WHERE id = :id", id=network_id) == 0
+    assert _count(db_session, "SELECT count(*) FROM network_state WHERE network_id = :id", id=network_id) == 0
+    assert compare_evidence_basis(db_session).of_state("stale") == []

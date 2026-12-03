@@ -17,6 +17,38 @@ A new writer, or a listed writer that starts writing another of the tables,
 fails here until it calls the recheck or is listed with its reason. A foreign
 key to ``calculation`` on a table the derivation reads fails until the
 dependents lookup follows it or it is listed as not read.
+
+What the source scan sees
+-------------------------
+* a model of a read table constructed by name, through a local alias
+  (``Row = Thermo``) or as a module attribute (``models.Thermo(...)``);
+* ``insert``/``update``/``delete``/``pg_insert`` called on such a model, bare or
+  as ``sa.insert(Model)``, and ``Model.__table__.insert()``;
+* ``query(Model)....delete()`` and ``query(Model)....update(...)``;
+* ``bulk_insert_mappings(Model, ...)`` and ``bulk_update_mappings(Model, ...)``;
+  ``bulk_save_objects`` counts as a table picked at run time;
+* ``INSERT INTO``/``DELETE FROM``/``UPDATE ... SET`` in a string literal or the
+  constant parts of an f-string, an ``UPDATE`` only when it sets a column the
+  derivation reads or its ``SET`` list is built at run time;
+* a statement whose table name is an f-string placeholder, and
+  ``execute(table.insert())`` on a table object, as a table picked at run time;
+* an assignment ``row.<column> = ...`` or ``setattr(row, "<column>", ...)``
+  where the column has the name of a link the dependents lookup follows, on a
+  row of any type (:data:`LINK_ASSIGNMENTS` lists each one);
+* ``session.delete(row)`` on a row of any type (:data:`OBJECT_DELETES`).
+
+What it cannot see
+------------------
+* ``setattr`` with a computed attribute name, and ``__dict__`` or
+  ``set_attribute`` writes;
+* SQL assembled from pieces at run time other than an f-string placeholder in
+  the table position (string concatenation, ``str.format``, ``%``);
+* ``COPY``, ``MERGE``, ``TRUNCATE``, a writable CTE, and a write made by a
+  trigger, a database function or a migration;
+* a model class reached other than by an import from ``app.db.models`` (a
+  registry lookup, ``type(row)(...)``);
+* a relationship collection changed in place (``parent.children.append``), and
+  rows removed by a cascade.
 """
 
 from __future__ import annotations
@@ -191,7 +223,7 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         DATA_STEP,
         frozenset({"species", "species_entry", DYNAMIC}),
         "the species-identity step of a schema revision: it re-points entries and their rows to a survivor, which no "
-        "route does. Run check_evidence_basis.py after it",
+        "route does. Run check_evidence_basis.py --stamp after it",
     ),
     "app/services/archive/core.py": (
         RESTORE,
@@ -213,6 +245,28 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         SEED,
         frozenset({"calculation", "kinetics", "reaction_entry", "reaction_entry_structure_participant", "species", "species_entry"}),
         "seeds a development database with rows that have no review row, so there is no stored basis to go stale",
+    ),
+}
+
+#: ``(module, assignment target)`` of every assignment to an attribute named like a followed link column, and why
+#: it cannot leave a stored basis stale. The row's type is not known to the scan, so every such assignment is listed.
+LINK_ASSIGNMENTS: dict[tuple[str, str], str] = {
+    ("app/workflows/computed_reaction.py", "linked.statmech_id"): (
+        "links a thermo record of this deposit to a statmech record of this deposit, before apply_review_policy "
+        "stamps both"
+    ),
+    ("app/workflows/computed_species.py", "thermo_row.statmech_id"): (
+        "links the thermo record of this deposit to its statmech record, before apply_review_policy stamps both"
+    ),
+    ("app/services/scf_stability_sources.py", "row.source_calculation_id"): (
+        "a calc_scf_stability row, which no derivation reads"
+    ),
+}
+
+#: ``(module, call)`` of every ``session.delete(row)``, and why the row is not one a derivation reads.
+OBJECT_DELETES: dict[tuple[str, str], str] = {
+    ("app/services/parameter_reconciliation.py", "session.delete(row)"): (
+        "a calculation_parameter row parsed from an input deck, which no derivation reads"
     ),
 }
 
@@ -284,6 +338,9 @@ def _string_writes(text_: str, *, dynamic_set: bool) -> set[str]:
 
 
 _VERBS = ("insert", "update", "delete")
+#: Dialect-specific spellings of ``insert`` as this codebase imports them.
+_STATEMENT_BUILDERS = (*_VERBS, "pg_insert", "sqlite_insert")
+_BULK_MAPPINGS = ("bulk_insert_mappings", "bulk_update_mappings")
 
 
 def _query_class(node: ast.AST) -> str | None:
@@ -300,35 +357,83 @@ def _query_class(node: ast.AST) -> str | None:
             return None
 
 
+def _model_names(tree: ast.AST) -> tuple[dict[str, str], set[str]]:
+    """``(local name -> model class name, names bound to a models module)`` for one module."""
+    classes = _model_classes()
+    imported: dict[str, str] = {}
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("app.db"):
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                if node.module.startswith("app.db.models") and alias.name in classes:
+                    imported[bound] = alias.name
+                else:
+                    # ``from app.db import models`` or ``from app.db.models import thermo``.
+                    modules.add(bound)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.startswith("app.db.models") and alias.asname:
+                    modules.add(alias.asname)
+    # ``Row = Thermo`` and ``Row = models.Thermo``, to a fixed point.
+    while True:
+        before = len(imported)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                model = _model_of(node.value, imported, modules)
+                if model is not None:
+                    imported.setdefault(node.targets[0].id, model)
+        if len(imported) == before:
+            return imported, modules
+
+
+def _model_of(node: ast.AST, imported: dict[str, str], modules: set[str]) -> str | None:
+    """The read-table model class an expression names, if it names one."""
+    if isinstance(node, ast.Name):
+        return imported.get(node.id)
+    if isinstance(node, ast.Attribute) and node.attr in _model_classes():
+        root = node.value
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        if isinstance(root, ast.Name) and root.id in modules:
+            return node.attr
+    return None
+
+
 def _writes(source: str) -> set[str]:
     """The derivation tables a module writes, with :data:`DYNAMIC` for a table it picks at run time."""
     classes = _model_classes()
     tree = ast.parse(source)
-    imported = {
-        alias.asname or alias.name: alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("app.db.models")
-        for alias in node.names
-    }
+    imported, modules = _model_names(tree)
+
+    def model(node: ast.AST) -> str | None:
+        return _model_of(node, imported, modules)
+
     found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             func = node.func
-            if isinstance(func, ast.Name) and imported.get(func.id) in classes:
-                found.add(classes[imported[func.id]])
+            if model(func) is not None:
+                # ``Model(...)``, ``Alias(...)`` or ``models.Model(...)``.
+                found.add(classes[model(func)])
             if isinstance(func, (ast.Name, ast.Attribute)):
                 name = func.id if isinstance(func, ast.Name) else func.attr
-                if name in _VERBS and node.args:
-                    # ``delete(Model)`` or ``delete(models.Model)``.
-                    first = node.args[0]
-                    model = first.id if isinstance(first, ast.Name) else getattr(first, "attr", None)
-                    if imported.get(model, model) in classes:
-                        found.add(classes[imported.get(model, model)])
-            if isinstance(func, ast.Attribute) and func.attr in _VERBS and not node.args:
-                # ``session.query(Model)....delete()``.
+                if name in _STATEMENT_BUILDERS and node.args and model(node.args[0]) is not None:
+                    # ``delete(Model)``, ``sa.insert(models.Model)`` or ``pg_insert(Model)``.
+                    found.add(classes[model(node.args[0])])
+                if name in _BULK_MAPPINGS and node.args and model(node.args[0]) is not None:
+                    found.add(classes[model(node.args[0])])
+                if name == "bulk_save_objects":
+                    found.add(DYNAMIC)
+            if isinstance(func, ast.Attribute) and func.attr in _VERBS:
+                # ``session.query(Model)....delete()`` and ``....update({...})``.
                 queried = _query_class(func.value)
                 if imported.get(queried) in classes:
                     found.add(classes[imported[queried]])
+                # ``Model.__table__.insert()``.
+                table_of = func.value
+                if isinstance(table_of, ast.Attribute) and table_of.attr == "__table__" and model(table_of.value):
+                    found.add(classes[model(table_of.value)])
             if isinstance(func, ast.Attribute) and func.attr == "execute":
                 # ``session.execute(table.insert(), rows)`` on a table object picked at run time.
                 for argument in node.args:
@@ -338,6 +443,9 @@ def _writes(source: str) -> set[str]:
                         and argument.func.attr in _VERBS
                         and not argument.args
                         and _query_class(argument.func.value) is None
+                        and not (
+                            isinstance(argument.func.value, ast.Attribute) and argument.func.value.attr == "__table__"
+                        )
                     ):
                         found.add(DYNAMIC)
         elif isinstance(node, ast.JoinedStr):
@@ -349,6 +457,72 @@ def _writes(source: str) -> set[str]:
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             found |= _string_writes(node.value, dynamic_set=False)
     return found
+
+
+def _link_column_names() -> frozenset[str]:
+    names = {link.calculation_column for link in CALCULATION_LINKS}
+    names |= {COMPOSITE_INPUT[1], COMPOSITE_INPUT[2], "solve_id"}
+    names |= {link.column[1] for link in RECORD_LINKS}
+    return frozenset(names)
+
+
+def _link_assignments(source: str) -> set[str]:
+    """Targets ``row.<link column>`` a module assigns, by ``=``, an augmented or annotated assignment, or ``setattr``."""
+    names = _link_column_names()
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        targets: list[ast.AST] = []
+        if isinstance(node, ast.Assign):
+            targets = list(node.targets)
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+            targets = [node.target]
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "setattr"
+            and len(node.args) >= 2
+            and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value in names
+        ):
+            found.add(f"{ast.unparse(node.args[0])}.{node.args[1].value}")
+        while targets:
+            target = targets.pop()
+            if isinstance(target, (ast.Tuple, ast.List)):
+                targets.extend(target.elts)
+            elif isinstance(target, ast.Starred):
+                targets.append(target.value)
+            elif isinstance(target, ast.Attribute) and target.attr in names:
+                found.add(ast.unparse(target))
+    return found
+
+
+def _object_deletes(source: str) -> set[str]:
+    """Calls ``<receiver>.delete(row)`` with one argument that is not a model class or a query."""
+    tree = ast.parse(source)
+    imported, modules = _model_names(tree)
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "delete"
+            and len(node.args) == 1
+            and not node.keywords
+            and _query_class(node.func.value) is None
+            and _table_object(node.args[0]) is False
+            and _model_of(node.args[0], imported, modules) is None
+        ):
+            found.add(ast.unparse(node))
+    return found
+
+
+def _table_object(node: ast.AST) -> bool:
+    """Whether a ``delete(x)`` argument is a table object held in a variable or attribute: a statement, not a row.
+
+    Told apart by the receiver: ``sa.delete(t.entry)`` builds a statement, ``session.delete(row)`` removes a row.
+    The scan treats an attribute argument as a table object and a bare name as a row.
+    """
+    return isinstance(node, ast.Attribute)
 
 
 @lru_cache(maxsize=1)
@@ -532,6 +706,155 @@ def test_the_scan_sees_each_kind_of_write():
     assert _writes("text('SELECT 1 FROM thermo')") == set()
     assert _writes("import cantera as ct\nct.Species('x', {})") == set()
     assert _writes("from app.db.models.calculation import CalculationParameter\nsession.query(CalculationParameter).delete()") == set()
+
+
+def test_the_scan_sees_models_reached_by_alias_module_attribute_and_bulk_calls():
+    thermo = "from app.db.models.thermo import Thermo\n"
+    assert _writes(thermo + "Row = Thermo\nsession.add(Row(id=1))") == {"thermo"}
+    assert _writes(thermo + "Row = Thermo\nOther = Row\nOther()") == {"thermo"}
+    assert _writes("from app.db import models\nsession.add(models.Thermo(id=1))") == {"thermo"}
+    assert _writes("from app.db.models import thermo as t\nsession.add(t.Thermo(id=1))") == {"thermo"}
+    assert _writes("import app.db.models.thermo as t\nRow = t.Thermo\nRow()") == {"thermo"}
+    assert _writes("from app.db import models\nsession.execute(sa.delete(models.Thermo))") == {"thermo"}
+    assert _writes(thermo + "session.execute(pg_insert(Thermo).values(id=1))") == {"thermo"}
+    assert _writes(thermo + "session.execute(insert(Thermo), rows)") == {"thermo"}
+    assert _writes(thermo + "session.execute(sa.update(Thermo).values(statmech_id=None))") == {"thermo"}
+    assert _writes(thermo + "session.query(Thermo).filter(Thermo.id == 1).update({'statmech_id': None})") == {"thermo"}
+    assert _writes(thermo + "session.bulk_insert_mappings(Thermo, rows)") == {"thermo"}
+    assert _writes(thermo + "session.bulk_update_mappings(Thermo, rows)") == {"thermo"}
+    assert _writes(thermo + "session.execute(Thermo.__table__.insert(), rows)") == {"thermo"}
+    assert _writes("session.bulk_save_objects(rows)") == {DYNAMIC}
+    # A read is not a write, and a module attribute that is not a models module is not a model.
+    assert _writes(thermo + "session.query(Thermo).filter(Thermo.id == 1).all()") == set()
+    assert _writes("import cantera as ct\nct.Thermo()") == set()
+    assert _writes("from app.db import models\nmodels.Literature(id=1)") == set()
+
+
+def test_the_scan_sees_link_column_assignments_and_row_deletes():
+    assert _link_column_names() == {
+        "calculation_id",
+        "input_calculation_id",
+        "network_id",
+        "network_kinetics_id",
+        "solve_id",
+        "source_calculation_id",
+        "statmech_id",
+    }
+    assert _link_assignments("thermo.statmech_id = None") == {"thermo.statmech_id"}
+    assert _link_assignments("self.row.calculation_id: int = 4") == {"self.row.calculation_id"}
+    assert _link_assignments("a.solve_id, b.note = 1, 2") == {"a.solve_id"}
+    assert _link_assignments("row.network_id += 1") == {"row.network_id"}
+    assert _link_assignments("setattr(link, 'calculation_id', other.id)") == {"link.calculation_id"}
+    assert _link_assignments("out[row.calculation_id] = 1\nrow.note = 'x'\nstatmech_id = 3") == set()
+    assert _object_deletes("session.delete(row)") == {"session.delete(row)"}
+    assert _object_deletes("self.db.delete(rows[0])") == {"self.db.delete(rows[0])"}
+    assert _object_deletes("from app.db.models.thermo import Thermo\nsession.execute(delete(Thermo))") == set()
+    assert _object_deletes("conn.execute(sa.delete(t.entry).where(t.entry.c.id == 1))") == set()
+    assert _object_deletes("session.query(Thermo).delete()\nstore.delete(key, version)") == set()
+
+
+def test_every_link_column_assignment_and_row_delete_is_listed():
+    assignments = {
+        (module, target) for module, source in _modules().items() for target in _link_assignments(source)
+    }
+    deletes = {(module, call) for module, source in _modules().items() for call in _object_deletes(source)}
+
+    assert assignments == set(LINK_ASSIGNMENTS)
+    assert deletes == set(OBJECT_DELETES)
+    # The two thermo links are made before the workflow stamps: the assignment precedes its ``apply_review_policy``.
+    for (module, target), _reason in LINK_ASSIGNMENTS.items():
+        if not module.startswith("app/workflows/"):
+            continue
+        tree = ast.parse(_modules()[module])
+        assigned = max(
+            node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == target
+        )
+        stamped = max(
+            node.lineno
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "apply_review_policy"
+        )
+        assert assigned < stamped, (module, target)
+
+
+#: The constructors of a network's rows and the keyword that ties each to its parent, as ``(keyword, parent variable)``.
+_NETWORK_CHILDREN = {
+    "NetworkState": ("network_id", "network"),
+    "NetworkChannel": ("network_id", "network"),
+    "NetworkSolve": ("network_id", "network"),
+    "NetworkStateParticipant": ("state_id", "state"),
+    "NetworkChannelMicroReaction": ("channel_id", "channel_row"),
+}
+#: What each parent variable may be assigned from in the workflow function.
+_NETWORK_PARENT_SOURCES = {
+    "network": {"Network"},
+    "state": {"NetworkState"},
+    "channel_row": {"NetworkChannel", "resolve_network_channel_key"},
+}
+
+
+def test_states_channels_and_solves_are_created_only_under_a_network_made_in_the_same_call():
+    """No ORM code path adds a state, a channel or a solve to a network that already exists.
+
+    Covers: the five constructors are called in one function of one module; each call names its parent as
+    ``<keyword>=<variable>.id``; ``network`` is assigned once, from ``Network(...)``; ``state`` only from
+    ``NetworkState(...)``; ``channel_row`` only from ``NetworkChannel(...)`` or from the lookup of this request's own
+    channel keys. Not covered: raw SQL (the writer scan above lists every module that has any), what
+    ``resolve_network_channel_key`` is given, and the writers listed as a data step, restore or deletion.
+    """
+    tables = {"network_state", "network_channel", "network_solve", "network_state_participant", "network_channel_microreaction"}
+    orm_writers = {
+        module
+        for module, found in _found_writers().items()
+        if found & tables and WRITERS[module][0] not in (DATA_STEP, RESTORE, RECHECK)
+    }
+    assert orm_writers == {"app/workflows/network_pdep.py"}
+
+    tree = ast.parse(_modules()["app/workflows/network_pdep.py"])
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+    constructing = [
+        function
+        for function in functions
+        if any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _NETWORK_CHILDREN
+            for node in ast.walk(function)
+        )
+    ]
+    assert [function.name for function in constructing] == ["persist_network_pdep_upload"]
+    (workflow,) = constructing
+
+    seen = dict.fromkeys(_NETWORK_CHILDREN, 0)
+    for node in ast.walk(workflow):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _NETWORK_CHILDREN:
+            keyword, parent = _NETWORK_CHILDREN[node.func.id]
+            (value,) = [k.value for k in node.keywords if k.arg == keyword]
+            assert ast.unparse(value) == f"{parent}.id", ast.unparse(node)[:80]
+            seen[node.func.id] += 1
+    assert all(count >= 1 for count in seen.values()), seen
+
+    sources: dict[str, set[str]] = {name: set() for name in _NETWORK_PARENT_SOURCES}
+    for node in ast.walk(workflow):
+        named: list[ast.AST] = []
+        if isinstance(node, ast.Assign):
+            named, value = list(node.targets), node.value
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+            named, value = [node.target], node.value
+        elif isinstance(node, (ast.For, ast.comprehension)):
+            named, value = [node.target], None
+        elif isinstance(node, ast.withitem) and node.optional_vars is not None:
+            named, value = [node.optional_vars], None
+        for target in named:
+            for name in ast.walk(target):
+                if isinstance(name, ast.Name) and name.id in sources:
+                    called = value.func if isinstance(value, ast.Call) else None
+                    sources[name.id].add(called.id if isinstance(called, ast.Name) else "<other>")
+    assert sources == _NETWORK_PARENT_SOURCES
+    network_assignments = [
+        node
+        for node in ast.walk(workflow)
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "network" for t in node.targets)
+    ]
+    assert len(network_assignments) == 1
 
 
 def test_an_unlisted_writer_is_reported(monkeypatch):

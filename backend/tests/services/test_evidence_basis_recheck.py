@@ -34,6 +34,8 @@ from app.services.record_review import (
     RecordRef,
     ReviewPolicy,
     apply_review_policy,
+    bulk_ensure_record_reviews,
+    ensure_record_review,
     get_record_review,
     set_record_review_status,
 )
@@ -261,6 +263,60 @@ def test_a_log_on_each_calculation_raises_the_statmech_and_the_thermo_naming_it(
     assert _events(db_session, T.statmech, world.statmech.id) == [("created", None, "not_reviewed", None), change]
     assert _events(db_session, T.thermo, world.thermo.id) == [("created", None, "not_reviewed", None), change]
     assert _stale(db_session) == []
+
+
+def test_a_batch_with_an_input_deck_first_and_an_output_log_second_rechecks(db_session) -> None:
+    world = _Statmech(db_session)
+    attach_artifact(db_session, calculation=world.freq)
+
+    persist_artifact_batch(db_session, calculation_id=world.sp.id, artifacts=[_artifact("input"), _artifact()])
+
+    assert _stored(db_session, T.statmech, world.statmech.id) is WITH_OUTPUTS
+    assert _stored(db_session, T.thermo, world.thermo.id) is WITH_OUTPUTS
+    assert _stale(db_session) == []
+
+
+def _unreviewed_statmech(session):
+    entry = _entry(session)
+    statmech = make_statmech(session, species_entry=entry)
+    for kind, role in ((CalculationType.sp, StatmechCalculationRole.sp), (CalculationType.freq, StatmechCalculationRole.freq)):
+        calculation = make_calculation(session, type=kind, species_entry_id=entry.id)
+        attach_statmech_source_calculation(session, statmech=statmech, calculation=calculation, role=role)
+    assert get_record_review(session, record_type=T.statmech, record_id=statmech.id) is None
+    return statmech
+
+
+def test_approving_a_record_with_no_review_row_stamps_its_basis(db_session) -> None:
+    statmech = _unreviewed_statmech(db_session)
+
+    set_record_review_status(
+        db_session,
+        record_type=T.statmech,
+        record_id=statmech.id,
+        status=RecordReviewStatus.approved,
+        actor=_user(db_session, AppUserRole.curator),
+    )
+
+    review = get_record_review(db_session, record_type=T.statmech, record_id=statmech.id)
+    assert review.status is RecordReviewStatus.approved
+    assert review.evidence_basis is CALCULATIONS
+    assert review.basis_checked_at is not None
+    assert _events(db_session, T.statmech, statmech.id) == [
+        ("created", None, "not_reviewed", None),
+        ("status_change", "not_reviewed", "approved", None),
+    ]
+    assert _stale(db_session) == []
+
+
+def test_ensuring_a_review_row_stamps_its_basis_and_writes_no_basis_event(db_session) -> None:
+    statmech = _unreviewed_statmech(db_session)
+
+    review = ensure_record_review(db_session, record_type=T.statmech, record_id=statmech.id)
+    (bulk,) = bulk_ensure_record_reviews(db_session, targets=[RecordRef(T.statmech, _unreviewed_statmech(db_session).id)])
+
+    assert review.evidence_basis is CALCULATIONS
+    assert bulk.evidence_basis is CALCULATIONS
+    assert _events(db_session, T.statmech, statmech.id) == [("created", None, "not_reviewed", None)]
 
 
 def test_an_artifact_of_another_kind_derives_nothing(db_session, monkeypatch) -> None:

@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.db.models.common import SubmissionRecordType
+from app.db.models.common import EvidenceBasis, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES, stamp_evidence_basis
 
@@ -136,6 +136,16 @@ _CITING = text(
 )
 
 
+@dataclass(frozen=True)
+class BasisTransition:
+    """One review row whose stored basis a recheck replaced; ``stored`` is ``None`` for a first stamp."""
+
+    record_type: SubmissionRecordType
+    record_id: int
+    stored: EvidenceBasis | None
+    derived: EvidenceBasis
+
+
 def _follow_record_links(session: Session, found: Records, *, lock: bool) -> None:
     for link in RECORD_LINKS:
         ids = sorted(found.get(link.source_type, ()))
@@ -182,11 +192,17 @@ def dependents_of_record(session: Session, record_type: SubmissionRecordType, re
     return found
 
 
-def recheck_records(session: Session, records: Mapping[SubmissionRecordType, Iterable[int]]) -> list[RecordReview]:
+def recheck_records(
+    session: Session,
+    records: Mapping[SubmissionRecordType, Iterable[int]],
+    *,
+    transitions: list[BasisTransition] | None = None,
+) -> list[RecordReview]:
     """Derive and stamp the basis of the given product records that have a review row.
 
     The review rows are locked first. A record without a review row, or that
-    no longer exists, is left alone. Statuses are not changed.
+    no longer exists, is left alone. Statuses are not changed. Every row whose
+    stored value moved, a first stamp included, is appended to ``transitions``.
 
     :returns: the review rows whose stored value was replaced by a different one.
     """
@@ -205,7 +221,15 @@ def recheck_records(session: Session, records: Mapping[SubmissionRecordType, Ite
                 .execution_options(populate_existing=True)
             )
         )
-    return stamp_evidence_basis(session, reviews)
+    before = {review.id: review.evidence_basis for review in reviews}
+    changed = stamp_evidence_basis(session, reviews)
+    if transitions is not None:
+        transitions.extend(
+            BasisTransition(review.record_type, review.record_id, before[review.id], review.evidence_basis)
+            for review in reviews
+            if review.evidence_basis is not before[review.id]
+        )
+    return changed
 
 
 def recheck_dependents_of_calculations(session: Session, calculation_ids: Iterable[int]) -> list[RecordReview]:
@@ -223,6 +247,7 @@ __all__ = [
     "CALCULATION_LINKS",
     "COMPOSITE_INPUT",
     "RECORD_LINKS",
+    "BasisTransition",
     "CalculationLink",
     "RecordLink",
     "dependents_of_calculations",
