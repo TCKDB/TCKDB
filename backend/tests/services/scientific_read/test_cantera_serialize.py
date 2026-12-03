@@ -757,6 +757,21 @@ def test_no_transport_is_stated_with_the_reason_codes_of_the_chemkin_export(incl
     assert "  transport:" not in mechanism(export).splitlines()
 
 
+def test_the_transport_of_a_species_with_no_entry_is_a_gap_of_its_own():
+    species = _with_transport()
+    species[0].thermos = []
+    export = export_yaml(species, [], include_transport=True)
+    assert ("thermo_nasa", "H-e", "no thermo record") in _gap_details(export)
+    assert _gap_details(export)[-1] == (
+        "transport",
+        "H-e",
+        "no species entry to carry the transport record (see its composition or thermo gap)",
+    )
+    assert '- name: "H1"' not in mechanism(export).splitlines()
+    silent = export_yaml(species, [], include_transport=False)
+    assert [kind for kind, _, _ in _gap_details(silent)] == ["thermo_nasa"]
+
+
 def test_a_transport_record_without_the_lennard_jones_pair_is_the_shared_gap():
     species = _with_transport()
     species[0].transports = [transport(sigma_angstrom=None)]

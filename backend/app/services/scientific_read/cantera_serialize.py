@@ -487,6 +487,16 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
     transports = (
         plan_transport(species, compositions, gaps, unit="transport entry") if options.include_transport else {}
     )
+    if options.include_transport:
+        gaps.extend(
+            ExportGap(
+                kind="transport",
+                ref=sr.species_entry.public_ref,
+                detail="no species entry to carry the transport record (see its composition or thermo gap)",
+            )
+            for sr in record_set.species_records
+            if sr.transports and sr.species_entry.id not in thermo
+        )
     every_species_has_transport = bool(species) and len(transports) == len(species)
     if every_species_has_transport:
         transport = {"written": True, "phase_model": "mixture-averaged", "reason_code": None, "reason": None}
