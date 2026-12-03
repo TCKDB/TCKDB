@@ -948,6 +948,6 @@ __all__ = [
     "raise_if_deleted_id",
     "record_type_for_model",
     "removed_adjudications",
-    "removed_row_counts",
     "removed_determination_sources",
+    "removed_row_counts",
 ]
