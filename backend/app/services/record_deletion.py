@@ -1,7 +1,7 @@
-"""Admin deletion of an approved scientific record.
+"""Admin deletion of a scientific record, approved or never approved.
 
 An approved record is immutable (``tckdb_raise_if_accepted``). This module is the one application path that removes
-one, and it removes only what the record owns:
+a record of either kind, and it removes only what the record owns:
 
 * **Owned rows** (:data:`OWNED_ROWS`) are deleted with the record: its children, their children, and its review and
   curation overlay rows (:data:`OVERLAY_ROWS`).
@@ -19,8 +19,10 @@ one, and it removes only what the record owns:
 
 The delete writes a ``record_deletion`` row first (a JSON copy of everything removed), names the record in the
 transaction-local setting ``tckdb.record_deletion``, then deletes. The database guards stand down for a DELETE of the
-record's rows only while both hold in the same transaction (``tckdb_record_deletion_permits``). Everything runs in one
-savepoint: if any step fails, the audit row and the deletes roll back together.
+record's rows only while both hold in the same transaction (``tckdb_record_deletion_permits``). The audit row's
+``first_approved_at`` is the record's own, ``None`` for a record that was never approved; the database refuses a row
+that disagrees with the record's review. Everything runs in one savepoint: if any step fails, the audit row and the
+deletes roll back together.
 
 The product records whose evidence basis reads the record's rows are collected before the delete and stamped again
 after it, in the same savepoint (:mod:`app.services.evidence_basis_recheck`). Every link that lookup follows is a
@@ -670,7 +672,7 @@ def _delete_history(session: Session, link: HistoryLink, params: dict[str, Any])
         session.execute(text("DELETE FROM structure_evidence_finding WHERE id = ANY(:ids)"), {"ids": by_depth[depth]})
 
 
-def delete_approved_record(
+def delete_scientific_record(
     session: Session,
     *,
     record_type: SubmissionRecordType,
@@ -678,11 +680,10 @@ def delete_approved_record(
     reason: str,
     actor: AppUser,
 ) -> RecordDeletion:
-    """Delete one approved record and everything it owns, after writing its audit row.
+    """Delete one record, approved or never approved, and everything it owns, after writing its audit row.
 
     :raises RecordDeletionError: 422 ``record_deletion_type_not_supported``; 404 ``handle_not_found``;
-        410 ``record_deleted``; 409 ``record_deletion_not_approved``, ``record_deletion_in_published_release`` or
-        ``record_deletion_cited``.
+        410 ``record_deleted``; 409 ``record_deletion_in_published_release`` or ``record_deletion_cited``.
     """
     if record_type not in DELETABLE_RECORD_TYPES:
         raise RecordDeletionError(
@@ -719,14 +720,6 @@ def delete_approved_record(
         ),
         params,
     )
-    if first_approved_at is None:
-        raise RecordDeletionError(
-            status=409,
-            code="record_deletion_not_approved",
-            message=f"{root} {public_ref} was never approved; reject it through record review instead.",
-            context={"record_type": root, "public_ref": public_ref},
-        )
-
     selections = session.execute(_STANDING_SELECTIONS, params).all()
     published = [row for row in selections if row.status == "published"]
     if published:
@@ -821,6 +814,16 @@ def delete_approved_record(
     # Raw deletes bypass the identity map; nothing loaded before them may be served afterwards.
     session.expire_all()
     return deletion
+
+
+def removed_row_counts(deletion: RecordDeletion) -> dict[str, int]:
+    """Rows a deletion removed, per table, counting the record itself under its own table."""
+    counts = {deletion.record_type.value: 1}
+    for section in ("owned", "overlays"):
+        for table, rows in deletion.snapshot.get(section, {}).items():
+            if rows:
+                counts[table] = counts.get(table, 0) + len(rows)
+    return counts
 
 
 def find_deletion(session: Session, *, public_ref: str) -> RecordDeletion | None:
@@ -938,7 +941,7 @@ __all__ = [
     "OverlayTable",
     "OwnedTable",
     "RecordDeletionError",
-    "delete_approved_record",
+    "delete_scientific_record",
     "deleted_records",
     "find_deletion",
     "raise_if_deleted",
@@ -946,4 +949,5 @@ __all__ = [
     "record_type_for_model",
     "removed_adjudications",
     "removed_determination_sources",
+    "removed_row_counts",
 ]

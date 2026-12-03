@@ -2342,8 +2342,6 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/record_deletion.py",
             shape=Shape.relationship,
             note="context.releases lists the tag and release_ref of each published release selecting the record."),
-    ApiCode("record_deletion_not_approved", 409, Surface.coded_exception,
-            "backend/app/services/record_deletion.py"),
     ApiCode("record_deletion_type_not_supported", 422, Surface.coded_exception,
             "backend/app/services/record_deletion.py"),
     ApiCode("record_has_no_subject", 422, Surface.message_prefix,

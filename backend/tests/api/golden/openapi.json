@@ -47590,9 +47590,16 @@
             "type": "string"
           },
           "first_approved_at": {
-            "format": "date-time",
-            "title": "First Approved At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Approved At"
           },
           "public_ref": {
             "title": "Public Ref",
@@ -47664,7 +47671,7 @@
       },
       "RecordDeletionRequest": {
         "additionalProperties": false,
-        "description": "Which approved record to delete, and why. The reason is required and kept in the audit.",
+        "description": "Which record to delete, and why. The reason is required and kept in the audit.",
         "properties": {
           "public_ref": {
             "maxLength": 40,
@@ -47704,9 +47711,16 @@
             "type": "string"
           },
           "first_approved_at": {
-            "format": "date-time",
-            "title": "First Approved At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Approved At"
           },
           "public_ref": {
             "title": "Public Ref",
@@ -83801,7 +83815,7 @@
         ]
       },
       "post": {
-        "description": "Delete one approved record and every row it owns (admin only).\n\nRefusals: 409 ``record_deletion_not_approved``, ``record_deletion_in_published_release`` (context lists the\nreleases) and ``record_deletion_cited`` (context lists each citing record's type, public ref and the column that\ncites it); 422 ``record_deletion_type_not_supported``; 404 ``handle_not_found``; 410 ``record_deleted`` when the\nrecord is already gone.",
+        "description": "Delete one record, approved or never approved, and every row it owns (admin only).\n\nRefusals: 409 ``record_deletion_in_published_release`` (context lists the releases) and ``record_deletion_cited``\n(context lists each citing record's type, public ref and the column that cites it); 422 ``record_deletion_type_not_supported``; 404 ``handle_not_found``; 410 ``record_deleted`` when the\nrecord is already gone.",
         "operationId": "delete_record_api_v1_admin_record_deletions_post",
         "parameters": [
           {

@@ -2959,7 +2959,7 @@ the gap.
 
 **Role:** role not stated on the model
 
-**Purpose:** One approved record removed by an admin, with a copy of everything removed.
+**Purpose:** One record removed by an admin, with a copy of everything removed.
 
 | Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
 |---|---|---|---|---|---|---|
@@ -2970,7 +2970,7 @@ the gap.
 | `subject_type` | SubmissionRecordType (enum) | yes | — | — | `species`, `species_entry`, `conformer_group`, `conformer_observation`, `reaction`, `reaction_entry`, `transition_state`, `transition_state_entry`, `calculation`, `statmech`, `thermo`, `kinetics`, `transport`, `network`, `network_solve`, `applied_energy_correction`, `artifact`, `molecular_property_observation` | not documented |
 | `subject_public_ref` | VARCHAR(40) | yes | — | — | — | not documented |
 | `subject_chain` | JSONB | no | []'::jsonb | — | — | not documented |
-| `first_approved_at` | TIMESTAMP WITHOUT TIME ZONE | no | — | — | — | not documented |
+| `first_approved_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
 | `reason` | TEXT | no | — | — | — | not documented |
 | `deleted_by` | BIGINT | no | — | app_user.id | — | not documented |
 | `deleted_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |

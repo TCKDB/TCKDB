@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import io
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_deletion import RecordDeletion
 from app.services.archive import restore_archive, write_archive
-from app.services.record_deletion import delete_approved_record, deleted_records
+from app.services.record_deletion import delete_scientific_record, deleted_records
 from app.services.record_review import ensure_record_review, set_record_review_status
 from tests.services.archive.test_archive import _empty_archive_tables
 from tests.services.scientific_read._factories import make_calculation, make_species, make_species_entry, next_inchi_key
@@ -37,7 +37,7 @@ def _deleted_calculation(session) -> tuple[str, dict]:
         actor=curator,
     )
     ref = calculation.public_ref
-    deletion = delete_approved_record(
+    deletion = delete_scientific_record(
         session, record_type=SubmissionRecordType.calculation, public_ref=ref, reason="duplicate deposit", actor=admin
     )
     return ref, deletion.snapshot
@@ -52,6 +52,8 @@ def test_the_audit_survives_an_archive_round_trip_without_its_transaction_id(cli
 
     report = restore_archive(db_session, io.BytesIO(archive.getvalue()))
 
+    # What a commit would check: the restored audit names a record that is gone.
+    db_session.execute(text("SET CONSTRAINTS tckdb_record_deletion_requires_gone IMMEDIATE"))
     assert report.table_row_counts["record_deletion"] == 1
     restored = db_session.scalar(select(RecordDeletion).where(RecordDeletion.record_public_ref == ref))
     assert restored is not None

@@ -1,4 +1,4 @@
-"""Audit of approved scientific records an admin deleted.
+"""Audit of scientific records an admin deleted.
 
 One row per deleted record: who, when, why, what it was about, and a JSON copy of the record and every row removed
 with it. Append-only: a trigger refuses UPDATE and DELETE. The row is also what lets the accepted-science guards stand
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 
 class RecordDeletion(Base):
-    """One approved record removed by an admin, with a copy of everything removed."""
+    """One record removed by an admin, with a copy of everything removed."""
 
     __tablename__ = "record_deletion"
 
@@ -56,7 +56,8 @@ class RecordDeletion(Base):
     subject_chain: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
-    first_approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    #: The record's own ``record_review.first_approved_at``; NULL for a record that was never approved.
+    first_approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=False), nullable=True)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     deleted_by: Mapped[int] = mapped_column(
         BigInteger,

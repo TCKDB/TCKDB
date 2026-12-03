@@ -278,7 +278,6 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'record_deleted': _R21,
     'record_deletion_cited': _R21,
     'record_deletion_in_published_release': _R21,
-    'record_deletion_not_approved': _R21,
     'record_deletion_type_not_supported': _R21,
     'machine_review_curator_requests_disabled': _R22,
     'machine_review_disabled': _R22,

@@ -1,12 +1,12 @@
-"""Admin deletion of approved scientific records, and the deletion audit.
+"""Admin deletion of scientific records, approved or never approved, and the deletion audit.
 
     POST   /api/v1/admin/record-deletions
     GET    /api/v1/admin/record-deletions
     GET    /api/v1/admin/record-deletions/{public_ref}
 
-Admin only: curators and depositors get 403, anonymous callers 401. A record that was never approved is out of scope
-(409 ``record_deletion_not_approved``); the record-review reject flow handles it. See
-:mod:`app.services.record_deletion` for what is removed, what refuses, and how the database allows it.
+Admin only: curators and depositors get 403, anonymous callers 401. A record that was never approved takes the same
+path as an approved one; its audit row has no ``first_approved_at``. See :mod:`app.services.record_deletion` for what
+is removed, what refuses, and how the database allows it.
 """
 
 from __future__ import annotations
@@ -25,13 +25,18 @@ from app.api.server_faults import ServerFaultRoute
 from app.db.models.app_user import AppUser
 from app.db.models.common import SubmissionRecordType
 from app.db.models.record_deletion import RecordDeletion
-from app.services.record_deletion import RecordDeletionError, delete_approved_record, find_deletion
+from app.services.record_deletion import (
+    RecordDeletionError,
+    delete_scientific_record,
+    find_deletion,
+    removed_row_counts,
+)
 
 router = APIRouter(route_class=ServerFaultRoute)
 
 
 class RecordDeletionRequest(BaseModel):
-    """Which approved record to delete, and why. The reason is required and kept in the audit."""
+    """Which record to delete, and why. The reason is required and kept in the audit."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -57,7 +62,8 @@ class RecordDeletionSummary(BaseModel):
     subject_type: SubmissionRecordType | None
     subject_public_ref: str | None
     subject_chain: list[SubjectRef]
-    first_approved_at: datetime
+    #: ``None`` for a record that was never approved.
+    first_approved_at: datetime | None
     deleted_at: datetime
     deleted_by: str
     reason: str
@@ -71,15 +77,6 @@ class RecordDeletionDetail(RecordDeletionSummary):
     snapshot: dict[str, Any]
 
 
-def _removed_rows(deletion: RecordDeletion) -> dict[str, int]:
-    counts = {deletion.record_type.value: 1}
-    for section in ("owned", "overlays"):
-        for table, rows in deletion.snapshot.get(section, {}).items():
-            if rows:
-                counts[table] = counts.get(table, 0) + len(rows)
-    return counts
-
-
 def _summary(deletion: RecordDeletion, username: str) -> dict[str, Any]:
     return {
         "record_type": deletion.record_type,
@@ -91,7 +88,7 @@ def _summary(deletion: RecordDeletion, username: str) -> dict[str, Any]:
         "deleted_at": deletion.deleted_at,
         "deleted_by": username,
         "reason": deletion.reason,
-        "removed_rows": _removed_rows(deletion),
+        "removed_rows": removed_row_counts(deletion),
     }
 
 
@@ -101,14 +98,13 @@ def delete_record(
     admin: AppUser = Depends(require_admin),
     session: Session = Depends(get_write_db, scope="function"),
 ) -> RecordDeletionSummary:
-    """Delete one approved record and every row it owns (admin only).
+    """Delete one record, approved or never approved, and every row it owns (admin only).
 
-    Refusals: 409 ``record_deletion_not_approved``, ``record_deletion_in_published_release`` (context lists the
-    releases) and ``record_deletion_cited`` (context lists each citing record's type, public ref and the column that
-    cites it); 422 ``record_deletion_type_not_supported``; 404 ``handle_not_found``; 410 ``record_deleted`` when the
+    Refusals: 409 ``record_deletion_in_published_release`` (context lists the releases) and ``record_deletion_cited``
+    (context lists each citing record's type, public ref and the column that cites it); 422 ``record_deletion_type_not_supported``; 404 ``handle_not_found``; 410 ``record_deleted`` when the
     record is already gone.
     """
-    deletion = delete_approved_record(
+    deletion = delete_scientific_record(
         session, record_type=body.record_type, public_ref=body.public_ref, reason=body.reason, actor=admin
     )
     return RecordDeletionSummary(**_summary(deletion, admin.username))

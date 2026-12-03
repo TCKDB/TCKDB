@@ -63,13 +63,20 @@ def _kinetics(session, *, approve: bool = True):
     return kinetics
 
 
-def _audit(session, kinetics, actor: AppUser) -> None:
+#: The approval date an audit row must state: the record's own.
+_REVIEWED_AT = (
+    "(SELECT first_approved_at FROM record_review "
+    "WHERE record_type = CAST(:type AS submission_record_type) AND record_id = :id)"
+)
+
+
+def _audit(session, kinetics, actor: AppUser, claimed: str = _REVIEWED_AT) -> None:
     session.execute(
         text(
             "INSERT INTO record_deletion (record_type, record_id, record_public_ref, first_approved_at, reason, "
-            "deleted_by, snapshot) VALUES ('kinetics', :id, :ref, now(), 'test', :by, '{}'::jsonb)"
+            f"deleted_by, snapshot) VALUES ('kinetics', :id, :ref, {claimed}, 'test', :by, '{{}}'::jsonb)"
         ),
-        {"id": kinetics.id, "ref": kinetics.public_ref, "by": actor.id},
+        {"type": "kinetics", "id": kinetics.id, "ref": kinetics.public_ref, "by": actor.id},
     )
 
 
@@ -139,7 +146,7 @@ def test_both_halves_allow_a_delete_of_that_record_only_and_never_an_update(db_s
     assert db_session.execute(text("SELECT count(*) FROM kinetics WHERE id = :id"), {"id": kinetics.id}).scalar() == 0
 
 
-def test_the_audit_is_append_only_and_names_only_an_approved_record(db_session) -> None:
+def test_the_audit_is_append_only_and_states_the_approval_of_the_record_it_names(db_session) -> None:
     kinetics = _kinetics(db_session)
     _audit(db_session, kinetics, _admin(db_session))
     assert _refused(db_session, "UPDATE record_deletion SET reason = 'rewritten'") == _IMMUTABLE
@@ -147,7 +154,7 @@ def test_the_audit_is_append_only_and_names_only_an_approved_record(db_session) 
 
     unapproved = _kinetics(db_session, approve=False)
     with pytest.raises(DBAPIError) as raised, db_session.begin_nested():
-        _audit(db_session, unapproved, _admin(db_session))
+        _audit(db_session, unapproved, _admin(db_session), claimed="now()")
     assert _sqlstate(raised.value) == "23514"
 
 
@@ -156,8 +163,8 @@ def _audit_record(session, record_type: SubmissionRecordType, row, actor: AppUse
     session.execute(
         text(
             "INSERT INTO record_deletion (record_type, record_id, record_public_ref, first_approved_at, reason, "
-            "deleted_by, snapshot) VALUES (CAST(:type AS submission_record_type), :id, :ref, now(), 'test', :by, "
-            "'{}'::jsonb)"
+            f"deleted_by, snapshot) VALUES (CAST(:type AS submission_record_type), :id, :ref, {_REVIEWED_AT}, 'test', "
+            ":by, '{}'::jsonb)"
         ),
         {"type": record_type.value, "id": row.id, "ref": row.public_ref, "by": actor.id},
     )

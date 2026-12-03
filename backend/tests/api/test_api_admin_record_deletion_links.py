@@ -158,7 +158,8 @@ def test_a_record_with_an_audit_row_already_is_refused_with_a_code(client, db_se
     db_session.execute(
         text(
             "INSERT INTO record_deletion (record_type, record_id, record_public_ref, first_approved_at, reason, "
-            "deleted_by, snapshot) VALUES ('kinetics', :id, :ref, now(), 'earlier', :by, '{}'::jsonb)"
+            "deleted_by, snapshot) SELECT 'kinetics', :id, :ref, first_approved_at, 'earlier', :by, '{}'::jsonb "
+            "FROM record_review WHERE record_type = 'kinetics' AND record_id = :id"
         ),
         {"id": kinetics.id, "ref": kinetics.public_ref, "by": _api_admin_user},
     )
