@@ -10,6 +10,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.db.models.common import SubmissionRecordType
 from tests.db.test_accepted_science_immutability import _actor, _approve
+from tests.db.test_kinetics_declarations import _participants
 
 
 def _reaction_entry(db_session) -> int:
@@ -46,6 +47,7 @@ def test_an_approved_row_cannot_have_its_t0_changed_afterwards(db_session):
     accepted kinetics must cover the new column without being told about it."""
     entry = _reaction_entry(db_session)
     kinetics_id = _kinetics(db_session, entry, with_t0=298.0)
+    _participants(db_session, entry)
     _approve(db_session, SubmissionRecordType.kinetics, kinetics_id, _actor(db_session))
 
     with pytest.raises(DBAPIError, match="accepted"), db_session.begin_nested():

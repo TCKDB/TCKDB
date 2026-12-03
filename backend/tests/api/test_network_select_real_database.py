@@ -24,14 +24,15 @@ from sqlalchemy.pool import NullPool
 
 from app.api import deps as api_deps
 from app.api.app import create_app
-from app.db.models.common import SubmissionRecordType
+from app.db.models.common import NetworkEnergyTransferScope, SubmissionRecordType
 from app.db.models.common import RecordReviewStatus as S
+from app.db.models.network_pdep import NetworkSolveEnergyTransfer
 from app.services.network_selection import replay_network
 from app.services.record_review import ensure_record_review, set_record_review_status
 from tests import conftest
 from tests.conftest import scratch_database_name
 from tests.services.network_selection._protocol import protocol
-from tests.services.network_selection._world import add_solve, build_world, fit_spec
+from tests.services.network_selection._world import add_solve, build_world, fit_spec, set_review
 from tests.services.scientific_read._backing import back_before_approval
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -72,8 +73,16 @@ def committed(scratch_engine):
             world,
             fits=[fit_spec("assoc")],
             protocol=protocol("chemically_significant_eigenvalues"),
-            review=S.approved,
+            review=None,
         )
+        # A computed solve on a network with a well commits its collisional energy transfer.
+        session.add(
+            NetworkSolveEnergyTransfer(
+                solve_id=solve.id, scope=NetworkEnergyTransferScope.network_wide, model="exponential_down", alpha0_cm_inv=250.0
+            )
+        )
+        session.flush()
+        set_review(session, world, solve, S.approved)
         refs = SimpleNamespace(
             network=world.ref,
             solve=solve.public_ref,
@@ -161,7 +170,6 @@ def test_export_selected_answers_200_over_committed_rows_from_a_downloaded_manif
         json={
             "manifest": manifest, "node_ref": committed.determination,
             "representation_refs": [committed.fit], "format": fmt,
-            "include_reported": True,  # the committed solve is a reported one
         },
     )
     assert response.status_code == 200, response.text
@@ -169,7 +177,7 @@ def test_export_selected_answers_200_over_committed_rows_from_a_downloaded_manif
     assert body["solve_ref"] == committed.solve and body["selection_basis"] == "sole_eligible_candidate"
     assert body["members"][0]["representation"]["kinetics_ref"] == committed.fit
     if fmt == "chemkin":
-        assert "=>" in body["files"]["chem.inp"] and "[reported; literature" in body["files"]["chem.inp"]
+        assert "=>" in body["files"]["chem.inp"] and "[reported" not in body["files"]["chem.inp"]
 
 
 def test_export_selected_refuses_a_forged_manifest_through_the_real_dependency_too(real_app_client, committed):

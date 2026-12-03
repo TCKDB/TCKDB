@@ -589,9 +589,9 @@ def stamp_evidence_basis(
     value replaced by a different one appends a ``basis_change`` event with
     both values; a first stamp appends none. The status is not written.
 
-    An ``approved`` row whose derived basis is not approvable is left exactly
-    as it is. Given ``losses`` it is appended there; otherwise the call writes
-    nothing at all and raises.
+    An ``approved`` row that holds an approvable basis and whose derived basis
+    is not approvable is left exactly as it is. Given ``losses`` it is appended
+    there; otherwise the call writes nothing at all and raises.
 
     :returns: the review rows whose stored value was replaced by a different one.
     :raises RecordReviewConflict: ``approved_record_basis_lost`` (409).
@@ -614,7 +614,11 @@ def stamp_evidence_basis(
             basis = derived.get(row.record_id)
             if basis is None:
                 continue
-            if row.status is RecordReviewStatus.approved and basis not in APPROVABLE_BASES:
+            if (
+                row.status is RecordReviewStatus.approved
+                and row.evidence_basis in APPROVABLE_BASES
+                and basis not in APPROVABLE_BASES
+            ):
                 lost.append(ApprovedBasisLoss(row, basis))
                 continue
             stamps.append((row, basis))

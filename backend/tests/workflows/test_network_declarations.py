@@ -33,6 +33,7 @@ from app.db.models.network_pdep import (
 from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.workflows.network_pdep import persist_network_pdep_upload
+from tests.services.scientific_read._backing import back_before_approval
 from tests.workflows.test_network_pdep_upload import _full_payload
 
 _BOUNDS = {"tmin_k": 300.0, "tmax_k": 2000.0, "pmin_bar": 0.01, "pmax_bar": 100.0}
@@ -468,6 +469,7 @@ def test_an_accepted_solve_refuses_a_new_determination_and_regrouping(db_conn) -
         session.add(actor)
         session.flush()
         ensure_record_review(session, record_type=SubmissionRecordType.network_solve, record_id=solve.id)
+        back_before_approval(session, SubmissionRecordType.network_solve, solve.id, RecordReviewStatus.approved)
         set_record_review_status(
             session,
             record_type=SubmissionRecordType.network_solve,

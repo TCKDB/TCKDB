@@ -299,7 +299,14 @@ def _network_solve(session: Session, record_id: int) -> None:
                 id=state,
             )
         ]
-        assert participants, "a network state without participants cannot be backed"
+        if not participants:
+            from app.db.models.network_pdep import NetworkStateParticipant
+            from tests.services.scientific_read._factories import make_species, make_species_entry
+
+            added = make_species_entry(session, make_species(session))
+            session.add(NetworkStateParticipant(state_id=state, species_entry_id=added.id, stoichiometry=1))
+            session.flush()
+            participants = [added.id]
         energy = session.get(NetworkSolveStateEnergy, (record_id, state))
         if energy is None:
             energy = NetworkSolveStateEnergy(

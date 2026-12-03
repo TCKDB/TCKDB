@@ -21,6 +21,7 @@ from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionReco
 from app.services.record_deletion import delete_scientific_record
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.release.curation import lock_record_for_selection
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_chem_reaction,
     make_kinetics,
@@ -83,6 +84,7 @@ def _committed_approved_kinetics(engine, *, approve: bool = True) -> tuple[int, 
         kinetics = make_kinetics(session, reaction_entry=entry)
         ensure_record_review(session, record_type=SubmissionRecordType.kinetics, record_id=kinetics.id)
         if approve:
+            back_before_approval(session, SubmissionRecordType.kinetics, kinetics.id, RecordReviewStatus.approved)
             set_record_review_status(
                 session,
                 record_type=SubmissionRecordType.kinetics,
