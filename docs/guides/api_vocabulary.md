@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 121 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 421 | `backend/app/api/code_catalogue.py` |
-| **total** | **759** | |
+| Refusal codes a caller can receive | 420 | `backend/app/api/code_catalogue.py` |
+| **total** | **760** | |
 
 ## How a record is named
 
@@ -543,7 +543,7 @@ How the returned reaction entry is written, relative to your query. It is presen
 | `opposite` | The entry is written the other way round: **what you gave as reactants are its products.** |
 | `symmetric` | The entry's two sides hold the same species, each as often, so there is no way round to tell. |
 
-> Search `reactants=NN` and one of the results is `[NH2] + [NH2] <=> NN` with `entry_orientation: "opposite"`. Nothing is wrong: that entry writes NN as a **product**. What `entry_orientation` does **not** tell you is which way round the rate coefficients on a record run: a kinetics record carries its own `direction` (below), stated relative to the entry as written, and `rate_orientation` spells out the side it consumes and the side it produces.
+> Search `reactants=NN` and one of the results is `[NH2] + [NH2] = NN` with `entry_orientation: "opposite"`. Nothing is wrong: that entry writes NN as a **product**. What `entry_orientation` does **not** tell you is which way round the rate coefficients on a record run: a kinetics record carries its own `direction` (below), stated relative to the entry as written, and `rate_orientation` spells out the side it consumes and the side it produces.
 
 ### Kinetics direction
 
@@ -839,7 +839,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (329 codes)
+### HTTP 422 (328 codes)
 
 | Code | Names |
 | --- | --- |

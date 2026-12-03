@@ -68,7 +68,9 @@ A file with species and no reaction is returned.
 Read the gaps before using the file. A gap of kind `kinetics` is a reaction
 that is not in the file. A gap of kind `kinetics_units_assumed` is a reaction
 that is in the file with a value read as mol, cm, s because the record stores
-no unit for it.
+no unit for it. A gap of kind `kinetics_reversible` is a reaction that is in
+the file with `<=>` because its kinetics record does not state whether the
+rate is reversible.
 
 ## Cantera YAML
 
@@ -90,7 +92,7 @@ activation-energy unit you asked for. Pressures are written in bar.
 | PLOG | `type: pressure-dependent-Arrhenius` |
 | Chebyshev | `type: Chebyshev` |
 | Sum of Arrhenius terms | one `elementary` reaction per term, each with `duplicate: true` |
-| One-way rate | `=>` in the equation; otherwise `<=>` |
+| Rate whose record states `reversible: false` | `=>` in the equation; otherwise `<=>` |
 
 Each species and reaction carries a `note` with its TCKDB refs, so a line in
 the file can be traced to its record.

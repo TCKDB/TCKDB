@@ -27260,6 +27260,7 @@
             "$ref": "#/components/schemas/EntryOrientation"
           },
           "equation": {
+            "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
             "title": "Equation",
             "type": "string"
           },
@@ -32242,6 +32243,131 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "LookupKineticsSummary": {
+        "description": "The summary of a kinetics item: its rate, and which side of its reaction entry the rate consumes.",
+        "properties": {
+          "a": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A"
+          },
+          "a_units": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Units"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KineticsDirection-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Direction of the rate relative to its reaction entry as written; null where not recorded."
+          },
+          "ea_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ea Kj Mol"
+          },
+          "model_kind": {
+            "title": "Model Kind",
+            "type": "string"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N"
+          },
+          "rate_orientation": {
+            "$ref": "#/components/schemas/RateOrientation"
+          },
+          "reversible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the record states the rate is reversible; null where not stated.",
+            "title": "Reversible"
+          },
+          "scientific_origin": {
+            "title": "Scientific Origin",
+            "type": "string"
+          },
+          "t0_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T0 K"
+          },
+          "tmax_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmax K"
+          },
+          "tmin_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmin K"
+          }
+        },
+        "required": [
+          "model_kind",
+          "scientific_origin",
+          "direction",
+          "reversible",
+          "rate_orientation"
+        ],
+        "title": "LookupKineticsSummary",
+        "type": "object"
+      },
       "LookupQuery": {
         "description": "Echo of what was asked.",
         "properties": {
@@ -32353,9 +32479,16 @@
             "type": "string"
           },
           "summary": {
-            "additionalProperties": true,
-            "title": "Summary",
-            "type": "object"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookupKineticsSummary"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "title": "Summary"
           }
         },
         "required": [
@@ -46047,6 +46180,7 @@
             "type": "integer"
           },
           "equation": {
+            "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
             "title": "Equation",
             "type": "string"
           },
@@ -46976,6 +47110,7 @@
             "$ref": "#/components/schemas/EntryOrientation"
           },
           "equation": {
+            "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
             "title": "Equation",
             "type": "string"
           },
@@ -74519,7 +74654,7 @@
         "type": "object"
       },
       "TransitionStateReactionContext": {
-        "description": "Lightweight reaction-entry context for a TS / TS-entry record.\n\nCarries refs (always present when the underlying row exists) and a\nrendered ``equation`` string (``\"A + B <=> C + D\"``, as the entry\nwrites it). ``family`` is the reaction-family name\nwhen one is attached to the parent ``chem_reaction`` row.",
+        "description": "Lightweight reaction-entry context for a TS / TS-entry record.\n\nCarries refs (always present when the underlying row exists) and a\nrendered ``equation`` string (``\"A + B = C + D\"``, the entry's two sides\nas it writes them; the arrow of a rate is on the kinetics record). ``family`` is the reaction-family name\nwhen one is attached to the parent ``chem_reaction`` row.",
         "properties": {
           "equation": {
             "anyOf": [
@@ -103254,7 +103389,7 @@
     },
     "/api/v1/scientific/export/cantera": {
       "post": {
-        "description": "Export a Cantera YAML mechanism zip (mechanism.yaml and a manifest).\n\nThe request, the selection and the refusals are those of the CHEMKIN\nexport: one thermo, transport and kinetics record per species or reaction,\nnever picked. Name a record in ``thermo_refs`` / ``transport_refs`` /\n``kinetics_refs`` where there is more than one candidate, or the request is\nrefused with 422 ``export_selection_ambiguous``. Curator/admin only.\n\n``mechanism.yaml`` is one ideal-gas phase with NASA-7 or NASA-9 species\nthermo, Lennard-Jones gas transport, and elementary, three-body, falloff,\npressure-dependent-Arrhenius and Chebyshev reactions. A species with no\nwritable thermo has no entry, and neither has a reaction that names it;\neach is a gap in ``manifest.json``, as is every rate the format cannot\nhold. A value written as mol, cm, s because its record stores no unit is\na ``kinetics_units_assumed`` gap and is marked in the reaction's note.\nThe phase names a transport model only when every species has\ntransport data; ``manifest.json`` says which under ``transport``.\nA file that would hold no species is refused with 422\n``export_no_species_entry``.\n\nA reaction entry is a rate in one direction. A kinetics record that states\nno direction, or ``net``, is written as no entry and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the entries written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
+        "description": "Export a Cantera YAML mechanism zip (mechanism.yaml and a manifest).\n\nThe request, the selection and the refusals are those of the CHEMKIN\nexport: one thermo, transport and kinetics record per species or reaction,\nnever picked. Name a record in ``thermo_refs`` / ``transport_refs`` /\n``kinetics_refs`` where there is more than one candidate, or the request is\nrefused with 422 ``export_selection_ambiguous``. Curator/admin only.\n\n``mechanism.yaml`` is one ideal-gas phase with NASA-7 or NASA-9 species\nthermo, Lennard-Jones gas transport, and elementary, three-body, falloff,\npressure-dependent-Arrhenius and Chebyshev reactions. A species with no\nwritable thermo has no entry, and neither has a reaction that names it;\neach is a gap in ``manifest.json``, as is every rate the format cannot\nhold. A value written as mol, cm, s because its record stores no unit is\na ``kinetics_units_assumed`` gap and is marked in the reaction's note.\nThe phase names a transport model only when every species has\ntransport data; ``manifest.json`` says which under ``transport``.\nA file that would hold no species is refused with 422\n``export_no_species_entry``.\n\nA reaction entry is a rate in one direction. A kinetics record that states\nno direction is written as no entry and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the entries written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
         "operationId": "export_cantera_api_v1_scientific_export_cantera_post",
         "parameters": [
           {
@@ -103371,7 +103506,7 @@
     },
     "/api/v1/scientific/export/chemkin": {
       "post": {
-        "description": "Export a CHEMKIN mechanism zip (chem.inp, therm.dat, optional tran.dat, and a manifest).\n\n``tran.dat`` is written only when at least one transport line can be\nwritten; otherwise ``manifest.json`` says so under ``transport_file`` with a\n``reason_code``.\n\nCHEMKIN holds exactly one thermo, transport and kinetics record per\nspecies or reaction, and the exporter never picks one. Where a species or\nreaction has more than one candidate, name the record in ``thermo_refs`` /\n``transport_refs`` / ``kinetics_refs``; otherwise the request is refused\nwith 422 ``export_selection_ambiguous``, which lists every ambiguous\nspecies/reaction with its candidate refs. Curator/admin only.\n\nA reaction line is a rate in one direction. A kinetics record that states\nno direction, or ``net``, is written as no line and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the lines written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
+        "description": "Export a CHEMKIN mechanism zip (chem.inp, therm.dat, optional tran.dat, and a manifest).\n\n``tran.dat`` is written only when at least one transport line can be\nwritten; otherwise ``manifest.json`` says so under ``transport_file`` with a\n``reason_code``.\n\nCHEMKIN holds exactly one thermo, transport and kinetics record per\nspecies or reaction, and the exporter never picks one. Where a species or\nreaction has more than one candidate, name the record in ``thermo_refs`` /\n``transport_refs`` / ``kinetics_refs``; otherwise the request is refused\nwith 422 ``export_selection_ambiguous``, which lists every ambiguous\nspecies/reaction with its candidate refs. Curator/admin only.\n\nA reaction line is a rate in one direction. A kinetics record that states\nno direction is written as no line and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the lines written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
         "operationId": "export_chemkin_api_v1_scientific_export_chemkin_post",
         "parameters": [
           {

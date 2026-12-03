@@ -365,11 +365,12 @@ def test_identical_content_on_one_reaction_entry_resolves_to_the_one_determinati
         ({"workflow_tool_release": OTHER_TOOL}, "source"),
         (
             {
+                # Ethane -> 2 CH3: another reaction, not the same one written the other way round.
                 "reaction": {
-                    "reactants": [{"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}}],
+                    "reactants": [{"species_entry": {"smiles": "CC", "charge": 0, "multiplicity": 1}}],
                     "products": [
-                        {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
-                        {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
+                        {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
+                        {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
                     ],
                 },
                 "a_units": "per_s",
@@ -498,13 +499,15 @@ def test_a_resolved_channel_target_names_a_transition_state_of_the_records_react
 
 
 def test_a_transition_state_of_another_reaction_is_refused_with_its_own_code(client, db_session, corpus):
+    stranger = make_species_entry(
+        db_session, make_species(db_session, smiles="CC", multiplicity=1, inchi_key=next_inchi_key("KDS"))
+    )
+    other_reaction = make_chem_reaction(
+        db_session, reactants=[stranger.species], products=[corpus.h.species, corpus.h.species]
+    )
+    assert other_reaction.id != corpus.entry.reaction_id
     other_entry = make_reaction_entry(
-        db_session,
-        reaction=make_chem_reaction(
-            db_session, reactants=[corpus.h2.species], products=[corpus.h.species, corpus.h.species]
-        ),
-        reactant_entries=[corpus.h2],
-        product_entries=[corpus.h, corpus.h],
+        db_session, reaction=other_reaction, reactant_entries=[stranger], product_entries=[corpus.h, corpus.h]
     )
     foreign = make_transition_state_entry(
         db_session, transition_state=make_transition_state(db_session, reaction_entry=other_entry), multiplicity=2

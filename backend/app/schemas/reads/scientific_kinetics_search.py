@@ -215,7 +215,12 @@ class KineticsSearchReactionContext(BaseModel):
     #: 1-based deposit position of the entry among all entries of its reaction (filters, paging and review status
     #: do not enter).
     deposit_position: int
-    equation: str
+    equation: str = Field(
+        description=(
+            "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no "
+            "reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`)."
+        )
+    )
     family: str | None = None
     #: How the entry is written relative to the query's reactants and products.
     entry_orientation: EntryOrientation

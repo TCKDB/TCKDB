@@ -517,7 +517,7 @@ def _format_participant(p: dict) -> str:
 def _equation_line(species: dict) -> str:
     left = " + ".join(_format_participant(p) for p in (species.get("reactants") or []))
     right = " + ".join(_format_participant(p) for p in (species.get("products") or []))
-    return f"{left} <=> {right}"
+    return f"{left} = {right}"
 
 
 def _render_table(headers: list[str], rows: list[list[str]]) -> str:

@@ -420,6 +420,153 @@ def test_each_condition_the_step_may_not_decide_stops_the_upgrade_with_a_list(sc
     _upgrade(env)
 
 
+def test_a_net_determination_stops_the_upgrade_and_is_listed_by_its_ref(scratch_db):
+    engine, env = scratch_db
+    with engine.begin() as conn:
+        world = World(conn)
+        _, entry = world.reaction(["ch4", "oh"], ["ch3", "h2o"])
+        tool = conn.scalar(text("INSERT INTO workflow_tool (name) VALUES ('orientation-tool') RETURNING id"))
+        release = conn.scalar(
+            text("INSERT INTO workflow_tool_release (workflow_tool_id, version) VALUES (:t, '1') RETURNING id"), {"t": tool}
+        )
+        for key, direction in (("a", "net"), ("b", "forward"), ("c", "net")):
+            conn.execute(
+                text(
+                    "INSERT INTO kinetics_determination (reaction_entry_id, direction, target_kind, "
+                    "workflow_tool_release_id, determination_key, identity_hash, public_ref) VALUES "
+                    "(:e, CAST(:d AS kinetics_direction), 'whole_reaction', :w, :k, :h, :ref)"
+                ),
+                {"e": entry, "d": direction, "w": release, "k": key, "h": _key(key), "ref": "kdet_" + key * 26},
+            )
+
+    stopped = _alembic("upgrade", REVISION, env, check=False)
+
+    assert stopped.returncode != 0
+    assert (
+        "kinetics determinations of direction net, which is no longer a direction: "
+        "kdet_aaaaaaaaaaaaaaaaaaaaaaaaaa, kdet_cccccccccccccccccccccccccc"
+    ) in stopped.stderr, stopped.stderr[-2000:]
+    assert "kdet_bbbbbbbbbbbbbbbbbbbbbbbbbb" not in stopped.stderr
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == PREVIOUS
+        assert conn.scalar(text("SELECT count(*) FROM chem_reaction WHERE merged_into_chem_reaction_id IS NOT NULL")) == 0
+
+
+def test_both_rows_of_a_pair_with_approved_kinetics_merge_and_both_rates_stay_approved(scratch_db):
+    engine, env = scratch_db
+    with engine.begin() as conn:
+        world = World(conn)
+        kept, kept_entry = world.reaction(["ch4", "oh"], ["ch3", "h2o"], created_at="2026-01-01")
+        merged, merged_entry = world.reaction(["ch3", "h2o"], ["ch4", "oh"], created_at="2026-02-01")
+        kept_rate = world.kinetics(kept_entry, "forward", True)
+        merged_rate = world.kinetics(merged_entry, "reverse", True)
+        reviewer = conn.scalar(
+            text("INSERT INTO app_user (username, role) VALUES ('orientation-reviewer', 'curator') RETURNING id")
+        )
+        for rate in (kept_rate, merged_rate):
+            conn.execute(
+                text(
+                    "INSERT INTO record_review (record_type, record_id, status, reviewed_by, reviewed_at, "
+                    "first_approved_at) VALUES ('kinetics', :k, 'approved', :u, now(), now())"
+                ),
+                {"k": rate, "u": reviewer},
+            )
+        refs = dict(conn.execute(text("SELECT id, public_ref FROM chem_reaction")).all())
+        written = {entry: _written(conn, entry) for entry in (kept_entry, merged_entry)}
+
+    done = _upgrade(env)
+
+    with engine.connect() as conn:
+        stored = _reactions(conn)
+        assert stored[kept][1] is None and stored[merged][1] == kept
+        assert _entry_reaction(conn, kept_entry) == _entry_reaction(conn, merged_entry) == kept
+        assert {entry: _written(conn, entry) for entry in written} == written
+        assert conn.execute(
+            text("SELECT id, reaction_entry_id, direction::text, reversible FROM kinetics ORDER BY id")
+        ).all() == [(kept_rate, kept_entry, "forward", True), (merged_rate, merged_entry, "reverse", True)]
+        assert conn.execute(text("SELECT record_id, status::text FROM record_review ORDER BY record_id")).all() == [
+            (kept_rate, "approved"),
+            (merged_rate, "approved"),
+        ]
+        # Neither rate's own columns change, so no repair is declared.
+        assert conn.scalar(text("SELECT count(*) FROM accepted_science_repair")) == 0
+        # The merged row keeps its ref and names the row that now stands for it.
+        assert dict(conn.execute(text("SELECT id, public_ref FROM chem_reaction")).all()) == refs
+        assert conn.execute(
+            text(
+                "SELECT s.public_ref FROM chem_reaction l JOIN chem_reaction s ON s.id = l.merged_into_chem_reaction_id "
+                "WHERE l.public_ref = :ref"
+            ),
+            {"ref": refs[merged]},
+        ).scalar_one() == refs[kept]
+    assert f"merged(merged_ref, into_ref)=[('{refs[merged]}', '{refs[kept]}')]" in done.stdout
+
+
+def test_running_the_merge_again_changes_nothing(scratch_db):
+    from sqlalchemy.orm import Session
+
+    from app.services.reaction_identity_migration import merge_reaction_identity
+
+    engine, env = scratch_db
+    with engine.begin() as conn:
+        world = World(conn)
+        world.reaction(["ch4", "oh"], ["ch3", "h2o"])
+        world.reaction(["ch3", "h2o"], ["ch4", "oh"])
+        world.reaction(["ch4"], ["ch4"])
+    _upgrade(env)
+
+    def snapshot(conn):
+        return (
+            conn.execute(
+                text("SELECT id, stoichiometry_hash, merged_into_chem_reaction_id, public_ref FROM chem_reaction ORDER BY id")
+            ).all(),
+            conn.execute(text("SELECT id, reaction_id FROM reaction_entry ORDER BY id")).all(),
+            conn.execute(text("SELECT reaction_id, species_id, side, stoichiometry FROM reaction_participant ORDER BY 1, 2, 3")).all(),
+        )
+
+    with engine.connect() as conn:
+        before = snapshot(conn)
+    with Session(engine) as session:
+        report = merge_reaction_identity(session)
+        session.commit()
+    assert (report.reactions_examined, report.reactions_rekeyed, report.reactions_merged) == (2, 0, 0)
+    assert (report.reaction_entries_moved, report.families_taken, report.merged_refs) == (0, 0, [])
+    with engine.connect() as conn:
+        assert snapshot(conn) == before
+
+
+def test_stored_twin_warnings_are_kept_and_counted(scratch_db):
+    """``deposit_warning`` is append-only, so the rows of the removed code stay; the report line counts them."""
+    engine, env = scratch_db
+    with engine.begin() as conn:
+        world = World(conn)
+        reaction, _ = world.reaction(["ch4", "oh"], ["ch3", "h2o"])
+        for tag in ("one", "two"):
+            conn.execute(
+                text(
+                    "INSERT INTO deposit_warning (record_type, record_id, code, field, message, content_hash, check_version) "
+                    "VALUES ('reaction', :r, 'reaction_reversible_twin', 'reversible', 'twin', :h, 1)"
+                ),
+                {"r": reaction, "h": _key(tag)},
+            )
+        conn.execute(
+            text(
+                "INSERT INTO deposit_warning (record_type, record_id, code, field, message, content_hash, check_version) "
+                "VALUES ('reaction', :r, 'another_code', 'x', 'other', :h, 1)"
+            ),
+            {"r": reaction, "h": _key("three")},
+        )
+
+    done = _upgrade(env)
+
+    assert "reversible_twin_warnings_kept=2" in done.stdout
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM deposit_warning WHERE code = 'reaction_reversible_twin'")) == 2
+        assert conn.scalar(text("SELECT count(*) FROM deposit_warning")) == 3
+    with engine.connect() as conn, pytest.raises(Exception, match="append-only"):
+        conn.execute(text("DELETE FROM deposit_warning WHERE code = 'reaction_reversible_twin'"))
+
+
 def test_downgrade_is_refused_once_reactions_exist(scratch_db):
     engine, env = scratch_db
     with engine.begin() as conn:

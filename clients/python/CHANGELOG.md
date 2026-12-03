@@ -9,7 +9,7 @@ Breaking. Needs a server with the orientation-free reaction key; the `tckdb-sche
 - `search_reactions`, `browse_reactions` and `search_kinetics` take `orientation` (`"as_queried"`, `"opposite"`, `"any"`) in place of `direction`. A reaction record carries `entry_orientation` (`"as_queried"`, `"opposite"`, `"symmetric"`) in place of `matched_direction`, and no `reversible`.
 - `select_reaction_kinetics` and `get_reaction_kinetics_selection_manifest` take `reactant_side` (the species-entry refs the rate must consume, one per molecule) in place of `direction`. The response's `request` echoes `reactant_side` and `resolved_direction`.
 - Kinetics record types carry `reversible` and `rate_orientation`.
-- `tckdb get` writes a reaction equation with `<=>`.
+- `tckdb get` writes a reaction entry's two sides joined by `=`.
 - `RejectionCode` gains `REACTION_REVERSIBLE_PARAMETER_REMOVED` and `REACTANT_SIDE_NOT_A_SIDE_OF_ENTRY` and loses `KINETICS_REVERSIBLE_CONTRADICTS_REACTION`, `REACTION_REVERSIBLE_REQUIRED` and `UNSUPPORTED_DIRECTION`.
 
 ## 0.229.0 - 2026-12-03

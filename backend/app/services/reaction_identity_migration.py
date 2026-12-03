@@ -102,6 +102,8 @@ class ReactionKeyReport:
     families_taken: int = 0
     kinetics_marked_irreversible: int = 0
     evidence_basis_changed: int = 0
+    #: Stored warnings of the removed code ``reaction_reversible_twin``. ``deposit_warning`` is append-only: they stay.
+    reversible_twin_warnings_kept: int = 0
     repairs_declared: list[str] = field(default_factory=list)
     merged_refs: list[tuple[str, str]] = field(default_factory=list)
 
@@ -130,9 +132,13 @@ def plan_reaction_identity(session: Session, *, side_column: str = "side") -> Re
     net = _scalars(session, "SELECT public_ref FROM kinetics WHERE direction::text = 'net' ORDER BY id")
     if net:
         plan.findings.append(f"kinetics records of direction net, which is no longer a direction: {_refs(net)}")
-    net_determinations = session.scalar(text("SELECT count(*) FROM kinetics_determination WHERE direction::text = 'net'"))
+    net_determinations = _scalars(
+        session, "SELECT public_ref FROM kinetics_determination WHERE direction::text = 'net' ORDER BY id"
+    )
     if net_determinations:
-        plan.findings.append(f"{net_determinations} kinetics determination(s) of direction net")
+        plan.findings.append(
+            f"kinetics determinations of direction net, which is no longer a direction: {_refs(net_determinations)}"
+        )
 
     unkeyed = _scalars(
         session,
@@ -253,6 +259,9 @@ def merge_reaction_identity(session: Session, report: ReactionKeyReport | None =
     plan = plan_reaction_identity(session)
     if plan.findings:
         raise BlockedMerge("; ".join(plan.findings))
+    report.reversible_twin_warnings_kept = session.scalar(
+        text("SELECT count(*) FROM deposit_warning WHERE code = 'reaction_reversible_twin'")
+    )
     report.reactions_examined = plan.live
     if plan.new_key:
         report.reactions_rekeyed = session.execute(

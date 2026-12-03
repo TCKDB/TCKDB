@@ -951,7 +951,7 @@ def _build_reaction_context(
 
 
 def _format_equation(session: Session, reaction_entry_id: int) -> str | None:
-    """Build ``"SMI + SMI <=> SMI + SMI"`` for the reaction entry.
+    """Build ``"SMI + SMI = SMI + SMI"`` for the reaction entry.
 
     Reaction entries carry an *ordered* participant table
     (``reaction_entry_structure_participant``) keyed by

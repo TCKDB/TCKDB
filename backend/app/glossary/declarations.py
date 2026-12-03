@@ -813,7 +813,7 @@ _ENTRY_ORIENTATION = Vocabulary(
     ),
     worked_example=(
         "Search `reactants=NN` and one of the results is "
-        "`[NH2] + [NH2] <=> NN` with `entry_orientation: \"opposite\"`. Nothing "
+        "`[NH2] + [NH2] = NN` with `entry_orientation: \"opposite\"`. Nothing "
         "is wrong: that entry writes NN as a **product**. What `entry_orientation` "
         "does **not** tell you is which way round the rate coefficients on a "
         "record run: a kinetics record carries its own `direction` (below), "

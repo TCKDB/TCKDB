@@ -9,7 +9,13 @@ import zipfile
 import pytest
 from sqlalchemy import select
 
-from app.db.models.common import ArrheniusAUnits, KineticsDirection, ReadProfile, RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import (
+    ArrheniusAUnits,
+    KineticsDirection,
+    ReadProfile,
+    RecordReviewStatus,
+    SubmissionRecordType,
+)
 from app.db.models.kinetics import Kinetics
 from app.services.scientific_read.profile import resolve_read_profile
 from app.services.scientific_read.ref_guard import GATED_REF_RE, GATED_TYPES, withheld_evidence_refs
