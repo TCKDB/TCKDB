@@ -32,6 +32,8 @@ dataset must never require a code release.
 - The review queue leaves out records that cannot be approved, reports them as `reference_tier`, and lists them with `include_reference=true`.
 - **Migration.** Revision `c9f3b7a1e5d2` stamps the evidence basis on every existing review row of those record types, returns each approved row that does not qualify to `not_reviewed` with a review event, and adds two CHECK constraints on `record_review`. Records without a review row are left alone. Run `python backend/scripts/check_evidence_basis.py --approval-preflight --list` before upgrading to see which rows will change.
 - A record with no calculations, such as experimental or literature kinetics, a reported network solve or an imported CHEMKIN model, cannot be approved.
+- An export or selection of such records states `min_review_status` below `approved`; at the approved floor it does not hold them.
+- A change that would leave an approved record without calculations and output files for every required role is refused with 409 `approved_record_basis_lost` and writes nothing. Rejecting or deprecating a source calculation does not change a record's basis.
 
 ## The origin of PDep collision parameters is declared, not assumed (Unreleased)
 
