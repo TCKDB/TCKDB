@@ -16,6 +16,7 @@ Data sourcing (per field):
 - Fitted Chebyshev k(T,P) per channel     <- ``output.py`` pdepreaction blocks
 - Arkane version and RMG-Py commit        <- ``arkane.log`` banner
 - Lennard-Jones parameters per species    <- ``input.py`` ``collisionModel``
+- Origin of those parameters              <- the transport-source declaration, when the caller supplies one
 - Master-equation resolution (E or E,J)   <- ``input.py`` ``activeJRotor``
 
 A field the run does not state is left out of the payload, never filled in: with no ``arkane.log`` the solve names
@@ -35,12 +36,15 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tckdb_schemas.enums import ScientificOriginKind
 from tckdb_schemas.frequency_completeness import atom_count_of_xyz
+from tckdb_schemas.literature import LiteratureUploadRequest
 from tckdb_schemas.network_channel_kind import derive_channel_kind
 
 from scripts.arc_ingestion.arkane_parser import map_a_units
@@ -99,13 +103,6 @@ _SOFTWARE_REGISTRY: dict[str, dict] = {
 }
 
 #: Arkane's ``pressureDependence(method=...)`` strings and the ``me_method`` token each one is.
-#: The ``scientific_origin`` of a transport record built from a ``collisionModel``, and the note it carries.
-#: The Arkane input does not say how the parameters were obtained.
-COLLISION_MODEL_ORIGIN = "estimated"
-COLLISION_MODEL_ORIGIN_NOTE = (
-    "Read from the collisionModel of the Arkane input, which does not say how the parameters were obtained."
-)
-
 _ARKANE_METHODS: dict[str, str] = {
     "modified strong collision": "modified_strong_collision",
     "reservoir state": "reservoir_state",
@@ -137,17 +134,86 @@ def _arkane_workflow_tool(header: ArkaneLogHeader | None) -> dict:
     return tool
 
 
-def _transport_block(model: CollisionModel | None, followups: list[str], label: str) -> dict | None:
-    """The transport block of one species from its ``collisionModel``; None when it states no sigma and epsilon.
+@dataclass(frozen=True)
+class TransportDeclaration:
+    """What the person running the ingestion states about where one species' collision parameters come from."""
 
-    How the parameters were obtained is not something an Arkane input states. The block says ``estimated``, the
-    weakest origin the schema has, and the note says where the numbers were read from.
+    scientific_origin: ScientificOriginKind
+    note: str | None = None
+    literature: dict | None = None
+
+
+_DECLARATION_KEYS = frozenset({"scientific_origin", "note", "literature"})
+
+
+def load_transport_declaration(path: Path) -> dict[str, TransportDeclaration]:
+    """Read a transport-source declaration: a JSON object mapping a species label to its origin.
+
+    Each entry has a required ``scientific_origin`` (``computed``, ``experimental`` or ``estimated``), an optional
+    ``note`` and an optional ``literature`` fragment (a DOI or ISBN, or ``kind`` and ``title`` with the other
+    fields of the upload's literature fragment). Numbers are not accepted: sigma, epsilon and the rest always come
+    from the Arkane input. Raises ``ValueError`` naming the file and the label on anything else.
+    """
+    path = Path(path)
+    try:
+        raw = json.loads(path.read_text())
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path.name}: not valid JSON ({exc})") from exc
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path.name}: expected a JSON object mapping species labels to declarations")
+    declarations: dict[str, TransportDeclaration] = {}
+    for label, entry in raw.items():
+        where = f"{path.name}: {label!r}"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{where}: expected an object with scientific_origin, note and literature")
+        unknown = sorted(set(entry) - _DECLARATION_KEYS)
+        if unknown:
+            raise ValueError(
+                f"{where}: unknown keys {unknown}; only {sorted(_DECLARATION_KEYS)} are accepted "
+                "(collision parameters come from the Arkane input)"
+            )
+        try:
+            origin = ScientificOriginKind(entry.get("scientific_origin"))
+        except ValueError:
+            raise ValueError(
+                f"{where}: scientific_origin must be one of {[kind.value for kind in ScientificOriginKind]}, "
+                f"got {entry.get('scientific_origin')!r}"
+            ) from None
+        note = entry.get("note")
+        if note is not None and (not isinstance(note, str) or not note.strip()):
+            raise ValueError(f"{where}: note must be a non-empty string")
+        literature = entry.get("literature")
+        if literature is not None:
+            try:
+                literature = LiteratureUploadRequest.model_validate(literature).model_dump(
+                    mode="json", exclude_none=True
+                )
+            except ValueError as exc:
+                raise ValueError(f"{where}: literature is not a valid literature fragment ({exc})") from exc
+        declarations[label] = TransportDeclaration(origin, note.strip() if note else None, literature)
+    return declarations
+
+
+def _transport_block(
+    model: CollisionModel | None,
+    declaration: TransportDeclaration | None,
+    gap: GapReport,
+    label: str,
+) -> dict | None:
+    """The transport block of one species from its ``collisionModel`` and the caller's declaration of its origin.
+
+    None when the input states no sigma and epsilon, or when no origin was declared for the species: the upload
+    schema fills an omitted ``scientific_origin`` with ``computed``, so a block without a declared origin would
+    still claim one.
     """
     if model is None or model.sigma is None or model.epsilon is None:
         return None
+    if declaration is None:
+        gap.transport_undeclared.append(label)
+        return None
     try:
         block: dict = {
-            "scientific_origin": COLLISION_MODEL_ORIGIN,
+            "scientific_origin": declaration.scientific_origin.value,
             "sigma_angstrom": sigma_to_angstrom(*model.sigma),
             "epsilon_over_k_k": epsilon_to_kelvin(*model.epsilon),
         }
@@ -156,14 +222,18 @@ def _transport_block(model: CollisionModel | None, followups: list[str], label: 
         if model.polarizability is not None:
             block["polarizability_angstrom3"] = polarizability_to_angstrom3(*model.polarizability)
     except ValueError as exc:
-        followups.append(f"collisionModel of {label} not converted ({exc}); transport block omitted")
+        gap.followups.append(f"collisionModel of {label} not converted ({exc}); transport block omitted")
         return None
     if model.rotational_relaxation is not None:
         block["rotational_relaxation"] = model.rotational_relaxation
-    note = COLLISION_MODEL_ORIGIN_NOTE
+    if declaration.literature is not None:
+        block["literature"] = dict(declaration.literature)
+    note = [declaration.note] if declaration.note else []
     if model.comment:
-        note += f" Its comment reads: {model.comment.strip()}"
-    block["note"] = note
+        note.append(f"Comment in the Arkane input: {model.comment.strip()}")
+    if note:
+        block["note"] = " ".join(note)
+    gap.transport_declared.append(label)
     return block
 
 
@@ -217,6 +287,8 @@ class GapReport:
     torsions_emitted: list[str] = field(default_factory=list)
     treatment_unstated: list[str] = field(default_factory=list)
     unstorable_fields: list[str] = field(default_factory=list)
+    transport_declared: list[str] = field(default_factory=list)
+    transport_undeclared: list[str] = field(default_factory=list)
     followups: list[str] = field(default_factory=list)
 
 
@@ -429,7 +501,12 @@ def _multiset_key(labels: list[str]) -> tuple[tuple[str, int], ...]:
     return tuple(sorted(Counter(labels).items()))
 
 
-def build_network_pdep_request(run_dir: Path, *, include_artifacts: bool = False):
+def build_network_pdep_request(
+    run_dir: Path,
+    *,
+    include_artifacts: bool = False,
+    transport_declaration: Mapping[str, TransportDeclaration] | None = None,
+):
     """Build a validated ``NetworkPDepUploadRequest`` from an Arkane run dir.
 
     :param run_dir: The ``Final_MRCI_PDep`` directory (contains ``input.py``,
@@ -437,10 +514,12 @@ def build_network_pdep_request(run_dir: Path, *, include_artifacts: bool = False
     :param include_artifacts: When True, attach ESS log files (sp.out /
         freq.out) as base64 artifacts on each calculation. Off by default so
         large files (e.g. the 3 MB hindered-rotor ``scan.out``) are not read.
+    :param transport_declaration: Origin of each species' collision parameters; see
+        :func:`build_network_pdep_payload`.
     :returns: A ``NetworkPDepUploadRequest`` (schema-validated).
     """
     request_dict, gap = build_network_pdep_payload(
-        run_dir, include_artifacts=include_artifacts
+        run_dir, include_artifacts=include_artifacts, transport_declaration=transport_declaration
     )
     # Imported lazily so the parser modules stay importable without the app.
     from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
@@ -475,7 +554,11 @@ def network_species(inp) -> set[str]:
 
 
 def build_network_pdep_payload(
-    run_dir: Path, *, include_artifacts: bool = False, network_only: bool = False
+    run_dir: Path,
+    *,
+    include_artifacts: bool = False,
+    network_only: bool = False,
+    transport_declaration: Mapping[str, TransportDeclaration] | None = None,
 ) -> tuple[dict, GapReport]:
     """Build the request as a plain dict plus a :class:`GapReport`.
 
@@ -483,12 +566,24 @@ def build_network_pdep_payload(
     (:func:`network_species`) is skipped and listed in ``GapReport.species_skipped``; the request
     refuses a species nothing references.
 
+    ``transport_declaration`` (from :func:`load_transport_declaration`) states the origin of each species'
+    collision parameters. A species with parameters in the input and no declaration gets no transport block and
+    is listed in ``GapReport.transport_undeclared``; a declared label the input does not define raises
+    ``ValueError``.
+
     Split out from :func:`build_network_pdep_request` so callers (the CLI and
     tests) can inspect coverage without importing the app / validating.
     """
     run = _load_run(run_dir)
     inp = run.inp
     gap = GapReport()
+    declarations = dict(transport_declaration or {})
+    unknown = sorted(set(declarations) - set(inp.species))
+    if unknown:
+        raise ValueError(
+            f"transport declaration names {unknown}, which the Arkane input does not define "
+            f"(species in the input: {sorted(inp.species)})"
+        )
 
     # Per-calc software is derived from the run's declared level(s) of theory,
     # not hardcoded: opt/freq/scan run at the geometry/frequency LOT's software,
@@ -526,7 +621,7 @@ def build_network_pdep_payload(
                 },
                 "label": label,
             }
-            bath_transport = _transport_block(sp.collision_model, gap.followups, label)
+            bath_transport = _transport_block(sp.collision_model, declarations.get(label), gap, label)
             if bath_transport is not None:
                 bath_dict["transport"] = bath_transport
             species_payloads.append(bath_dict)
@@ -691,11 +786,17 @@ def build_network_pdep_payload(
         if statmech is not None:
             species_dict["statmech"] = statmech
             gap.species_with_statmech.append(label)
-        transport = _transport_block(sp.collision_model, gap.followups, label)
+        transport = _transport_block(sp.collision_model, declarations.get(label), gap, label)
         if transport is not None:
             species_dict["transport"] = transport
         species_payloads.append(species_dict)
         gap.species_built.append(label)
+
+    for label in sorted(set(declarations) - set(gap.transport_declared)):
+        gap.followups.append(
+            f"transport declaration for {label} gave no transport block "
+            "(no sigma and epsilon in its collisionModel, not converted, or species not built)"
+        )
 
     built_species = {p["key"] for p in species_payloads}
 
@@ -1156,7 +1257,8 @@ def build_network_pdep_payload(
         solve["bath_gas"] = bath
 
     # Lennard-Jones sources: each species of the solve (a state participant or a bath gas) whose collisionModel
-    # became a transport block above. A species without one is left out and the upload warns about it.
+    # became a transport block above (so carries a declared origin). A species without one is left out and the
+    # upload warns about it.
     with_transport = {p["key"] for p in species_payloads if "transport" in p}
     in_solve = {part["species_key"] for st in states for part in st["participants"]} | {b["species_key"] for b in bath}
     transport_sources = [{"species_key": key} for key in sorted(with_transport & in_solve)]
@@ -1352,6 +1454,7 @@ def build_dual_form_payload(
     *,
     include_artifacts: bool = False,
     species_aliases: Mapping[str, str] | None = None,
+    transport_declaration: Mapping[str, TransportDeclaration] | None = None,
 ) -> tuple[dict, GapReport]:
     """Build a dual-form request dict (Chebyshev + PLOG) from two Arkane runs.
 
@@ -1382,7 +1485,7 @@ def build_dual_form_payload(
     :func:`_validate_species_aliases` rejects the maps that cannot be right.
     """
     request_dict, gap = build_network_pdep_payload(
-        cheb_run_dir, include_artifacts=include_artifacts
+        cheb_run_dir, include_artifacts=include_artifacts, transport_declaration=transport_declaration
     )
     solve = request_dict.get("solve")
     if not solve or not solve.get("channel_kinetics"):
@@ -1474,6 +1577,7 @@ def build_dual_form_request(
     *,
     include_artifacts: bool = False,
     species_aliases: Mapping[str, str] | None = None,
+    transport_declaration: Mapping[str, TransportDeclaration] | None = None,
 ):
     """Build a validated dual-form ``NetworkPDepUploadRequest`` from two runs.
 
@@ -1488,6 +1592,7 @@ def build_dual_form_request(
         plog_run_dir,
         include_artifacts=include_artifacts,
         species_aliases=species_aliases,
+        transport_declaration=transport_declaration,
     )
     from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 

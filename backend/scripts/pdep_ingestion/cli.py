@@ -7,7 +7,21 @@ report on stderr.
 Usage::
 
     conda run -n tckdb_env python -m scripts.pdep_ingestion.cli RUN_DIR \
-        [--out payload.json] [--artifacts] [--network-only] [--no-validate]
+        [--out payload.json] [--artifacts] [--network-only] [--no-validate] \
+        [--transport-sources sources.json]
+
+The Arkane input gives each species' Lennard-Jones sigma and epsilon but not where they came from. Say so in a
+``--transport-sources`` file, a JSON object from species label (as in ``input.py``) to its origin::
+
+    {"N2H4": {"scientific_origin": "computed",
+              "literature": {"doi": "10.xxxx/yyyy"},
+              "note": "Entry N2H4 of the RMG transport library OneDMinN2."}}
+
+``scientific_origin`` is ``computed``, ``experimental`` or ``estimated``; ``literature`` is a DOI or ISBN, or
+``kind`` and ``title`` with the other fields of the upload's literature fragment; ``note`` is optional. Numbers
+are never taken from the file. A label the run does not define is an error. A species with parameters in the input
+and no entry gets no transport block, is not cited in ``solve.transport_sources``, and is named in the coverage
+report; the upload then warns that its Lennard-Jones parameters are not linked.
 """
 
 from __future__ import annotations
@@ -17,7 +31,7 @@ import json
 import sys
 from pathlib import Path
 
-from .builder import build_network_pdep_payload
+from .builder import build_network_pdep_payload, load_transport_declaration
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -37,11 +51,25 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Skip Pydantic validation (emit raw dict; no app import)",
     )
+    parser.add_argument(
+        "--transport-sources",
+        type=Path,
+        default=None,
+        help="JSON file stating the origin of each species' collision parameters (see the module docstring)",
+    )
     args = parser.parse_args(argv)
 
-    payload, gap = build_network_pdep_payload(
-        args.run_dir, include_artifacts=args.artifacts, network_only=args.network_only
-    )
+    try:
+        declaration = load_transport_declaration(args.transport_sources) if args.transport_sources else None
+        payload, gap = build_network_pdep_payload(
+            args.run_dir,
+            include_artifacts=args.artifacts,
+            network_only=args.network_only,
+            transport_declaration=declaration,
+        )
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
     # Coverage / gap report on stderr.
     print("=== PDep ingestion coverage ===", file=sys.stderr)
@@ -56,6 +84,16 @@ def main(argv: list[str] | None = None) -> int:
     if gap.treatment_unstated:
         print(
             f"rotor treatment not stated (hindered rotors without a scan calculation): {gap.treatment_unstated}",
+            file=sys.stderr,
+        )
+    print(
+        f"transport blocks with a declared origin ({len(gap.transport_declared)}): {gap.transport_declared}",
+        file=sys.stderr,
+    )
+    if gap.transport_undeclared:
+        print(
+            f"NO TRANSPORT BLOCK (collision parameters in the input, no origin declared) "
+            f"({len(gap.transport_undeclared)}): {gap.transport_undeclared}",
             file=sys.stderr,
         )
     print(f"micro_reactions: {gap.micro_reactions}", file=sys.stderr)

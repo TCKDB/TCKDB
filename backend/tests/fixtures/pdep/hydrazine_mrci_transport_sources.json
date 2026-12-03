@@ -1,0 +1,38 @@
+{
+  "N2H4": {
+    "scientific_origin": "computed",
+    "literature": {
+      "kind": "article",
+      "title": "Lennard-Jones parameters for combustion and chemical kinetics modeling from full-dimensional intermolecular potentials",
+      "journal": "Combust. Flame",
+      "year": 2014,
+      "volume": "161",
+      "pages": "101"
+    },
+    "note": "Sigma and epsilon equal the N2H4 entry of the RMG-database transport library OneDMinN2 (OneDMin, N2 as bath gas, DF-MP2/aug-cc-pVDZ potential); the input gives sigma to three significant figures (3.62, library 3.617)."
+  },
+  "H2NN": {
+    "scientific_origin": "computed",
+    "literature": {
+      "kind": "article",
+      "title": "Lennard-Jones parameters for combustion and chemical kinetics modeling from full-dimensional intermolecular potentials",
+      "journal": "Combust. Flame",
+      "year": 2014,
+      "volume": "161",
+      "pages": "101"
+    },
+    "note": "Sigma and epsilon equal the H2NN(S) entry of the RMG-database transport library OneDMinN2 (OneDMin, N2 as bath gas, DF-MP2/aug-cc-pVDZ potential); the input gives sigma to three significant figures (3.47, library 3.467)."
+  },
+  "nitrogen": {
+    "scientific_origin": "computed",
+    "literature": {
+      "kind": "article",
+      "title": "Lennard-Jones parameters for combustion and chemical kinetics modeling from full-dimensional intermolecular potentials",
+      "journal": "Combust. Flame",
+      "year": 2014,
+      "volume": "161",
+      "pages": "101"
+    },
+    "note": "Sigma and epsilon equal the N2 entry of the RMG-database transport library OneDMinN2 (OneDMin, N2 as bath gas, DF-MP2/aug-cc-pVDZ potential). The dipole moment, polarizability and rotational relaxation number in the input are not that entry's (library: 1.781 D, 0 A^3, 1.0)."
+  }
+}
