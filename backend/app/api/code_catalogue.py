@@ -2312,6 +2312,14 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "supplied_family only for a side that is a seeded vocabulary name; depositor-supplied "
                 "family text is never echoed."
             )),
+    ApiCode("reaction_family_near_match", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/reaction_family.py",
+            shape=Shape.relationship,
+            note=(
+                "A reaction family name that is not in the seeded list but is close to one or more listed names, "
+                "on a payload that does not set reaction_family_not_listed. context.suggested_families lists up "
+                "to three listed names, best first; the name sent travels only under depositor_supplied."
+            )),
     ApiCode("reaction_mass_balance_failed", 422, Surface.coded_exception,
             "backend/app/services/reaction_resolution.py",
             shape=Shape.relationship),

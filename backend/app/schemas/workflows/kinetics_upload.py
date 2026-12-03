@@ -1,7 +1,7 @@
 import math
 from typing import Self
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, StrictBool, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
 from tckdb_schemas.fragments.kinetics_bath_gas import (
     KineticsBathGasUpload,
@@ -46,7 +46,7 @@ from app.db.models.common import (
 from app.schemas.common import SchemaBase
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.schemas.fragments.refs import LevelOfTheoryRef, SoftwareReleaseRef, WorkflowToolReleaseRef
-from app.schemas.reaction_family import find_canonical_reaction_family
+from app.schemas.reaction_family import check_reaction_family_statement
 from app.schemas.utils import normalize_optional_text, normalize_tunneling_model
 from app.schemas.workflows.literature_upload import LiteratureUploadRequest
 
@@ -137,6 +137,14 @@ class KineticsReactionUpload(SchemaBase):
 
     reaction_family: str | None = None
     reaction_family_source_note: str | None = None
+    reaction_family_not_listed: StrictBool = Field(
+        default=False,
+        description=(
+            "True when reaction_family is deliberately not a listed family although it is close to one; "
+            "without it, a name close to a listed family is refused with the listed name(s). "
+            "Requires reaction_family and, as for any unlisted name, reaction_family_source_note."
+        ),
+    )
     reactants: list[KineticsReactionParticipantUpload] = Field(min_length=1)
     products: list[KineticsReactionParticipantUpload] = Field(min_length=1)
 
@@ -147,19 +155,9 @@ class KineticsReactionUpload(SchemaBase):
 
     @model_validator(mode="after")
     def validate_reaction_family(self) -> Self:
-        if self.reaction_family is None:
-            if self.reaction_family_source_note is not None:
-                raise ValueError(
-                    "reaction_family_source_note requires reaction_family."
-                )
-            return self
-
-        if find_canonical_reaction_family(self.reaction_family) is None:
-            if self.reaction_family_source_note is None:
-                raise ValueError(
-                    "reaction_family_source_note is required when reaction_family "
-                    "is not a supported canonical family."
-                )
+        check_reaction_family_statement(
+            self.reaction_family, self.reaction_family_source_note, self.reaction_family_not_listed
+        )
         return self
 
 

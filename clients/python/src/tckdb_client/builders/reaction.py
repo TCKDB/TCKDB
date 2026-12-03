@@ -86,6 +86,7 @@ class ChemReaction:
     kinetics: list["Kinetics"] = field(default_factory=list)
     label: str | None = None
     family_source_note: str | None = None
+    family_not_listed: bool = False
     _validated: bool = field(default=False, init=False, repr=False)
 
     def __post_init__(self) -> None:

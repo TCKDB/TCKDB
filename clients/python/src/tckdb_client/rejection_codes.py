@@ -320,6 +320,7 @@ class RejectionCode(str, Enum):
     REACTION_ENTRY_HANDLE_CONFLICT = "reaction_entry_handle_conflict"
     REACTION_ENTRY_NULL_REACTION = "reaction_entry_null_reaction"
     REACTION_FAMILY_CONFLICT = "reaction_family_conflict"
+    REACTION_FAMILY_NEAR_MATCH = "reaction_family_near_match"
     REACTION_HANDLE_CONFLICT = "reaction_handle_conflict"
     REACTION_MASS_BALANCE_FAILED = "reaction_mass_balance_failed"
     REACTION_REVERSIBLE_PARAMETER_REMOVED = "reaction_reversible_parameter_removed"
@@ -717,6 +718,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.REACTION_ENTRY_HANDLE_CONFLICT,
         RejectionCode.REACTION_ENTRY_NULL_REACTION,
         RejectionCode.REACTION_FAMILY_CONFLICT,
+        RejectionCode.REACTION_FAMILY_NEAR_MATCH,
         RejectionCode.REACTION_HANDLE_CONFLICT,
         RejectionCode.REACTION_MASS_BALANCE_FAILED,
         RejectionCode.REACTION_REVERSIBLE_PARAMETER_REMOVED,
@@ -1159,6 +1161,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.REACTION_ENTRY_HANDLE_CONFLICT: frozenset({422}),
     RejectionCode.REACTION_ENTRY_NULL_REACTION: frozenset({422}),
     RejectionCode.REACTION_FAMILY_CONFLICT: frozenset({422}),
+    RejectionCode.REACTION_FAMILY_NEAR_MATCH: frozenset({422}),
     RejectionCode.REACTION_HANDLE_CONFLICT: frozenset({422}),
     RejectionCode.REACTION_MASS_BALANCE_FAILED: frozenset({422}),
     RejectionCode.REACTION_REVERSIBLE_PARAMETER_REMOVED: frozenset({422}),

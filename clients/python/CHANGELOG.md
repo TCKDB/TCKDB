@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.236.0 - 2026-12-03
+
+`ChemReaction` takes `family_not_listed` (default `False`); when true the computed-reaction payload carries `reaction_family_not_listed: true`, which accepts a `family` that is close to a listed family as depositor text (with `family_source_note`). `RejectionCode` gains `REACTION_FAMILY_NEAR_MATCH` (422; `context.suggested_families` lists up to three listed names). The `tckdb-schemas` window moves to `<0.191`.
+
 ## 0.234.0 - 2026-12-03
 
 `RejectionCode` gains `EXPORT_ENERGY_UNIT_UNKNOWN`, `EXPORT_CHEMKIN_NAMING_POLICY_UNSUPPORTED` and `EXPORT_CHEMKIN_SPECIES_NAME_TOO_LONG`. `export_chemkin` and `export_cantera` refuse an `energy_units` value the server does not write (422; `context.accepted` lists the accepted values). `export_chemkin` refuses `naming_policy="public_ref"` and an export with a species name of more than 18 characters (422; `context.species` lists the species entries); `export_cantera` takes both. No client behaviour changed.

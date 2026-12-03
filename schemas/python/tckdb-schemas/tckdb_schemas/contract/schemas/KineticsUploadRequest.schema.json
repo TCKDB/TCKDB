@@ -1542,6 +1542,12 @@
           "default": null,
           "title": "Reaction Family"
         },
+        "reaction_family_not_listed": {
+          "default": false,
+          "description": "True when reaction_family is deliberately not a listed family although it is close to one; without it, a name close to a listed family is refused with the listed name(s). Requires reaction_family and, as for any unlisted name, reaction_family_source_note.",
+          "title": "Reaction Family Not Listed",
+          "type": "boolean"
+        },
         "reaction_family_source_note": {
           "anyOf": [
             {

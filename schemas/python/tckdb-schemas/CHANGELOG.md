@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.190.0 - 2026-12-03
+
+- `reaction_family_not_listed` (strict boolean, default false) joins `reaction_family` and `reaction_family_source_note` on `TSReactionUpload` and `ComputedReactionUploadRequest`; the same field is on the reaction blocks of `ReactionUploadRequest`, `KineticsReactionUpload` and `NetworkMicroReactionIn` in the backend's upload schemas. It requires `reaction_family`. A value that is not `true` or `false` is refused.
+- A `reaction_family` that is not listed but is close to a listed name is refused with `reaction_family_near_match` (422, located at `reaction_family`) unless `reaction_family_not_listed` is true. `tckdb_schemas.reaction_family` gains `suggest_reaction_families`, `check_reaction_family_statement` and `REACTION_FAMILY_NEAR_MATCH_RATIO`; `check_reaction_family_statement` raises the refusal as a pydantic `ValidationError` whose error carries the coded exception.
+- `CANONICAL_REACTION_FAMILIES` gains `Surface_Abstraction_Charge_Separation`, `Surface_Abstraction_Charge_Single`, `Surface_Abstraction_vdWBidentate_Beta`, `Surface_Dissociation_Charge_Separation`, `Surface_Dissociation_Charge_Single`, `Surface_Dissociation_vdWBidentate`, `Surface_Dissociation_vdWBidentate_Beta`, `Surface_Dissociation_vdW_to_vdWBidentate` and `Surface_Monodentate_to_vdWBidentate`. Family names are compared after NFKC, so full-width letters match the listed letters.
+
 ## 0.188.1 - 2026-12-03
 
 No schema changed. The refusal-code list gains `export_energy_unit_unknown` (422) of `POST /scientific/export/chemkin` and `POST /scientific/export/cantera`: `energy_units` is none of `cal/mol`, `kcal/mol`, `j/mol`, `kj/mol`, `k` or the CHEMKIN words `cal/mole`, `kcal/mole`, `joules/mole`, `kjoules/mole`, `kelvins` (any letter case); `context.accepted` lists them. `export_no_species_entry` (422) is returned by both routes. The list also gains `export_chemkin_naming_policy_unsupported` and `export_chemkin_species_name_too_long` (422) of `POST /scientific/export/chemkin`: a CHEMKIN species name is limited to 18 characters.

@@ -109,8 +109,32 @@ is not checked against the linked calculations.
 The full vocabulary, the refusal codes and the lifecycle (declarations are frozen with an approved record,
 and corrected only by a replacement) are in `backend/schema_spec.md`.
 
+## The reaction family
+
+The reaction block (`reaction` of a kinetics, transition-state or network upload, and the top level of a
+reaction, computed-reaction or pressure-dependent micro-reaction block) takes an optional `reaction_family`.
+The list of families TCKDB holds is served at `GET /api/v1/scientific/meta/reaction-families`; they are RMG
+family names such as `H_Abstraction`.
+
+- A name on the list is the family. Case, spaces, hyphens and underscores do not matter: `H abstraction` is
+  `H_Abstraction`.
+- A name that is not on the list is kept as your own text and needs `reaction_family_source_note`.
+- A name that is not on the list but is close to a listed one (`H_Abstracton`, `hydrogen abstraction`) is
+  refused with `reaction_family_near_match` (422). `context.suggested_families` holds up to three listed
+  names, best first, and `context.depositor_supplied.reaction_family` the name you sent. Send the listed name.
+  If you mean a family the list does not hold, send the same name with `reaction_family_not_listed: true` and
+  `reaction_family_source_note`. Only a name that is absent from the served list may be sent this way: a
+  producer that relays family names from RMG or ARC checks each against the list and never sets the field
+  unconditionally.
+- `reaction_family_not_listed` is a boolean (`true` or `false`), needs `reaction_family`, is not stored, and
+  changes nothing on a listed name. The refusal is located at `reaction_family`.
+  Asynchronous (`/jobs/...`) routes refuse before the job is queued; `POST /bundles/dry-run` and
+  `/bundles/submit` refuse the same way. A kinetics upload that reuses a stored reaction entry is refused
+  before the entry is reused.
+
 ## In the SDK
 
+`ChemReaction(family=..., family_source_note=..., family_not_listed=True)` sends the same fields.
 `Kinetics.modified_arrhenius(..., direction="forward", determination=..., applicability=..., protocol=...,
 protocol_calculations=[("geometry", opt_calculation)])` checks the same rules before any request. The bath gas is
 `pressure_context=..., bath_gas=[(argon, 0.75), (nitrogen, 0.25)]`, `Species` builders that join the upload's species list. A bundle fit

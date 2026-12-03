@@ -108,6 +108,7 @@ def persist_transition_state_upload(
         ReactionUploadRequest(
             reaction_family=rxn.reaction_family,
             reaction_family_source_note=rxn.reaction_family_source_note,
+            reaction_family_not_listed=rxn.reaction_family_not_listed,
             reactants=[
                 {
                     "species_entry": participant.species_entry,

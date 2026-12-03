@@ -52,6 +52,7 @@ def persist_network_upload(
                 reaction_family_source_note=(
                     reaction.reaction.reaction_family_source_note
                 ),
+                reaction_family_not_listed=reaction.reaction.reaction_family_not_listed,
                 reactants=[
                     {
                         "species_entry": participant.species_entry,
