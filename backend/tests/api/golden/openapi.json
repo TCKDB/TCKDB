@@ -3258,6 +3258,16 @@
             "title": "Has Channel Barriers",
             "type": "boolean"
           },
+          "has_channel_treatments": {
+            "default": false,
+            "title": "Has Channel Treatments",
+            "type": "boolean"
+          },
+          "has_collision_parameters": {
+            "default": false,
+            "title": "Has Collision Parameters",
+            "type": "boolean"
+          },
           "has_energy_transfer": {
             "title": "Has Energy Transfer",
             "type": "boolean"
@@ -11744,6 +11754,56 @@
           "reverse_barrier_kj_mol"
         ],
         "title": "ChannelBarrierIn",
+        "type": "object"
+      },
+      "ChannelTreatmentIn": {
+        "additionalProperties": false,
+        "description": "How the microcanonical rate of one channel path was obtained in this solve.\n\nThe path is addressed as in ``channel_barriers``, except that ``transition_state_key`` is ``null`` for a\nbarrierless path. Paths of two channels that are the same elementary reaction through the same transition\nstate (a channel and its reverse) must state the same treatment.\n\n:param channel_key: Local key of the channel.\n:param micro_reaction_key: Local key of the elementary step of the path.\n:param transition_state_key: Local key of the path's saddle point, or ``null`` for a barrierless path.\n:param treatment: ``rrkm``, ``variational_tst``, ``phase_space_theory`` or ``inverse_laplace_transform``.\n:param high_pressure_kinetics_ref: Public ref of the stored kinetics record the inverse Laplace transform\n    started from. Required for ``inverse_laplace_transform`` and refused with any other treatment. The record\n    must be a rate of the path's own reaction with ``pressure_context`` ``high_p_limit``.",
+        "properties": {
+          "channel_key": {
+            "minLength": 1,
+            "title": "Channel Key",
+            "type": "string"
+          },
+          "high_pressure_kinetics_ref": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Pressure Kinetics Ref"
+          },
+          "micro_reaction_key": {
+            "minLength": 1,
+            "title": "Micro Reaction Key",
+            "type": "string"
+          },
+          "transition_state_key": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition State Key"
+          },
+          "treatment": {
+            "$ref": "#/components/schemas/NetworkChannelRateTreatment"
+          }
+        },
+        "required": [
+          "channel_key",
+          "micro_reaction_key",
+          "treatment"
+        ],
+        "title": "ChannelTreatmentIn",
         "type": "object"
       },
       "ChebyshevBlock": {
@@ -35109,6 +35169,17 @@
         "title": "NetworkChannelMicroreactionSummary",
         "type": "object"
       },
+      "NetworkChannelRateTreatment": {
+        "description": "How the microcanonical rate of one elementary path of a solve was obtained.\n\n``rrkm``: RRKM theory at a fixed transition state. ``variational_tst``: a variationally located dividing\nsurface. ``phase_space_theory``: phase space theory. ``inverse_laplace_transform``: k(E) from the inverse Laplace\ntransform of a high-pressure-limit rate, which the row then cites.",
+        "enum": [
+          "rrkm",
+          "variational_tst",
+          "phase_space_theory",
+          "inverse_laplace_transform"
+        ],
+        "title": "NetworkChannelRateTreatment",
+        "type": "string"
+      },
       "NetworkChannelRead": {
         "description": "A directed phenomenological channel between two network states.",
         "properties": {
@@ -37708,6 +37779,15 @@
         "title": "NetworkLump",
         "type": "object"
       },
+      "NetworkMasterEquationResolution": {
+        "description": "What the master equation of a solve was resolved in: the energy E, or E and the angular momentum J.",
+        "enum": [
+          "energy",
+          "energy_angular_momentum"
+        ],
+        "title": "NetworkMasterEquationResolution",
+        "type": "string"
+      },
       "NetworkMicroReactionIn": {
         "additionalProperties": false,
         "description": "An elementary reaction step in the network (ME input).\n\n:param key: Local key for this micro reaction.\n:param reversible: Whether this elementary step is reversible.\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when ``reaction_family`` is non-canonical.\n:param reactants: Ordered reactant participants.\n:param products: Ordered product participants.\n:param label: Optional human-readable label.",
@@ -38199,7 +38279,7 @@
       },
       "NetworkProtocolDeclaration": {
         "additionalProperties": false,
-        "description": "The coupled recipe a solve used. Version 1.\n\nAn attributed claim, not checked against the linked calculations. Every statement is optional;\nat least one is required. Grain, energy-ceiling, bath and transfer values are the solve's own\ncolumns and rows and are not repeated here.\n\n:param version: Only the integer ``1``.",
+        "description": "The coupled recipe a solve used. Version 1.\n\nAn attributed claim, not checked against the linked calculations. Every statement is optional;\nat least one is required. Grain, energy-ceiling, bath and transfer values are the solve's own\ncolumns and rows and are not repeated here.\n\n:param version: Only the integer ``1``.\n:param resolution: Whether the master equation was resolved in the energy alone (``energy``) or in the energy\n    and the total angular momentum (``energy_angular_momentum``).",
         "properties": {
           "barrier_basis": {
             "anyOf": [
@@ -38245,6 +38325,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/NetworkReductionMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetworkMasterEquationResolution"
               },
               {
                 "type": "null"
@@ -40257,6 +40347,93 @@
         "title": "NetworkSolveChannelBarrierSummary",
         "type": "object"
       },
+      "NetworkSolveChannelTreatmentSummary": {
+        "description": "How a solve obtained the microcanonical rate of one channel path.\n\nOne row per treatment the depositor stated. ``transition_state_entry_ref`` is ``null`` for a barrierless\npath. ``high_pressure_kinetics_ref`` is the high-pressure-limit rate an ``inverse_laplace_transform`` started\nfrom, and ``null`` for every other treatment.",
+        "properties": {
+          "channel_key": {
+            "title": "Channel Key",
+            "type": "string"
+          },
+          "high_pressure_kinetics_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Pressure Kinetics Ref"
+          },
+          "path_kind": {
+            "enum": [
+              "saddle_point",
+              "barrierless"
+            ],
+            "title": "Path Kind",
+            "type": "string"
+          },
+          "reaction_entry_ref": {
+            "title": "Reaction Entry Ref",
+            "type": "string"
+          },
+          "transition_state_entry_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition State Entry Ref"
+          },
+          "treatment": {
+            "$ref": "#/components/schemas/NetworkChannelRateTreatment"
+          }
+        },
+        "required": [
+          "channel_key",
+          "reaction_entry_ref",
+          "path_kind",
+          "treatment"
+        ],
+        "title": "NetworkSolveChannelTreatmentSummary",
+        "type": "object"
+      },
+      "NetworkSolveCollisionParameterSummary": {
+        "description": "The Lennard-Jones parameters a solve used for one species, with the transport record they are from.\n\nOne row per link the depositor stated; a species with no row was not linked, and nothing is filled in from\nanother transport record of the species. ``review`` is the transport record's own review badge.",
+        "properties": {
+          "epsilon_over_k_k": {
+            "title": "Epsilon Over K K",
+            "type": "number"
+          },
+          "review": {
+            "$ref": "#/components/schemas/RecordReviewBadge"
+          },
+          "sigma_angstrom": {
+            "title": "Sigma Angstrom",
+            "type": "number"
+          },
+          "species_entry_ref": {
+            "title": "Species Entry Ref",
+            "type": "string"
+          },
+          "transport_ref": {
+            "title": "Transport Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "species_entry_ref",
+          "transport_ref",
+          "sigma_angstrom",
+          "epsilon_over_k_k",
+          "review"
+        ],
+        "title": "NetworkSolveCollisionParameterSummary",
+        "type": "object"
+      },
       "NetworkSolveCoreBlock": {
         "description": "Direct ``network_solve`` row metadata for the standalone solve\ndetail surface.\n\nLarger than :class:`NetworkSolveSummary` (which is the embedded\nprojection on the network detail surface): the core block carries\nonly the row-level scalars and review badge; the bath-gas list /\nchild counts that the embedded summary inlines move to per-include\nblocks on the solve surface.",
         "properties": {
@@ -40958,7 +41135,7 @@
       },
       "NetworkSolveIn": {
         "additionalProperties": false,
-        "description": "Master-equation solve configuration and provenance.\n\n:param me_method: ME solution method.\n:param interpolation_model: Interpolation model for the ME solution.\n:param tmin_k: Minimum temperature in K for the ME solve.\n:param tmax_k: Maximum temperature in K for the ME solve.\n:param pmin_bar: Minimum pressure in bar for the ME solve.\n:param pmax_bar: Maximum pressure in bar for the ME solve.\n:param grain_size_cm_inv: Energy grain size in cm⁻¹.\n:param grain_count: Number of energy grains.\n:param emax_kj_mol: Maximum energy in kJ/mol for the ME solve.\n:param kind: Whether the master equation was solved here (``computed``,\n    the default and preferred form) or the k(T,P) were transcribed from a\n    publication (``reported``). A ``reported`` solve is not held to the\n    state-energy, channel-barrier or energy-transfer coverage rules — it\n    holds none of those inputs — and must supply ``literature`` instead.\n:param literature: Optional literature submission payload. Required when\n    ``kind='reported'``.\n:param software_release: Optional software provenance reference.\n:param workflow_tool_release: Optional workflow-tool provenance reference.\n:param bath_gas: Bath gas composition.\n:param energy_transfer: Energy transfer model parameters — either one\n    ``per_well`` entry per (well, bath collider) pair, or a single\n    ``network_wide`` entry.\n:param source_calculations: Calculations used in this solve, by local key and role.\n:param channel_kinetics: Fitted phenomenological k(T,P) for channels, each\n    referencing its channel by ``(source_state_key, sink_state_key)``.\n:param target: Optional. What the solve's outputs are outputs of (partition, boundaries, regime,\n    validity, bath scope, output catalog, product sets).\n:param protocol: Optional. The coupled recipe the solve used.\n:param validation: Optional. Evidence the solve cites, stored as declared.\n:param note: Optional free-text note.",
+        "description": "Master-equation solve configuration and provenance.\n\n:param me_method: ME solution method.\n:param interpolation_model: Interpolation model for the ME solution.\n:param tmin_k: Minimum temperature in K for the ME solve.\n:param tmax_k: Maximum temperature in K for the ME solve.\n:param pmin_bar: Minimum pressure in bar for the ME solve.\n:param pmax_bar: Maximum pressure in bar for the ME solve.\n:param grain_size_cm_inv: Energy grain size in cm⁻¹.\n:param grain_count: Number of energy grains.\n:param emax_kj_mol: Maximum energy in kJ/mol for the ME solve.\n:param kind: Whether the master equation was solved here (``computed``,\n    the default and preferred form) or the k(T,P) were transcribed from a\n    publication (``reported``). A ``reported`` solve is not held to the\n    state-energy, channel-barrier or energy-transfer coverage rules — it\n    holds none of those inputs — and must supply ``literature`` instead.\n:param literature: Optional literature submission payload. Required when\n    ``kind='reported'``.\n:param software_release: Optional software provenance reference.\n:param workflow_tool_release: Optional workflow-tool provenance reference.\n:param bath_gas: Bath gas composition.\n:param energy_transfer: Energy transfer model parameters — either one\n    ``per_well`` entry per (well, bath collider) pair, or a single\n    ``network_wide`` entry.\n:param source_calculations: Calculations used in this solve, by local key and role.\n:param transport_sources: Optional. Per species of the solve, the transport record its Lennard-Jones\n    parameters came from. A computed solve that leaves out a well or a bath gas is accepted with a\n    ``network_solve_lennard_jones_not_linked`` warning.\n:param channel_treatments: Optional. Per channel path, how its microcanonical rate was obtained. A computed\n    solve that leaves out a barrierless path is accepted with a\n    ``network_channel_barrierless_treatment_not_stated`` warning.\n:param channel_kinetics: Fitted phenomenological k(T,P) for channels, each\n    referencing its channel by ``(source_state_key, sink_state_key)``.\n:param target: Optional. What the solve's outputs are outputs of (partition, boundaries, regime,\n    validity, bath scope, output catalog, product sets).\n:param protocol: Optional. The coupled recipe the solve used.\n:param validation: Optional. Evidence the solve cites, stored as declared.\n:param note: Optional free-text note.",
         "properties": {
           "bath_gas": {
             "items": {
@@ -40979,6 +41156,13 @@
               "$ref": "#/components/schemas/NetworkKineticsIn"
             },
             "title": "Channel Kinetics",
+            "type": "array"
+          },
+          "channel_treatments": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelTreatmentIn"
+            },
+            "title": "Channel Treatments",
             "type": "array"
           },
           "emax_kj_mol": {
@@ -41132,6 +41316,13 @@
             "exclusiveMinimum": 0.0,
             "title": "Tmin K",
             "type": "number"
+          },
+          "transport_sources": {
+            "items": {
+              "$ref": "#/components/schemas/SolveTransportSourceIn"
+            },
+            "title": "Transport Sources",
+            "type": "array"
           },
           "validation": {
             "anyOf": [
@@ -55181,6 +55372,36 @@
             "title": "Channel Barriers",
             "x-tckdb-include-gated": "channel_barriers"
           },
+          "channel_treatments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSolveChannelTreatmentSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Treatments",
+            "x-tckdb-include-gated": "channel_treatments"
+          },
+          "collision_parameters": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSolveCollisionParameterSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collision Parameters",
+            "x-tckdb-include-gated": "collision_parameters"
+          },
           "energy_transfer": {
             "anyOf": [
               {
@@ -58432,6 +58653,34 @@
           "role"
         ],
         "title": "SolveSourceCalculationIn",
+        "type": "object"
+      },
+      "SolveTransportSourceIn": {
+        "additionalProperties": false,
+        "description": "The transport record a solve took one species' Lennard-Jones parameters from.\n\n:param species_key: Local key of a species of the solve: a participant of a state, or a bath gas.\n:param transport_ref: Public ref of a stored transport record of that species entry. Omit it to cite the\n    species' own ``transport`` block of this upload. Either way the record must hold a Lennard-Jones pair\n    (``sigma_angstrom`` and ``epsilon_over_k_k``).",
+        "properties": {
+          "species_key": {
+            "minLength": 1,
+            "title": "Species Key",
+            "type": "string"
+          },
+          "transport_ref": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transport Ref"
+          }
+        },
+        "required": [
+          "species_key"
+        ],
+        "title": "SolveTransportSourceIn",
         "type": "object"
       },
       "SpeciesCalculationsSearchRecord": {

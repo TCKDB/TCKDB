@@ -284,7 +284,8 @@ def test_the_marker_registry_only_names_declared_sections():
     # which marks the field on both the entry record and the concept record.
     # 110 after ``calculation_settings`` on the thermo and statmech records.
     # 111 after ``include=catalogue`` on the level-of-theory record.
-    assert marked == 111, f"the marker registry names {marked} properties"
+    # 113 after ``include=collision_parameters`` and ``include=channel_treatments`` on the solve record.
+    assert marked == 113, f"the marker registry names {marked} properties"
 
 
 def test_the_hosted_document_marks_the_gated_properties(client):
@@ -308,7 +309,8 @@ def test_the_hosted_document_marks_the_gated_properties(client):
     # two transition-state records.
     # 110 after ``calculation_settings`` on the thermo and statmech records.
     # 111 after ``include=catalogue`` on the level-of-theory record.
-    assert checked == 111, f"the hosted document carries {checked} markers"
+    # 113 after ``include=collision_parameters`` and ``include=channel_treatments`` on the solve record.
+    assert checked == 113, f"the hosted document carries {checked} markers"
 
 
 def test_the_marker_is_not_stamped_on_ungated_properties():

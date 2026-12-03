@@ -22,7 +22,7 @@ payloads under explicit, bounded include tokens.
 
 from __future__ import annotations
 
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.api.config import settings
@@ -1230,8 +1230,12 @@ def build_network_solve_record(
         )
         or 0
     )
-    collision_parameter_count = int(session.scalar(_collision_parameter_rows(s.id, select(func.count()))) or 0)
-    channel_treatment_count = int(session.scalar(_channel_treatment_rows(s.id, select(func.count()))) or 0)
+    collision_parameter_count = int(
+        session.scalar(_collision_parameter_rows(s.id, select(func.count()), detail=detail)) or 0
+    )
+    channel_treatment_count = int(
+        session.scalar(_channel_treatment_rows(s.id, select(func.count()), detail=detail)) or 0
+    )
     source_calculation_count = int(
         session.scalar(
             where_visible(
@@ -1316,11 +1320,11 @@ def build_network_solve_record(
 
     collision_block: list[NetworkSolveCollisionParameterSummary] | None = None
     if "collision_parameters" in includes:
-        collision_block = _build_collision_parameters_for_solve(session, s.id)
+        collision_block = _build_collision_parameters_for_solve(session, s.id, detail=detail)
 
     treatment_block: list[NetworkSolveChannelTreatmentSummary] | None = None
     if "channel_treatments" in includes:
-        treatment_block = _build_channel_treatments_for_solve(session, s.id)
+        treatment_block = _build_channel_treatments_for_solve(session, s.id, detail=detail)
 
     sources_block: list[NetworkSourceCalculationSummary] | None = None
     if "source_calculations" in includes:
@@ -1596,16 +1600,23 @@ def _build_channel_barriers_for_solve(
     ]
 
 
-def _collision_parameter_rows(solve_id: int, stmt):
-    """``stmt`` over the solve's transport links whose transport record the evidence rule shows."""
+def _cited_record_shown(id_column, record_type: SubmissionRecordType, *, detail: bool):
+    """A cited record is shown, or the row cites none: the record floor for a list row, the evidence rule for a served
+    solve detail. ``None`` when the profile has no floor."""
+    shown = shown_predicate(id_column, record_type, detail=detail)
+    return None if shown is None else or_(id_column.is_(None), shown)
+
+
+def _collision_parameter_rows(solve_id: int, stmt, *, detail: bool):
+    """``stmt`` over the solve's transport links whose transport record is shown."""
     return where_visible(
         stmt.select_from(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve_id),
-        linked_evidence_predicate(NetworkSolveTransport.transport_id, SubmissionRecordType.transport),
+        _cited_record_shown(NetworkSolveTransport.transport_id, SubmissionRecordType.transport, detail=detail),
     )
 
 
 def _build_collision_parameters_for_solve(
-    session: Session, solve_id: int
+    session: Session, solve_id: int, *, detail: bool = False
 ) -> list[NetworkSolveCollisionParameterSummary]:
     rows = session.execute(
         _collision_parameter_rows(
@@ -1617,6 +1628,7 @@ def _build_collision_parameters_for_solve(
                 Transport.sigma_angstrom,
                 Transport.epsilon_over_k_k,
             ),
+            detail=detail,
         )
         .join(SpeciesEntry, SpeciesEntry.id == NetworkSolveTransport.species_entry_id)
         .join(Transport, Transport.id == NetworkSolveTransport.transport_id)
@@ -1637,9 +1649,9 @@ def _build_collision_parameters_for_solve(
     ]
 
 
-def _channel_treatment_rows(solve_id: int, stmt):
+def _channel_treatment_rows(solve_id: int, stmt, *, detail: bool):
     """``stmt`` over the solve's channel treatments, without those that name a transition-state entry or a kinetics
-    record the evidence rule withholds."""
+    record that is not shown."""
     stmt = (
         stmt.select_from(NetworkSolveChannelTreatment)
         .join(
@@ -1650,18 +1662,22 @@ def _channel_treatment_rows(solve_id: int, stmt):
     )
     stmt = where_visible(
         stmt,
-        linked_evidence_predicate(
-            NetworkChannelMicroReaction.transition_state_entry_id, SubmissionRecordType.transition_state_entry
+        _cited_record_shown(
+            NetworkChannelMicroReaction.transition_state_entry_id,
+            SubmissionRecordType.transition_state_entry,
+            detail=detail,
         ),
     )
     return where_visible(
         stmt,
-        linked_evidence_predicate(NetworkSolveChannelTreatment.high_pressure_kinetics_id, SubmissionRecordType.kinetics),
+        _cited_record_shown(
+            NetworkSolveChannelTreatment.high_pressure_kinetics_id, SubmissionRecordType.kinetics, detail=detail
+        ),
     )
 
 
 def _build_channel_treatments_for_solve(
-    session: Session, solve_id: int
+    session: Session, solve_id: int, *, detail: bool = False
 ) -> list[NetworkSolveChannelTreatmentSummary]:
     rows = session.execute(
         _channel_treatment_rows(
@@ -1673,6 +1689,7 @@ def _build_channel_treatments_for_solve(
                 TransitionStateEntry.public_ref.label("transition_state_entry_ref"),
                 Kinetics.public_ref.label("high_pressure_kinetics_ref"),
             ),
+            detail=detail,
         )
         .join(NetworkChannel, NetworkChannel.id == NetworkChannelMicroReaction.channel_id)
         .join(ReactionEntry, ReactionEntry.id == NetworkChannelMicroReaction.reaction_entry_id)

@@ -255,6 +255,12 @@ RECORD_CHILD_EXCLUSIONS: dict[tuple[str, str], str] = {
     ("transition_state_entry", "kinetics_determination"): (
         "identity shared by kinetics records, and embedded under each of them"
     ),
+    ("transport", "network_solve_transport"): (
+        "owned by its network_solve parent, and shipped under network_solve; it cites the transport record by ref"
+    ),
+    ("kinetics", "network_solve_channel_treatment"): (
+        "owned by its network_solve parent, and shipped under network_solve; it cites the kinetics record by ref"
+    ),
     ("transition_state_entry", "network_solve_channel_barrier"): (
         "owned by its network_solve parent, and shipped under network_solve"
     ),

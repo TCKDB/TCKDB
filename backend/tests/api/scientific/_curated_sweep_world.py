@@ -1327,8 +1327,10 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
         NetworkChannel,
         NetworkChannelMicroReaction,
         NetworkSolveChannelBarrier,
+        NetworkSolveChannelTreatment,
         NetworkSolveStateEnergy,
         NetworkSolveStateEnergySource,
+        NetworkSolveTransport,
         NetworkState,
     )
 
@@ -1356,6 +1358,46 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
                 ),
             ]
         )
+    session.flush()
+
+    # Settings of the visible solve that cite hidden records: Lennard-Jones parameters from the hidden transport
+    # record (beside a visible one of another species), a treatment on the path through the hidden entry, and an inverse Laplace transform of the hidden rate
+    # on the barrierless path. The path through the visible entry keeps a treatment that cites nothing hidden.
+    from app.db.models.common import NetworkChannelRateTreatment
+
+    paths = {
+        path.transition_state_entry_id: path.id
+        for path in session.scalars(
+            select(NetworkChannelMicroReaction).where(NetworkChannelMicroReaction.channel_id == channel_v.id)
+        )
+    }
+    collider = make_species_entry(session, make_species(session, inchi_key=next_inchi_key("SWLJ")))
+    ext["scoping_approved_extra"].append((R.species_entry, collider))
+    vis["trn_vlj"] = make_transport(session, species_entry=collider, sigma_angstrom=3.3)
+    session.add_all(
+        [
+            NetworkSolveTransport(
+                solve_id=nsolve_v.id, species_entry_id=hid["trn_h"].species_entry_id, transport_id=hid["trn_h"].id
+            ),
+            NetworkSolveTransport(solve_id=nsolve_v.id, species_entry_id=collider.id, transport_id=vis["trn_vlj"].id),
+            NetworkSolveChannelTreatment(
+                solve_id=nsolve_v.id,
+                channel_microreaction_id=paths[tse_v2.id],
+                treatment=NetworkChannelRateTreatment.rrkm,
+            ),
+            NetworkSolveChannelTreatment(
+                solve_id=nsolve_v.id,
+                channel_microreaction_id=paths[tse_h.id],
+                treatment=NetworkChannelRateTreatment.rrkm,
+            ),
+            NetworkSolveChannelTreatment(
+                solve_id=nsolve_v.id,
+                channel_microreaction_id=paths[None],
+                treatment=NetworkChannelRateTreatment.inverse_laplace_transform,
+                high_pressure_kinetics_id=hid["kin_h"].id,
+            ),
+        ]
+    )
     session.flush()
 
     # Barriers of the visible solve: one on a visible entry whose energy rests on a hidden calculation, one on the

@@ -1683,9 +1683,10 @@ def persist_network_pdep_upload(
             transport_by_species_key=transport_by_species_key,
             solve_species_entry_ids=network_species_entry_ids
             | {
-                species_key_to_entry[bath.species_key].id  # type: ignore[attr-defined]
-                for bath in solve_in.bath_gas
-                if bath.species_key in species_key_to_entry
+                resolve_species_key(
+                    bath.species_key, species_key_to_entry, field=f"solve.bath_gas[{bath_index}].species_key"
+                ).id
+                for bath_index, bath in enumerate(solve_in.bath_gas)
             },
         )
         persist_solve_channel_treatments(

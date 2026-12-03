@@ -121,6 +121,7 @@ from app.api.routes import lookup as lookup_routes
 from app.chemistry import species as chemistry_species
 from app.chemistry import stereo as chemistry_stereo
 from app.chemistry import units as chemistry_units
+from app.schemas.workflows import network_pdep_upload
 from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 from app.scientific_checks import (
     CheckTier,
@@ -186,7 +187,6 @@ from app.services.provenance_warnings import (
 from app.services.relative_conformer_energy import compare as relative_conformer_energy_compare
 from app.services.scientific_read import species_calculations_search
 from app.services.trust.rubrics import calculation_hard_fail_reason
-from app.schemas.workflows import network_pdep_upload
 from app.workflows import network_pdep
 from app.workflows.thermo import (
     W_THERMO_SOURCE_ROLE_TYPE_MISMATCH,

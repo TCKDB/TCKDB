@@ -2451,6 +2451,9 @@ def test_transition_state_without_irc_evidence_succeeds_with_a_warning(
             "network_state_energy_sources_partial",
             "network_state_energy_sum_not_compared",
             "network_energy_zpe_source_absent",
+            "network_solve_lennard_jones_not_linked",
+            "network_solve_resolution_not_stated",
+            "network_channel_barrierless_treatment_not_stated",
         }
 
 

@@ -1294,6 +1294,14 @@ collision model from being mistaken for a state-specific parameterization —
 and, equally, prevents the database forcing one value to be duplicated per
 well in order to be storable at all. See ADR 0009.
 
+`network_solve_transport` names, per species entry of a solve, the `transport` record whose Lennard-Jones
+parameters the solve used; it is keyed `(solve_id, species_entry_id)` and a composite foreign key onto
+`transport (id, species_entry_id)` holds the record to that species entry. `network_solve_channel_treatment`
+gives the rate treatment of one `network_channel_microreaction` path of a solve (`rrkm`, `variational_tst`,
+`phase_space_theory`, `inverse_laplace_transform`), keyed `(solve_id, channel_microreaction_id)`;
+`high_pressure_kinetics_id` is set exactly when the treatment is `inverse_laplace_transform`. Both are stated by the
+depositor, are frozen with an approved solve, and are never filled from another row.
+
 Atom-resolved isotope identity **is** represented. Producers express isotopic
 substitution with standard SMILES isotope notation (`[2H]`, `[13C]`, `[18O]`)
 in the species-entry identity, and with `geometry.isotopes` (a 1-based XYZ atom

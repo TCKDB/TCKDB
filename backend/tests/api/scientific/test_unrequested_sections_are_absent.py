@@ -778,7 +778,8 @@ def test_the_parametrisation_asserts_its_own_size():
     # 94 after ``effective_settings`` joined the ``parameters`` token of CALCULATION_RECORD_SECTIONS.
     # 96 after ``calculation_settings`` joined STATMECH_RECORD_SECTIONS and THERMO_RECORD_SECTIONS was declared.
     # 97 after ``catalogue`` joined LEVEL_OF_THEORY_RECORD_SECTIONS.
-    assert len(sections_under_test) == 97
+    # 99 after ``collision_parameters`` and ``channel_treatments`` joined NETWORK_SOLVE_RECORD_SECTIONS.
+    assert len(sections_under_test) == 99
 
 
 # ---------------------------------------------------------------------------

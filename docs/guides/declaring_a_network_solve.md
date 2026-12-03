@@ -95,3 +95,44 @@ Search networks on one surface with `surface_key`. The filter takes `<formula>.q
 order (`N2H4.q0` finds `H4N2.q0`) and echoes the key it searched; a value of another shape is a 422. Find networks by
 the species of a well with `well_species_entry_ref`.
 `well_species_entry_ref`.
+
+## Collision parameters, resolution and path treatments
+
+Four settings of a computed solve are asked for. Each is optional, and a solve that leaves one out is stored with a
+warning on the solve record; a `reported` solve is not asked.
+
+- **Energy grid.** `grain_size_cm_inv` or `grain_count`. With neither: `network_solve_energy_grid_not_stated`. A
+  missing `emax_kj_mol` is not reported.
+- **Lennard-Jones parameters.** `solve.transport_sources[]` names, per species, the transport record the solve used:
+  `{"species_key": "..."}` for the species' own `transport` block of this upload, or with `transport_ref` for a
+  stored record. A well species or a bath gas without an entry: `network_solve_lennard_jones_not_linked`. No
+  transport record is picked for you.
+- **Resolution.** `solve.protocol.resolution` is `energy` or `energy_angular_momentum`. Not stated:
+  `network_solve_resolution_not_stated`.
+- **Path treatment.** `solve.channel_treatments[]` names a path by `channel_key`, `micro_reaction_key` and
+  `transition_state_key` (null for a barrierless path) and gives its `treatment`: `rrkm`, `variational_tst`,
+  `phase_space_theory` or `inverse_laplace_transform`. A barrierless path without an entry:
+  `network_channel_barrierless_treatment_not_stated`. State the forward and the reverse channel of a path separately
+  and with the same treatment.
+
+An `inverse_laplace_transform` cites the rate it started from as `high_pressure_kinetics_ref`: a stored kinetics
+record of the path's reaction whose `pressure_context` is `high_p_limit`. Deposit that rate first.
+
+Refusals (422 unless noted):
+
+| Code | When |
+|---|---|
+| `network_solve_transport_undeclared` | no `transport` block on the species and no `transport_ref` |
+| `unknown_transport_ref` (404) | `transport_ref` names no transport record |
+| `network_solve_transport_species_mismatch` | the transport record belongs to another species entry |
+| `network_solve_transport_no_lennard_jones` | the transport record holds no sigma and epsilon |
+| `network_solve_transport_species_outside_solve` | the species is in no state of the network and is not a bath gas |
+| `network_channel_treatment_path_undeclared` | the channel declares no such path |
+| `network_channel_treatment_inconsistent` | two paths that are one reaction through one transition state differ |
+| `network_channel_ilt_kinetics_required` | `inverse_laplace_transform` without `high_pressure_kinetics_ref` |
+| `network_channel_high_pressure_kinetics_without_ilt` | another treatment with `high_pressure_kinetics_ref` |
+| `unknown_kinetics_ref` (404) | `high_pressure_kinetics_ref` names no kinetics record |
+| `network_channel_ilt_kinetics_reaction_mismatch` | the rate is of another reaction |
+| `network_channel_ilt_kinetics_not_high_pressure_limit` | the rate's `pressure_context` is not `high_p_limit` |
+
+Read them back with `GET /scientific/network-solves/{ref}?include=collision_parameters,channel_treatments`.
