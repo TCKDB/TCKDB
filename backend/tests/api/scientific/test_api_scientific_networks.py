@@ -13,6 +13,7 @@ from app.db.models.common import (
     NetworkKineticsModelKind,
     NetworkSolveCalculationRole,
     NetworkSolveKind,
+    NetworkSolveMethod,
     NetworkSpeciesRole,
     NetworkStateKind,
     RecordReviewStatus,
@@ -1714,10 +1715,10 @@ def test_solve_search_by_network_ref(client, db_session):
 def test_solve_search_by_solve_method(client, db_session):
     fx_a = _make_simple_network(db_session, with_solve=True)
     fx_b = _make_simple_network(db_session, with_solve=True)
-    fx_a["solve"].me_method = "RRKM/ME"
-    fx_b["solve"].me_method = "CSE"
+    fx_a["solve"].me_method = NetworkSolveMethod.modified_strong_collision
+    fx_b["solve"].me_method = NetworkSolveMethod.chemically_significant_eigenvalues
     db_session.flush()
-    body = client.get(_solve_search_url(solve_method="CSE")).json()
+    body = client.get(_solve_search_url(solve_method="chemically_significant_eigenvalues")).json()
     refs = {
         r["network_solve"]["network_solve_ref"] for r in body["records"]
     }

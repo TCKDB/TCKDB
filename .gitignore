@@ -70,6 +70,7 @@ db.sqlite3-journal
 # pytest fixtures; re-include only the files the test suite reads.
 !backend/tests/fixtures/gaussian/opt_g09.log
 !backend/tests/fixtures/gaussian/freq_g09.log
+!backend/tests/fixtures/pdep/hydrazine_mrci/arkane.log
 
 # Flask stuff:
 instance/

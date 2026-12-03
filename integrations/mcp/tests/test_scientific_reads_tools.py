@@ -297,3 +297,41 @@ def test_network_search_forwards_a_surface_key_in_another_element_order_as_writt
     dispatch_tool("tckdb_network_search", {"surface_key": "N2H4.q0"}, client, _cfg())
     assert captured[0]["body"]["surface_key"] == "N2H4.q0"
     client.close()
+
+
+_SOLVE_METHODS = [
+    "modified_strong_collision",
+    "reservoir_state",
+    "chemically_significant_eigenvalues",
+    "simulation_least_squares",
+    "other",
+]
+
+
+@pytest.mark.parametrize("token", _SOLVE_METHODS)
+def test_network_solve_search_forwards_each_solve_method_token(token: str) -> None:
+    captured: list[dict[str, Any]] = []
+    client = _make_client(_capture_handler(captured))
+    dispatch_tool("tckdb_network_solve_search", {"solve_method": token}, client, _cfg())
+    assert captured[0]["path"] == "/api/v1/scientific/network-solves/search"
+    assert captured[0]["body"]["solve_method"] == token
+    client.close()
+
+
+@pytest.mark.parametrize("value", ["modified strong collision", "RRKM/ME", "CSE", "Reservoir_State", "", 3])
+def test_network_solve_search_refuses_free_text_in_solve_method_before_any_request(value: Any) -> None:
+    captured: list[dict[str, Any]] = []
+    client = _make_client(_capture_handler(captured))
+    with pytest.raises(MCPToolError) as excinfo:
+        dispatch_tool("tckdb_network_solve_search", {"solve_method": value}, client, _cfg())
+    assert excinfo.value.code == "invalid_input"
+    assert "modified_strong_collision" in str(excinfo.value)
+    assert captured == []
+    client.close()
+
+
+def test_network_solve_search_schema_lists_the_solve_method_tokens() -> None:
+    from tckdb_mcp.tools.scientific_reads import list_tool_payloads
+
+    (tool,) = [t for t in list_tool_payloads() if t["name"] == "tckdb_network_solve_search"]
+    assert tool["inputSchema"]["properties"]["solve_method"] == {"type": "string", "enum": _SOLVE_METHODS}

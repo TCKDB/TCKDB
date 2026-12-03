@@ -36,6 +36,7 @@ from app.db.models.common import (
     NetworkKineticsModelKind,
     NetworkSolveCalculationRole,
     NetworkSolveKind,
+    NetworkSolveMethod,
     PressureUnit,
     ScientificOriginKind,
     TemperatureUnit,
@@ -87,6 +88,7 @@ from tckdb_schemas.network_declarations import (
     NetworkBarrierBasis,
     NetworkDeterminationDeclaration,
     NetworkProtocolDeclaration,
+    NetworkReductionMethod,
     NetworkRepresentationDeclaration,
     NetworkTargetDeclaration,
     NetworkValidationDeclaration,
@@ -140,6 +142,25 @@ W_NETWORK_CHANNEL_TREATMENT_PATH_UNDECLARED = "network_channel_treatment_path_un
 W_NETWORK_CHANNEL_ILT_KINETICS_REQUIRED = "network_channel_ilt_kinetics_required"
 #: A treatment other than ``inverse_laplace_transform`` cites a ``high_pressure_kinetics_ref``.
 W_NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT = "network_channel_high_pressure_kinetics_without_ilt"
+#: A computed solve names no ``software_release``, or one with no ``version``.
+W_NETWORK_SOLVE_SOFTWARE_MISSING = "network_solve_software_missing"
+#: A computed solve states no ``me_method``.
+W_NETWORK_SOLVE_METHOD_MISSING = "network_solve_method_missing"
+#: A computed solve states no ``bath_gas``.
+W_NETWORK_SOLVE_BATH_GAS_MISSING = "network_solve_bath_gas_missing"
+#: ``me_method`` is ``other`` and the solve has no ``note`` saying which method.
+W_NETWORK_SOLVE_METHOD_NOTE_MISSING = "network_solve_method_note_missing"
+
+#: The ``me_method`` tokens each ``protocol.reduction_method`` agrees with. ``inverse_laplace`` is a channel's rate
+#: treatment and names no master-equation method, so it is compared with nothing.
+_METHODS_OF_REDUCTION: dict[NetworkReductionMethod, frozenset[NetworkSolveMethod]] = {
+    NetworkReductionMethod.modified_strong_collision: frozenset({NetworkSolveMethod.modified_strong_collision}),
+    NetworkReductionMethod.reservoir_state: frozenset({NetworkSolveMethod.reservoir_state}),
+    NetworkReductionMethod.chemically_significant_eigenvalues: frozenset(
+        {NetworkSolveMethod.chemically_significant_eigenvalues}
+    ),
+    NetworkReductionMethod.other: frozenset({NetworkSolveMethod.simulation_least_squares, NetworkSolveMethod.other}),
+}
 
 # ---------------------------------------------------------------------------
 # Species
@@ -1316,7 +1337,9 @@ class NetworkKineticsIn(SchemaBase):
 class NetworkSolveIn(SchemaBase):
     """Master-equation solve configuration and provenance.
 
-    :param me_method: ME solution method.
+    :param me_method: Master-equation method, one of the ``NetworkSolveMethod`` tokens. Required of a computed
+        solve (``network_solve_method_missing``). ``other`` needs ``note`` to say which method
+        (``network_solve_method_note_missing``).
     :param interpolation_model: Interpolation model for the ME solution.
     :param tmin_k: Minimum temperature in K for the ME solve.
     :param tmax_k: Maximum temperature in K for the ME solve.
@@ -1332,9 +1355,10 @@ class NetworkSolveIn(SchemaBase):
         holds none of those inputs — and must supply ``literature`` instead.
     :param literature: Optional literature submission payload. Required when
         ``kind='reported'``.
-    :param software_release: Optional software provenance reference.
+    :param software_release: The program that solved the master equation. A computed solve must name it with its
+        ``version`` (``network_solve_software_missing``); a workflow tool release does not stand in for it.
     :param workflow_tool_release: Optional workflow-tool provenance reference.
-    :param bath_gas: Bath gas composition.
+    :param bath_gas: Bath gas composition. Required of a computed solve (``network_solve_bath_gas_missing``).
     :param energy_transfer: Energy transfer model parameters — either one
         ``per_well`` entry per (well, bath collider) pair, or a single
         ``network_wide`` entry.
@@ -1356,7 +1380,7 @@ class NetworkSolveIn(SchemaBase):
 
     kind: NetworkSolveKind = NetworkSolveKind.computed
 
-    me_method: str | None = None
+    me_method: NetworkSolveMethod | None = None
     interpolation_model: str | None = None
 
     tmin_k: float = Field(gt=0)
@@ -1395,7 +1419,6 @@ class NetworkSolveIn(SchemaBase):
 
     @model_validator(mode="after")
     def normalize_text(self) -> Self:
-        self.me_method = normalize_optional_text(self.me_method)
         self.interpolation_model = normalize_optional_text(self.interpolation_model)
         self.note = normalize_optional_text(self.note)
         return self
@@ -1463,6 +1486,7 @@ class NetworkSolveIn(SchemaBase):
                     "transcribed from a publication rather than solved here, "
                     "declare kind='reported'."
                 )
+            self._require_computed_settings()
             return self
 
         if self.literature is None:
@@ -1476,6 +1500,52 @@ class NetworkSolveIn(SchemaBase):
                 "a reported solve must supply channel_kinetics. Reporting "
                 "k(T,P) transcribed from a publication is the only thing it "
                 "is for; with none, nothing has been reported."
+            )
+        return self
+
+    def _require_computed_settings(self) -> None:
+        """Refuse a computed solve that does not say what solved it, by which method and in which bath gas."""
+
+        def missing(code: str, field: str, what: str) -> CodedValidationError:
+            return CodedValidationError(
+                code,
+                f"a computed solve must state {what} ({field}). If these rates were transcribed from a "
+                "publication rather than solved here, declare kind='reported'.",
+                context={"field": field},
+                message_prefix=False,
+            )
+
+        software = "the program that solved the master equation and its version"
+        if self.software_release is None:
+            raise missing(W_NETWORK_SOLVE_SOFTWARE_MISSING, "solve.software_release", software)
+        if self.software_release.version is None:
+            raise missing(W_NETWORK_SOLVE_SOFTWARE_MISSING, "solve.software_release.version", software)
+        if self.me_method is None:
+            raise missing(W_NETWORK_SOLVE_METHOD_MISSING, "solve.me_method", "its master-equation method")
+        if not self.bath_gas:
+            raise missing(W_NETWORK_SOLVE_BATH_GAS_MISSING, "solve.bath_gas", "its bath gas")
+
+    @model_validator(mode="after")
+    def validate_method_statements(self) -> Self:
+        """Hold the method to its note and to the protocol's reduction method, whatever the solve's kind."""
+        if self.me_method is NetworkSolveMethod.other and self.note is None:
+            raise CodedValidationError(
+                W_NETWORK_SOLVE_METHOD_NOTE_MISSING,
+                "me_method 'other' needs solve.note to say which method was used.",
+                context={"field": "solve.note"},
+                message_prefix=False,
+            )
+        reduction = self.protocol.reduction_method if self.protocol is not None else None
+        if self.me_method is None or reduction is None:
+            return self
+        agrees = _METHODS_OF_REDUCTION.get(reduction)
+        if agrees is not None and self.me_method not in agrees:
+            raise CodedValidationError(
+                W_NETWORK_DECLARATION_INVALID,
+                f"protocol.reduction_method '{reduction.value}' names a different method from me_method "
+                f"'{self.me_method.value}'.",
+                context={"field": "solve.protocol.reduction_method"},
+                message_prefix=False,
             )
         return self
 

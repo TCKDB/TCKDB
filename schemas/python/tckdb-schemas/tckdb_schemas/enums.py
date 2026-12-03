@@ -679,6 +679,16 @@ class NetworkMasterEquationResolution(str, Enum):
     energy_angular_momentum = "energy_angular_momentum"
 
 
+class NetworkSolveMethod(str, Enum):
+    """How the master equation of a solve was reduced to rate coefficients; ``other`` needs the solve's note."""
+
+    modified_strong_collision = "modified_strong_collision"
+    reservoir_state = "reservoir_state"
+    chemically_significant_eigenvalues = "chemically_significant_eigenvalues"
+    simulation_least_squares = "simulation_least_squares"
+    other = "other"
+
+
 class EnergyCorrectionSchemeKind(str, Enum):
     atom_energy = "atom_energy"
     atom_hf = "atom_hf"
@@ -955,6 +965,7 @@ __all__ = (
     "NetworkMasterEquationResolution",
     "NetworkRepresentationRole",
     "NetworkSolveCalculationRole",
+    "NetworkSolveMethod",
     "PathSearchMethod",
     "PressureUnit",
     "ReactionRole",

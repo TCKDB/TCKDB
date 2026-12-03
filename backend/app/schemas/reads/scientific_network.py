@@ -44,6 +44,7 @@ from app.db.models.common import (
     NetworkKineticsModelKind,
     NetworkSolveCalculationRole,
     NetworkSolveKind,
+    NetworkSolveMethod,
     NetworkSpeciesRole,
     NetworkStateKind,
 )
@@ -242,7 +243,7 @@ class NetworkSolveSummary(BaseModel):
     # provenance claim. The field is present in every response and is in the
     # OpenAPI ``required`` array.
     kind: NetworkSolveKind
-    me_method: str | None = None
+    me_method: NetworkSolveMethod | None = None
     interpolation_model: str | None = None
     grain_size_cm_inv: float | None = None
     grain_count: int | None = None
@@ -427,7 +428,7 @@ class NetworkSolveCoreBlock(BaseModel):
     # indistinguishably from a computed one would be worse than no record.
     # Required, no default, for the reason given there.
     kind: NetworkSolveKind
-    me_method: str | None = None
+    me_method: NetworkSolveMethod | None = None
     interpolation_model: str | None = None
     grain_size_cm_inv: float | None = None
     grain_count: int | None = None

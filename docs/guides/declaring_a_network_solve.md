@@ -96,6 +96,36 @@ order (`N2H4.q0` finds `H4N2.q0`) and echoes the key it searched; a value of ano
 the species of a well with `well_species_entry_ref`.
 `well_species_entry_ref`.
 
+## What a computed solve must state
+
+A solve of kind `computed` (the default) is refused unless it states the three settings below. A `reported` solve,
+whose k(T,P) were transcribed from a publication, is asked for none of them.
+
+| Setting | Field | Refusal (422) |
+|---|---|---|
+| The program that solved the master equation, and its version | `solve.software_release` with `version` | `network_solve_software_missing` |
+| The master-equation method | `solve.me_method` | `network_solve_method_missing` |
+| The bath gas | `solve.bath_gas`, at least one component | `network_solve_bath_gas_missing` |
+
+`solve.workflow_tool_release` does not stand in for `software_release`. The temperature and pressure range
+(`tmin_k`, `tmax_k`, `pmin_bar`, `pmax_bar`) is required of every solve, and a computed solve gives an
+energy-transfer model for each well and bath gas, or one `network_wide` entry.
+
+`me_method` is one of:
+
+| Token | Method |
+|---|---|
+| `modified_strong_collision` | modified strong collision |
+| `reservoir_state` | reservoir state |
+| `chemically_significant_eigenvalues` | chemically significant eigenvalues |
+| `simulation_least_squares` | simulation least squares |
+| `other` | any other method; `solve.note` then says which (`network_solve_method_note_missing` without it) |
+
+Free text in `me_method` is refused as a validation error that lists the tokens. If `protocol.reduction_method` is
+also stated it has to name the same method (`network_declaration_invalid`): the three shared tokens agree with
+themselves, `other` agrees with `simulation_least_squares` and `other`, and `inverse_laplace` is compared with nothing.
+The search filter `solve_method` takes the same tokens.
+
 ## Collision parameters, resolution and path treatments
 
 Four settings of a computed solve are asked for. Each is optional, and a solve that leaves one out is stored with a

@@ -14,6 +14,12 @@ Data sourcing (per field):
 - Hindered rotor presence (N2H4)          <- ``output.py`` conformer + ``Data``
 - Topology (states / channels / solve)    <- ``input.py`` network/pdep
 - Fitted Chebyshev k(T,P) per channel     <- ``output.py`` pdepreaction blocks
+- Arkane version and RMG-Py commit        <- ``arkane.log`` banner
+- Lennard-Jones parameters per species    <- ``input.py`` ``collisionModel``
+- Master-equation resolution (E or E,J)   <- ``input.py`` ``activeJRotor``
+
+A field the run does not state is left out of the payload, never filled in: with no ``arkane.log`` the solve names
+no ``software_release`` and the upload refuses it (``network_solve_software_missing``).
 
 The three parser gotchas are handled here (see ``units.py``):
 
@@ -41,11 +47,14 @@ from scripts.arc_ingestion.arkane_parser import map_a_units
 
 from .arkane_pdep_parser import (
     ArkaneConformer,
+    ArkaneLogHeader,
     ChebyshevFit,
+    CollisionModel,
     DataFile,
     PlogFit,
     SupportingInfo,
     parse_all_conformers,
+    parse_arkane_log,
     parse_data_file,
     parse_input_file,
     parse_pdep_arrhenius_reactions,
@@ -56,9 +65,13 @@ from .arkane_pdep_parser import (
 from .units import (
     HARTREE_TO_KJ_MOL,
     atm_to_bar,
+    dipole_to_debye,
     ea_to_kj_mol,
+    epsilon_to_kelvin,
     j_mol_to_hartree,
     kcal_mol_to_cm_inv,
+    polarizability_to_angstrom3,
+    sigma_to_angstrom,
 )
 
 # Arkane declares the ESS per level-of-theory as a lowercase token
@@ -84,7 +97,74 @@ _SOFTWARE_REGISTRY: dict[str, dict] = {
     "terachem": {"name": "TeraChem"},
     "cfour": {"name": "CFOUR"},
 }
-_ARKANE = {"name": "Arkane", "version": "3.2.0"}
+
+#: Arkane's ``pressureDependence(method=...)`` strings and the ``me_method`` token each one is.
+#: The ``scientific_origin`` of a transport record built from a ``collisionModel``, and the note it carries.
+#: The Arkane input does not say how the parameters were obtained.
+COLLISION_MODEL_ORIGIN = "estimated"
+COLLISION_MODEL_ORIGIN_NOTE = (
+    "Read from the collisionModel of the Arkane input, which does not say how the parameters were obtained."
+)
+
+_ARKANE_METHODS: dict[str, str] = {
+    "modified strong collision": "modified_strong_collision",
+    "reservoir state": "reservoir_state",
+    "chemically-significant eigenvalues": "chemically_significant_eigenvalues",
+    "simulation least squares": "simulation_least_squares",
+}
+
+
+def _arkane_release(header: ArkaneLogHeader | None) -> dict | None:
+    """The ``software_release`` of the Arkane that ran, from its log banner; None when no version is stated.
+
+    The RMG-Py commit goes in ``revision``: Arkane ships inside RMG-Py and has no revision label of its own.
+    """
+    if header is None or header.version is None:
+        return None
+    release = {"name": "Arkane", "version": header.version}
+    if header.rmg_py_commit:
+        release["revision"] = header.rmg_py_commit
+    return release
+
+
+def _arkane_workflow_tool(header: ArkaneLogHeader | None) -> dict:
+    """Arkane as the workflow tool of the deposit, with the version and commit its log states."""
+    tool: dict = {"name": "Arkane"}
+    if header is not None and header.version is not None:
+        tool["version"] = header.version
+    if header is not None and header.rmg_py_commit:
+        tool["git_commit"] = header.rmg_py_commit
+    return tool
+
+
+def _transport_block(model: CollisionModel | None, followups: list[str], label: str) -> dict | None:
+    """The transport block of one species from its ``collisionModel``; None when it states no sigma and epsilon.
+
+    How the parameters were obtained is not something an Arkane input states. The block says ``estimated``, the
+    weakest origin the schema has, and the note says where the numbers were read from.
+    """
+    if model is None or model.sigma is None or model.epsilon is None:
+        return None
+    try:
+        block: dict = {
+            "scientific_origin": COLLISION_MODEL_ORIGIN,
+            "sigma_angstrom": sigma_to_angstrom(*model.sigma),
+            "epsilon_over_k_k": epsilon_to_kelvin(*model.epsilon),
+        }
+        if model.dipole_moment is not None:
+            block["dipole_debye"] = dipole_to_debye(*model.dipole_moment)
+        if model.polarizability is not None:
+            block["polarizability_angstrom3"] = polarizability_to_angstrom3(*model.polarizability)
+    except ValueError as exc:
+        followups.append(f"collisionModel of {label} not converted ({exc}); transport block omitted")
+        return None
+    if model.rotational_relaxation is not None:
+        block["rotational_relaxation"] = model.rotational_relaxation
+    note = COLLISION_MODEL_ORIGIN_NOTE
+    if model.comment:
+        note += f" Its comment reads: {model.comment.strip()}"
+    block["note"] = note
+    return block
 
 
 def _software_release(token: str | None) -> dict | None:
@@ -112,6 +192,7 @@ class _ParsedRun:
     pdep_skips: list
     csv: dict[str, SupportingInfo]
     data_files: dict[str, DataFile]
+    arkane: ArkaneLogHeader | None = None
 
 
 #: Treatments that claim hindered rotors; a statmech record stating one lists its torsions.
@@ -206,7 +287,9 @@ def _load_run(run_dir: Path) -> _ParsedRun:
             p = _resolve_data_file(run_dir, ts.data_file)
             if p is not None:
                 data_files[label] = parse_data_file(p.read_text())
-    return _ParsedRun(run_dir, inp, conformers, fits, pdep_skips, csv, data_files)
+    log_path = run_dir / "arkane.log"
+    arkane = parse_arkane_log(log_path.read_text(errors="replace")) if log_path.exists() else None
+    return _ParsedRun(run_dir, inp, conformers, fits, pdep_skips, csv, data_files, arkane)
 
 
 def _lot_opt(inp) -> dict:
@@ -434,17 +517,19 @@ def build_network_pdep_payload(
             if sp.smiles is None:
                 gap.species_skipped.append((label, "no SMILES for bath gas"))
                 continue
-            species_payloads.append(
-                {
-                    "key": label,
-                    "species_entry": {
-                        "smiles": sp.smiles,
-                        "charge": 0,
-                        "multiplicity": sp.spin_multiplicity or 1,
-                    },
-                    "label": label,
-                }
-            )
+            bath_dict: dict = {
+                "key": label,
+                "species_entry": {
+                    "smiles": sp.smiles,
+                    "charge": 0,
+                    "multiplicity": sp.spin_multiplicity or 1,
+                },
+                "label": label,
+            }
+            bath_transport = _transport_block(sp.collision_model, gap.followups, label)
+            if bath_transport is not None:
+                bath_dict["transport"] = bath_transport
+            species_payloads.append(bath_dict)
             gap.species_built.append(label)
             continue
 
@@ -606,6 +691,9 @@ def build_network_pdep_payload(
         if statmech is not None:
             species_dict["statmech"] = statmech
             gap.species_with_statmech.append(label)
+        transport = _transport_block(sp.collision_model, gap.followups, label)
+        if transport is not None:
+            species_dict["transport"] = transport
         species_payloads.append(species_dict)
         gap.species_built.append(label)
 
@@ -1021,11 +1109,32 @@ def build_network_pdep_payload(
         "tmax_k": pd.tmax_k if pd else 2000.0,
         "pmin_bar": pd.pmin_bar if pd else 0.01,
         "pmax_bar": pd.pmax_bar if pd else 100.0,
-        "me_method": pd.method if pd else None,
         "interpolation_model": (pd.interpolation_model if pd else None),
-        "workflow_tool_release": _ARKANE,
         "channel_kinetics": channel_kinetics,
     }
+    # The program that solved the master equation is Arkane; its version is whatever its log states.
+    arkane_release = _arkane_release(run.arkane)
+    if arkane_release is not None:
+        solve["software_release"] = arkane_release
+    else:
+        gap.followups.append(
+            "no Arkane version found (arkane.log missing or without a version banner); "
+            "solve.software_release omitted and the upload will refuse the solve"
+        )
+    if pd and pd.method:
+        token = _ARKANE_METHODS.get(pd.method.strip().lower())
+        if token is not None:
+            solve["me_method"] = token
+        else:
+            solve["me_method"] = "other"
+            solve["note"] = f"Arkane pressureDependence method as written in the input: {pd.method.strip()!r}."
+    # With the J rotor active the density of states is a function of E alone; adiabatic, the master equation is
+    # resolved in E and J. An input that does not set the keyword states neither.
+    if pd and pd.active_j_rotor is not None:
+        solve["protocol"] = {
+            "version": 1,
+            "resolution": "energy" if pd.active_j_rotor else "energy_angular_momentum",
+        }
     if pd and pd.grain_size_units == "kcal/mol":
         solve["grain_size_cm_inv"] = kcal_mol_to_cm_inv(pd.grain_size_value)
     elif pd and pd.grain_size_units:
@@ -1045,6 +1154,14 @@ def build_network_pdep_payload(
     ]
     if bath:
         solve["bath_gas"] = bath
+
+    # Lennard-Jones sources: each species of the solve (a state participant or a bath gas) whose collisionModel
+    # became a transport block above. A species without one is left out and the upload warns about it.
+    with_transport = {p["key"] for p in species_payloads if "transport" in p}
+    in_solve = {part["species_key"] for st in states for part in st["participants"]} | {b["species_key"] for b in bath}
+    transport_sources = [{"species_key": key} for key in sorted(with_transport & in_solve)]
+    if transport_sources:
+        solve["transport_sources"] = transport_sources
 
     # Arkane declares one energy-transfer model for the network and the master
     # equation applies it to every collisionally-stabilised well. Deposit it as
@@ -1102,7 +1219,7 @@ def build_network_pdep_payload(
             f"({inp.energy_method or 'ab-initio'}//{inp.opt_method or 'DFT'}), "
             "parsed from an Arkane run by scripts/pdep_ingestion."
         ),
-        "workflow_tool_release": _ARKANE,
+        "workflow_tool_release": _arkane_workflow_tool(run.arkane),
         "species": species_payloads,
         "transition_states": transition_states,
         "micro_reactions": micro_reactions,

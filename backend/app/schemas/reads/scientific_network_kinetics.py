@@ -26,6 +26,7 @@ from app.db.models.common import (
     NetworkKineticsModelKind,
     NetworkRepresentationRole,
     NetworkSolveKind,
+    NetworkSolveMethod,
     PressureUnit,
     TemperatureUnit,
 )
@@ -124,7 +125,7 @@ class NetworkKineticsSolveContext(BaseModel):
     # default could only mask a builder that forgot to project it, and the
     # value it would mask with is the stronger claim.
     kind: NetworkSolveKind
-    me_method: str | None = None
+    me_method: NetworkSolveMethod | None = None
 
 
 class NetworkKineticsChannelContext(BaseModel):

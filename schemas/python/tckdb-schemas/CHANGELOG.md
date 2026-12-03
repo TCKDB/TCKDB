@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.186.0 - 2026-12-03
+
+Breaking for a producer of `NetworkPDepUploadRequest`: `solve.me_method` is no longer free text, and a `computed` solve must state three settings.
+
+- `solve.me_method` takes the new enum `NetworkSolveMethod`: `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares` or `other`. Any other text is refused as a request validation error (422 `request_validation_error`, location `solve.me_method`, the message lists the tokens). `other` needs a `solve.note` naming the method: `network_solve_method_note_missing` (422), on a solve of either kind.
+- A `computed` solve states `solve.software_release` with a `version` (`network_solve_software_missing`; `workflow_tool_release` does not stand in for it), `solve.me_method` (`network_solve_method_missing`) and at least one `solve.bath_gas` entry (`network_solve_bath_gas_missing`). All 422, with the field in `context.field`. A `reported` solve is asked for none of the three.
+- When both `solve.me_method` and `solve.protocol.reduction_method` are stated they must name the same method (`network_declaration_invalid`, `context.field` `solve.protocol.reduction_method`). `other` and `simulation_least_squares` agree with the `other` reduction; `inverse_laplace` is compared with nothing.
+- Reads: `me_method` of a solve record and the `solve_method` filter of `POST /scientific/network-solves/search` carry the same enum.
+
 ## 0.185.0 - 2026-12-03
 
 Breaking. A reaction no longer states whether it is reversible, and `A -> B` and `B -> A` are one reaction.

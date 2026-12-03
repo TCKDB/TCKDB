@@ -180,6 +180,14 @@ Do not run `alembic downgrade` on a database that holds data you want to keep.
 
 `f2c8a5d3b7e1` (species identity key) raises on downgrade once species exist: restore the pre-deploy snapshot (`pg_dump`) instead. Before upgrading, run `backend/scripts/ops/species_identity_preflight.py` against a copy: it lists the renames, the merged groups, and anything that would stop the migration.
 
+`e8c4a2f6d1b7` (network solve method) stops, changing nothing, when a stored solve cannot be converted: its method text is a spelling of none of the tokens, its method is `other` and it has no note, or it is a `computed` solve with no software release, a software release with no version, no method or no bath gas. Before upgrading, run:
+
+```bash
+conda run -n tckdb_env python backend/scripts/ops/network_solve_requirements_preflight.py   # add --json for a machine-readable report
+```
+
+It is read-only. `respelled` lists the solves whose text becomes a token (`'Modified strong collision'` to `modified_strong_collision`). `respelled_approved` lists those of them that were ever approved. The migration respells an approved solve under a declared repair: one `accepted_science_repair` row for `network_solve.me_method` and one change row per solve; an unapproved solve is respelled by the type change alone and a database with no approved respelling declares no repair. A respelled solve's reproducibility context and its rendered release record both change, so a published release that contains one reports live divergence afterwards. The stored bytes and digests of the release are unchanged. A solve already stored as a token keeps both. `stops` lists the solves, by public ref, that stop the migration, each with its reasons; exit status 2 means the upgrade would stop. Remove each listed solve (an approved one through the admin record-deletion route, `POST .../record-deletions` with record type `network_solve`; on a development database, re-seed) and deposit it again with the missing settings, then run the preflight again. The downgrade keeps the tokens as text and does not restore the earlier spelling.
+
 ---
 
 ## Public-ref backfill

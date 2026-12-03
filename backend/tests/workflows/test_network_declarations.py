@@ -117,6 +117,7 @@ def _declared_payload() -> dict:
         _plog("dissociation_path", det="d_diss", rep="plog1", order=1),
     ]
     payload["solve"]["target"] = _target()
+    payload["solve"]["me_method"] = "chemically_significant_eigenvalues"
     payload["solve"]["protocol"] = {
         "version": 1,
         "reduction_method": "chemically_significant_eigenvalues",

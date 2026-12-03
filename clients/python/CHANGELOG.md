@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.231.0 - 2026-12-03
+
+The `tckdb-schemas` window moves to `<0.187` (0.186.0: `solve.me_method` of a pressure-dependent network upload is an enum, and a `computed` solve must state its software release with a version, its method and a bath gas). `search_network_solves(solve_method=...)` takes one of `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`; the server refuses any other text with a 422. `RejectionCode` gains `NETWORK_SOLVE_SOFTWARE_MISSING`, `NETWORK_SOLVE_METHOD_MISSING`, `NETWORK_SOLVE_BATH_GAS_MISSING` and `NETWORK_SOLVE_METHOD_NOTE_MISSING`.
+
 ## 0.230.0 - 2026-12-03
 
 Breaking. Needs a server with the orientation-free reaction key; the `tckdb-schemas` window is `>=0.185,<0.186`.

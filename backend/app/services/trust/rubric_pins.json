@@ -4,31 +4,31 @@
   "algorithm": 6,
   "pins": {
     "computed_calculation": {
-      "2": "9a41714787364264e5ac4e223abb51d519887b43e48e3f1a3ac2088b86bbe637"
+      "2": "af869e2d3ebf7a6b0db5e24838b898d94e1af2ef719561e753bcdb4cfd044cae"
     },
     "computed_kinetics": {
-      "2": "d19b3d628975cf04ad0f113fda8aaadec932a77f9d8cc86c0da8e34e5e4d0a5d"
+      "2": "b1a3555ef1cfb11fcf59f60a1963e98ae6621b660400a944fc0f3b4d56af14dc"
     },
     "computed_statmech": {
-      "2": "30dba58dcbc2b6f7ece515297349b10ace00b95149a552244123d31f7f9f445a"
+      "2": "a72dbb6166caf9bc4bc93e9d42f5743d8a1632fecc20f4fb447631f91cc91885"
     },
     "computed_thermo": {
-      "2": "36f771cb764ff71ced4252263d1239928f9baf67fdade0e7814e7848f55b20ae"
+      "2": "648712b7a306dfb985464af004fadd93e98ede3d5956309460edfeff486a0848"
     },
     "computed_transition_state": {
-      "3": "39b42b25829a5cf8a25b90a73af3206a7cf01ce1704a2dd95733431c6122a9e8"
+      "3": "8dfaa6728650aac21bde00421ad8b44d70b3aef0efbdbc0870347c7e93b746df"
     },
     "computed_transport": {
-      "2": "cd7dc3ba301afd098b173e76624ac382354f3cdc3d053e698c8808684565f585"
+      "2": "3363c2db5015f6dd70ccf2f6bdf17dc15617fb7e308653fc8209f9f2264b34c3"
     },
     "computed_ts_statmech": {
-      "2": "9a6fa97039709330d1965f787acdd502879aa9894f8ddc1b754694361d67298c"
+      "2": "79274c578925f76c280f986e4f787cd1f9ee27942c5461273a8260abaf381dce"
     },
     "tckdb_reproducibility": {
-      "1": "1e2a1806415eeb573e87b7f38acf33e250e0b365548845f90aae8af0a0097722"
+      "1": "ab4655ef355c6be083f7b1c8a8fb47025598a53cc14edca13c3823ac7e11224c"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "06a47154a04725db15cac134355fe17020b665c23a4e73480daa991e6befa092"
+      "1": "147195b7ff4fc93941a3d7dbde351f68a46436887a77c7834d5d9d77d6a4d800"
     }
   },
   "unbumped_overrides": [
@@ -672,6 +672,51 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
+    },
+    {
+      "name": "computed_calculation",
+      "version": 2,
+      "reason": "network_solve.me_method is typed by the new NetworkSolveMethod enum, which the closure reaches through the model. No check or grading reads its members; a solve snapshot holds the token as the same string."
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "network_solve.me_method is typed by the new NetworkSolveMethod enum, which the closure reaches through the model. No check or grading reads its members; a solve snapshot holds the token as the same string."
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "network_solve.me_method is typed by the new NetworkSolveMethod enum, which the closure reaches through the model. No check or grading reads its members; a solve snapshot holds the token as the same string."
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "network_solve.me_method is typed by the new NetworkSolveMethod enum, which the closure reaches through the model. No check or grading reads its members; a solve snapshot holds the token as the same string."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "network_solve.me_method is typed by the new NetworkSolveMethod enum, which the closure reaches through the model. No check or grading reads its members; a solve snapshot holds the token as the same string."
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "network_solve.me_method is typed by the new NetworkSolveMethod enum, which the closure reaches through the model. No check or grading reads its members; a solve snapshot holds the token as the same string."
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "network_solve.me_method is typed by the new NetworkSolveMethod enum, which the closure reaches through the model. No check or grading reads its members; a solve snapshot holds the token as the same string."
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "network_solve.me_method is typed by the new NetworkSolveMethod enum, which the closure reaches through the model. No check or grading reads its members; a solve snapshot holds the token as the same string."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "network_solve.me_method is typed by the new NetworkSolveMethod enum, which the closure reaches through the model. No check or grading reads its members; a solve snapshot holds the token as the same string."
     }
   ]
 }

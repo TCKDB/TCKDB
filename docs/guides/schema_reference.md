@@ -834,7 +834,7 @@ the gap.
 | `literature_id` | BIGINT | yes | — | literature.id | — | not documented |
 | `software_release_id` | BIGINT | yes | — | software_release.id | — | not documented |
 | `workflow_tool_release_id` | BIGINT | yes | — | workflow_tool_release.id | — | not documented |
-| `me_method` | TEXT | yes | — | — | — | not documented |
+| `me_method` | NetworkSolveMethod (enum) | yes | — | — | `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other` | not documented |
 | `interpolation_model` | TEXT | yes | — | — | — | not documented |
 | `grain_size_cm_inv` | DOUBLE PRECISION | yes | — | — | — | not documented |
 | `grain_count` | INTEGER | yes | — | — | — | not documented |

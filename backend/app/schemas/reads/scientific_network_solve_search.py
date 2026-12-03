@@ -5,8 +5,8 @@ network-solve detail endpoint so search and detail callers parse
 responses with one set of code.
 
 Naming note: the request schema uses ``solve_method`` to filter on
-``NetworkSolve.me_method`` (the master-equation algorithm — free
-text like ``"RRKM/ME"`` / ``"CSE"``). The ``method`` / ``basis``
+``NetworkSolve.me_method`` (the master-equation method, a
+``NetworkSolveMethod`` token). The ``method`` / ``basis``
 fields target the **source-calculation** level-of-theory join, same
 as the network search surface. This matches the convention used by
 the network search (where ``method`` is the LoT method) and keeps
@@ -19,7 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.db.models.common import NetworkSolveKind, RecordReviewStatus
+from app.db.models.common import NetworkSolveKind, NetworkSolveMethod, RecordReviewStatus
 from app.schemas.reads._field_bounds import (
     MAX_BASIS_LENGTH as _MAX_BASIS_LENGTH,
 )
@@ -72,8 +72,8 @@ class NetworkSolveSearchRequest(BaseModel):
     # on ``computed``; an operator looking for what blocks a downgrade filters
     # on ``reported``.
     kind: NetworkSolveKind | None = None
-    # ``solve_method`` matches NetworkSolve.me_method (free-text ME algorithm).
-    solve_method: str | None = Field(default=None, max_length=128)
+    # ``solve_method`` matches NetworkSolve.me_method exactly.
+    solve_method: NetworkSolveMethod | None = None
 
     # --- T/P envelope filters (overlap semantics) -------------------------
     temperature_min: float | None = None

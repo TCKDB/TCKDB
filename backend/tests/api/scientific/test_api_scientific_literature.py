@@ -18,6 +18,7 @@ from app.db.models.common import (
     LiteratureKind,
     LiteratureTitleSource,
     NetworkSolveKind,
+    NetworkSolveMethod,
     RecordReviewStatus,
     SubmissionRecordType,
 )
@@ -469,7 +470,7 @@ def test_records_endpoint_distinguishes_reported_from_computed_solve(
         network=net,
         literature_id=lit.id,
         kind=NetworkSolveKind.computed,
-        me_method="RRKM/ME",
+        me_method=NetworkSolveMethod.reservoir_state,
     )
     reported = make_network_solve(
         db_session,
@@ -496,7 +497,7 @@ def test_records_endpoint_distinguishes_reported_from_computed_solve(
     # The reported row carries no free-text label at all, so the token is
     # the *only* thing separating the two rows.
     assert by_ref[reported.public_ref]["label"] is None
-    assert by_ref[computed.public_ref]["label"] == "RRKM/ME"
+    assert by_ref[computed.public_ref]["label"] == "reservoir_state"
 
     differing = {
         k

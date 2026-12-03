@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Iterator
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,7 @@ from app.db.models.calculation import (
     CalculationFreqResult,
     CalculationSPResult,
 )
-from app.db.models.common import CalculationType, NetworkEnergyTransferScope
+from app.db.models.common import CalculationType, NetworkEnergyTransferScope, NetworkSolveMethod
 from app.db.models.network import NetworkReaction, NetworkSpecies
 from app.db.models.network_pdep import (
     NetworkChannel,
@@ -36,9 +37,12 @@ from app.db.models.network_pdep import (
     NetworkSolveEnergyTransfer,
     NetworkSolveStateEnergy,
     NetworkSolveStateEnergySource,
+    NetworkSolveTransport,
     NetworkState,
 )
+from app.db.models.software import SoftwareRelease
 from app.db.models.transition_state import TransitionStateEntry
+from app.db.models.transport import Transport
 from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 from app.workflows.network_pdep import persist_network_pdep_upload
 from scripts.pdep_ingestion.arkane_pdep_parser import (
@@ -452,7 +456,7 @@ def test_fixture_builds_valid_request() -> None:
     assert solve.grain_count == 200
     assert solve.pmin_bar == 0.01
     assert solve.pmax_bar == 100.0
-    assert solve.me_method == "modified strong collision"
+    assert solve.me_method is NetworkSolveMethod.modified_strong_collision
     assert len(solve.channel_kinetics) == 1
 
     # Energy-transfer parameters survived the nested-paren parse.
@@ -1121,3 +1125,293 @@ def test_a_rotor_treatment_without_a_scan_calculation_is_left_unstated(tmp_path)
     stated = next(s for s in with_scan["species"] if s["key"] == "N2H4")["statmech"]
     assert stated["statmech_treatment"] == "rrho_1d" and stated["torsions"]
     assert scan_gap.treatment_unstated == []
+
+
+# ---------------------------------------------------------------------------
+# What the run states about its solve: program, method, collision parameters, resolution
+# ---------------------------------------------------------------------------
+
+_RMG_PY_COMMIT = "b53f63bf7826440c1e410e311136fa606167c332"
+_GAS_CONSTANT = 8.31446261815324
+
+
+def _copied_run(tmp_path: Path) -> Path:
+    import shutil
+
+    run = tmp_path / "run"
+    shutil.copytree(FIXTURE_DIR, run)
+    return run
+
+
+def _rewrite(path: Path, old: str, new: str) -> None:
+    text = path.read_text()
+    assert text.count(old) == 1, old
+    path.write_text(text.replace(old, new))
+
+
+def test_the_log_banner_gives_the_arkane_version_and_the_rmg_py_commit() -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import parse_arkane_log
+
+    header = parse_arkane_log((FIXTURE_DIR / "arkane.log").read_text())
+    assert (header.version, header.rmg_py_commit) == ("3.2.0", _RMG_PY_COMMIT)
+
+    # The RMG-database HEAD that follows is not the program's commit, and a log with no banner states nothing.
+    only_database = "The current git HEAD for RMG-database is:\n\tf058b76c0e7b3bf88b216b79d86ef6dd67f104e7\n"
+    assert parse_arkane_log(only_database).rmg_py_commit is None
+    bare = parse_arkane_log("Loading species N2H4...\n#   Version: 9.9.9   #\n")
+    assert (bare.version, bare.rmg_py_commit) == (None, None)
+
+
+def test_the_solve_names_arkane_with_the_version_its_log_states() -> None:
+    payload, gap = build_network_pdep_payload(FIXTURE_DIR)
+    assert payload["solve"]["software_release"] == {
+        "name": "Arkane",
+        "version": "3.2.0",
+        "revision": _RMG_PY_COMMIT,
+    }
+    assert "workflow_tool_release" not in payload["solve"]
+    assert payload["workflow_tool_release"] == {"name": "Arkane", "version": "3.2.0", "git_commit": _RMG_PY_COMMIT}
+    assert gap.followups == []
+
+
+def test_a_different_version_in_the_log_is_the_version_deposited(tmp_path) -> None:
+    run = _copied_run(tmp_path)
+    _rewrite(run / "arkane.log", "Version: 3.2.0", "Version: 3.1.0")
+    payload, _gap = build_network_pdep_payload(run)
+    assert payload["solve"]["software_release"]["version"] == "3.1.0"
+    assert payload["workflow_tool_release"]["version"] == "3.1.0"
+
+
+@pytest.mark.parametrize("log", ["missing", "no_banner"])
+def test_a_run_whose_log_states_no_version_names_no_software_and_is_refused(tmp_path, log) -> None:
+    run = _copied_run(tmp_path)
+    if log == "missing":
+        (run / "arkane.log").unlink()
+    else:
+        (run / "arkane.log").write_text("Loading species N2H4...\nLoading network hydrazine...\n")
+
+    payload, gap = build_network_pdep_payload(run)
+    assert "software_release" not in payload["solve"]
+    assert payload["workflow_tool_release"] == {"name": "Arkane"}
+    assert any("no Arkane version found" in item for item in gap.followups)
+    with pytest.raises(ValidationError) as refused:
+        NetworkPDepUploadRequest.model_validate(payload)
+    (error,) = refused.value.errors()
+    assert error["ctx"]["error"].code == "network_solve_software_missing"
+
+
+@pytest.mark.parametrize(
+    ("written", "token"),
+    [
+        ("modified strong collision", "modified_strong_collision"),
+        ("reservoir state", "reservoir_state"),
+        ("chemically-significant eigenvalues", "chemically_significant_eigenvalues"),
+        ("simulation least squares", "simulation_least_squares"),
+        ("Reservoir State", "reservoir_state"),
+    ],
+)
+def test_each_arkane_method_string_becomes_its_token(tmp_path, written, token) -> None:
+    run = _copied_run(tmp_path)
+    _rewrite(run / "input.py", "method = 'modified strong collision'", f"method = '{written}'")
+    payload, _gap = build_network_pdep_payload(run)
+    assert payload["solve"]["me_method"] == token
+    assert "note" not in payload["solve"]
+    assert NetworkPDepUploadRequest.model_validate(payload).solve.me_method is NetworkSolveMethod(token)
+
+
+def test_a_method_string_arkane_does_not_have_is_deposited_as_other_with_the_string_in_the_note(tmp_path) -> None:
+    run = _copied_run(tmp_path)
+    _rewrite(run / "input.py", "method = 'modified strong collision'", "method = 'strong collision'")
+    payload, _gap = build_network_pdep_payload(run)
+    assert payload["solve"]["me_method"] == "other"
+    assert payload["solve"]["note"] == "Arkane pressureDependence method as written in the input: 'strong collision'."
+    NetworkPDepUploadRequest.model_validate(payload)
+
+
+def test_a_run_that_states_no_method_states_none_and_is_refused(tmp_path) -> None:
+    run = _copied_run(tmp_path)
+    _rewrite(run / "input.py", "    method = 'modified strong collision',\n", "")
+    payload, _gap = build_network_pdep_payload(run)
+    assert "me_method" not in payload["solve"]
+    with pytest.raises(ValidationError) as refused:
+        NetworkPDepUploadRequest.model_validate(payload)
+    (error,) = refused.value.errors()
+    assert error["ctx"]["error"].code == "network_solve_method_missing"
+
+
+def test_each_collision_model_becomes_a_transport_block_and_a_transport_source() -> None:
+    payload, gap = build_network_pdep_payload(FIXTURE_DIR)
+    transport = {s["key"]: s.get("transport") for s in payload["species"]}
+    note = "Read from the collisionModel of the Arkane input, which does not say how the parameters were obtained."
+
+    # sigma in angstrom as written; epsilon in J/mol divided by the gas constant.
+    assert transport["N2H4"] == {
+        "scientific_origin": "estimated",
+        "sigma_angstrom": 3.62,
+        "epsilon_over_k_k": pytest.approx(2866.18 / _GAS_CONSTANT, rel=1e-12),
+        "note": note,
+    }
+    assert transport["N2H4"]["epsilon_over_k_k"] == pytest.approx(344.7222, abs=1e-4)
+    assert transport["H2NN"]["sigma_angstrom"] == 3.47
+    assert transport["H2NN"]["epsilon_over_k_k"] == pytest.approx(3222.33 / _GAS_CONSTANT, rel=1e-12)
+    assert transport["H2"]["sigma_angstrom"] == 2.92
+    assert transport["H2"]["epsilon_over_k_k"] == pytest.approx(315.95 / _GAS_CONSTANT, rel=1e-12)
+    # The bath gas gives epsilon in K and the other TransportData quantities; 0 C*m is 0 D.
+    assert transport["nitrogen"] == {
+        "scientific_origin": "estimated",
+        "sigma_angstrom": 3.461,
+        "epsilon_over_k_k": 322.846,
+        "dipole_debye": 0.0,
+        "polarizability_angstrom3": 1.76,
+        "rotational_relaxation": 4.0,
+        "note": note + " Its comment reads: Jasper, ANL",
+    }
+    assert payload["solve"]["transport_sources"] == [
+        {"species_key": "H2"},
+        {"species_key": "H2NN"},
+        {"species_key": "N2H4"},
+        {"species_key": "nitrogen"},
+    ]
+    assert gap.followups == []
+
+
+def test_a_species_with_no_collision_model_gets_no_transport_block_and_no_source(tmp_path) -> None:
+    run = _copied_run(tmp_path)
+    _rewrite(
+        run / "input.py",
+        "        collisionModel = TransportData(sigma=(3.62,'angstrom'), epsilon=(2866.18,'J/mol')),\n",
+        "",
+    )
+    payload, _gap = build_network_pdep_payload(run)
+    assert "transport" not in next(s for s in payload["species"] if s["key"] == "N2H4")
+    assert payload["solve"]["transport_sources"] == [
+        {"species_key": "H2"},
+        {"species_key": "H2NN"},
+        {"species_key": "nitrogen"},
+    ]
+    NetworkPDepUploadRequest.model_validate(payload)
+
+
+def test_collision_parameters_in_units_the_builder_does_not_convert_are_left_out(tmp_path) -> None:
+    run = _copied_run(tmp_path)
+    _rewrite(run / "input.py", "sigma=(3.62,'angstrom')", "sigma=(3.62,'bohr')")
+    payload, gap = build_network_pdep_payload(run)
+    assert "transport" not in next(s for s in payload["species"] if s["key"] == "N2H4")
+    assert {"species_key": "N2H4"} not in payload["solve"]["transport_sources"]
+    assert any("collisionModel of N2H4 not converted" in item for item in gap.followups)
+
+
+@pytest.mark.parametrize(
+    ("line", "protocol"),
+    [
+        ("    activeJRotor = True,\n", {"version": 1, "resolution": "energy"}),
+        ("    activeJRotor = False,\n", {"version": 1, "resolution": "energy_angular_momentum"}),
+        ("", None),
+        ("    #activeJRotor = True,\n", None),
+    ],
+)
+def test_the_resolution_is_stated_only_where_the_input_sets_the_j_rotor(tmp_path, line, protocol) -> None:
+    run = _copied_run(tmp_path)
+    _rewrite(run / "input.py", "    activeJRotor = True,\n", line)
+    payload, _gap = build_network_pdep_payload(run)
+    assert payload["solve"].get("protocol") == protocol
+    assert "channel_treatments" not in payload["solve"]
+
+
+_SOLVE_SETTING_WARNINGS = {
+    "network_solve_energy_grid_not_stated",
+    "network_solve_lennard_jones_not_linked",
+    "network_solve_resolution_not_stated",
+    "network_channel_barrierless_treatment_not_stated",
+}
+
+
+_HYDRAZINE_WARNING_CODES = [
+    "network_wide_energy_transfer_scope",
+    "reaction_atom_map_absent",
+    "transition_state_missing_irc_evidence",
+]
+
+
+def test_the_hydrazine_deposit_stores_its_solve_settings_and_carries_none_of_the_setting_warnings(db_engine) -> None:
+    request = build_network_pdep_request(FIXTURE_DIR)
+    warnings: list = []
+    with _rolled_back_session(db_engine) as session:
+        network = persist_network_pdep_upload(session, request, created_by=None, warnings=warnings)
+        session.flush()
+        solve = session.scalars(select(NetworkSolve).where(NetworkSolve.network_id == network.id)).one()
+
+        assert solve.me_method is NetworkSolveMethod.modified_strong_collision
+        release = session.get(SoftwareRelease, solve.software_release_id)
+        assert (release.software.name, release.version, release.revision) == ("Arkane", "3.2.0", _RMG_PY_COMMIT)
+        stated = {k: v for k, v in solve.protocol_declaration.items() if v is not None}
+        assert stated == {"version": 1, "resolution": "energy"}
+        assert len(solve.bath_gases) == 1
+
+        links = session.scalars(select(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve.id)).all()
+        assert len(links) == 4
+        stored = sorted(
+            (session.get(Transport, link.transport_id).sigma_angstrom, session.get(Transport, link.transport_id).epsilon_over_k_k)
+            for link in links
+        )
+        assert stored == [
+            (2.92, pytest.approx(315.95 / _GAS_CONSTANT)),
+            (3.461, 322.846),
+            (3.47, pytest.approx(3222.33 / _GAS_CONSTANT)),
+            (3.62, pytest.approx(2866.18 / _GAS_CONSTANT)),
+        ]
+
+    codes = sorted({warning.code for warning in warnings})
+    assert not _SOLVE_SETTING_WARNINGS & set(codes)
+    assert codes == _HYDRAZINE_WARNING_CODES
+
+
+def test_the_hydrazine_deposit_warns_about_each_setting_its_run_does_not_state(tmp_path, db_engine) -> None:
+    """With the collision models and the J-rotor keyword taken out of the input, their two warnings come back."""
+    run = _copied_run(tmp_path)
+    text = (run / "input.py").read_text()
+    kept = [
+        line for line in text.splitlines(keepends=True)
+        if "collisionModel = TransportData(sigma" not in line and "activeJRotor" not in line
+    ]
+    nitrogen = "".join(kept).replace(
+        """    collisionModel = TransportData(shapeIndex=1, epsilon=(322.846,'K'), sigma=(3.461,'angstroms'), dipoleMoment=(0,'C*m'),
+    polarizability=(1.76,'angstroms^3'), rotrelaxcollnum=4.0, comment=\"\"\"Jasper, ANL\"\"\"),
+""",
+        "",
+    )
+    assert "TransportData" not in nitrogen
+    (run / "input.py").write_text(nitrogen)
+
+    request = build_network_pdep_request(run)
+    warnings: list = []
+    with _rolled_back_session(db_engine) as session:
+        persist_network_pdep_upload(session, request, created_by=None, warnings=warnings)
+        session.flush()
+    codes = {warning.code for warning in warnings}
+    assert codes & _SOLVE_SETTING_WARNINGS == {
+        "network_solve_lennard_jones_not_linked",
+        "network_solve_resolution_not_stated",
+    }
+    assert codes - _SOLVE_SETTING_WARNINGS == set(_HYDRAZINE_WARNING_CODES)
+
+
+def test_the_origin_of_a_collision_model_is_one_constant_every_transport_block_carries(monkeypatch) -> None:
+    from scripts.pdep_ingestion import builder
+
+    assert builder.COLLISION_MODEL_ORIGIN == "estimated"
+    assert builder.COLLISION_MODEL_ORIGIN_NOTE == (
+        "Read from the collisionModel of the Arkane input, which does not say how the parameters were obtained."
+    )
+    payload, _gap = build_network_pdep_payload(FIXTURE_DIR)
+    blocks = [s["transport"] for s in payload["species"] if "transport" in s]
+    assert len(blocks) == 4
+    assert {block["scientific_origin"] for block in blocks} == {"estimated"}
+
+    monkeypatch.setattr(builder, "COLLISION_MODEL_ORIGIN", "computed")
+    monkeypatch.setattr(builder, "COLLISION_MODEL_ORIGIN_NOTE", "Stated by the owner.")
+    payload, _gap = build_network_pdep_payload(FIXTURE_DIR)
+    blocks = {s["key"]: s["transport"] for s in payload["species"] if "transport" in s}
+    assert {block["scientific_origin"] for block in blocks.values()} == {"computed"}
+    assert blocks["N2H4"]["note"] == "Stated by the owner."
+    assert blocks["nitrogen"]["note"] == "Stated by the owner. Its comment reads: Jasper, ANL"

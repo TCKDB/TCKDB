@@ -35,6 +35,7 @@ from app.db.models.common import (
     NetworkRepresentationRole,
     NetworkSolveCalculationRole,
     NetworkSolveKind,
+    NetworkSolveMethod,
     NetworkStateKind,
     PressureUnit,
     TemperatureUnit,
@@ -393,7 +394,9 @@ class NetworkSolve(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     )
 
     # ME method and grain settings
-    me_method: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    me_method: Mapped[Optional[NetworkSolveMethod]] = mapped_column(
+        SAEnum(NetworkSolveMethod, name="network_solve_method"), nullable=True
+    )
     interpolation_model: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     grain_size_cm_inv: Mapped[Optional[float]] = mapped_column(Double, nullable=True)
     grain_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
