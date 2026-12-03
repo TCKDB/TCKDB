@@ -1,3 +1,4 @@
+# ruff: noqa: F811, F401
 """A reaction-family name close to a listed one is refused on every path that accepts a family name.
 
 Every refusal is paired with an acceptance of the same payload: a route that refuses everything, or a payload
@@ -10,13 +11,12 @@ import copy
 
 import pytest
 from sqlalchemy import func, select
-from tckdb_schemas.workflows.computed_reaction_upload import ComputedReactionUploadRequest
 from tckdb_schemas.workflows.transition_state_upload import TransitionStateUploadRequest
 
 from app.db.models.reaction import ReactionEntry
 from app.db.models.upload_job import UploadJob
 from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
-from tests.api.test_api_kinetics_declarations import (  # noqa: F401  (corpus is a fixture)
+from tests.api.test_api_kinetics_declarations import (
     REACTION,
     _bundle,
     _corpus_entry_states,
