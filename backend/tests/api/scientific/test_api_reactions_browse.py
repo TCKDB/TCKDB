@@ -51,22 +51,28 @@ def _entry(db_session, *, reactant_smiles="A", product_smiles="B", family=None):
     rs = make_species(db_session, smiles=reactant_smiles, inchi_key=next_inchi_key("RBRW1"))
     ps = make_species(db_session, smiles=product_smiles, inchi_key=next_inchi_key("RBRW2"))
     chem = make_chem_reaction(db_session, reactants=[rs], products=[ps])
-    if family is not None:
-        from app.db.models.reaction import ReactionFamily
-
-        fam = db_session.query(ReactionFamily).filter_by(name=family).first()
-        if fam is None:
-            fam = ReactionFamily(name=family)
-            db_session.add(fam)
-            db_session.flush()
-        chem.reaction_family_id = fam.id
-        db_session.flush()
-    return make_reaction_entry(
+    entry = make_reaction_entry(
         db_session,
         reaction=chem,
         reactant_entries=[make_species_entry(db_session, rs)],
         product_entries=[make_species_entry(db_session, ps)],
     )
+    _state_family(db_session, entry, family)
+    return entry
+
+
+def _state_family(db_session, entry, family):
+    if family is None:
+        return
+    from app.db.models.reaction import ReactionFamily
+
+    fam = db_session.query(ReactionFamily).filter_by(name=family).first()
+    if fam is None:
+        fam = ReactionFamily(name=family)
+        db_session.add(fam)
+        db_session.flush()
+    entry.reaction_family_id = fam.id
+    db_session.flush()
 
 
 def _entry_multi(db_session, *, reactant_smiles: list[str], product_smiles: list[str]):
@@ -147,6 +153,35 @@ def test_family_filter_narrows_results(client, db_session):
     body = client.get(_browse_url(family="h_abstraction")).json()
     refs = {r["reaction_entry_ref"] for r in body["records"]}
     assert refs == {matching.public_ref}
+
+
+def test_family_filter_returns_only_the_entries_that_state_it_when_the_mirror_entry_states_another(client, db_session):
+    addition = _entry(db_session, reactant_smiles="C", product_smiles="N", family="R_Addition_MultipleBond")
+    reaction = addition.reaction
+    by_role = {p.role.value: p.species_entry for p in addition.structure_participants}
+    scission = make_reaction_entry(
+        db_session, reaction=reaction, reactant_entries=[by_role["product"]], product_entries=[by_role["reactant"]]
+    )
+    _state_family(db_session, scission, "H_Abstraction")
+    unstated = make_reaction_entry(
+        db_session, reaction=reaction, reactant_entries=[by_role["reactant"]], product_entries=[by_role["product"]]
+    )
+    assert addition.reaction_id == scission.reaction_id == unstated.reaction_id
+
+    def found(family):
+        return [
+            (r["reaction_entry_ref"], r["family"]) for r in client.get(_browse_url(family=family)).json()["records"]
+        ]
+
+    assert found("R_Addition_MultipleBond") == [(addition.public_ref, "R_Addition_MultipleBond")]
+    assert found("H_Abstraction") == [(scission.public_ref, "H_Abstraction")]
+    everything = client.get(_browse_url(reactant_smiles="C")).json()["records"]
+    assert {r["reaction_entry_ref"]: r["family"] for r in everything} == {
+        addition.public_ref: "R_Addition_MultipleBond",
+        unstated.public_ref: None,
+    }
+    families = {f["value"]: f["count"] for f in client.get("/api/v1/scientific/meta/reaction-families").json()["results"]}
+    assert (families["R_Addition_MultipleBond"], families["H_Abstraction"], families["Disproportionation"]) == (1, 1, 0)
 
 
 def test_unknown_family_returns_empty_not_422(client, db_session):

@@ -247,7 +247,7 @@ def search_reactions(
         entries = [
             e
             for e in entries
-            if chem_reactions[e.reaction_id].reaction_family_id == family.id
+            if e.reaction_family_id == family.id
         ]
 
     # Bulk fetch review badges for the entries.
@@ -317,9 +317,9 @@ def search_reactions(
 
     family_name_by_id: dict[int, str] = {}
     family_ids = {
-        chem_reactions[e.reaction_id].reaction_family_id
+        e.reaction_family_id
         for e in entries
-        if chem_reactions[e.reaction_id].reaction_family_id is not None
+        if e.reaction_family_id is not None
     }
     if family_ids:
         family_name_by_id = {
@@ -502,7 +502,7 @@ def browse_reactions(
         entries = [
             e
             for e in entries
-            if chem_reactions[e.reaction_id].reaction_family_id == family.id
+            if e.reaction_family_id == family.id
         ]
         if not entries:
             return _empty_browse_response(request, offset, limit)
@@ -582,9 +582,9 @@ def browse_reactions(
 
     family_name_by_id: dict[int, str] = {}
     family_ids = {
-        chem_reactions[e.reaction_id].reaction_family_id
+        e.reaction_family_id
         for e in entries
-        if chem_reactions[e.reaction_id].reaction_family_id is not None
+        if e.reaction_family_id is not None
     }
     if family_ids:
         family_name_by_id = {
@@ -1181,8 +1181,8 @@ def _materialize_and_sort_reaction_records(
                 equation=equation,
                 entry_orientation=entry_orientation_by_entry[e.id],
                 family=(
-                    family_name_by_id.get(chem.reaction_family_id)
-                    if chem.reaction_family_id is not None
+                    family_name_by_id.get(e.reaction_family_id)
+                    if e.reaction_family_id is not None
                     else None
                 ),
                 deposit_position=deposit_position_by_entry[e.id],

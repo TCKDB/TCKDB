@@ -482,6 +482,40 @@ def _post_stored_entry_rate(client, corpus, **extra):
     )
 
 
+def _corpus_entry_states(db_session, corpus, family: str) -> None:
+    from app.db.models.reaction import ReactionFamily
+
+    corpus.entry.reaction_family = db_session.scalars(select(ReactionFamily).where(ReactionFamily.name == family)).one()
+    db_session.flush()
+
+
+def test_a_rate_on_a_stored_entry_that_names_another_family_is_refused(client, db_session, corpus):
+    _corpus_entry_states(db_session, corpus, "R_Recombination")
+    before = _count(db_session, Kinetics)
+
+    refused = _post_stored_entry_rate(client, corpus, reaction={**REACTION, "reaction_family": "H_Abstraction"})
+
+    assert refused.status_code == 422, refused.text[:400]
+    assert refused.json()["code"] == "reaction_family_conflict"
+    assert refused.json()["context"] == {"recorded_family": "R_Recombination", "supplied_family": "H_Abstraction"}
+    assert _count(db_session, Kinetics) == before
+    assert corpus.entry.reaction_family.name == "R_Recombination"
+
+    same = _post_stored_entry_rate(client, corpus, reaction={**REACTION, "reaction_family": "R_Recombination"})
+    assert same.status_code == 201, same.text[:400]
+    assert [w["code"] for w in same.json().get("warnings", [])].count("reaction_family_not_applied") == 0
+    assert _latest(db_session).reaction_entry_id == corpus.entry.id
+
+
+def test_a_family_named_for_a_stored_entry_that_states_none_is_not_written_and_says_so(client, db_session, corpus):
+    response = _post_stored_entry_rate(client, corpus, reaction={**REACTION, "reaction_family": "R_Recombination"})
+
+    assert response.status_code == 201, response.text[:400]
+    assert [w["code"] for w in response.json()["warnings"]].count("reaction_family_not_applied") == 1
+    db_session.refresh(corpus.entry)
+    assert (corpus.entry.reaction_family_id, corpus.entry.reaction_family_raw) == (None, None)
+
+
 def test_a_resolved_channel_target_names_a_transition_state_of_the_records_reaction(client, db_session, corpus):
     target = {"kind": "resolved_channel", "transition_state_entry_ref": corpus.ts_entry.public_ref}
     response = _post_stored_entry_rate(client, corpus, determination=_determination("ts-run", target=target))

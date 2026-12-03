@@ -27,6 +27,7 @@ from app.db.models.common import MoleculeKind, ReactionRole
 from app.db.models.geometry import GeometryAtom
 from app.db.models.reaction import (
     ChemReaction,
+    ReactionEntry,
     ReactionEntryStructureParticipant,
     ReactionFamily,
     ReactionParticipant,
@@ -983,42 +984,73 @@ def resolve_reaction_family(
     )
 
 
+def reaction_family_columns(
+    session: Session, reaction_family: str | None, reaction_family_source_note: str | None
+) -> dict[str, object]:
+    """The family columns of a new reaction entry: the seeded row, or the depositor's text."""
+    seeded = resolve_reaction_family(session, reaction_family)
+    return {
+        "reaction_family": seeded,
+        "reaction_family_raw": None if seeded is not None else normalize_optional_text(reaction_family),
+        "reaction_family_source_note": normalize_optional_text(reaction_family_source_note),
+    }
+
+
 def _reaction_family_conflict(*, recorded: str | None, supplied: str | None) -> CodedValueError:
     """The family-conflict refusal; a side that is ``None`` is depositor text and is not named."""
     named = {key: value for key, value in (("recorded_family", recorded), ("supplied_family", supplied)) if value}
     if recorded is not None and supplied is not None:
         detail = (
-            f"This reaction is already recorded under reaction family {recorded!r}, but the deposit "
+            f"This reaction entry is already recorded under reaction family {recorded!r}, but the deposit "
             f"names {supplied!r}."
         )
     elif recorded is not None:
         detail = (
-            f"This reaction is already recorded under reaction family {recorded!r}, but the deposit "
+            f"This reaction entry is already recorded under reaction family {recorded!r}, but the deposit "
             "names a family that is not in the seeded vocabulary."
         )
     elif supplied is not None:
         detail = (
-            "This reaction is already recorded under a reaction family that is not in the seeded "
+            "This reaction entry is already recorded under a reaction family that is not in the seeded "
             f"vocabulary, but the deposit names {supplied!r}."
         )
     else:
         detail = (
-            "This reaction is already recorded under a different reaction family that is not in the "
+            "This reaction entry is already recorded under a different reaction family that is not in the "
             "seeded vocabulary, and the deposit names another one."
         )
     return CodedValueError(
         W_REACTION_FAMILY_CONFLICT,
-        detail + " A reaction has one family; deposit it under the recorded family.",
+        detail + " A reaction entry has one family; state the recorded family or none.",
         context=named,
         message_prefix=False,
     )
 
 
+def entry_states_family(session: Session, entry: ReactionEntry, reaction_family: str | None) -> bool:
+    """Whether an already-deposited entry states the family a deposit names for it.
+
+    ``False`` when the entry states no family: the deposit's family is not written to it.
+
+    :raises CodedValueError: ``reaction_family_conflict`` when the entry states another family.
+    """
+    supplied = reaction_family_columns(session, reaction_family, None)
+    seeded: ReactionFamily | None = supplied["reaction_family"]  # type: ignore[assignment]
+    recorded = entry.reaction_family
+    if recorded is None and entry.reaction_family_raw is None:
+        return False
+    if (recorded.id if recorded else None) != (seeded.id if seeded else None) or (
+        entry.reaction_family_raw != supplied["reaction_family_raw"]
+    ):
+        raise _reaction_family_conflict(
+            recorded=recorded.name if recorded else None, supplied=seeded.name if seeded else None
+        )
+    return True
+
+
 def resolve_chem_reaction(
     session: Session,
     *,
-    reaction_family: str | None = None,
-    reaction_family_source_note: str | None = None,
     reactant_stoichiometry: Mapping[int, int],
     product_stoichiometry: Mapping[int, int],
 ) -> ChemReaction:
@@ -1026,11 +1058,10 @@ def resolve_chem_reaction(
 
     The reaction is the unordered pair of the two sides: an upload written in the opposite
     orientation of a stored reaction resolves to that reaction. A new row stores the reactants
-    as side 1 and the products as side 2; the numbers carry no meaning.
+    as side 1 and the products as side 2; the numbers carry no meaning. The reaction family is
+    stated on the reaction entry (:func:`reaction_family_columns`).
 
     :param session: Active SQLAlchemy session.
-    :param reaction_family: Optional reaction-family label using RMG family names.
-    :param reaction_family_source_note: Optional provenance note for non-canonical family labels.
     :param reactant_stoichiometry: Compressed reactant stoichiometry keyed by ``species_id``.
     :param product_stoichiometry: Compressed product stoichiometry keyed by ``species_id``.
     :returns: Existing or newly created ``ChemReaction`` row.
@@ -1047,14 +1078,6 @@ def resolve_chem_reaction(
         product_stoichiometry=product_stoichiometry,
     )
 
-    resolved_reaction_family = resolve_reaction_family(session, reaction_family)
-    reaction_family_raw = (
-        normalize_optional_text(reaction_family)
-        if resolved_reaction_family is None
-        else None
-    )
-    normalized_source_note = normalize_optional_text(reaction_family_source_note)
-
     stoichiometry_hash = reaction_stoichiometry_hash(reactant_stoichiometry, product_stoichiometry)
     chem_reaction = session.scalar(
         select(ChemReaction).where(
@@ -1063,42 +1086,11 @@ def resolve_chem_reaction(
         )
     )
     if chem_reaction is not None:
-        recorded_seeded = chem_reaction.reaction_family
-        recorded_raw = chem_reaction.reaction_family_raw
-        if resolved_reaction_family is not None:
-            if recorded_seeded is None and recorded_raw is None:
-                chem_reaction.reaction_family = resolved_reaction_family
-            elif recorded_seeded is None or recorded_seeded.id != resolved_reaction_family.id:
-                # Recorded under another seeded family, or under depositor text. Only the
-                # seeded side is named.
-                raise _reaction_family_conflict(
-                    recorded=recorded_seeded.name if recorded_seeded is not None else None,
-                    supplied=resolved_reaction_family.name,
-                )
-        elif reaction_family_raw is not None:
-            if recorded_seeded is not None:
-                raise _reaction_family_conflict(recorded=recorded_seeded.name, supplied=None)
-            if recorded_raw is None:
-                chem_reaction.reaction_family_raw = reaction_family_raw
-                chem_reaction.reaction_family_source_note = normalized_source_note
-            elif recorded_raw != reaction_family_raw:
-                raise _reaction_family_conflict(recorded=None, supplied=None)
-            elif (
-                chem_reaction.reaction_family_source_note is None
-                and normalized_source_note is not None
-            ):
-                chem_reaction.reaction_family_source_note = normalized_source_note
-        session.flush()
         return chem_reaction
 
     try:
         with session.begin_nested():
-            chem_reaction = ChemReaction(
-                stoichiometry_hash=stoichiometry_hash,
-                reaction_family=resolved_reaction_family,
-                reaction_family_raw=reaction_family_raw,
-                reaction_family_source_note=normalized_source_note,
-            )
+            chem_reaction = ChemReaction(stoichiometry_hash=stoichiometry_hash)
             session.add(chem_reaction)
             session.flush()
 

@@ -2266,9 +2266,10 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/reaction_resolution.py",
             shape=Shape.relationship,
             note=(
-                "The deposit resolves to a stored reaction recorded under a different reaction "
-                "family. context carries recorded_family and supplied_family only for a side that "
-                "is a seeded vocabulary name; depositor-supplied family text is never echoed."
+                "A kinetics upload anchored to an already-deposited reaction entry names a reaction "
+                "family other than the one that entry states. context carries recorded_family and "
+                "supplied_family only for a side that is a seeded vocabulary name; depositor-supplied "
+                "family text is never echoed."
             )),
     ApiCode("reaction_mass_balance_failed", 422, Surface.coded_exception,
             "backend/app/services/reaction_resolution.py",

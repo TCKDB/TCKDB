@@ -59,17 +59,26 @@ class World:
         *,
         reversible: bool = True,
         family: str | None = None,
+        raw: str | None = None,
         created_at: str | None = None,
     ) -> tuple[int, int]:
         """A graph reaction with one entry written in the same orientation; ``(reaction id, entry id)``."""
         self._count += 1
         reaction = self.conn.scalar(
             text(
-                "INSERT INTO chem_reaction (reversible, stoichiometry_hash, reaction_family_id, created_at) VALUES "
-                "(:rev, :h, (SELECT id FROM reaction_family WHERE name = :family), "
+                "INSERT INTO chem_reaction (reversible, stoichiometry_hash, reaction_family_id, reaction_family_raw, "
+                "reaction_family_source_note, created_at) VALUES "
+                "(:rev, :h, (SELECT id FROM reaction_family WHERE name = :family), :raw, :note, "
                 "COALESCE(CAST(:at AS timestamp), now())) RETURNING id"
             ),
-            {"rev": reversible, "h": _old_hash(f"reaction-{self._count}"), "family": family, "at": created_at},
+            {
+                "rev": reversible,
+                "h": _old_hash(f"reaction-{self._count}"),
+                "family": family,
+                "raw": raw,
+                "note": "depositor note" if raw else None,
+                "at": created_at,
+            },
         )
         entry = self.conn.scalar(text("INSERT INTO reaction_entry (reaction_id) VALUES (:r) RETURNING id"), {"r": reaction})
         for role, names in (("reactant", reactants), ("product", products)):
@@ -339,33 +348,62 @@ def test_an_approved_rate_is_marked_one_way_through_a_declared_repair_and_stays_
         conn.execute(text("UPDATE kinetics SET reversible = true WHERE id = :i"), {"i": approved})
 
 
-def test_the_survivor_takes_the_one_family_and_two_families_stop_the_upgrade(scratch_db):
+def _entry_families(conn) -> list[tuple]:
+    return conn.execute(
+        text(
+            "SELECT e.id, e.reaction_id, f.name, e.reaction_family_raw, e.reaction_family_source_note "
+            "FROM reaction_entry e LEFT JOIN reaction_family f ON f.id = e.reaction_family_id ORDER BY e.id"
+        )
+    ).all()
+
+
+def test_a_mirror_pair_under_two_families_merges_and_each_entry_keeps_its_own(scratch_db):
     engine, env = scratch_db
     with engine.begin() as conn:
         world = World(conn)
-        bare, _ = world.reaction(["ch4", "oh"], ["ch3", "h2o"])
-        named, _ = world.reaction(["ch3", "h2o"], ["ch4", "oh"], family="H_Abstraction")
-        other, _ = world.reaction(["ch4", "oh"], ["ch3", "h2o"], reversible=False, family="Disproportionation")
-        refs = dict(conn.execute(text("SELECT id, public_ref FROM chem_reaction")).all())
+        kept, addition = world.reaction(["ch4", "oh"], ["ch3", "h2o"], family="R_Addition_MultipleBond")
+        merged, scission = world.reaction(["ch3", "h2o"], ["ch4", "oh"], family="H_Abstraction")
 
-    stopped = _alembic("upgrade", REVISION, env, check=False)
-    assert stopped.returncode != 0
-    assert "reactions that would merge state different families" in stopped.stderr
-    assert all(refs[reaction] in stopped.stderr for reaction in (bare, named, other))
-    with engine.begin() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == PREVIOUS
-        assert conn.scalars(text("SELECT reversible FROM chem_reaction ORDER BY id")).all() == [True, True, False]
-        conn.execute(text("UPDATE chem_reaction SET reaction_family_id = NULL WHERE id = :i"), {"i": other})
-
-    _upgrade(env)
+    done = _upgrade(env)
 
     with engine.connect() as conn:
-        assert conn.execute(
-            text(
-                "SELECT r.id, f.name, r.merged_into_chem_reaction_id FROM chem_reaction r "
-                "LEFT JOIN reaction_family f ON f.id = r.reaction_family_id ORDER BY r.id"
-            )
-        ).all() == [(bare, "H_Abstraction", None), (named, "H_Abstraction", bare), (other, None, bare)]
+        assert _reactions(conn)[merged][1] == kept
+        assert _entry_families(conn) == [
+            (addition, kept, "R_Addition_MultipleBond", None, None),
+            (scission, kept, "H_Abstraction", None, None),
+        ]
+        columns = set(
+            conn.scalars(text("SELECT column_name FROM information_schema.columns WHERE table_name = 'chem_reaction'"))
+        )
+        assert not {"reaction_family_id", "reaction_family_raw", "reaction_family_source_note"} & columns
+    assert "reaction_entries_given_family=2" in done.stdout
+
+
+def test_a_group_of_four_keeps_four_families_and_an_entry_with_none_gets_none(scratch_db):
+    engine, env = scratch_db
+    with engine.begin() as conn:
+        world = World(conn)
+        first, bare = world.reaction(["ch4", "oh"], ["ch3", "h2o"], created_at="2026-01-01")
+        _, seeded = world.reaction(["ch3", "h2o"], ["ch4", "oh"], family="H_Abstraction", created_at="2026-02-01")
+        _, other = world.reaction(
+            ["ch4", "oh"], ["ch3", "h2o"], reversible=False, family="Disproportionation", created_at="2026-03-01"
+        )
+        _, raw = world.reaction(["ch3", "h2o"], ["ch4", "oh"], raw="my own family", created_at="2026-04-01")
+        # A reaction that merges with nothing keeps its family on its one entry too.
+        alone, lone = world.reaction(["ch4"], ["ch4"], family="Intra_Disproportionation", created_at="2026-05-01")
+
+    done = _upgrade(env)
+
+    with engine.connect() as conn:
+        assert _entry_families(conn) == [
+            (bare, first, None, None, None),
+            (seeded, first, "H_Abstraction", None, None),
+            (other, first, "Disproportionation", None, None),
+            (raw, first, None, "my own family", "depositor note"),
+            (lone, alone, "Intra_Disproportionation", None, None),
+        ]
+    assert "reactions_merged=3" in done.stdout
+    assert "reaction_entries_given_family=4" in done.stdout
 
 
 def test_each_condition_the_step_may_not_decide_stops_the_upgrade_with_a_list(scratch_db):
@@ -530,7 +568,7 @@ def test_running_the_merge_again_changes_nothing(scratch_db):
         report = merge_reaction_identity(session)
         session.commit()
     assert (report.reactions_examined, report.reactions_rekeyed, report.reactions_merged) == (2, 0, 0)
-    assert (report.reaction_entries_moved, report.families_taken, report.merged_refs) == (0, 0, [])
+    assert (report.reaction_entries_moved, report.reaction_entries_given_family, report.merged_refs) == (0, 0, [])
     with engine.connect() as conn:
         assert snapshot(conn) == before
 

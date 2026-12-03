@@ -1317,10 +1317,10 @@ def _build_reaction_record(
     review_status = _reaction_entry_review(session, reaction_entry_id)
 
     family = None
-    if reaction.reaction_family_id is not None:
+    if entry.reaction_family_id is not None:
         family = session.scalar(
             select(ReactionFamily.name).where(
-                ReactionFamily.id == reaction.reaction_family_id
+                ReactionFamily.id == entry.reaction_family_id
             )
         )
 

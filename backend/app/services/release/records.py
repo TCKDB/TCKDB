@@ -844,7 +844,7 @@ def _reaction_entry_identities(
             entry.c.id,
             entry.c.public_ref,
             reaction.c.public_ref.label("reaction_ref"),
-            reaction.c.reaction_family_raw,
+            entry.c.reaction_family_raw,
         )
         .select_from(entry.join(reaction, entry.c.reaction_id == reaction.c.id))
         .where(entry.c.id.in_(ids))

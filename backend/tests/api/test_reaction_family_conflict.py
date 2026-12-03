@@ -1,9 +1,4 @@
-"""A reaction deposited twice under different families is refused with a coded error.
-
-All three conflict shapes are refused with ``reaction_family_conflict``: seeded against seeded, raw
-against raw, and seeded against raw in either order. A refusal names a family only when that side is
-in the seeded vocabulary, never depositor text.
-"""
+"""A reaction family is stated by the reaction entry: each deposit's entry keeps the family it states."""
 
 from __future__ import annotations
 
@@ -23,52 +18,45 @@ _SEEDED = ("H_Abstraction", "Disproportionation")
 
 def _post(client, family):
     body = {**_BODY, "reaction_family": family}
-    if family not in _SEEDED:
+    if family is not None and family not in _SEEDED:
         body["reaction_family_source_note"] = "depositor note"  # required for a non-seeded family
     return client.post("/api/v1/uploads/reactions", json=body)
 
 
-def test_seeded_family_conflict_is_coded(client):
-    assert _post(client, "H_Abstraction").status_code == 201
-    resp = _post(client, "Disproportionation")
-    assert resp.status_code == 422
-    body = resp.json()
-    assert body["code"] == "reaction_family_conflict"
-    assert body["context"] == {"recorded_family": "H_Abstraction", "supplied_family": "Disproportionation"}
+def _stored(client, response) -> dict:
+    """The family columns of the entry a deposit created, with the family's name."""
+    assert response.status_code == 201, response.text[:400]
+    entry = client.get(f"/api/v1/reaction-entries/{response.json()['id']}").json()
+    return {
+        "reaction_id": entry["reaction_id"],
+        "seeded": entry["reaction_family_id"] is not None,
+        "raw": entry["reaction_family_raw"],
+        "note": entry["reaction_family_source_note"],
+    }
 
 
-def test_raw_family_conflict_does_not_quote_depositor_text(client):
-    assert _post(client, "my secret family alpha").status_code == 201
-    resp = _post(client, "my secret family beta")
-    assert resp.status_code == 422
-    assert resp.json()["code"] == "reaction_family_conflict"
-    assert resp.json()["context"] == {}
-    assert "alpha" not in resp.text and "beta" not in resp.text
+def _family_of(db_session, response) -> str | None:
+    from app.db.models.reaction import ReactionEntry
+
+    entry = db_session.get(ReactionEntry, response.json()["id"])
+    return entry.reaction_family.name if entry.reaction_family else None
 
 
-def test_recorded_seeded_against_supplied_raw_is_refused(client):
-    assert _post(client, "H_Abstraction").status_code == 201
-    resp = _post(client, "my secret family beta")
-    assert resp.status_code == 422
-    body = resp.json()
-    assert body["code"] == "reaction_family_conflict"
-    assert body["context"] == {"recorded_family": "H_Abstraction"}
-    assert "beta" not in resp.text
+def test_one_reaction_deposited_under_four_families_keeps_one_per_entry(client, db_session):
+    deposits = [_post(client, family) for family in ("H_Abstraction", "Disproportionation", "my own family", None)]
+    stored = [_stored(client, response) for response in deposits]
 
-
-def test_recorded_raw_against_supplied_seeded_is_refused(client):
-    assert _post(client, "my secret family alpha").status_code == 201
-    resp = _post(client, "H_Abstraction")
-    assert resp.status_code == 422
-    body = resp.json()
-    assert body["code"] == "reaction_family_conflict"
-    assert body["context"] == {"supplied_family": "H_Abstraction"}
-    assert "alpha" not in resp.text
-
-
-def test_same_family_twice_is_accepted(client):
-    assert _post(client, "H_Abstraction").status_code == 201
-    assert _post(client, "H_Abstraction").status_code == 201
+    assert len({row["reaction_id"] for row in stored}) == 1
+    assert len({response.json()["id"] for response in deposits}) == 4
+    assert [_family_of(db_session, response) for response in deposits] == ["H_Abstraction", "Disproportionation", None, None]
+    assert [(row["seeded"], row["raw"], row["note"]) for row in stored] == [
+        (True, None, None),
+        (True, None, None),
+        (False, "my own family", "depositor note"),
+        (False, None, None),
+    ]
+    reaction = client.get(f"/api/v1/reactions/{stored[0]['reaction_id']}").json()
+    assert not {"reaction_family_id", "reaction_family_raw", "reaction_family_source_note"} & set(reaction)
 
 
 def _post_mirror(client, family):
@@ -79,21 +67,28 @@ def _post_mirror(client, family):
     )
 
 
-def test_the_reaction_written_the_other_way_under_another_family_is_refused(client):
-    assert _post(client, "H_Abstraction").status_code == 201
-    resp = _post_mirror(client, "Disproportionation")
-    assert resp.status_code == 422
-    body = resp.json()
-    assert body["code"] == "reaction_family_conflict"
-    assert body["context"] == {"recorded_family": "H_Abstraction", "supplied_family": "Disproportionation"}
-
-
-def test_the_reaction_written_the_other_way_under_the_same_family_is_accepted(client):
+def test_the_reaction_written_the_other_way_under_another_family_keeps_both_families(client, db_session):
     first = _post(client, "H_Abstraction")
-    mirror = _post_mirror(client, "H_Abstraction")
+    mirror = _post_mirror(client, "Disproportionation")
     assert first.status_code == 201 and mirror.status_code == 201, mirror.text[:400]
     assert first.json()["reaction_id"] == mirror.json()["reaction_id"]
     assert first.json()["id"] != mirror.json()["id"]
+    assert _family_of(db_session, first) == "H_Abstraction"
+    assert _family_of(db_session, mirror) == "Disproportionation"
+
+    def searched(family):
+        response = client.post(
+            "/api/v1/scientific/reactions/search",
+            json={"reactants": ["CC", "[OH]"], "products": ["C[CH2]", "O"], "orientation": "any", "family": family},
+        )
+        assert response.status_code == 200, response.text[:400]
+        return [(record["reaction_entry_ref"], record["family"]) for record in response.json()["records"]]
+
+    from app.db.models.reaction import ReactionEntry
+
+    first_ref, mirror_ref = (db_session.get(ReactionEntry, r.json()["id"]).public_ref for r in (first, mirror))
+    assert searched("H_Abstraction") == [(first_ref, "H_Abstraction")]
+    assert searched("Disproportionation") == [(mirror_ref, "Disproportionation")]
 
 
 # ---------------------------------------------------------------------------
@@ -157,7 +152,7 @@ def _bundle(family):
     }
 
 
-def test_bundle_family_is_not_applied_to_a_kinetics_fit_of_another_reaction(client):
+def test_bundle_family_is_not_applied_to_a_kinetics_fit_of_another_reaction(client, db_session):
     other = {
         "reactants": [
             {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},
@@ -169,6 +164,24 @@ def test_bundle_family_is_not_applied_to_a_kinetics_fit_of_another_reaction(clie
         ],
         "reaction_family": "H_Abstraction",
     }
-    assert client.post("/api/v1/uploads/reactions", json=other).status_code == 201
+    standalone = client.post("/api/v1/uploads/reactions", json=other)
+    assert standalone.status_code == 201
     resp = client.post("/api/v1/uploads/computed-reaction", json=_bundle("Disproportionation"))
     assert resp.status_code == 201, resp.text[:600]
+
+    from sqlalchemy import select
+
+    from app.db.models.reaction import ReactionEntry, ReactionFamily
+
+    stated = db_session.execute(
+        select(ReactionEntry.reaction_id, ReactionFamily.name)
+        .outerjoin(ReactionFamily, ReactionFamily.id == ReactionEntry.reaction_family_id)
+        .order_by(ReactionEntry.id)
+    ).all()
+    other_reaction = standalone.json()["reaction_id"]
+    # The standalone entry, the bundle's own entry, and the entry of the fit for the other reaction.
+    assert [(reaction == other_reaction, family) for reaction, family in stated] == [
+        (True, "H_Abstraction"),
+        (False, "Disproportionation"),
+        (True, None),
+    ]

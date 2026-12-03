@@ -673,7 +673,7 @@ def resolve_seed(
             .join(ChemReaction, ChemReaction.id == ReactionEntry.reaction_id)
             .join(
                 ReactionFamily,
-                ReactionFamily.id == ChemReaction.reaction_family_id,
+                ReactionFamily.id == ReactionEntry.reaction_family_id,
             )
             .where(ReactionFamily.name == seed.reaction_family, ChemReaction.merged_into_chem_reaction_id.is_(None))
         ).all()
@@ -1160,10 +1160,10 @@ def _build_reaction_record(
         return None, []
     reaction = session.get(ChemReaction, entry.reaction_id)
     family = None
-    if reaction is not None and reaction.reaction_family_id is not None:
+    if entry.reaction_family_id is not None:
         family = session.scalar(
             select(ReactionFamily.name).where(
-                ReactionFamily.id == reaction.reaction_family_id
+                ReactionFamily.id == entry.reaction_family_id
             )
         )
 

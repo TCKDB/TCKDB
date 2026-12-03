@@ -12068,39 +12068,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "reaction_family_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reaction Family Id"
-          },
-          "reaction_family_raw": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reaction Family Raw"
-          },
-          "reaction_family_source_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reaction Family Source Note"
-          },
           "stoichiometry_hash": {
             "anyOf": [
               {
@@ -46152,6 +46119,39 @@
             "title": "Id",
             "type": "integer"
           },
+          "reaction_family_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Family Id"
+          },
+          "reaction_family_raw": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Family Raw"
+          },
+          "reaction_family_source_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Family Source Note"
+          },
           "reaction_id": {
             "title": "Reaction Id",
             "type": "integer"
@@ -74654,7 +74654,7 @@
         "type": "object"
       },
       "TransitionStateReactionContext": {
-        "description": "Lightweight reaction-entry context for a TS / TS-entry record.\n\nCarries refs (always present when the underlying row exists) and a\nrendered ``equation`` string (``\"A + B = C + D\"``, the entry's two sides\nas it writes them; the arrow of a rate is on the kinetics record). ``family`` is the reaction-family name\nwhen one is attached to the parent ``chem_reaction`` row.",
+        "description": "Lightweight reaction-entry context for a TS / TS-entry record.\n\nCarries refs (always present when the underlying row exists) and a\nrendered ``equation`` string (``\"A + B = C + D\"``, the entry's two sides\nas it writes them; the arrow of a rate is on the kinetics record). ``family`` is the reaction-family name\nthe reaction entry states, when it states one.",
         "properties": {
           "equation": {
             "anyOf": [

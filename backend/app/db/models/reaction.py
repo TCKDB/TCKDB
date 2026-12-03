@@ -33,7 +33,7 @@ class ReactionFamily(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
 
-    reactions: Mapped[list["ChemReaction"]] = relationship(
+    entries: Mapped[list["ReactionEntry"]] = relationship(
         back_populates="reaction_family"
     )
 
@@ -52,22 +52,10 @@ class ChemReaction(Base, TimestampMixin, PublicRefMixin):
         ForeignKey("chem_reaction.id", deferrable=True, initially="IMMEDIATE"),
         nullable=True,
     )
-    reaction_family_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger,
-        ForeignKey("reaction_family.id", deferrable=True, initially="IMMEDIATE"),
-        nullable=True,
-    )
-    reaction_family_raw: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    reaction_family_source_note: Mapped[Optional[str]] = mapped_column(
-        Text, nullable=True
-    )
 
     participants: Mapped[list["ReactionParticipant"]] = relationship(
         back_populates="reaction",
         cascade="all, delete-orphan",
-    )
-    reaction_family: Mapped[Optional["ReactionFamily"]] = relationship(
-        back_populates="reactions"
     )
     entries: Mapped[list["ReactionEntry"]] = relationship(
         back_populates="reaction",
@@ -75,10 +63,6 @@ class ChemReaction(Base, TimestampMixin, PublicRefMixin):
     )
 
     __table_args__ = (
-        CheckConstraint(
-            "reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL",
-            name="reaction_family_raw_requires_source_note",
-        ),
         # Unique over LIVE reactions; a merged-away reaction keeps its hash.
         Index(
             "uq_chem_reaction_stoichiometry_hash",
@@ -137,8 +121,19 @@ class ReactionEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
         ForeignKey("chem_reaction.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
     )
+    #: The family of the reaction as this entry writes it. A family names a direction (an addition and its mirror
+    #: scission are one reaction), so it is stated here and not on the reaction.
+    reaction_family_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger,
+        ForeignKey("reaction_family.id", deferrable=True, initially="IMMEDIATE"),
+        nullable=True,
+        index=True,
+    )
+    reaction_family_raw: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    reaction_family_source_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     reaction: Mapped["ChemReaction"] = relationship(back_populates="entries")
+    reaction_family: Mapped[Optional["ReactionFamily"]] = relationship(back_populates="entries")
     structure_participants: Mapped[list["ReactionEntryStructureParticipant"]] = (
         relationship(
             back_populates="reaction_entry",

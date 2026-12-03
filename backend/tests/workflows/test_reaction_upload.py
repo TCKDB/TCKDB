@@ -151,8 +151,10 @@ def test_persist_reaction_upload_creates_graph_and_entry_layers(db_conn) -> None
             ).all()
             assert len(graph_participants) == 2
 
-            assert {p.side for p in graph_participants} == {1, 2}
-            assert sorted(p.stoichiometry for p in graph_participants) == [1, 2]
+            assert {p.species.smiles: (p.side, p.stoichiometry) for p in graph_participants} == {
+                "[H]": (1, 2),
+                "[H][H]": (2, 1),
+            }
 
             structured_participants = session.scalars(
                 select(ReactionEntryStructureParticipant).where(

@@ -680,12 +680,14 @@ class TestReactionLookup:
             },
         )
         rxn = next(r for r in resp.json()["results"] if r["resource_type"] == "reaction")
-        assert "reversible" not in rxn["summary"]
+        # A reaction states neither reversibility nor a family: its kinetics records and its entries do.
+        assert rxn["summary"] == {}
         assert rxn["links"]["self"].startswith("/api/v1/reactions/")
+        (entry,) = [r for r in resp.json()["results"] if r["resource_type"] == "reaction_entry"]
         # The identifier is what a client filters on; the display name is
         # derived at read time and is never stored.
-        assert rxn["summary"]["reaction_family"] == "intra_H_migration"
-        assert rxn["summary"]["reaction_family_display"] == "Intra Hydrogen migration"
+        assert entry["summary"]["reaction_family"] == "intra_H_migration"
+        assert entry["summary"]["reaction_family_display"] == "Intra Hydrogen migration"
 
     def test_the_reaction_is_found_whichever_way_round_it_is_asked_for(self, client):
         client.post("/api/v1/uploads/reactions", json=_reaction_payload())
@@ -737,9 +739,12 @@ class TestReactionLookup:
         assert "participants" in entry["summary"]
         participants = entry["summary"]["participants"]
         assert len(participants) >= 1
+        assert [(p["role"], p["index"], p["smiles"]) for p in participants] == [
+            ("reactant", 1, "CC=O"),
+            ("product", 1, "C=CO"),
+        ]
         p = participants[0]
-        assert p["side"] in ("reactant", "product")
-        assert "index" in p
+        assert "side" not in p
         assert "species_entry_id" in p
         assert "species_id" in p
         assert "smiles" in p

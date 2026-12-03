@@ -48,7 +48,7 @@ from app.chemistry.reaction_family_display import reaction_family_display_name
 from app.db.models.calculation import Calculation
 from app.db.models.common import CalculationRecordKind
 from app.db.models.level_of_theory import LevelOfTheory
-from app.db.models.reaction import ChemReaction, ReactionFamily
+from app.db.models.reaction import ReactionEntry, ReactionFamily
 from app.db.models.software import Software, SoftwareRelease
 from app.db.models.workflow import WorkflowTool, WorkflowToolRelease
 from app.services.software_resolution import software_name_clause, workflow_tool_name_clause
@@ -284,9 +284,11 @@ def list_workflow_tool_versions(
 def list_reaction_families(session: Session) -> list[dict]:
     """Canonical reaction families with usage counts (0 if unused).
 
-    Lists the seeded ``reaction_family`` vocabulary and how many reactions
-    reference each — the discoverable set of valid ``family=`` filter
-    values for reaction search.
+    Lists the seeded ``reaction_family`` vocabulary and how many reaction
+    entries state each — the discoverable set of valid ``family=`` filter
+    values for reaction search. A family is stated by a reaction entry, so
+    the two entries of one reaction written both ways can count under two
+    families.
 
     ``value`` stays the raw RMG identifier: it is the filter token, and a
     client that echoes a display name back as ``family=`` must not match.
@@ -296,14 +298,10 @@ def list_reaction_families(session: Session) -> list[dict]:
     the identifier itself, unchanged, rather than a half-translation.
     """
     rows = session.execute(
-        select(ReactionFamily.name, func.count(ChemReaction.id))
-        .outerjoin(
-            ChemReaction,
-            (ChemReaction.reaction_family_id == ReactionFamily.id)
-            & ChemReaction.merged_into_chem_reaction_id.is_(None),  # a merged-away reaction is not counted
-        )
+        select(ReactionFamily.name, func.count(ReactionEntry.id))
+        .outerjoin(ReactionEntry, ReactionEntry.reaction_family_id == ReactionFamily.id)
         .group_by(ReactionFamily.name)
-        .order_by(func.count(ChemReaction.id).desc(), ReactionFamily.name.asc())
+        .order_by(func.count(ReactionEntry.id).desc(), ReactionFamily.name.asc())
     ).all()
     return [
         {

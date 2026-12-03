@@ -203,7 +203,11 @@ def _export_chemkin(session, species_entry_refs, reaction_entry_refs):
 
 
 def _reaction_counts(session, reaction_entry_refs) -> dict[str, int]:
-    """How many reaction entries were stored, of how many reactions, and how many reactions are written both ways."""
+    """How the stored reaction entries add up to reactions.
+
+    ``entries`` minus ``repeated_the_same_way`` is ``ways_written`` (the distinct oriented pairs of sides); that minus
+    ``written_both_ways`` is ``reactions``.
+    """
     ids = dict(
         session.execute(
             select(ReactionEntry.id, ReactionEntry.reaction_id).where(ReactionEntry.public_ref.in_(reaction_entry_refs))
@@ -212,8 +216,15 @@ def _reaction_counts(session, reaction_entry_refs) -> dict[str, int]:
     written: dict[int, set] = {}
     for entry_id, (_ref, sides) in entry_ref_sides(session, ids).items():
         written.setdefault(ids[entry_id], set()).add((tuple(sorted(sides.consumes)), tuple(sorted(sides.produces))))
+    ways_written = sum(len(ways) for ways in written.values())
     both_ways = sum(1 for ways in written.values() if any((b, a) in ways for a, b in ways if a != b))
-    return {"entries": len(ids), "reactions": len(written), "written_both_ways": both_ways}
+    return {
+        "entries": len(ids),
+        "repeated_the_same_way": len(ids) - ways_written,
+        "ways_written": ways_written,
+        "written_both_ways": both_ways,
+        "reactions": len(written),
+    }
 
 
 # The persist-and-export step for the formic acid model takes about a minute, so
@@ -722,7 +733,30 @@ def test_formic_species_counts_and_nasa_map(formic_round_trip):
 def test_formic_lines_written_both_ways_are_entries_of_one_reaction(formic_round_trip):
     """A line and its mirror are two entries of one reaction, and each is exported again as its own line."""
     rt = formic_round_trip
-    assert rt["reaction_counts"] == {"entries": 2986, "reactions": 2910, "written_both_ways": 16}
+    # 2986 entries are 2910 reactions: 60 entries repeat a way round another entry already writes, and 16 of the
+    # 2926 ways left are the mirror of another.
+    assert rt["reaction_counts"] == {
+        "entries": 2986,
+        "repeated_the_same_way": 60,
+        "ways_written": 2926,
+        "written_both_ways": 16,
+        "reactions": 2910,
+    }
+    # The 60: the model states one reaction more than once the same way round, as separate rates. 54 pairs and
+    # 2 groups of four are 56 ways, holding 116 entries.
+    repeats = Counter(
+        tuple(sorted(r.model_kind for r in rows))
+        for rows in _group_by_key(rt["normalized_in"], rt["resolved_in"]).values()
+        if len(rows) > 1
+    )
+    assert dict(repeats) == {
+        ("chebyshev", "chebyshev"): 37,
+        ("arrhenius", "chebyshev"): 12,
+        ("chebyshev", "modified_arrhenius"): 4,
+        ("plog", "plog"): 1,
+        ("chebyshev", "chebyshev", "chebyshev", "chebyshev"): 2,
+    }
+    assert sum((len(kinds) - 1) * n for kinds, n in repeats.items()) == 60
     sides_in = {key[:2] for key in _group_by_key(rt["normalized_in"], rt["resolved_in"])}
     sides_out = {key[:2] for key in _group_by_key(rt["normalized_out"], rt["resolved_out"])}
     mirrored = {(a, b) for a, b in sides_in if (b, a) in sides_in and a != b}

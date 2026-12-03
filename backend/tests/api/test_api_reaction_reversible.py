@@ -139,6 +139,22 @@ def test_rates_that_state_different_reversibility_share_one_reaction_and_raise_n
     assert [tuple(row) for row in stated] == [(1.0e13, False), (2.0e13, True), (3.0e13, None)]
 
 
+@pytest.mark.parametrize(
+    "route,payload,location",
+    [
+        (KINETICS, lambda: _standalone(reversible="maybe"), ("body", "reversible")),
+        (BUNDLE, lambda: _bundle(reversible="maybe"), ("body", "kinetics", 0, "reversible")),
+    ],
+    ids=["standalone", "bundle"],
+)
+def test_reversible_on_the_kinetics_record_has_to_be_a_boolean(client, db_session, route, payload, location):
+    response = client.post(route, json=payload())
+    assert response.status_code == 422, response.text[:800]
+    assert location in [tuple(error["loc"]) for error in response.json()["detail"]]
+    assert _reaction_count(db_session) == 0
+    assert db_session.scalar(select(func.count()).select_from(Kinetics)) == 0
+
+
 def test_a_net_direction_is_not_a_direction(client, db_session):
     response = client.post(KINETICS, json=_standalone(direction="net"))
     assert response.status_code == 422, response.text[:800]

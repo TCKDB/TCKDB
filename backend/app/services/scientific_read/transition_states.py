@@ -923,7 +923,7 @@ def _build_reaction_context(
             ReactionEntry.public_ref.label("entry_ref"),
             ChemReaction.id.label("reaction_id"),
             ChemReaction.public_ref.label("reaction_ref"),
-            ChemReaction.reaction_family_id.label("family_id"),
+            ReactionEntry.reaction_family_id.label("family_id"),
         )
         .join(ChemReaction, ChemReaction.id == ReactionEntry.reaction_id)
         .where(ReactionEntry.id == reaction_entry_id)

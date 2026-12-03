@@ -50,9 +50,6 @@ class ReactionFamilyRead(ReactionFamilyBase, TimestampedReadSchema):
 
 class ChemReactionBase(BaseModel):
     stoichiometry_hash: str | None = Field(default=None, min_length=64, max_length=64)
-    reaction_family_id: int | None = None
-    reaction_family_raw: str | None = None
-    reaction_family_source_note: str | None = None
 
 
 class ChemReactionCreate(ChemReactionBase, SchemaBase):
@@ -61,7 +58,6 @@ class ChemReactionCreate(ChemReactionBase, SchemaBase):
 
 class ChemReactionUpdate(SchemaBase):
     stoichiometry_hash: str | None = Field(default=None, min_length=64, max_length=64)
-    reaction_family_id: int | None = None
 
 
 class ChemReactionRead(ChemReactionBase, TimestampedReadSchema):
@@ -100,6 +96,10 @@ class ReactionParticipantRead(ReactionParticipantBase, ORMBaseSchema):
 
 class ReactionEntryBase(BaseModel):
     reaction_id: int
+    #: The family of the reaction as this entry writes it.
+    reaction_family_id: int | None = None
+    reaction_family_raw: str | None = None
+    reaction_family_source_note: str | None = None
 
 
 class ReactionEntryCreate(ReactionEntryBase, SchemaBase):

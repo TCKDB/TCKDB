@@ -2049,9 +2049,6 @@ Table chem_reaction {
   id bigint [pk, not null]
   stoichiometry_hash varchar(64)
   merged_into_chem_reaction_id bigint [ref: > chem_reaction.id]
-  reaction_family_id bigint [ref: > reaction_family.id]
-  reaction_family_raw text
-  reaction_family_source_note text
   created_at timestamp [not null, default: 'now']
   public_ref string [not null]
 
@@ -2063,7 +2060,6 @@ Table chem_reaction {
 
   checks {
     `merged_into_chem_reaction_id IS NULL OR merged_into_chem_reaction_id <> id` [name: 'ck_chem_reaction_not_merged_into_itself']
-    `reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL` [name: 'ck_chem_reaction_reaction_family_raw_requires_source_note']
   }
 }
 
@@ -3736,12 +3732,16 @@ Table reaction_atom_map_pair {
 Table reaction_entry {
   id bigint [pk, not null]
   reaction_id bigint [not null, ref: > chem_reaction.id]
+  reaction_family_id bigint [ref: > reaction_family.id]
+  reaction_family_raw text
+  reaction_family_source_note text
   created_at timestamp [not null, default: 'now']
   created_by bigint [ref: > app_user.id]
   public_ref string [not null]
 
   indexes {
     public_ref [unique, name: 'ix_reaction_entry_public_ref']
+    reaction_family_id [name: 'ix_reaction_entry_reaction_family_id']
   }
 }
 

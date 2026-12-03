@@ -33,15 +33,15 @@ scientific form of that thing.
 
 ### `chem_reaction` vs `reaction_entry`
 
-- **`chem_reaction`** is the bare reactants → products identity (the
-  participant species plus reaction family and direction);
-  stoichiometric coefficients live here. Atom mapping is *not* stored at
-  the reaction level — reaction identity is participant species +
-  stoichiometry + direction.
+- **`chem_reaction`** is the bare identity: the unordered pair of the two
+  sides, each a set of participant species with stoichiometric
+  coefficients. A reaction and its reverse are one row. It states no
+  direction, no reversibility and no family, and stores no atom mapping.
 - **`reaction_entry`** is a scientific instance of that reaction —
-  reactants and products attached as specific `species_entry` rows
-  (chirality, electronic state, …), with attached kinetics, transport,
-  and review state.
+  reactants and products, as its depositor wrote them, attached as
+  specific `species_entry` rows (chirality, electronic state, …), with
+  the reaction family it states, attached kinetics, transport, and
+  review state.
 
 Two consequences of the species key being the constitution:
 

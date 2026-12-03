@@ -1144,13 +1144,12 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 
 ### Code group 31a411
 
-5 codes on 7 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkUploadRequest`](#s-networkuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ReactionUploadRequest`](#s-reactionuploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`ContributionBundle`](#s-contributionbundle).
+4 codes on 7 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkUploadRequest`](#s-networkuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ReactionUploadRequest`](#s-reactionuploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
 | Code | Status | Traced via |
 |---|---|---|
 | [`reaction_charge_not_conserved`](REFUSAL_CODES.md#c-reaction-charge-not-conserved) | 422 | route handler |
 | [`reaction_entry_null_reaction`](REFUSAL_CODES.md#c-reaction-entry-null-reaction) | 422 | route handler |
-| [`reaction_family_conflict`](REFUSAL_CODES.md#c-reaction-family-conflict) | 422 | route handler |
 | [`reaction_mass_balance_failed`](REFUSAL_CODES.md#c-reaction-mass-balance-failed) | 422 | route handler |
 | [`stored_species_smiles_unparseable`](REFUSAL_CODES.md#c-stored-species-smiles-unparseable) | 422 | route handler |
 
@@ -1407,11 +1406,12 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 
 ### Code group 505019
 
-2 codes on 2 surfaces: [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ContributionBundle`](#s-contributionbundle).
+3 codes on 2 surfaces: [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
 | Code | Status | Traced via |
 |---|---|---|
 | [`arrhenius_a_units_molecularity_mismatch`](REFUSAL_CODES.md#c-arrhenius-a-units-molecularity-mismatch) | 422 | payload validation; route handler |
+| [`reaction_family_conflict`](REFUSAL_CODES.md#c-reaction-family-conflict) | 422 | route handler |
 | [`unsupported_reaction_molecularity`](REFUSAL_CODES.md#c-unsupported-reaction-molecularity) | 422 | payload validation; route handler |
 
 <a id="cg-227dd0"></a>
@@ -2239,7 +2239,7 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
-- [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
+- [Code group 31a411](#cg-31a411): 4 codes, returned on 7 surfaces
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
 - [Code group 64b917](#cg-64b917): 13 codes, returned on 5 surfaces
 - [Code group 4d199d](#cg-4d199d): [`applied_energy_correction_source_key_undeclared`](REFUSAL_CODES.md#c-applied-energy-correction-source-key-undeclared), returned on 5 surfaces
@@ -2900,10 +2900,10 @@ Nested models (26; fields and rules in the [model reference](#model-reference)):
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
-- [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
+- [Code group 31a411](#cg-31a411): 4 codes, returned on 7 surfaces
 - [Code group ea0935](#cg-ea0935): [`kinetics_bath_gas_mole_fraction_sum`](REFUSAL_CODES.md#c-kinetics-bath-gas-mole-fraction-sum), returned on 4 surfaces
 - [Code group 4aa549](#cg-4aa549): 18 codes, returned on 3 surfaces
-- [Code group 505019](#cg-505019): 2 codes, returned on 2 surfaces
+- [Code group 505019](#cg-505019): 3 codes, returned on 2 surfaces
 
 ### Minimal valid example
 
@@ -3020,7 +3020,7 @@ Nested models (9; fields and rules in the [model reference](#model-reference)):
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
 - [Code group af2230](#cg-af2230): 4 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
-- [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
+- [Code group 31a411](#cg-31a411): 4 codes, returned on 7 surfaces
 
 ### Minimal valid example
 
@@ -3329,7 +3329,7 @@ Nested models (96; fields and rules in the [model reference](#model-reference)):
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
-- [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
+- [Code group 31a411](#cg-31a411): 4 codes, returned on 7 surfaces
 - [Code group 64b917](#cg-64b917): 13 codes, returned on 5 surfaces
 - [Code group 0898ca](#cg-0898ca): [`conformer_key_undeclared`](REFUSAL_CODES.md#c-conformer-key-undeclared), returned on 5 surfaces
 - [Code group f180df](#cg-f180df): 7 codes, returned on 4 surfaces
@@ -3443,7 +3443,7 @@ Nested models (3; fields and rules in the [model reference](#model-reference)):
 - [Code group af2230](#cg-af2230): 4 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
-- [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
+- [Code group 31a411](#cg-31a411): 4 codes, returned on 7 surfaces
 
 ### Minimal valid example
 
@@ -4230,7 +4230,7 @@ Nested models (75; fields and rules in the [model reference](#model-reference)):
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
-- [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
+- [Code group 31a411](#cg-31a411): 4 codes, returned on 7 surfaces
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
 - [Code group 1544cf](#cg-1544cf): 2 codes, returned on 4 surfaces
 - [Code group c8f060](#cg-c8f060): 14 codes, returned on 3 surfaces
@@ -4651,14 +4651,14 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 9c3187](#cg-9c3187): [`calculation_input_geometry_mismatch`](REFUSAL_CODES.md#c-calculation-input-geometry-mismatch), returned on 7 surfaces
-- [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
+- [Code group 31a411](#cg-31a411): 4 codes, returned on 7 surfaces
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
 - [Code group 4d199d](#cg-4d199d): [`applied_energy_correction_source_key_undeclared`](REFUSAL_CODES.md#c-applied-energy-correction-source-key-undeclared), returned on 5 surfaces
 - [Code group 0898ca](#cg-0898ca): [`conformer_key_undeclared`](REFUSAL_CODES.md#c-conformer-key-undeclared), returned on 5 surfaces
 - [Code group 2f985e](#cg-2f985e): 22 codes, returned on 4 surfaces
 - [Code group ea0935](#cg-ea0935): [`kinetics_bath_gas_mole_fraction_sum`](REFUSAL_CODES.md#c-kinetics-bath-gas-mole-fraction-sum), returned on 4 surfaces
 - [Code group 4aa549](#cg-4aa549): 18 codes, returned on 3 surfaces
-- [Code group 505019](#cg-505019): 2 codes, returned on 2 surfaces
+- [Code group 505019](#cg-505019): 3 codes, returned on 2 surfaces
 - [Code group 227dd0](#cg-227dd0): [`thermo_statmech_owner_mismatch`](REFUSAL_CODES.md#c-thermo-statmech-owner-mismatch), returned on 2 surfaces
 
 ### Minimal valid example

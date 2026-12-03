@@ -114,7 +114,7 @@ class TransitionStateReactionContext(BaseModel):
     Carries refs (always present when the underlying row exists) and a
     rendered ``equation`` string (``"A + B = C + D"``, the entry's two sides
     as it writes them; the arrow of a rate is on the kinetics record). ``family`` is the reaction-family name
-    when one is attached to the parent ``chem_reaction`` row.
+    the reaction entry states, when it states one.
     """
 
     reaction_id: int | None = None

@@ -11,6 +11,7 @@ from app.schemas.workflows.reaction_upload import (
 )
 from app.services.reaction_resolution import (
     compress_species_stoichiometry,
+    reaction_family_columns,
     refuse_null_reaction_entry,
     resolve_chem_reaction,
 )
@@ -90,8 +91,6 @@ def persist_reaction_upload(
 
     chem_reaction = resolve_chem_reaction(
         session,
-        reaction_family=request.reaction_family,
-        reaction_family_source_note=request.reaction_family_source_note,
         reactant_stoichiometry=compress_species_stoichiometry(reactant_entries),
         product_stoichiometry=compress_species_stoichiometry(product_entries),
     )
@@ -99,6 +98,7 @@ def persist_reaction_upload(
     reaction_entry = ReactionEntry(
         reaction_id=chem_reaction.id,
         created_by=created_by,
+        **reaction_family_columns(session, request.reaction_family, request.reaction_family_source_note),
     )
     session.add(reaction_entry)
     session.flush()

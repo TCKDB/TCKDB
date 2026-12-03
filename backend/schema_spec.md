@@ -334,9 +334,6 @@ Notes:
 
 - `id`
 - `stoichiometry_hash`
-- `reaction_family_id`
-- `reaction_family_raw`
-- `reaction_family_source_note`
 - `created_at`
 
 Notes:
@@ -344,7 +341,7 @@ Notes:
 - `reaction_family.name` is unique
 - `stoichiometry_hash` is unique when present; it covers the two sides as an unordered pair, so a reaction and
   its reverse are one row
-- if `reaction_family_raw` is set, `reaction_family_source_note` is required
+- a reaction states no family: a family names a direction, so each reaction entry states its own
 
 ### 4.2 Reaction Entry and Participants
 
@@ -352,8 +349,13 @@ Notes:
 
 - `id`
 - `reaction_id`
+- `reaction_family_id`
+- `reaction_family_raw`
+- `reaction_family_source_note`
 - `created_at`
 - `created_by`
+
+If `reaction_family_raw` is set, `reaction_family_source_note` is required.
 
 `reaction_participant` fields:
 

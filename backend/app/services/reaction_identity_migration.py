@@ -10,14 +10,15 @@ and the irreversible row of one stoichiometry. Live rows that share the new key 
 3. **Merge.** Of the live rows sharing a key the oldest survives. The others are kept, forward one hop through
    ``merged_into_chem_reaction_id`` and hand their reaction entries to the survivor; their public refs still resolve.
    A reaction entry keeps its participants, so the orientation its depositor wrote is unchanged.
-4. **Family.** The survivor takes the one family its group states.
+4. **Family.** Before the merge every reaction entry takes the family of the reaction row it was deposited under
+   (:func:`give_entries_their_reaction_family`); the reaction no longer states one.
 5. **Evidence basis.** Kinetics records under a merged group are derived again and stamped.
 
 A row merged before this step is frozen and keeps the key it had.
 
 Stops, with public refs, before any change: a kinetics record or determination of direction ``net``, a live reaction
 with no key or no participant, a participant that is a merged-away species, a row that other rows already forward to and
-that would itself be merged (a merge is one hop), and a group stating more than one family.
+that would itself be merged (a merge is one hop). No family condition stops the step.
 
 Writes use SQL, not the ORM, so the step is not coupled to the models of a later revision; the evidence-basis recheck
 alone reads review rows through the models.
@@ -63,9 +64,6 @@ def reaction_key(side_a: Mapping[int, int], side_b: Mapping[int, int]) -> str:
 class ReactionRow:
     id: int
     public_ref: str
-    family_id: int | None
-    family_raw: str | None
-    family_note: str | None
 
 
 @dataclass(frozen=True)
@@ -88,8 +86,6 @@ class ReactionKeyPlan:
     live: int = 0
     new_key: dict[int, str] = field(default_factory=dict)
     groups: list[ReactionGroup] = field(default_factory=list)
-    #: ``(survivor id, family id, raw family, source note)`` for a survivor that takes its group's family.
-    families: list[tuple[int, int | None, str | None, str | None]] = field(default_factory=list)
     findings: list[str] = field(default_factory=list)
 
 
@@ -99,7 +95,7 @@ class ReactionKeyReport:
     reactions_rekeyed: int = 0
     reactions_merged: int = 0
     reaction_entries_moved: int = 0
-    families_taken: int = 0
+    reaction_entries_given_family: int = 0
     kinetics_marked_irreversible: int = 0
     evidence_basis_changed: int = 0
     #: Stored warnings of the removed code ``reaction_reversible_twin``. ``deposit_warning`` is append-only: they stay.
@@ -121,8 +117,6 @@ def _scalars(session: Session, sql: str) -> list[str]:
     return list(session.scalars(text(sql)))
 
 
-def _family(row: ReactionRow) -> tuple[int | None, str | None] | None:
-    return None if row.family_id is None and row.family_raw is None else (row.family_id, row.family_raw)
 
 
 def plan_reaction_identity(session: Session, *, side_column: str = "side") -> ReactionKeyPlan:
@@ -158,11 +152,11 @@ def plan_reaction_identity(session: Session, *, side_column: str = "side") -> Re
         plan.findings.append(f"live reactions with a participant that is a merged-away species: {_refs(stale)}")
 
     rows = {
-        row.id: ReactionRow(row.id, row.public_ref, row.reaction_family_id, row.reaction_family_raw, row.note)
+        row.id: ReactionRow(row.id, row.public_ref)
         for row in session.execute(
             text(
-                "SELECT id, public_ref, reaction_family_id, reaction_family_raw, reaction_family_source_note AS note "
-                "FROM chem_reaction WHERE merged_into_chem_reaction_id IS NULL ORDER BY created_at, id"
+                "SELECT id, public_ref FROM chem_reaction WHERE merged_into_chem_reaction_id IS NULL "
+                "ORDER BY created_at, id"
             )
         )
     }
@@ -200,17 +194,22 @@ def plan_reaction_identity(session: Session, *, side_column: str = "side") -> Re
             "reactions that other reactions were already merged into would themselves be merged, and a merge is one "
             f"hop: {_refs(two_hop)}"
         )
-
-    for group in plan.groups:
-        stated = {_family(row) for row in group.rows} - {None}
-        if len(stated) > 1:
-            plan.findings.append(
-                f"reactions that would merge state different families: {_refs([row.public_ref for row in group.rows])}"
-            )
-        elif stated and _family(group.survivor) is None:
-            source = next(row for row in group.losers if _family(row) is not None)
-            plan.families.append((group.survivor.id, source.family_id, source.family_raw, source.family_note))
     return plan
+
+
+def give_entries_their_reaction_family(session: Session) -> int:
+    """Copy each reaction's family to its entries; returns how many entries now state one. The caller commits.
+
+    Runs before the merge: an entry takes the family of the row it was deposited under, not the survivor's.
+    """
+    return session.execute(
+        text(
+            "UPDATE reaction_entry e SET reaction_family_id = r.reaction_family_id, "
+            "reaction_family_raw = r.reaction_family_raw, reaction_family_source_note = r.reaction_family_source_note "
+            "FROM chem_reaction r WHERE r.id = e.reaction_id "
+            "AND (r.reaction_family_id IS NOT NULL OR r.reaction_family_raw IS NOT NULL)"
+        )
+    ).rowcount
 
 
 def mark_kinetics_irreversible(session: Session, *, revision: str) -> ReactionKeyReport:
@@ -268,15 +267,6 @@ def merge_reaction_identity(session: Session, report: ReactionKeyReport | None =
             text("UPDATE chem_reaction SET stoichiometry_hash = :h WHERE id = :i AND stoichiometry_hash IS DISTINCT FROM :h"),
             [{"h": key, "i": reaction_id} for reaction_id, key in plan.new_key.items()],
         ).rowcount
-    for survivor_id, family_id, raw, note in plan.families:
-        session.execute(
-            text(
-                "UPDATE chem_reaction SET reaction_family_id = CAST(:f AS bigint), reaction_family_raw = CAST(:raw AS text), "
-                "reaction_family_source_note = COALESCE(CAST(:note AS text), reaction_family_source_note) WHERE id = :i"
-            ),
-            {"f": family_id, "raw": raw, "note": note, "i": survivor_id},
-        )
-        report.families_taken += 1
     survivors: list[int] = []
     for group in plan.groups:
         survivors.append(group.survivor.id)

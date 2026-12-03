@@ -666,8 +666,7 @@ def _apply_reaction_context_filters(
             and_(
                 TransitionState.id == TransitionStateEntry.transition_state_id,
                 TransitionState.reaction_entry_id == ReactionEntry.id,
-                ReactionEntry.reaction_id == ChemReaction.id,
-                ChemReaction.reaction_family_id == ReactionFamily.id,
+                ReactionEntry.reaction_family_id == ReactionFamily.id,
                 ReactionFamily.name == request.family,
             )
         )

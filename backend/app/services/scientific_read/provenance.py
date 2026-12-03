@@ -195,10 +195,10 @@ def get_reaction_full(
 
     chem = session.get(ChemReaction, entry.reaction_id)
     family_name: str | None = None
-    if chem is not None and chem.reaction_family_id is not None:
+    if entry.reaction_family_id is not None:
         family_name = session.scalar(
             select(ReactionFamily.name).where(
-                ReactionFamily.id == chem.reaction_family_id
+                ReactionFamily.id == entry.reaction_family_id
             )
         )
 

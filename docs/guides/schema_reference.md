@@ -1806,16 +1806,12 @@ the gap.
 | `id` | BIGINT | no | — | — | — | not documented |
 | `stoichiometry_hash` | CHAR(64) | yes | — | — | — | not documented |
 | `merged_into_chem_reaction_id` | BIGINT | yes | — | chem_reaction.id | — | not documented |
-| `reaction_family_id` | BIGINT | yes | — | reaction_family.id | — | not documented |
-| `reaction_family_raw` | TEXT | yes | — | — | — | not documented |
-| `reaction_family_source_note` | TEXT | yes | — | — | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
 
 **Check constraints:**
 
 - `ck_chem_reaction_not_merged_into_itself`: `merged_into_chem_reaction_id IS NULL OR merged_into_chem_reaction_id <> id`
-- `ck_chem_reaction_reaction_family_raw_requires_source_note`: `reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL`
 
 ### `conformer_group_merge_pending`
 
@@ -2915,6 +2911,9 @@ the gap.
 |---|---|---|---|---|---|---|
 | `id` | BIGINT | no | — | — | — | not documented |
 | `reaction_id` | BIGINT | no | — | chem_reaction.id | — | not documented |
+| `reaction_family_id` | BIGINT | yes | — | reaction_family.id | — | not documented |
+| `reaction_family_raw` | TEXT | yes | — | — | — | not documented |
+| `reaction_family_source_note` | TEXT | yes | — | — | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 | `public_ref` | VARCHAR(40) | no | — | — | — | not documented |

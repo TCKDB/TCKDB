@@ -765,27 +765,12 @@ def _resolve_reaction(
 
     mb.add(REACTION_IDENTITY_EXACT, "reaction identity matched exactly by stoichiometry hash")
 
-    family_name = None
-    if chem_rxn.reaction_family:
-        family_name = chem_rxn.reaction_family.name
-    elif chem_rxn.reaction_family_raw:
-        family_name = chem_rxn.reaction_family_raw
-
-    # ``reaction_family`` stays the stored identifier — it is what a client
-    # filters on. ``reaction_family_display`` is the readable form, derived,
-    # never stored.
-    family_display = None
-    if family_name and family_name.strip():
-        family_display = reaction_family_display_name(family_name)
-
+    # A reaction states no family: each of its entries states its own.
     results: list[LookupResultItem] = [LookupResultItem(
         resource_type="reaction",
         id=chem_rxn.id,
         links=ResourceLink(self=f"/api/v1/reactions/{chem_rxn.id}"),
-        summary={
-            "reaction_family": family_name,
-            "reaction_family_display": family_display,
-        },
+        summary={},
     )]
     return chem_rxn, results, queried
 
@@ -807,8 +792,13 @@ def _reaction_entry_result(
     """Build a reaction_entry result item with resolved participant structure.
 
     ``kinetics_count`` counts the kinetics records the request shows. ``orientation_vs_query`` says whether the
-    entry is written the way the query is, the opposite way, or has two equal sides.
+    entry is written the way the query is, the opposite way, or has two equal sides; it compares species, so an
+    entry between two entries of one species (a Z to E isomerisation) reads ``symmetric``.
+    ``reaction_family`` is the stored identifier, what a client filters on; ``reaction_family_display`` is derived.
     """
+    family_name = entry.reaction_family.name if entry.reaction_family else entry.reaction_family_raw
+    family_display = reaction_family_display_name(family_name) if family_name and family_name.strip() else None
+
     kinetics_count = session.scalar(
         visibility.restrict(
             select(func.count(Kinetics.id)).where(Kinetics.reaction_entry_id == entry.id),
@@ -835,7 +825,7 @@ def _reaction_entry_result(
         species_of[p.species_entry_id] = sp.id if sp else None
 
         participant_list.append({
-            "side": p.role.value if hasattr(p.role, "value") else str(p.role),
+            "role": p.role.value if hasattr(p.role, "value") else str(p.role),
             "index": p.participant_index,
             "species_entry_id": p.species_entry_id,
             "species_id": sp.id if sp else None,
@@ -858,6 +848,8 @@ def _reaction_entry_result(
         summary={
             "reaction_id": chem_rxn_id,
             "reaction_entry_id": entry.id,
+            "reaction_family": family_name,
+            "reaction_family_display": family_display,
             "kinetics_count": kinetics_count,
             "orientation_vs_query": _ORIENTATION_OF_RELATION[
                 relation(queried, participant_sides(participants, key=lambda p: species_of[p.species_entry_id]))
