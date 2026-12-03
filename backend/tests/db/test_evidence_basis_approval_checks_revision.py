@@ -16,7 +16,7 @@ from tests.db._migration_chain import script_directory
 from tests.db._resonance_seed import REPO_BACKEND, _alembic, _entry, _species, scratch_database
 
 REVISION = "c9f3b7a1e5d2"
-PREVIOUS = "c4a8e1f7d2b6"
+PREVIOUS = "e8c4a2f6d1b7"
 
 _CHECKS = ["ck_record_review_approved_has_approvable_basis", "ck_record_review_product_has_evidence_basis"]
 _REASON = (
