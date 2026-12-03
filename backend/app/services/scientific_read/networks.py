@@ -1231,7 +1231,7 @@ def build_network_solve_record(
         or 0
     )
     collision_parameter_count = int(
-        session.scalar(_collision_parameter_rows(s.id, select(func.count()), detail=detail)) or 0
+        session.scalar(_collision_parameter_rows(s.id, select(func.count()))) or 0
     )
     channel_treatment_count = int(
         session.scalar(_channel_treatment_rows(s.id, select(func.count()), detail=detail)) or 0
@@ -1320,7 +1320,7 @@ def build_network_solve_record(
 
     collision_block: list[NetworkSolveCollisionParameterSummary] | None = None
     if "collision_parameters" in includes:
-        collision_block = _build_collision_parameters_for_solve(session, s.id, detail=detail)
+        collision_block = _build_collision_parameters_for_solve(session, s.id)
 
     treatment_block: list[NetworkSolveChannelTreatmentSummary] | None = None
     if "channel_treatments" in includes:
@@ -1600,23 +1600,16 @@ def _build_channel_barriers_for_solve(
     ]
 
 
-def _cited_record_shown(id_column, record_type: SubmissionRecordType, *, detail: bool):
-    """A cited record is shown, or the row cites none: the record floor for a list row, the evidence rule for a served
-    solve detail. ``None`` when the profile has no floor."""
-    shown = shown_predicate(id_column, record_type, detail=detail)
-    return None if shown is None else or_(id_column.is_(None), shown)
-
-
-def _collision_parameter_rows(solve_id: int, stmt, *, detail: bool):
-    """``stmt`` over the solve's transport links whose transport record is shown."""
+def _collision_parameter_rows(solve_id: int, stmt):
+    """``stmt`` over the solve's transport links whose transport record the evidence rule shows."""
     return where_visible(
         stmt.select_from(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve_id),
-        _cited_record_shown(NetworkSolveTransport.transport_id, SubmissionRecordType.transport, detail=detail),
+        linked_evidence_predicate(NetworkSolveTransport.transport_id, SubmissionRecordType.transport),
     )
 
 
 def _build_collision_parameters_for_solve(
-    session: Session, solve_id: int, *, detail: bool = False
+    session: Session, solve_id: int
 ) -> list[NetworkSolveCollisionParameterSummary]:
     rows = session.execute(
         _collision_parameter_rows(
@@ -1628,7 +1621,6 @@ def _build_collision_parameters_for_solve(
                 Transport.sigma_angstrom,
                 Transport.epsilon_over_k_k,
             ),
-            detail=detail,
         )
         .join(SpeciesEntry, SpeciesEntry.id == NetworkSolveTransport.species_entry_id)
         .join(Transport, Transport.id == NetworkSolveTransport.transport_id)
@@ -1650,8 +1642,11 @@ def _build_collision_parameters_for_solve(
 
 
 def _channel_treatment_rows(solve_id: int, stmt, *, detail: bool):
-    """``stmt`` over the solve's channel treatments, without those that name a transition-state entry or a kinetics
-    record that is not shown."""
+    """``stmt`` over the solve's channel treatments.
+
+    A path's transition-state entry is shown as a channel barrier's is: the record floor for a list row, the evidence
+    rule for a served solve detail. The cited kinetics record follows the evidence rule on both.
+    """
     stmt = (
         stmt.select_from(NetworkSolveChannelTreatment)
         .join(
@@ -1660,19 +1655,12 @@ def _channel_treatment_rows(solve_id: int, stmt, *, detail: bool):
         )
         .where(NetworkSolveChannelTreatment.solve_id == solve_id)
     )
-    stmt = where_visible(
-        stmt,
-        _cited_record_shown(
-            NetworkChannelMicroReaction.transition_state_entry_id,
-            SubmissionRecordType.transition_state_entry,
-            detail=detail,
-        ),
-    )
+    entry_id = NetworkChannelMicroReaction.transition_state_entry_id
+    entry_shown = shown_predicate(entry_id, SubmissionRecordType.transition_state_entry, detail=detail)
+    stmt = where_visible(stmt, None if entry_shown is None else or_(entry_id.is_(None), entry_shown))
     return where_visible(
         stmt,
-        _cited_record_shown(
-            NetworkSolveChannelTreatment.high_pressure_kinetics_id, SubmissionRecordType.kinetics, detail=detail
-        ),
+        linked_evidence_predicate(NetworkSolveChannelTreatment.high_pressure_kinetics_id, SubmissionRecordType.kinetics),
     )
 
 
