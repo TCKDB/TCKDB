@@ -37,6 +37,7 @@ from app.services.deposit_warnings import content_hash
 from app.services.record_deletion import OVERLAY_ROWS, OWNED_ROWS
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.submission import create_submission, link_record
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_dependency,
@@ -85,6 +86,7 @@ def _curator(session: Session) -> AppUser:
 
 def _approve(session: Session, record_type: SubmissionRecordType, record_id: int) -> None:
     ensure_record_review(session, record_type=record_type, record_id=record_id)
+    back_before_approval(session, record_type, record_id, RecordReviewStatus.approved)
     set_record_review_status(
         session, record_type=record_type, record_id=record_id, status=RecordReviewStatus.approved, actor=_curator(session)
     )

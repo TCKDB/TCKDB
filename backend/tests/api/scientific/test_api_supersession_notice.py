@@ -35,6 +35,7 @@ from app.db.models.transport import Transport
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_read.supersession import fetch_supersession_notices
 from app.services.scientific_record_supersession import supersede_scientific_record
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_chem_reaction,
     make_kinetics,
@@ -66,6 +67,7 @@ def _curator(db_session) -> AppUser:
 
 def _approve(db_session, *, record_type: SubmissionRecordType, record_id: int, actor):
     ensure_record_review(db_session, record_type=record_type, record_id=record_id)
+    back_before_approval(db_session, record_type, record_id, RecordReviewStatus.approved)
     return set_record_review_status(
         db_session,
         record_type=record_type,

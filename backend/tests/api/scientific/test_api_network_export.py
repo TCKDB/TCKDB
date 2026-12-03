@@ -17,6 +17,7 @@ from app.db.models.common import RecordReviewStatus as S
 from app.services.network_selection.manifest import manifest_digest
 from tests.services.network_selection._protocol import protocol
 from tests.services.network_selection._world import add_solve, build_world, fit_spec, set_review, target
+from tests.services.scientific_read._backing import back_before_approval
 
 A_, B_ = "chemically_significant_eigenvalues", "modified_strong_collision"
 PRODUCT = "product_resolved_coefficient"
@@ -462,6 +463,7 @@ def _approve_network(session, world) -> None:
     from app.services.record_review import ensure_record_review, set_record_review_status
 
     ensure_record_review(session, record_type=SubmissionRecordType.network, record_id=world.network.id)
+    back_before_approval(session, SubmissionRecordType.network, world.network.id, S.approved)
     set_record_review_status(
         session, record_type=SubmissionRecordType.network, record_id=world.network.id, status=S.approved, actor=world.actor
     )

@@ -24,6 +24,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.services.record_review import set_record_review_status
 from tests.services.release._attest import attest_thermo
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
@@ -64,6 +65,7 @@ def corpus(db_session, _api_curator_user):
         db_session, species_entry=entry, h298_kj_mol=-228.1, s298_j_mol_k=277.4
     )
     for row in (chosen, other):
+        back_before_approval(db_session, SubmissionRecordType.thermo, row.id, RecordReviewStatus.approved)
         set_record_review_status(
             db_session,
             record_type=SubmissionRecordType.thermo,
@@ -727,6 +729,7 @@ def test_review_progressing_after_publication_does_not_break_the_citation(
     extra = make_thermo_scalar(
         db_session, species_entry=entry, h298_kj_mol=-230.0, s298_j_mol_k=278.0
     )
+    back_before_approval(db_session, SubmissionRecordType.thermo, extra.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
@@ -873,6 +876,7 @@ def test_a_release_is_not_capped_at_one_page_of_selections(
         thermo = make_thermo_scalar(
             db_session, species_entry=entry, h298_kj_mol=-10.0 * index, s298_j_mol_k=200.0
         )
+        back_before_approval(db_session, SubmissionRecordType.thermo, thermo.id, RecordReviewStatus.approved)
         set_record_review_status(
             db_session,
             record_type=SubmissionRecordType.thermo,

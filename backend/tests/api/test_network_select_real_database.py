@@ -32,6 +32,7 @@ from tests import conftest
 from tests.conftest import scratch_database_name
 from tests.services.network_selection._protocol import protocol
 from tests.services.network_selection._world import add_solve, build_world, fit_spec
+from tests.services.scientific_read._backing import back_before_approval
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,6 +62,7 @@ def committed(scratch_engine):
     with Session(scratch_engine) as session:
         world = build_world(session)
         ensure_record_review(session, record_type=SubmissionRecordType.network, record_id=world.network.id)
+        back_before_approval(session, SubmissionRecordType.network, world.network.id, S.approved)
         set_record_review_status(
             session, record_type=SubmissionRecordType.network, record_id=world.network.id, status=S.approved, actor=world.actor
         )

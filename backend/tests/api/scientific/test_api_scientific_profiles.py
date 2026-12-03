@@ -16,6 +16,7 @@ from fastapi.routing import APIRoute
 from app.api.app import create_app
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.services.record_review import set_record_review_status
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
@@ -242,6 +243,7 @@ def approved_and_draft_thermo(db_session, _api_curator_user):
     unreviewed = make_thermo_scalar(
         db_session, species_entry=entry, h298_kj_mol=-111.1, s298_j_mol_k=200.0
     )
+    back_before_approval(db_session, SubmissionRecordType.thermo, approved.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
@@ -341,6 +343,7 @@ def test_curated_detail_by_ref_serves_unreviewed_and_withholds_rejected(
     )
     unreviewed = make_statmech(db_session, species_entry=entry)
     approved = make_statmech(db_session, species_entry=entry)
+    back_before_approval(db_session, SubmissionRecordType.statmech, approved.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.statmech,

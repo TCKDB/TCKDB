@@ -73,6 +73,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionRecordType
 from app.services.record_review import set_record_review_status
 from tests.services.release._attest import attest_thermo
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
@@ -108,6 +109,7 @@ RATIONALE = "CCSD(T)-F12 composite; frequencies all real."
 
 
 def _approve(session, curator, row) -> None:
+    back_before_approval(session, SubmissionRecordType.thermo, row.id, RecordReviewStatus.approved)
     set_record_review_status(
         session,
         record_type=SubmissionRecordType.thermo,
@@ -566,6 +568,7 @@ def test_publishing_a_selection_demoted_after_it_was_made_is_refused(
     second_curator = AppUser(username="second_curator_restores", role=AppUserRole.curator)
     db_session.add(second_curator)
     db_session.flush()
+    back_before_approval(db_session, SubmissionRecordType.thermo, chosen.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
