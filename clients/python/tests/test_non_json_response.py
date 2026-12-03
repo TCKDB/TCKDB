@@ -171,6 +171,13 @@ def test_chemkin_export_refuses_an_html_page():
         client.export_chemkin({"all_reactions": True})
 
 
+def test_cantera_export_refuses_an_html_page():
+    client = _client(_spa)
+
+    with pytest.raises(TCKDBUnexpectedResponseError):
+        client.export_cantera({"all_reactions": True})
+
+
 def test_artifact_download_still_returns_an_html_artifact_verbatim():
     """The server labels downloads by stored filename, so an uploaded
     ``.html`` file is a legitimate ``text/html`` 200 -- not refused here.

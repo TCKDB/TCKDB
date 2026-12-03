@@ -11,10 +11,10 @@ Every operation in the backend's OpenAPI document (`backend/tests/api/golden/ope
 
 | Classification | Operations |
 |---|---|
-| typed | 132 |
+| typed | 133 |
 | raw_only | 109 |
 | not_applicable | 63 |
-| **total** | **304** |
+| **total** | **305** |
 
 ## Typed coverage
 
@@ -64,6 +64,7 @@ A first-class client method exists for these operations.
 | `GET /api/v1/scientific/energy-correction-schemes/search` | yes | `search_energy_correction_schemes` | `iter_energy_correction_schemes` | — | `tests/test_typed_parity_methods.py` |
 | `POST /api/v1/scientific/energy-correction-schemes/search` | yes | `search_energy_correction_schemes` | `iter_energy_correction_schemes` | — | `tests/test_typed_parity_methods.py` |
 | `GET /api/v1/scientific/energy-correction-schemes/{energy_correction_scheme_ref_or_id}` | yes | `get_energy_correction_scheme` | — | — | `tests/test_typed_parity_methods.py` |
+| `POST /api/v1/scientific/export/cantera` | yes | `export_cantera` | — | — | `tests/test_typed_parity_methods.py` |
 | `POST /api/v1/scientific/export/chemkin` | yes | `export_chemkin` | — | — | `tests/test_typed_parity_methods.py` |
 | `GET /api/v1/scientific/export/ml/reactions.ndjson` | yes | `export_ml_reactions` | — | — | `tests/test_typed_parity_methods.py` |
 | `GET /api/v1/scientific/export/ml/species.ndjson` | yes | `export_ml_species` | — | — | `tests/test_typed_parity_methods.py` |

@@ -241,6 +241,10 @@ Breaking for a producer of `NetworkPDepUploadRequest`: `solve.me_method` is no l
 - When both `solve.me_method` and `solve.protocol.reduction_method` are stated they must name the same method (`network_declaration_invalid`, `context.field` `solve.protocol.reduction_method`). `other` and `simulation_least_squares` agree with the `other` reduction; `inverse_laplace` is compared with nothing.
 - Reads: `me_method` of a solve record and the `solve_method` filter of `POST /scientific/network-solves/search` carry the same enum.
 
+### 0.184.1 - 2026-12-03
+
+No schema changed. The route list gains `POST /scientific/export/cantera` (curator or admin): the request body and refusals of `POST /scientific/export/chemkin`, answered with a zip of `mechanism.yaml` (Cantera YAML) and `manifest.json`. `export_no_reaction_direction` (422) is returned by both routes. The refusal-code list gains `export_no_species_entry` (422: the Cantera file would hold no species; `context` holds `species` and `species_entries`).
+
 ### 0.184.0 - 2026-12-03
 
 The `solve` block of `NetworkPDepUploadRequest` gains two optional lists, and `NetworkProtocolDeclaration` one optional statement.
@@ -258,10 +262,6 @@ Four warnings on a `computed` solve, none on a `reported` one: `network_solve_en
 ### 0.182.3 - 2026-12-02
 
 No schema changed. The refusal-code list gains `transition_state_multiplicity_parity_mismatch` (422: a transition state's multiplicity has the parity of its electron count, the reactants' atomic numbers minus its charge; `context` holds `electron_count` and `multiplicity`). A pseudo reactant exempts the reaction.
-
-### 0.182.2 - 2026-12-02
-
-No schema changed. The refusal-code list gains three codes of `POST /uploads/networks/pdep`: `network_state_surface_mismatch` (422: the states of the network do not all have the same atoms, the same total charge and the same labelled isotopes; `context` holds `reference_state_key`, `state_keys`, `surfaces`, `isotopic_surfaces` when a label is involved, and `not_listed_count`), `network_state_surface_undetermined` (422: a state holds a pseudo species or no atoms; `context` holds `state_key` and `species_keys`) and `network_well_not_single_species` (422: a state of kind `well` is not exactly one species with coefficient 1; `context` holds `state_key`, `participant_count` and `molecule_count`). A surface key is `<Hill formula>.q<charge>`, for example `H4N2.q0`; the server computes it and no upload field takes it.
 
 ## Every producer route
 
@@ -10264,6 +10264,7 @@ Every write route of the live application that the rule left out, with the reaso
 | `POST /api/v1/scientific/calculations/search` | does not require an authenticated caller (a query, not a deposit) |
 | `POST /api/v1/scientific/conformers/search` | does not require an authenticated caller (a query, not a deposit) |
 | `POST /api/v1/scientific/energy-correction-schemes/search` | does not require an authenticated caller (a query, not a deposit) |
+| `POST /api/v1/scientific/export/cantera` | role-gated to curator or admin |
 | `POST /api/v1/scientific/export/chemkin` | role-gated to curator or admin |
 | `POST /api/v1/scientific/frequency-scale-factors/search` | does not require an authenticated caller (a query, not a deposit) |
 | `POST /api/v1/scientific/kinetics/search` | does not require an authenticated caller (a query, not a deposit) |

@@ -9,6 +9,10 @@ Breaking for a producer of `NetworkPDepUploadRequest`: `solve.me_method` is no l
 - When both `solve.me_method` and `solve.protocol.reduction_method` are stated they must name the same method (`network_declaration_invalid`, `context.field` `solve.protocol.reduction_method`). `other` and `simulation_least_squares` agree with the `other` reduction; `inverse_laplace` is compared with nothing.
 - Reads: `me_method` of a solve record and the `solve_method` filter of `POST /scientific/network-solves/search` carry the same enum.
 
+## 0.184.1 - 2026-12-03
+
+No schema changed. The route list gains `POST /scientific/export/cantera` (curator or admin): the request body and refusals of `POST /scientific/export/chemkin`, answered with a zip of `mechanism.yaml` (Cantera YAML) and `manifest.json`. `export_no_reaction_direction` (422) is returned by both routes. The refusal-code list gains `export_no_species_entry` (422: the Cantera file would hold no species; `context` holds `species` and `species_entries`).
+
 ## 0.184.0 - 2026-12-03
 
 The `solve` block of `NetworkPDepUploadRequest` gains two optional lists, and `NetworkProtocolDeclaration` one optional statement.

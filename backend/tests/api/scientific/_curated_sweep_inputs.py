@@ -331,6 +331,18 @@ def _export_species_refs(w: SweepWorld) -> list[str]:
     ]
 
 
+def _mechanism_export_body(w) -> dict:
+    """A mechanism export never picks: the species with several thermo records and the reaction with several kinetics
+    records are named here, by visible records (a hidden record is never one a caller can name)."""
+    return {
+        "seed": {"all_reactions": True, "species_refs": _export_species_refs(w)},
+        "min_review_status": "not_reviewed",
+        "thermo_refs": [w.visible["thm_v"].public_ref],
+        "transport_refs": [w.visible["trn_v"].public_ref],
+        "kinetics_refs": [w.visible["kin_v"].public_ref],
+    }
+
+
 ROUTE_INPUTS: dict[tuple[str, str], Callable[[SweepWorld], list[dict[str, Any]]]] = {
     **{(m, f"{BASE}/{name}/search"): _search(*makers) for name, makers in _SEARCHES.items() for m in ("GET", "POST")},
     **{
@@ -375,17 +387,8 @@ ROUTE_INPUTS: dict[tuple[str, str], Callable[[SweepWorld], list[dict[str, Any]]]
     ("GET", f"{BASE}/export/ml/reactions.ndjson"): lambda w: [
         {"query": {"all": True, "min_review_status": "not_reviewed"}}
     ],
-    ("POST", f"{BASE}/export/chemkin"): _post(
-        lambda w: {
-            "seed": {"all_reactions": True, "species_refs": _export_species_refs(w)},
-            "min_review_status": "not_reviewed",
-            # CHEMKIN never picks: the species with several thermo records and the reaction with several kinetics
-            # records are named here, by visible records (a hidden record is never one a caller can name).
-            "thermo_refs": [w.visible["thm_v"].public_ref],
-            "transport_refs": [w.visible["trn_v"].public_ref],
-            "kinetics_refs": [w.visible["kin_v"].public_ref],
-        }
-    ),
+    ("POST", f"{BASE}/export/chemkin"): _post(_mechanism_export_body),
+    ("POST", f"{BASE}/export/cantera"): _post(_mechanism_export_body),
     ("POST", f"{BASE}/reaction-entries/{{reaction_entry_ref}}/kinetics/select"): _KINETICS_SELECT,
     ("POST", f"{BASE}/reaction-entries/{{reaction_entry_ref}}/kinetics/select/manifest"): _KINETICS_SELECT,
     ("POST", f"{BASE}/networks/{{network_ref}}/kinetics/select"): _NETWORK_SELECT,

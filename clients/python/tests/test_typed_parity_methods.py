@@ -1239,6 +1239,53 @@ class TestExports:
         query = _query_of(str(seen[0].url))
         assert "selection_policy" not in query and "collapse" not in query
 
+    def test_export_cantera_posts_the_seed_and_returns_bytes(self):
+        handler, seen = _capture(b"PK\x03\x04zip-bytes")
+        client, _ = make_client(handler)
+
+        content = client.export_cantera(
+            {"reaction_refs": ["rxe_1"]},
+            thermo_refs=["thm_a"],
+            transport_refs=("trn_a",),
+            kinetics_refs=["kin_a"],
+            energy_units="kj/mol",
+            include_transport=False,
+            naming_policy="public_ref",
+            min_review_status="approved",
+        )
+
+        assert content == b"PK\x03\x04zip-bytes"
+        assert seen[0].method == "POST"
+        assert _path_of(str(seen[0].url)).endswith("/scientific/export/cantera")
+        assert json.loads(seen[0].content) == {
+            "seed": {"reaction_refs": ["rxe_1"]},
+            "min_review_status": "approved",
+            "thermo_refs": ["thm_a"],
+            "transport_refs": ["trn_a"],
+            "kinetics_refs": ["kin_a"],
+            "energy_units": "kj/mol",
+            "include_transport": False,
+            "naming_policy": "public_ref",
+        }
+
+    def test_export_cantera_sends_only_what_was_given(self):
+        handler, seen = _capture(b"PK\x03\x04zip-bytes")
+        client, _ = make_client(handler)
+
+        client.export_cantera({"all_reactions": True})
+
+        assert json.loads(seen[0].content) == {"seed": {"all_reactions": True}}
+
+    def test_export_cantera_takes_no_selection_policy(self):
+        client, _ = make_client(lambda request: _ok({}))
+        with pytest.raises(TypeError, match="selection_policy"):
+            client.export_cantera({"all_reactions": True}, selection_policy="latest")  # type: ignore[call-arg]
+
+    def test_export_cantera_rejects_a_non_mapping_seed(self):
+        client, _ = make_client(lambda request: _ok({}))
+        with pytest.raises(TypeError, match="seed"):
+            client.export_cantera(["rxe_1"])  # type: ignore[arg-type]
+
     def test_export_chemkin_rejects_a_non_mapping_seed(self):
         client, _ = make_client(lambda request: _ok({}))
         with pytest.raises(TypeError, match="seed"):

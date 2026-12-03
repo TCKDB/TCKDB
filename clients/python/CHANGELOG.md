@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.229.0 - 2026-12-03
+## 0.230.0 - 2026-12-03
 
 The `tckdb-schemas` window moves to `<0.186` (0.185.0: `solve.me_method` of a pressure-dependent network upload is an enum, and a `computed` solve must state its software release with a version, its method and a bath gas). `search_network_solves(solve_method=...)` takes one of `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`; the server refuses any other text with a 422. `RejectionCode` gains `NETWORK_SOLVE_SOFTWARE_MISSING`, `NETWORK_SOLVE_METHOD_MISSING`, `NETWORK_SOLVE_BATH_GAS_MISSING` and `NETWORK_SOLVE_METHOD_NOTE_MISSING`.
+
+## 0.229.0 - 2026-12-03
+
+`export_cantera` posts to `/scientific/export/cantera` and returns the bytes of a zip holding `mechanism.yaml` (a Cantera YAML input file) and `manifest.json`. It takes the arguments of `export_chemkin`; `energy_units` names the activation-energy unit of the file. `RejectionCode` gains `EXPORT_NO_SPECIES_ENTRY`.
 
 ## 0.228.0 - 2026-12-03
 

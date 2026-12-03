@@ -947,6 +947,21 @@ class TestIntegration:
 
         assert len(attempts) == 1
 
+    def test_cantera_export_post_is_not_retried_without_a_key(self):
+        attempts: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            attempts.append(request)
+            return httpx.Response(503, json={"detail": "unavailable"})
+
+        pol, _ = policy()
+        client = client_with(handler, retry=pol)
+
+        with pytest.raises(TCKDBHTTPError):
+            client.export_cantera({"all_reactions": True})
+
+        assert len(attempts) == 1
+
     def test_successful_first_attempt_never_sleeps(self):
         pol, recorder = policy()
         client = client_with(

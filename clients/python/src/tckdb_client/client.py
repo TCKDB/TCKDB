@@ -5558,6 +5558,71 @@ class TCKDBClient:
         refuses with 422 ``export_selection_ambiguous``, naming every ambiguous subject and its candidate refs.
         """
 
+        return self._export_mechanism(
+            "/scientific/export/chemkin",
+            seed,
+            min_review_status=min_review_status,
+            thermo_refs=thermo_refs,
+            transport_refs=transport_refs,
+            kinetics_refs=kinetics_refs,
+            energy_units=energy_units,
+            include_transport=include_transport,
+            naming_policy=naming_policy,
+            profile=profile,
+        )
+
+    def export_cantera(
+        self,
+        seed: Mapping[str, Any],
+        *,
+        min_review_status: str | None = None,
+        thermo_refs: Sequence[str] | None = None,
+        transport_refs: Sequence[str] | None = None,
+        kinetics_refs: Sequence[str] | None = None,
+        energy_units: str | None = None,
+        include_transport: bool | None = None,
+        naming_policy: str | None = None,
+        profile: str | None = None,
+    ) -> bytes:
+        """``POST /scientific/export/cantera`` — a Cantera YAML mechanism archive.
+
+        Takes what :meth:`export_chemkin` takes and returns the bytes of a zip holding ``mechanism.yaml`` (a Cantera
+        input file) and ``manifest.json``. ``energy_units`` is the activation-energy unit of the file's ``units``
+        block. The server never picks a record: name one in ``thermo_refs`` / ``transport_refs`` / ``kinetics_refs``
+        where a species or reaction has several, or the request is refused with 422 ``export_selection_ambiguous``.
+
+        ``manifest.json`` lists every gap: a species or reaction the file does not hold, and why.
+        """
+
+        return self._export_mechanism(
+            "/scientific/export/cantera",
+            seed,
+            min_review_status=min_review_status,
+            thermo_refs=thermo_refs,
+            transport_refs=transport_refs,
+            kinetics_refs=kinetics_refs,
+            energy_units=energy_units,
+            include_transport=include_transport,
+            naming_policy=naming_policy,
+            profile=profile,
+        )
+
+    def _export_mechanism(
+        self,
+        path: str,
+        seed: Mapping[str, Any],
+        *,
+        min_review_status: str | None,
+        thermo_refs: Sequence[str] | None,
+        transport_refs: Sequence[str] | None,
+        kinetics_refs: Sequence[str] | None,
+        energy_units: str | None,
+        include_transport: bool | None,
+        naming_policy: str | None,
+        profile: str | None,
+    ) -> bytes:
+        """Post the request body the mechanism exports share and return the archive bytes."""
+
         if not isinstance(seed, Mapping):
             raise TypeError(
                 "seed must be a mapping describing what to export, e.g. "
@@ -5575,7 +5640,7 @@ class TCKDBClient:
         }
         return self._request_raw(
             "POST",
-            "/scientific/export/chemkin",
+            path,
             json={k: v for k, v in body.items() if v is not None},
             params={"profile": profile},
             refuse_html=True,

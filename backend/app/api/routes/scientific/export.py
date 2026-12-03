@@ -1,8 +1,8 @@
 """Bulk-export endpoints.
 
-Four curator-gated, streaming exports over the scientific surface. None of them picks a record: the many-record
-formats export every qualifying record, and CHEMKIN (one record per species/reaction) takes the records the request
-names or refuses (``export_selection_ambiguous``).
+Five curator-gated, streaming exports over the scientific surface. None of them picks a record: the many-record
+formats export every qualifying record, and the mechanism formats (CHEMKIN and Cantera YAML, one record per
+species/reaction) take the records the request names or refuse (``export_selection_ambiguous``).
 
 * ``GET  /scientific/export/ndjson``  — a selected TCKDB scientific
   projection, streamed one record per line via a server-side generator
@@ -11,6 +11,9 @@ names or refuses (``export_selection_ambiguous``).
 * ``POST /scientific/export/chemkin`` — a zip of ``chem.inp`` / ``therm.dat``
   / ``tran.dat`` + ``manifest.json``, ready for Cantera/CHEMKIN. POST
   because it carries options (units, transport, naming policy).
+* ``POST /scientific/export/cantera`` — a zip of ``mechanism.yaml`` +
+  ``manifest.json``: the same request, selection, refusals and manifest as
+  the CHEMKIN export, written as a native Cantera YAML input file.
 * ``GET  /scientific/export/ml/species.ndjson`` — ML dataset, one record
   per ``(species_entry, geometry)``: identity, Cartesian coordinates,
   LOT-labelled electronic energies, every frequency result and (optionally)
@@ -23,7 +26,7 @@ names or refuses (``export_selection_ambiguous``).
 
 All are above the normal read cap, so they are gated on the curator/admin
 role. Thin handlers over
-``app.services.scientific_read.{export,chemkin_serialize,ml_dataset}``.
+``app.services.scientific_read.{export,chemkin_serialize,cantera_serialize,ml_dataset}``.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
@@ -43,6 +47,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import RecordReviewStatus
 from app.schemas.reads.removed_parameters import RemovedParameters
 from app.services.scientific_read import ref_guard
+from app.services.scientific_read.cantera_serialize import CanteraOptions, serialize_cantera
 from app.services.scientific_read.chemkin_serialize import (
     ChemkinOptions,
     refuse_export_without_reaction_line,
@@ -54,6 +59,7 @@ from app.services.scientific_read.export import (
     iter_export_ndjson,
     resolve_single_records,
 )
+from app.services.scientific_read.mechanism_plan import MechanismExport, refuse_export_without_species
 from app.services.scientific_read.ml_dataset import (
     MLFilters,
     iter_ml_reactions_ndjson,
@@ -122,7 +128,7 @@ def export_ndjson(
     return StreamingResponse(line_iter, media_type="application/x-ndjson")
 
 
-#: Reaction lines written to ``chem.inp``, and reactions left out because their rate states no one-way direction.
+#: Reaction lines written to the mechanism, and reactions left out because their rate states no one-way direction.
 REACTION_LINES_HEADER = "X-TCKDB-Reaction-Lines"
 DIRECTION_GAPS_HEADER = "X-TCKDB-Direction-Gaps"
 
@@ -139,6 +145,25 @@ CHEMKIN_EXPORT_HEADERS = {
         "description": (
             "Kinetics records written as no line because they state no forward or reverse direction, the same number "
             "as counts.gaps_by_kind.kinetics_direction in manifest.json."
+        ),
+        "schema": {"type": "integer"},
+    },
+}
+
+
+#: The OpenAPI declaration of the two count headers of a Cantera export.
+CANTERA_EXPORT_HEADERS = {
+    REACTION_LINES_HEADER: {
+        "description": (
+            "Reaction entries written to mechanism.yaml, the same number as counts.reaction_lines in manifest.json. "
+            "A multi-term record writes one entry per term."
+        ),
+        "schema": {"type": "integer"},
+    },
+    DIRECTION_GAPS_HEADER: {
+        "description": (
+            "Kinetics records written as no entry because they state no forward or reverse direction, the same "
+            "number as counts.gaps_by_kind.kinetics_direction in manifest.json."
         ),
         "schema": {"type": "integer"},
     },
@@ -176,6 +201,96 @@ class ChemkinExportRequest(BaseModel):
         return _NO_PICKING.guard_body(data)
 
 
+class CanteraExportRequest(ChemkinExportRequest):
+    """POST body for the Cantera YAML export: the CHEMKIN export's body."""
+
+    energy_units: str = Field(
+        "cal/mol",
+        description="activation-energy unit of the units block: cal/mol|kcal/mol|j/mol|kj/mol|k",
+    )
+
+
+def _mechanism_package(
+    body: ChemkinExportRequest,
+    session: Session,
+    *,
+    options_type: type,
+    serialize: Callable[..., MechanismExport],
+    transport_key: str,
+    filename: str,
+) -> StreamingResponse:
+    """Select the records of a mechanism export, write them with ``serialize`` and zip them with the manifest.
+
+    Everything but the writer is the same for every mechanism format: the seed, the review floor, the named
+    records, the refusals, the manifest and the two count headers.
+    """
+    seed = SeedSelection(
+        reaction_refs=body.seed.reaction_refs,
+        species_refs=body.seed.species_refs,
+        reaction_family=body.seed.reaction_family,
+        all_reactions=body.seed.all_reactions,
+    )
+    record_set = build_export_record_set(
+        session,
+        seed=seed,
+        min_review_status=body.min_review_status,
+    )
+    resolve_single_records(
+        record_set,
+        thermo_refs=body.thermo_refs,
+        transport_refs=body.transport_refs,
+        kinetics_refs=body.kinetics_refs,
+        include_transport=body.include_transport,
+    )
+    options = caller_input(
+        options_type,
+        energy_units=body.energy_units,
+        include_transport=body.include_transport,
+        naming_policy=body.naming_policy,
+    )
+    result = serialize(record_set, options=options)
+    refuse_export_without_reaction_line(result)
+    refuse_export_without_species(result)
+
+    manifest = record_set.manifest()
+    manifest["gaps"] = [g.to_dict() for g in result.gaps]
+    manifest["counts"].update(result.counts())
+    manifest[transport_key] = result.transport
+    # ``record_set.manifest()`` already carries the resolved read-profile echo,
+    # so the zipped manifest.json states its contract exactly like every other
+    # TCKDB manifest and response.
+
+    # Curated guard. The sources are filtered where the record set is
+    # built (a hidden record is never a linearity witness); these two calls are
+    # the net under that. The manifest goes through the document withhold, and
+    # the generated text is refused outright if it names a hidden record, since
+    # text has nothing to blank. ``record_set.read_profile`` was captured at
+    # build time. Both do nothing under the exploratory profile.
+    profile = record_set.read_profile
+    if profile is not None:
+        withheld = ref_guard.withhold_in_document(session, [manifest], profile=profile, mode="null").facts
+        assert withheld is not None
+        manifest = withheld[0]
+        ref_guard.refuse_hidden_refs_in_text(session, result.files, profile=profile)
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        for member, content in result.files.items():
+            zf.writestr(member, content)
+        zf.writestr("manifest.json", json.dumps(manifest, indent=2, sort_keys=True))
+    buffer.seek(0)
+
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            REACTION_LINES_HEADER: str(result.reaction_lines),
+            DIRECTION_GAPS_HEADER: str(result.direction_gaps),
+        },
+    )
+
+
 @router.post("/chemkin", responses={200: {"headers": CHEMKIN_EXPORT_HEADERS}})
 def export_chemkin(
     body: ChemkinExportRequest,
@@ -206,69 +321,60 @@ def export_chemkin(
     :raises ValueError: 422 for an empty/unresolvable seed or an ``all``
         request over the export cap.
     """
-    seed = SeedSelection(
-        reaction_refs=body.seed.reaction_refs,
-        species_refs=body.seed.species_refs,
-        reaction_family=body.seed.reaction_family,
-        all_reactions=body.seed.all_reactions,
-    )
-    record_set = build_export_record_set(
+    return _mechanism_package(
+        body,
         session,
-        seed=seed,
-        min_review_status=body.min_review_status,
+        options_type=ChemkinOptions,
+        serialize=serialize_chemkin,
+        transport_key="transport_file",
+        filename="tckdb_chemkin_export.zip",
     )
-    resolve_single_records(
-        record_set,
-        thermo_refs=body.thermo_refs,
-        transport_refs=body.transport_refs,
-        kinetics_refs=body.kinetics_refs,
-        include_transport=body.include_transport,
-    )
-    options = caller_input(
-        ChemkinOptions,
-        energy_units=body.energy_units,
-        include_transport=body.include_transport,
-        naming_policy=body.naming_policy,
-    )
-    result = serialize_chemkin(record_set, options=options)
-    refuse_export_without_reaction_line(result)
 
-    manifest = record_set.manifest()
-    manifest["gaps"] = [g.to_dict() for g in result.gaps]
-    manifest["counts"].update(result.counts())
-    manifest["transport_file"] = result.transport
-    # ``record_set.manifest()`` already carries the resolved read-profile echo,
-    # so the zipped manifest.json states its contract exactly like every other
-    # TCKDB manifest and response.
 
-    # Curated guard. The sources are filtered where the record set is
-    # built (a hidden record is never a linearity witness); these two calls are
-    # the net under that. The manifest goes through the document withhold, and
-    # the generated text is refused outright if it names a hidden record, since
-    # text has nothing to blank. ``record_set.read_profile`` was captured at
-    # build time. Both do nothing under the exploratory profile.
-    profile = record_set.read_profile
-    if profile is not None:
-        withheld = ref_guard.withhold_in_document(session, [manifest], profile=profile, mode="null").facts
-        assert withheld is not None
-        manifest = withheld[0]
-        ref_guard.refuse_hidden_refs_in_text(session, result.files, profile=profile)
+@router.post("/cantera", responses={200: {"headers": CANTERA_EXPORT_HEADERS}})
+def export_cantera(
+    body: CanteraExportRequest,
+    session: Session = Depends(get_db),
+    _user: AppUser = Depends(require_curator_or_admin),
+) -> StreamingResponse:
+    """Export a Cantera YAML mechanism zip (mechanism.yaml and a manifest).
 
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for filename, content in result.files.items():
-            zf.writestr(filename, content)
-        zf.writestr("manifest.json", json.dumps(manifest, indent=2, sort_keys=True))
-    buffer.seek(0)
+    The request, the selection and the refusals are those of the CHEMKIN
+    export: one thermo, transport and kinetics record per species or reaction,
+    never picked. Name a record in ``thermo_refs`` / ``transport_refs`` /
+    ``kinetics_refs`` where there is more than one candidate, or the request is
+    refused with 422 ``export_selection_ambiguous``. Curator/admin only.
 
-    return StreamingResponse(
-        iter([buffer.getvalue()]),
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": "attachment; filename=tckdb_chemkin_export.zip",
-            REACTION_LINES_HEADER: str(result.reaction_lines),
-            DIRECTION_GAPS_HEADER: str(result.direction_gaps),
-        },
+    ``mechanism.yaml`` is one ideal-gas phase with NASA-7 or NASA-9 species
+    thermo, Lennard-Jones gas transport, and elementary, three-body, falloff,
+    pressure-dependent-Arrhenius and Chebyshev reactions. A species with no
+    writable thermo has no entry, and neither has a reaction that names it;
+    each is a gap in ``manifest.json``, as is every rate the format cannot
+    hold. A value written as mol, cm, s because its record stores no unit is
+    a ``kinetics_units_assumed`` gap and is marked in the reaction's note.
+    The phase names a transport model only when every species has
+    transport data; ``manifest.json`` says which under ``transport``.
+    A file that would hold no species is refused with 422
+    ``export_no_species_entry``.
+
+    A reaction entry is a rate in one direction. A kinetics record that states
+    no direction, or ``net``, is written as no entry and listed as a
+    ``kinetics_direction`` gap; ``manifest.json`` counts the entries written
+    (``counts.reaction_lines``) and the gaps by kind, and the response headers
+    ``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two
+    counts. When no kinetics record in the export states a direction the
+    request is refused with 422 ``export_no_reaction_direction``.
+
+    :raises ValueError: 422 for an empty/unresolvable seed or an ``all``
+        request over the export cap.
+    """
+    return _mechanism_package(
+        body,
+        session,
+        options_type=CanteraOptions,
+        serialize=serialize_cantera,
+        transport_key="transport",
+        filename="tckdb_cantera_export.zip",
     )
 
 

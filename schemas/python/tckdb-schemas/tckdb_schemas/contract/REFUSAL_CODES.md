@@ -2302,6 +2302,7 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `energy_correction_scheme_workflow_tool_release_already_set` (409)
 - `export_all_cap_exceeded` (422)
 - `export_no_reaction_direction` (422)
+- `export_no_species_entry` (422)
 - `export_ref_unmatched` (422)
 - `export_seed_empty` (422)
 - `export_seed_unresolved` (422)
