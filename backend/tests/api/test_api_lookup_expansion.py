@@ -155,7 +155,7 @@ def _pdep_payload(name: str = "net-lookup") -> dict:
             },
         ],
         "micro_reactions": [{
-            "key": "rxn_assoc", "reversible": True,
+            "key": "rxn_assoc",
             "reactants": [{"species_key": "ethyl"}, {"species_key": "O2"}],
             "products": [{"species_key": "ethylperoxy"}],
         }],

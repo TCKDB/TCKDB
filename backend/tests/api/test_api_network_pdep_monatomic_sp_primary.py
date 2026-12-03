@@ -157,7 +157,6 @@ def _payload(*, honest: bool = True) -> dict:
         "micro_reactions": [
             {
                 "key": "rxn_h_loss",
-                "reversible": True,
                 "reactants": [{"species_key": "ethyl"}],
                 "products": [{"species_key": "ethene"}, {"species_key": "H"}],
             }

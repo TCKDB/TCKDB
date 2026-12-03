@@ -311,7 +311,7 @@ def export_chemkin(
     species/reaction with its candidate refs. Curator/admin only.
 
     A reaction line is a rate in one direction. A kinetics record that states
-    no direction, or ``net``, is written as no line and listed as a
+    no direction is written as no line and listed as a
     ``kinetics_direction`` gap; ``manifest.json`` counts the lines written
     (``counts.reaction_lines``) and the gaps by kind, and the response headers
     ``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two
@@ -358,7 +358,7 @@ def export_cantera(
     ``export_no_species_entry``.
 
     A reaction entry is a rate in one direction. A kinetics record that states
-    no direction, or ``net``, is written as no entry and listed as a
+    no direction is written as no entry and listed as a
     ``kinetics_direction`` gap; ``manifest.json`` counts the entries written
     (``counts.reaction_lines``) and the gaps by kind, and the response headers
     ``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two

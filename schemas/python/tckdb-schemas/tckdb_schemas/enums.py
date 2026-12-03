@@ -382,7 +382,6 @@ class KineticsDirection(str, Enum):
 
     forward = "forward"
     reverse = "reverse"
-    net = "net"
 
 
 class KineticsRepresentationRole(str, Enum):

@@ -467,7 +467,7 @@ def test_the_current_format_version_of_every_engine_is_written(client, world):
         versions[route.name] = ((manifest.get("format") or {}).get("version"), (manifest.get("versions") or {}).get("relative_energy"))
     assert versions == {
         "thermo": (5, None),
-        "kinetics": (5, None),
+        "kinetics": (6, None),
         "network": (4, None),
         "structure": (6, None),
         "statmech": (5, None),
@@ -483,7 +483,8 @@ def test_the_current_format_version_of_every_engine_is_written(client, world):
         for previous in (1, 3)
     ]
     # Format 4 is retired for the two engines whose recorded inputs carry a basin's group and observation statuses apart.
-    + [("structure", 4), ("relative_energy", 4)],
+    # Format 5 of kinetics named a direction where format 6 names the reactant side.
+    + [("structure", 4), ("relative_energy", 4), ("kinetics", 5)],
 )
 def test_a_manifest_of_another_format_version_is_refused(client, world, name, previous):
     """Kills: another format version added to an engine's registry. Format 3 is the one the evidence rule retired: a manifest

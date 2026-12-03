@@ -7,7 +7,7 @@ manually.
 Composition order (final response ordering):
 
 1. Resolve reaction/reaction_entry candidates using the same matching
-   rules as ``search_reactions`` (``direction`` and ``match`` handling
+   rules as ``search_reactions`` (``orientation`` and ``match`` handling
    included, so ``match`` defaults to containment here too).
 2. For each surviving reaction_entry, fetch its kinetics records with
    ``get_reaction_kinetics``.
@@ -139,7 +139,7 @@ def search_kinetics(
             ReactionSearchRequest(
                 reactants=request.reactants,
                 products=request.products,
-                direction=request.direction,
+                orientation=request.orientation,
                 match=request.match,
                 family=request.family,
                 reaction_ref=request.reaction_ref,
@@ -169,9 +169,8 @@ def search_kinetics(
             reaction_entry_ref=r_record.reaction_entry_ref,
             deposit_position=r_record.deposit_position,
             equation=r_record.equation,
-            reversible=r_record.reversible,
             family=r_record.family,
-            matched_direction=r_record.matched_direction,
+            entry_orientation=r_record.entry_orientation,
             reactants=r_record.reactants,
             products=r_record.products,
             reaction_entry_review=r_record.review,
@@ -282,7 +281,7 @@ def _filter_echo(request: KineticsSearchRequest) -> dict[str, object]:
         echo["reactants"] = list(request.reactants)
     if request.products:
         echo["products"] = list(request.products)
-    echo["direction"] = request.direction.value
+    echo["orientation"] = request.orientation.value
     echo["match"] = request.match.value
     if request.family is not None:
         echo["family"] = request.family

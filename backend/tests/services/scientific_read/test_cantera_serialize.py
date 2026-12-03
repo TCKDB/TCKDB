@@ -162,27 +162,29 @@ def test_a_reverse_record_is_written_from_the_side_it_consumes():
     assert reaction_block(export)[0] == '- equation: "H1O2 <=> H1 + O2"'
 
 
-@pytest.mark.parametrize("direction", [None, KineticsDirection.net])
-def test_a_record_with_no_one_way_direction_is_a_gap_and_never_an_entry(direction):
-    export = export_yaml(world()[:3], [_h_o2_ho2(rate(direction))])
+def test_a_record_with_no_direction_is_a_gap_and_never_an_entry():
+    export = export_yaml(world()[:3], [_h_o2_ho2(rate(None))])
     assert "reactions:" not in mechanism(export).splitlines()
     assert "  kinetics: gas" not in mechanism(export).splitlines()
     (gap,) = export.gaps
     assert (gap.kind, gap.ref) == ("kinetics_direction", "R1-e")
-    assert gap.detail == (
-        "direction not recorded: no line written" if direction is None else "net rate of the entry: no line written"
-    )
+    assert gap.detail == "direction not recorded: no line written"
     assert export.reaction_lines == 0
     assert export.direction_gaps == 1
 
 
 @pytest.mark.parametrize(
-    ("record", "reaction", "arrow"),
-    [(True, False, "<=>"), (False, True, "=>"), (None, True, "<=>"), (None, False, "=>")],
+    ("record", "arrow", "gaps"),
+    [
+        (True, "<=>", []),
+        (False, "=>", []),
+        (None, "<=>", [("kinetics_reversible", "R1-e", "reversible not stated: written <=> (assumed)")]),
+    ],
 )
-def test_the_arrow_is_the_record_s_own_statement_else_the_reaction_s(record, reaction, arrow):
-    export = export_yaml(world()[:3], [_h_o2_ho2(rate(reversible=record), reversible=reaction)])
+def test_the_arrow_is_the_record_s_own_statement_and_an_unstated_one_is_reported(record, arrow, gaps):
+    export = export_yaml(world()[:3], [_h_o2_ho2(rate(reversible=record))])
     assert reaction_block(export)[0] == f'- equation: "H1 + O2 {arrow} H1O2"'
+    assert [(g.kind, g.ref, g.detail) for g in export.gaps] == gaps
 
 
 def test_an_export_with_no_entry_and_a_direction_gap_is_refused_in_cantera_s_words():
@@ -256,7 +258,6 @@ def test_both_formats_report_the_same_gaps_counts_and_lines_for_one_record_set()
     reactions = [
         _reaction(["HO2-e"], ["H-e", "O2-e"], rate(), ref="R1"),
         _reaction(["H-e", "O2-e"], ["HO2-e"], rate(None), ref="R2"),
-        _reaction(["H-e", "O2-e"], ["HO2-e"], rate(KineticsDirection.net), ref="R3"),
         _reaction(
             ["H-e", "O2-e"],
             ["HO2-e"],
@@ -271,17 +272,16 @@ def test_both_formats_report_the_same_gaps_counts_and_lines_for_one_record_set()
     ]
     assert [(g.kind, g.ref) for g in yaml_export.gaps] == [
         ("kinetics_direction", "R2-e"),
-        ("kinetics_direction", "R3-e"),
         ("kinetics", "R4-e"),
         ("kinetics", "R5-e"),
     ]
     assert yaml_export.counts() == chemkin_export.counts()
     assert yaml_export.counts() == {
-        "gaps": 4,
-        "gaps_by_kind": {"kinetics": 2, "kinetics_direction": 2},
+        "gaps": 3,
+        "gaps_by_kind": {"kinetics": 2, "kinetics_direction": 1},
         "reaction_lines": 1,
     }
-    assert yaml_export.reactions_with_kinetics == chemkin_export.reactions_with_kinetics == 5
+    assert yaml_export.reactions_with_kinetics == chemkin_export.reactions_with_kinetics == 4
 
 
 # ---------------------------------------------------------------------------

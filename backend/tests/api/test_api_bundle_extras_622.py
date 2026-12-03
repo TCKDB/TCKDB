@@ -387,7 +387,6 @@ def _reaction_bundle() -> dict:
             _reaction_species("h", "[H]", 2, _XYZ_H),
             _reaction_species("h2", "[H][H]", 1, _XYZ_H2),
         ],
-        "reversible": True,
         "reactant_keys": ["h", "h"],
         "product_keys": ["h2"],
     }

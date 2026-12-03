@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.185.0 - 2026-12-03
+## 0.186.0 - 2026-12-03
 
 Breaking for a producer of `NetworkPDepUploadRequest`: `solve.me_method` is no longer free text, and a `computed` solve must state three settings.
 
@@ -8,6 +8,16 @@ Breaking for a producer of `NetworkPDepUploadRequest`: `solve.me_method` is no l
 - A `computed` solve states `solve.software_release` with a `version` (`network_solve_software_missing`; `workflow_tool_release` does not stand in for it), `solve.me_method` (`network_solve_method_missing`) and at least one `solve.bath_gas` entry (`network_solve_bath_gas_missing`). All 422, with the field in `context.field`. A `reported` solve is asked for none of the three.
 - When both `solve.me_method` and `solve.protocol.reduction_method` are stated they must name the same method (`network_declaration_invalid`, `context.field` `solve.protocol.reduction_method`). `other` and `simulation_least_squares` agree with the `other` reduction; `inverse_laplace` is compared with nothing.
 - Reads: `me_method` of a solve record and the `solve_method` filter of `POST /scientific/network-solves/search` carry the same enum.
+
+## 0.185.0 - 2026-12-03
+
+Breaking. A reaction no longer states whether it is reversible, and `A -> B` and `B -> A` are one reaction.
+
+- `reversible` is removed from every reaction block: `ComputedReactionUploadRequest.reversible`, `TransitionStateUploadRequest.reaction.reversible`, and the reaction of `POST /uploads/reactions`, `POST /uploads/kinetics`, `POST /uploads/networks` and `POST /uploads/networks/pdep`. Upload schemas forbid unknown fields, so a payload that still sends it is refused with 422. State it on the kinetics record instead (`reversible`, optional, no default).
+- A kinetics record's `reversible` is no longer compared with anything; `kinetics_reversible_contradicts_reaction` and `reaction_reversible_required` are removed from the refusal-code list.
+- `KineticsDirection` loses `net`: a direction is `forward` or `reverse`, relative to the reaction entry as the payload writes it. A payload that sends `net` is refused with 422.
+- The warning code `reaction_reversible_twin` is removed.
+- The refusal-code list gains `reaction_reversible_parameter_removed` (422: the `reversible` query parameter of `GET /reactions`, `GET /lookup/reaction` and `GET /lookup/reaction-kinetics`; `context.field` is `reversible`) and `reactant_side_not_a_side_of_entry` (422: `reactant_side` of a kinetics selection is not one whole side of the reaction entry; `context` holds `reaction_entry_ref` and `sides`).
 
 ## 0.184.1 - 2026-12-03
 

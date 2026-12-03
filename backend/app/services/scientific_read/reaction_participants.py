@@ -42,10 +42,12 @@ def collapse_occurrences(
 def format_reaction_equation(
     reactants: Sequence[tuple[int, str]],
     products: Sequence[tuple[int, str]],
-    reversible: bool,
 ) -> str:
-    """``"SMI + SMI <=> SMI"`` as written: ``(participant_index, smiles)`` per occurrence, in participant order."""
-    arrow = "<=>" if reversible else "->"
+    """``"SMI + SMI = SMI"``, the entry's two sides as it writes them: ``(participant_index, smiles)`` per occurrence,
+    in order.
+
+    ``=`` is no arrow: an entry states no direction and no reversibility. Each kinetics record states its own.
+    """
     left = " + ".join(smiles for _, smiles in sorted(reactants, key=lambda r: r[0]))
     right = " + ".join(smiles for _, smiles in sorted(products, key=lambda r: r[0]))
-    return f"{left} {arrow} {right}"
+    return f"{left} = {right}"

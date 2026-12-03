@@ -103,7 +103,6 @@ def _conformer_request(
 
 def test_persist_reaction_upload_creates_graph_and_entry_layers(db_conn) -> None:
     request = ReactionUploadRequest(
-        reversible=False,
         reactants=[
             {
                 "species_entry": {
@@ -152,12 +151,10 @@ def test_persist_reaction_upload_creates_graph_and_entry_layers(db_conn) -> None
             ).all()
             assert len(graph_participants) == 2
 
-            reactant_summary = next(
-                participant
-                for participant in graph_participants
-                if participant.role == ReactionRole.reactant
-            )
-            assert reactant_summary.stoichiometry == 2
+            assert {p.species.smiles: (p.side, p.stoichiometry) for p in graph_participants} == {
+                "[H]": (1, 2),
+                "[H][H]": (2, 1),
+            }
 
             structured_participants = session.scalars(
                 select(ReactionEntryStructureParticipant).where(
@@ -208,7 +205,6 @@ def test_persist_reaction_upload_reuses_graph_layer_for_matching_submission(
             )
 
             request = ReactionUploadRequest(
-                reversible=True,
                 reactants=[{"species_entry_id": reactant_entry.id}],
                 products=[{"species_entry_id": product_entry.id}],
             )
@@ -269,7 +265,6 @@ def test_persist_reaction_upload_reuses_species_entries_from_conformer_upload(
             reaction_entry = persist_reaction_upload(
                 session,
                 ReactionUploadRequest(
-                    reversible=False,
                     # H + H -> H2: two slots of one entry, and a product entry that differs.
                     reactants=[
                         {"species_entry_id": reactant_group.species_entry_id},
@@ -318,7 +313,6 @@ def test_persist_reaction_upload_reuses_species_entries_from_conformer_upload(
 def test_balanced_ordinary_reaction_persists(db_conn) -> None:
     """Balanced ordinary reactions must continue to upload successfully."""
     request = ReactionUploadRequest(
-        reversible=False,
         reactants=[
             {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
             {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -339,7 +333,6 @@ def test_imbalanced_ordinary_reaction_is_rejected(db_conn) -> None:
     """Imbalanced ordinary reactions must fail with a stable error and
     leave no reaction rows persisted."""
     request = ReactionUploadRequest(
-        reversible=False,
         reactants=[{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}],
         products=[{"species_entry": {"smiles": "[He]", "charge": 0, "multiplicity": 1}}],
     )
@@ -391,7 +384,6 @@ def test_pseudo_species_participant_skips_elemental_balance(db_conn) -> None:
             session.flush()
 
             request = ReactionUploadRequest(
-                reversible=False,
                 reactants=[{"species_entry_id": ordinary_entry.id}],
                 products=[{"species_entry_id": pseudo_entry.id}],
             )

@@ -318,9 +318,8 @@ def test_lot_hash_changes_for_scientifically_different_levels() -> None:
 
 def _stoich_hash(**kwargs) -> str:
     base: dict = {
-        "reversible": True,
-        "reactants": {1: 1, 2: 1},
-        "products": {3: 1},
+        "side_a": {1: 1, 2: 1},
+        "side_b": {3: 1},
     }
     base.update(kwargs)
     return reaction_stoichiometry_hash(**base)
@@ -331,29 +330,50 @@ def test_stoichiometry_hash_is_deterministic() -> None:
     assert len(hashes) == 1
 
 
+def test_stoichiometry_hash_is_the_digest_of_the_sorted_sides() -> None:
+    # sha256 of {"sides":[[[1,1],[2,1]],[[3,1]]],"v":2}
+    assert _stoich_hash() == "0f3a0297183a3d37794e893f2f53fe3d59a3478c32259dbf0a15a813326f3c7d"
+
+
 def test_stoichiometry_hash_is_insensitive_to_participant_ordering() -> None:
-    """Reactants/products are compressed into ``{species_id: count}`` maps,
-    so insertion order into those dicts must not affect the hash. The
-    canonicalizer sorts by species id; this pins that guarantee."""
-    a = _stoich_hash(reactants={1: 1, 2: 1}, products={3: 1})
-    b = _stoich_hash(reactants={2: 1, 1: 1}, products={3: 1})
+    """Insertion order into the ``{species_id: count}`` maps does not affect the hash."""
+    a = _stoich_hash(side_a={1: 1, 2: 1}, side_b={3: 1})
+    b = _stoich_hash(side_a={2: 1, 1: 1}, side_b={3: 1})
     assert a == b
 
 
-def test_stoichiometry_hash_changes_when_reversibility_changes() -> None:
-    """Reversibility is part of reaction identity; toggling it must
-    produce a different hash."""
-    a = _stoich_hash(reversible=True)
-    b = _stoich_hash(reversible=False)
-    assert a != b
+def test_stoichiometry_hash_is_the_same_with_the_sides_swapped() -> None:
+    """A -> B and B -> A are one reaction."""
+    assert _stoich_hash(side_a={3: 1}, side_b={1: 1, 2: 1}) == _stoich_hash()
 
 
 def test_stoichiometry_hash_changes_when_participants_change() -> None:
-    """Different species, different stoichiometry, or side-swapped
-    reactants/products are all scientifically different reactions."""
+    """A different species, a different count, or a species moved across is a different reaction."""
     base = _stoich_hash()
-    assert base != _stoich_hash(reactants={1: 2, 2: 1})  # count changed
-    assert base != _stoich_hash(reactants={1: 1, 4: 1})  # species changed
-    assert base != _stoich_hash(
-        reactants={3: 1}, products={1: 1, 2: 1},
-    )  # swapped sides
+    assert base != _stoich_hash(side_a={1: 2, 2: 1})  # count changed
+    assert base != _stoich_hash(side_a={1: 1, 4: 1})  # species changed
+    assert base != _stoich_hash(side_a={1: 1}, side_b={2: 1, 3: 1})  # species moved to the other side
+    assert _stoich_hash(side_a={1: 2}, side_b={2: 1}) != _stoich_hash(side_a={1: 1}, side_b={2: 2})
+
+
+def _random_side(rng) -> dict[int, int]:
+    return {rng.randrange(1, 12): rng.randrange(1, 4) for _ in range(rng.randrange(1, 4))}
+
+
+def test_stoichiometry_hash_is_symmetric_over_random_sides() -> None:
+    """Covers a species on both sides, two equal sides and coefficients above one."""
+    import random
+
+    rng = random.Random(20261)
+    cases = [(_random_side(rng), _random_side(rng)) for _ in range(300)]
+    cases += [({1: 1}, {1: 1}), ({1: 2}, {2: 1}), ({1: 2, 3: 1}, {1: 2, 3: 1}), ({1: 1, 2: 1}, {1: 1, 3: 1})]
+    assert any(a == b for a, b in cases) and any(set(a) & set(b) and a != b for a, b in cases)
+    for side_a, side_b in cases:
+        assert reaction_stoichiometry_hash(side_a, side_b) == reaction_stoichiometry_hash(side_b, side_a)
+    distinct = {frozenset([frozenset(a.items()), frozenset(b.items())]) for a, b in cases}
+    assert len({reaction_stoichiometry_hash(a, b) for a, b in cases}) == len(distinct)
+
+
+def test_stoichiometry_hash_tells_a_coefficient_from_a_side() -> None:
+    assert reaction_stoichiometry_hash({1: 2}, {2: 1}) != reaction_stoichiometry_hash({1: 1}, {2: 2})
+    assert reaction_stoichiometry_hash({1: 1, 2: 1}, {3: 1}) != reaction_stoichiometry_hash({1: 1}, {2: 1, 3: 1})

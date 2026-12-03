@@ -56,6 +56,7 @@ from app.services.kinetics_selection.models import (
     PressureRequest,
     TargetRequest,
 )
+from app.services.reaction_orientation import Sides, effective_sides, entry_ref_sides
 from app.services.scientific_read.common import fetch_review_badges
 from app.services.selection_kernel import Applicability
 from app.services.selection_kernel.evidence_view import evidence_subject
@@ -64,6 +65,8 @@ from app.services.trust import evaluate_loaded_kinetics
 
 #: A collider ref no stored record names, to ask "can this record answer for any collider?".
 PROBE_COLLIDER = "spc_inventory_probe"
+#: The reactant side of a question about an entry that records no participants.
+PROBE_REACTANT = "spe_inventory_probe"
 
 NOT_STATED = "question_not_stated"
 
@@ -92,8 +95,11 @@ def _code(reason_code: str) -> str:
     return reason_code.split(":", 1)[0]
 
 
-def own_question(c: NormalizedKinetics) -> tuple[KineticsRequest | None, list[str]]:
-    """The question a record's own declarations pose, or ``None`` and what it fails to state."""
+def own_question(c: NormalizedKinetics, sides: Sides | None = None) -> tuple[KineticsRequest | None, list[str]]:
+    """The question a record's own declarations pose, or ``None`` and what it fails to state.
+
+    :param sides: The record's reaction entry as written; the question names the side the record consumes.
+    """
     missing: list[str] = []
     det = c.determination
     if det is None:
@@ -151,6 +157,7 @@ def own_question(c: NormalizedKinetics) -> tuple[KineticsRequest | None, list[st
     try:
         return (
             KineticsRequest(
+                reactant_side=_consumed(sides, direction),
                 direction=direction,
                 target=target,
                 coefficient_basis=basis,
@@ -164,6 +171,12 @@ def own_question(c: NormalizedKinetics) -> tuple[KineticsRequest | None, list[st
         )
     except ValueError:
         return None, ["question_not_well_posed"]
+
+
+def _consumed(sides: Sides | None, direction: KineticsDirection) -> tuple[str, ...]:
+    """The species-entry refs the record consumes; a probe ref for an entry with no participants."""
+    rate = effective_sides(sides, direction) if sides is not None else None
+    return tuple(rate.consumes) if rate is not None and rate.consumes else (PROBE_REACTANT,)
 
 
 def kinetics_coverage_inventory(session: Session, *, batch_size: int = 100) -> dict[str, Any]:
@@ -198,6 +211,7 @@ def kinetics_coverage_inventory(session: Session, *, batch_size: int = 100) -> d
             statuses: dict[int, RecordReviewStatus] = {i: badges[i].status for i in ids}
             unavailable = unavailable_evidence(session, rows)
             normalized = normalize_rows(session, entry, rows, statuses, unavailable)
+            sides = entry_ref_sides(session, [entry.id])[entry.id][1]
             source_findings = assess_source_findings(session, {k.id: kinetics_uses(k, unavailable) for k in rows})
             entries += 1
             any_applicable = False
@@ -213,7 +227,7 @@ def kinetics_coverage_inventory(session: Session, *, batch_size: int = 100) -> d
                     protocol_stated += 1
                 if any(level["source"] == "protocol_declared" for level in c.energy_levels):
                     declared_energy_levels += 1
-                request, missing = own_question(c)
+                request, missing = own_question(c, sides)
                 if request is None:
                     applicability[Applicability.unresolved.value] += 1
                     for item in missing:

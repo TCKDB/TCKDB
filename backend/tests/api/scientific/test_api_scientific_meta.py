@@ -53,7 +53,6 @@ def _transition_state_entry(db_session, *, prefix: str):
         db_session,
         reactants=[reactant.species],
         products=[product.species],
-        reversible=False,
     )
     entry = make_reaction_entry(
         db_session,

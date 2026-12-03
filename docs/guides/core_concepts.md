@@ -33,15 +33,15 @@ scientific form of that thing.
 
 ### `chem_reaction` vs `reaction_entry`
 
-- **`chem_reaction`** is the bare reactants → products identity (the
-  participant species plus reaction family and direction);
-  stoichiometric coefficients live here. Atom mapping is *not* stored at
-  the reaction level — reaction identity is participant species +
-  stoichiometry + direction.
+- **`chem_reaction`** is the bare identity: the unordered pair of the two
+  sides, each a set of participant species with stoichiometric
+  coefficients. A reaction and its reverse are one row. It states no
+  direction, no reversibility and no family, and stores no atom mapping.
 - **`reaction_entry`** is a scientific instance of that reaction —
-  reactants and products attached as specific `species_entry` rows
-  (chirality, electronic state, …), with attached kinetics, transport,
-  and review state.
+  reactants and products, as its depositor wrote them, attached as
+  specific `species_entry` rows (chirality, electronic state, …), with
+  the reaction family it states, attached kinetics, transport, and
+  review state.
 
 Two consequences of the species key being the constitution:
 
@@ -53,17 +53,15 @@ Two consequences of the species key being the constitution:
   kinetics record is deposited for it. A degenerate exchange such as
   `H + H2 -> H2 + H` is real chemistry and is accepted with its saddle point or its
   rate; deposited bare it is refused, because nothing shows that anything happens.
-- **A stereo isomerisation and its reverse share one `chem_reaction`, because
-  both sides hold the same species.** The identity hash keys the reactant side and
-  the product side separately (each sorted), so in general `A -> B` and `B -> A`
-  are two rows (irreversible `CC=O -> C=CO` and its reverse are not the same
-  row). `Z-2-butene -> E-2-butene` and `E -> Z` (both `reversible = false`) hash
-  alike only because reactants and products are both `{2-butene}`. What
-  tells them apart is the `reaction_entry`: its participants carry roles, so the
-  forward entry holds Z as reactant and E as product and the reverse entry the
-  opposite. Kinetics and transition states attach to the entry, which is why they
-  stay separate. A reversible deposit is a different `chem_reaction`
-  (`reversible` is part of the hash).
+- **A reaction and its reverse share one `chem_reaction`.** The identity hash
+  keys the unordered pair of the two sides (each sorted), so `A -> B` and
+  `B -> A` are one row, and `Z-2-butene -> E-2-butene` and `E -> Z` are one row.
+  What tells the two ways round apart is the `reaction_entry`: its participants
+  carry roles, so one entry holds A as reactant and B as product and the other
+  the opposite. Kinetics and transition states attach to the entry, and a
+  kinetics record states its direction (`forward` or `reverse`) relative to its
+  entry. Whether a rate is reversible is stated on the kinetics record, not on
+  the reaction.
 
 ### `transition_state` vs `transition_state_entry`
 

@@ -272,7 +272,7 @@ def _evaluate(db_session, calculation: Calculation, objects: dict[str, bytes]):
 
 
 def test_below_described_result_is_persisted_as_insufficient(db_session) -> None:
-    reaction = ChemReaction(reversible=True)
+    reaction = ChemReaction()
     db_session.add(reaction)
     db_session.flush()
 

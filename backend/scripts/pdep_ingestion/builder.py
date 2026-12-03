@@ -712,7 +712,6 @@ def build_network_pdep_payload(
         micro_reactions.append(
             {
                 "key": key,
-                "reversible": True,
                 "reactants": [{"species_key": s} for s in rxn.reactants],
                 "products": [{"species_key": s} for s in rxn.products],
                 "label": rxn.label or None,

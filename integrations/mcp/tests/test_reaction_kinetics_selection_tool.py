@@ -20,7 +20,7 @@ from tckdb_mcp.server import dispatch_tool, list_tools_payload
 TOOL_NAME = "tckdb_select_reaction_entry_kinetics"
 REF = "rxe_01HZ5K9X2A"
 QUESTION: dict[str, Any] = {
-    "direction": "forward",
+    "reactant_side": ["spe_01HZ5K9X2B", "spe_01HZ5K9X2C"],
     "target": {"kind": "whole_reaction"},
     "coefficient_basis": "elementary_coefficient",
     "temperature_min_k": 500.0,
@@ -58,7 +58,7 @@ def test_tool_is_registered_with_a_closed_schema_and_no_paging_argument():
     (entry,) = [t for t in list_tools_payload() if t["name"] == TOOL_NAME]
     schema = entry["inputSchema"]
     assert schema["required"] == [
-        "reaction_entry_ref", "direction", "target", "coefficient_basis", "temperature_min_k",
+        "reaction_entry_ref", "reactant_side", "target", "coefficient_basis", "temperature_min_k",
         "temperature_max_k", "pressure",
     ]
     assert schema["additionalProperties"] is False
@@ -122,13 +122,17 @@ def test_a_question_that_is_not_well_posed_is_left_for_the_server_to_refuse():
         _args(reaction_entry_ref=12),
         _args(reaction_entry_ref="kin_abc"),
         _args(reaction_entry_ref="rxe_"),
-        {k: v for k, v in _args().items() if k != "direction"},
+        {k: v for k, v in _args().items() if k != "reactant_side"},
         {k: v for k, v in _args().items() if k != "target"},
         {k: v for k, v in _args().items() if k != "coefficient_basis"},
         {k: v for k, v in _args().items() if k != "temperature_min_k"},
         {k: v for k, v in _args().items() if k != "temperature_max_k"},
         {k: v for k, v in _args().items() if k != "pressure"},
-        _args(direction="net"),
+        _args(direction="forward"),
+        _args(reactant_side=[]),
+        _args(reactant_side="spe_01HZ5K9X2B"),
+        _args(reactant_side=["spc_01HZ5K9X2B"]),
+        _args(reactant_side=[7]),
         _args(coefficient_basis="rate_of_progress"),
         _args(temperature_min_k="500"),
         _args(temperature_max_k=True),
@@ -192,7 +196,7 @@ def test_arguments_sent_as_null_are_omitted_not_forwarded():
 def test_a_null_required_argument_is_still_a_missing_one():
     seen, handler = _recording()
     with pytest.raises(MCPToolError) as caught:
-        _call(_client(handler), _args(direction=None))
+        _call(_client(handler), _args(reactant_side=None))
     assert caught.value.to_payload()["code"] == "invalid_input" and seen == []
 
 

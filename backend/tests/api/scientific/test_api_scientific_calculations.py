@@ -95,7 +95,7 @@ def _make_ts_entry(db_session) -> TransitionStateEntry:
     The factories module doesn't expose a TS-entry builder; this helper
     is local to the tests.
     """
-    rxn = ChemReaction(reversible=True)
+    rxn = ChemReaction()
     db_session.add(rxn)
     db_session.flush()
 

@@ -268,9 +268,10 @@ def test_ts_detail_reaction_context_present(client, db_session):
     reaction = body["record"]["reaction"]
     assert reaction["reaction_ref"] == chem.public_ref
     assert reaction["reaction_entry_ref"] == rxe.public_ref
-    assert reaction["reversible"] is True
-    assert reaction["equation"]
-    assert "<=>" in reaction["equation"]
+    assert "reversible" not in reaction
+    # The two sides as written, joined by "=": no arrow.
+    assert [len(side.split(" + ")) for side in reaction["equation"].split(" = ")] == [2, 2]
+    assert "<" not in reaction["equation"] and ">" not in reaction["equation"]
 
 
 def test_ts_detail_entries_summary_counts(client, db_session):

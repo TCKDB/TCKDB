@@ -33,13 +33,20 @@ BASE = "http://testserver/api/v1"
 PREFERRED = {"version": 1, "method_kind": "saddle_point_tst"}
 YIELDING = {"version": 1, "method_kind": "variational_tst"}
 QUESTION = {
-    "direction": "forward",
     "target": {"kind": "whole_reaction"},
     "coefficient_basis": "elementary_coefficient",
     "temperature_min_k": 500.0,
     "temperature_max_k": 1500.0,
     "pressure": {"kind": "independent"},
 }
+
+
+@pytest.fixture(autouse=True)
+def _reactant_side(world):
+    """Every request here asks for the rate that consumes the entry's reactants as written, H + CH4."""
+    QUESTION["reactant_side"] = [world.h.public_ref, world.ch4.public_ref]
+    yield
+    del QUESTION["reactant_side"]
 
 
 class _Bridge(httpx.BaseTransport):

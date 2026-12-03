@@ -536,7 +536,6 @@ def make_chem_reaction(
     *,
     reactants: list[Species],
     products: list[Species],
-    reversible: bool = True,
     stoichiometry_hash: str | None = None,
 ) -> ChemReaction:
     """Get-or-create a ChemReaction with participants, keyed by ``stoichiometry_hash``.
@@ -561,9 +560,8 @@ def make_chem_reaction(
         from app.services.reaction_resolution import reaction_stoichiometry_hash
 
         stoichiometry_hash = reaction_stoichiometry_hash(
-            reversible=reversible,
-            reactants=dict(Counter(sp.id for sp in reactants)),
-            products=dict(Counter(sp.id for sp in products)),
+            dict(Counter(sp.id for sp in reactants)),
+            dict(Counter(sp.id for sp in products)),
         )
 
     existing = session.scalar(
@@ -574,10 +572,7 @@ def make_chem_reaction(
     if existing is not None:
         return existing
 
-    reaction = ChemReaction(
-        reversible=reversible,
-        stoichiometry_hash=stoichiometry_hash,
-    )
+    reaction = ChemReaction(stoichiometry_hash=stoichiometry_hash)
     session.add(reaction)
     session.flush()
 
@@ -591,7 +586,7 @@ def make_chem_reaction(
             ReactionParticipant(
                 reaction_id=reaction.id,
                 species_id=sp_id,
-                role=ReactionRole.reactant,
+                side=1,
                 stoichiometry=count,
             )
         )
@@ -600,7 +595,7 @@ def make_chem_reaction(
             ReactionParticipant(
                 reaction_id=reaction.id,
                 species_id=sp_id,
-                role=ReactionRole.product,
+                side=2,
                 stoichiometry=count,
             )
         )

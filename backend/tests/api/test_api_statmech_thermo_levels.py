@@ -1300,7 +1300,6 @@ def test_computed_reaction_statmech_forgot_sp_is_refused(client):
                 "calculations": [],
             },
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch3", "h"],
     }
@@ -1391,7 +1390,6 @@ def test_computed_reaction_statmech_declared_energy_level_is_honored(client):
                 "calculations": [],
             },
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch3", "h"],
     }

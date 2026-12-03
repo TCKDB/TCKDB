@@ -252,7 +252,6 @@ def _minimal_payload() -> dict:
                 "ch4", "C", 0, 1, _XYZ_CH4, include_thermo=True
             ),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "transition_state": {
@@ -466,11 +465,8 @@ def test_full_round_trip_persistence(db_conn) -> None:
                 ReactionParticipant.reaction_id == chem_reaction.id
             )
         ).all()
-        # 2 reactants (CH3, H) + 1 product (CH4) collapsed by role
-        assert {p.role for p in graph_parts} == {
-            ReactionRole.reactant,
-            ReactionRole.product,
-        }
+        # 2 species on one side (CH3, H) and 1 on the other (CH4).
+        assert sorted(p.side for p in graph_parts) == [1, 1, 2]
 
         structured = session.scalars(
             select(ReactionEntryStructureParticipant).where(
@@ -793,7 +789,6 @@ def test_species_reuse_across_participants(db_conn) -> None:
             _species_block("h_b", "[H]", 0, 2, _XYZ_H, include_thermo=False),
             _species_block("h2", "[H][H]", 0, 1, _XYZ_H2, include_thermo=False),
         ],
-        "reversible": True,
         "reactant_keys": ["h_a", "h_b"],
         "product_keys": ["h2"],
         "kinetics": [],

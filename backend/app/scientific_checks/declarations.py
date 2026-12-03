@@ -151,7 +151,6 @@ from app.services import (
     frequency_geometry_linearity,
     hessian_method_deck_check,
     kinetics_declaration_resolution,
-    kinetics_resolution,
     network_energy_sources,
     network_solve_links,
     observation_identity_attach,
@@ -1179,20 +1178,6 @@ CHECK_KINETICS_DECLARATION_DOES_NOT_CONTRADICT_THE_RECORD = ScientificCheck(
     escape_hatch="Correct whichever statement is wrong, or omit the declaration.",
 )
 
-CHECK_KINETICS_REVERSIBLE_AGREES_WITH_ITS_REACTION = ScientificCheck(
-    group="Reversibility of a rate",
-    sort_key=1,
-    code=kinetics_resolution.W_KINETICS_REVERSIBLE_CONTRADICTS_REACTION,
-    asserts=(
-        "A kinetics record that states whether it is reversible states the same value as its reaction, "
-        "and a record that does not state it is accepted."
-    ),
-    tier=CheckTier.block,
-    channel=CodeChannel.error_envelope,
-    enforced_by=(PythonCheck(kinetics_resolution.refuse_reversible_contradiction),),
-    escape_hatch="State the same value on the record and on its reaction, or omit it on the record.",
-)
-
 CHECK_DECLARATION_IS_ABOUT_THE_RECORD_THAT_CARRIES_IT = ScientificCheck(
     group="Declarations against the record",
     sort_key=2,
@@ -1672,6 +1657,29 @@ CHECK_NETWORK_WELL_IS_ONE_SPECIES = ScientificCheck(
     escape_hatch="Declare a state of two species as bimolecular and of three as termolecular.",
 )
 
+
+# ---------------------------------------------------------------------------
+# Reversibility of a rate
+# ---------------------------------------------------------------------------
+
+CHECK_REVERSIBILITY_IS_STATED_ON_THE_KINETICS_RECORD = ScientificCheck(
+    group="Reversibility of a rate",
+    sort_key=1,
+    code=None,
+    asserts="Whether a rate is reversible is stated on its kinetics record alone, and a record that does not state it is accepted.",
+    tier=CheckTier.structural,
+    channel=CodeChannel.none,
+    emitted=False,
+    enforced_by=(
+        DesignPosition(
+            where=(
+                "``kinetics.reversible`` is nullable and has no default; ``chem_reaction`` has no such column, "
+                "and a reaction block that carries ``reversible`` is refused as an unknown field"
+            )
+        ),
+    ),
+    escape_hatch=None,
+)
 
 # ---------------------------------------------------------------------------
 # Settings of a network solve

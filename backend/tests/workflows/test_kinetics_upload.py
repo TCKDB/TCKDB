@@ -36,8 +36,8 @@ def _shape_kinetics_request(**overrides) -> KineticsUploadRequest:
     exercise only a rate-law shape use an experimental record deliberately.
     """
     defaults = {
+        "reversible": False,
         "reaction": {
-            "reversible": False,
             "reactants": [
                 {
                     "species_entry": {
@@ -103,7 +103,7 @@ def test_computed_kinetics_without_interpretations_is_accepted_and_warned() -> N
     )
 
     request = KineticsUploadRequest(
-        reaction={"reversible": False, "reactants": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}], "products": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}]},
+        reaction={"reactants": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}], "products": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}]},
         scientific_origin="computed", a=1.0, a_units="per_s",
     )
     assert request.interpretation_assignments == []
@@ -121,7 +121,7 @@ def test_partial_interpretation_set_is_still_rejected() -> None:
     """
     with pytest.raises(ValidationError, match="missing: \\['product:1'\\]"):
         KineticsUploadRequest(
-            reaction={"reversible": False, "reactants": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}], "products": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}]},
+            reaction={"reactants": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}], "products": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}]},
             scientific_origin="computed", a=1.0, a_units="per_s",
             interpretation_assignments=[
                 {
@@ -148,7 +148,7 @@ def test_tunneling_label_without_evidence_is_accepted_and_warned() -> None:
     )
 
     request = KineticsUploadRequest(
-        reaction={"reversible": False, "reactants": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}], "products": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}]},
+        reaction={"reactants": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}], "products": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}]},
         scientific_origin="experimental", a=1.0, a_units="per_s", tunneling_model="wigner",
     )
     assert request.tunneling_application is None
@@ -161,7 +161,7 @@ def test_tunneling_label_must_match_its_evidence() -> None:
     """Evidence, once offered, must be evidence *for the declared model*."""
     with pytest.raises(ValidationError, match="must match tunneling_model"):
         KineticsUploadRequest(
-            reaction={"reversible": False, "reactants": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}], "products": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}]},
+            reaction={"reactants": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}], "products": [{"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}]},
             scientific_origin="experimental", a=1.0, a_units="per_s",
             tunneling_model="wigner",
             tunneling_application={
@@ -258,7 +258,6 @@ def test_computed_kinetics_round_trips_explicit_subject_assignments_and_wigner(
 
         request = KineticsUploadRequest(
             reaction={
-                "reversible": True,
                 "reactants": [_species_content(reactant_sm)],
                 "products": [
                     _species_content(product_one_sm),
@@ -289,7 +288,11 @@ def test_computed_kinetics_round_trips_explicit_subject_assignments_and_wigner(
         assert session.scalar(select(func.count(Kinetics.id))) == before
 
         wrong_direction = request.model_dump(mode="json")
-        wrong_direction["reaction"]["reversible"] = False
+        written = wrong_direction["reaction"]
+        written["reactants"], written["products"] = written["products"], written["reactants"]
+        swapped = {"reactant": "product", "product": "reactant"}
+        for assignment in wrong_direction["interpretation_assignments"]:
+            assignment["role"] = swapped.get(assignment["role"], assignment["role"])
         with pytest.raises(ValueError, match="submitted reaction content and direction do not match"):
             persist_kinetics_upload(session, KineticsUploadRequest.model_validate(wrong_direction), created_by=77)
         assert session.scalar(select(func.count(Kinetics.id))) == before
@@ -1272,7 +1275,6 @@ _CONVENTIONS = {
 }
 
 _BIMOLECULAR_REACTION = {
-    "reversible": False,
     "reactants": [
         {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},
@@ -1495,7 +1497,6 @@ def test_computed_statmech_without_source_calculations_cannot_back_a_rate(
 
         request = KineticsUploadRequest(
             reaction={
-                "reversible": False,
                 "reactants": [
                     {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}
                 ],

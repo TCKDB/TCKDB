@@ -514,11 +514,10 @@ def _format_participant(p: dict) -> str:
     return label
 
 
-def _equation_line(species: dict, reversible: bool) -> str:
-    arrow = "<=>" if reversible else "->"
+def _equation_line(species: dict) -> str:
     left = " + ".join(_format_participant(p) for p in (species.get("reactants") or []))
     right = " + ".join(_format_participant(p) for p in (species.get("products") or []))
-    return f"{left} {arrow} {right}"
+    return f"{left} = {right}"
 
 
 def _render_table(headers: list[str], rows: list[list[str]]) -> str:
@@ -649,7 +648,7 @@ def render_reaction_full_table(data: dict) -> str:
 
     species = data.get("species")
     if species is not None:
-        lines.append(_equation_line(species, bool(entry.get("reversible"))))
+        lines.append(_equation_line(species))
     else:
         lines.append(entry.get("equation") or _NOT_RECORDED)
     lines.append(

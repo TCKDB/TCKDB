@@ -251,7 +251,6 @@ def _ts_payload(*, irc_point_xyz: str | None = None) -> dict:
         "multiplicity": 2,
         "geometry": {"xyz_text": _XYZ_H3_TS},
         "reaction": {
-            "reversible": True,
             "reactants": [
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
                 {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},

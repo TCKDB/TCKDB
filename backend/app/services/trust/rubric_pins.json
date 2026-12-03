@@ -4,31 +4,31 @@
   "algorithm": 6,
   "pins": {
     "computed_calculation": {
-      "2": "a3daf9aab21ea84d5ee9783e9b96501c23bc6d743a68a0310de92d54ef2b8184"
+      "2": "af869e2d3ebf7a6b0db5e24838b898d94e1af2ef719561e753bcdb4cfd044cae"
     },
     "computed_kinetics": {
-      "2": "62531517037ac9c53f094e7549df2960c09a391727c9305ea0f2c882a6e82f1f"
+      "2": "b1a3555ef1cfb11fcf59f60a1963e98ae6621b660400a944fc0f3b4d56af14dc"
     },
     "computed_statmech": {
-      "2": "179cd9f68df502c05a4cbfe5e2eda11248a8e2b4596e36cc85f572cb6e22753f"
+      "2": "a72dbb6166caf9bc4bc93e9d42f5743d8a1632fecc20f4fb447631f91cc91885"
     },
     "computed_thermo": {
-      "2": "be189ec46efc28e5738c422007c3501028473998cf7708c09e334dcc86ddc1eb"
+      "2": "648712b7a306dfb985464af004fadd93e98ede3d5956309460edfeff486a0848"
     },
     "computed_transition_state": {
-      "3": "24c49f6a5a131d64050f9af947d7283c508e0666d8472b64bcd81594bd8fbbe2"
+      "3": "8dfaa6728650aac21bde00421ad8b44d70b3aef0efbdbc0870347c7e93b746df"
     },
     "computed_transport": {
-      "2": "5c6557f0231ca84569833d86fec97ba6e106a9dee53deaa963363029aad93400"
+      "2": "3363c2db5015f6dd70ccf2f6bdf17dc15617fb7e308653fc8209f9f2264b34c3"
     },
     "computed_ts_statmech": {
-      "2": "b4efcd5e25e95ad38ed36e8457265f3e8f9d33f937aae5d74dcf3721c6d43456"
+      "2": "79274c578925f76c280f986e4f787cd1f9ee27942c5461273a8260abaf381dce"
     },
     "tckdb_reproducibility": {
-      "1": "304dfd110a3ee942c84af719a83e99048387ba63a4404c7ea8e6e3fe360c34f8"
+      "1": "ab4655ef355c6be083f7b1c8a8fb47025598a53cc14edca13c3823ac7e11224c"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "fc0e0c2be48df245da2b4f563af421b6ddcea987a5939cdb60ccc437e4ef2c03"
+      "1": "147195b7ff4fc93941a3d7dbde351f68a46436887a77c7834d5d9d77d6a4d800"
     }
   },
   "unbumped_overrides": [
@@ -627,6 +627,51 @@
       "name": "computed_transition_state",
       "version": 3,
       "reason": "RecordReviewEventKind, which the rubric's fingerprint walk reaches as a whole class, gained the member basis_change. No code the rubric runs reads that member or branches on the event kind, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_calculation",
+      "version": 2,
+      "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "Species.as_reactant_in and Species.as_product_in and the KineticsDirection member net are removed; no check or grading rule reads them, so every verdict is unchanged"
     },
     {
       "name": "computed_calculation",

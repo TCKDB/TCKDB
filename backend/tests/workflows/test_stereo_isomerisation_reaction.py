@@ -47,8 +47,8 @@ def _by_id(entry) -> dict:
     return {"species_entry_id": entry.id}
 
 
-def _request(reactants: list[dict], products: list[dict], *, reversible: bool = False):
-    return ReactionUploadRequest(reversible=reversible, reactants=reactants, products=products)
+def _request(reactants: list[dict], products: list[dict]):
+    return ReactionUploadRequest(reactants=reactants, products=products)
 
 
 def _count(session: Session, model) -> int:
@@ -110,9 +110,8 @@ def test_the_same_entry_set_in_another_order_is_still_a_null_reaction(db_conn) -
         assert excinfo.value.code == W_REACTION_ENTRY_NULL_REACTION
 
 
-def test_forward_and_reverse_irreversible_deposits_share_one_chem_reaction(db_conn) -> None:
-    """Z->E and E->Z are one graph reaction because both sides hold the same species (the hash keys the two
-    sides separately, so in general A->B and B->A are two rows); the entries tell the directions apart."""
+def test_forward_and_reverse_deposits_share_one_chem_reaction(db_conn) -> None:
+    """Z->E and E->Z are one graph reaction; the entries tell the directions apart."""
     with Session(db_conn) as session, session.begin():
         cis = _flat_entry(session, _CIS_XYZ)
         trans = _flat_entry(session, _TRANS_XYZ)
@@ -144,7 +143,6 @@ _H2 = {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}
 def _h_exchange_request() -> dict:
     """``H + H2 -> H2 + H``: the same entries on both sides."""
     return {
-        "reversible": False,
         "reactants": [{"species_entry": _H}, {"species_entry": _H2}],
         "products": [{"species_entry": _H2}, {"species_entry": _H}],
     }

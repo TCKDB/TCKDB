@@ -47,7 +47,7 @@ def _entry(db_session, tag="TSBF"):
 def _ts_entry(db_session):
     r1, r2, p = _entry(db_session, "TSR1"), _entry(db_session, "TSR2"), _entry(db_session, "TSP")
     reaction = make_chem_reaction(
-        db_session, reactants=[r1.species, r2.species], products=[p.species], reversible=False
+        db_session, reactants=[r1.species, r2.species], products=[p.species]
     )
     rxn_entry = make_reaction_entry(
         db_session, reaction=reaction, reactant_entries=[r1, r2], product_entries=[p]

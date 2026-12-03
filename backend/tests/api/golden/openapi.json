@@ -3971,7 +3971,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated. A stated value that differs from the reaction's reversible is refused. For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.",
+            "description": "Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated.",
             "title": "Reversible"
           },
           "scientific_origin": {
@@ -12068,43 +12068,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "reaction_family_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reaction Family Id"
-          },
-          "reaction_family_raw": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reaction Family Raw"
-          },
-          "reaction_family_source_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reaction Family Source Note"
-          },
-          "reversible": {
-            "title": "Reversible",
-            "type": "boolean"
-          },
           "stoichiometry_hash": {
             "anyOf": [
               {
@@ -12121,8 +12084,7 @@
         },
         "required": [
           "id",
-          "created_at",
-          "reversible"
+          "created_at"
         ],
         "title": "ChemReactionRead",
         "type": "object"
@@ -13503,7 +13465,6 @@
               "h",
               "h"
             ],
-            "reversible": true,
             "species": [
               {
                 "key": "h",
@@ -13600,12 +13561,6 @@
               }
             ],
             "title": "Reaction Family Source Note"
-          },
-          "reversible": {
-            "default": true,
-            "description": "Whether the reaction is reversible. Omitted means true: an elementary step is reversible by microscopic reversibility. Send false only to state the step is irreversible.",
-            "title": "Reversible",
-            "type": "boolean"
           },
           "rights": {
             "anyOf": [
@@ -21596,6 +21551,16 @@
         "title": "EntityListResponse[WorkflowToolReleaseDetailRead]",
         "type": "object"
       },
+      "EntryOrientation": {
+        "description": "How a reaction entry is written relative to the two sides a query named.\n\n``as_queried``: its reactants are the query's reactants. ``opposite``: its reactants are the query's\nproducts. ``symmetric``: its two sides are the same species, so both hold.",
+        "enum": [
+          "as_queried",
+          "opposite",
+          "symmetric"
+        ],
+        "title": "EntryOrientation",
+        "type": "string"
+      },
       "EnvironmentBody": {
         "additionalProperties": false,
         "properties": {
@@ -25833,11 +25798,10 @@
         "type": "object"
       },
       "KineticsDirection-Output": {
-        "description": "Direction a reaction-level kinetics fit describes.\n\nGraph-level ``chem_reaction.reversible`` only says a reaction *can* run\nboth ways; it cannot tell apart a forward-rate fit from a reverse-rate\nfit deposited against the same ``reaction_entry``. This per-record enum\ndisambiguates the two so both can coexist distinctly (needed for\nChemkin/Cantera round-trip, where forward and reverse rates are given\nas separate expressions).\n\n``forward`` / ``reverse`` are relative to the reaction_entry's stored\nreactant→product orientation. ``net`` marks a rate that already folds\nboth directions (e.g. an apparent/observed net rate). A ``NULL`` column\nmeans the producer did not specify.",
+        "description": "Direction a reaction-level kinetics fit describes.\n\n``forward`` / ``reverse`` are relative to the orientation its reaction\nentry was written in, so a forward and a reverse fit of one entry are\ndistinct records. A ``NULL`` column means the producer did not specify.",
         "enum": [
           "forward",
-          "reverse",
-          "net"
+          "reverse"
         ],
         "title": "KineticsDirection",
         "type": "string"
@@ -26508,7 +26472,7 @@
       },
       "KineticsReactionUpload": {
         "additionalProperties": false,
-        "description": "Workflow-facing reaction content embedded in a kinetics upload.\n\n:param reversible: Omitted: taken from the one stored reaction with these participants, else refused.\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when ``reaction_family`` is not a supported canonical family.\n:param reactants: Ordered structured participants on the reactant side.\n:param products: Ordered structured participants on the product side.",
+        "description": "Workflow-facing reaction content embedded in a kinetics upload.\n\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when ``reaction_family`` is not a supported canonical family.\n:param reactants: Ordered structured participants on the reactant side.\n:param products: Ordered structured participants on the product side.",
         "properties": {
           "products": {
             "items": {
@@ -26547,17 +26511,6 @@
               }
             ],
             "title": "Reaction Family Source Note"
-          },
-          "reversible": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reversible"
           }
         },
         "required": [
@@ -27270,7 +27223,11 @@
             "title": "Deposit Position",
             "type": "integer"
           },
+          "entry_orientation": {
+            "$ref": "#/components/schemas/EntryOrientation"
+          },
           "equation": {
+            "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
             "title": "Equation",
             "type": "string"
           },
@@ -27284,9 +27241,6 @@
               }
             ],
             "title": "Family"
-          },
-          "matched_direction": {
-            "$ref": "#/components/schemas/ReactionDirectionQuery"
           },
           "products": {
             "items": {
@@ -27322,10 +27276,6 @@
           "reaction_ref": {
             "title": "Reaction Ref",
             "type": "string"
-          },
-          "reversible": {
-            "title": "Reversible",
-            "type": "boolean"
           }
         },
         "required": [
@@ -27333,8 +27283,7 @@
           "reaction_entry_ref",
           "deposit_position",
           "equation",
-          "reversible",
-          "matched_direction",
+          "entry_orientation",
           "reactants",
           "products",
           "reaction_entry_review"
@@ -27434,10 +27383,6 @@
               }
             ],
             "title": "Dft Rung Min"
-          },
-          "direction": {
-            "$ref": "#/components/schemas/ReactionDirectionQuery",
-            "default": "either"
           },
           "family": {
             "anyOf": [
@@ -27550,6 +27495,10 @@
             "default": 0,
             "title": "Offset",
             "type": "integer"
+          },
+          "orientation": {
+            "$ref": "#/components/schemas/ReactionOrientationQuery",
+            "default": "any"
           },
           "pressure": {
             "anyOf": [
@@ -27945,7 +27894,7 @@
         "type": "object"
       },
       "KineticsSelectionDirection": {
-        "description": "Relative to the reaction entry's stored reactant-to-product orientation. A net rate is not selectable.",
+        "description": "What the requested ``reactant_side`` resolved to, relative to the reaction entry as written.",
         "enum": [
           "forward",
           "reverse"
@@ -28604,9 +28553,6 @@
             ],
             "description": "Required for a finite pressure and for a composition-effective coefficient; optional otherwise."
           },
-          "direction": {
-            "$ref": "#/components/schemas/KineticsSelectionDirection"
-          },
           "eligibility": {
             "$ref": "#/components/schemas/SelectionEligibilityIn",
             "description": "Lift named eligibility defaults. Every default is applied unless lifted here; the answer lists each."
@@ -28654,6 +28600,16 @@
             "title": "Quantity",
             "type": "string"
           },
+          "reactant_side": {
+            "description": "The side the rate must consume: species-entry refs, one per molecule (repeat a ref for a stoichiometry above one). It must be one of the two sides of the reaction entry; the server resolves it to a direction relative to the entry as written and never derives a reverse rate from equilibrium.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Reactant Side",
+            "type": "array"
+          },
           "target": {
             "$ref": "#/components/schemas/KineticsSelectionTargetIn"
           },
@@ -28669,7 +28625,7 @@
           }
         },
         "required": [
-          "direction",
+          "reactant_side",
           "target",
           "coefficient_basis",
           "temperature_min_k",
@@ -28694,9 +28650,6 @@
                 "type": "null"
               }
             ]
-          },
-          "direction": {
-            "$ref": "#/components/schemas/KineticsSelectionDirection"
           },
           "eligibility": {
             "$ref": "#/components/schemas/SelectionEligibilityIn"
@@ -28774,9 +28727,27 @@
             "title": "Quantity",
             "type": "string"
           },
+          "reactant_side": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reactant Side",
+            "type": "array"
+          },
           "reaction_entry_ref": {
             "title": "Reaction Entry Ref",
             "type": "string"
+          },
+          "resolved_direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KineticsSelectionDirection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The direction ``reactant_side`` names relative to the entry as written. Null when the entry's two sides are the same species entries: a rate of either direction answers."
           },
           "target": {
             "$ref": "#/components/schemas/KineticsSelectionTargetEcho"
@@ -28792,7 +28763,8 @@
         },
         "required": [
           "reaction_entry_ref",
-          "direction",
+          "reactant_side",
+          "resolved_direction",
           "target",
           "coefficient_basis",
           "temperature_min_k",
@@ -29512,6 +29484,7 @@
           {
             "a": 1230000000000.0,
             "a_units": "cm3_mol_s",
+            "direction": "forward",
             "model_kind": "modified_arrhenius",
             "n": 0.0,
             "reaction": {
@@ -29539,9 +29512,9 @@
                     "smiles": "[H]"
                   }
                 }
-              ],
-              "reversible": false
+              ]
             },
+            "reversible": false,
             "scientific_origin": "computed"
           }
         ],
@@ -29833,7 +29806,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated. A stated value that differs from the reaction's reversible is refused. For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.",
+            "description": "Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated.",
             "title": "Reversible"
           },
           "rights": {
@@ -32237,6 +32210,131 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "LookupKineticsSummary": {
+        "description": "The summary of a kinetics item: its rate, and which side of its reaction entry the rate consumes.",
+        "properties": {
+          "a": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A"
+          },
+          "a_units": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Units"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KineticsDirection-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Direction of the rate relative to its reaction entry as written; null where not recorded."
+          },
+          "ea_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ea Kj Mol"
+          },
+          "model_kind": {
+            "title": "Model Kind",
+            "type": "string"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N"
+          },
+          "rate_orientation": {
+            "$ref": "#/components/schemas/RateOrientation"
+          },
+          "reversible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the record states the rate is reversible; null where not stated.",
+            "title": "Reversible"
+          },
+          "scientific_origin": {
+            "title": "Scientific Origin",
+            "type": "string"
+          },
+          "t0_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T0 K"
+          },
+          "tmax_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmax K"
+          },
+          "tmin_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmin K"
+          }
+        },
+        "required": [
+          "model_kind",
+          "scientific_origin",
+          "direction",
+          "reversible",
+          "rate_orientation"
+        ],
+        "title": "LookupKineticsSummary",
+        "type": "object"
+      },
       "LookupQuery": {
         "description": "Echo of what was asked.",
         "properties": {
@@ -32348,9 +32446,16 @@
             "type": "string"
           },
           "summary": {
-            "additionalProperties": true,
-            "title": "Summary",
-            "type": "object"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookupKineticsSummary"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "title": "Summary"
           }
         },
         "required": [
@@ -37851,7 +37956,7 @@
       },
       "NetworkMicroReactionIn": {
         "additionalProperties": false,
-        "description": "An elementary reaction step in the network (ME input).\n\n:param key: Local key for this micro reaction.\n:param reversible: Whether this elementary step is reversible.\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when ``reaction_family`` is non-canonical.\n:param reactants: Ordered reactant participants.\n:param products: Ordered product participants.\n:param label: Optional human-readable label.",
+        "description": "An elementary reaction step in the network (ME input).\n\n:param key: Local key for this micro reaction.\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when ``reaction_family`` is non-canonical.\n:param reactants: Ordered reactant participants.\n:param products: Ordered product participants.\n:param label: Optional human-readable label.",
         "properties": {
           "key": {
             "minLength": 1,
@@ -37906,11 +38011,6 @@
               }
             ],
             "title": "Reaction Family Source Note"
-          },
-          "reversible": {
-            "default": true,
-            "title": "Reversible",
-            "type": "boolean"
           }
         },
         "required": [
@@ -38496,17 +38596,6 @@
           "reaction_ref": {
             "title": "Reaction Ref",
             "type": "string"
-          },
-          "reversible": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reversible"
           }
         },
         "required": [
@@ -45463,7 +45552,7 @@
         "type": "object"
       },
       "RateOrientation": {
-        "description": "What a rate consumes and produces, and what that statement rests on.\n\n``consumes`` and ``produces`` are ``null`` when the record states no one-way direction (``not_recorded``,\n``net_of_entry``); otherwise each lists its species entries in the order the entry writes them.",
+        "description": "What a rate consumes and produces, and what that statement rests on.\n\n``consumes`` and ``produces`` are ``null`` when the record states no direction (``not_recorded``);\notherwise each lists its species entries in the order the entry writes them.",
         "properties": {
           "basis": {
             "$ref": "#/components/schemas/RateOrientationBasis"
@@ -45509,12 +45598,11 @@
         "type": "object"
       },
       "RateOrientationBasis": {
-        "description": "What a read's statement of the sides a rate consumes and produces rests on.\n\n``entry_as_written`` / ``entry_reversed``: the record's direction is forward / reverse of its reaction entry.\n``symmetric``: the entry's two sides are the same species entries. ``net_of_entry``: a net rate, which consumes\nneither side. ``not_recorded``: the record states no direction, or its entry has no participant.",
+        "description": "What a read's statement of the sides a rate consumes and produces rests on.\n\n``entry_as_written`` / ``entry_reversed``: the record's direction is forward / reverse of its reaction entry.\n``symmetric``: the entry's two sides are the same species entries. ``not_recorded``: the record states no\ndirection, or its entry has no participant.",
         "enum": [
           "entry_as_written",
           "entry_reversed",
           "symmetric",
-          "net_of_entry",
           "not_recorded"
         ],
         "title": "RateOrientationBasis",
@@ -45852,16 +45940,6 @@
         "title": "ReactionAvailability",
         "type": "object"
       },
-      "ReactionDirectionQuery": {
-        "description": "v0 reaction-search direction enum.\n\n``forward``  — query reactants/products match in stored orientation.\n``reverse``  — query reactants/products match the swapped orientation.\n``either``   — match in either orientation.\n\n``exact`` is **not** in v0; the service rejects it with a deterministic\n422 error.",
-        "enum": [
-          "forward",
-          "reverse",
-          "either"
-        ],
-        "title": "ReactionDirectionQuery",
-        "type": "string"
-      },
       "ReactionEnergyProfile": {
         "description": "One complete profile from one program: reactants, transition state and products at one level, spin aside.",
         "properties": {
@@ -46045,6 +46123,39 @@
             "title": "Id",
             "type": "integer"
           },
+          "reaction_family_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Family Id"
+          },
+          "reaction_family_raw": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Family Raw"
+          },
+          "reaction_family_source_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Family Source Note"
+          },
           "reaction_id": {
             "title": "Reaction Id",
             "type": "integer"
@@ -46073,6 +46184,7 @@
             "type": "integer"
           },
           "equation": {
+            "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
             "title": "Equation",
             "type": "string"
           },
@@ -46105,10 +46217,6 @@
             "title": "Reaction Ref",
             "type": "string"
           },
-          "reversible": {
-            "title": "Reversible",
-            "type": "boolean"
-          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
           }
@@ -46118,7 +46226,6 @@
           "reaction_ref",
           "deposit_position",
           "equation",
-          "reversible",
           "review"
         ],
         "title": "ReactionEntrySummary",
@@ -46754,6 +46861,16 @@
         "title": "ReactionMatchMode",
         "type": "string"
       },
+      "ReactionOrientationQuery": {
+        "description": "Which reaction entries a search with both sides named returns, by how they are written.",
+        "enum": [
+          "as_queried",
+          "opposite",
+          "any"
+        ],
+        "title": "ReactionOrientationQuery",
+        "type": "string"
+      },
       "ReactionParticipantSummary": {
         "description": "Reactant or product participant within a reaction-entry record.\n\n``species_entry_ref`` is the public stable handle for the\nparticipant species entry.\n\n``smiles`` is the *species'* graph identity, shared by every entry\nunder it, so two participants that are different stereoisomers of\none species render identically from it alone -- for example ``N=N``\ncarries a ``Z`` entry and an ``E`` entry, and an\nisomerisation between them reads as running from a species to\nitself. ``species_entry_label`` is what tells them apart: ``\"E\"``,\n``\"Z\"``, ``\"excited T1\"``, or ``None`` for the plain ground-state,\nstereo-unlabelled entry. Derived by\n:func:`app.services.scientific_read.species_identity.species_entry_label`.\n\nNote that the record's ``equation`` string is still rendered from\n``smiles`` alone and therefore still collapses two such\nparticipants. Changing it would change a served value that\nconsumers parse, so it is left alone here; render from\n``species_entry_label`` if you need the equation to be unambiguous.\n\n``formula`` and ``stoichiometry`` mirror ``ReactionFullSpeciesParticipant`` (``scientific_provenance.py``): each\ndistinct species entry is served once per side, ``stoichiometry`` being how many times it occurs there\n(``H + H -> H2`` serves the one H entry once, with 2), so a search row and a ``/full`` row render identically.",
         "properties": {
@@ -46993,7 +47110,11 @@
             "title": "Deposit Position",
             "type": "integer"
           },
+          "entry_orientation": {
+            "$ref": "#/components/schemas/EntryOrientation"
+          },
           "equation": {
+            "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
             "title": "Equation",
             "type": "string"
           },
@@ -47007,9 +47128,6 @@
               }
             ],
             "title": "Family"
-          },
-          "matched_direction": {
-            "$ref": "#/components/schemas/ReactionDirectionQuery"
           },
           "products": {
             "items": {
@@ -47043,10 +47161,6 @@
             "title": "Reaction Ref",
             "type": "string"
           },
-          "reversible": {
-            "title": "Reversible",
-            "type": "boolean"
-          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
           }
@@ -47056,8 +47170,7 @@
           "reaction_entry_ref",
           "deposit_position",
           "equation",
-          "matched_direction",
-          "reversible",
+          "entry_orientation",
           "review",
           "reactants",
           "products",
@@ -47081,10 +47194,6 @@
             ],
             "description": "Stable traversal. Pass the previous response's next_cursor to get the following page; the cursor pins the traversal to the records that existed when it began and is bound to this endpoint, these filters and this read profile (a cursor replayed elsewhere is a 422). Cannot be combined with a non-zero offset. offset is random access and is deterministic only for a static corpus. The snapshot bounds insertions, not curation: a record whose review status changes mid-traversal can still enter or leave the visible set. For an immutable, citable set use a published dataset release.",
             "title": "Cursor"
-          },
-          "direction": {
-            "$ref": "#/components/schemas/ReactionDirectionQuery",
-            "default": "either"
           },
           "family": {
             "anyOf": [
@@ -47138,6 +47247,10 @@
             "default": 0,
             "title": "Offset",
             "type": "integer"
+          },
+          "orientation": {
+            "$ref": "#/components/schemas/ReactionOrientationQuery",
+            "default": "any"
           },
           "products": {
             "items": {
@@ -47196,7 +47309,7 @@
       },
       "ReactionUploadRequest": {
         "additionalProperties": false,
-        "description": "Workflow-facing reaction upload payload.\n\nThe backend resolves the graph identity into ``ChemReaction`` and\n``ReactionParticipant`` rows, then creates a new ``ReactionEntry`` with\nordered structured participants for the resolved species-entry forms.\n\n:param reversible: Whether the uploaded reaction is reversible.\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when ``reaction_family`` is not a supported canonical family.\n:param reactants: Ordered structured participants on the reactant side.\n:param products: Ordered structured participants on the product side.",
+        "description": "Workflow-facing reaction upload payload.\n\nThe backend resolves the graph identity into ``ChemReaction`` and\n``ReactionParticipant`` rows, then creates a new ``ReactionEntry`` with\nordered structured participants for the resolved species-entry forms.\n\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when ``reaction_family`` is not a supported canonical family.\n:param reactants: Ordered structured participants on the reactant side.\n:param products: Ordered structured participants on the product side.",
         "examples": [
           {
             "products": [
@@ -47223,8 +47336,7 @@
                   "smiles": "[H]"
                 }
               }
-            ],
-            "reversible": true
+            ]
           }
         ],
         "properties": {
@@ -47266,10 +47378,6 @@
             ],
             "title": "Reaction Family Source Note"
           },
-          "reversible": {
-            "title": "Reversible",
-            "type": "boolean"
-          },
           "rights": {
             "anyOf": [
               {
@@ -47282,7 +47390,6 @@
           }
         },
         "required": [
-          "reversible",
           "reactants",
           "products"
         ],
@@ -50476,14 +50583,9 @@
             },
             "title": "Reactants",
             "type": "array"
-          },
-          "reversible": {
-            "title": "Reversible",
-            "type": "boolean"
           }
         },
         "required": [
-          "reversible",
           "reactants",
           "products"
         ],
@@ -68006,7 +68108,7 @@
       },
       "TSReactionUpload": {
         "additionalProperties": false,
-        "description": "Embedded reaction content for a transition-state upload.\n\n:param reversible: Whether the reaction is reversible. Omitted means\n    ``true``, the same as on the computed-reaction route: a transition\n    state belongs to an elementary step, and an elementary step is\n    reversible by microscopic reversibility. Send ``false`` only to state\n    that the step is irreversible.\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when the family is non-canonical.\n:param reactants: Ordered reactant participants.\n:param products: Ordered product participants.",
+        "description": "Embedded reaction content for a transition-state upload.\n\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when the family is non-canonical.\n:param reactants: Ordered reactant participants.\n:param products: Ordered product participants.",
         "properties": {
           "products": {
             "items": {
@@ -68045,12 +68147,6 @@
               }
             ],
             "title": "Reaction Family Source Note"
-          },
-          "reversible": {
-            "default": true,
-            "description": "Whether the reaction is reversible. Omitted means true: an elementary step is reversible by microscopic reversibility. Send false only to state the step is irreversible.",
-            "title": "Reversible",
-            "type": "boolean"
           }
         },
         "required": [
@@ -74562,7 +74658,7 @@
         "type": "object"
       },
       "TransitionStateReactionContext": {
-        "description": "Lightweight reaction-entry context for a TS / TS-entry record.\n\nCarries refs (always present when the underlying row exists) and a\nrendered ``equation`` string (``\"A + B <=> C + D\"`` for reversible,\n``\"->\"`` for irreversible). ``family`` is the reaction-family name\nwhen one is attached to the parent ``chem_reaction`` row.",
+        "description": "Lightweight reaction-entry context for a TS / TS-entry record.\n\nCarries refs (always present when the underlying row exists) and a\nrendered ``equation`` string (``\"A + B = C + D\"``, the entry's two sides\nas it writes them; the arrow of a rate is on the kinetics record). ``family`` is the reaction-family name\nthe reaction entry states, when it states one.",
         "properties": {
           "equation": {
             "anyOf": [
@@ -74631,17 +74727,6 @@
               }
             ],
             "title": "Reaction Ref"
-          },
-          "reversible": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reversible"
           }
         },
         "title": "TransitionStateReactionContext",
@@ -75267,8 +75352,7 @@
                     "smiles": "[H][H]"
                   }
                 }
-              ],
-              "reversible": true
+              ]
             }
           }
         ],
@@ -78545,11 +78629,10 @@
         "type": "string"
       },
       "app__db__models__common__KineticsDirection": {
-        "description": "Direction a reaction-level kinetics fit describes.\n\nGraph-level ``chem_reaction.reversible`` only says a reaction *can* run\nboth ways; it cannot tell apart a forward-rate fit from a reverse-rate\nfit deposited against the same ``reaction_entry``. This per-record enum\ndisambiguates the two so both can coexist distinctly (needed for\nChemkin/Cantera round-trip, where forward and reverse rates are given\nas separate expressions).\n\n``forward`` / ``reverse`` are relative to the reaction_entry's stored\nreactant→product orientation. ``net`` marks a rate that already folds\nboth directions (e.g. an apparent/observed net rate). A ``NULL`` column\nmeans the producer did not specify.",
+        "description": "Direction a reaction-level kinetics fit describes.\n\n``forward`` / ``reverse`` are relative to the orientation its reaction\nentry was written in, so a forward and a reverse fit of one entry are\ndistinct records. A ``NULL`` column means the producer did not specify.",
         "enum": [
           "forward",
-          "reverse",
-          "net"
+          "reverse"
         ],
         "title": "KineticsDirection",
         "type": "string"
@@ -81069,8 +81152,7 @@
         "description": "Direction a reaction-level kinetics fit describes.",
         "enum": [
           "forward",
-          "reverse",
-          "net"
+          "reverse"
         ],
         "title": "KineticsDirection",
         "type": "string"
@@ -92814,7 +92896,7 @@
     },
     "/api/v1/lookup/reaction": {
       "get": {
-        "description": "Resolve a reaction by reactant/product chemical identities.\n\nContract: this endpoint resolves to ``reaction_entry`` level, not just\n``chem_reaction`` identity.  Each returned reaction_entry includes its\nresolved participant structure (species_entry IDs, SMILES, role, order)\nvia ``reaction_entry_structure_participant``. Entries are listed in the display order; their kinetics counts are\nof the records the request shows.",
+        "description": "Resolve a reaction by reactant/product chemical identities.\n\nThe reaction is matched whichever way it is written; each entry carries ``orientation_vs_query``\n(``as_queried``, ``opposite`` or ``symmetric``).\n\nContract: this endpoint resolves to ``reaction_entry`` level, not just\n``chem_reaction`` identity.  Each returned reaction_entry includes its\nresolved participant structure (species_entry IDs, SMILES, role, order)\nvia ``reaction_entry_structure_participant``. Entries are listed in the display order; their kinetics counts are\nof the records the request shows.",
         "operationId": "lookup_reaction_api_v1_lookup_reaction_get",
         "parameters": [
           {
@@ -92902,15 +92984,23 @@
             }
           },
           {
-            "description": "Whether the reaction is reversible",
+            "deprecated": true,
+            "description": "Removed: any value is refused (422).",
             "in": "query",
             "name": "reversible",
             "required": false,
             "schema": {
-              "default": true,
-              "description": "Whether the reaction is reversible",
-              "title": "Reversible",
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "deprecated": true,
+              "description": "Removed: any value is refused (422).",
+              "title": "Reversible"
             }
           },
           {
@@ -93085,15 +93175,23 @@
             }
           },
           {
-            "description": "Whether the reaction is reversible",
+            "deprecated": true,
+            "description": "Removed: any value is refused (422).",
             "in": "query",
             "name": "reversible",
             "required": false,
             "schema": {
-              "default": true,
-              "description": "Whether the reaction is reversible",
-              "title": "Reversible",
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "deprecated": true,
+              "description": "Removed: any value is refused (422).",
+              "title": "Reversible"
             }
           },
           {
@@ -95491,6 +95589,8 @@
         "operationId": "list_reactions_api_v1_reactions_get",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Removed: any value is refused (422).",
             "in": "query",
             "name": "reversible",
             "required": false,
@@ -95503,6 +95603,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Removed: any value is refused (422).",
               "title": "Reversible"
             }
           },
@@ -103291,7 +103393,7 @@
     },
     "/api/v1/scientific/export/cantera": {
       "post": {
-        "description": "Export a Cantera YAML mechanism zip (mechanism.yaml and a manifest).\n\nThe request, the selection and the refusals are those of the CHEMKIN\nexport: one thermo, transport and kinetics record per species or reaction,\nnever picked. Name a record in ``thermo_refs`` / ``transport_refs`` /\n``kinetics_refs`` where there is more than one candidate, or the request is\nrefused with 422 ``export_selection_ambiguous``. Curator/admin only.\n\n``mechanism.yaml`` is one ideal-gas phase with NASA-7 or NASA-9 species\nthermo, Lennard-Jones gas transport, and elementary, three-body, falloff,\npressure-dependent-Arrhenius and Chebyshev reactions. A species with no\nwritable thermo has no entry, and neither has a reaction that names it;\neach is a gap in ``manifest.json``, as is every rate the format cannot\nhold. A value written as mol, cm, s because its record stores no unit is\na ``kinetics_units_assumed`` gap and is marked in the reaction's note.\nThe phase names a transport model only when every species has\ntransport data; ``manifest.json`` says which under ``transport``.\nA file that would hold no species is refused with 422\n``export_no_species_entry``.\n\nA reaction entry is a rate in one direction. A kinetics record that states\nno direction, or ``net``, is written as no entry and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the entries written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
+        "description": "Export a Cantera YAML mechanism zip (mechanism.yaml and a manifest).\n\nThe request, the selection and the refusals are those of the CHEMKIN\nexport: one thermo, transport and kinetics record per species or reaction,\nnever picked. Name a record in ``thermo_refs`` / ``transport_refs`` /\n``kinetics_refs`` where there is more than one candidate, or the request is\nrefused with 422 ``export_selection_ambiguous``. Curator/admin only.\n\n``mechanism.yaml`` is one ideal-gas phase with NASA-7 or NASA-9 species\nthermo, Lennard-Jones gas transport, and elementary, three-body, falloff,\npressure-dependent-Arrhenius and Chebyshev reactions. A species with no\nwritable thermo has no entry, and neither has a reaction that names it;\neach is a gap in ``manifest.json``, as is every rate the format cannot\nhold. A value written as mol, cm, s because its record stores no unit is\na ``kinetics_units_assumed`` gap and is marked in the reaction's note.\nThe phase names a transport model only when every species has\ntransport data; ``manifest.json`` says which under ``transport``.\nA file that would hold no species is refused with 422\n``export_no_species_entry``.\n\nA reaction entry is a rate in one direction. A kinetics record that states\nno direction is written as no entry and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the entries written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
         "operationId": "export_cantera_api_v1_scientific_export_cantera_post",
         "parameters": [
           {
@@ -103408,7 +103510,7 @@
     },
     "/api/v1/scientific/export/chemkin": {
       "post": {
-        "description": "Export a CHEMKIN mechanism zip (chem.inp, therm.dat, optional tran.dat, and a manifest).\n\n``tran.dat`` is written only when at least one transport line can be\nwritten; otherwise ``manifest.json`` says so under ``transport_file`` with a\n``reason_code``.\n\nCHEMKIN holds exactly one thermo, transport and kinetics record per\nspecies or reaction, and the exporter never picks one. Where a species or\nreaction has more than one candidate, name the record in ``thermo_refs`` /\n``transport_refs`` / ``kinetics_refs``; otherwise the request is refused\nwith 422 ``export_selection_ambiguous``, which lists every ambiguous\nspecies/reaction with its candidate refs. Curator/admin only.\n\nA reaction line is a rate in one direction. A kinetics record that states\nno direction, or ``net``, is written as no line and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the lines written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
+        "description": "Export a CHEMKIN mechanism zip (chem.inp, therm.dat, optional tran.dat, and a manifest).\n\n``tran.dat`` is written only when at least one transport line can be\nwritten; otherwise ``manifest.json`` says so under ``transport_file`` with a\n``reason_code``.\n\nCHEMKIN holds exactly one thermo, transport and kinetics record per\nspecies or reaction, and the exporter never picks one. Where a species or\nreaction has more than one candidate, name the record in ``thermo_refs`` /\n``transport_refs`` / ``kinetics_refs``; otherwise the request is refused\nwith 422 ``export_selection_ambiguous``, which lists every ambiguous\nspecies/reaction with its candidate refs. Curator/admin only.\n\nA reaction line is a rate in one direction. A kinetics record that states\nno direction is written as no line and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the lines written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
         "operationId": "export_chemkin_api_v1_scientific_export_chemkin_post",
         "parameters": [
           {
@@ -104820,11 +104922,11 @@
           },
           {
             "in": "query",
-            "name": "direction",
+            "name": "orientation",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ReactionDirectionQuery",
-              "default": "either"
+              "$ref": "#/components/schemas/ReactionOrientationQuery",
+              "default": "any"
             }
           },
           {
@@ -111667,7 +111769,7 @@
     },
     "/api/v1/scientific/reactions/browse": {
       "get": {
-        "description": "List reaction entries with no filter required, for a catalogue page.\n\nSame record shape as ``GET/POST /scientific/reactions/search``\n(:class:`~app.schemas.reads.scientific_reactions.ReactionScientificRecord`)\n-- equation, participants (with ``formula``/``stoichiometry``),\nreview, availability -- so a browse row and a search row render\nidentically. Unlike search, no filter is required: with none\nsupplied, every reaction entry in the corpus is a candidate.\n\n``limit`` is capped at 200 (default 50, matching\n``/reactions/search``); ``offset`` is capped by the hosted\n``public_max_offset`` setting via the shared pagination validator.\nDefault sort is ``review_rank ASC, has_kinetics DESC,\nhas_transition_state DESC, created_at DESC, id DESC`` -- the same\norder ``/reactions/search`` uses, in the species-browse style of\n\"review rank, then an availability flag, then recency, then id\".\nThere is no client-supplied ``sort=`` parameter to reject; this\noperation has none to accept.\n\n``reactant_smiles`` / ``product_smiles`` are each matched as a group\nagainst the stored side(s) selected by ``direction``, not just\nspecies-by-species -- every SMILES within one parameter's group must\nland on the same stored side together; see the parameter\ndescriptions and\n:func:`app.services.scientific_read.reactions.browse_reactions`.\n\n``direction`` defaults to ``forward``; ``direction=either`` tries\nboth stored orientations and returns a record that matches in\neither. ``matched_direction`` on each record reports which\norientation matched.",
+        "description": "List reaction entries with no filter required, for a catalogue page.\n\nSame record shape as ``GET/POST /scientific/reactions/search``\n(:class:`~app.schemas.reads.scientific_reactions.ReactionScientificRecord`)\n-- equation, participants (with ``formula``/``stoichiometry``),\nreview, availability -- so a browse row and a search row render\nidentically. Unlike search, no filter is required: with none\nsupplied, every reaction entry in the corpus is a candidate.\n\n``limit`` is capped at 200 (default 50, matching\n``/reactions/search``); ``offset`` is capped by the hosted\n``public_max_offset`` setting via the shared pagination validator.\nDefault sort is ``review_rank ASC, has_kinetics DESC,\nhas_transition_state DESC, created_at DESC, id DESC`` -- the same\norder ``/reactions/search`` uses, in the species-browse style of\n\"review rank, then an availability flag, then recency, then id\".\nThere is no client-supplied ``sort=`` parameter to reject; this\noperation has none to accept.\n\n``reactant_smiles`` / ``product_smiles`` are each matched as a group\nagainst the stored side(s) selected by ``orientation``, not just\nspecies-by-species -- every SMILES within one parameter's group must\nland on the same stored side together; see the parameter\ndescriptions and\n:func:`app.services.scientific_read.reactions.browse_reactions`.\n\n``orientation`` defaults to ``as_queried``; ``entry_orientation`` on each record reports how the entry is\nwritten relative to the query.",
         "operationId": "scientific_reactions_browse_api_v1_scientific_reactions_browse_get",
         "parameters": [
           {
@@ -111689,7 +111791,7 @@
             }
           },
           {
-            "description": "One or more exact-match SMILES filters; repeat the parameter for more than one (?reactant_smiles=C&reactant_smiles=[OH]), up to 32 per call; an empty value (?reactant_smiles=) means unfiltered, the same as omitting it. With one value, the filter matches that species; ``request.filter.reactant_smiles`` echoes a one-item list. With more than one value, all of them are matched together as a single group against one stored side in one orientation, not independently -- which side(s) that group is tried against is governed by ``direction`` (below): with the default ``forward`` this group is matched only against the stored reactants, leaving the product side unconstrained unless ``product_smiles`` is also given. If any supplied SMILES does not resolve to a species TCKDB has, the result is empty rather than a partial match on the ones that did.",
+            "description": "One or more exact-match SMILES filters; repeat the parameter for more than one (?reactant_smiles=C&reactant_smiles=[OH]), up to 32 per call; an empty value (?reactant_smiles=) means unfiltered, the same as omitting it. With one value, the filter matches that species; ``request.filter.reactant_smiles`` echoes a one-item list. With more than one value, all of them are matched together as a single group against one stored side in one orientation, not independently -- which side(s) that group is tried against is governed by ``orientation`` (below): with the default ``as_queried`` this group is matched only against the stored reactants, leaving the product side unconstrained unless ``product_smiles`` is also given. If any supplied SMILES does not resolve to a species TCKDB has, the result is empty rather than a partial match on the ones that did.",
             "in": "query",
             "name": "reactant_smiles",
             "required": false,
@@ -111705,12 +111807,12 @@
                   "type": "null"
                 }
               ],
-              "description": "One or more exact-match SMILES filters; repeat the parameter for more than one (?reactant_smiles=C&reactant_smiles=[OH]), up to 32 per call; an empty value (?reactant_smiles=) means unfiltered, the same as omitting it. With one value, the filter matches that species; ``request.filter.reactant_smiles`` echoes a one-item list. With more than one value, all of them are matched together as a single group against one stored side in one orientation, not independently -- which side(s) that group is tried against is governed by ``direction`` (below): with the default ``forward`` this group is matched only against the stored reactants, leaving the product side unconstrained unless ``product_smiles`` is also given. If any supplied SMILES does not resolve to a species TCKDB has, the result is empty rather than a partial match on the ones that did.",
+              "description": "One or more exact-match SMILES filters; repeat the parameter for more than one (?reactant_smiles=C&reactant_smiles=[OH]), up to 32 per call; an empty value (?reactant_smiles=) means unfiltered, the same as omitting it. With one value, the filter matches that species; ``request.filter.reactant_smiles`` echoes a one-item list. With more than one value, all of them are matched together as a single group against one stored side in one orientation, not independently -- which side(s) that group is tried against is governed by ``orientation`` (below): with the default ``as_queried`` this group is matched only against the stored reactants, leaving the product side unconstrained unless ``product_smiles`` is also given. If any supplied SMILES does not resolve to a species TCKDB has, the result is empty rather than a partial match on the ones that did.",
               "title": "Reactant Smiles"
             }
           },
           {
-            "description": "One or more exact-match SMILES filters; repeat the parameter for more than one (?product_smiles=N&product_smiles=[NH2]), up to 32 per call; an empty value (?product_smiles=) means unfiltered, the same as omitting it. With one value, the filter matches that species; ``request.filter.product_smiles`` echoes a one-item list. With more than one value, all of them are matched together as a single group against one stored side in one orientation, not independently -- which side(s) that group is tried against is governed by ``direction`` (below): with the default ``forward`` this group is matched only against the stored products, leaving the reactant side unconstrained unless ``reactant_smiles`` is also given. If any supplied SMILES does not resolve to a species TCKDB has, the result is empty rather than a partial match on the ones that did.",
+            "description": "One or more exact-match SMILES filters; repeat the parameter for more than one (?product_smiles=N&product_smiles=[NH2]), up to 32 per call; an empty value (?product_smiles=) means unfiltered, the same as omitting it. With one value, the filter matches that species; ``request.filter.product_smiles`` echoes a one-item list. With more than one value, all of them are matched together as a single group against one stored side in one orientation, not independently -- which side(s) that group is tried against is governed by ``orientation`` (below): with the default ``as_queried`` this group is matched only against the stored products, leaving the reactant side unconstrained unless ``reactant_smiles`` is also given. If any supplied SMILES does not resolve to a species TCKDB has, the result is empty rather than a partial match on the ones that did.",
             "in": "query",
             "name": "product_smiles",
             "required": false,
@@ -111726,19 +111828,19 @@
                   "type": "null"
                 }
               ],
-              "description": "One or more exact-match SMILES filters; repeat the parameter for more than one (?product_smiles=N&product_smiles=[NH2]), up to 32 per call; an empty value (?product_smiles=) means unfiltered, the same as omitting it. With one value, the filter matches that species; ``request.filter.product_smiles`` echoes a one-item list. With more than one value, all of them are matched together as a single group against one stored side in one orientation, not independently -- which side(s) that group is tried against is governed by ``direction`` (below): with the default ``forward`` this group is matched only against the stored products, leaving the reactant side unconstrained unless ``reactant_smiles`` is also given. If any supplied SMILES does not resolve to a species TCKDB has, the result is empty rather than a partial match on the ones that did.",
+              "description": "One or more exact-match SMILES filters; repeat the parameter for more than one (?product_smiles=N&product_smiles=[NH2]), up to 32 per call; an empty value (?product_smiles=) means unfiltered, the same as omitting it. With one value, the filter matches that species; ``request.filter.product_smiles`` echoes a one-item list. With more than one value, all of them are matched together as a single group against one stored side in one orientation, not independently -- which side(s) that group is tried against is governed by ``orientation`` (below): with the default ``as_queried`` this group is matched only against the stored products, leaving the reactant side unconstrained unless ``reactant_smiles`` is also given. If any supplied SMILES does not resolve to a species TCKDB has, the result is empty rather than a partial match on the ones that did.",
               "title": "Product Smiles"
             }
           },
           {
-            "description": "Which stored orientation(s) ``reactant_smiles`` / ``product_smiles`` are matched against. The default is ``forward``: ``reactant_smiles`` matches only the stored reactant side and ``product_smiles`` only the stored product side. ``direction=either`` tries both orientations and returns a record that matches in either; every returned record carries ``matched_direction`` saying which orientation actually matched. ``direction=reverse`` swaps the single orientation tried (``reactant_smiles`` against stored products, ``product_smiles`` against stored reactants). Mirrors ``/scientific/reactions/search``'s ``direction`` parameter and vocabulary (:class:`~app.schemas.reads.scientific_reactions.ReactionDirectionQuery`); ``direction=exact`` is not a legal value here either.",
+            "description": "Which side(s) of a stored entry ``reactant_smiles`` / ``product_smiles`` are matched against. ``as_queried`` (the default): ``reactant_smiles`` against the entry's reactants and ``product_smiles`` against its products. ``opposite``: the swap. ``any``: both. Every returned record carries ``entry_orientation`` saying how the entry is written relative to the query.",
             "in": "query",
-            "name": "direction",
+            "name": "orientation",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ReactionDirectionQuery",
-              "default": "forward",
-              "description": "Which stored orientation(s) ``reactant_smiles`` / ``product_smiles`` are matched against. The default is ``forward``: ``reactant_smiles`` matches only the stored reactant side and ``product_smiles`` only the stored product side. ``direction=either`` tries both orientations and returns a record that matches in either; every returned record carries ``matched_direction`` saying which orientation actually matched. ``direction=reverse`` swaps the single orientation tried (``reactant_smiles`` against stored products, ``product_smiles`` against stored reactants). Mirrors ``/scientific/reactions/search``'s ``direction`` parameter and vocabulary (:class:`~app.schemas.reads.scientific_reactions.ReactionDirectionQuery`); ``direction=exact`` is not a legal value here either."
+              "$ref": "#/components/schemas/ReactionOrientationQuery",
+              "default": "as_queried",
+              "description": "Which side(s) of a stored entry ``reactant_smiles`` / ``product_smiles`` are matched against. ``as_queried`` (the default): ``reactant_smiles`` against the entry's reactants and ``product_smiles`` against its products. ``opposite``: the swap. ``any``: both. Every returned record carries ``entry_orientation`` saying how the entry is written relative to the query."
             }
           },
           {
@@ -111913,7 +112015,7 @@
     },
     "/api/v1/scientific/reactions/search": {
       "get": {
-        "description": "Discover reaction entries by reactants/products with availability + trust.\n\nRepeated ``reactants=`` and ``products=`` are accepted and preserve list\norder. ``direction=exact`` is rejected (v0). ``sort=`` is rejected (v0).\n\n``match=contains`` (the default) means set containment per role, so\n``?reactants=NN`` returns every reaction with NN among its reactants and\nleaves the product side unconstrained. ``match=exact`` asks for precisely\none equation, both sides, counts included.",
+        "description": "Discover reaction entries by reactants/products with availability + trust.\n\nRepeated ``reactants=`` and ``products=`` are accepted and preserve list\norder. ``orientation`` (``as_queried``, ``opposite``, default ``any``) says how a returned entry may be\nwritten relative to the query; each record carries ``entry_orientation``. ``sort=`` is rejected (v0).\n\n``match=contains`` (the default) means set containment per role, so\n``?reactants=NN`` returns every reaction with NN among its reactants and\nleaves the product side unconstrained. ``match=exact`` asks for precisely\none equation, both sides, counts included.",
         "operationId": "reaction_search_get_api_v1_scientific_reactions_search_get",
         "parameters": [
           {
@@ -111956,11 +112058,11 @@
           },
           {
             "in": "query",
-            "name": "direction",
+            "name": "orientation",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ReactionDirectionQuery",
-              "default": "either"
+              "$ref": "#/components/schemas/ReactionOrientationQuery",
+              "default": "any"
             }
           },
           {

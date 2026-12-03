@@ -85,8 +85,8 @@ def _statmech(**overrides) -> StatmechUploadRequest:
 
 def _kinetics(**overrides) -> KineticsUploadRequest:
     base: dict = {
+        "reversible": False,
         "reaction": {
-            "reversible": False,
             "reactants": [
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},

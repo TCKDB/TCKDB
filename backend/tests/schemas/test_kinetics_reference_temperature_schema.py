@@ -22,7 +22,6 @@ from tckdb_schemas.workflows.computed_reaction_upload import BundleKineticsIn
 from app.schemas.workflows.kinetics_upload import KineticsUploadRequest
 
 _REACTION = {
-    "reversible": False,
     "reactants": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},

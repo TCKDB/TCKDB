@@ -298,7 +298,7 @@ def test_print_kinetics_record_leads_with_refs():
         "reaction": {
             "reaction_entry_id": 51,
             "reaction_entry_ref": "rxe_abc",
-            "matched_direction": "forward",
+            "entry_orientation": "as_queried",
         },
         "kinetics": {
             "kinetics_id": 14,
@@ -389,7 +389,7 @@ def test_print_kinetics_record_works_without_ts_chain_ids():
     record = {
         "reaction": {
             "reaction_entry_ref": "rxe_abc",
-            "matched_direction": "forward",
+            "entry_orientation": "as_queried",
         },
         "kinetics": {
             "kinetics_ref": "kin_def",

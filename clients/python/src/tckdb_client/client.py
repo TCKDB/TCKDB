@@ -254,7 +254,7 @@ def _kinetics_selection_path(reaction_entry_ref: str) -> str:
 
 def _kinetics_selection_body(
     *,
-    direction: str,
+    reactant_side: Sequence[str],
     target: Mapping[str, Any],
     coefficient_basis: str,
     temperature_min_k: float,
@@ -270,7 +270,7 @@ def _kinetics_selection_body(
 ) -> KineticsSelectionRequest:
     """The request body: the question as stated plus whichever optional fields were supplied (no defaults of ours)."""
     body: dict[str, Any] = {
-        "direction": direction,
+        "reactant_side": list(reactant_side),
         "target": dict(target),
         "coefficient_basis": coefficient_basis,
         "temperature_min_k": temperature_min_k,
@@ -1792,7 +1792,7 @@ class TCKDBClient:
         *,
         reactants: list[str] | None = None,
         products: list[str] | None = None,
-        direction: str | None = None,
+        orientation: str | None = None,
         match: str | None = None,
         family: str | None = None,
         reaction_ref: str | None = None,
@@ -1829,7 +1829,7 @@ class TCKDBClient:
         common = {
             "reactants": reactants,
             "products": products,
-            "direction": direction,
+            "orientation": orientation,
             "match": match,
             "family": family,
             "reaction_ref": reaction_ref,
@@ -1864,7 +1864,7 @@ class TCKDBClient:
         family: str | None = None,
         reactant_smiles: str | list[str] | None = None,
         product_smiles: str | list[str] | None = None,
-        direction: str | None = None,
+        orientation: str | None = None,
         has_kinetics: bool | None = None,
         has_transition_state: bool | None = None,
         min_review_status: str | None = None,
@@ -1893,21 +1893,19 @@ class TCKDBClient:
         is no ``reaction_ref`` / ``reaction_entry_ref`` parameter here; a
         caller who already has one wants :meth:`search_reactions`.
 
-        ``direction`` selects which stored side(s) ``reactant_smiles`` /
-        ``product_smiles`` are matched against -- the same vocabulary
-        :meth:`search_reactions` uses (``"forward"``, ``"reverse"``,
-        ``"either"``; ``"exact"`` is not legal here or there).
+        ``orientation`` selects which way round an entry may be written
+        relative to the query -- the same vocabulary
+        :meth:`search_reactions` uses (``"as_queried"``, ``"opposite"``,
+        ``"any"``).
 
-        The server default is ``"forward"``: ``reactant_smiles`` matches
-        only the stored reactant side and ``product_smiles`` only the
-        stored product side, so the field names mean what they say. Pass
-        ``direction="either"`` for the broader match, in which a species
-        supplied via ``reactant_smiles`` can match a reaction where it is
-        stored only as a product, reached in reverse (the returned record
-        then carries ``matched_direction: "reverse"``);
-        ``matched_direction`` on each record reports which orientation
-        actually matched. Left ``None`` here, the
-        parameter is not sent and the server default (``"forward"``)
+        The server default here is ``"as_queried"``: ``reactant_smiles``
+        matches only an entry's reactants as written and
+        ``product_smiles`` only its products. Pass ``orientation="any"``
+        to also match an entry written the other way round.
+        ``entry_orientation`` on each record says how that entry is
+        written relative to the query: ``"as_queried"``, ``"opposite"``
+        or ``"symmetric"`` (its two sides are the same species). Left
+        ``None`` here, the parameter is not sent and the server default
         applies.
 
         Returns the parsed ``ScientificReactionSearchResponse`` JSON
@@ -1920,7 +1918,7 @@ class TCKDBClient:
             "family": family,
             "reactant_smiles": reactant_smiles,
             "product_smiles": product_smiles,
-            "direction": direction,
+            "orientation": orientation,
             "has_kinetics": has_kinetics,
             "has_transition_state": has_transition_state,
             "min_review_status": min_review_status,
@@ -2168,7 +2166,7 @@ class TCKDBClient:
         self,
         reaction_entry_ref: str,
         *,
-        direction: str,
+        reactant_side: Sequence[str],
         target: Mapping[str, Any],
         coefficient_basis: str,
         temperature_min_k: float,
@@ -2190,8 +2188,9 @@ class TCKDBClient:
         Read-only; the ordinary :meth:`get_reaction_kinetics` browse order is unchanged.
 
         ``reaction_entry_ref`` must be a public ``rxe_...`` ref; an integer id is refused here and by the server.
-        The question is required and is never defaulted: ``direction`` (``forward`` or ``reverse``, relative to the
-        stored orientation), ``target`` (``{"kind": "whole_reaction"}``, or ``resolved_channel`` with
+        The question is required and is never defaulted: ``reactant_side`` (the species-entry refs the rate must
+        consume, one per molecule; it must be one side of the entry, and the response's ``request.resolved_direction``
+        says which), ``target`` (``{"kind": "whole_reaction"}``, or ``resolved_channel`` with
         ``transition_state_entry_ref`` or ``network_ref`` and ``channel_key``), ``coefficient_basis``
         (``elementary_coefficient``, ``third_body_kernel`` or ``composition_effective_coefficient``), the
         temperature window and ``pressure`` (``{"kind": "independent"}``, ``{"kind": "high_pressure_limit"}`` or
@@ -2208,7 +2207,7 @@ class TCKDBClient:
         """
         path = _kinetics_selection_path(reaction_entry_ref)
         body = _kinetics_selection_body(
-            direction=direction, target=target, coefficient_basis=coefficient_basis,
+            reactant_side=reactant_side, target=target, coefficient_basis=coefficient_basis,
             temperature_min_k=temperature_min_k, temperature_max_k=temperature_max_k, pressure=pressure,
             collider=collider, policy=policy, mode=mode, min_review_status=min_review_status, phase=phase,
             filters=filters, eligibility=eligibility,
@@ -2221,7 +2220,7 @@ class TCKDBClient:
         self,
         reaction_entry_ref: str,
         *,
-        direction: str,
+        reactant_side: Sequence[str],
         target: Mapping[str, Any],
         coefficient_basis: str,
         temperature_min_k: float,
@@ -2243,7 +2242,7 @@ class TCKDBClient:
         retrieval of an earlier selection.
         """
         body = _kinetics_selection_body(
-            direction=direction, target=target, coefficient_basis=coefficient_basis,
+            reactant_side=reactant_side, target=target, coefficient_basis=coefficient_basis,
             temperature_min_k=temperature_min_k, temperature_max_k=temperature_max_k, pressure=pressure,
             collider=collider, policy=policy, mode=mode, min_review_status=min_review_status, phase=phase,
             filters=filters, eligibility=eligibility,
@@ -2913,7 +2912,7 @@ class TCKDBClient:
         *,
         reactants: list[str] | None = None,
         products: list[str] | None = None,
-        direction: str | None = None,
+        orientation: str | None = None,
         match: str | None = None,
         family: str | None = None,
         reaction_ref: str | None = None,
@@ -2964,7 +2963,7 @@ class TCKDBClient:
         body = {
             "reactants": reactants,
             "products": products,
-            "direction": direction,
+            "orientation": orientation,
             "match": match,
             "family": family,
             "reaction_ref": reaction_ref,

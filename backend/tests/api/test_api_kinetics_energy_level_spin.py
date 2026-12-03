@@ -73,7 +73,6 @@ def _singlet_pair_bundle(declared: dict | None, *, reactant: list[dict], product
             _reaction_species("a", "[H][H]", 1, _XYZ_H2),
             _reaction_species("b", "[H][H]", 1, _XYZ_H2),
         ],
-        "reversible": True,
         "reactant_keys": ["a"],
         "product_keys": ["b"],
         "kinetics": [
@@ -351,8 +350,8 @@ def _deposit_ch3_h_ch4(client, *, ch3, h, ch4) -> None:
 
 def _standalone_payload(level: dict) -> dict:
     return {
+        "reversible": False,
         "reaction": {
-            "reversible": False,
             "reactants": [
                 {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},

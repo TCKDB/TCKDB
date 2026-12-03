@@ -1,8 +1,15 @@
 # Changelog
 
-## 0.20.0 - 2026-12-03
+## 0.21.0 - 2026-12-03
 
 `tckdb_network_solve_search` takes `solve_method` as one of `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`. Any other value is refused before a request is sent, and the tool's input schema lists the tokens.
+
+## 0.20.0 - 2026-12-03
+
+Breaking. Needs a server with the orientation-free reaction key.
+
+- `tckdb_search_reactions` and `tckdb_search_kinetics` take `orientation` (`as_queried`, `opposite`, `any`) in place of `direction`.
+- `tckdb_select_reaction_entry_kinetics` takes `reactant_side` (a non-empty list of `spe_` refs, one per molecule) in place of `direction`. A list that is empty or names another kind of ref is refused before any request is sent.
 
 ## 0.19.0 - 2026-12-03
 

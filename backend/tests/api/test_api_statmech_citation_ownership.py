@@ -62,7 +62,6 @@ _CONVENTIONS = {
 #: ``CH3 + OH -> CH3OH``. Three distinct species, so "the statmech of the
 #: wrong participant" is a payload a depositor could plausibly send.
 _REACTION = {
-    "reversible": False,
     "reactants": [
         {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},
@@ -255,7 +254,6 @@ def test_the_transition_state_slot_reports_the_same_code(client, db_session) -> 
             db_session,
             reactants=[entries["ch3"].species, entries["oh"].species],
             products=[entries["ch3oh"].species],
-            reversible=False,
         ),
         reactant_entries=[entries["ch3"], entries["oh"]],
         product_entries=[entries["ch3oh"]],

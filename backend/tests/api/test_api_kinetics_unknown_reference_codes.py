@@ -80,7 +80,6 @@ _CONVENTIONS = {
 #: ``CH3 + OH -> CH3OH``. Element-balanced, so a refusal here is about the
 #: ref under test and not about the reaction.
 _REACTION = {
-    "reversible": False,
     "reactants": [
         {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},
@@ -124,7 +123,6 @@ def corpus(db_session):
         db_session,
         reactants=[ch3.species, oh.species],
         products=[ch3oh.species],
-        reversible=False,
     )
     entry = make_reaction_entry(
         db_session,

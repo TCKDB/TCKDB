@@ -25,7 +25,7 @@ from app.services.selection import create_transition_state_selection
 
 
 def _make_transition_state(db_session: Session) -> TransitionState:
-    reaction = ChemReaction(reversible=False)
+    reaction = ChemReaction()
     db_session.add(reaction)
     db_session.flush()
     entry = ReactionEntry(reaction_id=reaction.id)

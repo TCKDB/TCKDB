@@ -188,9 +188,18 @@ def _variants(*queries: dict[str, Any]):
 _ALL_TS_TOKENS = ["all", "entries", "validation_evidence", "statmech", "review"]
 
 _SELECT_STRUCTURE = _post(lambda w: {})
+
+
+def _reactant_side(w) -> list[str]:
+    """The reactants of the world's reaction entry as written."""
+    entry = w.extra["reaction_entry"]
+    ordered = sorted(entry.structure_participants, key=lambda p: p.participant_index)
+    return [p.species_entry.public_ref for p in ordered if p.role.value == "reactant"]
+
+
 _KINETICS_SELECT = _post(
     lambda w: {
-        "direction": "forward",
+        "reactant_side": _reactant_side(w),
         "target": {"kind": "whole_reaction"},
         "coefficient_basis": "elementary_coefficient",
         "temperature_min_k": 500.0,

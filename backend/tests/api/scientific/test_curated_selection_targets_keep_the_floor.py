@@ -52,9 +52,12 @@ def test_a_network_select_below_the_floor_is_a_404(client, world):
 
 def test_a_kinetics_select_target_entry_below_the_floor_is_a_404(client, world):
     tse = world.hidden["tse_h"].public_ref
-    rxe = world.extra["reaction_entry"].public_ref
+    entry = world.extra["reaction_entry"]
+    rxe = entry.public_ref
     body = {
-        "direction": "forward",
+        "reactant_side": [
+            p.species_entry.public_ref for p in entry.structure_participants if p.role.value == "reactant"
+        ],
         "target": {"kind": "resolved_channel", "transition_state_entry_ref": tse},
         "coefficient_basis": "elementary_coefficient",
         "temperature_min_k": 500.0,

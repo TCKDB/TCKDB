@@ -156,7 +156,6 @@ def _pdep_payload(name: str = "ethyl + O2") -> dict:
         # solve carries no barrier for it.
         "micro_reactions": [{
             "key": "rxn_assoc",
-            "reversible": True,
             "reactants": [{"species_key": "ethyl"}, {"species_key": "O2"}],
             "products": [{"species_key": "ethylperoxy"}],
         }],

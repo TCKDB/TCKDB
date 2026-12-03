@@ -9,7 +9,7 @@ import zipfile
 import pytest
 import yaml
 
-from app.db.models.common import KineticsDirection, RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from tests.api.scientific.test_export_endpoints import _seed_reaction
 from tests.api.scientific.test_export_never_picks import _reaction, _two_transports
 from tests.services.scientific_read._factories import (
@@ -55,8 +55,17 @@ def test_cantera_export_returns_the_mechanism_and_the_manifest(client, db_sessio
     assert response.headers["X-TCKDB-Reaction-Lines"] == "1"
     assert response.headers["X-TCKDB-Direction-Gaps"] == "0"
     assert manifest["records"] == "named"
-    assert manifest["counts"] == {"species": 2, "reactions": 1, "gaps": 0, "gaps_by_kind": {}, "reaction_lines": 1}
-    assert manifest["gaps"] == []
+    # The seeded rate does not state whether it is reversible: it is written ``<=>`` and reported.
+    assert manifest["counts"] == {
+        "species": 2,
+        "reactions": 1,
+        "gaps": 1,
+        "gaps_by_kind": {"kinetics_reversible": 1},
+        "reaction_lines": 1,
+    }
+    assert manifest["gaps"] == [
+        {"kind": "kinetics_reversible", "ref": entry.public_ref, "detail": "reversible not stated: written <=> (assumed)"}
+    ]
     assert manifest["transport"] == {
         "written": False,
         "phase_model": None,
@@ -89,7 +98,7 @@ def test_cantera_and_chemkin_report_the_same_selection_for_one_request(client, d
     assert {k: v for k, v in cantera_manifest.items() if k not in format_specific} == {
         k: v for k, v in chemkin_manifest.items() if k not in format_specific
     }
-    assert cantera_manifest["counts"]["gaps_by_kind"] == {"transport": 1}
+    assert cantera_manifest["counts"]["gaps_by_kind"] == {"kinetics_reversible": 1, "transport": 1}
     assert chemkin_manifest["transport_file"]["written"] is True
     # Methane has transport and methanol none, so the species entry is written and the phase names no model.
     assert cantera_manifest["transport"]["written"] is True
@@ -177,26 +186,21 @@ def _undirected(db_session, entry, direction):
     return turned
 
 
-@pytest.mark.parametrize(
-    ("direction", "stated"),
-    [(None, "direction not recorded"), (KineticsDirection.net, "net rate of the entry")],
-)
-def test_a_rate_with_no_one_way_direction_is_a_gap_and_alone_it_is_refused(
-    client, db_session, login_as, _api_curator_user, direction, stated
-):
+def test_a_rate_with_no_direction_is_a_gap_and_alone_it_is_refused(client, db_session, login_as, _api_curator_user):
     entry = _seed_reaction(db_session)
-    undirected = _undirected(db_session, entry, direction)
+    undirected = _undirected(db_session, entry, None)
     login_as(_api_curator_user)
 
     response = _post(client, "cantera", {"seed": {"reaction_refs": [entry.public_ref, undirected.public_ref]}})
     archive, manifest = _package(response)
     assert len(yaml.safe_load(archive.read("mechanism.yaml"))["reactions"]) == 1
     assert manifest["gaps"] == [
-        {"kind": "kinetics_direction", "ref": undirected.public_ref, "detail": f"{stated}: no line written"}
+        {"kind": "kinetics_reversible", "ref": entry.public_ref, "detail": "reversible not stated: written <=> (assumed)"},
+        {"kind": "kinetics_direction", "ref": undirected.public_ref, "detail": "direction not recorded: no line written"},
     ]
     assert manifest["counts"]["reactions"] == 2
     assert manifest["counts"]["reaction_lines"] == 1
-    assert manifest["counts"]["gaps_by_kind"] == {"kinetics_direction": 1}
+    assert manifest["counts"]["gaps_by_kind"] == {"kinetics_direction": 1, "kinetics_reversible": 1}
     assert response.headers["X-TCKDB-Reaction-Lines"] == "1"
     assert response.headers["X-TCKDB-Direction-Gaps"] == "1"
 
@@ -332,6 +336,7 @@ def _upload_h_recombination(client, db_session, falloff: dict):
             "scientific_origin": "computed",
             "model_kind": "troe",
             "direction": "forward",
+            "reversible": False,
             "a": 1.0e-11,
             "a_units": "cm3_molecule_s",
             "falloff": {"low_a": 1.0e-30, "troe_alpha": 0.6, "troe_t3": 100.0, "troe_t1": 1000.0, **falloff},

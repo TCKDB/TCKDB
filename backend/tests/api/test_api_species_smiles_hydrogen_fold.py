@@ -64,7 +64,6 @@ def _thermo(smiles: str, charge: int = 0, multiplicity: int = 1) -> dict:
 def _kinetics(reactant: str) -> dict:
     return {
         "reaction": {
-            "reversible": True,
             "reactants": [
                 {"species_entry": {"smiles": reactant, "charge": 0, "multiplicity": 1}},
                 {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},
@@ -89,7 +88,6 @@ def _kinetics(reactant: str) -> dict:
 def _transition_state(unmapped_smiles: str | None) -> dict:
     payload = {
         "reaction": {
-            "reversible": True,
             "reactants": [
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
                 {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},

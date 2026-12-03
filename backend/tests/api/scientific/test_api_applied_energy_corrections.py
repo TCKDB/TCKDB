@@ -93,7 +93,7 @@ def _sp_calc_with_energy(db_session, tag: str):
 
 
 def _ts_entry(db_session, label: str) -> TransitionStateEntry:
-    rxn = ChemReaction(reversible=True)
+    rxn = ChemReaction()
     db_session.add(rxn)
     db_session.flush()
     rxe = ReactionEntry(reaction_id=rxn.id)

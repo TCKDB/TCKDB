@@ -88,6 +88,7 @@ def norm(ref: str = "kin_a", *, rank: int = 1, age_days: float = 0, **changes: A
 
 def request(**changes: Any) -> KineticsRequest:
     base: dict[str, Any] = {
+        "reactant_side": ("spe_reactant",),
         "direction": KineticsDirection.forward,
         "target": TargetRequest(KineticsDeterminationTargetKind.whole_reaction),
         "coefficient_basis": KineticsCoefficientBasis.elementary_coefficient,

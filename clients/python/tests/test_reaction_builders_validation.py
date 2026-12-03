@@ -74,7 +74,6 @@ class TestChemReaction:
         a = Species(smiles="C", charge=0, multiplicity=1)
         b = Species(smiles="[CH3]", charge=0, multiplicity=2)
         rxn = ChemReaction(reactants=[a], products=[b])
-        assert rxn.reversible is True
         assert rxn.transition_state is None
         assert rxn.kinetics == []
 
@@ -101,10 +100,10 @@ class TestChemReaction:
                 transition_state="not a TS",  # type: ignore[arg-type]
             )
 
-    def test_reversible_must_be_bool(self):
+    def test_a_reaction_takes_no_reversible(self):
         a = Species(smiles="C", charge=0, multiplicity=1)
-        with pytest.raises(TCKDBBuilderValidationError):
-            ChemReaction(reactants=[a], products=[a], reversible="yes")  # type: ignore[arg-type]
+        with pytest.raises(TypeError):
+            ChemReaction(reactants=[a], products=[a], reversible=True)  # type: ignore[call-arg]
 
     def test_unique_species_preserves_order_and_dedups(self):
         a = Species(smiles="C", charge=0, multiplicity=1)

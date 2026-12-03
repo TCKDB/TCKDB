@@ -102,7 +102,6 @@ def _bundle(atom_map: dict | None) -> dict:
             _species("h", "[H]", 2, _XYZ_H),
             _species("ch4", "C", 1, _XYZ_CH4),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "transition_state": {

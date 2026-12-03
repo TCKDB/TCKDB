@@ -44,7 +44,7 @@ QUANTITY_RATE_COEFFICIENT: Final = "rate_coefficient"
 
 
 class KineticsSelectionDirection(str, Enum):
-    """Relative to the reaction entry's stored reactant-to-product orientation. A net rate is not selectable."""
+    """What the requested ``reactant_side`` resolved to, relative to the reaction entry as written."""
 
     forward = "forward"
     reverse = "reverse"
@@ -190,7 +190,13 @@ class KineticsSelectionRequest(BaseModel):
 
     quantity: Literal["rate_coefficient"] = QUANTITY_RATE_COEFFICIENT
     phase: PhaseKind | None = Field(default=None, description="Normalised to gas. Any other phase is refused.")
-    direction: KineticsSelectionDirection
+    reactant_side: list[str] = Field(
+        min_length=1,
+        max_length=16,
+        description="The side the rate must consume: species-entry refs, one per molecule (repeat a ref for a "
+        "stoichiometry above one). It must be one of the two sides of the reaction entry; the server resolves it to a "
+        "direction relative to the entry as written and never derives a reverse rate from equilibrium.",
+    )
     target: KineticsSelectionTargetIn
     coefficient_basis: KineticsCoefficientBasis
     temperature_min_k: float = Field(allow_inf_nan=False, gt=0)
@@ -260,7 +266,11 @@ class KineticsSelectionRequestEcho(ProfiledRequestEcho):
     reaction_entry_ref: str
     quantity: Literal["rate_coefficient"] = QUANTITY_RATE_COEFFICIENT
     phase: Literal["gas"] = "gas"
-    direction: KineticsSelectionDirection
+    reactant_side: list[str]
+    resolved_direction: KineticsSelectionDirection | None = Field(
+        description="The direction ``reactant_side`` names relative to the entry as written. Null when the entry's two "
+        "sides are the same species entries: a rate of either direction answers."
+    )
     target: KineticsSelectionTargetEcho
     coefficient_basis: KineticsCoefficientBasis
     temperature_min_k: float

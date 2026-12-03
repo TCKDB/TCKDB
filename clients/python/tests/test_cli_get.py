@@ -36,8 +36,7 @@ FULL_ENVELOPE = {
     "reaction_entry": {
         "reaction_entry_ref": "rxe_ed66mj3ohtyien5rm2x3sb3rdu",
         "reaction_ref": "rxn_zicx5swji2nqkg2v263rnwxn4m",
-        "equation": "O + [CH3] <=> C + [OH]",
-        "reversible": True,
+        "equation": "O + [CH3] = C + [OH]",
         "family": "H_Abstraction",
         "review": {"status": "not_reviewed", "reviewed_at": None, "reviewer_kind": None},
         "atom_maps": [],
@@ -159,8 +158,7 @@ NETWORK_ONLY_ENVELOPE = {
     "reaction_entry": {
         "reaction_entry_ref": "rxe_gw4unjmagt7lzc6dmpjfm5t6xu",
         "reaction_ref": "rxn_ss2j4rfyavzwq7oyapbb32oote",
-        "equation": "NN <=> [H][H] + [N-]=[NH2+]",
-        "reversible": True,
+        "equation": "NN = [H][H] + [N-]=[NH2+]",
         "family": None,
         "review": {"status": "not_reviewed", "reviewed_at": None, "reviewer_kind": None},
         "atom_maps": [],
@@ -205,8 +203,7 @@ EMPTY_SECTIONS_ENVELOPE = {
     "reaction_entry": {
         "reaction_entry_ref": "rxe_empty",
         "reaction_ref": "rxn_empty",
-        "equation": "A <=> B",
-        "reversible": True,
+        "equation": "A = B",
         "family": None,
         "review": {"status": "not_reviewed"},
         "atom_maps": [],
@@ -225,13 +222,13 @@ CHOOSER_ENVELOPE = {
         {
             "reaction_ref": "rxn_naeqmg4l5wyqex5cl5tir2vt2y",
             "reaction_entry_ref": "rxe_tku6xu2lt3girf2rsiwl5uds4e",
-            "equation": "NN <=> [H][H] + N=N",
+            "equation": "NN = [H][H] + N=N",
             "availability": {"has_kinetics": False, "has_transition_state": True, "kinetics_count": 0},
         },
         {
             "reaction_ref": "rxn_naeqmg4l5wyqex5cl5tir2vt2y",
             "reaction_entry_ref": "rxe_kftcgjn7zalusaouojwi23z3gy",
-            "equation": "NN <=> [H][H] + N=N",
+            "equation": "NN = [H][H] + N=N",
             "availability": {"has_kinetics": False, "has_transition_state": True, "kinetics_count": 0},
         },
     ]
@@ -321,7 +318,7 @@ def test_chooser_handles_null_entry_ref_without_crashing(
             {
                 "reaction_ref": "rxn_x",
                 "reaction_entry_ref": None,
-                "equation": "A <=> B",
+                "equation": "A = B",
                 "availability": {"has_transition_state": True, "kinetics_count": 0},
             }
         ]
@@ -404,7 +401,7 @@ def test_table_renders_every_served_field(
     out = capsys.readouterr().out
 
     # Equation: formulas, not SMILES, since formula is served.
-    assert "H2O + CH3 <=> CH4 + OH" in out
+    assert "H2O + CH3 = CH4 + OH" in out
     # Kinetics row.
     assert "kin_spkzatwjlvmmnja3i5im4fl7hq" in out
     assert "modified_arrhenius" in out
@@ -441,8 +438,7 @@ def test_null_fields_print_not_recorded_not_the_string_none(
         "reaction_entry": {
             "reaction_entry_ref": None,
             "reaction_ref": None,
-            "equation": "A <=> B",
-            "reversible": True,
+            "equation": "A = B",
             "family": None,
             "review": {"status": "not_reviewed"},
             "atom_maps": [],

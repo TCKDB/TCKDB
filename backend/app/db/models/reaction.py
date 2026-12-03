@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Optional
 from sqlalchemy import (
     CHAR,
     BigInteger,
-    Boolean,
     CheckConstraint,
     ForeignKey,
     Index,
@@ -34,7 +33,7 @@ class ReactionFamily(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
 
-    reactions: Mapped[list["ChemReaction"]] = relationship(
+    entries: Mapped[list["ReactionEntry"]] = relationship(
         back_populates="reaction_family"
     )
 
@@ -53,23 +52,10 @@ class ChemReaction(Base, TimestampMixin, PublicRefMixin):
         ForeignKey("chem_reaction.id", deferrable=True, initially="IMMEDIATE"),
         nullable=True,
     )
-    reversible: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    reaction_family_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger,
-        ForeignKey("reaction_family.id", deferrable=True, initially="IMMEDIATE"),
-        nullable=True,
-    )
-    reaction_family_raw: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    reaction_family_source_note: Mapped[Optional[str]] = mapped_column(
-        Text, nullable=True
-    )
 
     participants: Mapped[list["ReactionParticipant"]] = relationship(
         back_populates="reaction",
         cascade="all, delete-orphan",
-    )
-    reaction_family: Mapped[Optional["ReactionFamily"]] = relationship(
-        back_populates="reactions"
     )
     entries: Mapped[list["ReactionEntry"]] = relationship(
         back_populates="reaction",
@@ -77,10 +63,6 @@ class ChemReaction(Base, TimestampMixin, PublicRefMixin):
     )
 
     __table_args__ = (
-        CheckConstraint(
-            "reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL",
-            name="reaction_family_raw_requires_source_note",
-        ),
         # Unique over LIVE reactions; a merged-away reaction keeps its hash.
         Index(
             "uq_chem_reaction_stoichiometry_hash",
@@ -99,8 +81,11 @@ class ChemReaction(Base, TimestampMixin, PublicRefMixin):
 class ReactionParticipant(Base):
     """Compressed stoichiometric summary for a reaction graph identity.
 
-    This is not an ordered participant-slot table. Repeated species on one side
-    of a reaction are represented with `stoichiometry`.
+    A reaction is the unordered pair of its two sides. ``side`` (1 or 2) only
+    says which species stand together: it is the order of the first deposit and
+    names neither reactants nor products. The orientation a depositor wrote is
+    on ``reaction_entry_structure_participant``. Repeated species on one side
+    are represented with ``stoichiometry``.
     """
 
     __tablename__ = "reaction_participant"
@@ -115,16 +100,16 @@ class ReactionParticipant(Base):
         ForeignKey("species.id", deferrable=True, initially="IMMEDIATE"),
         primary_key=True,
     )
-    role: Mapped[ReactionRole] = mapped_column(
-        SAEnum(ReactionRole, name="reaction_role"),
-        primary_key=True,
-    )
+    side: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     stoichiometry: Mapped[int] = mapped_column(SmallInteger, nullable=False)
 
     reaction: Mapped["ChemReaction"] = relationship(back_populates="participants")
     species: Mapped["Species"] = relationship(back_populates="reaction_participants")
 
-    __table_args__ = (CheckConstraint("stoichiometry >= 1", name="stoichiometry_ge_1"),)
+    __table_args__ = (
+        CheckConstraint("stoichiometry >= 1", name="stoichiometry_ge_1"),
+        CheckConstraint("side IN (1, 2)", name="side_1_or_2"),
+    )
 
 
 class ReactionEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
@@ -136,8 +121,19 @@ class ReactionEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
         ForeignKey("chem_reaction.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
     )
+    #: The family of the reaction as this entry writes it. A family names a direction (an addition and its mirror
+    #: scission are one reaction), so it is stated here and not on the reaction.
+    reaction_family_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger,
+        ForeignKey("reaction_family.id", deferrable=True, initially="IMMEDIATE"),
+        nullable=True,
+        index=True,
+    )
+    reaction_family_raw: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    reaction_family_source_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     reaction: Mapped["ChemReaction"] = relationship(back_populates="entries")
+    reaction_family: Mapped[Optional["ReactionFamily"]] = relationship(back_populates="entries")
     structure_participants: Mapped[list["ReactionEntryStructureParticipant"]] = (
         relationship(
             back_populates="reaction_entry",
@@ -161,6 +157,13 @@ class ReactionEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     atom_maps: Mapped[list["ReactionAtomMap"]] = relationship(
         back_populates="reaction_entry",
         cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "reaction_family_raw IS NULL OR reaction_family_source_note IS NOT NULL",
+            name="reaction_family_raw_requires_source_note",
+        ),
     )
 
 

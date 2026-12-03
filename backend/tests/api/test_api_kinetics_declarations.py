@@ -57,7 +57,6 @@ HE = {"smiles": "[He]", "charge": 0, "multiplicity": 1}
 WHOLE = {"kind": "whole_reaction"}
 
 REACTION = {
-    "reversible": False,
     "reactants": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -133,7 +132,6 @@ def _bundle(*, root: dict | None = None, **kinetics) -> dict:
     fit.update(kinetics)
     return {
         "species": [_species("h", "[H]", 2, XYZ_H), _species("h2", "[H][H]", 1, XYZ_H2)],
-        "reversible": True,
         "reactant_keys": ["h", "h"],
         "product_keys": ["h2"],
         "workflow_tool_release": TOOL,
@@ -184,7 +182,7 @@ def corpus(db_session):
     h2 = make_species_entry(
         db_session, make_species(db_session, smiles="[H][H]", multiplicity=1, inchi_key=next_inchi_key("KDI"))
     )
-    reaction = make_chem_reaction(db_session, reactants=[h.species, h.species], products=[h2.species], reversible=False)
+    reaction = make_chem_reaction(db_session, reactants=[h.species, h.species], products=[h2.species])
     entry = make_reaction_entry(db_session, reaction=reaction, reactant_entries=[h, h], product_entries=[h2])
     ts_entry = make_transition_state_entry(
         db_session, transition_state=make_transition_state(db_session, reaction_entry=entry), multiplicity=2
@@ -367,12 +365,12 @@ def test_identical_content_on_one_reaction_entry_resolves_to_the_one_determinati
         ({"workflow_tool_release": OTHER_TOOL}, "source"),
         (
             {
+                # Ethane -> 2 CH3: another reaction, not the same one written the other way round.
                 "reaction": {
-                    "reversible": False,
-                    "reactants": [{"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}}],
+                    "reactants": [{"species_entry": {"smiles": "CC", "charge": 0, "multiplicity": 1}}],
                     "products": [
-                        {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
-                        {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
+                        {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
+                        {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
                     ],
                 },
                 "a_units": "per_s",
@@ -484,6 +482,40 @@ def _post_stored_entry_rate(client, corpus, **extra):
     )
 
 
+def _corpus_entry_states(db_session, corpus, family: str) -> None:
+    from app.db.models.reaction import ReactionFamily
+
+    corpus.entry.reaction_family = db_session.scalars(select(ReactionFamily).where(ReactionFamily.name == family)).one()
+    db_session.flush()
+
+
+def test_a_rate_on_a_stored_entry_that_names_another_family_is_refused(client, db_session, corpus):
+    _corpus_entry_states(db_session, corpus, "R_Recombination")
+    before = _count(db_session, Kinetics)
+
+    refused = _post_stored_entry_rate(client, corpus, reaction={**REACTION, "reaction_family": "H_Abstraction"})
+
+    assert refused.status_code == 422, refused.text[:400]
+    assert refused.json()["code"] == "reaction_family_conflict"
+    assert refused.json()["context"] == {"recorded_family": "R_Recombination", "supplied_family": "H_Abstraction"}
+    assert _count(db_session, Kinetics) == before
+    assert corpus.entry.reaction_family.name == "R_Recombination"
+
+    same = _post_stored_entry_rate(client, corpus, reaction={**REACTION, "reaction_family": "R_Recombination"})
+    assert same.status_code == 201, same.text[:400]
+    assert [w["code"] for w in same.json().get("warnings", [])].count("reaction_family_not_applied") == 0
+    assert _latest(db_session).reaction_entry_id == corpus.entry.id
+
+
+def test_a_family_named_for_a_stored_entry_that_states_none_is_not_written_and_says_so(client, db_session, corpus):
+    response = _post_stored_entry_rate(client, corpus, reaction={**REACTION, "reaction_family": "R_Recombination"})
+
+    assert response.status_code == 201, response.text[:400]
+    assert [w["code"] for w in response.json()["warnings"]].count("reaction_family_not_applied") == 1
+    db_session.refresh(corpus.entry)
+    assert (corpus.entry.reaction_family_id, corpus.entry.reaction_family_raw) == (None, None)
+
+
 def test_a_resolved_channel_target_names_a_transition_state_of_the_records_reaction(client, db_session, corpus):
     target = {"kind": "resolved_channel", "transition_state_entry_ref": corpus.ts_entry.public_ref}
     response = _post_stored_entry_rate(client, corpus, determination=_determination("ts-run", target=target))
@@ -501,13 +533,15 @@ def test_a_resolved_channel_target_names_a_transition_state_of_the_records_react
 
 
 def test_a_transition_state_of_another_reaction_is_refused_with_its_own_code(client, db_session, corpus):
+    stranger = make_species_entry(
+        db_session, make_species(db_session, smiles="CC", multiplicity=1, inchi_key=next_inchi_key("KDS"))
+    )
+    other_reaction = make_chem_reaction(
+        db_session, reactants=[stranger.species], products=[corpus.h.species, corpus.h.species]
+    )
+    assert other_reaction.id != corpus.entry.reaction_id
     other_entry = make_reaction_entry(
-        db_session,
-        reaction=make_chem_reaction(
-            db_session, reactants=[corpus.h2.species], products=[corpus.h.species, corpus.h.species], reversible=False
-        ),
-        reactant_entries=[corpus.h2],
-        product_entries=[corpus.h, corpus.h],
+        db_session, reaction=other_reaction, reactant_entries=[stranger], product_entries=[corpus.h, corpus.h]
     )
     foreign = make_transition_state_entry(
         db_session, transition_state=make_transition_state(db_session, reaction_entry=other_entry), multiplicity=2
@@ -720,7 +754,6 @@ def test_an_applicability_declaration_that_contradicts_the_record_is_refused(cli
 
 
 DISSOCIATION = {
-    "reversible": False,
     "reactants": [{"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}}],
     "products": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -736,8 +769,6 @@ DISSOCIATION = {
         ("forward", 2, False),
         ("reverse", 2, True),  # 2 H -> H2 read the other way: second order
         ("reverse", 1, False),
-        ("net", 1, True),  # a net rate has no order this layer can state
-        ("net", 2, True),
     ],
 )
 def test_the_declared_order_is_the_order_of_the_side_the_direction_names(client, db_session, direction, order, accepted):

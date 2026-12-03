@@ -141,7 +141,7 @@ def test_the_manifest_replays_without_the_database_and_reproduces_the_decision(d
 def test_the_manifest_records_what_a_reader_needs_to_audit_the_decision(db_session, world, two):
     manifest = select(db_session, world.entry).manifest
     assert {"request", "subject", "population", "candidates", "determinations", "decision", "outcome", "disclosures"} <= set(manifest)
-    assert manifest["request"]["direction"] == "forward" and manifest["request"]["temperature_min_k"] == 500.0
+    assert manifest["request"]["resolved_direction"] == "forward" and manifest["request"]["temperature_min_k"] == 500.0
     assert manifest["population"]["assessed"] == 2 and manifest["population"]["visible_candidates"] == 2
     assert all({"assessment", "eligible", "kinetics_ref", "protocol"} <= set(c) for c in manifest["candidates"])
     assert manifest["decision"]["fronts"] and manifest["decision"]["administrative_order"]

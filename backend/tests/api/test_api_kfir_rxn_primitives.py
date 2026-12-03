@@ -182,7 +182,6 @@ class TestKfirRxn2Primitives:
         # ----------------------------------------------------------------
         ts_resp = client.post("/api/v1/uploads/transition-states", json={
             "reaction": {
-                "reversible": True,
                 "reactants": [
                     {"species_entry": {"smiles": "N", "charge": 0, "multiplicity": 1}},
                     {"species_entry": {"smiles": "[N]=c1onno1", "charge": 0, "multiplicity": 2}},
@@ -260,7 +259,6 @@ class TestKfirRxn2Primitives:
         ]:
             resp = client.post("/api/v1/uploads/kinetics", json={
                 "reaction": {
-                    "reversible": True,
                     "reactants": kin_data["reactants"],
                     "products": kin_data["products"],
                 },

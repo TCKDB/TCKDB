@@ -129,14 +129,12 @@ class KineticsReactionParticipantUpload(SchemaBase):
 class KineticsReactionUpload(SchemaBase):
     """Workflow-facing reaction content embedded in a kinetics upload.
 
-    :param reversible: Omitted: taken from the one stored reaction with these participants, else refused.
     :param reaction_family: Optional reaction-family label.
     :param reaction_family_source_note: Required when ``reaction_family`` is not a supported canonical family.
     :param reactants: Ordered structured participants on the reactant side.
     :param products: Ordered structured participants on the product side.
     """
 
-    reversible: bool | None = None
     reaction_family: str | None = None
     reaction_family_source_note: str | None = None
     reactants: list[KineticsReactionParticipantUpload] = Field(min_length=1)
@@ -326,7 +324,6 @@ class KineticsUploadRequest(SchemaBase):
             "examples": [
                 {
                     "reaction": {
-                        "reversible": False,
                         "reactants": [
                             {
                                 "species_entry": {
@@ -355,6 +352,8 @@ class KineticsUploadRequest(SchemaBase):
                     },
                     "scientific_origin": "computed",
                     "model_kind": "modified_arrhenius",
+                    "direction": "forward",
+                    "reversible": False,
                     "a": 1230000000000.0,
                     "a_units": "cm3_mol_s",
                     "n": 0.0
@@ -370,8 +369,7 @@ class KineticsUploadRequest(SchemaBase):
     reversible: bool | None = Field(
         default=None,
         description="Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). "
-        "Omitted: not stated. A stated value that differs from the reaction's reversible is refused. "
-        "For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.",
+        "Omitted: not stated.",
     )
     is_third_body: bool = False
 
@@ -548,29 +546,26 @@ class KineticsUploadRequest(SchemaBase):
             )
         return self
 
-    def _rate_side_counts(self) -> tuple[int, ...] | None:
-        """Species on the side the coefficient is a rate *of*; ``None`` when no order exists.
+    def _rate_side_counts(self) -> tuple[int, ...]:
+        """Species on the side the coefficient is a rate *of*.
 
         A forward coefficient is a rate of the reactants, a reverse one of the products, so
-        one count. A ``net`` rate folds both directions and has no single order: ``None``, not
-        checked. A record that states no direction could be either, and none is assumed: it returns
+        one count. A record that states no direction could be either, and none is assumed: it returns
         ``(reactants, products)`` (one count when they are equal) and the check accepts units of
         either side's order.
         """
         reactants, products = len(self.reaction.reactants), len(self.reaction.products)
-        if self.direction == KineticsDirection.net:
-            return None
         if self.direction == KineticsDirection.forward:
             return (reactants,)
         if self.direction == KineticsDirection.reverse:
             return (products,)
         return (reactants,) if reactants == products else (reactants, products)
 
-    def _main_line_molecularities(self) -> tuple[int, ...] | None:
+    def _main_line_molecularities(self) -> tuple[int, ...]:
         """Effective concentration order(s) of the main-line Arrhenius rate.
 
         One order when the direction (or equal sides) fixes it, ``(reactant, product)`` orders when an
-        unstated direction leaves it open, ``None`` for a ``net`` rate.
+        unstated direction leaves it open.
 
         A *simple* third-body reaction (generic ``+M`` collider, no falloff)
         carries a ``[M]`` term on the main line, raising the order by one.
@@ -579,8 +574,6 @@ class KineticsUploadRequest(SchemaBase):
         one order higher and validated via ``falloff.low_a_units``.
         """
         sides = self._rate_side_counts()
-        if sides is None:
-            return None
         extra = 1 if self.is_third_body and self.falloff is None else 0
         return tuple(side + extra for side in sides)
 
@@ -617,8 +610,6 @@ class KineticsUploadRequest(SchemaBase):
         if self.a_units is None:
             return self
         orders = self._main_line_molecularities()
-        if orders is None:
-            return self
         _validate_a_units_orders(self.a_units, orders)
         return self
 
@@ -628,8 +619,6 @@ class KineticsUploadRequest(SchemaBase):
         each term's ``a_units`` must match the main-line molecularity.
         """
         orders = self._main_line_molecularities()
-        if orders is None:
-            return self
         for entry in self.arrhenius_entries:
             if entry.a_units is None:
                 continue
@@ -646,8 +635,6 @@ class KineticsUploadRequest(SchemaBase):
         so its ``a_units`` shares the main-line molecularity.
         """
         orders = self._main_line_molecularities()
-        if orders is None:
-            return self
         for entry in self.plog_entries:
             if entry.a_units is None:
                 continue
@@ -668,8 +655,6 @@ class KineticsUploadRequest(SchemaBase):
         if self.falloff is None or self.falloff.low_a_units is None:
             return self
         sides = self._rate_side_counts()
-        if sides is None:
-            return self
         _validate_a_units_named(
             "falloff.low_a_units", self.falloff.low_a_units, tuple(side + 1 for side in sides)
         )

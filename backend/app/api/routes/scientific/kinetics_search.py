@@ -16,15 +16,19 @@ from app.api.routes.scientific._response import (
 )
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.chemistry.method_families import MethodFamily
-from app.db.models.common import KineticsModelKind, RecordReviewStatus, ScientificOriginKind
-from app.schemas.reads.removed_parameters import KINETICS as _REMOVED_PARAMETERS
+from app.db.models.common import (
+    KineticsModelKind,
+    ReactionOrientationQuery,
+    RecordReviewStatus,
+    ScientificOriginKind,
+)
+from app.schemas.reads.removed_parameters import KINETICS_SEARCH as _REMOVED_PARAMETERS
 from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_kinetics_search import (
     KineticsSearchRequest,
     ScientificKineticsSearchResponse,
 )
 from app.schemas.reads.scientific_reactions import (
-    ReactionDirectionQuery,
     ReactionMatchMode,
 )
 from app.services.scientific_read.kinetics_search import search_kinetics
@@ -47,7 +51,7 @@ def kinetics_search_get(
     session: Session = Depends(get_db),
     reactants: list[str] | None = Query(None),
     products: list[str] | None = Query(None),
-    direction: ReactionDirectionQuery = Query(ReactionDirectionQuery.either),
+    orientation: ReactionOrientationQuery = Query(ReactionOrientationQuery.any),
     match: ReactionMatchMode = Query(ReactionMatchMode.contains),
     family: str | None = Query(None),
     reaction_ref: str | None = Query(None),
@@ -107,7 +111,7 @@ def kinetics_search_get(
         KineticsSearchRequest,
         reactants=reactants or [],
         products=products or [],
-        direction=direction,
+        orientation=orientation,
         match=match,
         family=family,
         reaction_ref=reaction_ref,

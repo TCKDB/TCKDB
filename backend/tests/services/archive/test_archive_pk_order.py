@@ -42,7 +42,7 @@ def _exposed_pk_columns():
 def test_every_enum_and_text_primary_key_is_ordered_like_python(db_session) -> None:
     exposed = _exposed_pk_columns()
     names = {table.name for table, _ in exposed}
-    assert {"reaction_participant", "calculation_parameter_vocab"} <= names
+    assert {"kinetics_source_calculation", "calculation_parameter_vocab"} <= names
 
     checked_enums = 0
     for table, column in exposed:
@@ -55,7 +55,7 @@ def test_every_enum_and_text_primary_key_is_ordered_like_python(db_session) -> N
             ).all()
             assert list(ordered) == sorted(column.type.enums), f"{table.name}.{column.name}"
             checked_enums += 1
-    assert checked_enums >= 10
+    assert checked_enums >= 9
 
     samples = ["a", "B", "_x", "Z", "b_1", "B_2", "é", "A-b", "a b"]
     ordered_text = db_session.scalars(
@@ -72,7 +72,7 @@ def test_round_trip_with_a_species_on_both_sides_of_a_reaction(db_session) -> No
 
     def participants():
         return {
-            (p.reaction_id, p.species_id, p.role.value, p.stoichiometry)
+            (p.reaction_id, p.species_id, p.side, p.stoichiometry)
             for p in db_session.scalars(
                 select(ReactionParticipant).where(ReactionParticipant.reaction_id == reaction.id)
             )

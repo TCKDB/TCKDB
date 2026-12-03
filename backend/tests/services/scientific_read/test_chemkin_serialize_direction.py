@@ -53,29 +53,23 @@ def test_the_same_rate_deposited_both_ways_round_exports_the_same_line():
     assert one == other == "H1O2 <=> H1 + O2   1.00000000E+12 0.00000000E+00 0.00000000E+00"
 
 
-@pytest.mark.parametrize("direction", [None, KineticsDirection.net])
-def test_a_record_with_no_one_way_direction_is_a_gap_and_never_a_line(direction):
-    rxn = _reaction(["H-e", "O2-e"], ["HO2-e"], _rate(direction), ref="R1")
+def test_a_record_with_no_direction_is_a_gap_and_never_a_line():
+    rxn = _reaction(["H-e", "O2-e"], ["HO2-e"], _rate(None), ref="R1")
     export, _ = _serialize(_world(), [rxn])
     assert _main_lines(export) == []
     (gap,) = [g for g in export.gaps if g.kind == "kinetics_direction"]
     assert gap.ref == "R1-e"
-    assert gap.detail == (
-        "direction not recorded: no line written" if direction is None else "net rate of the entry: no line written"
-    )
+    assert gap.detail == "direction not recorded: no line written"
 
 
-@pytest.mark.parametrize(
-    ("record", "reaction", "arrow"),
-    [(True, False, "<=>"), (False, True, "=>"), (None, True, "<=>"), (None, False, "=>")],
-)
-def test_the_arrow_is_the_record_s_own_statement_else_the_reaction_s(record, reaction, arrow):
-    rxn = _reaction(
-        ["H-e", "O2-e"], ["HO2-e"], _rate(KineticsDirection.forward, reversible=record), ref="R1", reversible=reaction
-    )
+@pytest.mark.parametrize(("record", "arrow", "assumed"), [(True, "<=>", False), (False, "=>", False), (None, "<=>", True)])
+def test_the_arrow_is_the_record_s_own_statement_and_an_unstated_one_is_reported_as_assumed(record, arrow, assumed):
+    rxn = _reaction(["H-e", "O2-e"], ["HO2-e"], _rate(KineticsDirection.forward, reversible=record), ref="R1")
     export, _ = _serialize(_world(), [rxn])
     (line,) = _main_lines(export)
     assert line.startswith(f"H1 + O2 {arrow} H1O2 ")
+    gaps = [(g.ref, g.detail) for g in export.gaps if g.kind == "kinetics_reversible"]
+    assert gaps == ([("R1-e", "reversible not stated: written <=> (assumed)")] if assumed else [])
 
 
 def _no_terms():
@@ -130,3 +124,43 @@ def test_no_line_for_another_reason_alone_is_not_this_refusal():
 def test_a_species_only_export_is_not_refused():
     export, _ = _serialize(_world(), [])
     refuse_export_without_reaction_line(export)
+
+
+_REF_OF_NAME = {"H1": "H-e", "O2": "O2-e", "H1O2": "HO2-e"}
+
+
+def _read_back(line: str) -> tuple[list[str], list[str]]:
+    """The two sides of an exported line as species-entry refs: what a reader of the file deposits, as ``forward``."""
+    equation = line.split("   ")[0]
+    left, right = equation.split(" <=> ")
+    return [_REF_OF_NAME[n] for n in left.split(" + ")], [_REF_OF_NAME[n] for n in right.split(" + ")]
+
+
+def test_export_read_back_and_export_again_is_a_fixed_point_over_random_sides():
+    """Covers repeated species (stoichiometry above one) and entries whose two sides are equal."""
+    import random
+
+    rng = random.Random(20261203)
+    refs = sorted(_REF_OF_NAME.values())
+    checked = repeated = equal = 0
+    for _ in range(200):
+        consumes = [rng.choice(refs) for _ in range(rng.randint(1, 3))]
+        produces = list(consumes) if rng.random() < 0.15 else [rng.choice(refs) for _ in range(rng.randint(1, 3))]
+        direction = rng.choice([KineticsDirection.forward, KineticsDirection.reverse])
+        opposite = KineticsDirection.reverse if direction is KineticsDirection.forward else KineticsDirection.forward
+
+        (first,) = _main_lines(_serialize(_world(), [_reaction(consumes, produces, _rate(direction), ref="R1")])[0])
+        (mirrored,) = _main_lines(_serialize(_world(), [_reaction(produces, consumes, _rate(opposite), ref="R2")])[0])
+        assert mirrored == first
+
+        left, right = _read_back(first)
+        assert (left, right) == ((consumes, produces) if direction is KineticsDirection.forward else (produces, consumes))
+        (again,) = _main_lines(
+            _serialize(_world(), [_reaction(left, right, _rate(KineticsDirection.forward), ref="R3")])[0]
+        )
+        assert again == first
+
+        checked += 1
+        repeated += len(set(consumes)) < len(consumes) or len(set(produces)) < len(produces)
+        equal += sorted(consumes) == sorted(produces)
+    assert checked == 200 and repeated > 20 and equal > 10

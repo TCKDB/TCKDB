@@ -7,7 +7,7 @@ A glossary of the tokens TCKDB puts on the wire: the review statuses,
 the trust badges and check outcomes, the reaction-search words, the
 identifier prefixes, and every code a refusal can carry. It exists
 because a reader holding a response could not decode
-``matched_direction: "reverse"``, ``under_review`` beside
+``entry_orientation: "opposite"``, ``under_review`` beside
 ``not_reviewed``, or ``"ts_graph_or_smiles_present": "missing"`` from
 the strings alone, and nothing in the API said.
 
@@ -109,7 +109,7 @@ not regenerated here turns the CI gate red.
 
 ## What this is
 
-TCKDB answers in tokens: `not_reviewed`, `hard_failed`, `matched_direction`,
+TCKDB answers in tokens: `not_reviewed`, `hard_failed`, `entry_orientation`,
 `spc_01h9k…`, `smiles_too_long`. Each of them is a real distinction the code
 takes seriously, and most of them are not guessable from the string. This is
 the list, with a plain-language definition for each and the concrete case where

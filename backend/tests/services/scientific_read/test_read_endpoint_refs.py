@@ -13,6 +13,7 @@ import re
 
 from app.db.models.common import (
     CalculationType,
+    ReactionOrientationQuery,
 )
 from app.schemas.reads.scientific_kinetics import KineticsReadRequest
 from app.schemas.reads.scientific_kinetics_search import KineticsSearchRequest
@@ -21,7 +22,6 @@ from app.schemas.reads.scientific_provenance import (
     ReviewDetail,
 )
 from app.schemas.reads.scientific_reactions import (
-    ReactionDirectionQuery,
     ReactionSearchRequest,
 )
 from app.schemas.reads.scientific_species import SpeciesSearchRequest
@@ -114,7 +114,7 @@ def test_search_reactions_exposes_refs(db_session):
         ReactionSearchRequest(
             reactants=["C#CC#CCC"],
             products=["C#CCC#CC"],
-            direction=ReactionDirectionQuery.forward,
+            orientation=ReactionOrientationQuery.as_queried,
         ),
     )
 
@@ -231,7 +231,7 @@ def test_search_kinetics_exposes_reaction_context_refs(db_session):
         KineticsSearchRequest(
             reactants=["C#CC#CCCC"],
             products=["C#CCC#CCC"],
-            direction=ReactionDirectionQuery.forward,
+            orientation=ReactionOrientationQuery.as_queried,
         ),
     )
 

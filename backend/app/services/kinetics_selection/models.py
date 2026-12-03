@@ -173,7 +173,10 @@ class KineticsFilters(SourceFilters):
 class KineticsRequest:
     """The normalised request: a gas-phase rate coefficient for one reaction entry.
 
-    :param direction: ``forward`` or ``reverse`` relative to the stored reaction-entry orientation.
+    :param reactant_side: The side the rate must consume, as species-entry refs (one per molecule).
+    :param direction: What that side resolves to against the entry as written: ``forward`` (its reactants) or
+        ``reverse`` (its products). ``None`` when the entry's two sides are the same species entries, where a rate of
+        either direction answers.
     :param coefficient_basis: What the coefficient must still need (elementary, third-body kernel,
         or already composition-effective).
     :param collider: Required when material: a finite pressure, or a composition-effective coefficient.
@@ -184,7 +187,8 @@ class KineticsRequest:
     :param eligibility: The eligibility defaults the caller lifted.
     """
 
-    direction: KineticsDirection
+    reactant_side: tuple[str, ...]
+    direction: KineticsDirection | None
     target: TargetRequest
     coefficient_basis: KineticsCoefficientBasis
     temperature_min_k: float
@@ -198,8 +202,10 @@ class KineticsRequest:
     eligibility: Eligibility = field(default_factory=Eligibility)
 
     def __post_init__(self) -> None:
-        if self.direction not in (KineticsDirection.forward, KineticsDirection.reverse):
-            raise ValueError("direction is forward or reverse")
+        if not self.reactant_side:
+            raise ValueError("reactant_side names at least one species entry")
+        if self.direction not in (KineticsDirection.forward, KineticsDirection.reverse, None):
+            raise ValueError("direction is forward, reverse or None")
         for name, value in (("temperature_min_k", self.temperature_min_k), ("temperature_max_k", self.temperature_max_k)):
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be positive and finite")
@@ -221,7 +227,8 @@ class KineticsRequest:
         return {
             "quantity": QUANTITY,
             "phase": PHASE,
-            "direction": self.direction.value,
+            "reactant_side": list(self.reactant_side),
+            "resolved_direction": self.direction.value if self.direction is not None else None,
             "target": self.target.to_dict(),
             "coefficient_basis": self.coefficient_basis.value,
             "temperature_min_k": self.temperature_min_k,
@@ -243,7 +250,8 @@ class KineticsRequest:
         pressure = raw["pressure"]
         collider = raw["collider"]
         return cls(
-            direction=KineticsDirection(raw["direction"]),
+            reactant_side=tuple(raw["reactant_side"]),
+            direction=KineticsDirection(raw["resolved_direction"]) if raw["resolved_direction"] else None,
             target=TargetRequest(
                 kind=KineticsDeterminationTargetKind(raw["target"]["kind"]),
                 transition_state_entry_ref=raw["target"]["transition_state_entry_ref"],

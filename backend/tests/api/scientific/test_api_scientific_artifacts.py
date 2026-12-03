@@ -49,7 +49,7 @@ def _make_species_owned_calc(db_session, **kw):
 
 
 def _make_ts_owned_calc(db_session, **kw):
-    rxn = ChemReaction(reversible=True)
+    rxn = ChemReaction()
     db_session.add(rxn)
     db_session.flush()
     rxe = ReactionEntry(reaction_id=rxn.id)

@@ -197,8 +197,8 @@ class ReactionRecord(TypedDict, total=False):
     reaction_ref: Required[str]
     reaction_entry_ref: Required[str]
     equation: Required[str]
-    matched_direction: Required[str]
-    reversible: Required[bool]
+    #: How this entry is written relative to the query: ``as_queried``, ``opposite`` or ``symmetric``.
+    entry_orientation: Required[str]
     review: Required[JSONDict]
     reactants: Required[list[ReactionParticipantRecord]]
     products: Required[list[ReactionParticipantRecord]]
@@ -331,6 +331,10 @@ class KineticsDetailRecord(TypedDict, total=False):
     supersession: SupersessionNotice | None
     kinetics_id: int
     direction: str | None
+    #: Whether the reverse rate follows from equilibrium; ``None`` when not stated.
+    reversible: bool | None
+    #: The sides this rate consumes and produces, and how they relate to the entry as written.
+    rate_orientation: JSONDict
     # What the depositor declared (attributed claims, not verified facts): the determination
     # this record is a representation of, what the coefficient is, and how the rate was
     # produced. ``null`` means not stated, never "standalone" or "universally valid". Under ``profile="curated"``
@@ -1467,11 +1471,12 @@ class KineticsSelectionColliderIn(TypedDict):
 
 
 class KineticsSelectionRequest(TypedDict, total=False):
-    """Body of ``POST .../kinetics/select``. ``direction``, ``target``, ``coefficient_basis``, the temperature
+    """Body of ``POST .../kinetics/select``. ``reactant_side``, ``target``, ``coefficient_basis``, the temperature
     window and ``pressure`` are required; a ``collider`` is required for a finite pressure and for a
     composition-effective coefficient."""
 
-    direction: Required[Literal["forward", "reverse"]]
+    #: The species-entry refs the rate must consume, one per molecule: one side of the entry.
+    reactant_side: Required[list[str]]
     target: Required[KineticsSelectionTargetIn]
     coefficient_basis: Required[
         Literal["elementary_coefficient", "third_body_kernel", "composition_effective_coefficient"]

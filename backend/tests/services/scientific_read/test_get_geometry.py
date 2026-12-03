@@ -42,7 +42,7 @@ def _make_ts_entry(
     helper of the same name in
     ``tests/api/scientific/test_api_scientific_calculations.py``.
     """
-    rxn = ChemReaction(reversible=True)
+    rxn = ChemReaction()
     db_session.add(rxn)
     db_session.flush()
     rxe = ReactionEntry(reaction_id=rxn.id)

@@ -834,7 +834,7 @@ def subject_identities(
 def _reaction_entry_identities(
     session: Session, ids: list[int]
 ) -> dict[int, dict[str, Any]]:
-    """Reaction identity with reactant/product SMILES, so it reads as chemistry."""
+    """Reaction identity with reactant/product SMILES as the entry writes them, one per molecule."""
     if not ids:
         return {}
     entry = _table("reaction_entry")
@@ -844,45 +844,41 @@ def _reaction_entry_identities(
             entry.c.id,
             entry.c.public_ref,
             reaction.c.public_ref.label("reaction_ref"),
-            reaction.c.reversible,
-            reaction.c.reaction_family_raw,
-            entry.c.reaction_id,
+            entry.c.reaction_family_raw,
         )
         .select_from(entry.join(reaction, entry.c.reaction_id == reaction.c.id))
         .where(entry.c.id.in_(ids))
     ).all()
 
-    participants = _table("reaction_participant")
+    participants = _table("reaction_entry_structure_participant")
+    species_entry = _table("species_entry")
     species = _table("species")
-    by_reaction: dict[int, dict[str, list[str]]] = {}
-    reaction_ids = sorted({r.reaction_id for r in rows})
-    if reaction_ids:
-        prows = session.execute(
-            select(
-                participants.c.reaction_id,
-                participants.c.role,
-                species.c.smiles,
+    by_entry: dict[int, dict[str, list[str]]] = {}
+    prows = session.execute(
+        select(
+            participants.c.reaction_entry_id,
+            participants.c.role,
+            species.c.smiles,
+        )
+        .select_from(
+            participants.join(species_entry, participants.c.species_entry_id == species_entry.c.id).join(
+                species, species_entry.c.species_id == species.c.id
             )
-            .select_from(
-                participants.join(species, participants.c.species_id == species.c.id)
-            )
-            .where(participants.c.reaction_id.in_(reaction_ids))
-            .order_by(participants.c.reaction_id, species.c.smiles)
-        ).all()
-        for prow in prows:
-            side = by_reaction.setdefault(
-                prow.reaction_id, {"reactants": [], "products": []}
-            )
-            key = "reactants" if str(prow.role).endswith("reactant") else "products"
-            side[key].append(prow.smiles)
+        )
+        .where(participants.c.reaction_entry_id.in_(ids))
+        .order_by(participants.c.reaction_entry_id, species.c.smiles, participants.c.participant_index)
+    ).all()
+    for prow in prows:
+        side = by_entry.setdefault(prow.reaction_entry_id, {"reactants": [], "products": []})
+        key = "reactants" if str(prow.role).endswith("reactant") else "products"
+        side[key].append(prow.smiles)
 
     return {
         row.id: {
             "reaction_entry_ref": row.public_ref,
             "reaction_ref": row.reaction_ref,
-            "reversible": row.reversible,
             "reaction_family": row.reaction_family_raw,
-            **by_reaction.get(row.reaction_id, {"reactants": [], "products": []}),
+            **by_entry.get(row.id, {"reactants": [], "products": []}),
         }
         for row in rows
     }

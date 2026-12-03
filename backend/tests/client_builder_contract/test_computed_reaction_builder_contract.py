@@ -77,7 +77,7 @@ def test_builder_payload_validates_against_backend_schema(minimal_upload):
     payload = minimal_upload.to_payload()
     validated = ComputedReactionUploadRequest.model_validate(payload)
     assert validated.reaction_family == "H_Abstraction"
-    assert validated.reversible is True
+    assert "reversible" not in payload
     assert validated.reactant_keys == ["ch3", "h"]
     assert validated.product_keys == ["ch4"]
     assert validated.transition_state is not None

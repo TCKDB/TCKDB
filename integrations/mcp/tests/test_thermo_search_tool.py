@@ -276,7 +276,7 @@ def test_rejects_unknown_field() -> None:
         "reaction_entry_ref",
         "reactants",
         "products",
-        "direction",
+        "orientation",
         # Kinetics-only filter
         "pressure",
         # Geometry-side field

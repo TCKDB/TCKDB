@@ -106,7 +106,6 @@ def persist_transition_state_upload(
     reaction_entry = persist_reaction_upload(
         session,
         ReactionUploadRequest(
-            reversible=rxn.reversible,
             reaction_family=rxn.reaction_family,
             reaction_family_source_note=rxn.reaction_family_source_note,
             reactants=[

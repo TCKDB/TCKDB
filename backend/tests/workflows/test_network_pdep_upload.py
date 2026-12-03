@@ -284,13 +284,11 @@ def _full_payload(*, include_solve: bool = True) -> dict:
         "micro_reactions": [
             {
                 "key": "rxn_assoc",
-                "reversible": True,
                 "reactants": [{"species_key": "ethyl"}, {"species_key": "O2"}],
                 "products": [{"species_key": "ethylperoxy"}],
             },
             {
                 "key": "rxn_ho2_elim",
-                "reversible": True,
                 "reactants": [{"species_key": "ethylperoxy"}],
                 "products": [{"species_key": "ethene"}, {"species_key": "HO2"}],
             },
@@ -465,7 +463,7 @@ def _parallel_path_payload() -> dict:
         "calculations": [{"key": "etoo_iso_sp", "type": "sp", "geometry_key": "etoo_iso_geom", "software_release": _SOFTWARE, "level_of_theory": _LOT_CC, "sp_electronic_energy_hartree": -229.08}],
     })
     payload["states"].append({"key": "well_iso", "kind": "well", "participants": [{"species_key": "ethylperoxy_isomer"}]})
-    payload["micro_reactions"].append({"key": "rxn_isomer", "reversible": True, "reactants": [{"species_key": "ethylperoxy"}], "products": [{"species_key": "ethylperoxy_isomer"}]})
+    payload["micro_reactions"].append({"key": "rxn_isomer", "reactants": [{"species_key": "ethylperoxy"}], "products": [{"species_key": "ethylperoxy_isomer"}]})
     payload["transition_states"].append({
         "key": "ts_isomer", "micro_reaction_key": "rxn_isomer", "charge": 0, "multiplicity": 2,
         "geometry": {"key": "ts_isomer_geom", "xyz_text": _XYZ_TS},

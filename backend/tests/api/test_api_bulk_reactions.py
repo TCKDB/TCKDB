@@ -123,7 +123,6 @@ class TestScenario2_LiteratureKineticsOnly:
     def test_literature_kinetics(self, client):
         resp = client.post("/api/v1/uploads/kinetics", json={
             "reaction": {
-                "reversible": True,
                 "reactants": [
                     {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},
                     {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},
@@ -211,7 +210,6 @@ class TestScenario5_TransitionStateOnly:
     def test_ts_only(self, client):
         resp = client.post("/api/v1/uploads/transition-states", json={
             "reaction": {
-                "reversible": True,
                 "reactants": [
                     {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
                     {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},
@@ -250,7 +248,6 @@ class TestScenario6_ReactionOnly:
 
     def test_reaction_definition(self, client):
         resp = client.post("/api/v1/uploads/reactions", json={
-            "reversible": True,
             "reactants": [
                 {"species_entry": {"smiles": "CC", "charge": 0, "multiplicity": 1}},
                 {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},

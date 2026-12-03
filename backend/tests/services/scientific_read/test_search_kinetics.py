@@ -5,13 +5,14 @@ from __future__ import annotations
 import pytest
 
 from app.db.models.common import (
+    EntryOrientation,
+    ReactionOrientationQuery,
     RecordReviewStatus,
     ScientificOriginKind,
     SubmissionRecordType,
 )
 from app.schemas.reads.scientific_kinetics_search import KineticsSearchRequest
 from app.schemas.reads.scientific_reactions import (
-    ReactionDirectionQuery,
     ReactionMatchMode,
 )
 from app.services.scientific_read.kinetics_search import search_kinetics
@@ -70,7 +71,7 @@ def test_search_returns_kinetics_with_reaction_context(db_session):
     assert rec.kinetics.kinetics_id == k.id
 
 
-def test_search_records_carry_matched_direction(db_session):
+def test_search_records_carry_entry_orientation(db_session):
     _setup_reaction_with_kinetics(
         db_session, reactant_smiles="X2", product_smiles="Y2"
     )
@@ -80,12 +81,12 @@ def test_search_records_carry_matched_direction(db_session):
         KineticsSearchRequest(
             reactants=["Y2"],
             products=["X2"],
-            direction=ReactionDirectionQuery.either,
+            orientation=ReactionOrientationQuery.any,
         ),
     )
 
     assert len(response.records) == 1
-    assert response.records[0].reaction.matched_direction == ReactionDirectionQuery.reverse
+    assert response.records[0].reaction.entry_orientation == EntryOrientation.opposite
 
 
 def test_search_returns_empty_when_no_matching_reaction(db_session):

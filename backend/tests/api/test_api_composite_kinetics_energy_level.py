@@ -66,8 +66,8 @@ def _kinetics(client, *, energy_level: dict):
     return client.post(
         "/api/v1/uploads/kinetics",
         json={
+            "reversible": False,
             "reaction": {
-                "reversible": False,
                 "reactants": [
                     {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
                     {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},

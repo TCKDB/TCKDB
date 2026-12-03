@@ -727,14 +727,15 @@ def _make_reaction_with_species(
             family = ReactionFamily(name=family_name)
             db_session.add(family)
             db_session.flush()
-        chem.reaction_family_id = family.id
-        db_session.flush()
     rxe = make_reaction_entry(
         db_session,
         reaction=chem,
         reactant_entries=[se_a],
         product_entries=[se_b],
     )
+    if family_name is not None:
+        rxe.reaction_family_id = family.id
+        db_session.flush()
     ts = make_transition_state(db_session, reaction_entry=rxe, label="TS0")
     entry = make_transition_state_entry(db_session, transition_state=ts)
     return chem, rxe, ts, entry

@@ -836,7 +836,6 @@ def persist_network_pdep_upload(
     # ------------------------------------------------------------------
     for rxn_index, rxn in enumerate(request.micro_reactions):
         reaction_upload = ReactionUploadRequest(
-            reversible=rxn.reversible,
             reaction_family=rxn.reaction_family,
             reaction_family_source_note=rxn.reaction_family_source_note,
             reactants=[

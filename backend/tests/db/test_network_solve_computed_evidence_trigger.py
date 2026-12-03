@@ -236,7 +236,7 @@ def _insert_path(conn, channel_id: int, *, barrierless: bool) -> dict[str, int]:
     barrier height to deposit and none may be demanded.
     """
     reaction_id = conn.scalar(
-        text("INSERT INTO chem_reaction (reversible) VALUES (true) RETURNING id")
+        text("INSERT INTO chem_reaction DEFAULT VALUES RETURNING id")
     )
     reaction_entry_id = conn.scalar(
         text(

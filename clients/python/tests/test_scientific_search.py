@@ -207,7 +207,7 @@ def test_search_kinetics_defaults_to_post_with_json_body():
     client.search_kinetics(
         reactants=["[CH3]", "c1ccccc1"],
         products=["CH4", "[c]1ccccc1"],
-        direction="either",
+        orientation="any",
         coverage_temperature_min_k=300,
         coverage_temperature_max_k=2000,
         include=["provenance"],
@@ -218,7 +218,7 @@ def test_search_kinetics_defaults_to_post_with_json_body():
     payload = json.loads(seen[0].content.decode("utf-8"))
     assert payload["reactants"] == ["[CH3]", "c1ccccc1"]
     assert payload["products"] == ["CH4", "[c]1ccccc1"]
-    assert payload["direction"] == "either"
+    assert payload["orientation"] == "any"
     assert payload["coverage_temperature_min_k"] == 300
     assert payload["coverage_temperature_max_k"] == 2000
     assert payload["include"] == ["provenance"]
@@ -235,7 +235,7 @@ def test_search_kinetics_get_form_uses_repeated_query_params():
     client.search_kinetics(
         reactants=["A1", "A2"],
         products=["B1"],
-        direction="forward",
+        orientation="as_queried",
         method_http="GET",
     )
 
@@ -243,7 +243,7 @@ def test_search_kinetics_get_form_uses_repeated_query_params():
     qs = _split_qs(str(seen[0].url))
     assert sorted(qs["reactants"]) == ["A1", "A2"]
     assert qs["products"] == ["B1"]
-    assert qs["direction"] == ["forward"]
+    assert qs["orientation"] == ["as_queried"]
 
 
 def test_search_kinetics_sends_canonical_pressure_bar():

@@ -170,8 +170,12 @@ class ReactionEntrySummary(BaseModel):
     reaction_id: int
     reaction_ref: str
     deposit_position: int
-    equation: str
-    reversible: bool
+    equation: str = Field(
+        description=(
+            "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no "
+            "reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`)."
+        )
+    )
     family: str | None = None
     review: RecordReviewBadge
     atom_maps: list[ReactionAtomMapBadge] = Field(default_factory=list)

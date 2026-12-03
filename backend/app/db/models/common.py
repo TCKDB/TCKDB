@@ -872,36 +872,26 @@ class KineticsModelKind(str, Enum):
 class KineticsDirection(str, Enum):
     """Direction a reaction-level kinetics fit describes.
 
-    Graph-level ``chem_reaction.reversible`` only says a reaction *can* run
-    both ways; it cannot tell apart a forward-rate fit from a reverse-rate
-    fit deposited against the same ``reaction_entry``. This per-record enum
-    disambiguates the two so both can coexist distinctly (needed for
-    Chemkin/Cantera round-trip, where forward and reverse rates are given
-    as separate expressions).
-
-    ``forward`` / ``reverse`` are relative to the reaction_entry's stored
-    reactant→product orientation. ``net`` marks a rate that already folds
-    both directions (e.g. an apparent/observed net rate). A ``NULL`` column
-    means the producer did not specify.
+    ``forward`` / ``reverse`` are relative to the orientation its reaction
+    entry was written in, so a forward and a reverse fit of one entry are
+    distinct records. A ``NULL`` column means the producer did not specify.
     """
 
     forward = "forward"
     reverse = "reverse"
-    net = "net"
 
 
 class RateOrientationBasis(str, Enum):
     """What a read's statement of the sides a rate consumes and produces rests on.
 
     ``entry_as_written`` / ``entry_reversed``: the record's direction is forward / reverse of its reaction entry.
-    ``symmetric``: the entry's two sides are the same species entries. ``net_of_entry``: a net rate, which consumes
-    neither side. ``not_recorded``: the record states no direction, or its entry has no participant.
+    ``symmetric``: the entry's two sides are the same species entries. ``not_recorded``: the record states no
+    direction, or its entry has no participant.
     """
 
     entry_as_written = "entry_as_written"
     entry_reversed = "entry_reversed"
     symmetric = "symmetric"
-    net_of_entry = "net_of_entry"
     not_recorded = "not_recorded"
 
 
@@ -912,6 +902,26 @@ class SideRelation(str, Enum):
     opposite = "opposite"
     symmetric = "symmetric"
     unrelated = "unrelated"
+
+
+class EntryOrientation(str, Enum):
+    """How a reaction entry is written relative to the two sides a query named.
+
+    ``as_queried``: its reactants are the query's reactants. ``opposite``: its reactants are the query's
+    products. ``symmetric``: its two sides are the same species, so both hold.
+    """
+
+    as_queried = "as_queried"
+    opposite = "opposite"
+    symmetric = "symmetric"
+
+
+class ReactionOrientationQuery(str, Enum):
+    """Which reaction entries a search with both sides named returns, by how they are written."""
+
+    as_queried = "as_queried"
+    opposite = "opposite"
+    any = "any"
 
 
 class KineticsRepresentationRole(str, Enum):

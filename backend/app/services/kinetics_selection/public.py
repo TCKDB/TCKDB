@@ -24,14 +24,16 @@ The redaction touches only ``population``; the decision, which is what replay re
 from __future__ import annotations
 
 import copy
+from collections import Counter
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.api.error_contract import CodedValueError
 from app.db.models.common import KineticsDirection, RecordReviewStatus
 from app.db.models.network import Network
 from app.db.models.reaction import ReactionEntry
-from app.db.models.species import Species
+from app.db.models.species import Species, SpeciesEntry
 from app.db.models.transition_state import TransitionStateEntry
 from app.schemas.reads.scientific_common import REVIEW_FLOOR_ORDER, SelectionPolicy
 from app.schemas.reads.scientific_kinetics_selection import (
@@ -70,7 +72,7 @@ from app.services.kinetics_selection.models import (
     TargetRequest,
 )
 from app.services.kinetics_selection.selection import KineticsSelection, select_reaction_entry_kinetics
-from app.services.reaction_orientation import Sides, rate_orientation
+from app.services.reaction_orientation import Sides, entry_ref_sides, rate_orientation
 from app.services.scientific_read.handles import is_ref_handle, resolve_selection_handle
 from app.services.scientific_read.profile import current_read_profile
 from app.services.selection_kernel import Outcome
@@ -104,6 +106,8 @@ def resolve_reaction_entry_ref(session: Session, ref: str) -> int:
 def check_request_refs(session: Session, body: KineticsSelectionRequest) -> None:
     """Every public ref the request names must exist and be visible to the caller (404 otherwise)."""
     target = body.target
+    for ref in sorted(set(body.reactant_side)):
+        _ref_only(session, SpeciesEntry, ref, kind_label="species_entry")
     if target.transition_state_entry_ref is not None:
         _ref_only(session, TransitionStateEntry, target.transition_state_entry_ref, kind_label="transition_state_entry")
     if target.network_ref is not None:
@@ -117,7 +121,37 @@ def _admin_policy(policy: KineticsSelectionPolicy) -> SelectionPolicy:
     return SelectionPolicy(policy.value)
 
 
-def to_service_request(body: KineticsSelectionRequest) -> KineticsRequest:
+CODE_REACTANT_SIDE_NOT_A_SIDE = "reactant_side_not_a_side_of_entry"
+
+
+def resolve_reactant_side(
+    session: Session, *, reaction_entry_id: int, reactant_side: list[str]
+) -> KineticsDirection | None:
+    """The direction ``reactant_side`` names against the entry as written.
+
+    ``None`` when the entry's two sides are the same species entries.
+
+    :raises CodedValueError: ``reactant_side_not_a_side_of_entry``.
+    """
+    reaction_entry_ref, sides = entry_ref_sides(session, [reaction_entry_id])[reaction_entry_id]
+    asked = Counter(reactant_side)
+    if not sides.empty and asked == Counter(sides.consumes):
+        return None if sides.symmetric else KineticsDirection.forward
+    if not sides.empty and asked == Counter(sides.produces):
+        return KineticsDirection.reverse
+    raise CodedValueError(
+        CODE_REACTANT_SIDE_NOT_A_SIDE,
+        "reactant_side is neither side of this reaction entry. Give every species entry of one side, once per "
+        "molecule.",
+        context={
+            "reaction_entry_ref": reaction_entry_ref,
+            "sides": [list(sides.consumes), list(sides.produces)],
+        },
+        message_prefix=False,
+    )
+
+
+def to_service_request(body: KineticsSelectionRequest, *, direction: KineticsDirection | None) -> KineticsRequest:
     """The service's request for a public one. The population cap is fixed server-side."""
     collider = None
     if body.collider is not None:
@@ -126,7 +160,8 @@ def to_service_request(body: KineticsSelectionRequest) -> KineticsRequest:
         fractions = tuple(c.mole_fraction for c in components if c.mole_fraction is not None)
         collider = ColliderRequest(tuple(c.species_ref for c in components), fractions or None)
     return KineticsRequest(
-        direction=KineticsDirection(body.direction.value),
+        reactant_side=tuple(body.reactant_side),
+        direction=direction,
         target=TargetRequest(
             kind=body.target.kind,
             transition_state_entry_ref=body.target.transition_state_entry_ref,
@@ -165,7 +200,12 @@ def run_selection(session: Session, *, reaction_entry_id: int, body: KineticsSel
     return select_reaction_entry_kinetics(
         session,
         reaction_entry_id=reaction_entry_id,
-        request=to_service_request(body),
+        request=to_service_request(
+            body,
+            direction=resolve_reactant_side(
+                session, reaction_entry_id=reaction_entry_id, reactant_side=body.reactant_side
+            ),
+        ),
         require_snapshot=not session.info.get(SNAPSHOT_OPT_OUT, False),
     )
 
@@ -282,7 +322,8 @@ def build_response(
     return KineticsSelectionResponse(
         request=KineticsSelectionRequestEcho(
             reaction_entry_ref=reaction_entry_ref,
-            direction=body.direction,
+            reactant_side=request["reactant_side"],
+            resolved_direction=request["resolved_direction"],
             target=KineticsSelectionTargetEcho(**request["target"]),
             coefficient_basis=body.coefficient_basis,
             temperature_min_k=request["temperature_min_k"],

@@ -935,9 +935,9 @@ def build_corpus(db_name: str, plan: CorpusPlan, *, verbose: bool = True) -> dic
         counts["chem_reaction"] = _copy(
             conn,
             "chem_reaction",
-            ["id", "reversible", "created_at"],
+            ["id", "created_at"],
             (
-                (rid, True, base_time + timedelta(seconds=rid * 3))
+                (rid, base_time + timedelta(seconds=rid * 3))
                 for rid in range(1, plan.reaction_entry + 1)
             ),
         )
@@ -991,7 +991,7 @@ def build_corpus(db_name: str, plan: CorpusPlan, *, verbose: bool = True) -> dic
         a_units = ("per_s", "cm3_mol_s", "cm6_mol2_s")
         models = ("arrhenius", "modified_arrhenius", "modified_arrhenius",
                   "plog", "troe", "chebyshev", "lindemann", "multi_arrhenius")
-        directions = ("forward", "forward", "forward", "reverse", "net")
+        directions = ("forward", "forward", "forward", "reverse")
         contexts = ("high_p_limit", "high_p_limit", "apparent_at_pressure",
                     "pressure_dependent")
         tunneling = ("none", "wigner", "eckart", "eckart", "sct", "other")

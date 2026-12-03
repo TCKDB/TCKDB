@@ -214,7 +214,6 @@ class RejectionCode(str, Enum):
     KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH = "kinetics_interpretation_conformer_selection_owner_mismatch"
     KINETICS_INTERPRETATION_STATMECH_OWNER_MISMATCH = "kinetics_interpretation_statmech_owner_mismatch"
     KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH = "kinetics_protocol_calculation_owner_mismatch"
-    KINETICS_REVERSIBLE_CONTRADICTS_REACTION = "kinetics_reversible_contradicts_reaction"
     KINETICS_SELECTION_POPULATION_TOO_LARGE = "kinetics_selection_population_too_large"
     LAST_ADMIN_DEMOTION = "last_admin_demotion"
     LEVEL_OF_THEORY_HANDLE_CONFLICT = "level_of_theory_handle_conflict"
@@ -312,13 +311,14 @@ class RejectionCode(str, Enum):
     QUERY_TOO_EXPENSIVE = "query_too_expensive"
     RATE_LIMIT_EXCEEDED = "rate_limit_exceeded"
     RATIONALE_REQUIRED = "rationale_required"
+    REACTANT_SIDE_NOT_A_SIDE_OF_ENTRY = "reactant_side_not_a_side_of_entry"
     REACTION_CHARGE_NOT_CONSERVED = "reaction_charge_not_conserved"
     REACTION_ENTRY_HANDLE_CONFLICT = "reaction_entry_handle_conflict"
     REACTION_ENTRY_NULL_REACTION = "reaction_entry_null_reaction"
     REACTION_FAMILY_CONFLICT = "reaction_family_conflict"
     REACTION_HANDLE_CONFLICT = "reaction_handle_conflict"
     REACTION_MASS_BALANCE_FAILED = "reaction_mass_balance_failed"
-    REACTION_REVERSIBLE_REQUIRED = "reaction_reversible_required"
+    REACTION_REVERSIBLE_PARAMETER_REMOVED = "reaction_reversible_parameter_removed"
     RECORD_DELETED = "record_deleted"
     RECORD_DELETION_CITED = "record_deletion_cited"
     RECORD_DELETION_IN_PUBLISHED_RELEASE = "record_deletion_in_published_release"
@@ -499,7 +499,6 @@ class RejectionCode(str, Enum):
     UNKNOWN_TRANSITION_STATE_ENTRY_REF = "unknown_transition_state_entry_ref"
     UNKNOWN_TRANSPORT_REF = "unknown_transport_ref"
     UNSAFE_LOWEST_ENERGY_COMPARISON = "unsafe_lowest_energy_comparison"
-    UNSUPPORTED_DIRECTION = "unsupported_direction"
     UNSUPPORTED_FILTER = "unsupported_filter"
     UNSUPPORTED_RANKING_FOR_CALCULATION_TYPE = "unsupported_ranking_for_calculation_type"
     UNSUPPORTED_REACTION_MOLECULARITY = "unsupported_reaction_molecularity"
@@ -627,7 +626,6 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH,
         RejectionCode.KINETICS_INTERPRETATION_STATMECH_OWNER_MISMATCH,
         RejectionCode.KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH,
-        RejectionCode.KINETICS_REVERSIBLE_CONTRADICTS_REACTION,
         RejectionCode.KINETICS_SELECTION_POPULATION_TOO_LARGE,
         RejectionCode.LEVEL_OF_THEORY_HANDLE_CONFLICT,
         RejectionCode.LEVEL_OF_THEORY_METHOD_IS_COMPOUND,
@@ -705,13 +703,14 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.PRESSURE_ALIAS_CONFLICT,
         RejectionCode.QUERY_TOO_EXPENSIVE,
         RejectionCode.RATIONALE_REQUIRED,
+        RejectionCode.REACTANT_SIDE_NOT_A_SIDE_OF_ENTRY,
         RejectionCode.REACTION_CHARGE_NOT_CONSERVED,
         RejectionCode.REACTION_ENTRY_HANDLE_CONFLICT,
         RejectionCode.REACTION_ENTRY_NULL_REACTION,
         RejectionCode.REACTION_FAMILY_CONFLICT,
         RejectionCode.REACTION_HANDLE_CONFLICT,
         RejectionCode.REACTION_MASS_BALANCE_FAILED,
-        RejectionCode.REACTION_REVERSIBLE_REQUIRED,
+        RejectionCode.REACTION_REVERSIBLE_PARAMETER_REMOVED,
         RejectionCode.RECORD_DELETION_TYPE_NOT_SUPPORTED,
         RejectionCode.RECORD_HAS_NO_SUBJECT,
         RejectionCode.RECORD_NOT_APPROVED,
@@ -840,7 +839,6 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.UNKNOWN_QUERY_PARAMETER,
         RejectionCode.UNKNOWN_RECORD_TYPE,
         RejectionCode.UNSAFE_LOWEST_ENERGY_COMPARISON,
-        RejectionCode.UNSUPPORTED_DIRECTION,
         RejectionCode.UNSUPPORTED_FILTER,
         RejectionCode.UNSUPPORTED_RANKING_FOR_CALCULATION_TYPE,
         RejectionCode.UNSUPPORTED_REACTION_MOLECULARITY,
@@ -1045,7 +1043,6 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.KINETICS_INTERPRETATION_STATMECH_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.KINETICS_PROTOCOL_CALCULATION_OWNER_MISMATCH: frozenset({422}),
-    RejectionCode.KINETICS_REVERSIBLE_CONTRADICTS_REACTION: frozenset({422}),
     RejectionCode.KINETICS_SELECTION_POPULATION_TOO_LARGE: frozenset({422}),
     RejectionCode.LAST_ADMIN_DEMOTION: frozenset({409}),
     RejectionCode.LEVEL_OF_THEORY_HANDLE_CONFLICT: frozenset({422}),
@@ -1143,13 +1140,14 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.QUERY_TOO_EXPENSIVE: frozenset({422}),
     RejectionCode.RATE_LIMIT_EXCEEDED: frozenset({429}),
     RejectionCode.RATIONALE_REQUIRED: frozenset({422}),
+    RejectionCode.REACTANT_SIDE_NOT_A_SIDE_OF_ENTRY: frozenset({422}),
     RejectionCode.REACTION_CHARGE_NOT_CONSERVED: frozenset({422}),
     RejectionCode.REACTION_ENTRY_HANDLE_CONFLICT: frozenset({422}),
     RejectionCode.REACTION_ENTRY_NULL_REACTION: frozenset({422}),
     RejectionCode.REACTION_FAMILY_CONFLICT: frozenset({422}),
     RejectionCode.REACTION_HANDLE_CONFLICT: frozenset({422}),
     RejectionCode.REACTION_MASS_BALANCE_FAILED: frozenset({422}),
-    RejectionCode.REACTION_REVERSIBLE_REQUIRED: frozenset({422}),
+    RejectionCode.REACTION_REVERSIBLE_PARAMETER_REMOVED: frozenset({422}),
     RejectionCode.RECORD_DELETED: frozenset({410}),
     RejectionCode.RECORD_DELETION_CITED: frozenset({409}),
     RejectionCode.RECORD_DELETION_IN_PUBLISHED_RELEASE: frozenset({409}),
@@ -1330,7 +1328,6 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.UNKNOWN_TRANSITION_STATE_ENTRY_REF: frozenset({404}),
     RejectionCode.UNKNOWN_TRANSPORT_REF: frozenset({404}),
     RejectionCode.UNSAFE_LOWEST_ENERGY_COMPARISON: frozenset({422}),
-    RejectionCode.UNSUPPORTED_DIRECTION: frozenset({422}),
     RejectionCode.UNSUPPORTED_FILTER: frozenset({422}),
     RejectionCode.UNSUPPORTED_RANKING_FOR_CALCULATION_TYPE: frozenset({422}),
     RejectionCode.UNSUPPORTED_REACTION_MOLECULARITY: frozenset({422}),

@@ -157,7 +157,6 @@ def _bundle(*, ts_xyz: str = _XYZ_TS, ts_charge: int = 0) -> dict:
             _species("h", "[H]", 2, _XYZ_H),
             _species("ch4", "C", 1, _XYZ_CH4),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "transition_state": {
@@ -255,7 +254,6 @@ def _chlorine_bundle(*, ts_xyz: str) -> dict:
             _species("cl", "[Cl]", 2, _XYZ_CL),
             _species("ch3cl", "CCl", 1, _XYZ_CH3CL),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "cl"],
         "product_keys": ["ch3cl"],
         "transition_state": {
@@ -343,7 +341,6 @@ def test_spin_conservation_is_not_checked(db_conn) -> None:
 def _standalone_ts_payload(xyz: str, *, charge: int = 0) -> dict:
     return {
         "reaction": {
-            "reversible": True,
             "reactants": [
                 {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},

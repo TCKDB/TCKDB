@@ -8,7 +8,7 @@ from enum import Enum
 from pydantic import BaseModel, Field, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
 
-from app.db.models.common import RecordReviewStatus
+from app.db.models.common import EntryOrientation, ReactionOrientationQuery, RecordReviewStatus
 from app.schemas.reads._field_bounds import (
     MAX_FAMILY_LENGTH as _MAX_FAMILY_LENGTH,
 )
@@ -33,22 +33,6 @@ from app.schemas.reads.scientific_common import (
     WatermarkEcho,
 )
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
-
-
-class ReactionDirectionQuery(str, Enum):
-    """v0 reaction-search direction enum.
-
-    ``forward``  — query reactants/products match in stored orientation.
-    ``reverse``  — query reactants/products match the swapped orientation.
-    ``either``   — match in either orientation.
-
-    ``exact`` is **not** in v0; the service rejects it with a deterministic
-    422 error.
-    """
-
-    forward = "forward"
-    reverse = "reverse"
-    either = "either"
 
 
 class ReactionMatchMode(str, Enum):
@@ -100,7 +84,7 @@ class ReactionSearchRequest(BaseModel):
         default_factory=list,
         max_length=_MAX_PARTICIPANTS_PER_REACTION,
     )
-    direction: ReactionDirectionQuery = ReactionDirectionQuery.either
+    orientation: ReactionOrientationQuery = ReactionOrientationQuery.any
     match: ReactionMatchMode = ReactionMatchMode.contains
     family: str | None = Field(default=None, max_length=_MAX_FAMILY_LENGTH)
 
@@ -176,55 +160,19 @@ class ReactionsBrowseRequest(BaseModel):
     are lists of exact-match SMILES filters, one repeated query parameter per
     side (``?reactant_smiles=C&reactant_smiles=[OH]``) -- the browse
     analogue of search's ``reactants`` / ``products`` lists, bounded at
-    :data:`_MAX_PARTICIPANTS_PER_REACTION` items per side. This is an
-    additive change over the old ``str | None`` field, not a breaking
-    one: a request supplying one value matches exactly the same records
-    the old scalar filter matched, with the same ``matched_direction``.
-    It is not byte-identical end to end, though -- the echoed
-    ``request.filter.reactant_smiles`` / ``.product_smiles`` is now
-    always a list (``["CCO"]``), never the bare string the old filter
-    echoed (``"CCO"``), because that is the honest shape of the field
-    now that it holds a list. The route (``reactions_browse.py``) drops
-    blank/whitespace-only entries before constructing this model, so
-    ``?reactant_smiles=`` (present but empty) still means "not
-    supplied" -- the same as omitting the parameter -- rather than
-    querying for a literal empty-string SMILES.
+    :data:`_MAX_PARTICIPANTS_PER_REACTION` items per side. The route
+    (``reactions_browse.py``) drops blank entries before constructing this
+    model, so ``?reactant_smiles=`` means "not supplied".
 
     Every SMILES within one field is matched **together, as one group,
-    against a single stored side in a single orientation** -- not each
-    SMILES independently against whichever side it happens to appear
-    on. Which orientation(s) are tried is the caller's explicit
-    choice via ``direction`` (below).
-
-    ``direction`` defaults to :attr:`ReactionDirectionQuery.forward`, not
-    ``either``. ``forward`` is the only default under which
-    ``reactant_smiles`` means "on the stored reactant side" and
-    ``product_smiles`` means "on the stored product side": a
-    ``reactant_smiles`` group is tried only against the stored reactants, and
-    a ``product_smiles`` group only against the stored products. ``either``
-    answers "is this species involved, in either role": it also matches
-    entries where the group is only a stored *product*, reached through the
-    reverse orientation of a reversible reaction (``matched_direction:
-    "reverse"``). A caller who wants that must request ``direction=either``
-    explicitly; every returned record still carries ``matched_direction``
-    saying which orientation actually matched.
-
-    ``direction=reverse`` is also legal here: it tries a
-    ``reactant_smiles`` group against the stored *products* and a
-    ``product_smiles`` group against the stored *reactants* -- the
-    single-orientation swap, as opposed to ``either``'s "try both".
-    ``direction=exact`` is not a legal value of
-    :class:`ReactionDirectionQuery` and is rejected by Pydantic before
-    it reaches the service.
-
-    Because a group moves together under whichever orientation(s) are
-    tried, a ``reactant_smiles`` list mixing a species that is genuinely
-    a reactant of some reaction with a species that is genuinely a
-    product of that *same* reaction matches in neither orientation --
-    every member of the group must land on the *same* stored side at
-    once. The field names describe which query bucket a SMILES was put
-    in, not which stored side it is individually guaranteed to land on
-    under ``either``/``reverse``; an empty field is unconstrained (per
+    against a single side of a stored entry**. ``orientation`` says which
+    side(s) are tried and defaults to ``as_queried``: a ``reactant_smiles``
+    group is tried only against the entry's reactants and a
+    ``product_smiles`` group only against its products. ``opposite`` tries
+    the swap, ``any`` tries both; every returned record carries
+    ``entry_orientation`` saying how the entry is written relative to the
+    query. A group mixing a reactant and a product of one entry matches
+    neither way. An empty field is unconstrained (per
     :class:`ReactionMatchMode.contains`).
 
     If any supplied SMILES (on either side) fails to resolve to a species
@@ -246,7 +194,7 @@ class ReactionsBrowseRequest(BaseModel):
         default_factory=list,
         max_length=_MAX_PARTICIPANTS_PER_REACTION,
     )
-    direction: ReactionDirectionQuery = ReactionDirectionQuery.forward
+    orientation: ReactionOrientationQuery = ReactionOrientationQuery.as_queried
     has_kinetics: bool | None = None
     has_transition_state: bool | None = None
 
@@ -341,9 +289,14 @@ class ReactionScientificRecord(BaseModel):
     reaction_entry_id: int
     reaction_entry_ref: str
     deposit_position: int
-    equation: str
-    matched_direction: ReactionDirectionQuery
-    reversible: bool
+    equation: str = Field(
+        description=(
+            "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no "
+            "reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`)."
+        )
+    )
+    #: How this entry is written relative to the query's reactants and products.
+    entry_orientation: EntryOrientation
     family: str | None = None
     review: RecordReviewBadge
     reactants: list[ReactionParticipantSummary]

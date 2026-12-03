@@ -352,7 +352,7 @@ def test_supplied_reverse_disagreement_is_informational_and_not_synthesized():
 
 
 @pytest.mark.parametrize("field,value,reason", [
-    ("direction", "forward", "explicit_opposite_directions_required"),
+    ("direction", "forward", "not_opposite_directions"),
     ("is_third_body", True, "non_elementary_or_ambiguous_effective_rate"),
     ("pressure_context", "apparent_at_pressure", "non_elementary_or_ambiguous_effective_rate"),
     ("degeneracy_convention", "unknown", "ambiguous_degeneracy_convention"),

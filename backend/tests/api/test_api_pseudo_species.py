@@ -21,8 +21,8 @@ TOOL = {"name": "Arkane", "version": "3.2"}
 
 def _kinetics(pseudo: dict) -> dict:
     return {
+        "reversible": False,
         "reaction": {
-            "reversible": False,
             "reactants": [{"species_entry": pseudo}, {"species_entry": H}],
             "products": [{"species_entry": H2}],
         },
@@ -65,7 +65,6 @@ def _transport(pseudo: dict) -> dict:
 
 def _reaction(pseudo: dict) -> dict:
     return {
-        "reversible": False,
         "reactants": [{"species_entry": pseudo}, {"species_entry": H}],
         "products": [{"species_entry": H2}],
     }
@@ -132,7 +131,6 @@ def test_a_molecule_and_an_electron_deposit_are_unchanged(client, db_session):
     assert client.post(ROUTES["thermo"][0], json=_thermo(methane)).status_code == 201
     electron = {"molecule_kind": "electron", "smiles": ELECTRON_SMILES, "charge": -1, "multiplicity": 2}
     reaction = {
-        "reversible": False,
         "reactants": [{"species_entry": {"smiles": "[OH-]", "charge": -1, "multiplicity": 1}}, {"species_entry": H}],
         "products": [{"species_entry": {"smiles": "O", "charge": 0, "multiplicity": 1}}, {"species_entry": electron}],
     }
@@ -201,7 +199,6 @@ def test_a_pseudo_bundle_participant_with_a_geometry_never_parses_its_label(clie
     label = {"molecule_kind": "pseudo", "smiles": "CCO", "charge": 0, "multiplicity": 2}
     bundle = {
         "species": [_species("h", H, _XYZ_H), _species("lump", label, _XYZ_H2O), _species("h2", H2, None)],
-        "reversible": False,
         "reactant_keys": ["h", "lump"],
         "product_keys": ["h2"],
     }

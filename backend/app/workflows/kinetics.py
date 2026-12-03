@@ -37,10 +37,8 @@ from app.db.models.kinetics import (
 )
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.reaction import (
-    ChemReaction,
     ReactionEntry,
     ReactionEntryStructureParticipant,
-    ReactionFamily,
 )
 from app.db.models.species import (
     ConformerAssignmentScheme,
@@ -88,6 +86,7 @@ from app.services.kinetics_ts_scope import (
 from app.services.kinetics_ts_scope import (
     transition_state_belongs_to_rate as _transition_state_belongs_to_rate,
 )
+from app.services.reaction_resolution import entry_states_family
 from app.services.record_review import (
     RecordRef,
     ReviewPolicy,
@@ -103,7 +102,7 @@ from app.services.upload_reference import (
     W_UNKNOWN_TRANSITION_STATE_ENTRY_REF,
     unknown_reference,
 )
-from app.workflows.reaction import persist_reaction_upload, reversible_or_inherited
+from app.workflows.reaction import persist_reaction_upload
 
 
 class EnergySourceLookupError(ValueError):
@@ -341,8 +340,7 @@ def _request_matches_entry(
     ]
     submitted.sort(key=lambda item: (item[0].value, item[1]))
     expected.sort(key=lambda item: (item[0].value, item[1]))
-    stated = request.reaction.reversible
-    return (stated is None or stated == reaction_entry.reaction.reversible) and submitted == expected
+    return submitted == expected
 
 
 def determination_content_key(request: KineticsUploadRequest) -> str | None:
@@ -972,17 +970,11 @@ def persist_kinetics_upload(
         determination_anchors=determination_anchors,
     )
     if reaction_entry is not None and request.reaction.reaction_family is not None:
-        # The TS-anchored path reuses an already-deposited reaction entry, so
-        # a submitted family cannot silently overwrite the stored one. Say so
-        # rather than dropping the field on the floor.
-        existing_family = session.scalar(
-            select(ReactionFamily.name)
-            .join(ChemReaction, ChemReaction.reaction_family_id == ReactionFamily.id)
-            .where(ChemReaction.id == reaction_entry.reaction_id)
-        )
+        # An anchored rate reuses an already-deposited reaction entry: a submitted family is not
+        # written to it. A family the entry contradicts is refused; one it does not state is reported.
         canonical = find_canonical_reaction_family(request.reaction.reaction_family)
         submitted_family = canonical or request.reaction.reaction_family
-        if existing_family is None:
+        if not entry_states_family(session, reaction_entry, request.reaction.reaction_family):
             warning_sink.append(
                 UploadWarning.from_code(
                     field="reaction.reaction_family",
@@ -994,19 +986,10 @@ def persist_kinetics_upload(
                     ),
                 )
             )
-        elif existing_family != submitted_family:
-            raise ValueError(
-                "submitted reaction_family disagrees with the reaction family already "
-                "recorded for the reaction entry owned by the declared transition state."
-            )
     if reaction_entry is None:
-        reversible = request.reaction.reversible
-        if reversible is None:
-            reversible = reversible_or_inherited(session, request.reaction, created_by=created_by)
         reaction_entry = persist_reaction_upload(
             session,
             ReactionUploadRequest(
-                reversible=reversible,
                 reaction_family=request.reaction.reaction_family,
                 reaction_family_source_note=request.reaction.reaction_family_source_note,
                 reactants=[

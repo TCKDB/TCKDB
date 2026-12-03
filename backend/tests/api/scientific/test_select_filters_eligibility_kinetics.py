@@ -32,7 +32,6 @@ from tests.services.scientific_read._factories import (
 )
 
 BASE = {
-    "direction": "forward",
     "target": {"kind": "whole_reaction"},
     "coefficient_basis": "elementary_coefficient",
     "temperature_min_k": 500.0,
@@ -44,8 +43,10 @@ PROTOCOL = {"version": 1, "method_kind": "saddle_point_tst"}
 
 
 def post(client, world, extra=None, *, profile=None, manifest=False):
+    """Ask for the rate that consumes the entry's reactants as written, H + CH4."""
     url = f"/api/v1/scientific/reaction-entries/{world.entry.public_ref}/kinetics/select" + ("/manifest" if manifest else "")
-    return client.post(url, json={**copy.deepcopy(BASE), **(extra or {})}, params={"profile": profile} if profile else None)
+    question = {**copy.deepcopy(BASE), "reactant_side": [world.h.public_ref, world.ch4.public_ref], **(extra or {})}
+    return client.post(url, json=question, params={"profile": profile} if profile else None)
 
 
 def record(session, world, key, *, status=S.not_reviewed, sources=None, created_at=None, **kw):
@@ -305,7 +306,7 @@ def test_a_decision_records_its_provenance_filters_and_an_earlier_manifest_forma
     filters = {"method_family": ["dft"], "software": "gaussian", "scientific_origin": "computed"}
     manifest = post(client, world, {"filters": filters}, manifest=True).json()
     assert manifest["request"]["filters"] == filters
-    assert manifest["format"] == {"name": "kinetics_selection_manifest", "version": 5}
+    assert manifest["format"] == {"name": "kinetics_selection_manifest", "version": 6}
     assert replay_matches(manifest)
     earlier = copy.deepcopy(manifest)
     earlier["format"]["version"] = 4  # level and software were matched through any, independently

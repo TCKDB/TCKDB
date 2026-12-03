@@ -7,12 +7,19 @@ import json
 import zipfile
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 
-from app.db.models.common import ArrheniusAUnits, KineticsDirection, RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import (
+    ArrheniusAUnits,
+    KineticsDirection,
+    ReadProfile,
+    RecordReviewStatus,
+    SubmissionRecordType,
+)
 from app.db.models.kinetics import Kinetics
-from app.db.models.reaction import ChemReaction, ReactionEntry
-from tests.api.test_api_bundle_kinetics_evidence_parity import _KINETICS, _REACTION, _bundle, _standalone
+from app.services.scientific_read.profile import resolve_read_profile
+from app.services.scientific_read.ref_guard import GATED_REF_RE, GATED_TYPES, withheld_evidence_refs
+from tests.api.test_api_bundle_kinetics_evidence_parity import _bundle, _standalone
 from tests.services.scientific_read._factories import (
     attach_thermo_nasa,
     make_chem_reaction,
@@ -28,56 +35,23 @@ from tests.services.scientific_read._factories import (
 _ROUTES = pytest.mark.parametrize("send", [_standalone, _bundle], ids=["standalone", "bundle"])
 
 
-def _stored(db_session) -> tuple[Kinetics, ChemReaction]:
-    kinetics = db_session.scalars(select(Kinetics).order_by(Kinetics.id.desc())).first()
-    entry = db_session.get(ReactionEntry, kinetics.reaction_entry_id)
-    return kinetics, db_session.get(ChemReaction, entry.reaction_id)
+def _stored(db_session) -> Kinetics:
+    return db_session.scalars(select(Kinetics).order_by(Kinetics.id.desc())).first()
 
 
 @_ROUTES
-def test_a_stated_reversible_that_agrees_with_the_reaction_is_stored_on_the_record(client, db_session, send):
-    response = send(client, {"reversible": False})
+@pytest.mark.parametrize("stated", [True, False])
+def test_a_stated_reversible_is_stored_on_the_record(client, db_session, send, stated):
+    response = send(client, {"reversible": stated})
     assert response.status_code in (200, 201), response.text
-    kinetics, reaction = _stored(db_session)
-    assert kinetics.reversible is False
-    assert reaction.reversible is False  # what the reaction block of the payload states
-
-
-@_ROUTES
-def test_a_stated_reversible_that_contradicts_the_reaction_is_refused(client, db_session, send):
-    before = db_session.scalar(select(func.count()).select_from(Kinetics))
-    response = send(client, {"reversible": True})
-    assert response.status_code == 422, response.text
-    body = response.json()
-    assert body["code"] == "kinetics_reversible_contradicts_reaction"
-    assert body["context"] == {"kinetics_reversible": True, "reaction_reversible": False}
-    assert db_session.scalar(select(func.count()).select_from(Kinetics)) == before
-
-
-def test_the_kinetics_upload_names_the_two_values_it_refuses(client):
-    response = client.post(
-        _KINETICS,
-        json={
-            "reaction": _REACTION,
-            "scientific_origin": "computed",
-            "model_kind": "modified_arrhenius",
-            "a": 1.0e13,
-            "a_units": "cm3_mol_s",
-            "reversible": True,
-        },
-    )
-    assert response.status_code == 422, response.text
-    assert response.json()["code"] == "kinetics_reversible_contradicts_reaction"
-    assert response.json()["context"] == {"kinetics_reversible": True, "reaction_reversible": False}
+    assert _stored(db_session).reversible is stated
 
 
 @_ROUTES
 def test_an_unstated_reversible_is_stored_as_null(client, db_session, send):
     response = send(client, {})
     assert response.status_code in (200, 201), response.text
-    kinetics, reaction = _stored(db_session)
-    assert kinetics.reversible is None  # the reaction's statement is not copied onto the record
-    assert reaction.reversible is False
+    assert _stored(db_session).reversible is None
 
 
 def _approved_species(db_session, smiles: str, tag: str):
@@ -98,7 +72,10 @@ def _rate(db_session, entry, direction, **kwargs):
 
 @pytest.fixture
 def mirror(db_session):
-    """One rate of ``C -> CO`` deposited twice: forward on ``C -> CO`` and reverse on ``CO -> C``."""
+    """One rate of ``C -> CO`` deposited twice: forward on ``C -> CO`` and reverse on ``CO -> C``.
+
+    Both entries are of one reaction.
+    """
     from types import SimpleNamespace
 
     c = _approved_species(db_session, "C", "RON")
@@ -123,6 +100,11 @@ def mirror(db_session):
         forward=_rate(db_session, written, KineticsDirection.forward),
         reverse=_rate(db_session, turned, KineticsDirection.reverse),
     )
+
+
+def test_the_two_deposits_are_entries_of_one_reaction(mirror):
+    assert mirror.written.reaction_id == mirror.turned.reaction_id
+    assert mirror.written.id != mirror.turned.id
 
 
 def _sides(block: dict) -> tuple:
@@ -165,13 +147,10 @@ def test_the_same_rate_deposited_both_ways_round_exports_the_same_line(client, m
     assert written.startswith("C1H4 <=> C1H4O1 ")
 
 
-@pytest.mark.parametrize(
-    ("direction", "stated"),
-    [(None, "direction not recorded"), (KineticsDirection.net, "net rate of the entry")],
-)
-def test_a_rate_with_no_one_way_direction_is_never_a_line_and_is_always_labelled(
-    client, db_session, mirror, login_as, _api_curator_user, direction, stated
+def test_a_rate_with_no_direction_is_never_a_line_and_is_always_labelled(
+    client, db_session, mirror, login_as, _api_curator_user
 ):
+    direction = None
     c2 = _approved_species(db_session, "CC", "ROP")
     entry = make_reaction_entry(
         db_session,
@@ -183,7 +162,7 @@ def test_a_rate_with_no_one_way_direction_is_never_a_line_and_is_always_labelled
 
     (record,) = client.get(f"/api/v1/scientific/reaction-entries/{entry.id}/kinetics").json()["records"]
     block = record["rate_orientation"]
-    assert block["basis"] == ("not_recorded" if direction is None else "net_of_entry")
+    assert block["basis"] == "not_recorded"
     assert block["consumes"] is None and block["produces"] is None
 
     login_as(_api_curator_user)
@@ -199,7 +178,7 @@ def test_a_rate_with_no_one_way_direction_is_never_a_line_and_is_always_labelled
     assert len([line for line in body.splitlines()[1:] if "=" in line]) == 1
     (gap,) = [g for g in manifest["gaps"] if g["kind"] == "kinetics_direction"]
     assert gap["ref"] == entry.public_ref
-    assert gap["detail"] == f"{stated}: no line written"
+    assert gap["detail"] == "direction not recorded: no line written"
     assert manifest["counts"]["reactions"] == 2
     assert manifest["counts"]["reaction_lines"] == 1
     assert manifest["counts"]["gaps_by_kind"]["kinetics_direction"] == 1
@@ -271,11 +250,11 @@ def test_the_analytics_kinetics_record_states_the_sides_of_a_reverse_rate(client
     assert record["reversible"] is None
 
 
-def test_a_selection_candidate_states_the_sides_of_a_reverse_rate(client, mirror):
-    response = client.post(
-        f"/api/v1/scientific/reaction-entries/{mirror.turned.public_ref}/kinetics/select",
+def _select(client, entry, reactant_side: list[str]):
+    return client.post(
+        f"/api/v1/scientific/reaction-entries/{entry.public_ref}/kinetics/select",
         json={
-            "direction": "reverse",
+            "reactant_side": reactant_side,
             "target": {"kind": "whole_reaction"},
             "coefficient_basis": "elementary_coefficient",
             "temperature_min_k": 500.0,
@@ -283,10 +262,153 @@ def test_a_selection_candidate_states_the_sides_of_a_reverse_rate(client, mirror
             "pressure": {"kind": "independent"},
         },
     )
+
+
+def test_a_selection_candidate_states_the_sides_of_a_reverse_rate(client, mirror):
+    response = _select(client, mirror.turned, [mirror.c.public_ref])
     assert response.status_code == 200, response.text[:600]
-    (candidate,) = [c for c in response.json()["candidates"] if c["kinetics_ref"] == mirror.reverse.public_ref]
+    body = response.json()
+    assert body["request"]["reactant_side"] == [mirror.c.public_ref]
+    assert body["request"]["resolved_direction"] == "reverse"
+    (candidate,) = [c for c in body["candidates"] if c["kinetics_ref"] == mirror.reverse.public_ref]
     assert candidate["direction"] == "reverse"
     assert candidate["rate_orientation"] == _reverse_block(mirror)
+
+
+def _answer(body: dict, kinetics_ref: str) -> dict:
+    (candidate,) = [c for c in body["candidates"] if c["kinetics_ref"] == kinetics_ref]
+    orientation = candidate["rate_orientation"]
+    return {
+        "outcome": body["outcome"],
+        "applicability": candidate["applicability"],
+        "eligible": candidate["eligible"],
+        "direction_reasons": sorted(r["code"] for r in candidate["reasons"] if "direction" in r["code"]),
+        "consumes": orientation["consumes"],
+        "produces": orientation["produces"],
+    }
+
+
+def test_the_same_rate_deposited_both_ways_round_gives_one_selection_answer_for_one_reactant_side(client, mirror):
+    """Asking for the rate that consumes C: the forward record of ``C -> CO`` and the reverse record of ``CO -> C``."""
+    written = _select(client, mirror.written, [mirror.c.public_ref])
+    turned = _select(client, mirror.turned, [mirror.c.public_ref])
+    assert written.status_code == 200 and turned.status_code == 200, (written.text[:400], turned.text[:400])
+    assert written.json()["request"]["resolved_direction"] == "forward"
+    assert turned.json()["request"]["resolved_direction"] == "reverse"
+    one = _answer(written.json(), mirror.forward.public_ref)
+    other = _answer(turned.json(), mirror.reverse.public_ref)
+    assert one == other
+    assert one["direction_reasons"] == []
+    assert one["consumes"] == [{"species_entry_ref": mirror.c.public_ref, "stoichiometry": 1}]
+    assert one["produces"] == [{"species_entry_ref": mirror.co.public_ref, "stoichiometry": 1}]
+
+
+def test_asking_for_the_other_side_finds_no_rate_in_that_direction(client, mirror):
+    """No reverse rate is derived: the only record of ``C -> CO`` consumes C, so it does not answer for CO."""
+    response = _select(client, mirror.written, [mirror.co.public_ref])
+    assert response.status_code == 200, response.text[:600]
+    body = response.json()
+    assert body["request"]["resolved_direction"] == "reverse"
+    assert body["outcome"] == "no_applicable_candidate"
+    (candidate,) = body["candidates"]
+    assert "direction_mismatch" in [r["code"] for r in candidate["reasons"]]
+    assert candidate["eligible"] is False
+
+
+@pytest.mark.parametrize("side", ["both", "neither", "half"])
+def test_a_reactant_side_that_is_not_a_side_of_the_entry_is_refused(client, db_session, mirror, side):
+    stranger = _approved_species(db_session, "CC", "ROQ")
+    asked = {
+        "both": [mirror.c.public_ref, mirror.co.public_ref],
+        "neither": [stranger.public_ref],
+        "half": [mirror.c.public_ref, mirror.c.public_ref],
+    }[side]
+    response = _select(client, mirror.written, asked)
+    assert response.status_code == 422, response.text[:600]
+    body = response.json()
+    assert body["code"] == "reactant_side_not_a_side_of_entry"
+    assert body["context"] == {
+        "reaction_entry_ref": mirror.written.public_ref,
+        "sides": [[mirror.c.public_ref], [mirror.co.public_ref]],
+    }
+
+
+def test_the_refusal_names_only_refs_no_profile_withholds(client, db_session, mirror):
+    """The context names a reaction entry and species entries: scoping parents, which the curated profile never hides.
+
+    A species entry whose review is rejected is still named, as it is on every curated read of the reaction entry.
+    """
+    set_review(
+        db_session,
+        record_type=SubmissionRecordType.species_entry,
+        record_id=mirror.co.id,
+        status=RecordReviewStatus.rejected,
+    )
+    half = [mirror.c.public_ref, mirror.c.public_ref]
+    bodies = {}
+    for profile in ("exploratory", "curated"):
+        response = client.post(
+            f"/api/v1/scientific/reaction-entries/{mirror.written.public_ref}/kinetics/select",
+            params={"profile": profile},
+            json={
+                "reactant_side": half,
+                "target": {"kind": "whole_reaction"},
+                "coefficient_basis": "elementary_coefficient",
+                "temperature_min_k": 500.0,
+                "temperature_max_k": 1500.0,
+                "pressure": {"kind": "independent"},
+            },
+        )
+        assert response.status_code == 422, response.text[:600]
+        assert response.json()["code"] == "reactant_side_not_a_side_of_entry"
+        bodies[profile] = response
+    context = bodies["curated"].json()["context"]
+    assert context == bodies["exploratory"].json()["context"] == {
+        "reaction_entry_ref": mirror.written.public_ref,
+        "sides": [[mirror.c.public_ref], [mirror.co.public_ref]],
+    }
+    named = [context["reaction_entry_ref"], *context["sides"][0], *context["sides"][1]]
+    assert sorted(ref.split("_", 1)[0] for ref in named) == ["rxe", "spe", "spe"]
+    assert not {"rxe", "spe"} & set(GATED_TYPES)
+    assert [ref for ref in named if GATED_REF_RE.match(ref)] == []
+    assert withheld_evidence_refs(db_session, named, profile=resolve_read_profile(db_session, profile=ReadProfile.curated)) == set()
+
+
+def test_a_selection_on_an_entry_with_two_equal_sides_resolves_no_direction(client, db_session):
+    """``A -> A``: the one side is both the reactants and the products, so neither direction is the one asked for."""
+    a = _approved_species(db_session, "CC", "ROP")
+    entry = make_reaction_entry(
+        db_session,
+        reaction=make_chem_reaction(db_session, reactants=[a.species], products=[a.species]),
+        reactant_entries=[a],
+        product_entries=[a],
+    )
+    rate = _rate(db_session, entry, KineticsDirection.forward)
+    response = _select(client, entry, [a.public_ref])
+    assert response.status_code == 200, response.text[:600]
+    body = response.json()
+    assert body["request"]["reactant_side"] == [a.public_ref]
+    assert body["request"]["resolved_direction"] is None
+    (candidate,) = [c for c in body["candidates"] if c["kinetics_ref"] == rate.public_ref]
+    assert candidate["rate_orientation"]["basis"] == "symmetric"
+    assert [r["code"] for r in candidate["reasons"] if "direction" in r["code"]] == []
+
+
+def test_the_old_selection_direction_field_is_refused(client, mirror):
+    response = client.post(
+        f"/api/v1/scientific/reaction-entries/{mirror.written.public_ref}/kinetics/select",
+        json={
+            "direction": "forward",
+            "reactant_side": [mirror.c.public_ref],
+            "target": {"kind": "whole_reaction"},
+            "coefficient_basis": "elementary_coefficient",
+            "temperature_min_k": 500.0,
+            "temperature_max_k": 1500.0,
+            "pressure": {"kind": "independent"},
+        },
+    )
+    assert response.status_code == 422, response.text[:600]
+    assert ("body", "direction") in [tuple(e["loc"]) for e in response.json()["detail"]]
 
 
 def test_the_ml_reaction_export_states_the_sides_of_a_reverse_rate(
@@ -329,7 +451,7 @@ def test_the_exported_contribution_bundle_carries_reversible_and_reingests_it(db
     product = make_species(db_session, smiles="B", inchi_key=next_inchi_key("RVP"))
     entry = make_reaction_entry(
         db_session,
-        reaction=make_chem_reaction(db_session, reactants=[reactant], products=[product], reversible=False),
+        reaction=make_chem_reaction(db_session, reactants=[reactant], products=[product]),
         reactant_entries=[make_species_entry(db_session, reactant)],
         product_entries=[make_species_entry(db_session, product)],
     )
@@ -345,4 +467,4 @@ def test_the_exported_contribution_bundle_carries_reversible_and_reingests_it(db
     reingested = ContributionBundle.model_validate(bundle.model_dump(mode="json"))
     (upload,) = reingested.records.kinetics_uploads
     assert upload.reversible is stated
-    assert upload.reaction.reversible is False
+    assert "reversible" not in type(upload.reaction).model_fields

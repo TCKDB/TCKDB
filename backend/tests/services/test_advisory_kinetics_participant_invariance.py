@@ -293,7 +293,7 @@ EXPECTED = {
     ),
     "field_direction": (
         "c2e9674cffd35245d62c0be220e6a02460d86c1acd8e0f7ef60d21388c7a1eb0",
-        ["-", "-", "-", "-", "explicit_opposite_directions_required"],
+        ["-", "-", "-", "-", "not_opposite_directions"],
     ),
     "field_pressure_context": (
         "7e8ee074db8df5fb207ce9713daaf1379e8030aef03b821d2cf9cf802aa23226",

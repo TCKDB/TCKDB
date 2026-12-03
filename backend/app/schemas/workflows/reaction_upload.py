@@ -38,7 +38,6 @@ class ReactionUploadRequest(SchemaBase):
     ``ReactionParticipant`` rows, then creates a new ``ReactionEntry`` with
     ordered structured participants for the resolved species-entry forms.
 
-    :param reversible: Whether the uploaded reaction is reversible.
     :param reaction_family: Optional reaction-family label.
     :param reaction_family_source_note: Required when ``reaction_family`` is not a supported canonical family.
     :param reactants: Ordered structured participants on the reactant side.
@@ -52,7 +51,6 @@ class ReactionUploadRequest(SchemaBase):
         json_schema_extra={
             "examples": [
                 {
-                    "reversible": True,
                     "reactants": [
                         {
                             "species_entry": {
@@ -83,7 +81,6 @@ class ReactionUploadRequest(SchemaBase):
         },
     )
 
-    reversible: bool
     reaction_family: str | None = None
     reaction_family_source_note: str | None = None
     reactants: list[ReactionParticipantUpload] = Field(min_length=1)

@@ -34,7 +34,6 @@ class TestConvertEaToKjMol:
 
 
 _MINIMAL_REACTION = {
-    "reversible": True,
     "reactants": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
     ],
@@ -98,7 +97,6 @@ _H_SPECIES = {"smiles": "[H]", "charge": 0, "multiplicity": 2}
 
 def _reaction_with_n_reactants(n: int) -> dict:
     return {
-        "reversible": True,
         "reactants": [{"species_entry": _H_SPECIES} for _ in range(n)],
         "products": [{"species_entry": _H_SPECIES}],
     }

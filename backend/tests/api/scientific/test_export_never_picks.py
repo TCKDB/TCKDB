@@ -67,7 +67,7 @@ def test_ndjson_export_lists_every_thermo_record_and_says_so(client, db_session,
 
     assert resp.status_code == 200, resp.text
     parsed = [json.loads(line) for line in resp.text.splitlines() if line.strip()]
-    assert parsed[0]["format"] == {"name": "tckdb.export", "version": 2}
+    assert parsed[0]["format"] == {"name": "tckdb.export", "version": 3}
     assert parsed[0]["records"] == "all_matching"
     assert "collapse" not in parsed[0] and "selection_policy" not in parsed[0]
     species = {p["species_entry_ref"]: p for p in parsed if p["record_type"] == "species"}

@@ -723,7 +723,7 @@
             }
           ],
           "default": null,
-          "description": "Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated. A stated value that differs from the reaction's reversible is refused. For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.",
+          "description": "Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated.",
           "title": "Reversible"
         },
         "scientific_origin": {
@@ -4786,8 +4786,7 @@
       "description": "Direction a reaction-level kinetics fit describes.",
       "enum": [
         "forward",
-        "reverse",
-        "net"
+        "reverse"
       ],
       "title": "KineticsDirection",
       "type": "string"
@@ -9556,7 +9555,6 @@
         "h",
         "h"
       ],
-      "reversible": true,
       "species": [
         {
           "key": "h",
@@ -9658,12 +9656,6 @@
       ],
       "default": null,
       "title": "Reaction Family Source Note"
-    },
-    "reversible": {
-      "default": true,
-      "description": "Whether the reaction is reversible. Omitted means true: an elementary step is reversible by microscopic reversibility. Send false only to state the step is irreversible.",
-      "title": "Reversible",
-      "type": "boolean"
     },
     "rights": {
       "anyOf": [

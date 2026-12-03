@@ -141,7 +141,7 @@ def _make_reaction_entry(db_session: Session) -> ReactionEntry:
     product_species = _make_species(db_session)
     reactant_entry = _make_species_entry(db_session, reactant_species)
     product_entry = _make_species_entry(db_session, product_species)
-    reaction = ChemReaction(reversible=False)
+    reaction = ChemReaction()
     db_session.add(reaction)
     db_session.flush()
     entry = ReactionEntry(reaction_id=reaction.id)

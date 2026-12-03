@@ -10,7 +10,7 @@ from datetime import datetime
 
 import pytest
 
-from app.db.models.common import AppUserRole, MachineReviewStatus, SubmissionKind
+from app.db.models.common import AppUserRole, KineticsDirection, MachineReviewStatus, SubmissionKind
 from app.db.models.common import SubmissionRecordType as RT
 from app.db.models.deposit_warning import DepositWarning
 from app.db.models.record_machine_review import RecordMachineReviewRow
@@ -308,19 +308,69 @@ def test_subject_parents_and_workflow_tool_are_shown_without_ids(seeded):
 
 
 def test_a_kinetics_summary_names_its_reaction(seeded):
-    session, submission, species, entry, _ = seeded
+    session, submission, _, _, _ = seeded
+    reactant = make_species(session, smiles="[CH3]")
     product = make_species(session, smiles="[H][H]")
-    product_entry = make_species_entry(session, product)
-    reaction = make_chem_reaction(session, reactants=[species], products=[product])
+    reaction = make_chem_reaction(session, reactants=[reactant], products=[product])
     reaction_entry = make_reaction_entry(
-        session, reaction=reaction, reactant_entries=[entry], product_entries=[product_entry]
+        session,
+        reaction=reaction,
+        reactant_entries=[make_species_entry(session, reactant)],
+        product_entries=[make_species_entry(session, product)],
     )
-    kinetics = make_kinetics(session, reaction_entry=reaction_entry)
+    kinetics = make_kinetics(session, reaction_entry=reaction_entry, direction=KineticsDirection.forward)
     link_record(session, submission=submission, record_type=RT.kinetics, record_id=kinetics.id)
     session.flush()
     pack = build_review_context_pack(session, submission.id, max_input_tokens=BIG)
-    equation = _summary(pack, "kinetics").subject["reaction"]
-    assert species.smiles in equation and "[H][H]" in equation and "=>" in equation
+    subject = _summary(pack, "kinetics").subject
+    assert subject == {
+        "reaction_entry": "[CH3] = [H][H]",
+        "rate_orientation": "entry_as_written",
+        "rate_consumes": "[CH3]",
+        "rate_produces": "[H][H]",
+    }
+
+
+def test_a_rate_on_an_entry_written_against_the_stored_order_is_printed_as_its_entry_writes_it(seeded):
+    session, submission, _, _, _ = seeded
+    methyl = make_species(session, smiles="[CH3]")
+    hydrogen = make_species(session, smiles="[H][H]")
+    atom = make_species(session, smiles="[H]")
+    reaction = make_chem_reaction(session, reactants=[methyl, atom, atom], products=[hydrogen, hydrogen])
+    atom_entry = make_species_entry(session, atom)
+    hydrogen_entry = make_species_entry(session, hydrogen)
+    mirror = make_reaction_entry(
+        session,
+        reaction=reaction,
+        reactant_entries=[hydrogen_entry, hydrogen_entry],
+        product_entries=[make_species_entry(session, methyl), atom_entry, atom_entry],
+    )
+    as_written = make_kinetics(session, reaction_entry=mirror, direction=KineticsDirection.forward)
+    reversed_ = make_kinetics(session, reaction_entry=mirror, direction=KineticsDirection.reverse)
+    unrecorded = make_kinetics(session, reaction_entry=mirror, direction=None)
+    for row in (as_written, reversed_, unrecorded):
+        link_record(session, submission=submission, record_type=RT.kinetics, record_id=row.id)
+    link_record(session, submission=submission, record_type=RT.reaction_entry, record_id=mirror.id)
+    link_record(session, submission=submission, record_type=RT.reaction, record_id=reaction.id)
+    session.flush()
+    pack = build_review_context_pack(session, submission.id, max_input_tokens=BIG)
+    subjects = {(s.record_type, s.record_ref): s.subject for s in pack.record_summaries}
+    written = "[H][H] + [H][H] = [CH3] + [H] + [H]"
+    assert subjects[("kinetics", str(as_written.id))] == {
+        "reaction_entry": written,
+        "rate_orientation": "entry_as_written",
+        "rate_consumes": "[H][H] + [H][H]",
+        "rate_produces": "[CH3] + [H] + [H]",
+    }
+    assert subjects[("kinetics", str(reversed_.id))] == {
+        "reaction_entry": written,
+        "rate_orientation": "entry_reversed",
+        "rate_consumes": "[CH3] + [H] + [H]",
+        "rate_produces": "[H][H] + [H][H]",
+    }
+    assert subjects[("kinetics", str(unrecorded.id))] == {"reaction_entry": written, "rate_orientation": "not_recorded"}
+    assert subjects[("reaction_entry", str(mirror.id))] == {"reaction_entry": written}
+    assert subjects[("reaction", str(reaction.id))] == {"reaction": "[CH3] + 2 [H] = 2 [H][H]"}
 
 
 def test_the_cap_is_met_with_few_renders_for_many_records(seeded, monkeypatch):

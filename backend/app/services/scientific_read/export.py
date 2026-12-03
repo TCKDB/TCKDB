@@ -184,7 +184,8 @@ class ExportGap:
     ``detail`` say which).
     """
 
-    # thermo | transport | kinetics | kinetics_direction | kinetics_units_assumed | thermo_nasa | composition
+    # thermo | transport | kinetics | kinetics_direction | kinetics_reversible | kinetics_units_assumed | thermo_nasa
+    # | composition
     kind: str
     ref: str  # public ref of the species_entry / reaction_entry
     detail: str
@@ -547,7 +548,6 @@ class ReactionExportRecord:
             "record_type": "reaction",
             "reaction_ref": self.reaction.public_ref,
             "reaction_entry_ref": self.reaction_entry.public_ref,
-            "reversible": self.reaction.reversible,
             "reaction_family": self.reaction_family,
             "reactants": list(self.reactant_refs),
             "products": list(self.product_refs),
@@ -673,7 +673,7 @@ def resolve_seed(
             .join(ChemReaction, ChemReaction.id == ReactionEntry.reaction_id)
             .join(
                 ReactionFamily,
-                ReactionFamily.id == ChemReaction.reaction_family_id,
+                ReactionFamily.id == ReactionEntry.reaction_family_id,
             )
             .where(ReactionFamily.name == seed.reaction_family, ChemReaction.merged_into_chem_reaction_id.is_(None))
         ).all()
@@ -1160,10 +1160,10 @@ def _build_reaction_record(
         return None, []
     reaction = session.get(ChemReaction, entry.reaction_id)
     family = None
-    if reaction is not None and reaction.reaction_family_id is not None:
+    if entry.reaction_family_id is not None:
         family = session.scalar(
             select(ReactionFamily.name).where(
-                ReactionFamily.id == reaction.reaction_family_id
+                ReactionFamily.id == entry.reaction_family_id
             )
         )
 

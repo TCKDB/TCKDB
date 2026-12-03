@@ -394,7 +394,7 @@ def _print_kinetics_record(rec: dict[str, Any]) -> None:
     parameters = kinetics.get("parameters") or {}
     print(
         f"    {_ref_id(reaction, 'reaction_entry_ref', 'reaction_entry_id')}",
-        f"matched_direction={reaction.get('matched_direction')}",
+        f"entry_orientation={reaction.get('entry_orientation')}",
         f"{_ref_id(kinetics, 'kinetics_ref', 'kinetics_id')}",
         f"origin={kinetics.get('scientific_origin')}",
     )
@@ -710,12 +710,12 @@ def run_reaction_search(
         return None
     print(
         f"\n[search_reactions] reactants={args.reactant} products={args.product}"
-        f" direction=either"
+        f" orientation=any"
     )
     response = client.search_reactions(
         reactants=args.reactant,
         products=args.product,
-        direction="either",
+        orientation="any",
         include=_includes(args, "review"),
     )
     _maybe_dump_json(args, "search_reactions", response)
@@ -730,7 +730,7 @@ def run_reaction_search(
             avail = rec.get("availability") or {}
             print(
                 f"  {_ref_id(rec, 'reaction_entry_ref', 'reaction_entry_id')}",
-                f"matched_direction={rec.get('matched_direction')}",
+                f"entry_orientation={rec.get('entry_orientation')}",
                 f"family={rec.get('family')}",
                 f"review={review}",
             )
@@ -750,12 +750,12 @@ def run_kinetics_search(
         return None
     print(
         f"\n[search_kinetics] reactants={args.reactant} products={args.product}"
-        f" direction=either T={args.coverage_temperature_min_k:g}..{args.coverage_temperature_max_k:g} K"
+        f" orientation=any T={args.coverage_temperature_min_k:g}..{args.coverage_temperature_max_k:g} K"
     )
     response = client.search_kinetics(
         reactants=args.reactant,
         products=args.product,
-        direction="either",
+        orientation="any",
         coverage_temperature_min_k=args.coverage_temperature_min_k,
         coverage_temperature_max_k=args.coverage_temperature_max_k,
         include=_includes(args, "provenance", "review"),
@@ -819,7 +819,6 @@ def run_full_provenance_followup(
         print(
             "  " + " ".join(label_parts),
             f"equation={entry.get('equation')!r}",
-            f"reversible={entry.get('reversible')}",
         )
         print(
             "  joined review_summary:",

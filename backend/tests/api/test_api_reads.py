@@ -45,7 +45,6 @@ def _hydrogen_conformer_payload(label: str = "conf-a") -> dict:
 
 def _reaction_payload() -> dict:
     return {
-        "reversible": True,
         "reactants": [
             {"species_entry": {"smiles": "CC=O", "charge": 0, "multiplicity": 1}},
         ],
@@ -69,7 +68,6 @@ _XYZ_H2 = "2\nH2\nH 0.0 0.0 0.0\nH 0.0 0.0 0.74"
 def _ts_upload_payload() -> dict:
     return {
         "reaction": {
-            "reversible": True,
             "reactants": [
                 {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},
             ],
@@ -114,7 +112,6 @@ def _ts_upload_payload() -> dict:
 def _kinetics_payload() -> dict:
     return {
         "reaction": {
-            "reversible": True,
             "reactants": [
                 {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},
                 {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},
@@ -308,15 +305,11 @@ class TestReactionReads:
         resp = client.get("/api/v1/reaction-entries/999999")
         assert resp.status_code == 404
 
-    def test_filter_by_reversible(self, client):
+    def test_the_reversible_filter_is_refused(self, client):
         client.post("/api/v1/uploads/reactions", json=_reaction_payload())
         resp = client.get("/api/v1/reactions", params={"reversible": True})
-        assert resp.json()["total"] >= 1
-
-    def test_filter_by_reversible_no_match(self, client):
-        client.post("/api/v1/uploads/reactions", json=_reaction_payload())
-        resp = client.get("/api/v1/reactions", params={"reversible": False})
-        assert resp.json()["total"] == 0
+        assert resp.status_code == 422
+        assert resp.json()["code"] == "reaction_reversible_parameter_removed"
 
 
 # ---------------------------------------------------------------------------
