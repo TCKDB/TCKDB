@@ -24,7 +24,7 @@ from sqlalchemy.pool import NullPool
 
 from app.api import deps as api_deps
 from app.api.app import create_app
-from app.db.models.common import NetworkSolveKind, SubmissionRecordType
+from app.db.models.common import SubmissionRecordType
 from app.db.models.common import RecordReviewStatus as S
 from app.services.network_selection import replay_network
 from app.services.record_review import ensure_record_review, set_record_review_status
@@ -66,14 +66,13 @@ def committed(scratch_engine):
         set_record_review_status(
             session, record_type=SubmissionRecordType.network, record_id=world.network.id, status=S.approved, actor=world.actor
         )
-        # A reported solve: a computed one must commit its state energies, which this test has no reason to build.
+        # A computed solve: only one backed by calculations with output logs can be approved.
         solve = add_solve(
             session,
             world,
             fits=[fit_spec("assoc")],
             protocol=protocol("chemically_significant_eigenvalues"),
             review=S.approved,
-            kind=NetworkSolveKind.reported,
         )
         refs = SimpleNamespace(
             network=world.ref,
