@@ -14,6 +14,7 @@ from app.services.archive import restore_archive, write_archive
 from tests.db.test_accepted_science_immutability import _actor, _approve
 from tests.db.test_statmech_model_declaration_db import _entry
 from tests.services.archive.test_archive import _empty_archive_tables
+from tests.services.scientific_read._backing import store_backing_logs
 from tests.services.scientific_read._factories import make_conformer_group, make_literature, make_statmech
 
 TABLES = ("statmech_model_declaration", "statmech_model_member", "statmech_model_source")
@@ -69,6 +70,7 @@ def _rows(session) -> dict[str, list[tuple]]:
 
 def _round_trip(session) -> None:
     archive = io.BytesIO()
+    store_backing_logs()  # the archive reads every output log back from the artifact store
     write_archive(session, archive)
     frozen = archive.getvalue()
     _empty_archive_tables(session)

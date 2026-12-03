@@ -34,6 +34,7 @@ from app.db.models.statmech import StatmechSourceCalculation
 from app.db.models.thermo import ThermoSourceCalculation
 from app.services import software_release_version_fill as fill
 from app.services.reproducibility_rubric import evaluate_and_append_reproducibility
+from tests.services.scientific_read._backing import store_backing_logs
 from tests.services.scientific_read._factories import (
     attach_artifact,
     make_calculation,
@@ -483,6 +484,7 @@ def test_archive_round_trip_survives_a_later_re_point(db_session, playground):
     )
 
     archive = io.BytesIO()
+    store_backing_logs()  # the archive reads every output log back from the artifact store
     write_archive(db_session, archive)
     _empty_archive_tables(db_session)
     restore_archive(db_session, io.BytesIO(archive.getvalue()))
