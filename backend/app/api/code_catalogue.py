@@ -1425,9 +1425,9 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "on Shape."
             )),
     ApiCode("export_no_reaction_direction", 422, Surface.coded_exception,
-            "backend/app/services/scientific_read/chemkin_serialize.py",
+            "backend/app/services/scientific_read/mechanism_plan.py",
             note=(
-                "A CHEMKIN export would hold no reaction line and at least one kinetics record in it states "
+                "A CHEMKIN or Cantera export would hold no reaction and at least one kinetics record in it states "
                 "neither forward nor reverse. context.reactions counts the reactions with a kinetics record and "
                 "context.without_direction those whose record states no one-way direction."
             )),

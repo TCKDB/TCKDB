@@ -72,6 +72,7 @@ _REQUIRED_ARGUMENTS: dict[str, tuple] = {
     "download_artifact": ("a" * 64,),
     "evaluate_network_kinetics": ("nkin_1",),
     "evaluate_network_kinetics_batch": ("net_1",),
+    "export_cantera": ({"species_refs": ["spc_1"]},),
     "export_chemkin": ({"species_refs": ["spc_1"]},),
     "get_calculation": ("calc_1",),
     "get_calculation_hessian": (1,),
