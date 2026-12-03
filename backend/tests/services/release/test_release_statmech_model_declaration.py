@@ -18,6 +18,7 @@ from app.db.models.statmech_declaration import StatmechModelDeclaration, Statmec
 from app.services.record_review import set_record_review_status
 from app.services.release.records import RECORD_VALUE_TABLES, cited_calculation_ids, serialize_records
 from tests.db.test_statmech_model_declaration_db import _entry
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_calculation,
     make_conformer_group,
@@ -65,6 +66,7 @@ def released(db_session, curator):
         ]
     )
     db_session.flush()
+    back_before_approval(db_session, SubmissionRecordType.statmech, host.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session, record_type=SubmissionRecordType.statmech, record_id=host.id, status=RecordReviewStatus.approved, actor=curator
     )

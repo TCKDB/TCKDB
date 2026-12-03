@@ -38,6 +38,7 @@ from app.services.release.curation import (
 from app.services.scientific_read.releases import get_release_selections
 from app.services.scientific_record_supersession import supersede_scientific_record
 from tests.services.release._attest import attest_thermo
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import make_thermo_scalar
 
 
@@ -796,6 +797,7 @@ def test_the_selection_ledger_announces_a_post_cut_record_supersession(
     third = make_thermo_scalar(
         db_session, species_entry=species_entry, h298_kj_mol=-236.4
     )
+    back_before_approval(db_session, SubmissionRecordType.thermo, third.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,

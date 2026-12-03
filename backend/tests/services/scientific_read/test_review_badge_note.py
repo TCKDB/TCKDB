@@ -17,6 +17,7 @@ from app.db.models.record_review import RecordReview
 from app.services.scientific_read.common import fetch_review_badges
 
 from ._factories import make_species, make_species_entry, make_thermo_scalar, set_review
+from tests.services.scientific_read._backing import review_basis
 
 NOTE = (
     "Barriers are sound; bond-fission asymptotes are systematically low. "
@@ -41,6 +42,7 @@ def test_note_is_projected_for_every_record_type(db_session, record_type):
             record_id=4242,
             status=RecordReviewStatus.under_review,
             note=NOTE,
+            **review_basis(db_session, record_type, 4242, backed=False),
         )
     )
     db_session.flush()
@@ -82,6 +84,7 @@ def test_a_review_row_without_a_note_projects_none_not_empty_string(db_session):
             record_id=7171,
             status=RecordReviewStatus.under_review,
             note=None,
+            **review_basis(db_session, SubmissionRecordType.thermo, 7171, backed=False),
         )
     )
     db_session.flush()

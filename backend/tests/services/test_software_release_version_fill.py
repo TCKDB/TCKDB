@@ -41,6 +41,7 @@ from app.db.models.thermo import ThermoSourceCalculation
 from app.services import software_release_version_fill as fill
 from app.services.reproducibility_rubric import evaluate_and_append_reproducibility
 from app.services.software_resolution import resolve_software_release
+from tests.services.scientific_read._backing import review_basis
 from tests.services.scientific_read._factories import (
     attach_artifact,
     make_calculation,
@@ -272,6 +273,7 @@ def _approve(db_session, record_type, record_id) -> None:
             reviewed_by=curator.id,
             reviewed_at=when,
             first_approved_at=when,
+            **review_basis(db_session, record_type, record_id),
         )
     )
     db_session.flush()

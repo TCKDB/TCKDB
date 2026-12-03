@@ -23,6 +23,7 @@ from app.db.models.common import (
 )
 from app.db.models.record_review import RecordReview
 from app.services.review_queue import list_review_queue
+from tests.services.scientific_read._backing import review_basis
 from tests.services.scientific_read._factories import (
     make_applied_energy_correction,
     make_calculation,
@@ -42,7 +43,9 @@ from tests.services.scientific_read._factories import (
 
 
 def _review(session, *, record_type: SubmissionRecordType, record_id: int, status=RecordReviewStatus.not_reviewed):
-    row = RecordReview(record_type=record_type, record_id=record_id, status=status)
+    row = RecordReview(
+        record_type=record_type, record_id=record_id, status=status, **review_basis(session, record_type, record_id)
+    )
     session.add(row)
     session.flush()
     return row

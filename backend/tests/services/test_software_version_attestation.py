@@ -248,6 +248,15 @@ def test_consequences_are_listed_before_anything_moves(db_session, playground):
     entry = calc.species_entry
     thermo = make_thermo_scalar(db_session, species_entry=entry)
     db_session.add(ThermoSourceCalculation(thermo_id=thermo.id, calculation_id=calc.id, role=ThermoCalculationRole.sp))
+    # An approved thermo cites a logged calculation; the log states no version.
+    store = _Store()
+    attach_artifact(
+        db_session,
+        calculation=calc,
+        kind=ArtifactKind.output_log,
+        sha256=store.put(b"single point output\n"),
+        filename="sp.out",
+    )
     _approve(db_session, SubmissionRecordType.thermo, thermo.id)
     statmech = make_statmech(db_session, species_entry=entry)
     db_session.add(
@@ -255,10 +264,10 @@ def test_consequences_are_listed_before_anything_moves(db_session, playground):
     )
     db_session.flush()
     own = evaluate_and_append_reproducibility(
-        db_session, record_type=SubmissionRecordType.calculation, record_id=calc.id, artifact_loader=_Store()
+        db_session, record_type=SubmissionRecordType.calculation, record_id=calc.id, artifact_loader=store
     )
 
-    plan = fill.plan_attestation(db_session, orca_null, _attestation(owner), load_bytes=_Store())
+    plan = fill.plan_attestation(db_session, orca_null, _attestation(owner), load_bytes=store)
 
     [outcome] = [o for o in plan.outcomes if o.calculation_ref == calc.public_ref]
     assert own.public_ref in outcome.stale_assessment_refs

@@ -440,14 +440,18 @@ def set_review(
 
     A product record gets its derived evidence basis on the row. Before it is
     approved it is backed with calculations and output logs
-    (:func:`tests.services.scientific_read._backing.back_with_outputs`).
+    (:func:`tests.services.scientific_read._backing.back_with_outputs`), and a
+    calculation gets its output log before it is approved.
     """
-    from tests.services.scientific_read._backing import back_with_outputs, stamped_basis
+    from tests.services.scientific_read._backing import back_with_outputs, log_calculations, stamped_basis
 
     if status in _TERMINAL_STATUSES and reviewed_by is None:
         reviewed_by = _ensure_reviewer(session)
     if status is RecordReviewStatus.approved and record_type in PRODUCT_RECORD_TYPES:
         back_with_outputs(session, record_type, record_id)
+    if status is RecordReviewStatus.approved and record_type is SubmissionRecordType.calculation:
+        # An approved calculation is frozen, so a product approved after it could not be given the log.
+        log_calculations(session, [record_id])
     basis = stamped_basis(session, record_type, record_id)
 
     now = datetime.now(timezone.utc)

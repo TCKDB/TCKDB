@@ -32,6 +32,7 @@ from app.services.release.manifest import (
     verify_release,
 )
 from tests.services.release._attest import attest_thermo
+from tests.services.scientific_read._backing import back_before_approval
 
 
 def _publish_with_selection(session, release, curator, thermo, species_entry):
@@ -648,6 +649,7 @@ def test_a_withdrawn_selection_still_resolves_in_the_ledger(
     kept = make_thermo_scalar(
         db_session, species_entry=kept_entry, h298_kj_mol=-84.0, s298_j_mol_k=229.6
     )
+    back_before_approval(db_session, SubmissionRecordType.thermo, kept.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
@@ -766,6 +768,7 @@ def test_artifact_lines_carry_chemical_identity_and_level_of_theory(
         )
     )
     db_session.flush()
+    back_before_approval(db_session, SubmissionRecordType.thermo, thermo.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
@@ -1065,6 +1068,7 @@ def test_network_structure_rows_name_their_channel_and_state(
         )
     )
     db_session.flush()
+    back_before_approval(db_session, SubmissionRecordType.network_solve, solve.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.network_solve,
@@ -1151,6 +1155,7 @@ def test_a_released_solve_ships_each_participants_source_with_refs_only(db_sessi
         )
     )
     db_session.flush()
+    back_before_approval(db_session, SubmissionRecordType.network_solve, solve.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.network_solve,

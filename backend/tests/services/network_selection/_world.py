@@ -40,6 +40,7 @@ from app.db.models.network_pdep import (
 )
 from app.services.network_declaration_resolution import determination_identity_hash
 from app.services.record_review import ensure_record_review, set_record_review_status
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     attach_network_state_participant,
     make_network,
@@ -122,6 +123,7 @@ def target(world, **changes: Any) -> dict[str, Any]:
 
 def set_review(session, world, solve, status: RecordReviewStatus) -> None:
     ensure_record_review(session, record_type=SubmissionRecordType.network_solve, record_id=solve.id)
+    back_before_approval(session, SubmissionRecordType.network_solve, solve.id, status)
     set_record_review_status(
         session,
         record_type=SubmissionRecordType.network_solve,

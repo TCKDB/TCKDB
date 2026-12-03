@@ -8,6 +8,7 @@ kept and given an output log when they are counted.
 
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime
 
 from sqlalchemy import text
@@ -33,6 +34,9 @@ TOP = EvidenceBasis.calculations_with_outputs
 
 _ENERGY_TYPES = ("sp", "opt", "composite")
 
+#: Digest -> bytes of every output log this module attached, for a test whose store is asked for them.
+BACKING_LOGS: dict[str, bytes] = {}
+
 
 def _rows(session: Session, sql: str, **params) -> list:
     return list(session.execute(text(sql), params))
@@ -44,7 +48,7 @@ def _calc(session: Session, *, type_: CalculationType, entry: int | None = None,
     return make_calculation(session, type=type_, species_entry_id=entry, transition_state_entry_id=ts_entry).id
 
 
-def _log(session: Session, calculation_ids) -> None:
+def log_calculations(session: Session, calculation_ids) -> None:
     """Give each calculation an output log unless it has one; an assembled composite through its inputs."""
     from app.db.models.calculation import CalculationArtifact
 
@@ -73,13 +77,16 @@ def _log(session: Session, calculation_ids) -> None:
     for calculation_id in ids:
         if calculation_id in logged:
             continue
+        content = f"output log of calculation {calculation_id}\n".encode()
+        sha256 = hashlib.sha256(content).hexdigest()
+        BACKING_LOGS[sha256] = content
         session.add(
             CalculationArtifact(
                 calculation_id=calculation_id,
                 kind=ArtifactKind.output_log,
                 uri=f"s3://bucket/backing/{calculation_id}/output.log",
-                sha256=f"{calculation_id:064x}",
-                bytes=1,
+                sha256=sha256,
+                bytes=len(content),
                 filename="output.log",
             )
         )
@@ -140,12 +147,12 @@ def _species_product(session: Session, record_type: SubmissionRecordType, record
     if not energy:
         energy.append(_calc(session, type_=CalculationType.sp, entry=entry, ts_entry=ts_entry))
         link(energy[-1], "sp")
-    _log(session, energy + freq)
+    log_calculations(session, energy + freq)
     # A single atom needs the energy only.
     if not freq and derive_basis(session, record_type, [record_id])[record_id] is not TOP:
         freq.append(_calc(session, type_=CalculationType.freq, entry=entry, ts_entry=ts_entry))
         link(freq[-1], "freq")
-        _log(session, freq)
+        log_calculations(session, freq)
 
 
 def _transport(session: Session, record_id: int) -> None:
@@ -170,7 +177,7 @@ def _transport(session: Session, record_id: int) -> None:
             )
         )
         session.flush()
-    _log(session, owned)
+    log_calculations(session, owned)
 
 
 def _kinetics(session: Session, record_id: int) -> None:
@@ -249,7 +256,7 @@ def _kinetics(session: Session, record_id: int) -> None:
     for side in ("reactant", "product"):
         for entry in sorted(sides[side] - covered[side]):
             link(_calc(session, type_=CalculationType.sp, entry=entry), f"{side}_energy")
-    _log(session, counted)
+    log_calculations(session, counted)
 
 
 def _energy_type(convention: str) -> CalculationType:
@@ -415,7 +422,7 @@ def _network_solve(session: Session, record_id: int) -> None:
                 )
             )
             session.flush()
-    _log(session, counted)
+    log_calculations(session, counted)
 
 
 def back_with_outputs(session: Session, record_type: SubmissionRecordType, record_id: int) -> EvidenceBasis:
@@ -470,3 +477,22 @@ def review_basis(
     if backed:
         back_with_outputs(session, record_type, record_id)
     return {"evidence_basis": stamped_basis(session, record_type, record_id), "basis_checked_at": datetime.now()}
+
+
+def back_before_approval(session: Session, record_type: SubmissionRecordType, record_id: int, status) -> None:
+    """Back a product record that is about to be approved; nothing for another status or record type."""
+    if getattr(status, "value", status) == "approved":
+        back_if_product(session, record_type, record_id)
+
+
+_STORED: set[str] = set()
+
+
+def store_backing_logs() -> None:
+    """Put the bytes of the output logs attached so far in the artifact store, for a test that reads them back."""
+    from app.services.artifact_storage import store_artifact
+
+    for sha256, content in BACKING_LOGS.items():
+        if sha256 not in _STORED:
+            store_artifact(content, sha256)
+            _STORED.add(sha256)

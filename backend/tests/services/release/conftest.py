@@ -20,6 +20,7 @@ from app.services.release.curation import (
 )
 from app.services.submission import link_records
 from tests.services.release._attest import deposit_and_attest
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
@@ -93,6 +94,7 @@ def thermo_candidates(db_session, species_entry, curator, attested_submission):
         db_session, species_entry=species_entry, h298_kj_mol=-235.9, s298_j_mol_k=280.9
     )
     for row in (first, second):
+        back_before_approval(db_session, SubmissionRecordType.thermo, row.id, RecordReviewStatus.approved)
         set_record_review_status(
             db_session,
             record_type=SubmissionRecordType.thermo,

@@ -90,9 +90,10 @@ def test_the_freeze_of_an_approved_declaring_record_survives_the_restore(db_sess
     host, declaration = _make(db_session)
     _approve(db_session, SubmissionRecordType.statmech, host.id, _actor(db_session))
     before = _rows(db_session)
+    declaration_id = declaration.id
     _round_trip(db_session)
     assert _rows(db_session) == before
     with pytest.raises(DBAPIError, match="accepted statmech record .* is immutable"), db_session.begin_nested():
         db_session.execute(text("DELETE FROM statmech_model_source"))
     with pytest.raises(DBAPIError, match="accepted statmech record .* is immutable"), db_session.begin_nested():
-        db_session.execute(text("UPDATE statmech_model_declaration SET recipe = '{}'::jsonb WHERE id = :i"), {"i": declaration.id})
+        db_session.execute(text("UPDATE statmech_model_declaration SET recipe = '{}'::jsonb WHERE id = :i"), {"i": declaration_id})
