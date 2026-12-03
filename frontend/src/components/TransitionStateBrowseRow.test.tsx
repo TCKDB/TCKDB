@@ -37,8 +37,7 @@ function record(overrides: Partial<TransitionStateBrowseRecord> = {}): Transitio
         reaction: {
             reaction_ref: "rxn_one",
             reaction_entry_ref: "rxe_deposit_one",
-            equation: "A <=> B",
-            reversible: true,
+            equation: "A = B",
             family: "R_Addition_MultipleBond",
         },
         evidence_summary: {
@@ -122,7 +121,7 @@ describe("TransitionStateBrowseRow: the reaction deposit ref distinguishes same-
     })
 
     it("renders nothing deposit-shaped when the archive gave no reaction entry ref", () => {
-        renderRow(record({ reaction: { reaction_ref: "rxn_one", reaction_entry_ref: null, equation: "A <=> B", reversible: true, family: "R_Addition_MultipleBond" } }))
+        renderRow(record({ reaction: { reaction_ref: "rxn_one", reaction_entry_ref: null, equation: "A = B", family: "R_Addition_MultipleBond" } }))
         const row = document.querySelector(".ts-browse-row") as HTMLElement
         expect(row.querySelector(".browse-row-deposit")).toBeNull()
     })
@@ -163,7 +162,7 @@ describe("TransitionStateBrowseRow: absent family uses the muted/absent register
     })
 
     it("renders 'family not recorded' in an absent-styled element, not indistinguishable plain text", () => {
-        renderRow(record({ reaction: { reaction_ref: "rxn_one", reaction_entry_ref: "rxe_one", equation: "A <=> B", reversible: true, family: null } }))
+        renderRow(record({ reaction: { reaction_ref: "rxn_one", reaction_entry_ref: "rxe_one", equation: "A = B", family: null } }))
         const row = document.querySelector(".ts-browse-row") as HTMLElement
         const absent = within(row).getByText("family not recorded")
         expect(absent.className).toMatch(/absent/)
@@ -323,13 +322,13 @@ describe("TransitionStateBrowseRow: link wraps only the equation", () => {
         // whole-row link produced (equation + family + charge/spin + both
         // pills + evidence text + ref) is gone, and so is the depositor
         // label ("TS0").
-        expect(link).toHaveAccessibleName("A <=> B")
+        expect(link).toHaveAccessibleName("A = B")
         expect(link).toHaveAttribute("href", "/transition-state-entries/tse_one")
     })
 
     it("keeps the bare equation as the accessible name when no reaction entry ref was served", () => {
-        renderRow(record({ reaction: { reaction_ref: "rxn_one", reaction_entry_ref: null, equation: "A <=> B", reversible: true, family: "R_Addition_MultipleBond" } }))
-        expect(screen.getByRole("link")).toHaveAccessibleName("A <=> B")
+        renderRow(record({ reaction: { reaction_ref: "rxn_one", reaction_entry_ref: null, equation: "A = B", family: "R_Addition_MultipleBond" } }))
+        expect(screen.getByRole("link")).toHaveAccessibleName("A = B")
     })
 
     it("does not contain the ref, the pills, or the evidence line", () => {
@@ -362,7 +361,7 @@ describe("TransitionStateBrowseRow: link wraps only the equation", () => {
                 created_at: "2026-08-05T14:04:16.914780",
                 review: { status: "not_reviewed" },
             },
-            reaction: { reaction_ref: "rxn_specific", reaction_entry_ref: "rxe_x", equation: "X <=> Y", reversible: null, family: null },
+            reaction: { reaction_ref: "rxn_specific", reaction_entry_ref: "rxe_x", equation: "X = Y", family: null },
         }))
         expect(screen.getByRole("link")).toHaveAttribute("href", "/transition-state-entries/tse_specific")
     })
@@ -378,16 +377,16 @@ describe("TransitionStateBrowseRow: link wraps only the equation", () => {
                 created_at: "2026-08-05T14:04:16.914780",
                 review: { status: "not_reviewed" },
             },
-            reaction: { reaction_ref: "rxn_one", reaction_entry_ref: "rxe_one", equation: "Z <=> W", reversible: null, family: null },
+            reaction: { reaction_ref: "rxn_one", reaction_entry_ref: "rxe_one", equation: "Z = W", family: null },
         }))
         expect(screen.queryByRole("link")).not.toBeInTheDocument()
-        expect(screen.getByText("Z <=> W")).toBeVisible()
+        expect(screen.getByText("Z = W")).toBeVisible()
     })
 })
 
 describe("TransitionStateBrowseRow: unchanged behaviour", () => {
     it("still renders charge/spin and the 'Equation not recorded' fallback", () => {
-        renderRow(record({ reaction: { reaction_ref: null, reaction_entry_ref: null, equation: null, reversible: null, family: null } }))
+        renderRow(record({ reaction: { reaction_ref: null, reaction_entry_ref: null, equation: null, family: null } }))
         expect(screen.getByText("Equation not recorded")).toBeVisible()
         expect(screen.getByText(/charge 0 · spin doublet/)).toBeVisible()
         expect(screen.getByText(/Evidence: opt · freq · sp · irc \(4 calculations\)/)).toBeVisible()
@@ -429,7 +428,7 @@ describe("TransitionStateBrowseRow -- no depositor-typed text", () => {
         value.transition_state_entry.unmapped_smiles = ADVERSARIAL.unmappedSmiles
         renderRow(value)
         // The fixture reached the row: its entry ref link and equation rendered.
-        expect(screen.getAllByText(/rxe_deposit_one|A <=> B/).length).toBeGreaterThan(0)
+        expect(screen.getAllByText(/rxe_deposit_one|A = B/).length).toBeGreaterThan(0)
 
         expectNoDepositorText()
         expectNoAdversarialText()

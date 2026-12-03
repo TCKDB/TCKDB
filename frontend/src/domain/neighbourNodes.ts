@@ -33,7 +33,7 @@ const foundText = (total: number) => `${total} found`
 
 /** The reactions listing narrowed to this molecule on either side; `null` when its SMILES is not known. */
 const reactionsWithMolecule = (smiles: string | null): string | null =>
-    smiles ? `/reactions?reactant_smiles=${encodeURIComponent(smiles)}&direction=either` : null
+    smiles ? `/reactions?reactant_smiles=${encodeURIComponent(smiles)}&orientation=any` : null
 
 export type SpeciesEntryProbes = {
     molecule: NeighbourProbe | null

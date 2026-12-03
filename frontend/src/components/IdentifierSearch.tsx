@@ -20,6 +20,7 @@ import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { useAnnounce } from "../hooks/useAnnounce"
 import { Formula, SpeciesFace } from "./Formula"
 import { ReactionEquation } from "./ReactionEquation"
+import { WRITTEN_OPPOSITE_NOTE } from "../domain/reactionEquation"
 import { SectionErrorBoundary } from "./SectionErrorBoundary"
 
 type SearchMode = "species" | "reactions"
@@ -47,7 +48,7 @@ const PLACEHOLDER: Record<SearchMode, string> = {
 
 const HELP: Record<SearchMode, string> = {
     species: "Formula, SMILES, InChI, InChIKey, TCKDB ref, or a name such as water.",
-    reactions: "Exact matches only. Both directions are searched.",
+    reactions: "Exact matches only. Entries written either way round are found.",
 }
 
 function matchCountAnnouncement(count: number): string {
@@ -82,28 +83,15 @@ type ReactionQuerySuccess = Extract<ReactionQueryClassification, { valid: true }
  * The "Reactions matching …" heading and the "no match" honesty message
  * both need to describe, in words, what was actually searched -- built
  * once here so the two can never quietly disagree about what the query
- * meant. The equation glyph is always "⇌" (never "→") regardless of which
- * arrow the reader typed -- every search runs `direction=either` now (see
- * `searchReactionEquation`'s own doc comment), so "⇌" is the honest
- * description of what this heading is ABOUT to search, not an echo of the
- * input syntax; which individual rows matched forward versus in reverse
- * is stated per-row instead (`ReactionMatchRow`'s `matchedDirection` note).
- *
- * A one-sided equation (`classifyReactionQuery`'s own comment on `<>
- * [NH2]`/`[NH2] <>`) leaves `reactants`/`products` empty on the unwritten
- * side -- `.trim()` here drops only the stray edge space that side's own
- * empty `join` would otherwise leave next to the arrow ("⇌ [NH2]", never
- * " ⇌ [NH2]"), not a second sentence explaining why. No copy here says the
- * empty side does not narrow the search: `ReactionMatchRow`'s per-row
- * `matchedDirection` label already carries that truth, honestly, once per
- * row that needs it -- adding it here too would be the same explaining-
- * instead-of-removing mistake the arrow-direction copy already was.
+ * meant. The two sides are joined by "=" whichever arrow the reader typed: every search runs `orientation=any`
+ * (see `searchReactionEquation`), and a row whose entry is written the other way round says so itself
+ * (`ReactionMatchRow`). A one-sided equation leaves one side empty; `.trim()` drops the stray edge space.
  */
 function describeReactionQuery(query: ReactionQuerySuccess): string {
     if (query.kind === "participation") {
         return query.smiles.length > 1 ? `${query.smiles.join(" and ")} together` : query.smiles[0]
     }
-    return `${query.reactants.join(" + ")} ⇌ ${query.products.join(" + ")}`.trim()
+    return `${query.reactants.join(" + ")} = ${query.products.join(" + ")}`.trim()
 }
 
 /**
@@ -125,11 +113,10 @@ function reactionEmptyMessage(query: ReactionQuerySuccess): string {
 
 /**
  * The "See all N" link-through target -- built with the SAME param names
- * (`reactant_smiles`/`product_smiles`/`direction`) `BrowsePage` reads on
+ * (`reactant_smiles`/`product_smiles`/`orientation`) `BrowsePage` reads on
  * mount (`seedFiltersFromUrl`, `api/browseApi.ts`), so the landing page
  * shows the identical query the count above just promised, never a
- * narrower one. `direction=either` always, matching `searchReactionEquation`
- * -- there is no other direction this search ever runs any more.
+ * narrower one. `orientation=any` always, matching `searchReactionEquation`.
  */
 function reactionSeeAllHref(query: ReactionQuerySuccess): string {
     const params = new URLSearchParams()
@@ -139,7 +126,7 @@ function reactionSeeAllHref(query: ReactionQuerySuccess): string {
         for (const smiles of query.reactants) params.append("reactant_smiles", smiles)
         for (const smiles of query.products) params.append("product_smiles", smiles)
     }
-    params.set("direction", "either")
+    params.set("orientation", "any")
     return `/reactions?${params}`
 }
 
@@ -653,18 +640,8 @@ function ReactionResultsSection({ result }: { result: ReactionResultState }) {
  * `<Link>` to `/reaction-entries/:ref`, and per-participant links would
  * nest `<a>` inside `<a>`.
  *
- * `matchedDirection === "reverse"` renders "Matched on the reverse
- * direction" -- the SAME wording, the SAME condition, and the SAME
- * `.browse-row-evidence`-equivalent note styling `ReactionBrowseRow.tsx`
- * already uses on `/reactions` for the identical fact, reused rather than
- * re-invented so a reader sees one consistent phrase for "this row only
- * matched because the archive also checked the reverse orientation"
- * wherever they encounter it. This is now the ONLY place that fact is
- * surfaced -- every search here runs `direction=either` regardless of
- * which arrow (if any) was typed, so there is no separate "forward-only"
- * mode whose absence would need explaining; a reverse match is simply
- * labelled, not hidden behind syntax the reader would have had to already
- * know to type differently.
+ * `entryOrientation === "opposite"` renders the same note `ReactionBrowseRow.tsx` shows on `/reactions` for an
+ * entry written the other way round from the query.
  */
 function ReactionMatchRow({ match }: { match: ReactionParticipationMatch }) {
     return <>
@@ -673,13 +650,12 @@ function ReactionMatchRow({ match }: { match: ReactionParticipationMatch }) {
                 <ReactionEquation
                     reactants={match.reactants}
                     products={match.products}
-                    reversible={match.reversible}
                     linkParticipants={false}
                 />
             </span>
         </Link>
-        {match.matchedDirection === "reverse" && (
-            <span className="search-result-evidence">Matched on the reverse direction</span>
+        {match.entryOrientation === "opposite" && (
+            <span className="search-result-evidence">{WRITTEN_OPPOSITE_NOTE}</span>
         )}
     </>
 }

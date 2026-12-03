@@ -111,7 +111,7 @@ function handleThermo(refs: Record<string, number>) {
 
 function handleReactionEntry(ref: string, equation: string, status = "not_reviewed") {
     server.use(http.get(`/api/v1/scientific/reaction-entries/${ref}/full`, () => HttpResponse.json({
-        reaction_entry: { reaction_entry_ref: ref, deposit_position: 1, reaction_ref: `rxn_${ref}`, equation, reversible: true, review: { status }, atom_maps: [] },
+        reaction_entry: { reaction_entry_ref: ref, deposit_position: 1, reaction_ref: `rxn_${ref}`, equation, review: { status }, atom_maps: [] },
     })))
 }
 

@@ -188,15 +188,9 @@ function TransitionStateFindabilityFields({ filters, onChange }: { filters: Brow
  *
  * Labeled "Reactant structures" / "Product structures".
  *
- * The backend defaults `direction` to `forward`: these two fields match
- * ONLY the stored side they are named for unless the reader opts into
- * "Also match the reverse direction" below. The `DirectionField` control right after the two
- * fields sends the backend's own `direction` param (`""` when untouched, so
- * this form's default request is byte-identical to a bare API call --
- * `BrowseFilters.direction`'s own comment in `browseApi.ts` has the full
- * reasoning); `ReactionBrowseRow.tsx` still shows "Matched on the reverse
- * direction" on exactly the rows that genuinely matched that way, whichever
- * `direction` produced them. Each field still accepts a COMMA-separated
+ * Each field matches the side it names, as the entry writes it, unless the reader ticks "Also match entries
+ * written the other way round" below (`orientation=any`); `ReactionBrowseRow.tsx` then notes the rows whose entry
+ * is written the other way. Each field accepts a COMMA-separated
  * list (`splitSmilesList`, `browseApi.ts`) -- every structure typed into
  * ONE field must sit together on the SAME side (AND, not OR); the hint
  * spells that out too, since `[NH4+]`/`[Na+].[Cl-]`-shaped SMILES rule out
@@ -210,10 +204,9 @@ function ReactionFindabilityFields({ filters, onChange }: { filters: BrowseFilte
     return <>
         <TextField
             hint={"Comma-separated SMILES (e.g. NN,[H]) — every one of them must sit together on the SAME side of "
-                + "the reaction. Matches the stored reactant side by default; tick “Also match the reverse "
-                + "direction” below to also match reactions where these structures were deposited as products "
-                + "instead (rows then note “Matched on the reverse direction”). A SMILES this archive does not "
-                + "hold empties the result."}
+                + "the reaction. Matches the left side of an entry as it is written by default; tick “Also match "
+                + "entries written the other way round” below to match entries that write these structures on the "
+                + "right side too (those rows say so). A SMILES this archive does not hold empties the result."}
             label="Reactant structures"
             onChange={(value) => onChange({ reactantSmiles: value })}
             placeholder="NN,[H]"
@@ -221,15 +214,15 @@ function ReactionFindabilityFields({ filters, onChange }: { filters: BrowseFilte
         />
         <TextField
             hint={"Comma-separated SMILES — every one of them must sit together on the side OPPOSITE the field "
-                + "above. Matches the stored product side by default, the same “Also match the reverse "
-                + "direction” option below applies to this field too; combine both fields to pin a reaction down "
-                + "to a specific pair of sides."}
+                + "above. Matches the right side of an entry as it is written by default; the “Also match "
+                + "entries written the other way round” option below applies to this field too. Combine both "
+                + "fields to pin a reaction down to a specific pair of sides."}
             label="Product structures"
             onChange={(value) => onChange({ productSmiles: value })}
             placeholder="C,[OH]"
             value={filters.productSmiles}
         />
-        <DirectionField filters={filters} onChange={onChange} />
+        <OrientationField filters={filters} onChange={onChange} />
         <div className="browse-filter-field">
             <label htmlFor={fieldId("Family")}>Family</label>
             <select
@@ -252,36 +245,15 @@ function ReactionFindabilityFields({ filters, onChange }: { filters: BrowseFilte
 }
 
 /**
- * The `direction` control: the backend defaults
- * `reactant_smiles`/`product_smiles` matching to `forward` (only the stored
- * side named). This
- * checkbox offers the choice between
- * "match the sides as named" (unchecked, the backend's own default) or
- * "match either orientation" (checked), in a kineticist's own words for a
- * forward/reverse reaction rather than the wire enum's literal tokens
- * (`ReactionDirectionQuery.forward`/`.either`).
- *
- * Deliberately a two-state checkbox, not a three-option select exposing
- * `reverse` too: `reverse` alone (stored product side only, matched against
- * `reactant_smiles`) answers a question this form's two side-named fields
- * do not ask -- a reader who wants that already has it, by typing the value
- * into the OTHER field. The only question this
- * form is "should a search also reach across the reaction's reverse
- * direction", which is exactly on/off.
- *
- * `checked={filters.direction === "either"}` is intentionally the ONLY
- * value that reads as checked -- an unrecognized value seeded from a
- * hand-edited or old URL (`seedFiltersFromUrl`, `browseApi.ts`) shows
- * unchecked rather than a control claiming a state this checkbox cannot
- * represent, even though `buildReactionBrowseQuery` still sends that raw
- * value verbatim until the reader next touches this control.
+ * The `orientation` control. Unchecked sends nothing (the backend's default, `as_queried`); checked sends `any`.
+ * Only `any` reads as checked, so a value seeded from a hand-edited URL never shows a state this box cannot hold.
  */
-function DirectionField({ filters, onChange }: { filters: BrowseFilters; onChange: (patch: Partial<BrowseFilters>) => void }) {
+function OrientationField({ filters, onChange }: { filters: BrowseFilters; onChange: (patch: Partial<BrowseFilters>) => void }) {
     return (
         <CheckField
-            label="Also match the reverse direction"
-            checked={filters.direction === "either"}
-            onChange={(checked) => onChange({ direction: checked ? "either" : "" })}
+            label="Also match entries written the other way round"
+            checked={filters.orientation === "any"}
+            onChange={(checked) => onChange({ orientation: checked ? "any" : "" })}
         />
     )
 }

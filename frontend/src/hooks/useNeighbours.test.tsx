@@ -73,11 +73,11 @@ describe("species entry neighbours", () => {
         expect(list.textContent).not.toContain("Calculations")
         for (const link of screen.getAllByRole("link", { name: /^Networks/ })) expect(link).toHaveAttribute("href", "/networks/net_1")
         for (const link of screen.getAllByRole("link", { name: /^Reactions with this molecule/ })) {
-            expect(link).toHaveAttribute("href", "/reactions?reactant_smiles=CCO&direction=either")
+            expect(link).toHaveAttribute("href", "/reactions?reactant_smiles=CCO&orientation=any")
         }
     })
 
-    it("sends the molecule's SMILES as reactants with direction either", async () => {
+    it("sends the molecule's SMILES as reactants with orientation any", async () => {
         let seen: URLSearchParams | null = null
         server.use(
             http.get("/api/v1/scientific/species/search", () => HttpResponse.json({ records: [], pagination: { total: 0 } })),
@@ -93,7 +93,7 @@ describe("species entry neighbours", () => {
         act(() => observers[0].callback([{ isIntersecting: true }]))
         await waitFor(() => expect(seen).not.toBeNull())
         expect(seen!.get("reactants")).toBe("CCO")
-        expect(seen!.get("direction")).toBe("either")
+        expect(seen!.get("orientation")).toBe("any")
         expect(seen!.get("limit")).toBe("1")
     })
 

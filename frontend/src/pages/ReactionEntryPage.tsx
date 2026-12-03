@@ -110,7 +110,7 @@ function useReactionEntryNetworks(reactionEntryRef: string, served: NetworkMembe
 function EntryDetail({ record }: { record: ReactionFullRecord }) {
     const entry = record.reaction_entry
     const species = record.species ?? { reactants: [], products: [] }
-    useDocumentTitle("Reaction entry", equationText(species.reactants, species.products, entry.reversible))
+    useDocumentTitle("Reaction entry", equationText(species.reactants, species.products))
     const kinetics = useMemo(() => record.kinetics ?? [], [record.kinetics])
     const recordNumbers = useMemo(() => numberRefs(kinetics.map((item) => item.kinetics_ref)), [kinetics])
     const transitionStates = record.transition_states ?? []
@@ -120,7 +120,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
         ? kineticsRead.record
         : kineticsRead.status === "loading" || kineticsRead.status === "retrying" ? "loading" : "unavailable"
     const formulaOnly = !equationNeedsStructure(species.reactants, species.products)
-    const equation = <ReactionEquation reactants={species.reactants} products={species.products} reversible={entry.reversible} linkParticipants={false} formulaOnly={formulaOnly} />
+    const equation = <ReactionEquation reactants={species.reactants} products={species.products} linkParticipants={false} formulaOnly={formulaOnly} />
     const mapReactants = useMemo(() => species.reactants.map(mapParticipant), [species.reactants])
     const mapProducts = useMemo(() => species.products.map(mapParticipant), [species.products])
     const neighbours = useReactionEntryNeighbours({ reactionRef: entry.reaction_ref, reactants: mapReactants, products: mapProducts })
@@ -183,7 +183,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
                                     <ReviewChip status={entry.review.status} />
                                 </div>
                                 <h1 className="t-display-2 record-identity-title">
-                                    <ReactionEquation reactants={species.reactants} products={species.products} reversible={entry.reversible} formulaOnly={formulaOnly} />
+                                    <ReactionEquation reactants={species.reactants} products={species.products} formulaOnly={formulaOnly} />
                                 </h1>
                                 <Lede>{reactionEntryLede(entry, { kinetics: kinetics.length, transitionStates: transitionStates.length })}</Lede>
                                 <div className="record-identity-known">
@@ -200,7 +200,6 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
                                             <dd><RecordLink kind="reaction" to={`/reactions/${entry.reaction_ref}`} label="All versions" /></dd>
                                         </div>
                                         <div><dt>Family</dt><dd>{entry.family ? statusLabel(entry.family) : <span className="record-identity-absent-inline">not recorded</span>}</dd></div>
-                                        <div><dt>Reversible</dt><dd>{entry.reversible ? "yes" : "no"}</dd></div>
                                         <div>
                                             <dt>Atom map</dt>
                                             <dd>
@@ -211,7 +210,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
                                         </div>
                                         <div className="record-identity-fact-wide">
                                             <dt>Equation (as deposited)</dt>
-                                            <dd><code className="data">{equationWithEntries(entry.equation, entry.reversible, species.reactants, species.products)}</code></dd>
+                                            <dd><code className="data">{equationWithEntries(entry.equation, species.reactants, species.products)}</code></dd>
                                         </div>
                                     </dl>
                                 </div>
@@ -223,7 +222,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
             >
                 <section className="ledger-section" aria-labelledby="participants-heading">
                     <SectionHeading id="participants-heading">Participants</SectionHeading>
-                    <ReactionScheme reactants={species.reactants} products={species.products} reversible={entry.reversible} />
+                    <ReactionScheme reactants={species.reactants} products={species.products} />
                     <ParticipantsTable label="Reactants" participants={species.reactants} />
                     <ParticipantsTable label="Products" participants={species.products} />
                 </section>
@@ -279,6 +278,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
                     {kinetics.length >= 2 && <p><Link className="compare-link" to={`/reactions/${entry.reaction_ref}/compare`}>Compare these values</Link></p>}
                     <ReactionKineticsSection
                         kinetics={kinetics}
+                        participants={[...species.reactants, ...species.products]}
                         recordNumbers={recordNumbers}
                         evidence={kineticsEvidence}
                         calculations={record.calculations}
@@ -339,14 +339,13 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
 /**
  * The served `equation` string is the written form and is left as the server wrote it. When the participant rows
  * are loaded this line is rebuilt from them instead, so that each side's entries read apart: a Z to E isomerisation
- * is `CC=CC => CC=CC` in the served string (both participants are entries of one species) and
- * `CC=CC [Z] -> CC=CC [E]` here. Built from the same collapsed sides as the hero equation (one participant per
- * distinct entry, a coefficient only when it is greater than 1), with the server's arrows: `->` irreversible,
- * `<=>` reversible. Falls back to the served string when the participants are not loaded.
+ * is `CC=CC = CC=CC` in the served string (both participants are entries of one species) and
+ * `CC=CC [Z] = CC=CC [E]` here. Built from the same collapsed sides as the hero equation (one participant per
+ * distinct entry, a coefficient only when it is greater than 1), joined by the server's `=`, which states no
+ * direction. Falls back to the served string when the participants are not loaded.
  */
 function equationWithEntries(
     served: string,
-    reversible: boolean,
     reactants: ReactionEntrySpeciesParticipant[],
     products: ReactionEntrySpeciesParticipant[],
 ): string {
@@ -355,7 +354,7 @@ function equationWithEntries(
     const side = (participants: EquationParticipant[]) => participants
         .map((p) => `${p.coefficient > 1 ? `${p.coefficient} ` : ""}${p.smiles}${p.chips.length > 0 ? ` [${p.chips.join(", ")}]` : ""}`)
         .join(" + ")
-    return `${side(sides.reactants)} ${reversible ? "<=>" : "->"} ${side(sides.products)}`
+    return `${side(sides.reactants)} = ${side(sides.products)}`
 }
 
 function ParticipantsTable({ label, participants }: {

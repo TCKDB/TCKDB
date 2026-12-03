@@ -45,7 +45,6 @@ function participantsRead(kinetics: string[] = []) {
             deposit_position: 2,
             reaction_ref: "rxn_nu4c52up4c4hqtbtxufwbscq3a",
             equation: "as deposited",
-            reversible: false,
             family: null,
             review: { status: "not_reviewed" },
             atom_maps: [],
@@ -157,8 +156,7 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
         reaction: {
             reaction_ref: "rxn_nu4c52up4c4hqtbtxufwbscq3a",
             reaction_entry_ref: "rxe_snamm2m4daoyiw6ljc3cvmfabm",
-            equation: "C1=C[C]2C=CCC2C=C1 <=> C1=Cc2ccccc2C1 + [H]",
-            reversible: true,
+            equation: "C1=C[C]2C=CCC2C=C1 = C1=Cc2ccccc2C1 + [H]",
             family: "R_Addition_MultipleBond",
         },
         evidence_summary: {
@@ -1504,6 +1502,17 @@ describe("TransitionStateEntryPage -- the redesigned page", () => {
         level_of_theory: { method: "b3lyp", basis: "def2tzvp", display: "b3lyp/def2tzvp" },
     }
 
+    it("states no reversibility for the reaction: the title joins the sides with = and the Reaction section has no such fact", async () => {
+        withRecord()
+        page()
+        const heading = await screen.findByRole("heading", { level: 1, name: /^Transition state of/ })
+        await waitFor(() => expect(heading.querySelector('[aria-label="equals"]')?.textContent).toBe("="))
+        expect(heading.textContent).not.toMatch(/[⇌→]/)
+        const section = document.getElementById("reaction-context")?.closest("section") as HTMLElement
+        expect(within(section).getByText("Family")).toBeInTheDocument()
+        expect(within(section).queryByText("Reversible")).not.toBeInTheDocument()
+    })
+
     it("names the page from the reaction's codes: the h1 is a sentence, never a ref, and the tab title follows", async () => {
         withRecord()
         page()
@@ -1511,7 +1520,7 @@ describe("TransitionStateEntryPage -- the redesigned page", () => {
         await waitFor(() => expect(heading).toHaveTextContent(/^Transition state of CH4/))
         expect(heading.textContent).not.toMatch(/\b(tse|rxe|rxn|ts)_[a-z0-9]+/)
         expect(heading.textContent).not.toContain("TS0")
-        await waitFor(() => expect(document.title).toBe("CH4 + OH → CH3 + H2O · Transition state · TCKDB"))
+        await waitFor(() => expect(document.title).toBe("CH4 + OH = CH3 + H2O · Transition state · TCKDB"))
         expect(titleHasKind(document.title, "/transition-state-entries/:ref")).toBe(true)
     })
 

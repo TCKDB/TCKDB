@@ -90,7 +90,7 @@ function handleThermo(refs: Record<string, number>) {
 
 function handleReactionEntry(ref: string, equation: string) {
     server.use(http.get(`/api/v1/scientific/reaction-entries/${ref}/full`, () => HttpResponse.json({
-        reaction_entry: { reaction_entry_ref: ref, reaction_ref: `rxn_${ref}`, equation, reversible: true, review: { status: "not_reviewed" }, atom_maps: [] },
+        reaction_entry: { reaction_entry_ref: ref, reaction_ref: `rxn_${ref}`, equation, review: { status: "not_reviewed" }, atom_maps: [] },
         review_summary: { total: 1 },
     })))
 }
@@ -101,7 +101,7 @@ describe("loadNetworkEntry", () => {
         handleNetworkDetail(networkDetailFixture(), (url) => { requestedUrl = url })
         handleSolveDetail("nsolve_test1", { record: { network_solve: { network_solve_ref: "nsolve_test1" }, state_energies: [], channel_barriers: [] } })
         handleThermo({ spe_a: 0, spe_b: 0 })
-        handleReactionEntry("rxe_test1", "A <=> B")
+        handleReactionEntry("rxe_test1", "A = B")
 
         await loadNetworkEntry(NETWORK_REF)
         const includeValues = new URL(requestedUrl).searchParams.getAll("include")
@@ -122,7 +122,7 @@ describe("loadNetworkEntry", () => {
                 return HttpResponse.json(thermoListPayload("spe_b", 1))
             }),
         )
-        handleReactionEntry("rxe_test1", "A <=> B")
+        handleReactionEntry("rxe_test1", "A = B")
 
         const record = await loadNetworkEntry(NETWORK_REF)
         // `spe_a` participates in BOTH states -- fetched once, not twice.
@@ -136,10 +136,10 @@ describe("loadNetworkEntry", () => {
         handleNetworkDetail(networkDetailFixture())
         handleSolveDetail("nsolve_test1", { record: { network_solve: { network_solve_ref: "nsolve_test1" }, state_energies: [], channel_barriers: [] } })
         handleThermo({ spe_a: 0, spe_b: 0 })
-        handleReactionEntry("rxe_test1", "A <=> B")
+        handleReactionEntry("rxe_test1", "A = B")
 
         const record = await loadNetworkEntry(NETWORK_REF)
-        expect(record.reactionEntries.rxe_test1.equation).toBe("A <=> B")
+        expect(record.reactionEntries.rxe_test1.equation).toBe("A = B")
         expect(record.reactionEntries.rxe_test1.review.status).toBe("not_reviewed")
     })
 
@@ -152,7 +152,7 @@ describe("loadNetworkEntry", () => {
             (url) => { solveUrl = url },
         )
         handleThermo({ spe_a: 0, spe_b: 0 })
-        handleReactionEntry("rxe_test1", "A <=> B")
+        handleReactionEntry("rxe_test1", "A = B")
 
         const record = await loadNetworkEntry(NETWORK_REF)
         const includeValues = new URL(solveUrl).searchParams.getAll("include")
@@ -163,7 +163,7 @@ describe("loadNetworkEntry", () => {
     it("skips the solve-detail fetch entirely when the network has no deposited solve", async () => {
         handleNetworkDetail(networkDetailFixture({ solves: [] }))
         handleThermo({ spe_a: 0, spe_b: 0 })
-        handleReactionEntry("rxe_test1", "A <=> B")
+        handleReactionEntry("rxe_test1", "A = B")
         server.use(http.get("/api/v1/scientific/network-solves/:ref", () => {
             throw new Error("should not be called when there is no solve")
         }))

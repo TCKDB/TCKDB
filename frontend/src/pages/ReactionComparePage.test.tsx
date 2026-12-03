@@ -23,7 +23,8 @@ type Spec = { ref: string; level: (typeof lotA & Record<string, unknown>) | null
 
 function kinetics(spec: Spec) {
     return {
-        kinetics_ref: spec.ref, scientific_origin: "computed", model_kind: "modified_arrhenius", direction: "forward", review: { status: spec.review ?? "not_reviewed" },
+        kinetics_ref: spec.ref, scientific_origin: "computed", model_kind: "modified_arrhenius", direction: "forward", reversible: null, review: { status: spec.review ?? "not_reviewed" },
+        rate_orientation: { consumes: [{ species_entry_ref: "spe_a", stoichiometry: 1 }, { species_entry_ref: "spe_b", stoichiometry: 1 }], produces: [{ species_entry_ref: "spe_c", stoichiometry: 1 }, { species_entry_ref: "spe_d", stoichiometry: 1 }], basis: "entry_as_written", reaction_entry_ref: "rxe_one" },
         parameters: { A: spec.A, A_units: spec.units ?? "cm3_mol_s", n: spec.n, Ea_kj_mol: spec.Ea },
         tunneling_model: spec.tunnelling, is_third_body: false, uncertainty: {},
         temperature_coverage: { record_min_k: spec.range[0], record_max_k: spec.range[1] },
@@ -49,7 +50,7 @@ const participant = (ref: string, smiles: string, formula: string, index: number
 const overview = () => ({
     review_summary: summary,
     records: [{
-        reaction_ref: reactionRef, reaction_entry_ref: "rxe_one", deposit_position: 1, equation: "CH4 + OH <=> CH3 + H2O", reversible: true, family: null, review: { status: "not_reviewed" },
+        reaction_ref: reactionRef, reaction_entry_ref: "rxe_one", deposit_position: 1, equation: "CH4 + OH = CH3 + H2O", family: null, review: { status: "not_reviewed" },
         reactants: [participant("spe_a", "C", "CH4", 0), participant("spe_b", "[OH]", "HO", 1)],
         products: [participant("spe_c", "[CH3]", "CH3", 0), participant("spe_d", "O", "H2O", 1)],
         availability: { has_kinetics: true, has_transition_state: true, kinetics_count: 4 },
@@ -187,6 +188,10 @@ describe("reaction compare page", () => {
         expect(ea[1]).toHaveTextContent("42.50")
         expect(ea[2]).toHaveTextContent("+2.50")
         expect(screen.getByText(/second record minus first record of a group of two/)).toBeInTheDocument()
+        // Each rate is written from what it consumes, with the species the page's own participants name.
+        const rate = rowCells(grid, /^Rate of/)
+        expect(rate[0]).toHaveTextContent("CH4 + HO → CH3 + H2O")
+        expect(rowCells(grid, /^Reversible/)[0]).toHaveTextContent("Not stated")
     })
 
     it.each([

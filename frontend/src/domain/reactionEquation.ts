@@ -65,6 +65,25 @@ function collapseSide(participants: EquationParticipantInput[]): EquationPartici
     return order.map((ref) => byRef.get(ref)!)
 }
 
+/**
+ * What joins the two sides. `equals`: a reaction entry as written, which states no direction. `one_way` and
+ * `reversible`: a rate, drawn from what it consumes to what it produces.
+ */
+export type EquationArrow = "equals" | "one_way" | "reversible"
+
+const ARROW_GLYPHS: Readonly<Record<EquationArrow, string>> = { equals: "=", one_way: "→", reversible: "⇌" }
+const ARROW_WORDS: Readonly<Record<EquationArrow, string>> = {
+    equals: "equals",
+    one_way: "reacts to form",
+    reversible: "reacts reversibly with",
+}
+
+export const arrowGlyph = (arrow: EquationArrow): string => ARROW_GLYPHS[arrow]
+export const arrowWords = (arrow: EquationArrow): string => ARROW_WORDS[arrow]
+
+/** Said on a search result whose entry writes the reaction the other way round from the query. */
+export const WRITTEN_OPPOSITE_NOTE = "This entry is written the other way round from your search"
+
 export function buildEquationSides(
     reactants: EquationParticipantInput[],
     products: EquationParticipantInput[],
@@ -72,26 +91,26 @@ export function buildEquationSides(
     return { reactants: collapseSide(reactants), products: collapseSide(products) }
 }
 
-/** The equation as plain text for a page title: "CH4 + OH → CH3 + H2O". */
+/** The equation as plain text for a page title: "CH4 + OH = CH3 + H2O". */
 export function equationText(
     reactants: EquationParticipantInput[],
     products: EquationParticipantInput[],
-    reversible: boolean,
+    arrow: EquationArrow = "equals",
 ): string {
     const sides = buildEquationSides(reactants, products)
     const side = (participants: EquationParticipant[]) => participants
         .map((p) => `${p.coefficient > 1 ? `${p.coefficient} ` : ""}${p.formula ?? p.smiles}`)
         .join(" + ")
-    return `${side(sides.reactants)} ${reversible ? "⇌" : "→"} ${side(sides.products)}`
+    return `${side(sides.reactants)} ${arrowGlyph(arrow)} ${side(sides.products)}`
 }
 
 const spoken = (participant: EquationParticipant) =>
     `${participant.coefficient > 1 ? `${participant.coefficient} ` : ""}${participant.formula ?? participant.smiles}`
 
-/** The equation read aloud: formulas, "plus" between molecules and the arrow in words. */
-export function schemeAriaLabel(reactants: EquationParticipant[], products: EquationParticipant[], reversible: boolean): string {
+/** The equation read aloud: formulas, "plus" between molecules and the sign between the sides in words. */
+export function schemeAriaLabel(reactants: EquationParticipant[], products: EquationParticipant[], arrow: EquationArrow = "equals"): string {
     const side = (participants: EquationParticipant[]) => participants.map(spoken).join(" plus ")
-    return `${side(reactants)} ${reversible ? "reacts reversibly with" : "reacts to form"} ${side(products)}`
+    return `${side(reactants)} ${arrowWords(arrow)} ${side(products)}`
 }
 
 /**

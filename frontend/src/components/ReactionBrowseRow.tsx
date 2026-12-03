@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom"
 import type { ReactionBrowseRecord } from "../api/browseApi"
-import { equationText, type EquationParticipantInput } from "../domain/reactionEquation"
+import { equationText, WRITTEN_OPPOSITE_NOTE, type EquationParticipantInput } from "../domain/reactionEquation"
 import { ReactionEquation } from "./ReactionEquation"
 
 function token(value: string) {
@@ -83,45 +83,29 @@ function toEquationParticipants(participants: ReactionBrowseRecord["reactants"])
  * needs to select or click through, so leaving them inside the click
  * target does not cost anything.
  *
- * `matched_direction`: a reactant/product SMILES search matches ONLY the stored
- * side named UNLESS the reader ticks "Also match the reverse direction"
- * (`DirectionField`, `BrowseFilterForm.tsx`), which sends `direction=either`
- * and can then surface a reverse match -- e.g. a `productSmiles` search for
- * water can return an entry whose served equation reads
- * "H2O + CH3 <=> CH4 + HO", water on the reactant side, because the
- * archive matched the reverse direction for THIS record. Rendered as a
- * plain note (never a pill -- this is not a categorical fact about the
- * record the way review/kinetics/TS are, it is a fact about how THIS
- * SEARCH matched) only when the served value is `"reverse"`; `"forward"`
- * (the backend's own default, and what every row carries unless the reader
- * opted into either-direction matching) and an absent/null field (an older
- * API) both render nothing, per the same absent-vs-asserted contract
- * `familyText` follows above -- "forward" is not itself news, so it says
- * nothing, matching the site's "never assert from absence" rule read the
- * other way: an ordinary match gets no caveat. This condition itself
- * (`record.matched_direction === "reverse"`) reads what genuinely
- * matched for THIS record, regardless of which `direction` the request
- * asked for. Default `forward` requests report "reverse" only when a
- * reader has explicitly widened the search.
+ * `entry_orientation`: a reactant/product SMILES search matches each field against the side it names unless the
+ * reader ticks "Also match entries written the other way round" (`OrientationField`, `BrowseFilterForm.tsx`). A row
+ * whose entry is written the other way round from the query says so in a plain note; `as_queried`, `symmetric` and
+ * an absent value say nothing.
  */
 export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) {
     const target = `/reactions/${record.reaction_ref}`
     const entryTarget = `/reaction-entries/${record.reaction_entry_ref}`
     const reviewStatusText = token(record.review.status)
     const familyText = record.family ? token(record.family) : null
-    const matchedReverse = record.matched_direction === "reverse"
+    const writtenOpposite = record.entry_orientation === "opposite"
 
     return (
         <li className="browse-row card reaction-browse-row">
             <div className="browse-row-headline">
                 <p className="reaction-browse-row-title">
                     {/* Deliberately NO `aria-label` here: the equation is the
-                        Link's own visible content (the arrow's "reacts reversibly with"/"reacts to
-                        form" aria-label included), so the browser's own
+                        Link's own visible content (the sign's "equals"
+                        aria-label included), so the browser's own
                         accname computation already reads as an English
-                        sentence -- e.g. "H2N + H2N reacts reversibly with
-                        H4N2". A served `record.equation` string (raw
-                        SMILES-joined form, e.g. "[NH2] + [NH2] <=> NN") is
+                        sentence -- e.g. "H2N + H2N equals H4N2". A served
+                        `record.equation` string (raw SMILES-joined form,
+                        e.g. "[NH2] + [NH2] = NN") is
                         NOT a substitute: that string shares zero words
                         with the rendered formula text, a WCAG 2.5.3 "Label
                         in Name" failure -- a voice-control user saying
@@ -137,7 +121,6 @@ export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) 
                             linkParticipants={false}
                             products={toEquationParticipants(record.products)}
                             reactants={toEquationParticipants(record.reactants)}
-                            reversible={record.reversible}
                         />
                     </Link>
                 </p>
@@ -164,8 +147,8 @@ export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) 
                 </li>
             </ul>
             <p className="browse-row-footer">
-                {matchedReverse && (
-                    <span className="browse-row-evidence">Matched on the reverse direction</span>
+                {writtenOpposite && (
+                    <span className="browse-row-evidence">{WRITTEN_OPPOSITE_NOTE}</span>
                 )}
                 {/* The one deposit THIS row itself represents -- a second,
                     SIBLING link (never nested inside the title's own
@@ -176,7 +159,7 @@ export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) 
                     doc comment and the CSS rule below) for exactly this
                     reason -- no new elevation rule needed on top of the one
                     the ref text already required. */}
-                <Link className="browse-row-entry-link" to={entryTarget} aria-label={`View this deposit, ${equationText(toEquationParticipants(record.reactants), toEquationParticipants(record.products), record.reversible)}`}>View this deposit</Link>
+                <Link className="browse-row-entry-link" to={entryTarget} aria-label={`View this deposit, ${equationText(toEquationParticipants(record.reactants), toEquationParticipants(record.products))}`}>View this deposit</Link>
             </p>
         </li>
     )

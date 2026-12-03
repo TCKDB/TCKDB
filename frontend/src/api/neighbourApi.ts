@@ -45,4 +45,4 @@ export const loadNetworkProbe: Loader = (key, signal, onRateLimited) =>
 
 /** `key` is the molecule's SMILES; reactions with it on either side. */
 export const loadReactionProbe: Loader = (key, signal, onRateLimited) =>
-    probe("reactions/search", new URLSearchParams({ reactants: key, direction: "either", limit: "1" }), "reaction", signal, onRateLimited)
+    probe("reactions/search", new URLSearchParams({ reactants: key, orientation: "any", limit: "1" }), "reaction", signal, onRateLimited)

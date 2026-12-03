@@ -119,7 +119,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
     const first = headerRecord
     const headerSourceNote = chooserHeaderSourceNote(total, first.deposit_position)
     const formulaOnly = !equationNeedsStructure(first.reactants, first.products)
-    useDocumentTitle("Reaction", equationText(first.reactants, first.products, first.reversible))
+    useDocumentTitle("Reaction", equationText(first.reactants, first.products))
     const mapParticipant = (p: (typeof first.reactants)[number]) => ({ entryRef: p.species_entry_ref, formula: p.formula, smiles: p.smiles })
     const mapNodes = reactionOverviewNodes({
         entries: firstPageEntries,
@@ -135,7 +135,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                     <>
                         <Breadcrumbs crumbs={[
                             { label: "Reactions", to: BROWSE_KIND_PATHS.reaction },
-                            { label: <ReactionEquation reactants={first.reactants} products={first.products} reversible={first.reversible} linkParticipants={false} formulaOnly={formulaOnly} /> },
+                            { label: <ReactionEquation reactants={first.reactants} products={first.products} linkParticipants={false} formulaOnly={formulaOnly} /> },
                         ]} />
                         <header className="basin-header">
                             <div className="record-identity-header">
@@ -144,7 +144,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                                     <span className="t-kicker record-identity-kicker">Reaction · all deposited versions</span>
                                 </div>
                                 <h1 className="t-display-2 record-identity-title">
-                                    <ReactionEquation reactants={first.reactants} products={first.products} reversible={first.reversible} formulaOnly={formulaOnly} />
+                                    <ReactionEquation reactants={first.reactants} products={first.products} formulaOnly={formulaOnly} />
                                 </h1>
                                 <Lede>{reactionOverviewLede(total)}</Lede>
                                 {headerSourceNote && <p className="note reaction-header-source">{headerSourceNote}</p>}
@@ -157,8 +157,6 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                                                 <CopyButton value={reactionRef} label="Reaction ref" srLabel="value" />
                                             </dd>
                                         </div>
-                                        <div><dt>Family</dt><dd>{first.family ? statusLabel(first.family) : <span className="record-identity-absent-inline">not recorded</span>}</dd></div>
-                                        <div><dt>Reversible</dt><dd>{first.reversible ? "yes" : "no"}</dd></div>
                                         <div className="record-identity-fact-wide">
                                             <dt>Equation (as deposited)</dt>
                                             <dd><code className="data">{first.equation}</code></dd>
@@ -172,6 +170,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
             >
                 <section className="ledger-section" aria-labelledby="entries-heading">
                     <SectionHeading id="entries-heading">Reaction entries</SectionHeading>
+                    <p className="note">Each entry writes the reaction its own way round and states its own family. Whether a rate is reversible, and which side it consumes, is stated on each rate record.</p>
                     {/* kineticsTotal counts the rate records of the entries on the first page of this list. */}
                     {kineticsTotal >= 2 && <p><Link className="compare-link" to={`/reactions/${reactionRef}/compare`}>Compare these values</Link></p>}
                     {pageStatus !== "ready" && <p className="note" role="status">{pageStatus === "loading" || pageStatus === "retrying" ? "Loading this page of entries…" : "This page of entries could not be loaded."}</p>}
@@ -181,8 +180,9 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                             <thead>
                                 <tr>
                                     <th scope="col">Entry</th>
-                                    <th scope="col">Reactants</th>
-                                    <th scope="col">Products</th>
+                                    <th scope="col">Left side as written</th>
+                                    <th scope="col">Right side as written</th>
+                                    <th scope="col">Family</th>
                                     <th scope="col">Review</th>
                                     <th scope="col">Has kinetics</th>
                                     <th scope="col">Has TS</th>
@@ -193,16 +193,17 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                                 {records.map((record) => (
                                     <tr key={record.reaction_entry_ref}>
                                         <td data-label="Entry"><RecordLink kind="reaction-entry" to={`/reaction-entries/${record.reaction_entry_ref}`} label={versionWords(record.deposit_position)} /></td>
-                                        <td data-label="Reactants">
+                                        <td data-label="Left side as written">
                                             <ParticipantLines>
                                                 {record.reactants.map((p) => <ParticipantCell key={p.species_entry_ref} participant={p} />)}
                                             </ParticipantLines>
                                         </td>
-                                        <td data-label="Products">
+                                        <td data-label="Right side as written">
                                             <ParticipantLines>
                                                 {record.products.map((p) => <ParticipantCell key={p.species_entry_ref} participant={p} />)}
                                             </ParticipantLines>
                                         </td>
+                                        <td data-label="Family">{record.family ? statusLabel(record.family) : <span className="absent">not recorded</span>}</td>
                                         <td data-label="Review"><ReviewChip status={record.review.status} explain={false} /></td>
                                         <td data-label="Has kinetics">
                                             {record.availability.has_kinetics ? "yes" : "no"}

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { cleanup, render } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { ReactionEquation } from "./ReactionEquation"
-import type { EquationParticipantInput } from "../domain/reactionEquation"
+import type { EquationArrow, EquationParticipantInput } from "../domain/reactionEquation"
 
 afterEach(() => cleanup())
 
@@ -10,10 +10,10 @@ function participant(overrides: Partial<EquationParticipantInput> & Pick<Equatio
     return { stoichiometry: 1, ...overrides }
 }
 
-function renderEquation(reactants: EquationParticipantInput[], products: EquationParticipantInput[], reversible: boolean) {
+function renderEquation(reactants: EquationParticipantInput[], products: EquationParticipantInput[], arrow?: EquationArrow) {
     return render(
         <MemoryRouter>
-            <h1><ReactionEquation reactants={reactants} products={products} reversible={reversible} /></h1>
+            <h1><ReactionEquation reactants={reactants} products={products} arrow={arrow} /></h1>
         </MemoryRouter>,
     )
 }
@@ -30,7 +30,6 @@ describe("ReactionEquation", () => {
         const { container } = renderEquation(
             [participant({ species_entry_ref: "spe_reactant", smiles: "[CH2]SO", formula: "CH3OS", participant_index: 0 })],
             [participant({ species_entry_ref: "spe_product", smiles: "OC[S]", formula: "CH3OS", participant_index: 0 })],
-            true,
         )
         const reactantLink = container.querySelector('a[href="/species-entries/spe_reactant"]')!
         const productLink = container.querySelector('a[href="/species-entries/spe_product"]')!
@@ -43,7 +42,6 @@ describe("ReactionEquation", () => {
         const { container } = renderEquation(
             [participant({ species_entry_ref: "spe_a", smiles: "O", formula: "H2O", participant_index: 0 })],
             [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
-            false,
         )
         const link = container.querySelector('a[href="/species-entries/spe_a"]')!
         const code = link.querySelector("code.data")
@@ -59,7 +57,6 @@ describe("ReactionEquation", () => {
         const { container } = renderEquation(
             [participant({ species_entry_ref: "spe_a", smiles: "[N-]=[NH2+]", formula: null, participant_index: 0 })],
             [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
-            false,
         )
         const link = container.querySelector('a[href="/species-entries/spe_a"]')!
         const code = link.querySelector("code.data")
@@ -76,7 +73,6 @@ describe("ReactionEquation", () => {
                 participant({ species_entry_ref: "spe_nh2", smiles: "[NH2]", formula: "H2N", participant_index: 1 }),
             ],
             [participant({ species_entry_ref: "spe_nn", smiles: "NN", formula: "H4N2", participant_index: 0 })],
-            true,
         )
         expect(container.textContent).toContain("2 [NH2]")
         // The product side has coefficient 1 -- no leading "1 ".
@@ -90,7 +86,6 @@ describe("ReactionEquation", () => {
                 participant({ species_entry_ref: "spe_b", smiles: "[CH3]", formula: "CH3", participant_index: 1 }),
             ],
             [participant({ species_entry_ref: "spe_c", smiles: "C", formula: "CH4", participant_index: 0 })],
-            true,
         )
         const wbrs = container.querySelectorAll("wbr")
         // One after the "+" between the two reactants, one after the arrow.
@@ -104,7 +99,6 @@ describe("ReactionEquation", () => {
         const { container } = renderEquation(
             [participant({ species_entry_ref: "spe_a", smiles: "N=N", formula: "H2N2", species_entry_label: "R DEPOSITOR_SENTINEL_label", participant_index: 0 })],
             [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
-            false,
         )
         const link = container.querySelector('a[href="/species-entries/spe_a"]')!
         expect(link.querySelector("sub")?.textContent).toBe("2")
@@ -116,30 +110,29 @@ describe("ReactionEquation", () => {
         const { container } = renderEquation(
             [participant({ species_entry_ref: "spe_a", smiles: "N=N", formula: null, species_entry_label: "Z", participant_index: 0 })],
             [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
-            false,
         )
         const link = container.querySelector('a[href="/species-entries/spe_a"]')!
         expect(link.textContent).not.toContain("isomer")
         expect(link.querySelector("code.data")?.textContent).toBe("N=N")
     })
 
-    it("renders ⇌ with a reversible aria-label when reversible, → with a non-reversible one otherwise", () => {
-        const reversible = renderEquation(
-            [participant({ species_entry_ref: "spe_a", smiles: "O", formula: "H2O", participant_index: 0 })],
-            [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
-            true,
-        )
-        expect(reversible.container.textContent).toContain("⇌")
-        expect(reversible.container.querySelector('[aria-label="reacts reversibly with"]')).not.toBeNull()
+    const water = [participant({ species_entry_ref: "spe_a", smiles: "O", formula: "H2O", participant_index: 0 })]
+    const methane = [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })]
+
+    it("joins an entry's two sides with = when no arrow is given: an entry states no direction", () => {
+        const { container } = renderEquation(water, methane)
+        expect(container.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
+        expect(container.textContent).not.toContain("⇌")
+        expect(container.textContent).not.toContain("→")
+    })
+
+    it("draws a rate with ⇌ when reversible and → when one way, each with its own aria-label", () => {
+        const reversible = renderEquation(water, methane, "reversible")
+        expect(reversible.container.querySelector('[aria-label="reacts reversibly with"]')?.textContent).toBe("⇌")
         reversible.unmount()
 
-        const oneWay = renderEquation(
-            [participant({ species_entry_ref: "spe_a", smiles: "O", formula: "H2O", participant_index: 0 })],
-            [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
-            false,
-        )
-        expect(oneWay.container.textContent).toContain("→")
-        expect(oneWay.container.querySelector('[aria-label="reacts to form"]')).not.toBeNull()
+        const oneWay = renderEquation(water, methane, "one_way")
+        expect(oneWay.container.querySelector('[aria-label="reacts to form"]')?.textContent).toBe("→")
     })
 })
 
@@ -159,7 +152,6 @@ describe("ReactionEquation: linkParticipants opt-out", () => {
                         linkParticipants={false}
                         reactants={[participant({ species_entry_ref: "spe_a", smiles: "O", formula: "H2O", participant_index: 0 })]}
                         products={[participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })]}
-                        reversible={false}
                     />
                 </p>
             </MemoryRouter>,
@@ -181,7 +173,6 @@ describe("ReactionEquation: linkParticipants opt-out", () => {
                         linkParticipants={false}
                         reactants={[participant({ species_entry_ref: "spe_reactant", smiles: "[CH2]SO", formula: "CH3OS", participant_index: 0 })]}
                         products={[participant({ species_entry_ref: "spe_product", smiles: "OC[S]", formula: "CH3OS", participant_index: 0 })]}
-                        reversible={true}
                     />
                 </p>
             </MemoryRouter>,
@@ -198,7 +189,6 @@ describe("ReactionEquation: linkParticipants opt-out", () => {
                         linkParticipants={false}
                         reactants={[participant({ species_entry_ref: "spe_a", smiles: "N=N", formula: null, species_entry_label: "Z", participant_index: 0 })]}
                         products={[participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })]}
-                        reversible={false}
                     />
                 </p>
             </MemoryRouter>,
@@ -212,7 +202,6 @@ describe("ReactionEquation: linkParticipants opt-out", () => {
         const { container } = renderEquation(
             [participant({ species_entry_ref: "spe_a", smiles: "O", formula: "H2O", participant_index: 0 })],
             [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
-            false,
         )
         expect(container.querySelector('a[href="/species-entries/spe_a"]')).not.toBeNull()
         expect(container.querySelector('a[href="/species-entries/spe_b"]')).not.toBeNull()

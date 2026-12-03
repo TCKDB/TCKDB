@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { loadReactionEntry, loadReactionEntryNetworksFallback } from "./reactionEntryApi"
+import { kineticsRecordSchema, loadReactionEntry, loadReactionEntryNetworksFallback } from "./reactionEntryApi"
 
 const ENTRY_REF = "rxe_ed66mj3ohtyien5rm2x3sb3rdu"
 const server = setupServer()
@@ -14,8 +14,7 @@ const baseReactionEntry = {
     reaction_entry_ref: ENTRY_REF,
     deposit_position: 1,
     reaction_ref: "rxn_zicx5swji2nqkg2v263rnwxn4m",
-    equation: "O + [CH3] <=> C + [OH]",
-    reversible: true,
+    equation: "O + [CH3] = C + [OH]",
     family: "H_Abstraction",
     review: { status: "not_reviewed" },
     atom_maps: [],
@@ -228,5 +227,33 @@ describe("loadReactionEntryNetworksFallback", () => {
             channel_count: 21,
             review: { status: "not_reviewed" },
         }])
+    })
+})
+
+describe("kineticsRecordSchema: the rate's own direction, sides and reversibility", () => {
+    const record = {
+        kinetics_ref: "kin_one", scientific_origin: "computed", model_kind: "arrhenius", review: { status: "not_reviewed" },
+        parameters: {}, uncertainty: {}, evidence_completeness: { score: 0, max: 9, checklist: {} }, provenance: {},
+    }
+
+    it("keeps what the rate consumes and produces, and a stated reversible", () => {
+        const orientation = {
+            consumes: [{ species_entry_ref: "spe_a", stoichiometry: 2 }], produces: [{ species_entry_ref: "spe_b", stoichiometry: 1 }],
+            basis: "entry_reversed", reaction_entry_ref: "rxe_one",
+        }
+        const parsed = kineticsRecordSchema.parse({ ...record, direction: "reverse", reversible: false, rate_orientation: orientation })
+        expect(parsed.rate_orientation).toEqual(orientation)
+        expect(parsed.reversible).toBe(false)
+        expect(parsed.direction).toBe("reverse")
+    })
+
+    it("keeps null as null: no direction stated has null sides, and reversible not stated is not false", () => {
+        const parsed = kineticsRecordSchema.parse({
+            ...record, direction: null, reversible: null,
+            rate_orientation: { consumes: null, produces: null, basis: "not_recorded", reaction_entry_ref: "rxe_one" },
+        })
+        expect(parsed.rate_orientation?.consumes).toBeNull()
+        expect(parsed.rate_orientation?.produces).toBeNull()
+        expect(parsed.reversible).toBeNull()
     })
 })

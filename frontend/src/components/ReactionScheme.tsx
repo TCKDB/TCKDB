@@ -1,7 +1,7 @@
 import { Fragment } from "react"
 import { Link } from "react-router-dom"
 import "../reaction-scheme.css"
-import { buildEquationSides, schemeAriaLabel, type EquationParticipant, type EquationParticipantInput } from "../domain/reactionEquation"
+import { arrowGlyph, buildEquationSides, schemeAriaLabel, type EquationArrow, type EquationParticipant, type EquationParticipantInput } from "../domain/reactionEquation"
 import { Formula } from "./Formula"
 import { ParticipantChips } from "./ParticipantChips"
 
@@ -18,11 +18,11 @@ function Participant({ participant }: { participant: EquationParticipant }) {
     )
 }
 
-/** The reaction as a row: reactants, the arrow, products. Each molecule links to its entry. */
-export function ReactionScheme({ reactants, products, reversible }: {
+/** The reaction as a row: one side, the sign between them, the other side. Each molecule links to its entry. */
+export function ReactionScheme({ reactants, products, arrow = "equals" }: {
     reactants: EquationParticipantInput[]
     products: EquationParticipantInput[]
-    reversible: boolean
+    arrow?: EquationArrow
 }) {
     const sides = buildEquationSides(reactants, products)
     const side = (participants: EquationParticipant[]) => participants.map((participant, index) => (
@@ -32,9 +32,9 @@ export function ReactionScheme({ reactants, products, reversible }: {
         </Fragment>
     ))
     return (
-        <div className="reaction-scheme" role="group" aria-label={schemeAriaLabel(sides.reactants, sides.products, reversible)}>
+        <div className="reaction-scheme" role="group" aria-label={schemeAriaLabel(sides.reactants, sides.products, arrow)}>
             <div className="reaction-scheme-side">{side(sides.reactants)}</div>
-            <span className="reaction-scheme-arrow" aria-hidden="true">{reversible ? "⇌" : "→"}</span>
+            <span className="reaction-scheme-arrow" aria-hidden="true">{arrowGlyph(arrow)}</span>
             <div className="reaction-scheme-side">{side(sides.products)}</div>
         </div>
     )
