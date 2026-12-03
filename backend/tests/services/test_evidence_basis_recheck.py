@@ -484,6 +484,37 @@ def test_an_approved_record_is_derived_again_and_keeps_its_status(db_session) ->
     assert _events(db_session, T.statmech, world.statmech.id) == events
 
 
+def test_an_approved_row_stored_below_the_top_basis_is_stamped_and_not_refused(db_session) -> None:
+    """The row an earlier revision's data step meets, before the approval check exists: nothing is lost."""
+    world = _Statmech(db_session)
+    curator = _user(db_session, AppUserRole.curator)
+    ensure_record_review(db_session, record_type=T.statmech, record_id=world.statmech.id)
+    db_session.execute(
+        text("ALTER TABLE record_review DROP CONSTRAINT ck_record_review_approved_has_approvable_basis")
+    )
+    db_session.execute(
+        text(
+            "UPDATE record_review SET status = 'approved', evidence_basis = 'none', reviewed_by = :u, "
+            "reviewed_at = now() WHERE record_type = 'statmech' AND record_id = :i"
+        ),
+        {"u": curator.id, "i": world.statmech.id},
+    )
+    db_session.expire_all()
+
+    recheck_records(db_session, {T.statmech: [world.statmech.id]})
+
+    db_session.expire_all()
+    review = get_record_review(db_session, record_type=T.statmech, record_id=world.statmech.id)
+    assert review.evidence_basis is CALCULATIONS
+    assert review.status is RecordReviewStatus.approved
+    assert _events(db_session, T.statmech, world.statmech.id)[-1] == (
+        "basis_change",
+        None,
+        None,
+        {"from_basis": "none", "to_basis": "calculations"},
+    )
+
+
 def test_a_record_out_of_approved_is_lowered_by_a_recheck(db_session) -> None:
     world = _Statmech(db_session)
     curator = _user(db_session, AppUserRole.curator)
