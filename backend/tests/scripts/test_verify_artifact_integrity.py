@@ -31,10 +31,10 @@ from botocore.exceptions import ClientError, EndpointConnectionError
 from sqlalchemy import func, select, text
 
 from app.db.models.common import (
-    EvidenceBasis,
     ArtifactKind,
     CalculationDependencyRole,
     CalculationType,
+    EvidenceBasis,
     RecordReviewStatus,
     SubmissionRecordType,
     ThermoCalculationRole,

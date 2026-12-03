@@ -671,16 +671,6 @@ def approve_submission(
     # Roots before review rows, the order a single-record approval takes them in.
     lock_scientific_records(session, approvable)
     approvable, unapprovable = split_unapprovable_targets(session, approvable)
-    if unapprovable and not any(target.record_type in PRODUCT_RECORD_TYPES for target in approvable):
-        raise RecordReviewConflict(
-            "submission_has_no_approvable_record: none of this submission's statmech, thermo, kinetics, "
-            "transport or network solve records is backed by calculations with output files for every "
-            "required role, so there is nothing to approve; reject the submission or leave it as it is.",
-            context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
-        )
-    skipped_unapprovable = [{**entry, "reason": SKIPPED_UNAPPROVABLE_REASON} for entry in unapprovable]
-    if skipped_out is not None:
-        skipped_out.extend(skipped_unapprovable)
     blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
     deprecable: list[RecordRef] = []
     skipped_in_use: list[dict[str, str]] = []
@@ -695,6 +685,16 @@ def approve_submission(
         "whose review status does not allow it; change the review status of each "
         "blocking record, then approve the submission.",
     )
+    if unapprovable and not any(target.record_type in PRODUCT_RECORD_TYPES for target in approvable):
+        raise RecordReviewConflict(
+            "submission_has_no_approvable_record: none of this submission's statmech, thermo, kinetics, "
+            "transport or network solve records is backed by calculations with output files for every "
+            "required role, so there is nothing to approve; reject the submission or leave it as it is.",
+            context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
+        )
+    skipped_unapprovable = [{**entry, "reason": SKIPPED_UNAPPROVABLE_REASON} for entry in unapprovable]
+    if skipped_out is not None:
+        skipped_out.extend(skipped_unapprovable)
 
     from_status = submission.status
     submission.status = SubmissionStatus.approved

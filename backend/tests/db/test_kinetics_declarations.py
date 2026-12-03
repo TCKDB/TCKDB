@@ -13,9 +13,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from app.db.models.common import SubmissionRecordType
+from app.db.models.common import ReactionRole, SubmissionRecordType
+from app.db.models.reaction import ReactionEntryStructureParticipant
 from tests.db.test_accepted_science_immutability import _actor, _approve
-from tests.services.scientific_read._factories import make_literature
+from tests.services.scientific_read._factories import make_literature, make_species, make_species_entry
 
 NEW_COLUMNS = {"determination_id", "representation_role", "applicability_declaration", "protocol_declaration"}
 APPLICABILITY = '{"version": 1, "phase": "gas", "attribution": {"origin": "source_publication"}}'
@@ -31,6 +32,18 @@ def _reaction_entry(db_session) -> int:
         text("INSERT INTO reaction_entry (reaction_id, public_ref) VALUES (:rid, :r) RETURNING id"),
         {"rid": reaction_id, "r": "rxe_" + uuid4().hex[:26]},
     )
+
+
+def _participants(db_session, entry_id: int) -> None:
+    """Give the reaction entry a reactant and a product: the calculations approval needs belong to them."""
+    for role, smiles in ((ReactionRole.reactant, "[H][H]"), (ReactionRole.product, "[H]")):
+        species_entry = make_species_entry(db_session, make_species(db_session, smiles=smiles))
+        db_session.add(
+            ReactionEntryStructureParticipant(
+                reaction_entry_id=entry_id, species_entry_id=species_entry.id, role=role, participant_index=1
+            )
+        )
+    db_session.flush()
 
 
 def _determination(db_session, entry_id: int, literature_id: int | None, **overrides) -> int:
@@ -209,6 +222,7 @@ def test_an_approved_row_cannot_have_a_declaration_changed(db_session, assignmen
     kinetics_id = _insert_kinetics(
         db_session, entry, determination_id=determination, representation_role="complete"
     )
+    _participants(db_session, entry)
     _approve(db_session, SubmissionRecordType.kinetics, kinetics_id, _actor(db_session))
     with pytest.raises(DBAPIError, match="accepted"), db_session.begin_nested():
         db_session.execute(text(f"UPDATE kinetics SET {assignment} WHERE id = :id"), {"id": kinetics_id})

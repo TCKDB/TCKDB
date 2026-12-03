@@ -7,7 +7,6 @@ import json
 import pytest
 from sqlalchemy import text
 
-
 from app.db.models.common import (
     CalculationType,
     EnergyCorrectionConvention,

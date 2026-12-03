@@ -7,6 +7,7 @@ import base64
 import pytest
 from sqlalchemy import event, select, text
 
+from app.api.errors import RecordReviewConflict
 from app.db.models.app_user import AppUser
 from app.db.models.calculation import CalculationArtifact
 from app.db.models.common import (
@@ -29,7 +30,6 @@ from app.services.evidence_basis_recheck import (
     recheck_dependents_of_calculations,
     recheck_records,
 )
-from app.api.errors import RecordReviewConflict
 from app.services.record_deletion import RecordDeletionError, delete_scientific_record
 from app.services.record_review import (
     RecordRef,

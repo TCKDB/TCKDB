@@ -25,7 +25,6 @@ from tests.api.test_cursor_paging import (
     MAX_PAGES,
     UNSEEDED_ROUTES,
     _curator,  # noqa: F401  (autouse fixture of the sibling module)
-from tests.services.scientific_read._backing import back_before_approval
     _flip,
     code_of,
     decode,
@@ -33,6 +32,7 @@ from tests.services.scientific_read._backing import back_before_approval
     keyset,
     with_params,
 )
+from tests.services.scientific_read._backing import back_before_approval
 
 
 def walk_url(client, url: str, key: str, limit: int, **params):

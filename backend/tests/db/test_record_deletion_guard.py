@@ -15,6 +15,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionRecordType
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_record_supersession import supersede_scientific_record
+from tests.services.scientific_read._backing import back_if_product, back_with_outputs
 from tests.services.scientific_read._factories import (
     attach_dependency,
     make_calculation,
@@ -52,6 +53,7 @@ def _kinetics(session, *, approve: bool = True):
         curator = AppUser(username=f"guard-curator-{kinetics.id}", role=AppUserRole.curator)
         session.add(curator)
         session.flush()
+        back_with_outputs(session, SubmissionRecordType.kinetics, kinetics.id)
         ensure_record_review(session, record_type=SubmissionRecordType.kinetics, record_id=kinetics.id)
         set_record_review_status(
             session,
@@ -132,6 +134,7 @@ def test_both_halves_allow_a_delete_of_that_record_only_and_never_an_update(db_s
     ) == _IMMUTABLE
 
     with db_session.begin_nested():
+        db_session.execute(text("DELETE FROM kinetics_source_calculation WHERE kinetics_id = :id"), {"id": kinetics.id})
         db_session.execute(text("DELETE FROM kinetics WHERE id = :id"), {"id": kinetics.id})
         db_session.execute(
             text(
@@ -177,6 +180,7 @@ def _approve_any(session, record_type: SubmissionRecordType, record_id: int) -> 
     curator = AppUser(username=f"guard-curator-{record_type.value}-{record_id}", role=AppUserRole.curator)
     session.add(curator)
     session.flush()
+    back_if_product(session, record_type, record_id)
     ensure_record_review(session, record_type=record_type, record_id=record_id)
     set_record_review_status(
         session, record_type=record_type, record_id=record_id, status=RecordReviewStatus.approved, actor=curator

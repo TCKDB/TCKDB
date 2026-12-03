@@ -563,7 +563,7 @@ def _refuse_basis_loss(session: Session, losses: list[ApprovedBasisLoss]) -> Non
     keys = [(loss.review.record_type, loss.review.record_id) for loss in losses]
     refs = resolve_record_public_refs(session, keys)
     records = []
-    for loss, key in zip(losses, keys):
+    for loss, key in zip(losses, keys, strict=True):
         entry = {"record_type": key[0].value}
         if key in refs:
             entry["record_ref"] = refs[key]

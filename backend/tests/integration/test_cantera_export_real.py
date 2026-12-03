@@ -157,7 +157,7 @@ def _run(db_session, name: str) -> dict:
         record_set, chemkin = hand._export_chemkin(db_session, species_refs, reaction_refs)
     else:
         built = real._import_payloads(real.CASES[name])[-1]
-        species_refs, reaction_refs = real._persist_and_approve(db_session, built)
+        species_refs, reaction_refs = real._persist(db_session, built)
         record_set, chemkin = real._export_chemkin(db_session, species_refs, reaction_refs)
     body = CanteraExportRequest(seed={"species_refs": sorted(species_refs), "reaction_refs": sorted(reaction_refs)})
     record_set, native = mechanism_export(body, db_session, options_type=CanteraOptions, serialize=serialize_cantera)

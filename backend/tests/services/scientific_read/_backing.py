@@ -422,6 +422,29 @@ def _network_solve(session: Session, record_id: int) -> None:
                 )
             )
             session.flush()
+    # Every calculation a solve names for an energy needs its log, whether or not it is the one that sources it.
+    counted.extend(
+        row[0]
+        for row in _rows(
+            session,
+            "SELECT source_calculation_id FROM network_solve_state_energy "
+            "WHERE solve_id = :id AND source_calculation_id IS NOT NULL "
+            "UNION SELECT calculation_id FROM network_solve_state_energy_source WHERE solve_id = :id "
+            "UNION SELECT source_calculation_id FROM network_solve_channel_barrier "
+            "WHERE solve_id = :id AND source_calculation_id IS NOT NULL",
+            id=record_id,
+        )
+    )
+    counted.extend(
+        row[0]
+        for row in _rows(
+            session,
+            "SELECT i.input_calculation_id FROM calc_composite_input i "
+            "JOIN calc_composite_result r ON r.calculation_id = i.calculation_id AND r.assembly = 'assembled' "
+            "WHERE i.calculation_id = ANY(:ids)",
+            ids=sorted(set(counted)),
+        )
+    )
     log_calculations(session, counted)
 
 
@@ -498,12 +521,28 @@ def store_backing_logs() -> None:
             _STORED.add(sha256)
 
 
-def back_submission(session: Session, submission_id: int) -> None:
-    """Back every product record a submission links, so that approving the submission approves them."""
+def back_submission(session: Session, submission_id: int, *, link_calculations: bool = False) -> None:
+    """Back every product record a submission links, so that approving the submission approves them.
+
+    With ``link_calculations`` the added calculations are linked to the submission too, as a deposit's own are.
+    """
+    from app.db.models.submission import SubmissionRecordLink
+
     rows = _rows(
         session,
         "SELECT record_type::text, record_id FROM submission_record_link WHERE submission_id = :id ORDER BY 1, 2",
         id=submission_id,
     )
+    last = _rows(session, "SELECT coalesce(max(id), 0) FROM calculation")[0][0]
     for record_type, record_id in rows:
         back_if_product(session, SubmissionRecordType(record_type), record_id)
+    if link_calculations:
+        for (calculation_id,) in _rows(session, "SELECT id FROM calculation WHERE id > :last ORDER BY id", last=last):
+            session.add(
+                SubmissionRecordLink(
+                    submission_id=submission_id,
+                    record_type=SubmissionRecordType.calculation,
+                    record_id=calculation_id,
+                )
+            )
+        session.flush()

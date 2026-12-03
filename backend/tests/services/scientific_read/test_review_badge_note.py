@@ -15,9 +15,9 @@ import pytest
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.services.scientific_read.common import fetch_review_badges
+from tests.services.scientific_read._backing import review_basis
 
 from ._factories import make_species, make_species_entry, make_thermo_scalar, set_review
-from tests.services.scientific_read._backing import review_basis
 
 NOTE = (
     "Barriers are sound; bond-fission asymptotes are systematically low. "

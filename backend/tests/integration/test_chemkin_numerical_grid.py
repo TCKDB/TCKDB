@@ -64,7 +64,7 @@ from tests.integration.chemkin_grid import (
 from tests.integration.test_chemkin_round_trip_real import (
     _export_chemkin,
     _import_payloads,
-    _persist_and_approve,
+    _persist,
     _read,
 )
 
@@ -81,7 +81,7 @@ EXPECTED_ASSUMED_LINEARITY_SMILES: list[str] = [
 def pipeline(db_session):
     assert ct.__version__ == PINNED_CANTERA, "revalidate the grid before changing the engine pin"
     _mech_in, resolved_in, _normalized_in, built = _import_payloads()
-    species_refs, reaction_refs = _persist_and_approve(db_session, built)
+    species_refs, reaction_refs = _persist(db_session, built)
     record_set, export = _export_chemkin(db_session, species_refs, reaction_refs)
 
     files_in = {"chem.inp": _read("chem.inp")}  # thermo is embedded in the fixture file
