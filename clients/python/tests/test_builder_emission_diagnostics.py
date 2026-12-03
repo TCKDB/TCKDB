@@ -145,6 +145,7 @@ def test_computed_species_thermo_source_calcs_produce_no_warning(
         thermo=Thermo.scalar(
             enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8,
             source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)],
+            thermodynamic_target="single_conformer",
         ),
     )
     assert upload.emission_diagnostics() == []
@@ -207,6 +208,7 @@ def test_computed_reaction_species_thermo_source_calcs_report_not_emitted():
     thermo = Thermo.scalar(
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-74.6,
         source_calculations={"opt": ch4_opt},
+        thermodynamic_target="single_conformer",
     )
     upload = ComputedReactionUpload(
         reaction=rxn,
@@ -234,7 +236,7 @@ def test_computed_reaction_thermo_without_source_calcs_is_clean():
     upload = ComputedReactionUpload(
         reaction=rxn,
         calculations=[ts_opt],
-        species_thermo={ch4: Thermo.scalar(enthalpy_reference_kind="formation_298k", h298_kj_mol=-74.6)},
+        species_thermo={ch4: Thermo.scalar(enthalpy_reference_kind="formation_298k", h298_kj_mol=-74.6, thermodynamic_target="equilibrium_ensemble")},
     )
     assert upload.emission_diagnostics() == []
 
@@ -382,6 +384,7 @@ def test_client_warn_on_dropped_fields_silent_when_no_diagnostics(
         thermo=Thermo.scalar(
             enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8,
             source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)],
+            thermodynamic_target="single_conformer",
         ),
     )
     client, _recorder = make_client(_ok())

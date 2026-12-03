@@ -56,6 +56,7 @@ def _thermo(**overrides) -> ThermoUploadRequest:
         "species_entry": dict(_SPECIES_ENTRY),
         "scientific_origin": "computed",
         "h298_kj_mol": -241.8,
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     base.update(overrides)
     return ThermoUploadRequest(**base)

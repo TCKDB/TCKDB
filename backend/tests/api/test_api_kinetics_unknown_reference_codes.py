@@ -424,6 +424,7 @@ def test_the_thermo_root_already_answered_404_for_the_same_condition(
             "scientific_origin": "computed",
             "h298_kj_mol": 146.7,
             "existing_statmech_id": 2_000_000_000,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         },
     )
     assert refused.status_code == 404, refused.text[:800]
@@ -437,6 +438,7 @@ def test_the_thermo_root_already_answered_404_for_the_same_condition(
             "species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2},
             "scientific_origin": "computed",
             "h298_kj_mol": 146.7,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         },
     )
     assert accepted.status_code == 201, accepted.text[:800]

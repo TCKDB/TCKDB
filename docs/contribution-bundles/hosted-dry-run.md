@@ -253,7 +253,9 @@ rehearsal above:
         "species_entry": {"smiles": "O", "charge": 0, "multiplicity": 1},
         "scientific_origin": "computed",
         "h298_kj_mol": -241.8,
-        "s298_j_mol_k": 188.8
+        "s298_j_mol_k": 188.8,
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"}
       }
     ],
     "kinetics_uploads": []

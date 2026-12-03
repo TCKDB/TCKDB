@@ -10,6 +10,8 @@ from tests.schemas.test_thermo_creation_strictness import IDENTITY
 from tests.services.release._attest import attest_thermo
 from tests.services.release.test_release_manifest import _publish_with_selection
 
+EQUILIBRIUM = {"kind": "equilibrium_ensemble"}
+
 
 def test_release_freezes_null_phase_and_reference_pressure_and_zero_kelvin_against_new_uploads(
     db_session, draft_release, curator, monkeypatch,
@@ -17,7 +19,7 @@ def test_release_freezes_null_phase_and_reference_pressure_and_zero_kelvin_again
     values = {"phase": None, "reference_pressure_bar": None,
               "enthalpy_formation_0k_kj_mol": 0,
               "enthalpy_formation_0k_uncertainty_kj_mol": 0.125}
-    row = persist_thermo_upload(db_session, ThermoUploadRequest(species_entry=IDENTITY, **values))
+    row = persist_thermo_upload(db_session, ThermoUploadRequest(species_entry=IDENTITY, thermodynamic_target=EQUILIBRIUM, **values))
     set_record_review_status(db_session, record_type=SubmissionRecordType.thermo,
                              record_id=row.id, status=RecordReviewStatus.approved,
                              actor=curator, note="custody fixture")
@@ -29,7 +31,7 @@ def test_release_freezes_null_phase_and_reference_pressure_and_zero_kelvin_again
     candidate = next(json.loads(line) for line in frozen["candidate_records.ndjson"][0].splitlines()
                      if json.loads(line)["record_ref"] == row.public_ref)
     assert {key: candidate["record"][key] for key in values} == values
-    persist_thermo_upload(db_session, ThermoUploadRequest(enthalpy_reference_kind="formation_298k", species_entry=IDENTITY, h298_kj_mol=-123))
+    persist_thermo_upload(db_session, ThermoUploadRequest(enthalpy_reference_kind="formation_298k", species_entry=IDENTITY, thermodynamic_target=EQUILIBRIUM, h298_kj_mol=-123))
     from app.services.release import versions
     monkeypatch.setattr(versions, "backend_version", lambda: "999")
     db_session.expire_all()

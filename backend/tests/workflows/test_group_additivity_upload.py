@@ -77,6 +77,7 @@ def _estimated_request(**overrides) -> ThermoUploadRequest:
         "h298_kj_mol": -84.0,
         "s298_j_mol_k": 229.2,
         "group_additivity": _ga_payload(),
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     base.update(overrides)
     return ThermoUploadRequest(**base)
@@ -222,6 +223,7 @@ def test_ga_rejected_on_non_estimated_origin():
             scientific_origin="computed",
             h298_kj_mol=-84.0,
             group_additivity=_ga_payload(),
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 
@@ -239,6 +241,7 @@ def test_service_guard_rejects_ga_on_non_estimated_thermo(db_session):
             scientific_origin="computed",
             h298_kj_mol=-45.9,
             s298_j_mol_k=192.8,
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         ),
     )
     db_session.flush()
@@ -304,6 +307,7 @@ def test_ga_requires_at_least_one_component():
                 "scheme": {"name": "X", "version": "1"},
                 "components": [],
             },
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 
@@ -346,6 +350,7 @@ def test_thermo_read_ga_block_null_for_non_estimated(db_session):
             scientific_origin="computed",
             h298_kj_mol=-241.8,
             s298_j_mol_k=188.8,
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         ),
     )
     db_session.flush()

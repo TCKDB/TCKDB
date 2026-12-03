@@ -56,6 +56,7 @@ def test_bundle_with_thermo_validates_and_roundtrips() -> None:
     data["thermo"] = {
         "h298_kj_mol": 218.0,
         "s298_j_mol_k": 114.7,
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
         "source_calculations": [
             {"calculation_key": "opt0", "role": "opt"},
         ],
@@ -74,6 +75,7 @@ def test_undefined_thermo_source_calculation_key_rejected() -> None:
     data = _hydrogen_bundle_data()
     data["thermo"] = {
         "h298_kj_mol": 218.0,
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
         "source_calculations": [
             {"calculation_key": "missing_calc", "role": "opt"},
         ],

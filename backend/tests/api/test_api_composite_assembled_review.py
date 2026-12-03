@@ -345,7 +345,7 @@ def test_the_inline_calculation_routes_write_the_inputs_of_an_assembled_composit
     ]
     payload: dict = {"species_entry": dict(f.WATER), "scientific_origin": "computed", "calculations": calcs}
     if product == "thermo":
-        payload |= {"enthalpy_reference_kind": "formation_298k", "h298_kj_mol": -241.8}
+        payload |= {"enthalpy_reference_kind": "formation_298k", "h298_kj_mol": -241.8, "thermodynamic_target": {"kind": "equilibrium_ensemble"}}
     else:
         payload |= {"statmech_treatment": "rrho", "external_symmetry": 2}
     resp = client.post(f"/api/v1/uploads/{product}", json=payload)

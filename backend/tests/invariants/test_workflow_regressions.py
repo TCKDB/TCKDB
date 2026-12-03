@@ -78,6 +78,7 @@ def test_thermo_upload_preserves_nasa_coefficients_and_tabulated_points(
         nasa=_WATER_NASA,
         points=_THERMO_POINTS,
         note="invariant-regression",
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
 
     with Session(db_conn) as session, session.begin():

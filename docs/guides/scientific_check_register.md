@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 48 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `block` | 49 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 28 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 8 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **92** | |
+| **total** | **93** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 49 | the `code` field of the 422 error body — a client can branch on it |
+| `error_envelope` | 50 | the `code` field of the 422 error body — a client can branch on it |
 | `upload_warning` | 29 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 11 | *nothing carries a code* |
-| **total** | **92** | |
+| **total** | **93** | |
 
 ## Recorded divergences
 
@@ -1654,6 +1654,23 @@ Checks whose guarantee is narrower than their name suggests.
 - `assert_high_pressure_limit_rate_of` — `backend/app/services/network_solve_links.py::assert_high_pressure_limit_rate_of`
 
 **Escape hatch.** Deposit the high-pressure-limit rate of the path's reaction with pressure_context high_p_limit and cite it, or state the treatment that was used.
+
+## Thermodynamic target of a record
+
+### 93. A thermo record states what its values describe, the species' thermally equilibrated conformer ensemble or one named conformer, and the target is never defaulted or inferred.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `thermo_target_required` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `thermo_declaration_error` — `schemas/python/tckdb-schemas/tckdb_schemas/thermo_declarations.py::thermo_declaration_error`
+- `assert_thermo_declaration_columns` — `backend/app/services/thermo_declaration_resolution.py::assert_thermo_declaration_columns`
+
+**Escape hatch.** None; declare equilibrium_ensemble or single_conformer.
 
 ---
 

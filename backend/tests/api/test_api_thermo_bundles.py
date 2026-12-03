@@ -15,7 +15,7 @@ from tests.api.test_api_bundle_thermo_and_scf_provenance import _reaction_bundle
 ])
 def test_bundle_zero_kelvin_state_persistence(client, db_session, kind, state, expected):
     values = {"enthalpy_formation_0k_kj_mol": 0, "enthalpy_formation_0k_uncertainty_kj_mol": 0.125}
-    thermo = {**values, **state}
+    thermo = {**values, **state, "thermodynamic_target": {"kind": "equilibrium_ensemble"}}
     if kind == "computed-species":
         bundle = _species_bundle(thermo=thermo)
     else:

@@ -122,6 +122,7 @@ def _make_thermo_with_sources_pointing_to_species_calcs() -> ComputedReactionUpl
     thermo = Thermo.scalar(
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-74.6, s298_j_mol_k=186.3,
         source_calculations={"opt": ch4_opt, "sp": ch4_sp},
+        thermodynamic_target="single_conformer",
     )
     kin = Kinetics.modified_arrhenius(A=1e10, A_units="per_s", n=0, Ea=0)
     ch4 = Species(smiles="C", charge=0, multiplicity=1, label="CH4")
@@ -155,6 +156,7 @@ def nasa_thermo() -> Thermo:
         t_low=200, t_mid=1000, t_high=5000,
         h298_kj_mol=-74.6, s298_j_mol_k=186.3,
         label="ch4 nasa",
+        thermodynamic_target="equilibrium_ensemble",
     )
 
 
@@ -162,6 +164,7 @@ def nasa_thermo() -> Thermo:
 def scalar_thermo() -> Thermo:
     return Thermo.scalar(
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-74.6, s298_j_mol_k=186.3, tmin_k=200, tmax_k=2000,
+        thermodynamic_target="equilibrium_ensemble",
     )
 
 
@@ -174,6 +177,7 @@ def points_thermo() -> Thermo:
             {"temperature_k": 500.0, "cp_j_mol_k": 46.0, "h_kj_mol": 10.0},
         ],
         enthalpy_reference_kind="formation_298k", tmin_k=200, tmax_k=1000,
+        thermodynamic_target="equilibrium_ensemble",
     )
 
 

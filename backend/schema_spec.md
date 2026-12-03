@@ -2045,7 +2045,9 @@ this revision reads `NULL` for all three, and `NULL` means "not stated" --
 not "equilibrium", not "standard".
 
 - `thermodynamic_target_kind` (`thermo_target_kind`: `equilibrium_ensemble` |
-  `single_conformer`) -- what the values are claimed to describe.
+  `single_conformer`) -- what the values are claimed to describe. Required on
+  every upload (`thermo_target_required`); the column stays nullable, and a
+  stored row without it reads "not stated".
 - `target_conformer_group_id` (FK to `conformer_group`) -- the one group a
   `single_conformer` target names.
 - `protocol_declaration` (JSONB) -- a versioned declaration of how the values
@@ -2120,10 +2122,11 @@ a method name alone satisfies no later evidence requirement.
   `protocol: null, protocol_unreadable: true` and logged; it never fails the listing.
 - **Contribution bundles.** Export carries an equilibrium target and the
   protocol's recipe, formation reference, thermal approximation and departures.
-  It leaves out, and reports as a `declaration_pruned` omission, what names a
-  row of the exporting database and so cannot travel: a `single_conformer`
-  target's group and the protocol's supporting calculations. Left out means
-  absent, never replaced.
+  It leaves out, and reports as a `declaration_pruned` omission, the protocol's
+  supporting calculations, which name rows of the exporting database. A record
+  whose target is `single_conformer` (its group cannot travel) or `NULL` is left
+  out of the bundle as a `record_omitted` omission: import refuses a record
+  with no target, and a target is never replaced.
 
 ## Kinetics determination, applicability and protocol declarations (2026-10-04)
 

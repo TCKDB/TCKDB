@@ -235,6 +235,7 @@ def _species_block(
             "s298_j_mol_k": 200.0,
             "tmin_k": 100.0,
             "tmax_k": 2000.0,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
     return block
 

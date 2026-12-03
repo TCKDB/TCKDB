@@ -7722,6 +7722,9 @@
             "charge": 0,
             "multiplicity": 1,
             "smiles": "C"
+          },
+          "thermodynamic_target": {
+            "kind": "equilibrium_ensemble"
           }
         }
       ],
@@ -8000,16 +8003,8 @@
           "$ref": "#/$defs/SpeciesEntryIdentityPayload"
         },
         "thermodynamic_target": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ThermoTargetDeclaration"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "What the values describe (see ThermoTargetDeclaration). The server never infers it; omitted, it reads as not stated."
+          "$ref": "#/$defs/ThermoTargetDeclaration",
+          "description": "What the values describe. Required; never defaulted or inferred."
         },
         "tmax_k": {
           "anyOf": [
@@ -8061,7 +8056,8 @@
         }
       },
       "required": [
-        "species_entry"
+        "species_entry",
+        "thermodynamic_target"
       ],
       "title": "ThermoUploadRequest",
       "type": "object"
@@ -8420,6 +8416,9 @@
               "charge": 0,
               "multiplicity": 1,
               "smiles": "C"
+            },
+            "thermodynamic_target": {
+              "kind": "equilibrium_ensemble"
             }
           }
         ]

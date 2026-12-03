@@ -124,6 +124,7 @@ def test_thermo_source_key_must_resolve():
             "source_calculations": [
                 {"calculation_key": "ghost", "role": "opt"},
             ],
+            "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
         },
     )
     with pytest.raises(ValidationError) as exc:
@@ -225,6 +226,7 @@ def test_thermo_unique_source_calculation_pairs():
             {"calculation_key": "opt0", "role": "opt"},
             {"calculation_key": "opt0", "role": "opt"},
         ],
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
     }
     with pytest.raises(ValidationError) as exc:
         ThermoInBundle(**thermo)
@@ -233,10 +235,10 @@ def test_thermo_unique_source_calculation_pairs():
 
 def test_thermo_requires_scientific_content():
     with pytest.raises(ValidationError) as exc:
-        ThermoInBundle()
+        ThermoInBundle(thermodynamic_target={"kind": "equilibrium_ensemble"})
     assert "at least one" in str(exc.value)
 
 
 def test_thermo_temperature_range():
     with pytest.raises(ValidationError):
-        ThermoInBundle(enthalpy_reference_kind="formation_298k", h298_kj_mol=1.0, tmin_k=500.0, tmax_k=300.0)
+        ThermoInBundle(enthalpy_reference_kind="formation_298k", h298_kj_mol=1.0, tmin_k=500.0, tmax_k=300.0, thermodynamic_target={"kind": "equilibrium_ensemble"})

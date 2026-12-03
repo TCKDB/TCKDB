@@ -79,6 +79,7 @@ def _seed_thermo(session: Session, *, smiles: str, note: str) -> int:
         tmin_k=200.0,
         tmax_k=3000.0,
         note=note,
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     thermo = persist_thermo_upload(session, request)
     session.flush()
@@ -105,6 +106,7 @@ def _seed_nasa9_thermo(session: Session, *, smiles: str, note: str) -> int:
             },
         ],
         note=note,
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     thermo = persist_thermo_upload(session, request)
     session.flush()
@@ -247,6 +249,7 @@ def test_export_thermo_bundle_carries_provenance_when_present(db_engine) -> None
             software_release={"name": "gaussian", "version": "16"},
             workflow_tool_release={"name": "ARC", "version": "1.1.0"},
             note="provenance-test",
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
         thermo = persist_thermo_upload(session, request)
         session.flush()

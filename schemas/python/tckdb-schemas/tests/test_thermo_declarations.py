@@ -20,6 +20,7 @@ from tckdb_schemas.thermo_declarations import (
     W_THERMO_PROTOCOL_VERSION_UNSUPPORTED,
     W_THERMO_TARGET_GROUP_NOT_ALLOWED,
     W_THERMO_TARGET_GROUP_REQUIRED,
+    W_THERMO_TARGET_REQUIRED,
     StoredThermoProtocolDeclaration,
     ThermoProtocolDeclaration,
     ThermoTargetDeclaration,
@@ -216,11 +217,11 @@ def test_the_stored_form_carries_refs_only():
 @pytest.mark.filterwarnings("ignore:Pydantic serializer warnings")
 def test_the_shared_rule_judges_a_payload_that_skipped_validation():
     unvalidated = ThermoProtocolDeclaration.model_construct(version=99)
-    code, _ = thermo_declaration_error({"protocol": unvalidated})
+    code, _ = thermo_declaration_error({"protocol": unvalidated, "thermodynamic_target": EQUILIBRIUM})
     assert code == W_THERMO_PROTOCOL_VERSION_UNSUPPORTED
 
     nested_bad = ThermoProtocolDeclaration.model_construct(version=1, recipe={"name": "g5"})
-    code, message = thermo_declaration_error({"protocol": nested_bad})
+    code, message = thermo_declaration_error({"protocol": nested_bad, "thermodynamic_target": EQUILIBRIUM})
     assert code == W_THERMO_DECLARATION_INVALID
     assert "recipe" in message
 
@@ -228,7 +229,10 @@ def test_the_shared_rule_judges_a_payload_that_skipped_validation():
         {"thermodynamic_target": ThermoTargetDeclaration.model_construct(kind=ThermoTargetKind.single_conformer)}
     )
     assert code == W_THERMO_TARGET_GROUP_REQUIRED
-    assert thermo_declaration_error({}) is None
+    code, _ = thermo_declaration_error({})
+    assert code == W_THERMO_TARGET_REQUIRED
+    code, _ = thermo_declaration_error({"protocol": G4, "thermodynamic_target": None})
+    assert code == W_THERMO_TARGET_REQUIRED
     assert thermo_declaration_error({"protocol": G4, "thermodynamic_target": {"kind": "equilibrium_ensemble"}}) is None
 
 
@@ -237,12 +241,26 @@ def test_the_shared_rule_judges_a_payload_that_skipped_validation():
 # ---------------------------------------------------------------------------
 
 
+EQUILIBRIUM = {"kind": "equilibrium_ensemble"}
+
+
 def _state(**extra):
-    return ThermoStateFields.model_validate({"scientific_origin": "computed", **extra})
+    return ThermoStateFields.model_validate(
+        {"scientific_origin": "computed", "thermodynamic_target": EQUILIBRIUM, **extra}
+    )
 
 
-def test_a_bundle_block_carries_both_declarations_and_leaves_them_null_when_omitted():
-    assert _state().thermodynamic_target is None and _state().protocol is None
+@pytest.mark.parametrize("payload", [{}, {"thermodynamic_target": None}], ids=["absent", "null"])
+def test_a_block_without_a_target_is_refused_with_its_code(payload):
+    with pytest.raises(ValidationError) as caught:
+        ThermoStateFields.model_validate({"scientific_origin": "computed", **payload})
+    (error,) = caught.value.errors()
+    assert error["ctx"]["error"].code == "thermo_target_required"
+    assert error["ctx"]["error"].context == {"field": "thermodynamic_target"}
+
+
+def test_a_bundle_block_carries_both_declarations_and_leaves_the_protocol_null_when_omitted():
+    assert _state().thermodynamic_target.kind is ThermoTargetKind.equilibrium_ensemble and _state().protocol is None
     state = _state(thermodynamic_target={"kind": "single_conformer", "conformer_key": "c0"}, protocol=G4)
     assert state.thermodynamic_target.conformer_key == "c0"
     assert state.protocol.recipe.name.value == "g4"
@@ -262,7 +280,9 @@ def test_the_version_is_exactly_the_integer_one(version):
     with pytest.raises(ValidationError):
         ThermoProtocolDeclaration.model_validate({**G4, "version": version})
     if version is not None:
-        code, _ = thermo_declaration_error({"protocol": {**G4, "version": version}})
+        code, _ = thermo_declaration_error(
+            {"protocol": {**G4, "version": version}, "thermodynamic_target": {"kind": "equilibrium_ensemble"}}
+        )
         assert code == W_THERMO_PROTOCOL_VERSION_UNSUPPORTED
     assert ThermoProtocolDeclaration.model_validate({**G4, "version": 1})
 

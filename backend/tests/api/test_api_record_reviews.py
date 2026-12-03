@@ -182,6 +182,7 @@ class TestDirectUploadsCreateNotReviewedSubmissions:
                 },
                 "scientific_origin": "computed",
                 "h298_kj_mol": 217.998,
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             },
         )
         assert resp.status_code == 201, resp.text
@@ -400,6 +401,7 @@ class TestRecordReviewApi:
                 },
                 "scientific_origin": "computed",
                 "h298_kj_mol": 217.998,
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             },
         )
         assert resp.status_code == 201
@@ -694,6 +696,7 @@ class TestReviewRowSaysWhereItsRecordCanBeSeen:
                 "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2},
                 "scientific_origin": "computed",
                 "h298_kj_mol": 217.998,
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             },
         )
         assert resp.status_code == 201

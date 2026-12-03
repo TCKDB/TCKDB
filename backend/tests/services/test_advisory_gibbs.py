@@ -73,11 +73,14 @@ def gibbs(h, s, t):
 
 # -- persisted fixtures -----------------------------------------------------------
 
+EQUILIBRIUM = {"kind": "equilibrium_ensemble"}
 
-def upload_thermo(session, *, smiles="C", charge=0, multiplicity=1, **fields):
+
+def upload_thermo(session, *, smiles="C", charge=0, multiplicity=1, thermodynamic_target=EQUILIBRIUM, **fields):
     """Persist one thermo record exactly as ``POST /uploads/thermo`` would."""
     request = ThermoUploadRequest(
-        species_entry={"smiles": smiles, "charge": charge, "multiplicity": multiplicity}, **fields)
+        species_entry={"smiles": smiles, "charge": charge, "multiplicity": multiplicity},
+        thermodynamic_target=thermodynamic_target, **fields)
     row = persist_thermo_upload(session, request, review_policy=None)
     session.flush()
     session.expire(row)

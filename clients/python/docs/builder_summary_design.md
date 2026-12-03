@@ -334,6 +334,7 @@ upload = ComputedSpeciesUpload(
     calculations=[opt, freq, sp],
     primary_calculation=opt,
     thermo=Thermo.scalar(h298_kj_mol=-241.8, s298_j_mol_k=188.8,
+                         thermodynamic_target="single_conformer",
                          source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)]),
 )
 

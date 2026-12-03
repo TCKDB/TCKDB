@@ -201,6 +201,14 @@ def _build_species(mol: dict, key: str, enthalpy_reference_kind: str | None) -> 
             code, message = error
             raise ValueError(f"{code}: {message}")
 
+        # The thermo of a species with a geometry describes that conformer; one
+        # with no geometry names no conformer.
+        conformers = species.get("conformers")
+        thermo["thermodynamic_target"] = (
+            {"kind": "single_conformer", "conformer_key": conformers[0]["key"]}
+            if conformers
+            else {"kind": "equilibrium_ensemble"}
+        )
         species["thermo"] = thermo
 
     return species

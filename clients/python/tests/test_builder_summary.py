@@ -86,6 +86,7 @@ def species_upload() -> ComputedSpeciesUpload:
         thermo=Thermo.scalar(
             enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8, s298_j_mol_k=188.8,
             source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)],
+            thermodynamic_target="single_conformer",
         ),
         statmech=Statmech(
             external_symmetry=2, point_group="C2v",
@@ -149,6 +150,7 @@ def reaction_upload() -> ComputedReactionUpload:
                 coeffs_high=[0.5] + [0.0] * 6,
                 t_low=200, t_mid=1000, t_high=5000,
                 h298_kj_mol=-74.6, s298_j_mol_k=186.3,
+                thermodynamic_target="equilibrium_ensemble",
             ),
         },
         species_statmech={

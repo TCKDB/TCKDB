@@ -113,7 +113,9 @@ from tckdb_schemas.stationary_point import (
 from tckdb_schemas.thermo_declarations import (
     W_THERMO_DECLARED_BY_RECORD_INCOHERENT,
     W_THERMO_DECLARED_BY_TARGET_INCOHERENT,
+    W_THERMO_TARGET_REQUIRED,
     _declared_by_record_error,
+    thermo_declaration_error,
     thermo_target_error,
 )
 
@@ -1515,6 +1517,23 @@ CHECK_SCF_STABILITY_SOURCE_IS_COMPARABLE = ScientificCheck(
 # ---------------------------------------------------------------------------
 # Thermo declarations
 # ---------------------------------------------------------------------------
+
+CHECK_A_THERMO_RECORD_STATES_ITS_THERMODYNAMIC_TARGET = ScientificCheck(
+    group="Thermodynamic target of a record",
+    sort_key=1,
+    code=W_THERMO_TARGET_REQUIRED,
+    asserts=(
+        "A thermo record states what its values describe, the species' thermally equilibrated conformer "
+        "ensemble or one named conformer, and the target is never defaulted or inferred."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(
+        PythonCheck(thermo_declaration_error),
+        PythonCheck(thermo_declaration_resolution.assert_thermo_declaration_columns),
+    ),
+    escape_hatch="None; declare equilibrium_ensemble or single_conformer.",
+)
 
 CHECK_A_FORMAT_DEFINED_THERMO_DECLARATION_DESCRIBES_WHAT_THE_FORMAT_DEFINES = ScientificCheck(
     group="Thermo declarations",

@@ -38,8 +38,10 @@ G4 = {
 }
 
 
-def _scalar(**extra) -> Thermo:
-    return Thermo.scalar(enthalpy_reference_kind=REFERENCE, h298_kj_mol=-241.8, **extra)
+def _scalar(thermodynamic_target: str | None, **extra) -> Thermo:
+    return Thermo.scalar(
+        enthalpy_reference_kind=REFERENCE, h298_kj_mol=-241.8, thermodynamic_target=thermodynamic_target, **extra
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -47,13 +49,21 @@ def _scalar(**extra) -> Thermo:
 # ---------------------------------------------------------------------------
 
 
-def test_no_declaration_emits_neither_key():
-    payload = _scalar().to_payload()
-    assert "thermodynamic_target" not in payload and "protocol" not in payload
+def test_a_thermo_without_a_target_is_refused_at_construction():
+    with pytest.raises(TypeError, match="thermodynamic_target"):
+        Thermo.scalar(enthalpy_reference_kind=REFERENCE, h298_kj_mol=-241.8)
+    with pytest.raises(TypeError, match="thermodynamic_target"):
+        Thermo(enthalpy_reference_kind=REFERENCE, h298_kj_mol=-241.8)
+    with pytest.raises(TCKDBBuilderValidationError, match="^thermo_target_required: "):
+        _scalar(None)
+
+
+def test_no_protocol_emits_no_protocol_key():
+    assert "protocol" not in _scalar("equilibrium_ensemble").to_payload()
 
 
 def test_an_equilibrium_target_emits_without_a_conformer():
-    assert _scalar(thermodynamic_target="equilibrium_ensemble").to_payload()["thermodynamic_target"] == {
+    assert _scalar("equilibrium_ensemble").to_payload()["thermodynamic_target"] == {
         "kind": "equilibrium_ensemble"
     }
 
@@ -61,43 +71,43 @@ def test_an_equilibrium_target_emits_without_a_conformer():
 @pytest.mark.parametrize("kind", ["ground_state", "Equilibrium_Ensemble", ""])
 def test_an_unrecognised_target_kind_is_refused(kind):
     with pytest.raises(TCKDBBuilderValidationError, match="thermo_declaration_invalid"):
-        _scalar(thermodynamic_target=kind)
+        _scalar(kind)
 
 
 def test_a_protocol_with_an_unknown_field_or_version_is_refused():
     with pytest.raises(TCKDBBuilderValidationError, match="Thermo.protocol"):
-        _scalar(protocol={**G4, "basis_quality": "high"})
+        _scalar("equilibrium_ensemble", protocol={**G4, "basis_quality": "high"})
     with pytest.raises(TCKDBBuilderValidationError, match="thermo_protocol_version_unsupported"):
-        _scalar(protocol={**G4, "version": 2})
+        _scalar("equilibrium_ensemble", protocol={**G4, "version": 2})
 
 
 def test_a_protocol_may_not_carry_its_own_supporting_calculation_keys():
     with pytest.raises(TCKDBBuilderValidationError, match="protocol_calculations"):
-        _scalar(protocol={**G4, "supporting_calculations": [{"calculation_key": "calc_0"}]})
+        _scalar("equilibrium_ensemble", protocol={**G4, "supporting_calculations": [{"calculation_key": "calc_0"}]})
 
 
 def test_protocol_calculations_need_a_protocol():
     sr, lot = SoftwareRelease(software="Gaussian", version="16"), LevelOfTheory(method="wb97xd", basis="def2tzvp")
     opt = Calculation.opt(sr, lot, output_geometry=Geometry.from_xyz("1\nH\nH 0 0 0"), converged=True)
     with pytest.raises(TCKDBBuilderValidationError, match="needs a protocol"):
-        _scalar(protocol_calculations=[opt])
+        _scalar("equilibrium_ensemble", protocol_calculations=[opt])
 
 
 def test_departures_empty_list_survives_into_the_payload():
     """"No departures" is a statement; omitting the key says nothing."""
-    declared = _scalar(protocol=G4).to_payload()["protocol"]
+    declared = _scalar("equilibrium_ensemble", protocol=G4).to_payload()["protocol"]
     assert declared["departures"] == []
-    omitted = _scalar(protocol={"version": 1, "recipe": {"name": "g4"}}).to_payload()["protocol"]
+    omitted = _scalar("equilibrium_ensemble", protocol={"version": 1, "recipe": {"name": "g4"}}).to_payload()["protocol"]
     assert "departures" not in omitted
 
 
 def test_a_typed_protocol_model_is_accepted():
     model = ThermoProtocolDeclaration.model_validate(G4)
-    assert _scalar(protocol=model).to_payload()["protocol"] == G4
+    assert _scalar("equilibrium_ensemble", protocol=model).to_payload()["protocol"] == G4
 
 
 def test_a_single_conformer_target_without_the_upload_conformer_is_refused_at_emission():
-    thermo = _scalar(thermodynamic_target="single_conformer")
+    thermo = _scalar("single_conformer")
     with pytest.raises(TCKDBBuilderValidationError, match="declares none for the species"):
         thermo.to_payload()
 
@@ -133,7 +143,7 @@ def _species_upload(thermo: Thermo, opt, sp):
 
 def test_species_upload_names_its_own_conformer_and_the_protocols_calculations_by_key(water_geom):
     opt, sp = _species_calcs(water_geom)
-    thermo = _scalar(thermodynamic_target="single_conformer", protocol=G4, protocol_calculations=[opt, sp])
+    thermo = _scalar("single_conformer", protocol=G4, protocol_calculations=[opt, sp])
     payload = _species_upload(thermo, opt, sp).to_payload()
 
     conformer_key = payload["conformers"][0]["key"]
@@ -152,15 +162,15 @@ def test_species_upload_names_its_own_conformer_and_the_protocols_calculations_b
 
 def test_species_upload_payload_is_deterministic_with_declarations(water_geom):
     opt, sp = _species_calcs(water_geom)
-    upload = _species_upload(_scalar(thermodynamic_target="single_conformer", protocol=G4), opt, sp)
+    upload = _species_upload(_scalar("single_conformer", protocol=G4), opt, sp)
     assert upload.to_payload() == upload.to_payload()
 
 
-def test_species_upload_without_declarations_is_unchanged(water_geom):
+def test_species_upload_with_an_equilibrium_target_names_no_conformer(water_geom):
     opt, sp = _species_calcs(water_geom)
-    upload = _species_upload(_scalar(), opt, sp)
+    upload = _species_upload(_scalar("equilibrium_ensemble"), opt, sp)
     thermo = upload.to_payload()["thermo"]
-    assert "thermodynamic_target" not in thermo and "protocol" not in thermo
+    assert thermo["thermodynamic_target"] == {"kind": "equilibrium_ensemble"} and "protocol" not in thermo
     ComputedSpeciesUploadRequest.model_validate(upload.to_payload())
 
 
@@ -199,7 +209,7 @@ def _reaction_upload(thermo: Thermo, ch4_opt=None):
 
 def test_reaction_upload_resolves_target_and_protocol_keys_in_the_species_block():
     ch4_opt = _ch4_opt()
-    thermo = _scalar(thermodynamic_target="single_conformer", protocol=G4, protocol_calculations=[ch4_opt])
+    thermo = _scalar("single_conformer", protocol=G4, protocol_calculations=[ch4_opt])
     payload = _reaction_upload(thermo, ch4_opt).to_payload()
     block = next(sp for sp in payload["species"] if sp["key"] == "ch4")
 
@@ -213,19 +223,19 @@ def test_reaction_upload_resolves_target_and_protocol_keys_in_the_species_block(
     assert ch4.thermo.thermodynamic_target.conformer_key == conformer["key"]
     # The slot kept its place in the block, so key order does not depend on the declaration.
     plain_ch4_opt = _ch4_opt()
-    plain = _reaction_upload(_scalar(), plain_ch4_opt).to_payload()
+    plain = _reaction_upload(_scalar("equilibrium_ensemble"), plain_ch4_opt).to_payload()
     plain_block = next(sp for sp in plain["species"] if sp["key"] == "ch4")
     assert list(block) == list(plain_block)
 
 
 def test_reaction_upload_single_conformer_without_species_calculations_is_refused():
-    upload = _reaction_upload(_scalar(thermodynamic_target="single_conformer"))
+    upload = _reaction_upload(_scalar("single_conformer"))
     with pytest.raises(TCKDBBuilderValidationError, match="declares none for the species"):
         upload.to_payload()
 
 
 def test_reaction_upload_equilibrium_target_needs_no_conformer():
-    upload = _reaction_upload(_scalar(thermodynamic_target="equilibrium_ensemble", protocol=G4))
+    upload = _reaction_upload(_scalar("equilibrium_ensemble", protocol=G4))
     block = next(sp for sp in upload.to_payload()["species"] if sp["key"] == "ch4")
     assert block["thermo"]["thermodynamic_target"] == {"kind": "equilibrium_ensemble"}
     assert block["thermo"]["protocol"] == G4

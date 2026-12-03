@@ -509,6 +509,7 @@ class TestThermoUpload:
             "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2},
             "scientific_origin": "computed",
             "h298_kj_mol": 217.998,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
         resp = client.post("/api/v1/uploads/thermo", json=payload)
         assert resp.status_code == 201
@@ -551,6 +552,7 @@ class TestThermoUpload:
             "source_calculations": [
                 {"existing_calculation_id": calc_id, "role": "sp"},
             ],
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
         resp = client.post("/api/v1/uploads/thermo", json=payload)
         assert resp.status_code == 201, resp.text
@@ -569,6 +571,7 @@ class TestThermoUpload:
             "source_calculations": [
                 {"existing_calculation_id": 999_999_999, "role": "sp"},
             ],
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
         resp = client.post("/api/v1/uploads/thermo", json=payload)
         assert resp.status_code == 404, resp.text
@@ -599,6 +602,7 @@ class TestThermoUpload:
             "source_calculations": [
                 {"existing_calculation_id": calc_id, "role": "sp"},
             ],
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
         resp = client.post("/api/v1/uploads/thermo", json=payload)
         assert resp.status_code == 422, resp.text
@@ -625,6 +629,7 @@ class TestThermoUpload:
                 # Role=sp pointing at a freq calc
                 {"existing_calculation_id": freq_calc_id, "role": "sp"},
             ],
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
         resp = client.post("/api/v1/uploads/thermo", json=payload)
         assert resp.status_code == 422, resp.text
@@ -642,6 +647,7 @@ class TestThermoUpload:
                     "role": "sp",
                 }
             ],
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
         resp = client.post("/api/v1/uploads/thermo", json=payload)
         assert resp.status_code == 422
@@ -654,6 +660,7 @@ class TestThermoUpload:
             "source_calculations": [
                 {"role": "sp"},
             ],
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
         resp = client.post("/api/v1/uploads/thermo", json=payload)
         assert resp.status_code == 422
@@ -704,6 +711,7 @@ class TestUploadIdempotency:
             "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2},
             "scientific_origin": "computed",
             "h298_kj_mol": 217.998,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
         r1 = client.post("/api/v1/uploads/thermo", json=payload)
         r2 = client.post("/api/v1/uploads/thermo", json=payload)

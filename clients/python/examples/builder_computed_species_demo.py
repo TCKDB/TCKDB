@@ -134,6 +134,7 @@ def build_upload(artifact_paths: dict[str, Path]) -> ComputedSpeciesUpload:
         # Computed-species ThermoInBundle DOES carry source_calculations
         # — these survive on the wire (no diagnostic).
         source_calculations=sources.only("opt", "freq", "sp"),
+        thermodynamic_target="single_conformer",
     )
     statmech = Statmech(
         external_symmetry=1, point_group="C1",

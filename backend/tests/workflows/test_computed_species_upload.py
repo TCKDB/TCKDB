@@ -888,6 +888,7 @@ def _bundle_with_thermo() -> ComputedSpeciesUploadRequest:
                 {"calculation_key": "freq0", "role": "freq"},
                 {"calculation_key": "sp0", "role": "sp"},
             ],
+            "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
         },
     )
 
@@ -965,6 +966,7 @@ def _bundle_multi_conformer_thermo_statmech() -> ComputedSpeciesUploadRequest:
                 # Source calc drawn from the *second* conformer too.
                 {"calculation_key": "opt1", "role": "opt"},
             ],
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         },
         statmech={
             "statmech_treatment": "rrho",

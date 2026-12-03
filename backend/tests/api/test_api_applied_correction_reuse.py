@@ -404,6 +404,7 @@ def test_thermo_route_reuses_the_shared_correction(client, db_session) -> None:
         "scientific_origin": "computed",
         "h298_kj_mol": 217.998,
         "applied_energy_corrections": [_aec(-0.123)],
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     assert client.post("/api/v1/uploads/thermo", json=payload).status_code == 201
     second = client.post("/api/v1/uploads/thermo", json=copy.deepcopy(payload))

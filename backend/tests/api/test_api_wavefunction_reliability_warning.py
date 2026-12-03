@@ -472,6 +472,7 @@ def _route_thermo():
         "scientific_origin": "computed",
         "h298_kj_mol": 0.0,
         "calculations": _inline(),
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     return "/api/v1/uploads/thermo", payload
 

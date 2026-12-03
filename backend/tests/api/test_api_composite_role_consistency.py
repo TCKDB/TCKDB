@@ -81,7 +81,7 @@ def _payload(product: str, calcs: dict[str, dict], links: list[tuple[str, str]],
         "source_calculations": [{"calculation_key": key, "role": role} for key, role in links],
     }
     if product == "thermo":
-        payload.update({"enthalpy_reference_kind": "formation_298k", "h298_kj_mol": -241.8})
+        payload.update({"enthalpy_reference_kind": "formation_298k", "h298_kj_mol": -241.8, "thermodynamic_target": {"kind": "equilibrium_ensemble"}})
     else:
         payload.update({"statmech_treatment": "rrho", "external_symmetry": 2})
     payload.update(extra)

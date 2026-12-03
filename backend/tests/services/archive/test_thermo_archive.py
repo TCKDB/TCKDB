@@ -9,12 +9,14 @@ from app.workflows.thermo import persist_thermo_upload
 from tests.schemas.test_thermo_creation_strictness import IDENTITY
 from tests.services.archive.test_archive import _empty_archive_tables
 
+EQUILIBRIUM = {"kind": "equilibrium_ensemble"}
+
 
 def test_archive_preserves_null_phase_and_reference_pressure_zero_kelvin_and_partial_nasa_fit(db_session):
     values = {"phase": None, "reference_pressure_bar": None,
               "enthalpy_formation_0k_kj_mol": 0,
               "enthalpy_formation_0k_uncertainty_kj_mol": 0.125}
-    row = persist_thermo_upload(db_session, ThermoUploadRequest(species_entry=IDENTITY, **values))
+    row = persist_thermo_upload(db_session, ThermoUploadRequest(species_entry=IDENTITY, thermodynamic_target=EQUILIBRIUM, **values))
     db_session.add(ThermoNASA(thermo_id=row.id, a1=3.5))
     db_session.flush()
     ref = row.public_ref

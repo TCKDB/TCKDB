@@ -89,6 +89,7 @@ def test_scalar_thermo_payload_validates(water, calc_trio):
         s298_j_mol_k=188.8,
         tmin_k=200, tmax_k=2000,
         source_calculations={"opt": opt, "freq": freq, "sp": sp},
+        thermodynamic_target="single_conformer",
     )
     upload = _upload_with(thermo, water, calc_trio)
     validated = ComputedSpeciesUploadRequest.model_validate(upload.to_payload())
@@ -110,6 +111,7 @@ def test_nasa_thermo_payload_validates(water, calc_trio):
         t_low=200, t_mid=1000, t_high=5000,
         h298_kj_mol=-241.8,
         source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)],
+        thermodynamic_target="single_conformer",
     )
     upload = _upload_with(thermo, water, calc_trio)
     validated = ComputedSpeciesUploadRequest.model_validate(upload.to_payload())
@@ -134,6 +136,7 @@ def test_points_thermo_payload_validates(water, calc_trio):
         ],
         enthalpy_reference_kind="formation_298k", tmin_k=200, tmax_k=1000,
         source_calculations={"sp": sp},
+        thermodynamic_target="single_conformer",
     )
     upload = _upload_with(thermo, water, calc_trio)
     validated = ComputedSpeciesUploadRequest.model_validate(upload.to_payload())
@@ -155,6 +158,7 @@ def test_source_calculations_survive_round_trip(water, calc_trio):
     thermo = Thermo.scalar(
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8,
         source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)],
+        thermodynamic_target="single_conformer",
     )
     upload = _upload_with(thermo, water, calc_trio)
     payload = upload.to_payload()
@@ -185,6 +189,7 @@ def test_to_payload_twice_is_byte_stable_post_validation(water, calc_trio):
         t_low=200, t_mid=1000, t_high=5000,
         h298_kj_mol=-241.8,
         source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)],
+        thermodynamic_target="single_conformer",
     )
     upload = _upload_with(thermo, water, calc_trio)
     p1 = upload.to_payload()

@@ -205,6 +205,7 @@ def test_transport_shares_the_species_entry_with_thermo_and_statmech(client, db_
             "enthalpy_reference_kind": "formation_298k",
             "h298_kj_mol": -84.0,
             "s298_j_mol_k": 229.0,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         },
         statmech={"external_symmetry": 6, "statmech_treatment": "rrho"},
         transport={**_LJ},

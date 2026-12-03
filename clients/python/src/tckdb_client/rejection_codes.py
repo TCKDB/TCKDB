@@ -453,6 +453,7 @@ class RejectionCode(str, Enum):
     THERMO_TARGET_GROUP_NOT_ALLOWED = "thermo_target_group_not_allowed"
     THERMO_TARGET_GROUP_OWNER_MISMATCH = "thermo_target_group_owner_mismatch"
     THERMO_TARGET_GROUP_REQUIRED = "thermo_target_group_required"
+    THERMO_TARGET_REQUIRED = "thermo_target_required"
     THERMOML_DOI_CONFLICT = "thermoml_doi_conflict"
     THERMOML_FILE_TOO_LARGE = "thermoml_file_too_large"
     THERMOML_INVALID_BASE64 = "thermoml_invalid_base64"
@@ -815,6 +816,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.THERMO_TARGET_GROUP_NOT_ALLOWED,
         RejectionCode.THERMO_TARGET_GROUP_OWNER_MISMATCH,
         RejectionCode.THERMO_TARGET_GROUP_REQUIRED,
+        RejectionCode.THERMO_TARGET_REQUIRED,
         RejectionCode.THERMOML_DOI_CONFLICT,
         RejectionCode.THERMOML_FILE_TOO_LARGE,
         RejectionCode.THERMOML_INVALID_BASE64,
@@ -1282,6 +1284,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.THERMO_TARGET_GROUP_NOT_ALLOWED: frozenset({422}),
     RejectionCode.THERMO_TARGET_GROUP_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.THERMO_TARGET_GROUP_REQUIRED: frozenset({422}),
+    RejectionCode.THERMO_TARGET_REQUIRED: frozenset({422}),
     RejectionCode.THERMOML_DOI_CONFLICT: frozenset({422}),
     RejectionCode.THERMOML_FILE_TOO_LARGE: frozenset({422}),
     RejectionCode.THERMOML_INVALID_BASE64: frozenset({422}),

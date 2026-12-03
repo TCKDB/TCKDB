@@ -1,7 +1,8 @@
 """Resolve and enforce a thermo record's target and protocol declarations.
 
-A depositor may declare, on a thermo record, what its values describe
-(``thermodynamic_target``) and how they were produced (``protocol``); the wire
+A depositor declares, on a thermo record, what its values describe
+(``thermodynamic_target``, required) and may declare how they were produced
+(``protocol``); the wire
 shapes and the self-contradiction rules live in
 :mod:`tckdb_schemas.thermo_declarations`. This module is the half that needs a
 database:
@@ -47,6 +48,7 @@ from tckdb_schemas.thermo_declarations import (
     W_THERMO_PROTOCOL_VERSION_UNSUPPORTED,
     W_THERMO_TARGET_GROUP_NOT_ALLOWED,
     W_THERMO_TARGET_GROUP_REQUIRED,
+    W_THERMO_TARGET_REQUIRED,
     StoredThermoProtocolDeclaration,
     ThermoProtocolDeclaration,
     thermo_declaration_error,
@@ -97,7 +99,7 @@ __all__ = [
 
 @dataclass(frozen=True)
 class ResolvedThermoDeclarations:
-    """The three ``thermo`` columns a declaration resolves to. All ``None`` when none was made."""
+    """The ``thermo`` columns a declaration resolves to."""
 
     thermodynamic_target_kind: ThermoTargetKind | None = None
     target_conformer_group_id: int | None = None
@@ -361,16 +363,19 @@ def assert_thermo_declaration_columns(
     :returns: The protocol declaration in its canonical stored form (``None``
         when there is none): what the caller writes, so a declaration that
         reached here as a loose dict is stored validated, not as handed over.
-    :raises CodedValueError: a group without a ``single_conformer`` target, a
+    :raises CodedValueError: no target, a group without a ``single_conformer`` target, a
         ``single_conformer`` target without a group, a group owned by another
         species entry, a protocol whose version is unsupported or whose shape is
         invalid, or a supporting calculation owned by another species entry.
     """
-    kind = (
-        ThermoTargetKind(getattr(thermodynamic_target_kind, "value", thermodynamic_target_kind))
-        if thermodynamic_target_kind is not None
-        else None
-    )
+    if thermodynamic_target_kind is None:
+        raise CodedValueError(
+            W_THERMO_TARGET_REQUIRED,
+            "A thermo record must state thermodynamic_target; it is never defaulted or inferred.",
+            context={"field": "thermodynamic_target"},
+            message_prefix=False,
+        )
+    kind = ThermoTargetKind(getattr(thermodynamic_target_kind, "value", thermodynamic_target_kind))
     if kind is ThermoTargetKind.single_conformer and target_conformer_group_id is None:
         raise CodedValueError(
             W_THERMO_TARGET_GROUP_REQUIRED,

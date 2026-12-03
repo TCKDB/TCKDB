@@ -99,6 +99,7 @@ result = build_experimental_species_payload(record)
 | `identity.charge`         | `SpeciesEntryIdentityPayload.charge`               |
 | `identity.multiplicity`   | `SpeciesEntryIdentityPayload.multiplicity`         |
 | `identity.state_label`    | `SpeciesEntryIdentityPayload.term_symbol_raw`      |
+| (every record)            | `ThermoUploadRequest.thermodynamic_target` = `equilibrium_ensemble` |
 | `thermo.hf_298`           | `ThermoUploadRequest.h298_kj_mol`                  |
 | `thermo.hf_298.uncertainty` | `ThermoUploadRequest.h298_uncertainty_kj_mol`    |
 | `thermo.s_298`            | `ThermoUploadRequest.s298_j_mol_k`                 |

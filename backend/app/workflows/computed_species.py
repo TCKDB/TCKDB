@@ -18,6 +18,7 @@ from tckdb_schemas.hessian_method_assumption import (
     calculation_numfreq_energy_implied,
     calculation_reported_method,
 )
+from tckdb_schemas.thermo_declarations import ThermoTargetDeclaration
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.chemistry.geometry import parse_xyz
@@ -28,7 +29,7 @@ from app.db.models.common import (
     ScientificOriginKind,
     SubmissionRecordType,
 )
-from app.db.models.species import ConformerObservation
+from app.db.models.species import ConformerGroup, ConformerObservation
 from app.db.models.statmech import (
     Statmech,
     StatmechElectronicLevel,
@@ -162,6 +163,7 @@ from app.services.statmech_resolution import (
 )
 from app.services.structure_determination_resolution import DeterminationOwner, persist_structure_determinations
 from app.services.thermo_declaration_resolution import (
+    ResolvedThermoDeclarations,
     assert_thermo_declaration,
     resolve_thermo_declarations,
 )
@@ -283,9 +285,13 @@ def _build_synthetic_thermo_upload_request(
     thermo_in: ThermoInBundle,
     *,
     species_entry_payload,
+    thermodynamic_target: ThermoTargetDeclaration,
     default_workflow_tool_release: WorkflowToolReleaseRef | None = None,
 ) -> ThermoUploadRequest:
     """Construct a ``ThermoUploadRequest`` from the bundle's thermo block.
+
+    ``thermodynamic_target`` is the block's target in standalone form: a
+    ``single_conformer`` target names its resolved group by public ref.
 
     The bundle's ``ThermoInBundle`` shape is intentionally a strict
     subset of ``ThermoUploadRequest`` (no inline ``calculations`` /
@@ -318,9 +324,26 @@ def _build_synthetic_thermo_upload_request(
         note=thermo_in.note,
         points=thermo_in.points,
         nasa=thermo_in.nasa,
+        thermodynamic_target=thermodynamic_target,
         calculations=[],
         source_calculations=[],
         applied_energy_corrections=[],
+    )
+
+
+def _standalone_thermo_target(
+    session: Session, declarations: ResolvedThermoDeclarations
+) -> ThermoTargetDeclaration:
+    """A resolved target as a standalone upload states it: the group by public ref, never by key."""
+    group_ref = (
+        session.get(ConformerGroup, declarations.target_conformer_group_id).public_ref
+        if declarations.target_conformer_group_id is not None
+        else None
+    )
+    return ThermoTargetDeclaration(
+        kind=declarations.thermodynamic_target_kind.value,
+        declared_by=declarations.thermodynamic_target_declared_by.value,
+        conformer_group_ref=group_ref,
     )
 
 
@@ -1145,6 +1168,7 @@ def _persist_thermo_block(
     synthetic = _build_synthetic_thermo_upload_request(
         thermo_in,
         species_entry_payload=request.species_entry,
+        thermodynamic_target=_standalone_thermo_target(session, declarations),
         default_workflow_tool_release=default_workflow_tool_release,
     )
     thermo_create = resolve_thermo_upload(

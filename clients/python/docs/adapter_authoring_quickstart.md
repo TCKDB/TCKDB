@@ -131,6 +131,7 @@ upload  = ComputedSpeciesUpload(
     thermo=Thermo.nasa(coeffs_low=[...], coeffs_high=[...],
                        t_low=200, t_mid=1000, t_high=5000,
                        h298_kj_mol=-234.0, s298_j_mol_k=281.6,
+                       thermodynamic_target="single_conformer",
                        source_calculations=sources.only("opt", "freq", "sp")),
 )
 

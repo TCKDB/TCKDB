@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from app.db.models.common import ScientificOriginKind
+from app.db.models.common import ScientificOriginKind, ThermoTargetKind
 from app.schemas.entities.thermo import ThermoCreate
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
@@ -55,11 +55,14 @@ def species(smiles="C", charge=0, multiplicity=1):
     return {"smiles": smiles, "charge": charge, "multiplicity": multiplicity}
 
 
-def upload(session, *, smiles="C", charge=0, **fields):
+EQUILIBRIUM = {"kind": "equilibrium_ensemble"}
+
+
+def upload(session, *, smiles="C", charge=0, thermodynamic_target=EQUILIBRIUM, **fields):
     """Persist through the thermo upload workflow, as a depositor's request is."""
     fields.setdefault("enthalpy_reference_kind", "formation_298k")
     fields.setdefault("phase", "gas")
-    request = ThermoUploadRequest(species_entry=species(smiles, charge),
+    request = ThermoUploadRequest(species_entry=species(smiles, charge), thermodynamic_target=thermodynamic_target,
                                   scientific_origin=ScientificOriginKind.experimental, **fields)
     thermo = persist_thermo_upload(session, request, review_policy=None)
     session.flush()
@@ -76,9 +79,10 @@ def legacy_row(session, *, smiles="C", nasa9_intervals=(), **fields):
     """
     fields.setdefault("phase", "gas")
     entry = resolve_species_entry(session, SpeciesEntryIdentityPayload(**species(smiles)))
-    request = ThermoUploadRequest(species_entry=species(smiles),
+    request = ThermoUploadRequest(species_entry=species(smiles), thermodynamic_target=EQUILIBRIUM,
                                   scientific_origin=ScientificOriginKind.experimental, **fields)
     create = resolve_thermo_upload(session, request, species_entry_id=entry.id)
+    create = create.model_copy(update={"thermodynamic_target_kind": ThermoTargetKind.equilibrium_ensemble})
     if nasa9_intervals:
         create = ThermoCreate(**{**create.model_dump(), "nasa9_intervals": list(nasa9_intervals),
                                  "model_kind": "nasa9"})
@@ -244,7 +248,8 @@ def test_d5_6_nasa9_gap_is_reported_and_never_integrated_across(db_session):
 def test_the_upload_workflow_refuses_a_nasa9_gap(db_session):
     """Why D5-6 needs the service layer: the workflow cannot create a gap."""
     with pytest.raises(ValueError, match="meet exactly"):
-        ThermoUploadRequest(species_entry=species(), enthalpy_reference_kind="formation_298k", nasa9_intervals=[
+        ThermoUploadRequest(species_entry=species(), enthalpy_reference_kind="formation_298k",
+                            thermodynamic_target=EQUILIBRIUM, nasa9_intervals=[
             nasa9_interval(1, 200.0, 700.0, 3.5), nasa9_interval(2, 900.0, 3000.0, 3.5)])
 
 

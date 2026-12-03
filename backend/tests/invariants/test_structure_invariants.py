@@ -478,6 +478,7 @@ def test_thermo_upload_schema_rejects_source_calc_key_with_no_declared_calc() ->
             source_calculations=[
                 {"calculation_key": "missing", "role": "sp"},
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 

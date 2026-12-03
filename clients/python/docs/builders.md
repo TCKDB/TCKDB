@@ -530,6 +530,7 @@ thermo = Thermo.nasa(
     coeffs_high=[b1, b2, b3, b4, b5, b6, b7],
     t_low=300.0, t_mid=1000.0, t_high=3000.0,
     h298_kj_mol=-241.8, s298_j_mol_k=188.8,
+    thermodynamic_target="single_conformer",
     source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)],
 )
 
@@ -603,7 +604,11 @@ The builder supports **one opt per species**, by design — see
 #### Attaching thermo to reactant / product species
 
 Pass `species_thermo` to ship per-species thermo blocks. Three flavours
-are supported and map to the backend's `BundleThermoIn` shape:
+are supported and map to the backend's `BundleThermoIn` shape. Every
+factory takes a required `thermodynamic_target`: `"equilibrium_ensemble"`
+when the values describe the species' thermally equilibrated conformer
+ensemble, `"single_conformer"` when they describe the one conformer the
+species was built from. There is no default.
 
 ```python
 from tckdb_client.builders import Thermo
@@ -614,17 +619,20 @@ ch4_thermo = Thermo.nasa(
     coeffs_high=[b1, b2, b3, b4, b5, b6, b7],
     t_low=200.0, t_mid=1000.0, t_high=5000.0,
     h298_kj_mol=-74.6, s298_j_mol_k=186.3,
+    thermodynamic_target="equilibrium_ensemble",
 )
 
 # Scalar h298 / s298 (at least one required).
 ch4_scalar = Thermo.scalar(h298_kj_mol=-74.6, s298_j_mol_k=186.3,
-                           tmin_k=200, tmax_k=2000)
+                           tmin_k=200, tmax_k=2000,
+                           thermodynamic_target="equilibrium_ensemble")
 
 # Tabulated points.
 ch4_points = Thermo.points(
     [{"temperature_k": 298.15, "cp_j_mol_k": 35.3, "h_kj_mol": 0.0,
       "s_j_mol_k": 186.3}],
     tmin_k=200, tmax_k=2000,
+    thermodynamic_target="equilibrium_ensemble",
 )
 
 upload = ComputedReactionUpload(

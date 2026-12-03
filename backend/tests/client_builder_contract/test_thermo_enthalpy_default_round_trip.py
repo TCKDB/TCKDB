@@ -31,10 +31,11 @@ from app.db.models.thermo import Thermo as ThermoRow
 COEFFS = [0.5, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 FORMS = {
-    "scalar": lambda **kw: Thermo.scalar(h298_kj_mol=-241.8, s298_j_mol_k=188.8, **kw),
+    "scalar": lambda **kw: Thermo.scalar(h298_kj_mol=-241.8, s298_j_mol_k=188.8, thermodynamic_target="equilibrium_ensemble", **kw),
     "nasa": lambda **kw: Thermo.nasa(
-        coeffs_low=COEFFS, coeffs_high=COEFFS, t_low=200, t_mid=1000, t_high=5000, **kw),
-    "points": lambda **kw: Thermo.points([{"temperature_k": 400, "h_kj_mol": -241.0}], **kw),
+        coeffs_low=COEFFS, coeffs_high=COEFFS, t_low=200, t_mid=1000, t_high=5000,
+        thermodynamic_target="equilibrium_ensemble", **kw),
+    "points": lambda **kw: Thermo.points([{"temperature_k": 400, "h_kj_mol": -241.0}], thermodynamic_target="equilibrium_ensemble", **kw),
 }
 
 

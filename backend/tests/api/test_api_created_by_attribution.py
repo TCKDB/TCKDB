@@ -105,6 +105,7 @@ def _computed_species_payload_with_thermo_and_statmech() -> dict:
                 {"calculation_key": "freq0", "role": "freq"},
                 {"calculation_key": "opt0", "role": "opt"},
             ],
+            "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
         },
         "statmech": {
             "is_linear": False,

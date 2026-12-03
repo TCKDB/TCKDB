@@ -608,6 +608,8 @@ no API change required.
   computed-species path will switch on the `source_calculations`
   field that `ThermoInBundle` exposes.
 - **Factories** — `Thermo.scalar(...)`, `Thermo.nasa(...)`, `Thermo.points(...)`.
+  Each takes a required keyword `thermodynamic_target`
+  (`"equilibrium_ensemble"` or `"single_conformer"`); there is no default.
   - `scalar(h298_kj_mol?, s298_j_mol_k?, tmin_k?, tmax_k?)` — at least
     one of `h298_kj_mol` / `s298_j_mol_k` required.
   - `nasa(coeffs_low, coeffs_high, t_low, t_mid, t_high, …)` —

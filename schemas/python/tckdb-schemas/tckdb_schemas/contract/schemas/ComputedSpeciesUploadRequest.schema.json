@@ -6395,16 +6395,8 @@
           "type": "array"
         },
         "thermodynamic_target": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ThermoTargetDeclaration"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "What the values describe (see ThermoTargetDeclaration). The server never infers it; omitted, it reads as not stated."
+          "$ref": "#/$defs/ThermoTargetDeclaration",
+          "description": "What the values describe. Required; never defaulted or inferred."
         },
         "tmax_k": {
           "anyOf": [
@@ -6444,6 +6436,9 @@
           "default": null
         }
       },
+      "required": [
+        "thermodynamic_target"
+      ],
       "title": "ThermoInBundle",
       "type": "object"
     },

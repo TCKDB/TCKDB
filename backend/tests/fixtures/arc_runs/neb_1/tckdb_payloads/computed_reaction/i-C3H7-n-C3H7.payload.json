@@ -680,7 +680,11 @@
           }
         ],
         "s298_j_mol_k": 294.5636002039714,
-        "enthalpy_reference_kind": "formation_298k"
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {
+          "kind": "single_conformer",
+          "conformer_key": "r0_iC3H7_conf0"
+        }
       }
     },
     {
@@ -1314,7 +1318,11 @@
           }
         ],
         "s298_j_mol_k": 293.8255513181169,
-        "enthalpy_reference_kind": "formation_298k"
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {
+          "kind": "single_conformer",
+          "conformer_key": "p0_nC3H7_conf0"
+        }
       }
     }
   ],

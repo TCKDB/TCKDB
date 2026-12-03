@@ -117,7 +117,10 @@ class BundleExportOmission:
     """A thermo record (or one of its enthalpy values) left out of a bundle.
 
     :param action: ``"record_omitted"`` -- the whole record was left out of
-        the bundle, for one of two reasons. Either its enthalpy lives inside
+        the bundle. Its ``thermodynamic_target`` cannot be stated in a bundle
+        (it has none, or it is a ``single_conformer`` target naming a conformer
+        group of *this* database), and the import workflow refuses a record
+        without one. Or its enthalpy lives inside
         a NASA-7/NASA-9 fit: those coefficients are mandatory together
         (``ThermoNASACreate`` / ``ThermoNASA9IntervalCreate`` require every
         ``a``/``b`` coefficient, the enthalpy term included), so there is no
@@ -132,13 +135,11 @@ class BundleExportOmission:
         at all is dropped, and its temperature listed in
         ``points_dropped_at_k``.
         ``"declaration_pruned"`` -- the record was exported, but part of its
-        declarations were left out because a portable bundle
-        cannot carry it: a ``single_conformer`` target names a conformer group
-        of *this* database, and a protocol's supporting calculations are named
-        by public ref to calculations of this database. Left out means absent,
-        never replaced (a dropped single-conformer target does not become an
-        equilibrium target). When the record also had an enthalpy pruned, the
-        action stays ``"enthalpy_pruned"`` and the detail says both.
+        protocol declaration was left out because a portable bundle cannot
+        carry it: a protocol's supporting calculations are named by public ref
+        to calculations of this database. Left out means absent, never
+        replaced. When the record also had an enthalpy pruned, the action
+        stays ``"enthalpy_pruned"`` and the detail says both.
     :param ref: The record's public ref (``thermo.public_ref``) -- never a
         row id, so the report stays meaningful outside this DB instance.
     :param detail: Human-readable reason.
@@ -628,6 +629,12 @@ def _thermo_to_upload(
         payload["wilhoit"] = _thermo_wilhoit_payload(thermo.wilhoit)
 
     declaration_notes = _add_declarations(payload, thermo)
+    if "thermodynamic_target" not in payload:
+        # The import workflow refuses a record with no target, and none can be
+        # written for this one: omit it rather than emit a bundle it refuses.
+        return None, BundleExportOmission(
+            action="record_omitted", ref=thermo.public_ref, detail=_untargeted_detail(thermo)
+        )
 
     literature = _literature_payload(thermo.literature)
     if literature is not None:
@@ -732,16 +739,32 @@ def _thermo_to_upload(
     return payload, omission
 
 
+def _untargeted_detail(thermo: Thermo) -> str:
+    """Why a record whose target a bundle cannot state is omitted."""
+    if thermo.thermodynamic_target_kind is ThermoTargetKind.single_conformer:
+        return (
+            "Its single_conformer target names a conformer group of this database, which a "
+            "portable bundle cannot carry, and the import workflow refuses a thermo record "
+            "with no thermodynamic_target. The target is never replaced by an equilibrium "
+            "target, so the record is omitted from this bundle."
+        )
+    return (
+        "It states no thermodynamic_target, which the import workflow refuses. A target is "
+        "never defaulted or inferred, so the record is omitted from this bundle."
+    )
+
+
 def _add_declarations(payload: dict[str, Any], thermo: Thermo) -> list[str]:
     """Write the portable part of the target and protocol declarations into ``payload``.
 
     A bundle must be importable on any instance, so what names a row of *this*
-    database is left out and reported rather than exported: the conformer group
-    of a ``single_conformer`` target, and the supporting calculations of a
-    protocol. What is left out is absent in the bundle, never replaced by
-    something that reads differently. An equilibrium target and the protocol's
-    recipe, formation reference, thermal approximation and departures carry
-    over exactly.
+    database is left out and reported rather than exported: the supporting
+    calculations of a protocol. What is left out is absent in the bundle, never
+    replaced by something that reads differently. An equilibrium target and the
+    protocol's recipe, formation reference, thermal approximation and departures
+    carry over exactly. A ``single_conformer`` target names a conformer group of
+    this database and is not written; the caller omits such a record, as it does
+    one with no target.
 
     :returns: Sentences for the omission detail; empty when nothing was left out.
     """
@@ -752,12 +775,6 @@ def _add_declarations(payload: dict[str, Any], thermo: Thermo) -> list[str]:
             "kind": ThermoTargetKind.equilibrium_ensemble.value,
             "declared_by": thermo.thermodynamic_target_declared_by.value,
         }
-    elif kind is ThermoTargetKind.single_conformer:
-        notes.append(
-            "Its single_conformer target names a conformer group of this database, which a "
-            "portable bundle cannot carry, so the target declaration was left out (absent, "
-            "not replaced by an equilibrium target)."
-        )
     if thermo.protocol_declaration is not None:
         protocol = {
             key: value

@@ -227,7 +227,8 @@ class ContributionBundle(SchemaBase):
                                 "scientific_origin": "computed",
                                 "h298_kj_mol": -74.6,
                                 "enthalpy_reference_kind": "formation_298k",
-                                "reference_pressure_bar": 1.01325
+                                "reference_pressure_bar": 1.01325,
+                                "thermodynamic_target": {"kind": "equilibrium_ensemble"}
                             }
                         ]
                     },

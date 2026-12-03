@@ -165,6 +165,7 @@ def test_transport_alongside_thermo_and_statmech(water_species, calc_trio):
     thermo = Thermo.scalar(
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8,
         source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)],
+        thermodynamic_target="single_conformer",
     )
     statmech = Statmech(
         external_symmetry=2, point_group="C2v",

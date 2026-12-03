@@ -35,6 +35,7 @@ def _thermo_upload() -> dict:
         "scientific_origin": "computed",
         "h298_kj_mol": -241.8,
         "s298_j_mol_k": 188.8,
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
 
 
@@ -334,6 +335,7 @@ class TestNestedUploadValidation:
         bad_thermo = {
             "species_entry": {"smiles": "O", "charge": 0, "multiplicity": 1},
             "scientific_origin": "computed",
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             "note": "identity-only, no science",
         }
         data = _bundle("thermo")

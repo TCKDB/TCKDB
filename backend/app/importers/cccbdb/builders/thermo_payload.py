@@ -52,6 +52,8 @@ def build_thermo_payload(
 
     payload: dict[str, Any] = {
         "scientific_origin": "experimental",
+        # A measured value describes the species' equilibrium ensemble.
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     if species_entry_payload is not None:
         payload["species_entry"] = species_entry_payload

@@ -350,6 +350,7 @@ def _assembled_thermo(client, db_session) -> tuple[dict, dict]:
                 {"existing_calculation_id": opt.id, "role": "opt"},
                 {"existing_calculation_id": composite.id, "role": "composite"},
             ],
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         },
     )
     assert resp.status_code == 201, resp.text[:800]

@@ -203,6 +203,7 @@ def build_upload(artifact_paths: dict[str, Path]) -> ComputedReactionUpload:
                 t_low=200, t_mid=1000, t_high=5000,
                 h298_kj_mol=-74.6, s298_j_mol_k=186.3,
                 source_calculations=ch4_sources.only("opt", "freq"),
+                thermodynamic_target="equilibrium_ensemble",
             ),
         },
         species_statmech={

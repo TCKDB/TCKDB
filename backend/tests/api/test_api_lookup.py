@@ -46,6 +46,7 @@ def _thermo_payload() -> dict:
         "s298_j_mol_k": 130.68,
         "tmin_k": 200.0,
         "tmax_k": 6000.0,
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
 
 

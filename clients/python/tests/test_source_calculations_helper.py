@@ -226,6 +226,7 @@ def test_thermo_accepts_source_calculations_directly(calc_trio):
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8,
         s298_j_mol_k=188.8,
         source_calculations=sources,
+        thermodynamic_target="single_conformer",
     )
     assert [r for r, _c in thermo.source_calculations] == ["opt", "freq", "sp"]
 
@@ -237,6 +238,7 @@ def test_thermo_accepts_only_subset(calc_trio):
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8,
         s298_j_mol_k=188.8,
         source_calculations=sources.only("opt", "freq"),
+        thermodynamic_target="single_conformer",
     )
     assert [r for r, _c in thermo.source_calculations] == ["opt", "freq"]
 
@@ -295,16 +297,19 @@ def test_existing_dict_shape_still_works(calc_trio):
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8,
         s298_j_mol_k=188.8,
         source_calculations={"opt": opt, "freq": freq, "sp": sp},
+        thermodynamic_target="single_conformer",
     )
     thermo_dict_list = Thermo.scalar(
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8,
         s298_j_mol_k=188.8,
         source_calculations={"opt": [opt], "freq": [freq, sp]},
+        thermodynamic_target="single_conformer",
     )
     thermo_pairs = Thermo.scalar(
         enthalpy_reference_kind="formation_298k", h298_kj_mol=-241.8,
         s298_j_mol_k=188.8,
         source_calculations=[("opt", opt), ("freq", freq), ("sp", sp)],
+        thermodynamic_target="single_conformer",
     )
     assert [r for r, _c in thermo_dict.source_calculations] == ["opt", "freq", "sp"]
     assert [r for r, _c in thermo_dict_list.source_calculations] == ["opt", "freq", "freq"]

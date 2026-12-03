@@ -93,10 +93,11 @@ def test_mistyped_reference_value_gets_its_own_outcome(typo):
 
 
 def test_computed_origin_does_not_default_reference():
-    assert ThermoStateFields().enthalpy_reference_kind is None
+    assert ThermoStateFields(thermodynamic_target={"kind": "equilibrium_ensemble"}).enthalpy_reference_kind is None
     request = ThermoUploadRequest(
         species_entry={"smiles": "O", "charge": 0, "multiplicity": 1},
         scientific_origin="computed", h298_kj_mol=0,
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     assert request.enthalpy_reference_kind is None
     with pytest.raises(CodedValueError) as caught:
@@ -127,6 +128,7 @@ def _points_request(points, **overrides) -> ThermoUploadRequest:
     return ThermoUploadRequest(
         species_entry={"smiles": "O", "charge": 0, "multiplicity": 1},
         scientific_origin="computed",
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
         points=points,
         **overrides,
     )

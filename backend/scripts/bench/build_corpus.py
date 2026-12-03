@@ -892,6 +892,8 @@ def build_corpus(db_name: str, plan: CorpusPlan, *, verbose: bool = True) -> dic
                 rng.choice(statmech_ids) if rng.random() < 0.5 else None,
                 rng.choice(thermo_models),
                 base_time + timedelta(seconds=tid * 13),
+                # Synthetic values that name no conformer.
+                "equilibrium_ensemble",
             )
             for tid in range(1, plan.thermo + 1)
         ]
@@ -905,6 +907,7 @@ def build_corpus(db_name: str, plan: CorpusPlan, *, verbose: bool = True) -> dic
                 "s298_uncertainty_j_mol_k", "tmin_k", "tmax_k",
                 "enthalpy_formation_0k_kj_mol", "reference_pressure_bar",
                 "phase", "statmech_id", "model_kind", "created_at",
+                "thermodynamic_target_kind",
             ],
             thermo_rows,
         )
