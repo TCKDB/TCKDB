@@ -159,7 +159,7 @@ def compare_routes(gas_yaml, gas_chemkin) -> dict:
     for temperature in GRID_T:
         for pressure in GRID_P:
             for gas in (gas_yaml, gas_chemkin):
-                gas.TPX = temperature, pressure, {name: 1.0 for name in gas.species_names}
+                gas.TPX = temperature, pressure, dict.fromkeys(gas.species_names, 1.0)
             for name in gas_yaml.species_names:
                 a, b = gas_yaml.species(name).thermo, gas_chemkin.species(name).thermo
                 if not (a.min_temp <= temperature <= a.max_temp):

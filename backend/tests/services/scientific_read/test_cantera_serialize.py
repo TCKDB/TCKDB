@@ -803,7 +803,7 @@ def test_cantera_evaluates_each_form_as_tckdb_s_evaluators_do():
     worst = 0.0
     for temperature in GRID_T:
         for pressure in GRID_P:
-            gas.TPX = temperature, pressure, {name: 1.0 for name in gas.species_names}
+            gas.TPX = temperature, pressure, dict.fromkeys(gas.species_names, 1.0)
             kf = gas.forward_rate_constants
             plain = arrhenius_k(temperature, a=1.0e12, n=0.5, ea_kj_mol=10.0) * TO_KMOL_M_S[ArrheniusAUnits.cm3_mol_s]
             third = arrhenius_k(temperature, a=1.0e16, n=0.5, ea_kj_mol=10.0) * TO_KMOL_M_S[ArrheniusAUnits.cm6_mol2_s]

@@ -19,6 +19,7 @@ import json
 import math
 import re
 from collections import Counter
+from itertools import pairwise
 
 from app.db.models.common import ArrheniusAUnits, KineticsModelKind
 from app.services.scientific_read.export import ExportGap, ExportRecordSet, SpeciesExportRecord
@@ -131,7 +132,7 @@ def _nasa9_incompatibility(intervals) -> str | None:
         values = [iv.t_min_k, iv.t_max_k, *(getattr(iv, f"a{i}") for i in range(1, 10))]
         if any(v is None or not math.isfinite(v) for v in values) or not iv.t_min_k < iv.t_max_k:
             return "incomplete or invalid NASA-9 bounds/coefficients"
-    if any(lower.t_max_k != upper.t_min_k for lower, upper in zip(ordered, ordered[1:], strict=False)):
+    if any(lower.t_max_k != upper.t_min_k for lower, upper in pairwise(ordered)):
         return "NASA-9 intervals are not contiguous: Cantera holds one boundary between adjacent intervals"
     return None
 

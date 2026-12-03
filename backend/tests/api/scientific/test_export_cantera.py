@@ -13,9 +13,15 @@ from app.db.models.common import KineticsDirection, RecordReviewStatus, Submissi
 from tests.api.scientific.test_export_endpoints import _seed_reaction
 from tests.api.scientific.test_export_never_picks import _reaction, _two_transports
 from tests.services.scientific_read._factories import (
+    attach_thermo_nasa,
     make_chem_reaction,
     make_kinetics,
     make_reaction_entry,
+    make_species,
+    make_species_entry,
+    make_thermo_scalar,
+    make_transport,
+    next_inchi_key,
     set_review,
 )
 
@@ -219,12 +225,54 @@ def test_a_species_only_cantera_export_is_not_refused(client, db_session, login_
     assert "kinetics" not in document["phases"][0]
 
 
-def test_the_exported_file_loads_in_cantera(client, db_session, login_as, _api_curator_user):
-    from app.services.scientific_read.cantera_serialize import validate_cantera_mechanism
+def _balanced_reaction(db_session):
+    """Vinyl alcohol to acetaldehyde, each with thermo and transport: a reaction Cantera's balance check accepts."""
+    entries = []
+    for smiles in ("C=CO", "CC=O"):
+        species = make_species(db_session, smiles=smiles, inchi_key=next_inchi_key("CY"))
+        entry = make_species_entry(db_session, species)
+        thermo = make_thermo_scalar(db_session, species_entry=entry)
+        thermo.phase = "gas"
+        thermo.reference_pressure_bar = 1.01325
+        attach_thermo_nasa(db_session, thermo=thermo)
+        transport = make_transport(db_session, species_entry=entry, dipole_debye=1.5)
+        for record_type, row in ((SubmissionRecordType.thermo, thermo), (SubmissionRecordType.transport, transport)):
+            set_review(db_session, record_type=record_type, record_id=row.id, status=RecordReviewStatus.approved)
+        entries.append(entry)
+    reactant, product = entries
+    entry = make_reaction_entry(
+        db_session,
+        reaction=make_chem_reaction(db_session, reactants=[reactant.species], products=[product.species]),
+        reactant_entries=[reactant],
+        product_entries=[product],
+    )
+    kinetics = make_kinetics(db_session, reaction_entry=entry, direction="forward")
+    set_review(
+        db_session, record_type=SubmissionRecordType.kinetics, record_id=kinetics.id, status=RecordReviewStatus.approved
+    )
+    return entry
+
+
+def test_the_exported_package_loads_in_cantera_with_its_transport_model(
+    client, db_session, login_as, _api_curator_user
+):
+    import os
+    import tempfile
+
     from tests.services.scientific_read._cantera_support import cantera
 
-    cantera()
-    entry = _seed_reaction(db_session, with_transport=True)
+    ct = cantera()
+    entry = _balanced_reaction(db_session)
     login_as(_api_curator_user)
-    archive, _ = _package(_post(client, "cantera", {"seed": {"reaction_refs": [entry.public_ref]}}))
-    validate_cantera_mechanism({"mechanism.yaml": archive.read("mechanism.yaml").decode()})
+
+    archive, manifest = _package(_post(client, "cantera", {"seed": {"reaction_refs": [entry.public_ref]}}))
+
+    assert manifest["transport"]["phase_model"] == "mixture-averaged"
+    with tempfile.TemporaryDirectory() as tmp:
+        archive.extract("mechanism.yaml", tmp)
+        gas = ct.Solution(os.path.join(tmp, "mechanism.yaml"))
+    assert (gas.n_species, gas.n_reactions) == (2, 1)
+    assert gas.species_names == ["C2H4O1", "C2H4O1-2"]
+    assert gas.reaction(0).equation == "C2H4O1 <=> C2H4O1-2"
+    assert gas.transport_model == "mixture-averaged"
+    assert gas.species("C2H4O1").transport.dipole == pytest.approx(1.5 * 3.33564e-30, rel=1e-5)
