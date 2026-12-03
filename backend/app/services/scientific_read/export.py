@@ -184,7 +184,8 @@ class ExportGap:
     ``detail`` say which).
     """
 
-    kind: str  # thermo | transport | kinetics | kinetics_direction | thermo_nasa | composition
+    # thermo | transport | kinetics | kinetics_direction | kinetics_units_assumed | thermo_nasa | composition
+    kind: str
     ref: str  # public ref of the species_entry / reaction_entry
     detail: str
 

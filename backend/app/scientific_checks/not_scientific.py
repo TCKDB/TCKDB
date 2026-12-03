@@ -140,6 +140,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'energy_level_stored_without_source_calculations': 'A declared energy level stored with no linked source calculations; linkage bookkeeping.',
     'export_all_cap_exceeded': _R03,
     'export_no_reaction_direction': _R01,
+    'export_no_species_entry': _R01,
     'export_ref_unmatched': _R02,
     'export_seed_empty': _R01,
     'export_seed_unresolved': _R01,

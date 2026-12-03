@@ -176,6 +176,7 @@ class RejectionCode(str, Enum):
     ENTHALPY_REFERENCE_KIND_UNRECOGNIZED = "enthalpy_reference_kind_unrecognized"
     EXPORT_ALL_CAP_EXCEEDED = "export_all_cap_exceeded"
     EXPORT_NO_REACTION_DIRECTION = "export_no_reaction_direction"
+    EXPORT_NO_SPECIES_ENTRY = "export_no_species_entry"
     EXPORT_REF_UNMATCHED = "export_ref_unmatched"
     EXPORT_SEED_EMPTY = "export_seed_empty"
     EXPORT_SEED_UNRESOLVED = "export_seed_unresolved"
@@ -589,6 +590,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ENTHALPY_REFERENCE_KIND_UNRECOGNIZED,
         RejectionCode.EXPORT_ALL_CAP_EXCEEDED,
         RejectionCode.EXPORT_NO_REACTION_DIRECTION,
+        RejectionCode.EXPORT_NO_SPECIES_ENTRY,
         RejectionCode.EXPORT_REF_UNMATCHED,
         RejectionCode.EXPORT_SEED_EMPTY,
         RejectionCode.EXPORT_SEED_UNRESOLVED,
@@ -997,6 +999,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.ENTHALPY_REFERENCE_KIND_UNRECOGNIZED: frozenset({422}),
     RejectionCode.EXPORT_ALL_CAP_EXCEEDED: frozenset({422}),
     RejectionCode.EXPORT_NO_REACTION_DIRECTION: frozenset({422}),
+    RejectionCode.EXPORT_NO_SPECIES_ENTRY: frozenset({422}),
     RejectionCode.EXPORT_REF_UNMATCHED: frozenset({422}),
     RejectionCode.EXPORT_SEED_EMPTY: frozenset({422}),
     RejectionCode.EXPORT_SEED_UNRESOLVED: frozenset({422}),

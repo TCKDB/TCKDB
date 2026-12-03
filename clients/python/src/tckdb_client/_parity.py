@@ -684,6 +684,10 @@ _TYPED: tuple[tuple[str, str, str, str | None, str | None, str], ...] = (
         "POST", "/api/v1/scientific/export/chemkin", "export_chemkin", None, None,
         _NEW_METHOD_TESTS,
     ),
+    (
+        "POST", "/api/v1/scientific/export/cantera", "export_cantera", None, None,
+        _NEW_METHOD_TESTS,
+    ),
 )
 
 # ---------------------------------------------------------------------------

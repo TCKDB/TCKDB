@@ -25,6 +25,18 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Cantera YAML export (Unreleased)
+
+- `POST /scientific/export/cantera` returns a zip of `mechanism.yaml` (a Cantera YAML input file) and `manifest.json`. It takes the request body of `POST /scientific/export/chemkin` and makes the same selection: the same named records, review floor, read profile, refusals (`export_selection_ambiguous`, `export_ref_unmatched`, `export_no_reaction_direction`) and count headers. `export_no_reaction_direction` is decided before either format drops a reaction of its own, so both formats refuse the same requests with it. Curator or admin only.
+- The file holds one `ideal-gas` phase; NASA-7 and NASA-9 species thermo; Lennard-Jones gas transport; and `elementary`, `three-body`, `falloff` (Lindemann, Troe, SRI), `pressure-dependent-Arrhenius` and `Chebyshev` reactions, with `duplicate` on the terms of a sum and `=>` for a one-way rate. The `units` block is cm, s, mol and the requested activation-energy unit; pressures are in bar.
+- Withheld from the Cantera file where the CHEMKIN files write it, each a gap in `manifest.json`: a species with no writable thermo and every reaction that names it; collider efficiencies on a rate with no third body; a third-body PLOG or Chebyshev rate; Chebyshev coefficients stated in units other than mol, cm, s; a Troe rate without alpha, T3 and T1 or an SRI rate without a, b and c; a fall-off rate whose low-pressure A has no stored unit (the high-pressure unit is not used for it); a fall-off rate whose high- and low-pressure A have opposite signs; a PLOG rate that is not positive at one of its pressures; a missing or non-finite parameter.
+- Written with an assumption: an Arrhenius A or a Chebyshev fit with no stored unit is written as mol, cm, s values. Each is a gap of the new kind `kinetics_units_assumed`, counted in `counts.gaps_by_kind`, and the reaction's `note` in the file carries `units_assumed=mol,cm,s`. A missing activation energy is written as `Ea: 0.0`. Isotope labels are not written and are listed.
+- Written by the Cantera file only: NASA-9 thermo, ion charges (as `E`), and colliders under their species names.
+- New refusal `export_no_species_entry` (422; `context.species`, `context.species_entries`): the Cantera file would hold no species, which Cantera does not load. A file with species and no reaction is returned.
+- The phase names the `mixture-averaged` transport model only when every species in the file has transport data; `manifest.json` reports it under `transport.phase_model`.
+- The CHEMKIN export is unchanged. Both formats are written from one selection and gap pass.
+- No migration. `tckdb-schemas` 0.184.1 (route list, refusal code), `tckdb-client` 0.229.0 (`export_cantera`, `RejectionCode.EXPORT_NO_SPECIES_ENTRY`). Guide: `docs/guides/exporting_a_mechanism.md`.
+
 ## Collision parameters, resolution and path treatments of a network solve (Unreleased)
 
 - A solve can name the transport record behind the Lennard-Jones parameters of each species (`solve.transport_sources[]`, by the species' own `transport` block or by `transport_ref`). The link is stored in `network_solve_transport`, one row per species of the solve, and the database holds the transport record to that species entry. A record of another species, a record with no sigma and epsilon, and a species that is in no state and is not a bath gas are refused.

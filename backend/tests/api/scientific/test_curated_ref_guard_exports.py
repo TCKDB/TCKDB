@@ -24,7 +24,7 @@ import zipfile
 
 import pytest
 
-from app.db.models.common import ProfileRecommendation, ReadProfile, RecordReviewStatus
+from app.db.models.common import ProfileRecommendation, ReadProfile, RecordReviewStatus, SubmissionRecordType
 from app.services.scientific_read import export as export_core
 from app.services.scientific_read import export_withhold, ml_dataset, ref_guard
 from app.services.scientific_read.profile import (
@@ -35,6 +35,7 @@ from app.services.scientific_read.profile import (
 )
 from tests.api.scientific._curated_sweep_inputs import _export_species_refs
 from tests.api.scientific._curated_sweep_world import build_sweep_world
+from tests.services.scientific_read._factories import attach_thermo_nasa, make_thermo_scalar, set_review
 
 BASE = "/api/v1/scientific"
 CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
@@ -73,12 +74,12 @@ def _get(client, path: str, profile: str, params: dict) -> str:
     return response.text
 
 
-def _chemkin(client, w, profile: str) -> dict[str, str]:
+def _chemkin(client, w, profile: str, fmt: str = "chemkin") -> dict[str, str]:
     body = {
         "seed": {"all_reactions": True, "species_refs": _export_species_refs(w)},
         "min_review_status": "not_reviewed",
     }
-    response = client.post(f"{BASE}/export/chemkin", params={"profile": profile}, json=body)
+    response = client.post(f"{BASE}/export/{fmt}", params={"profile": profile}, json=body)
     # CHEMKIN never picks: where a species or reaction has several candidates it refuses and lists them, and the caller
     # names one (here the first listed, as a caller who had just read the refusal would).
     refs = {"thermo": [], "transport": [], "kinetics": []}
@@ -88,7 +89,7 @@ def _chemkin(client, w, profile: str) -> dict[str, str]:
         for subject in response.json()["context"]["ambiguous"]:
             refs[subject["record_kind"]].append(subject["candidate_refs"][0])
         named = {"thermo_refs": refs["thermo"], "transport_refs": refs["transport"], "kinetics_refs": refs["kinetics"]}
-        response = client.post(f"{BASE}/export/chemkin", params={"profile": profile}, json={**body, **named})
+        response = client.post(f"{BASE}/export/{fmt}", params={"profile": profile}, json={**body, **named})
     assert response.status_code == 200, response.text
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         return {name: archive.read(name).decode() for name in archive.namelist()}
@@ -289,6 +290,121 @@ def test_chemkin_files_and_manifest_name_no_hidden_record(client, db_session, wo
     assert "tran.dat" in curated and "manifest.json" in curated
     manifest = json.loads(curated["manifest.json"])
     assert manifest["profile"] == "curated"
+
+
+def _give_writable_thermo(db_session, w) -> None:
+    """A Cantera species entry is its thermo, and transport is part of the entry: give each seeded species one."""
+    for key in ("species_entry", "species_entry_export", "species_entry_conflict", "species_entry_hidden_link"):
+        thermo = make_thermo_scalar(db_session, species_entry=w.extra[key])
+        thermo.phase = "gas"
+        thermo.reference_pressure_bar = 1.01325
+        attach_thermo_nasa(db_session, thermo=thermo)
+        set_review(
+            db_session,
+            record_type=SubmissionRecordType.thermo,
+            record_id=thermo.id,
+            status=RecordReviewStatus.approved,
+        )
+
+
+def test_cantera_file_and_manifest_name_no_hidden_record(client, db_session, world):
+    """Kills: no withhold on /export/cantera; the transport note naming a withheld linearity witness."""
+    w = world
+    hidden = _hidden(w)
+    _give_writable_thermo(db_session, w)
+    exploratory = _chemkin(client, w, "exploratory", "cantera")
+    w.withhold_hidden(db_session)
+    curated = _chemkin(client, w, "curated", "cantera")
+    assert set(curated) == {"mechanism.yaml", "manifest.json"}
+    joined_curated = "\n".join(curated.values())
+    for key, ref in hidden.items():
+        assert ref not in joined_curated, f"curated names {key}"
+    for key in ("calc_h_xlin", "sm_h_y"):
+        assert hidden[key] in exploratory["mechanism.yaml"], f"exploratory does not name {key}"
+    assert "    model: gas" in curated["mechanism.yaml"].splitlines()
+    assert json.loads(curated["manifest.json"])["profile"] == "curated"
+
+
+_NAMED = {
+    "seed": {"all_reactions": True},
+    "min_review_status": "not_reviewed",
+}
+_SERIALIZERS = pytest.mark.parametrize(
+    ("fmt", "serializer"), [("chemkin", "serialize_chemkin"), ("cantera", "serialize_cantera")]
+)
+
+
+def _named_body(w) -> dict:
+    """A mechanism request that names its records, so it is not refused for want of a choice."""
+    return {
+        **_NAMED,
+        "seed": {"all_reactions": True, "species_refs": _export_species_refs(w)},
+        "thermo_refs": [w.visible["thm_v"].public_ref],
+        "transport_refs": [w.visible["trn_v"].public_ref],
+        "kinetics_refs": [w.visible["kin_v"].public_ref],
+    }
+
+
+def _tampered(monkeypatch, serializer: str, tamper):
+    """Make the route's writer return what ``tamper`` does to its result: a source that failed to filter."""
+    from app.api.routes.scientific import export as export_routes
+
+    real = getattr(export_routes, serializer)
+
+    def leaky(record_set, *, options=None):
+        result = real(record_set, options=options)
+        tamper(result)
+        return result
+
+    monkeypatch.setattr(export_routes, serializer, leaky)
+
+
+@_SERIALIZERS
+def test_the_route_refuses_a_mechanism_file_that_names_a_hidden_record(
+    client, db_session, world, monkeypatch, fmt, serializer
+):
+    """Kills: the route not passing the generated files through ``refuse_hidden_refs_in_text``."""
+    w = world
+    _give_writable_thermo(db_session, w)
+    w.withhold_hidden(db_session)
+    hidden = w.hidden["calc_h"].public_ref
+    url = f"{BASE}/export/{fmt}"
+    assert client.post(url, params={"profile": "curated"}, json=_named_body(w)).status_code == 200
+
+    def name_it(result):
+        first = next(iter(result.files))
+        result.files[first] += f"# {hidden}\n"
+
+    _tampered(monkeypatch, serializer, name_it)
+    with pytest.raises(ref_guard.RefGuardUnplaceable):
+        client.post(url, params={"profile": "curated"}, json=_named_body(w))
+    assert client.post(url, params={"profile": "exploratory"}, json=_named_body(w)).status_code == 200
+
+
+@_SERIALIZERS
+def test_the_route_withholds_a_hidden_record_named_in_the_manifest(
+    client, db_session, world, monkeypatch, fmt, serializer
+):
+    """Kills: the route zipping the manifest without the document withhold."""
+    w = world
+    _give_writable_thermo(db_session, w)
+    w.withhold_hidden(db_session)
+    hidden = w.hidden["thm_h"].public_ref
+    _tampered(monkeypatch, serializer, lambda result: result.transport.update({"witness_ref": hidden}))
+    url = f"{BASE}/export/{fmt}"
+    key = "transport_file" if fmt == "chemkin" else "transport"
+
+    def manifest(profile: str) -> dict:
+        response = client.post(url, params={"profile": profile}, json=_named_body(w))
+        assert response.status_code == 200, response.text
+        with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            return json.loads(archive.read("manifest.json"))
+
+    assert manifest("exploratory")[key]["witness_ref"] == hidden
+    curated = manifest("curated")
+    assert "witness_ref" in curated[key]
+    assert curated[key]["witness_ref"] is None
+    assert hidden not in json.dumps(curated)
 
 
 # ---------------------------------------------------------------------------

@@ -33,7 +33,8 @@ over an HTTP API or the web interface.
 - **Checks.** Consistency checks (Gibbs energy, Kirchhoff, Hess's law and
   others) compare related records and report disagreements as advisory
   findings.
-- **Export.** CHEMKIN mechanisms and contribution bundles.
+- **Export.** CHEMKIN and Cantera YAML mechanisms
+  ([guide](docs/guides/exporting_a_mechanism.md)) and contribution bundles.
 - **Access.** Anonymous reads by stable public IDs (`spc_…`, `rxn_…`), uploads
   with an API key, a Python client and a web interface.
 

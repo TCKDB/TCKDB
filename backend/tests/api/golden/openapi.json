@@ -11452,6 +11452,68 @@
         "title": "CalculationsSearchRequest",
         "type": "object"
       },
+      "CanteraExportRequest": {
+        "description": "POST body for the Cantera YAML export: the CHEMKIN export's body.",
+        "properties": {
+          "energy_units": {
+            "default": "cal/mol",
+            "description": "activation-energy unit of the units block: cal/mol|kcal/mol|j/mol|kj/mol|k",
+            "title": "Energy Units",
+            "type": "string"
+          },
+          "include_transport": {
+            "default": true,
+            "title": "Include Transport",
+            "type": "boolean"
+          },
+          "kinetics_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kinetics Refs",
+            "type": "array"
+          },
+          "min_review_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordReviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "approved"
+          },
+          "naming_policy": {
+            "default": "formula",
+            "description": "formula | public_ref",
+            "title": "Naming Policy",
+            "type": "string"
+          },
+          "seed": {
+            "$ref": "#/components/schemas/_SeedBody"
+          },
+          "thermo_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Thermo Refs",
+            "type": "array"
+          },
+          "transport_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Transport Refs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "seed"
+        ],
+        "title": "CanteraExportRequest",
+        "type": "object"
+      },
       "CatalogueCitation": {
         "description": "One article a catalogue entry cites.\n\n``title`` is served with its ``title_source``, as every literature summary is. ``doi`` is served only when the\nrow's metadata was resolved from the DOI registry (``title_source = resolved_metadata``).",
         "properties": {
@@ -103218,6 +103280,123 @@
           }
         },
         "summary": "Scientific Energy Correction Scheme Detail",
+        "tags": [
+          "scientific"
+        ]
+      }
+    },
+    "/api/v1/scientific/export/cantera": {
+      "post": {
+        "description": "Export a Cantera YAML mechanism zip (mechanism.yaml and a manifest).\n\nThe request, the selection and the refusals are those of the CHEMKIN\nexport: one thermo, transport and kinetics record per species or reaction,\nnever picked. Name a record in ``thermo_refs`` / ``transport_refs`` /\n``kinetics_refs`` where there is more than one candidate, or the request is\nrefused with 422 ``export_selection_ambiguous``. Curator/admin only.\n\n``mechanism.yaml`` is one ideal-gas phase with NASA-7 or NASA-9 species\nthermo, Lennard-Jones gas transport, and elementary, three-body, falloff,\npressure-dependent-Arrhenius and Chebyshev reactions. A species with no\nwritable thermo has no entry, and neither has a reaction that names it;\neach is a gap in ``manifest.json``, as is every rate the format cannot\nhold. A value written as mol, cm, s because its record stores no unit is\na ``kinetics_units_assumed`` gap and is marked in the reaction's note.\nThe phase names a transport model only when every species has\ntransport data; ``manifest.json`` says which under ``transport``.\nA file that would hold no species is refused with 422\n``export_no_species_entry``.\n\nA reaction entry is a rate in one direction. A kinetics record that states\nno direction, or ``net``, is written as no entry and listed as a\n``kinetics_direction`` gap; ``manifest.json`` counts the entries written\n(``counts.reaction_lines``) and the gaps by kind, and the response headers\n``X-TCKDB-Reaction-Lines`` and ``X-TCKDB-Direction-Gaps`` repeat the two\ncounts. When no kinetics record in the export states a direction the\nrequest is refused with 422 ``export_no_reaction_direction``.\n\n:raises ValueError: 422 for an empty/unresolvable seed or an ``all``\n    request over the export cap.",
+        "operationId": "export_cantera_api_v1_scientific_export_cantera_post",
+        "parameters": [
+          {
+            "description": "Read contract. 'exploratory' (default) returns every visible candidate with its review state and carries no TCKDB recommendation. 'curated' applies the 'approved' review floor to the records a list, search, browse, select or export returns. A detail page serves any record that is not rejected or deprecated, and the linked evidence of a returned record is shown (with a badge where the response carries review_status_by_ref; a single-record read on the /api/v1 entity routes carries the record's own status in X-TCKDB-Review-Status); only rejected and deprecated records are withheld. It claims nothing further (profile_recommendation='approved_floor_only'); it does NOT mean a curator selected these records. For records an attributed release selection actually names, use /api/v1/scientific/releases/*.",
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReadProfile",
+              "default": "exploratory",
+              "description": "Read contract. 'exploratory' (default) returns every visible candidate with its review state and carries no TCKDB recommendation. 'curated' applies the 'approved' review floor to the records a list, search, browse, select or export returns. A detail page serves any record that is not rejected or deprecated, and the linked evidence of a returned record is shown (with a badge where the response carries review_status_by_ref; a single-record read on the /api/v1 entity routes carries the record's own status in X-TCKDB-Review-Status); only rejected and deprecated records are withheld. It claims nothing further (profile_recommendation='approved_floor_only'); it does NOT mean a curator selected these records. For records an attributed release selection actually names, use /api/v1/scientific/releases/*."
+            }
+          },
+          {
+            "description": "Reserved. Scoping a general read to one dataset release is not implemented and supplying this parameter is rejected (422) rather than silently ignored. To read exactly what a release selected, use GET /api/v1/scientific/releases/{tag}/selections or its selected_records.ndjson artifact.",
+            "in": "query",
+            "name": "release",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Reserved. Scoping a general read to one dataset release is not implemented and supplying this parameter is rejected (422) rather than silently ignored. To read exactly what a release selected, use GET /api/v1/scientific/releases/{tag}/selections or its selected_records.ndjson artifact.",
+              "title": "Release"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanteraExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-TCKDB-Direction-Gaps": {
+                "description": "Kinetics records written as no entry because they state no forward or reverse direction, the same number as counts.gaps_by_kind.kinetics_direction in manifest.json.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-TCKDB-Reaction-Lines": {
+                "description": "Reaction entries written to mechanism.yaml, the same number as counts.reaction_lines in manifest.json. A multi-term record writes one entry per term.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Cantera",
         "tags": [
           "scientific"
         ]
