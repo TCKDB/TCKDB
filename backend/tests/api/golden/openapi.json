@@ -50651,14 +50651,14 @@
         "properties": {
           "products": {
             "items": {
-              "$ref": "#/components/schemas/ReviewQueueReactionParticipant"
+              "$ref": "#/components/schemas/ReviewQueueReactionParticipantRead"
             },
             "title": "Products",
             "type": "array"
           },
           "reactants": {
             "items": {
-              "$ref": "#/components/schemas/ReviewQueueReactionParticipant"
+              "$ref": "#/components/schemas/ReviewQueueReactionParticipantRead"
             },
             "title": "Reactants",
             "type": "array"
@@ -50671,7 +50671,7 @@
         "title": "ReviewQueueReactionEquation",
         "type": "object"
       },
-      "ReviewQueueReactionParticipant": {
+      "ReviewQueueReactionParticipantRead": {
         "additionalProperties": false,
         "description": "One participant in a reaction_entry subject's own equation, with the facets that tell two entries apart.",
         "properties": {
@@ -50805,7 +50805,7 @@
           "stoichiometry",
           "participant_index"
         ],
-        "title": "ReviewQueueReactionParticipant",
+        "title": "ReviewQueueReactionParticipantRead",
         "type": "object"
       },
       "ReviewQueueRecordRead": {

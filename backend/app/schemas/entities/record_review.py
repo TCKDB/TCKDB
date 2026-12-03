@@ -193,7 +193,7 @@ class ReviewQueueSubjectChemistry(SchemaBase):
     )
 
 
-class ReviewQueueReactionParticipant(SchemaBase, EntryFacetFields):
+class ReviewQueueReactionParticipantRead(SchemaBase, EntryFacetFields):
     """One participant in a reaction_entry subject's own equation, with the facets that tell two entries apart."""
 
     species_entry_ref: str
@@ -216,8 +216,8 @@ class ReviewQueueReactionEquation(SchemaBase):
     rather than a second reaction-equation vocabulary being invented here.
     """
 
-    reactants: list[ReviewQueueReactionParticipant]
-    products: list[ReviewQueueReactionParticipant]
+    reactants: list[ReviewQueueReactionParticipantRead]
+    products: list[ReviewQueueReactionParticipantRead]
 
 
 class ReviewQueueMachineFindingsRead(SchemaBase):
