@@ -10,6 +10,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.error_contract import CodedValueError
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationType,
@@ -29,6 +30,7 @@ from app.db.models.reaction import (
 from app.db.models.reaction_atom_map import ReactionAtomMap
 from app.db.models.species import Species, SpeciesEntry
 from app.db.models.transition_state import TransitionState
+from app.schemas.reads.depositor_supplied import reaction_entry_depositor_supplied
 from app.schemas.reads.scientific_common import (
     REVIEW_RANK,
     RecordReviewBadge,
@@ -90,6 +92,8 @@ _LEGAL_INCLUDE_TOKENS: set[str] = {
 _INTERNAL_INCLUDE_TOKENS: set[str] = {"internal_ids"}
 
 _DEFAULT_SORT_ECHO = browse_order("review_rank", "created_at", "id")
+
+CODE_ORIENTATION_REQUIRES_REACTION_SIDES = "orientation_requires_reaction_sides"
 
 
 def search_reactions(
@@ -296,6 +300,7 @@ def search_reactions(
     refs_by_entry_species = _resolve_participant_refs(
         session, all_participant_species_entry_ids
     )
+    species_refs_by_entry_species = _resolve_participant_species_refs(session, all_participant_species_entry_ids)
     labels_by_entry_species = _resolve_participant_labels(
         session, all_participant_species_entry_ids
     )
@@ -305,7 +310,7 @@ def search_reactions(
     availability_by_entry = _compute_availability(session, [e.id for e in entries])
 
     # How each entry is written relative to the query.
-    entry_orientation_by_entry: dict[int, EntryOrientation] = {}
+    entry_orientation_by_entry: dict[int, EntryOrientation | None] = {}
     for e in entries:
         entry_orientation_by_entry[e.id] = _entry_orientation(
             entry_species=species_by_entry[e.id],
@@ -334,6 +339,7 @@ def search_reactions(
         chem_reactions=chem_reactions,
         participants_by_entry=participants_by_entry,
         refs_by_entry_species=refs_by_entry_species,
+        species_refs_by_entry_species=species_refs_by_entry_species,
         labels_by_entry_species=labels_by_entry_species,
         smiles_by_entry_species=smiles_by_entry_species,
         formulas_by_entry_species=formulas_by_entry_species,
@@ -431,6 +437,17 @@ def browse_reactions(
     :raises ValueError: 422 for pagination validation failures.
     """
     offset, limit = validate_pagination(request.offset, request.limit)
+    if (
+        not request.reactant_smiles
+        and not request.product_smiles
+        and request.orientation in (ReactionOrientationQuery.as_queried, ReactionOrientationQuery.opposite)
+    ):
+        raise CodedValueError(
+            CODE_ORIENTATION_REQUIRES_REACTION_SIDES,
+            f"orientation={request.orientation.value} needs reactant_smiles or product_smiles: an orientation says "
+            "how an entry is written relative to the sides a query names. Name a side, or leave orientation out.",
+            context={"orientation": request.orientation.value},
+        )
     paging = Paging("/scientific/reactions/browse", request, offset=offset, limit=limit)
 
     reactant_species_ids = _resolve_smiles_to_species_ids(
@@ -563,6 +580,7 @@ def browse_reactions(
     refs_by_entry_species = _resolve_participant_refs(
         session, all_participant_species_entry_ids
     )
+    species_refs_by_entry_species = _resolve_participant_species_refs(session, all_participant_species_entry_ids)
     labels_by_entry_species = _resolve_participant_labels(
         session, all_participant_species_entry_ids
     )
@@ -570,7 +588,7 @@ def browse_reactions(
         session, all_participant_species_entry_ids
     )
 
-    entry_orientation_by_entry: dict[int, EntryOrientation] = {}
+    entry_orientation_by_entry: dict[int, EntryOrientation | None] = {}
     for e in entries:
         entry_orientation_by_entry[e.id] = _entry_orientation(
             entry_species=species_by_entry[e.id],
@@ -599,6 +617,7 @@ def browse_reactions(
         chem_reactions=chem_reactions,
         participants_by_entry=participants_by_entry,
         refs_by_entry_species=refs_by_entry_species,
+        species_refs_by_entry_species=species_refs_by_entry_species,
         labels_by_entry_species=labels_by_entry_species,
         smiles_by_entry_species=smiles_by_entry_species,
         formulas_by_entry_species=formulas_by_entry_species,
@@ -888,6 +907,18 @@ def _resolve_participant_refs(
     return dict(rows)
 
 
+def _resolve_participant_species_refs(session: Session, species_entry_ids: set[int]) -> dict[int, str]:
+    """Map species_entry_id to the public ref of its species."""
+    if not species_entry_ids:
+        return {}
+    rows = session.execute(
+        select(SpeciesEntry.id, Species.public_ref)
+        .join(Species, Species.id == SpeciesEntry.species_id)
+        .where(SpeciesEntry.id.in_(species_entry_ids))
+    ).all()
+    return dict(rows)
+
+
 def _resolve_participant_labels(
     session: Session, species_entry_ids: set[int]
 ) -> dict[int, tuple[str | None, dict]]:
@@ -1004,15 +1035,17 @@ def _entry_orientation(
     entry_species: dict[ReactionRole, list[int]],
     reactant_species_ids: list[_Slot],
     product_species_ids: list[_Slot],
-    requested: ReactionOrientationQuery,
+    requested: ReactionOrientationQuery | None,
     match: ReactionMatchMode,
-) -> EntryOrientation:
-    """How the entry is written relative to the query.
+) -> EntryOrientation | None:
+    """How the entry is written relative to the query; ``None`` when the query names neither side.
 
     ``symmetric`` when the entry's two sides hold the same species, each as often. Otherwise the requested
     orientation; for ``any``, ``as_queried`` when the query matches the entry as written *under the same*
     ``match`` semantics the matcher used, else ``opposite``.
     """
+    if not reactant_species_ids and not product_species_ids:
+        return None
     if Counter(entry_species[ReactionRole.reactant]) == Counter(entry_species[ReactionRole.product]):
         return EntryOrientation.symmetric
     if requested == ReactionOrientationQuery.as_queried:
@@ -1064,6 +1097,7 @@ def _collapsed_participants(
     participants: list[tuple[int, ReactionRole, int]],
     role: ReactionRole,
     refs_by_entry_species: dict[int, str],
+    species_refs_by_entry_species: dict[int, str],
     labels_by_entry_species: dict[int, tuple[str | None, dict]],
     smiles_by_entry_species: dict[int, str],
     formulas_by_entry_species: dict[int, str | None],
@@ -1079,6 +1113,7 @@ def _collapsed_participants(
         ReactionParticipantSummary(
             species_entry_id=se,
             species_entry_ref=refs_by_entry_species.get(se, ""),
+            species_ref=species_refs_by_entry_species.get(se),
             species_entry_label=labels_by_entry_species.get(se, (None, {}))[0],
             **labels_by_entry_species.get(se, (None, {}))[1],
             smiles=smiles_by_entry_species.get(se, ""),
@@ -1129,13 +1164,14 @@ def _materialize_and_sort_reaction_records(
     chem_reactions: dict[int, ChemReaction],
     participants_by_entry: dict[int, list[tuple[int, ReactionRole, int]]],
     refs_by_entry_species: dict[int, str],
+    species_refs_by_entry_species: dict[int, str],
     labels_by_entry_species: dict[int, tuple[str | None, dict]],
     smiles_by_entry_species: dict[int, str],
     formulas_by_entry_species: dict[int, str | None],
     species_id_by_entry_species: dict[int, int],
     badges: dict[int, RecordReviewBadge],
     availability_by_entry: dict[int, ReactionAvailability],
-    entry_orientation_by_entry: dict[int, EntryOrientation],
+    entry_orientation_by_entry: dict[int, EntryOrientation | None],
     family_name_by_id: dict[int, str],
     deposit_position_by_entry: dict[int, int],
 ) -> list[ReactionScientificRecord]:
@@ -1156,6 +1192,7 @@ def _materialize_and_sort_reaction_records(
             participants,
             ReactionRole.reactant,
             refs_by_entry_species,
+            species_refs_by_entry_species,
             labels_by_entry_species,
             smiles_by_entry_species,
             formulas_by_entry_species,
@@ -1164,6 +1201,7 @@ def _materialize_and_sort_reaction_records(
             participants,
             ReactionRole.product,
             refs_by_entry_species,
+            species_refs_by_entry_species,
             labels_by_entry_species,
             smiles_by_entry_species,
             formulas_by_entry_species,
@@ -1184,6 +1222,9 @@ def _materialize_and_sort_reaction_records(
                     family_name_by_id.get(e.reaction_family_id)
                     if e.reaction_family_id is not None
                     else None
+                ),
+                depositor_supplied=reaction_entry_depositor_supplied(
+                    e.reaction_family_raw, e.reaction_family_source_note
                 ),
                 deposit_position=deposit_position_by_entry[e.id],
                 review=badges[e.id],
@@ -1268,7 +1309,7 @@ def _browse_filter_echo(request: ReactionsBrowseRequest) -> dict[str, object]:
         echo["reactant_smiles"] = list(request.reactant_smiles)
     if request.product_smiles:
         echo["product_smiles"] = list(request.product_smiles)
-    echo["orientation"] = request.orientation.value
+    echo["orientation"] = request.orientation.value if request.orientation is not None else None
     if request.family is not None:
         echo["family"] = request.family
     if request.has_kinetics is not None:

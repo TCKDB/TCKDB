@@ -131,6 +131,11 @@
     font: var(--type-note-font);
 }
 
+/* A short value the depositor typed, shown inline where a full note would not fit. */
+.depositor-stated q {
+    font-style: italic;
+}
+
 .depositor-note {
     margin: var(--s-3) 0;
     padding: var(--s-3) var(--s-4);

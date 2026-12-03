@@ -53,6 +53,7 @@ from app.db.models.transition_state import (
     TransitionStateValidationEvidence,
 )
 from app.db.models.workflow import WorkflowTool, WorkflowToolRelease
+from app.schemas.reads.depositor_supplied import reaction_entry_depositor_supplied
 from app.schemas.reads.scientific_calculation import (
     CalculationGeometryLinkSummary,
 )
@@ -924,6 +925,8 @@ def _build_reaction_context(
             ChemReaction.id.label("reaction_id"),
             ChemReaction.public_ref.label("reaction_ref"),
             ReactionEntry.reaction_family_id.label("family_id"),
+            ReactionEntry.reaction_family_raw.label("family_raw"),
+            ReactionEntry.reaction_family_source_note.label("family_note"),
         )
         .join(ChemReaction, ChemReaction.id == ReactionEntry.reaction_id)
         .where(ReactionEntry.id == reaction_entry_id)
@@ -947,6 +950,7 @@ def _build_reaction_context(
         reaction_entry_ref=row.entry_ref,
         equation=equation,
         family=family_name,
+        depositor_supplied=reaction_entry_depositor_supplied(row.family_raw, row.family_note),
     )
 
 

@@ -2352,6 +2352,7 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `observation_identity_hint_conflict` (422)
 - `observation_identity_target_not_ground_state_minimum` (422)
 - `offset_too_large` (422)
+- `orientation_requires_reaction_sides` (422)
 - `owner_missing` (404)
 - `parameter_renamed` (422)
 - `parameter_value_requires_key` (422)

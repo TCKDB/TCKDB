@@ -45,6 +45,7 @@ from app.schemas.reads._field_bounds import (
     MAX_WORKFLOW_TOOL_LENGTH as _MAX_WORKFLOW_TOOL_LENGTH,
 )
 from app.schemas.reads._method_family import DftRungBound, MethodFamilyFilter
+from app.schemas.reads.depositor_supplied import ReactionEntryDepositorSupplied
 from app.schemas.reads.removed_parameters import KINETICS_SEARCH as _REMOVED_PARAMETERS
 from app.schemas.reads.scientific_assessment import refuse_check_inputs_in_body
 from app.schemas.reads.scientific_common import (
@@ -222,8 +223,11 @@ class KineticsSearchReactionContext(BaseModel):
         )
     )
     family: str | None = None
-    #: How the entry is written relative to the query's reactants and products.
-    entry_orientation: EntryOrientation
+    #: A family name outside the seeded families, as the depositor typed it; ``family`` is null then.
+    depositor_supplied: ReactionEntryDepositorSupplied | None = None
+    #: How the entry is written relative to the query's reactants and products; null when the query names
+    #: neither side.
+    entry_orientation: EntryOrientation | None = None
     reactants: list[ReactionParticipantSummary]
     products: list[ReactionParticipantSummary]
     reaction_entry_review: RecordReviewBadge

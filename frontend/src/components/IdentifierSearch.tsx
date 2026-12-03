@@ -20,6 +20,8 @@ import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { useAnnounce } from "../hooks/useAnnounce"
 import { Formula, SpeciesFace } from "./Formula"
 import { ReactionEquation } from "./ReactionEquation"
+import { ReactionFamilyValue } from "./ReactionFamilyValue"
+import { versionWords } from "../domain/recordWords"
 import { WRITTEN_OPPOSITE_NOTE } from "../domain/reactionEquation"
 import { SectionErrorBoundary } from "./SectionErrorBoundary"
 
@@ -652,6 +654,11 @@ function ReactionMatchRow({ match }: { match: ReactionParticipationMatch }) {
                     products={match.products}
                     linkParticipants={false}
                 />
+            </span>
+            {" "}
+            <span className="search-result-context">
+                {match.depositPosition !== null && <>{versionWords(match.depositPosition)} · </>}
+                <ReactionFamilyValue family={match.family} depositorSupplied={match.depositorSupplied} prefix="Family" absent="family not recorded" />
             </span>
         </Link>
         {match.entryOrientation === "opposite" && (

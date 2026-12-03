@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { levelOfTheorySchema, productLevelsSchema, recordReviewSchema, entryFacetFields } from "./scientificSchemas"
+import { levelOfTheorySchema, productLevelsSchema, recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { parseScientificResponse, requestScientificJson, ScientificApiError } from "./scientificTransport"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
 
@@ -77,6 +77,8 @@ const reactionEntrySummarySchema = z.object({
     reaction_ref: z.string(),
     equation: z.string(),
     family: z.string().nullable().optional(),
+    /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
+    depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
     review: recordReviewSchema,
     atom_maps: z.array(atomMapBadgeSchema).default([]),
 }).passthrough()

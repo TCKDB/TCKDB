@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
@@ -21,6 +22,7 @@ from app.schemas.reads._field_bounds import (
 from app.schemas.reads._field_bounds import (
     MAX_SMILES_LENGTH as _MAX_SMILES_LENGTH,
 )
+from app.schemas.reads.depositor_supplied import ReactionEntryDepositorSupplied
 from app.schemas.reads.removed_parameters import REACTIONS as _REMOVED_PARAMETERS
 from app.schemas.reads.scientific_common import (
     CursorToken,
@@ -194,7 +196,7 @@ class ReactionsBrowseRequest(BaseModel):
         default_factory=list,
         max_length=_MAX_PARTICIPANTS_PER_REACTION,
     )
-    orientation: ReactionOrientationQuery = ReactionOrientationQuery.as_queried
+    orientation: ReactionOrientationQuery | None = None
     has_kinetics: bool | None = None
     has_transition_state: bool | None = None
 
@@ -205,6 +207,13 @@ class ReactionsBrowseRequest(BaseModel):
     offset: int = 0
     cursor: CursorToken = None
     limit: int = 50
+
+    @model_validator(mode="after")
+    def _default_orientation_when_a_side_is_named(self) -> Self:
+        """``as_queried`` is the default only where there is a side for it to be relative to."""
+        if self.orientation is None and (self.reactant_smiles or self.product_smiles):
+            self.orientation = ReactionOrientationQuery.as_queried
+        return self
 
     @field_validator("reactant_smiles", "product_smiles")
     @classmethod
@@ -250,6 +259,8 @@ class ReactionParticipantSummary(EntryFacetFields):
 
     species_entry_id: int
     species_entry_ref: str
+    #: The species this entry belongs to: two entries of one species share it.
+    species_ref: str | None = None
     species_entry_label: str | None = None
     smiles: str
     formula: str | None = None
@@ -295,9 +306,12 @@ class ReactionScientificRecord(BaseModel):
             "reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`)."
         )
     )
-    #: How this entry is written relative to the query's reactants and products.
-    entry_orientation: EntryOrientation
+    #: How this entry is written relative to the query's reactants and products; null when the query names
+    #: neither side.
+    entry_orientation: EntryOrientation | None = None
     family: str | None = None
+    #: A family name outside the seeded families, as the depositor typed it; ``family`` is null then.
+    depositor_supplied: ReactionEntryDepositorSupplied | None = None
     review: RecordReviewBadge
     reactants: list[ReactionParticipantSummary]
     products: list[ReactionParticipantSummary]

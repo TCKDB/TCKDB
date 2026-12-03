@@ -34,6 +34,8 @@ function participantNodes(
     relationSuffix: string,
     moreTo: string | null,
     moreRelation: string,
+    /** What each side is called: reactant and product, or left and right beside an equation that states no direction. */
+    sideNames: readonly [string, string] = ["Reactant", "Product"],
 ): NeighbourNode[] {
     const unique = (list: readonly ParticipantInput[]) => {
         const seen = new Set<string>()
@@ -45,18 +47,18 @@ function participantNodes(
     }
     const labelOf = (p: ParticipantInput) => p.formula || p.smiles || p.entryRef
     const sides = [
-        { role: "Reactant", list: unique(reactants) },
-        { role: "Product", list: unique(products) },
+        { id: "reactant", role: sideNames[0], list: unique(reactants) },
+        { id: "product", role: sideNames[1], list: unique(products) },
     ]
     const labelCounts = new Map<string, number>()
     for (const { list } of sides) for (const p of list) labelCounts.set(labelOf(p), (labelCounts.get(labelOf(p)) ?? 0) + 1)
     const nodes: NeighbourNode[] = []
     let hidden = 0
-    for (const { role, list } of sides) {
+    for (const { id, role, list } of sides) {
         list.slice(0, perSide).forEach((p, index) => {
             const shared = (labelCounts.get(labelOf(p)) ?? 0) > 1 && !!p.smiles && p.smiles !== labelOf(p)
             nodes.push({
-                id: `${role.toLowerCase()}-${index}`,
+                id: `${id}-${index}`,
                 kind: "species-entry",
                 label: labelOf(p),
                 relation: `${role}${relationSuffix}`,
@@ -324,7 +326,7 @@ export function reactionOverviewNodes(input: {
     const firstName = first ? versionWords(first.position) : "the first version"
     nodes.push(...participantNodes(
         input.reactants, input.products, OVERVIEW_PARTICIPANTS_PER_SIDE, `, ${firstName}`, firstEntry,
-        `Listed on ${firstName}`,
+        `Listed on ${firstName}`, ["Left side", "Right side"],
     ))
     return nodes
 }

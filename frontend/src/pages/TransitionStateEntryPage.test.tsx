@@ -1513,6 +1513,18 @@ describe("TransitionStateEntryPage -- the redesigned page", () => {
         expect(within(section).queryByText("Reversible")).not.toBeInTheDocument()
     })
 
+    it("shows a family outside TCKDB's own in a note marked as the depositor's, not as the reaction's family", async () => {
+        withRecord({ reaction: { family: null, depositor_supplied: { reaction_family: "My Own family", reaction_family_source_note: "named in our group notes" } } })
+        page()
+        await screen.findByRole("heading", { level: 1, name: /^Transition state of/ })
+        const section = document.getElementById("reaction-context")?.closest("section") as HTMLElement
+        const family = within(section).getByText("Family", { selector: "dt" }).nextElementSibling as HTMLElement
+        expect(family.querySelector(".depositor-stated")?.textContent).toBe("Stated by the depositor: My Own family")
+        expect(family.textContent).not.toMatch(/not recorded/)
+        const note = within(section).getByRole("group", { name: "Family stated by the depositor" })
+        expect([...note.querySelectorAll("blockquote")].map((quote) => quote.textContent)).toEqual(["My Own family", "named in our group notes"])
+    })
+
     it("names the page from the reaction's codes: the h1 is a sentence, never a ref, and the tab title follows", async () => {
         withRecord()
         page()

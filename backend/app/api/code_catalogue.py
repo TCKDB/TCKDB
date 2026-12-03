@@ -2237,6 +2237,14 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "The output directory already has content. "
                 "Raised by the publication-deposit builder (backend/scripts/ops/build_publication_deposit.py) or the deposit service it wraps, an operator CLI with no HTTP route. No request can receive it. Catalogued so a client can import the spelling and so the closure guard checks it still exists; reclassify before exposing deposit building through an API."
             )),
+    ApiCode("orientation_requires_reaction_sides", 422, Surface.coded_exception,
+            "backend/app/services/scientific_read/reactions.py",
+            shape=Shape.relationship,
+            note=(
+                "GET /scientific/reactions/browse with orientation=as_queried or opposite and neither reactant_smiles "
+                "nor product_smiles. An orientation is relative to the sides a query names. context carries the "
+                "orientation sent."
+            )),
     ApiCode("owner_missing", 404, Surface.coded_exception,
             "backend/app/services/scientific_read/calculations.py"),
     ApiCode("parameter_renamed", 422, Surface.coded_exception,

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { levelOfTheorySchema, recordReviewSchema, entryFacetFields } from "./scientificSchemas"
+import { levelOfTheorySchema, recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { scientificSpeciesRecordSchema } from "./scientificSpeciesSchemas"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 
@@ -603,6 +603,8 @@ const reactionContextSchema = z.object({
     reaction_entry_ref: z.string().nullable().optional(),
     equation: z.string().nullable().optional(),
     family: z.string().nullable().optional(),
+    /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
+    depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
 }).passthrough()
 
 // Mirrors `calculationSummarySchema`'s own inline `software_release` shape
@@ -705,7 +707,11 @@ export const reactionBrowseRecordSchema = z.object({
     // How the entry is written against the query's sides: `as_queried`, `opposite` (the queried reactants sit on the
     // entry's product side) or `symmetric` (both sides are the same species). Absent when the read does not say.
     entry_orientation: z.string().nullable().optional(),
+    /** The entry's version number among the entries of its reaction. */
+    deposit_position: z.number().int().nullable().optional(),
     family: z.string().nullable().optional(),
+    /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
+    depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
     review: recordReviewSchema,
     reactants: z.array(reactionParticipantSchema),
     products: z.array(reactionParticipantSchema),

@@ -1898,15 +1898,17 @@ class TCKDBClient:
         :meth:`search_reactions` uses (``"as_queried"``, ``"opposite"``,
         ``"any"``).
 
-        The server default here is ``"as_queried"``: ``reactant_smiles``
-        matches only an entry's reactants as written and
-        ``product_smiles`` only its products. Pass ``orientation="any"``
-        to also match an entry written the other way round.
-        ``entry_orientation`` on each record says how that entry is
-        written relative to the query: ``"as_queried"``, ``"opposite"``
-        or ``"symmetric"`` (its two sides are the same species). Left
-        ``None`` here, the parameter is not sent and the server default
-        applies.
+        The server default with a side given is ``"as_queried"``:
+        ``reactant_smiles`` matches only an entry's reactants as written
+        and ``product_smiles`` only its products. Pass
+        ``orientation="any"`` to also match an entry written the other
+        way round. ``entry_orientation`` on each record says how that
+        entry is written relative to the query: ``"as_queried"``,
+        ``"opposite"`` or ``"symmetric"`` (its two sides are the same
+        species). With neither side given it is ``None``, and
+        ``"as_queried"`` or ``"opposite"`` is refused
+        (``orientation_requires_reaction_sides``). Left ``None`` here,
+        the parameter is not sent and the server default applies.
 
         Returns the parsed ``ScientificReactionSearchResponse`` JSON
         envelope -- field-for-field identical to ``search_reactions``'s

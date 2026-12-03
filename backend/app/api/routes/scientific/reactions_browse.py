@@ -125,13 +125,15 @@ def scientific_reactions_browse(
             "empty rather than a partial match on the ones that did."
         ),
     ),
-    orientation: ReactionOrientationQuery = Query(
-        ReactionOrientationQuery.as_queried,
+    orientation: ReactionOrientationQuery | None = Query(
+        None,
         description=(
             "Which side(s) of a stored entry ``reactant_smiles`` / ``product_smiles`` are matched against. "
-            "``as_queried`` (the default): ``reactant_smiles`` against the entry's reactants and "
-            "``product_smiles`` against its products. ``opposite``: the swap. ``any``: both. Every returned "
-            "record carries ``entry_orientation`` saying how the entry is written relative to the query."
+            "``as_queried`` (the default when a side is given): ``reactant_smiles`` against the entry's reactants "
+            "and ``product_smiles`` against its products. ``opposite``: the swap. ``any``: both. Every returned "
+            "record carries ``entry_orientation`` saying how the entry is written relative to the query. With "
+            "neither side given, ``entry_orientation`` is null and ``as_queried`` or ``opposite`` is refused "
+            "(422 ``orientation_requires_reaction_sides``)."
         ),
     ),
     has_kinetics: bool | None = Query(None),
@@ -169,8 +171,8 @@ def scientific_reactions_browse(
     descriptions and
     :func:`app.services.scientific_read.reactions.browse_reactions`.
 
-    ``orientation`` defaults to ``as_queried``; ``entry_orientation`` on each record reports how the entry is
-    written relative to the query.
+    ``orientation`` defaults to ``as_queried`` when a side is given; ``entry_orientation`` on each record reports how
+    the entry is written relative to the query, and is null when the query names neither side.
     """
     reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     request = caller_input(

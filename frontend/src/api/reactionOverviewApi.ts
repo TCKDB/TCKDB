@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { recordReviewSchema, entryFacetFields } from "./scientificSchemas"
+import { recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { listRequestEchoSchema, paginationSchema } from "./listEnvelope"
 import { pageQuery, parsePagedRef } from "../domain/paging"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
@@ -21,6 +21,8 @@ import { parseScientificResponse, requestScientificJson } from "./scientificTran
 
 const participantSchema = z.object({
     species_entry_ref: z.string(),
+    /** The species the entry belongs to; two entries of one species share it. */
+    species_ref: z.string().nullable().optional(),
     species_entry_label: z.string().nullable().optional(),
     ...entryFacetFields,
     smiles: z.string(),
@@ -41,6 +43,8 @@ const reactionRecordSchema = z.object({
     deposit_position: z.number().int(),
     equation: z.string(),
     family: z.string().nullable().optional(),
+    /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
+    depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
     review: recordReviewSchema,
     reactants: z.array(participantSchema),
     products: z.array(participantSchema),

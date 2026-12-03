@@ -170,6 +170,7 @@ def search_kinetics(
             deposit_position=r_record.deposit_position,
             equation=r_record.equation,
             family=r_record.family,
+            depositor_supplied=r_record.depositor_supplied,
             entry_orientation=r_record.entry_orientation,
             reactants=r_record.reactants,
             products=r_record.products,

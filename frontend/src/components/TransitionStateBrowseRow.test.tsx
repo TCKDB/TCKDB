@@ -161,6 +161,13 @@ describe("TransitionStateBrowseRow: absent family uses the muted/absent register
         expect(meta.querySelector(".absent")).toBeNull()
     })
 
+    it("marks a family outside TCKDB's own as the depositor's, and never reads not recorded", () => {
+        renderRow(record({ reaction: { reaction_ref: "rxn_one", reaction_entry_ref: "rxe_one", equation: "A = B", family: null, depositor_supplied: { reaction_family: "My Own family", reaction_family_source_note: "named in our group notes" } } }))
+        const row = document.querySelector(".ts-browse-row") as HTMLElement
+        expect(row.querySelector(".depositor-stated")?.textContent).toBe("Family stated by the depositor: My Own family")
+        expect(within(row).queryByText(/not recorded/)).not.toBeInTheDocument()
+    })
+
     it("renders 'family not recorded' in an absent-styled element, not indistinguishable plain text", () => {
         renderRow(record({ reaction: { reaction_ref: "rxn_one", reaction_entry_ref: "rxe_one", equation: "A = B", family: null } }))
         const row = document.querySelector(".ts-browse-row") as HTMLElement

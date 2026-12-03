@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { levelOfTheorySchema, recordReviewSchema } from "./scientificSchemas"
+import { levelOfTheorySchema, recordReviewSchema, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { listMetaOf, listRequestEchoSchema, paginationSchema, type ListMeta } from "./listEnvelope"
 import { pageQuery, type PageRequest } from "../domain/paging"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
@@ -56,6 +56,8 @@ const reactionContextSchema = z.object({
     reaction_entry_ref: z.string().nullable().optional(),
     equation: z.string().nullable().optional(),
     family: z.string().nullable().optional(),
+    /** A family the depositor stated that is not one of TCKDB's; `family` is null then. */
+    depositor_supplied: reactionEntryDepositorSuppliedSchema.nullable().optional(),
 }).passthrough()
 
 const evidenceSummarySchema = z.object({

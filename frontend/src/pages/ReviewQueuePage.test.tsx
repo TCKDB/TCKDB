@@ -661,6 +661,30 @@ describe("what a subject block shows", () => {
         expect(heading.textContent).toContain("(C9H8)")
     })
 
+    it("keeps the configuration that tells the two sides of a Z to E isomerisation apart", async () => {
+        meIs(curator)
+        queueIs([
+            subject(
+                [record({ record_type: "kinetics", container_type: "reaction_entry", container_ref: "rxe_diazene" })],
+                {
+                    subject_type: "reaction_entry",
+                    subject_ref: "rxe_diazene",
+                    chemistry: chemistry(),
+                    reaction: reactionEquation({
+                        reactants: [reactionParticipant({ species_entry_ref: "spe_cis", smiles: "N=N", formula: "H2N2", species_entry_kind: "minimum", electronic_state_kind: "ground", stereo_label: "Z", stereo_descriptor: "Z", stereo_resolution: "resolved" })],
+                        products: [reactionParticipant({ species_entry_ref: "spe_trans", smiles: "N=N", formula: "H2N2", species_entry_kind: "minimum", electronic_state_kind: "ground", stereo_label: "E", stereo_descriptor: "E", stereo_resolution: "resolved" })],
+                    }),
+                },
+            ),
+        ])
+        renderPage()
+
+        const section = await screen.findByText("rxe_diazene").then((el) => el.closest(".review-subject") as HTMLElement)
+        const heading = within(section).getByRole("heading", { level: 2 })
+        const chips = [...heading.querySelectorAll(".reaction-equation-chip")].map((chip) => chip.textContent)
+        expect(chips).toEqual([" · Z isomer", " · E isomer"])
+    })
+
     it("does NOT fall back when the same species appears on both sides of its own equation", async () => {
         // A catalyst-shaped equation: one species, same ref, on both
         // sides. That is correctly the same molecule rendering the same

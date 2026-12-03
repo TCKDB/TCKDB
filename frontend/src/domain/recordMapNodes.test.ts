@@ -195,7 +195,9 @@ describe("reactionOverviewNodes", () => {
         })
         expect(ids(nodes)).toEqual(["rxe_1", "rxe_2", "more-entries", "reactant-0", "product-0"])
         expect(nodes.slice(0, 2).map((n) => n.label)).toEqual(["Version 61", "Version 60"])
-        expect(byId(nodes, "reactant-0")?.relation).toBe("Reactant, Version 61")
+        // The reaction's title is a neutral equation, so its sides are named as the table names them.
+        expect(byId(nodes, "reactant-0")?.relation).toBe("Left side, Version 61")
+        expect(byId(nodes, "product-0")?.relation).toBe("Right side, Version 61")
         expect(byId(nodes, "more-entries")).toMatchObject({ label: "59 more under Reaction entries", to: "#entries-heading" })
     })
 

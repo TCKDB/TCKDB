@@ -1027,6 +1027,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `observation_identity_hint_conflict` | a relationship — read `context` |
 | `observation_identity_target_not_ground_state_minimum` | a relationship — read `context` |
 | `offset_too_large` | a relationship — read `context` |
+| `orientation_requires_reaction_sides` | a relationship — read `context` |
 | `output_log_signature_unrecognized` | a relationship — read `context` |
 | `parameter_renamed` | a relationship — read `context` |
 | `parameter_value_requires_key` | a thing |

@@ -50,6 +50,7 @@ import { useLoaded } from "../hooks/useLoaded"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useTransitionStateSiblings } from "../hooks/useTransitionStateSiblings"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { ReactionFamilyNote, ReactionFamilyValue } from "../components/ReactionFamilyValue"
 
 const statusLabel = (status: string) => status.replaceAll("_", " ")
 const isoDate = (value?: string | null) => (value ? value.slice(0, 10) : "not recorded")
@@ -412,7 +413,7 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
                         Reaction
                     </SectionHeading>
                     <dl className="kv-list">
-                        <div><dt>Family</dt><dd>{reaction.family ? statusLabel(reaction.family) : "not recorded"}</dd></div>
+                        <div><dt>Family</dt><dd><ReactionFamilyValue family={reaction.family} depositorSupplied={reaction.depositor_supplied} /></dd></div>
                         {reaction.reaction_ref && (
                             <div>
                                 <dt>Reaction record</dt>
@@ -422,6 +423,7 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
                             </div>
                         )}
                     </dl>
+                    <ReactionFamilyNote depositorSupplied={reaction.depositor_supplied} />
                 </section>
 
             {(siblings.length > 0 || (siblingsMeta?.pagination.total ?? 0) > 1) && (

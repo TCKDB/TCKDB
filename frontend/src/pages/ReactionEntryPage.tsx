@@ -38,6 +38,7 @@ import { participantChips } from "../domain/participantFacets"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationText } from "../domain/reactionEquation"
+import { ReactionFamilyNote, ReactionFamilyValue } from "../components/ReactionFamilyValue"
 
 /**
  * Reaction entry: the record page for one deposited `rxe_` entry. Its identity header builds its own markup because
@@ -60,10 +61,6 @@ export default function ReactionEntryPage() {
 
 function mapParticipant(participant: ReactionEntrySpeciesParticipant) {
     return { entryRef: participant.species_entry_ref, formula: participant.formula, smiles: participant.smiles }
-}
-
-function statusLabel(status: string): string {
-    return status.replaceAll("_", " ")
 }
 
 type NetworksState =
@@ -186,6 +183,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
                                     <ReactionEquation reactants={species.reactants} products={species.products} formulaOnly={formulaOnly} />
                                 </h1>
                                 <Lede>{reactionEntryLede(entry, { kinetics: kinetics.length, transitionStates: transitionStates.length })}</Lede>
+                                <ReactionFamilyNote depositorSupplied={entry.depositor_supplied} />
                                 <div className="record-identity-known">
                                     <dl className="kv-list record-identity-facts">
                                         <div>
@@ -199,7 +197,11 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
                                             <dt>All versions of this reaction</dt>
                                             <dd><RecordLink kind="reaction" to={`/reactions/${entry.reaction_ref}`} label="All versions" /></dd>
                                         </div>
-                                        <div><dt>Family</dt><dd>{entry.family ? statusLabel(entry.family) : <span className="record-identity-absent-inline">not recorded</span>}</dd></div>
+                                        <div><dt>Family</dt><dd>
+                                                {entry.family || entry.depositor_supplied
+                                                    ? <ReactionFamilyValue family={entry.family} depositorSupplied={entry.depositor_supplied} />
+                                                    : <span className="record-identity-absent-inline">not recorded</span>}
+                                            </dd></div>
                                         <div>
                                             <dt>Atom map</dt>
                                             <dd>

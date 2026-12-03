@@ -1,10 +1,10 @@
 import { equationNeedsStructure, type EquationParticipantInput } from "../domain/reactionEquation"
-import { orientationBasisWord, rateArrow, rateEquationSides, reversibleWord, type RateStatement } from "../domain/rateOrientation"
+import { orientationBasisWord, RATE_ARROW, rateEquationSides, reversibleWord, type RateStatement } from "../domain/rateOrientation"
 import { ReactionEquation } from "./ReactionEquation"
 
 /**
- * The rows that say what a rate is the rate of: the species it consumes and produces, how that relates to the entry
- * as written, and whether the record says the rate is reversible. Rendered inside a `<dl className="kv-list">`.
+ * The rows that say what a rate is the rate of: the species it consumes and produces (always written one way, consumed
+ * side first), how that relates to the entry as written, and whether the record says the rate is reversible. Rendered inside a `<dl className="kv-list">`.
  */
 export function RateOrientationFacts({ statement, participants }: {
     statement: RateStatement
@@ -25,7 +25,7 @@ export function RateOrientationFacts({ statement, participants }: {
                             <ReactionEquation
                                 reactants={sides.consumes}
                                 products={sides.produces}
-                                arrow={rateArrow(statement.reversible)}
+                                arrow={RATE_ARROW}
                                 formulaOnly={!equationNeedsStructure(sides.consumes, sides.produces)}
                             />
                         )

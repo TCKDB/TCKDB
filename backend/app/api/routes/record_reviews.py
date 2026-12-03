@@ -238,6 +238,7 @@ def list_review_queue_page(
                             formula=p.formula,
                             stoichiometry=p.stoichiometry,
                             participant_index=p.participant_index,
+                            **p.facets,
                         )
                         for p in subject.reaction.reactants
                     ],
@@ -249,6 +250,7 @@ def list_review_queue_page(
                             formula=p.formula,
                             stoichiometry=p.stoichiometry,
                             participant_index=p.participant_index,
+                            **p.facets,
                         )
                         for p in subject.reaction.products
                     ],

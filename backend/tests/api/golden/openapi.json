@@ -27222,8 +27222,25 @@
             "title": "Deposit Position",
             "type": "integer"
           },
+          "depositor_supplied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionEntryDepositorSupplied"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entry_orientation": {
-            "$ref": "#/components/schemas/EntryOrientation"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryOrientation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "equation": {
             "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
@@ -27282,7 +27299,6 @@
           "reaction_entry_ref",
           "deposit_position",
           "equation",
-          "entry_orientation",
           "reactants",
           "products",
           "reaction_entry_review"
@@ -46100,6 +46116,33 @@
         "title": "ReactionEnergyProfileResponse",
         "type": "object"
       },
+      "ReactionEntryDepositorSupplied": {
+        "description": "What the depositor of a reaction entry typed where TCKDB has no word of its own.\n\nDepositor text: show it as theirs, never as a TCKDB family, and do not filter on it.",
+        "properties": {
+          "reaction_family": {
+            "description": "The family name the depositor gave, outside TCKDB's seeded families.",
+            "title": "Reaction Family",
+            "type": "string"
+          },
+          "reaction_family_source_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The depositor's note on where that family name comes from.",
+            "title": "Reaction Family Source Note"
+          }
+        },
+        "required": [
+          "reaction_family"
+        ],
+        "title": "ReactionEntryDepositorSupplied",
+        "type": "object"
+      },
       "ReactionEntryRead": {
         "properties": {
           "created_at": {
@@ -46181,6 +46224,16 @@
           "deposit_position": {
             "title": "Deposit Position",
             "type": "integer"
+          },
+          "depositor_supplied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionEntryDepositorSupplied"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "equation": {
             "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
@@ -46954,6 +47007,17 @@
             "title": "Species Entry Ref",
             "type": "string"
           },
+          "species_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Ref"
+          },
           "stereo_descriptor": {
             "anyOf": [
               {
@@ -47109,8 +47173,25 @@
             "title": "Deposit Position",
             "type": "integer"
           },
+          "depositor_supplied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionEntryDepositorSupplied"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entry_orientation": {
-            "$ref": "#/components/schemas/EntryOrientation"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryOrientation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "equation": {
             "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
@@ -47169,7 +47250,6 @@
           "reaction_entry_ref",
           "deposit_position",
           "equation",
-          "entry_orientation",
           "review",
           "reactants",
           "products",
@@ -50593,8 +50673,29 @@
       },
       "ReviewQueueReactionParticipant": {
         "additionalProperties": false,
-        "description": "One participant in a reaction_entry subject's own equation.",
+        "description": "One participant in a reaction_entry subject's own equation, with the facets that tell two entries apart.",
         "properties": {
+          "electronic_state_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpeciesEntryStateKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "electronic_state_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Electronic State Label"
+          },
           "formula": {
             "anyOf": [
               {
@@ -50606,6 +50707,17 @@
             ],
             "title": "Formula"
           },
+          "isotope_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isotope Key"
+          },
           "participant_index": {
             "title": "Participant Index",
             "type": "integer"
@@ -50613,6 +50725,16 @@
           "smiles": {
             "title": "Smiles",
             "type": "string"
+          },
+          "species_entry_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StationaryPointKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "species_entry_label": {
             "anyOf": [
@@ -50629,9 +50751,52 @@
             "title": "Species Entry Ref",
             "type": "string"
           },
+          "stereo_descriptor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stereo Descriptor"
+          },
+          "stereo_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stereo Label"
+          },
+          "stereo_resolution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StereoResolution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "stoichiometry": {
             "title": "Stoichiometry",
             "type": "integer"
+          },
+          "term_symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term Symbol"
           }
         },
         "required": [
@@ -74652,6 +74817,16 @@
       "TransitionStateReactionContext": {
         "description": "Lightweight reaction-entry context for a TS / TS-entry record.\n\nCarries refs (always present when the underlying row exists) and a\nrendered ``equation`` string (``\"A + B = C + D\"``, the entry's two sides\nas it writes them; the arrow of a rate is on the kinetics record). ``family`` is the reaction-family name\nthe reaction entry states, when it states one.",
         "properties": {
+          "depositor_supplied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionEntryDepositorSupplied"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "equation": {
             "anyOf": [
               {
@@ -111761,7 +111936,7 @@
     },
     "/api/v1/scientific/reactions/browse": {
       "get": {
-        "description": "List reaction entries with no filter required, for a catalogue page.\n\nSame record shape as ``GET/POST /scientific/reactions/search``\n(:class:`~app.schemas.reads.scientific_reactions.ReactionScientificRecord`)\n-- equation, participants (with ``formula``/``stoichiometry``),\nreview, availability -- so a browse row and a search row render\nidentically. Unlike search, no filter is required: with none\nsupplied, every reaction entry in the corpus is a candidate.\n\n``limit`` is capped at 200 (default 50, matching\n``/reactions/search``); ``offset`` is capped by the hosted\n``public_max_offset`` setting via the shared pagination validator.\nDefault sort is ``review_rank ASC, has_kinetics DESC,\nhas_transition_state DESC, created_at DESC, id DESC`` -- the same\norder ``/reactions/search`` uses, in the species-browse style of\n\"review rank, then an availability flag, then recency, then id\".\nThere is no client-supplied ``sort=`` parameter to reject; this\noperation has none to accept.\n\n``reactant_smiles`` / ``product_smiles`` are each matched as a group\nagainst the stored side(s) selected by ``orientation``, not just\nspecies-by-species -- every SMILES within one parameter's group must\nland on the same stored side together; see the parameter\ndescriptions and\n:func:`app.services.scientific_read.reactions.browse_reactions`.\n\n``orientation`` defaults to ``as_queried``; ``entry_orientation`` on each record reports how the entry is\nwritten relative to the query.",
+        "description": "List reaction entries with no filter required, for a catalogue page.\n\nSame record shape as ``GET/POST /scientific/reactions/search``\n(:class:`~app.schemas.reads.scientific_reactions.ReactionScientificRecord`)\n-- equation, participants (with ``formula``/``stoichiometry``),\nreview, availability -- so a browse row and a search row render\nidentically. Unlike search, no filter is required: with none\nsupplied, every reaction entry in the corpus is a candidate.\n\n``limit`` is capped at 200 (default 50, matching\n``/reactions/search``); ``offset`` is capped by the hosted\n``public_max_offset`` setting via the shared pagination validator.\nDefault sort is ``review_rank ASC, has_kinetics DESC,\nhas_transition_state DESC, created_at DESC, id DESC`` -- the same\norder ``/reactions/search`` uses, in the species-browse style of\n\"review rank, then an availability flag, then recency, then id\".\nThere is no client-supplied ``sort=`` parameter to reject; this\noperation has none to accept.\n\n``reactant_smiles`` / ``product_smiles`` are each matched as a group\nagainst the stored side(s) selected by ``orientation``, not just\nspecies-by-species -- every SMILES within one parameter's group must\nland on the same stored side together; see the parameter\ndescriptions and\n:func:`app.services.scientific_read.reactions.browse_reactions`.\n\n``orientation`` defaults to ``as_queried`` when a side is given; ``entry_orientation`` on each record reports how\nthe entry is written relative to the query, and is null when the query names neither side.",
         "operationId": "scientific_reactions_browse_api_v1_scientific_reactions_browse_get",
         "parameters": [
           {
@@ -111825,14 +112000,21 @@
             }
           },
           {
-            "description": "Which side(s) of a stored entry ``reactant_smiles`` / ``product_smiles`` are matched against. ``as_queried`` (the default): ``reactant_smiles`` against the entry's reactants and ``product_smiles`` against its products. ``opposite``: the swap. ``any``: both. Every returned record carries ``entry_orientation`` saying how the entry is written relative to the query.",
+            "description": "Which side(s) of a stored entry ``reactant_smiles`` / ``product_smiles`` are matched against. ``as_queried`` (the default when a side is given): ``reactant_smiles`` against the entry's reactants and ``product_smiles`` against its products. ``opposite``: the swap. ``any``: both. Every returned record carries ``entry_orientation`` saying how the entry is written relative to the query. With neither side given, ``entry_orientation`` is null and ``as_queried`` or ``opposite`` is refused (422 ``orientation_requires_reaction_sides``).",
             "in": "query",
             "name": "orientation",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ReactionOrientationQuery",
-              "default": "as_queried",
-              "description": "Which side(s) of a stored entry ``reactant_smiles`` / ``product_smiles`` are matched against. ``as_queried`` (the default): ``reactant_smiles`` against the entry's reactants and ``product_smiles`` against its products. ``opposite``: the swap. ``any``: both. Every returned record carries ``entry_orientation`` saying how the entry is written relative to the query."
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ReactionOrientationQuery"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which side(s) of a stored entry ``reactant_smiles`` / ``product_smiles`` are matched against. ``as_queried`` (the default when a side is given): ``reactant_smiles`` against the entry's reactants and ``product_smiles`` against its products. ``opposite``: the swap. ``any``: both. Every returned record carries ``entry_orientation`` saying how the entry is written relative to the query. With neither side given, ``entry_orientation`` is null and ``as_queried`` or ``opposite`` is refused (422 ``orientation_requires_reaction_sides``).",
+              "title": "Orientation"
             }
           },
           {

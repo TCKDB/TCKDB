@@ -104,6 +104,13 @@ describe("ReactionBrowseRow: family", () => {
         expect(row.querySelector(".absent")).toBeNull()
     })
 
+    it("marks a family outside TCKDB's own as the depositor's, and never reads not recorded", () => {
+        renderRow({ ...record({ family: null }), depositor_supplied: { reaction_family: "My Own family", reaction_family_source_note: "named in our group notes" } } as ReactionBrowseRecord)
+        const row = document.querySelector(".reaction-browse-row") as HTMLElement
+        expect(row.querySelector(".depositor-stated")?.textContent).toBe("Family stated by the depositor: My Own family")
+        expect(within(row).queryByText(/not recorded/)).not.toBeInTheDocument()
+    })
+
     it("renders 'family not recorded' in the .absent register when family is null", () => {
         renderRow(record({ family: null }))
         const row = document.querySelector(".reaction-browse-row") as HTMLElement

@@ -588,11 +588,48 @@ def test_filters_echo_includes_direction(client, db_session):
     mirroring ``/reactions/search``'s ``request.filter.orientation``."""
     _entry(db_session, reactant_smiles="ECHODIR_A", product_smiles="ECHODIR_B")
 
-    default_body = client.get(_browse_url()).json()
+    default_body = client.get(_browse_url(reactant_smiles="ECHODIR_A")).json()
     assert default_body["request"]["filter"]["orientation"] == "as_queried"
 
     either_body = client.get(_browse_url(orientation="any")).json()
     assert either_body["request"]["filter"]["orientation"] == "any"
+
+    # No side named and no orientation asked for: none applied, so none echoed.
+    assert client.get(_browse_url()).json()["request"]["filter"]["orientation"] is None
+
+
+def test_with_no_sides_an_entry_has_no_orientation(client, db_session):
+    entry = _entry(db_session, reactant_smiles="NOS_A", product_smiles="NOS_B")
+    for url in (_browse_url(), _browse_url(orientation="any"), _browse_url(reactant_smiles="")):
+        response = client.get(url)
+        assert response.status_code == 200, response.text[:300]
+        (record,) = [r for r in response.json()["records"] if r["reaction_entry_ref"] == entry.public_ref]
+        assert record["entry_orientation"] is None
+
+
+def test_with_no_sides_a_one_way_orientation_is_refused(client, db_session):
+    _entry(db_session, reactant_smiles="NOR_A", product_smiles="NOR_B")
+    for value in ("as_queried", "opposite"):
+        for url in (_browse_url(orientation=value), _browse_url(orientation=value, reactant_smiles="", product_smiles="")):
+            response = client.get(url)
+            assert response.status_code == 422, response.text[:300]
+            body = response.json()
+            assert body["code"] == "orientation_requires_reaction_sides"
+            assert body["context"] == {"orientation": value}
+
+
+def test_with_a_side_every_orientation_is_accepted_and_labelled(client, db_session):
+    entry = _entry(db_session, reactant_smiles="WAS_A", product_smiles="WAS_B")
+
+    def label(**params):
+        response = client.get(_browse_url(**params))
+        assert response.status_code == 200, response.text[:300]
+        return [r["entry_orientation"] for r in response.json()["records"] if r["reaction_entry_ref"] == entry.public_ref]
+
+    assert label(reactant_smiles="WAS_A") == ["as_queried"]
+    assert label(reactant_smiles="WAS_A", orientation="as_queried") == ["as_queried"]
+    assert label(product_smiles="WAS_A", orientation="opposite") == ["opposite"]
+    assert label(product_smiles="WAS_A", orientation="any") == ["opposite"]
 
 
 def test_filters_echo_round_trips_multiple_smiles(client, db_session):

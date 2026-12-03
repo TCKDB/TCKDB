@@ -89,6 +89,7 @@ from app.db.models.thermo import Thermo
 from app.db.models.transport import Transport
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.schemas.fragments.rate_orientation import RateOrientation
+from app.schemas.reads.depositor_supplied import reaction_entry_depositor_supplied
 from app.schemas.reads.scientific_common import HiddenByDefault, OrderEcho, browse_order
 from app.services.reaction_orientation import Sides, participant_sides, rate_orientations, relation
 from app.services.reaction_resolution import reaction_stoichiometry_hash, refuse_reversible_parameter
@@ -794,10 +795,13 @@ def _reaction_entry_result(
     ``kinetics_count`` counts the kinetics records the request shows. ``orientation_vs_query`` says whether the
     entry is written the way the query is, the opposite way, or has two equal sides; it compares species, so an
     entry between two entries of one species (a Z to E isomerisation) reads ``symmetric``.
-    ``reaction_family`` is the stored identifier, what a client filters on; ``reaction_family_display`` is derived.
+    ``reaction_family`` is the seeded family the entry states, what a client filters on, and
+    ``reaction_family_display`` its display name; both are null for a family outside the seeded ones, whose text is
+    under ``depositor_supplied``.
     """
-    family_name = entry.reaction_family.name if entry.reaction_family else entry.reaction_family_raw
-    family_display = reaction_family_display_name(family_name) if family_name and family_name.strip() else None
+    family_name = entry.reaction_family.name if entry.reaction_family else None
+    family_display = reaction_family_display_name(family_name) if family_name else None
+    depositor_supplied = reaction_entry_depositor_supplied(entry.reaction_family_raw, entry.reaction_family_source_note)
 
     kinetics_count = session.scalar(
         visibility.restrict(
@@ -850,6 +854,7 @@ def _reaction_entry_result(
             "reaction_entry_id": entry.id,
             "reaction_family": family_name,
             "reaction_family_display": family_display,
+            "depositor_supplied": depositor_supplied.model_dump() if depositor_supplied else None,
             "kinetics_count": kinetics_count,
             "orientation_vs_query": _ORIENTATION_OF_RELATION[
                 relation(queried, participant_sides(participants, key=lambda p: species_of[p.species_entry_id]))

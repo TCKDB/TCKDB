@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { entryFacetFields } from "../api/scientificSchemas"
 
 /**
  * Runtime + static types for the record-review queue.
@@ -217,6 +218,7 @@ export const ReviewQueueReactionParticipantSchema = z.object({
     formula: z.string().nullable().default(null),
     stoichiometry: z.number().int(),
     participant_index: z.number().int(),
+    ...entryFacetFields,
 })
 export const ReviewQueueReactionEquationSchema = z.object({
     reactants: z.array(ReviewQueueReactionParticipantSchema),

@@ -144,7 +144,12 @@ from app.db.models.transition_state import TransitionStateEntry
 from app.services.record_containers import RecordContainer, resolve_record_containers
 from app.services.record_refs import resolve_record_public_refs
 from app.services.scientific_read.common import molecular_formula_expr
-from app.services.scientific_read.species_identity import STEREO_DISPLAY, species_entry_label_for
+from app.services.scientific_read.species_identity import (
+    ENTRY_FACET_COLUMNS,
+    STEREO_DISPLAY,
+    entry_facets_of,
+    species_entry_label_for,
+)
 
 #: Record types with a per-row disambiguating identity: grouping their OWN
 #: review row under their container would collide siblings that are
@@ -222,6 +227,8 @@ class ReactionEquationParticipant:
     formula: Optional[str]
     stoichiometry: int
     participant_index: int
+    #: The entry's computed facets, as ``entry_facets_of`` gives them.
+    facets: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -387,6 +394,7 @@ def _resolve_reaction_entry_chemistry(
             SpeciesEntry.electronic_state_label,
             SpeciesEntry.term_symbol,
             SpeciesEntry.isotope_key,
+            *ENTRY_FACET_COLUMNS,
             Species.id.label("species_id"),
             Species.smiles,
             molecular_formula_expr(Species.smiles, Species.kind).label("formula"),
@@ -426,6 +434,7 @@ def _resolve_reaction_entry_chemistry(
             formula=row.formula,
             stoichiometry=1,
             participant_index=row.participant_index,
+            facets=entry_facets_of(row),
         )
         seen[key] = participant
         bucket = (
