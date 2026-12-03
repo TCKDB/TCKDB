@@ -17,17 +17,17 @@ NASA_ARGS = {"coeffs_low": COEFFS, "coeffs_high": COEFFS, "t_low": 200, "t_mid":
 
 # Each enthalpy content form the builders can express, built through its factory.
 ENTHALPY_FORMS = {
-    "scalar_h298": lambda **kw: Thermo.scalar(h298_kj_mol=-241.8, **kw),
-    "nasa": lambda **kw: Thermo.nasa(**NASA_ARGS, **kw),
-    "points_h": lambda **kw: Thermo.points([{"temperature_k": 400, "h_kj_mol": -74.5}], **kw),
-    "points_g": lambda **kw: Thermo.points([{"temperature_k": 300, "g_kj_mol": -298.5}], **kw),
+    "scalar_h298": lambda **kw: Thermo.scalar(h298_kj_mol=-241.8, thermodynamic_target="equilibrium_ensemble", **kw),
+    "nasa": lambda **kw: Thermo.nasa(**NASA_ARGS, thermodynamic_target="equilibrium_ensemble", **kw),
+    "points_h": lambda **kw: Thermo.points([{"temperature_k": 400, "h_kj_mol": -74.5}], thermodynamic_target="equilibrium_ensemble", **kw),
+    "points_g": lambda **kw: Thermo.points([{"temperature_k": 300, "g_kj_mol": -298.5}], thermodynamic_target="equilibrium_ensemble", **kw),
 }
 # Forms with no enthalpy content.
 NO_ENTHALPY_FORMS = {
-    "scalar_s298": lambda **kw: Thermo.scalar(s298_j_mol_k=188.8, **kw),
-    "scalar_0k_only": lambda **kw: Thermo.scalar(enthalpy_formation_0k_kj_mol=-238.9, **kw),
+    "scalar_s298": lambda **kw: Thermo.scalar(s298_j_mol_k=188.8, thermodynamic_target="equilibrium_ensemble", **kw),
+    "scalar_0k_only": lambda **kw: Thermo.scalar(enthalpy_formation_0k_kj_mol=-238.9, thermodynamic_target="equilibrium_ensemble", **kw),
     "points_cp_s": lambda **kw: Thermo.points(
-        [{"temperature_k": 400, "cp_j_mol_k": 35.0, "s_j_mol_k": 200.0}], **kw),
+        [{"temperature_k": 400, "cp_j_mol_k": 35.0, "s_j_mol_k": 200.0}], thermodynamic_target="equilibrium_ensemble", **kw),
 }
 
 with_enthalpy = pytest.mark.parametrize("make", list(ENTHALPY_FORMS.values()), ids=list(ENTHALPY_FORMS))

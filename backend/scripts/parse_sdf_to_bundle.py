@@ -16,9 +16,13 @@ import argparse
 import csv
 import json
 import re
+import sys
 from pathlib import Path
 
 from tckdb_schemas.enthalpy_reference import enthalpy_reference_error
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.arc_ingestion.thermo_target import arc_thermo_target, conformer_key
 
 _CALMOLK_TO_JMOLK = 4.184
 _KJMOL_TO_HARTREE = 1.0 / 2625.5
@@ -84,6 +88,7 @@ def _parse_sdf_mol(mol_text: str) -> dict:
         "thermo_class": data.get("thermo_class"),
         "polynomials": data.get("polynomials"),
         "frequencies_cm1": data.get("frequencies_cm1"),
+        "modes": data.get("modes"),
         "ZPE_kJmol": _safe_float(data.get("ZPE_kJmol")),
         "frequency_value": data.get("frequency_value"),  # for TS imag freq
         "ts_imag_freq_cm1": _safe_float(data.get("ts_imag_freq_cm1")),
@@ -124,6 +129,26 @@ def _parse_nasa(polynomials_str: str) -> dict | None:
         "b1": c2[0], "b2": c2[1], "b3": c2[2], "b4": c2[3],
         "b5": c2[4], "b6": c2[5], "b7": c2[6],
     }
+
+
+_ROTOR_MODE = re.compile(r"\b(?:HinderedRotor|FreeRotor)\s*\(")
+
+
+def _thermo_target(mol: dict, species: dict) -> dict:
+    """The target the block's thermo states, by the rule ARC payloads follow.
+
+    A hindered or free rotor among the block's ``modes`` is a rotor the
+    statmech uses.
+    """
+    rotors_used = len(_ROTOR_MODE.findall(mol.get("modes") or ""))
+    try:
+        _, kind = arc_thermo_target(mol["smiles"], rotors_used=rotors_used, rotor_scans=0)
+        target = {"kind": kind}
+        if kind == "single_conformer":
+            target["conformer_key"] = conformer_key(species)
+    except ValueError as exc:
+        raise ValueError(f"thermo_target_required: {species['key']}: {exc}") from exc
+    return target
 
 
 def _build_species(mol: dict, key: str, enthalpy_reference_kind: str | None) -> dict:
@@ -201,6 +226,7 @@ def _build_species(mol: dict, key: str, enthalpy_reference_kind: str | None) -> 
             code, message = error
             raise ValueError(f"{code}: {message}")
 
+        thermo["thermodynamic_target"] = _thermo_target(mol, species)
         species["thermo"] = thermo
 
     return species

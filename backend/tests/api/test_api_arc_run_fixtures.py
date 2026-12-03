@@ -22,10 +22,13 @@ Five payloads are a documented exception: they carry a
 ``transition_state``-side ``bac_total`` of value ``0.0`` with no
 components, which is exactly the false shape
 ``assert_bac_total_has_required_components`` exists to refuse. The
-payloads are kept byte-for-byte as ARC produced them -- they are the only
-in-repo evidence of what a real producer actually emits, defect included --
-and this file asserts the refusal directly against them rather than
-silently dropping or editing them. ``tckdb_payloads_trimmed_264/`` carries
+payloads keep the scientific content ARC produced, that entry included --
+they are the only in-repo evidence of what a real producer emits -- and
+this file asserts the refusal directly against them rather than silently
+dropping or editing it. They are not byte-for-byte ARC output: a field the
+upload contract requires and ARC did not send is stated on them
+(``thermodynamic_target``, by ``declare_thermo_target.py`` beside the
+runs), and a field the contract removed is removed. ``tckdb_payloads_trimmed_264/`` carries
 a derived copy of each (everything unchanged except that one entry) for the
 one test below whose subject has nothing to do with this defect and needs
 the upload to succeed; see the ``NOTE.md`` beside each trimmed copy.

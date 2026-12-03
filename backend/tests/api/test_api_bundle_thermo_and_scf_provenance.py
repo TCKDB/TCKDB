@@ -240,6 +240,7 @@ def test_reaction_bundle_thermo_records_its_source_calculations(client, db_sessi
             {"calculation_key": "h-freq", "role": "freq"},
             {"calculation_key": "h-sp", "role": "sp"},
         ],
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "h-conf"},
     }
 
     resp = client.post("/api/v1/uploads/computed-reaction", json=bundle)
@@ -276,6 +277,7 @@ def test_reaction_bundle_thermo_source_role_must_match_calculation_type(client):
     bundle["species"][0]["thermo"] = {"enthalpy_reference_kind": "formation_298k",
         "h298_kj_mol": 217.998,
         "source_calculations": [{"calculation_key": "h-freq", "role": "sp"}],
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "h-conf"},
     }
 
     resp = client.post("/api/v1/uploads/computed-reaction", json=bundle)
@@ -294,6 +296,7 @@ def test_reaction_bundle_thermo_source_must_belong_to_its_own_species(client):
     bundle["species"][0]["thermo"] = {"enthalpy_reference_kind": "formation_298k",
         "h298_kj_mol": 217.998,
         "source_calculations": [{"calculation_key": "h2-sp", "role": "sp"}],
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "h-conf"},
     }
 
     resp = client.post("/api/v1/uploads/computed-reaction", json=bundle)
@@ -311,6 +314,7 @@ def test_reaction_bundle_thermo_source_key_must_exist(client):
     bundle["species"][0]["thermo"] = {"enthalpy_reference_kind": "formation_298k",
         "h298_kj_mol": 217.998,
         "source_calculations": [{"calculation_key": "h-spp", "role": "sp"}],
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "h-conf"},
     }
 
     resp = client.post("/api/v1/uploads/computed-reaction", json=bundle)
@@ -339,8 +343,9 @@ def test_reaction_bundle_thermo_provenance_overrides_the_bundle_default(
     bundle["species"][0]["thermo"] = {"enthalpy_reference_kind": "formation_298k",
         "h298_kj_mol": 217.998,
         "software_release": {"name": "MultiWell", "version": "2023"},
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
-    bundle["species"][1]["thermo"] = {"enthalpy_reference_kind": "formation_298k", "h298_kj_mol": 0.0}
+    bundle["species"][1]["thermo"] = {"enthalpy_reference_kind": "formation_298k", "h298_kj_mol": 0.0, "thermodynamic_target": {"kind": "equilibrium_ensemble"}}
 
     resp = client.post("/api/v1/uploads/computed-reaction", json=bundle)
     assert resp.status_code == 201, resp.text[:800]
@@ -367,6 +372,7 @@ def test_reaction_bundle_thermo_records_its_literature(client, db_session):
             "journal": "J. Chem. Phys.",
             "doi": "10.1000/tckdb.bundle.thermo.lit",
         },
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
 
     resp = client.post("/api/v1/uploads/computed-reaction", json=bundle)
@@ -390,6 +396,7 @@ def test_a_calculation_still_owns_one_thermo_role_once(client):
             {"calculation_key": "h-sp", "role": "sp"},
             {"calculation_key": "h-sp", "role": "sp"},
         ],
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "h-conf"},
     }
 
     resp = client.post("/api/v1/uploads/computed-reaction", json=bundle)
@@ -412,6 +419,7 @@ def test_calculation_rows_are_shared_not_duplicated_by_thermo_links(
     bundle["species"][0]["thermo"] = {"enthalpy_reference_kind": "formation_298k",
         "h298_kj_mol": 217.998,
         "source_calculations": [{"calculation_key": "h-sp", "role": "sp"}],
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "h-conf"},
     }
 
     resp = client.post("/api/v1/uploads/computed-reaction", json=bundle)
@@ -455,7 +463,7 @@ class TestSpeciesBundleLevelWorkflowTool:
     def test_thermo_inherits_the_bundle_level_tool(self, client, db_session):
         bundle = _species_bundle(
             workflow_tool_release=dict(_ARC),
-            thermo={"enthalpy_reference_kind": "formation_298k", "scientific_origin": "computed", "h298_kj_mol": 218.0},
+            thermo={"enthalpy_reference_kind": "formation_298k", "scientific_origin": "computed", "h298_kj_mol": 218.0, "thermodynamic_target": {"kind": "equilibrium_ensemble"}},
         )
         resp = client.post("/api/v1/uploads/computed-species", json=bundle)
         assert resp.status_code == 201, resp.text[:800]
@@ -484,6 +492,7 @@ class TestSpeciesBundleLevelWorkflowTool:
                 "scientific_origin": "computed",
                 "h298_kj_mol": 218.0,
                 "workflow_tool_release": {"name": "Arkane", "version": "3.2"},
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             },
             statmech={"external_symmetry": 1, "statmech_treatment": "rrho"},
         )
@@ -512,7 +521,7 @@ class TestSpeciesBundleLevelWorkflowTool:
         """The 201 body must not report the filled-in field as missing."""
         bundle = _species_bundle(
             workflow_tool_release=dict(_ARC),
-            thermo={"enthalpy_reference_kind": "formation_298k", "scientific_origin": "computed", "h298_kj_mol": 218.0},
+            thermo={"enthalpy_reference_kind": "formation_298k", "scientific_origin": "computed", "h298_kj_mol": 218.0, "thermodynamic_target": {"kind": "equilibrium_ensemble"}},
             statmech={"external_symmetry": 1, "statmech_treatment": "rrho"},
         )
         resp = client.post("/api/v1/uploads/computed-species", json=bundle)
@@ -526,7 +535,7 @@ class TestSpeciesBundleLevelWorkflowTool:
     def test_a_bundle_that_names_no_tool_still_warns(self, client):
         """The red half: silence is still reported as silence."""
         bundle = _species_bundle(
-            thermo={"enthalpy_reference_kind": "formation_298k", "scientific_origin": "computed", "h298_kj_mol": 218.0},
+            thermo={"enthalpy_reference_kind": "formation_298k", "scientific_origin": "computed", "h298_kj_mol": 218.0, "thermodynamic_target": {"kind": "equilibrium_ensemble"}},
         )
         resp = client.post("/api/v1/uploads/computed-species", json=bundle)
         assert resp.status_code == 201, resp.text[:800]
@@ -545,7 +554,7 @@ class TestSpeciesBundleLevelWorkflowTool:
         """
         bundle = _species_bundle(
             note="this note goes nowhere",
-            thermo={"enthalpy_reference_kind": "formation_298k", "scientific_origin": "computed", "h298_kj_mol": 218.0},
+            thermo={"enthalpy_reference_kind": "formation_298k", "scientific_origin": "computed", "h298_kj_mol": 218.0, "thermodynamic_target": {"kind": "equilibrium_ensemble"}},
         )
         resp = client.post("/api/v1/uploads/computed-species", json=bundle)
         assert resp.status_code == 201, resp.text[:800]

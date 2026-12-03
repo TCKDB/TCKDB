@@ -87,6 +87,7 @@ def _request(smiles: str = "O", **overrides) -> ThermoUploadRequest:
         "enthalpy_reference_kind": "formation_298k",
         "species_entry": {"smiles": smiles, "charge": 0, "multiplicity": 1},
         "scientific_origin": "computed",
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     base.update(overrides)
     return ThermoUploadRequest(**base)

@@ -111,6 +111,7 @@ def _thermo(**overrides) -> dict:
         "species_entry": _SPECIES,
         "scientific_origin": "computed",
         "h298_kj_mol": 146.7,
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     body.update(overrides)
     return body

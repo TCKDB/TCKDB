@@ -247,6 +247,7 @@ class TestIdempotentReplayDoesNotDuplicateSubmission:
             "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2},
             "scientific_origin": "computed",
             "h298_kj_mol": 217.998,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         }
         headers = {KEY_HEADER: "thermo-submission-idem-key-001"}
 

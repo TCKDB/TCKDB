@@ -93,6 +93,7 @@ def _thermo_request(**overrides) -> ThermoUploadRequest:
         "tmin_k": 200.0,
         "tmax_k": 3000.0,
         "note": "water reference",
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     base.update(overrides)
     return ThermoUploadRequest(**base)
@@ -268,6 +269,7 @@ def test_persist_thermo_source_calculations_link_by_role(db_conn) -> None:
                         role=ThermoCalculationRole.freq,
                     ),
                 ],
+                thermodynamic_target_kind="equilibrium_ensemble",
             ),
         )
 
@@ -530,6 +532,7 @@ def test_persist_thermo_raises_on_unknown_source_calculation(db_conn) -> None:
                                     role=ThermoCalculationRole.sp,
                                 ),
                             ],
+                            thermodynamic_target_kind="equilibrium_ensemble",
                         ),
                     )
         except IntegrityError:
@@ -563,6 +566,7 @@ def test_schema_rejects_duplicate_source_calculation_role_pairs(db_conn) -> None
                         role=ThermoCalculationRole.sp,
                     ),
                 ],
+                thermodynamic_target_kind="equilibrium_ensemble",
             )
 
 
@@ -599,6 +603,7 @@ def test_schema_rejects_empty_scientific_thermo_payload(db_conn) -> None:
             species_entry=dict(empty_species),
             scientific_origin="computed",
             note="identity-only, no science",
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
     # DB-clean check: no new thermo / nasa / point rows resulted from the
@@ -634,6 +639,7 @@ def test_scalar_only_thermo_upload_is_valid(db_conn) -> None:
                 scientific_origin="computed",
                 h298_kj_mol=-200.7,
                 s298_j_mol_k=239.7,
+                thermodynamic_target={"kind": "equilibrium_ensemble"},
             ),
         )
         assert thermo.id is not None
@@ -658,6 +664,7 @@ def test_nasa_only_thermo_upload_is_valid(db_conn) -> None:
                 enthalpy_reference_kind="formation_298k", species_entry=dict(distinct),
                 scientific_origin="computed",
                 nasa=_nasa_block(),
+                thermodynamic_target={"kind": "equilibrium_ensemble"},
             ),
         )
         assert thermo.id is not None
@@ -685,6 +692,7 @@ def test_points_only_thermo_upload_is_valid(db_conn) -> None:
                 scientific_origin="computed",
                 enthalpy_reference_kind="formation_298k",
                 points=_thermo_points(),
+                thermodynamic_target={"kind": "equilibrium_ensemble"},
             ),
         )
         assert thermo.id is not None
@@ -739,6 +747,7 @@ def test_thermo_upload_persists_source_calculations_via_upload(db_conn) -> None:
         source_calculations=[
             {"calculation_key": "sp1", "role": "sp"},
         ],
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
 
     with Session(db_conn) as session, session.begin():
@@ -774,6 +783,7 @@ def test_thermo_upload_with_multiple_source_calculations_and_roles(db_conn) -> N
             {"calculation_key": "sp_cc", "role": "sp"},
             {"calculation_key": "freq_dft", "role": "freq"},
         ],
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
 
     with Session(db_conn) as session, session.begin():
@@ -826,6 +836,7 @@ def test_applied_correction_source_calculation_key_resolves_to_id(db_conn) -> No
                 "source_calculation_key": "freq_for_fsf",
             }
         ],
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
 
     with Session(db_conn) as session, session.begin():
@@ -863,6 +874,7 @@ def test_schema_rejects_source_calculation_with_undefined_key() -> None:
             source_calculations=[
                 {"calculation_key": "does_not_exist", "role": "sp"},
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 
@@ -877,6 +889,7 @@ def test_schema_rejects_duplicate_calculation_keys() -> None:
                 {"key": "sp1", "calculation": _sp_calc_payload()},
                 {"key": "sp1", "calculation": _sp_calc_payload()},
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 
@@ -894,6 +907,7 @@ def test_schema_rejects_duplicate_source_calculation_pairs_on_upload() -> None:
                 {"calculation_key": "sp1", "role": "sp"},
                 {"calculation_key": "sp1", "role": "sp"},
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 
@@ -919,6 +933,7 @@ def test_schema_rejects_applied_correction_with_undefined_source_calc_key() -> N
                     "source_calculation_key": "ghost",
                 }
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 
@@ -986,6 +1001,7 @@ def test_applied_correction_with_wrong_owner_source_calc_leaves_no_partial(
                 "source_calculation_key": "freq1",
             }
         ],
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
 
     real_check = thermo_module.assert_calculation_owned_by
@@ -1065,6 +1081,7 @@ def test_child_nasa_failure_rolls_back_parent_thermo(db_conn) -> None:
                             role=ThermoCalculationRole.sp,
                         ),
                     ],
+                    thermodynamic_target_kind="equilibrium_ensemble",
                 ),
             )
             # session.begin() context will call commit on exit; the FK
@@ -1138,6 +1155,7 @@ def test_thermo_upload_links_existing_calculation_ids_for_opt_freq_sp(
                 {"existing_calculation_id": calc_freq.id, "role": "freq"},
                 {"existing_calculation_id": calc_sp.id, "role": "sp"},
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
         thermo = persist_thermo_upload(session, request)
@@ -1186,6 +1204,7 @@ def test_thermo_upload_with_existing_calc_id_creates_no_duplicate_calc(
                 source_calculations=[
                     {"existing_calculation_id": calc.id, "role": "sp"},
                 ],
+                thermodynamic_target={"kind": "equilibrium_ensemble"},
             ),
         )
 
@@ -1227,6 +1246,7 @@ def test_thermo_upload_mixed_inline_and_existing_calc_references(db_conn) -> Non
                 {"calculation_key": "sp_inline", "role": "sp"},
                 {"existing_calculation_id": existing_freq.id, "role": "freq"},
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
         thermo = persist_thermo_upload(session, request)
@@ -1275,6 +1295,7 @@ def test_thermo_upload_existing_calc_id_not_found_raises_not_found(
         source_calculations=[
             {"existing_calculation_id": 999_999_999, "role": "sp"},
         ],
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
 
     with pytest.raises(NotFoundError) as excinfo:
@@ -1314,6 +1335,7 @@ def test_thermo_upload_existing_calc_id_wrong_species_entry_raises_422(
                 source_calculations=[
                     {"existing_calculation_id": calc_a.id, "role": "sp"},
                 ],
+                thermodynamic_target={"kind": "equilibrium_ensemble"},
             )
             persist_thermo_upload(session, request)
 
@@ -1347,6 +1369,7 @@ def test_thermo_upload_role_freq_with_opt_calc_raises_422(db_conn) -> None:
                     source_calculations=[
                         {"existing_calculation_id": calc_opt.id, "role": "freq"},
                     ],
+                    thermodynamic_target={"kind": "equilibrium_ensemble"},
                 ),
             )
 
@@ -1372,6 +1395,7 @@ def test_thermo_upload_role_sp_with_freq_calc_raises_422(db_conn) -> None:
                     source_calculations=[
                         {"existing_calculation_id": calc_freq.id, "role": "sp"},
                     ],
+                    thermodynamic_target={"kind": "equilibrium_ensemble"},
                 ),
             )
 
@@ -1395,6 +1419,7 @@ def test_thermo_upload_inline_calc_role_type_mismatch_raises_422(db_conn) -> Non
                     source_calculations=[
                         {"calculation_key": "freq1", "role": "opt"},
                     ],
+                    thermodynamic_target={"kind": "equilibrium_ensemble"},
                 ),
             )
 
@@ -1419,6 +1444,7 @@ def test_schema_rejects_both_calculation_key_and_existing_id_set() -> None:
                     "role": "sp",
                 }
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 
@@ -1434,6 +1460,7 @@ def test_schema_rejects_neither_calculation_key_nor_existing_id_set() -> None:
             source_calculations=[
                 {"role": "sp"},
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 
@@ -1447,6 +1474,7 @@ def test_schema_rejects_existing_calculation_id_zero_or_negative() -> None:
             source_calculations=[
                 {"existing_calculation_id": 0, "role": "sp"},
             ],
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
 
 
@@ -1475,6 +1503,7 @@ def test_schema_allows_role_composite_with_any_calc_type(db_conn) -> None:
                         "role": "composite",
                     },
                 ],
+                thermodynamic_target={"kind": "equilibrium_ensemble"},
             ),
         )
         links = session.scalars(
@@ -1547,6 +1576,7 @@ def test_thermo_upload_defaults_phase_leaves_pressure_unset(db_conn) -> None:
         enthalpy_reference_kind="formation_298k", species_entry=dict(distinct),
         scientific_origin="computed",
         h298_kj_mol=-187.8,
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     assert request.reference_pressure_bar is None
     assert request.phase == PhaseKind.gas
@@ -1585,6 +1615,7 @@ def test_non_computed_origin_does_not_default_phase_or_pressure(
         scientific_origin=origin,
         h298_kj_mol=-393.5,
         s298_j_mol_k=213.8,
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     # Schema-level: defaults are not applied for non-computed origins.
     assert request.reference_pressure_bar is None
@@ -1603,6 +1634,7 @@ def test_computed_origin_defaults_phase_not_pressure(db_conn) -> None:
         enthalpy_reference_kind="formation_298k", species_entry={"smiles": "CCCCCCCCCCC", "charge": 0, "multiplicity": 1},
         scientific_origin="computed",
         h298_kj_mol=-270.8,
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     assert request.reference_pressure_bar is None
     assert request.phase == PhaseKind.gas
@@ -1624,6 +1656,7 @@ def test_explicit_reference_state_honored_for_experimental_origin(
         h298_kj_mol=-460.0,
         phase=PhaseKind.liquid.value,
         reference_pressure_bar=1.01325,
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     assert request.phase == PhaseKind.liquid
     assert request.reference_pressure_bar == pytest.approx(1.01325)
@@ -1644,6 +1677,7 @@ def test_explicit_none_phase_honored_for_computed_origin() -> None:
         h298_kj_mol=-241.8,
         phase=None,
         reference_pressure_bar=None,
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     assert request.phase is None
     assert request.reference_pressure_bar is None
@@ -1665,6 +1699,7 @@ def test_thermo_upload_links_existing_statmech(db_conn) -> None:
                 scientific_origin="computed",
                 h298_kj_mol=-155.0,
                 existing_statmech_id=statmech.id,
+                thermodynamic_target={"kind": "equilibrium_ensemble"},
             ),
         )
 
@@ -1695,6 +1730,7 @@ def test_thermo_upload_statmech_not_found_raises_not_found(db_conn) -> None:
                     scientific_origin="computed",
                     h298_kj_mol=-155.0,
                     existing_statmech_id=999_999_999,
+                    thermodynamic_target={"kind": "equilibrium_ensemble"},
                 ),
             )
     assert excinfo.value.code == "unknown_statmech_ref"
@@ -1732,6 +1768,7 @@ def test_thermo_upload_statmech_wrong_species_entry_raises_422(db_conn) -> None:
                     scientific_origin="computed",
                     h298_kj_mol=146.7,
                     existing_statmech_id=statmech_a.id,
+                    thermodynamic_target={"kind": "equilibrium_ensemble"},
                 ),
             )
     assert exc_info.value.code == "thermo_statmech_owner_mismatch"

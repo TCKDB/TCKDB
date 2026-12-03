@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.187.0 - 2026-12-03
+
+**Breaking.** `thermodynamic_target` is required on every thermo block: `ThermoUploadRequest` (also inside a contribution bundle), `ThermoInBundle` and `BundleThermoIn`. A block that omits it or sends `null` is refused with `thermo_target_required` (422; `context.field` is `thermodynamic_target`). The server never defaults or infers it.
+
+- State `{"kind": "equilibrium_ensemble"}` when the values describe the species' thermally equilibrated conformer ensemble.
+- State `{"kind": "single_conformer", ...}` when they describe one conformer: `conformer_key` names a conformer of the same upload, `conformer_group_ref` a stored conformer group on `POST /uploads/thermo`.
+- `tckdb_schemas.thermo_declarations` gains `require_thermo_target` and `W_THERMO_TARGET_REQUIRED`.
+
 ## 0.186.0 - 2026-12-03
 
 Breaking for a producer of `NetworkPDepUploadRequest`: `solve.me_method` is no longer free text, and a `computed` solve must state three settings.

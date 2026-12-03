@@ -107,6 +107,7 @@ def _thermo_payload(links: list[tuple[int, str]], **extra) -> dict:
         "scientific_origin": "computed",
         "h298_kj_mol": -241.8,
         "source_calculations": [{"existing_calculation_id": cid, "role": role} for cid, role in links],
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     payload.update(extra)
     return payload
@@ -393,6 +394,7 @@ def _inline_thermo(calcs: dict[str, dict], links: list[tuple[str, str]]) -> dict
         "h298_kj_mol": -241.8,
         "calculations": [{"key": key, "calculation": calc} for key, calc in calcs.items()],
         "source_calculations": [{"calculation_key": key, "role": role} for key, role in links],
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
 
 

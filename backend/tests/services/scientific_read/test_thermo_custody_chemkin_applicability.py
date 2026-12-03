@@ -28,7 +28,7 @@ from tests.schemas.test_thermo_creation_strictness import IDENTITY, nasa7
 def test_zero_kelvin_custody(db_session, state):
     values = {**state, "enthalpy_formation_0k_kj_mol": 0,
               "enthalpy_formation_0k_uncertainty_kj_mol": 0.125}
-    thermo = persist_thermo_upload(db_session, ThermoUploadRequest(species_entry=IDENTITY, **values))
+    thermo = persist_thermo_upload(db_session, ThermoUploadRequest(species_entry=IDENTITY, thermodynamic_target=EQUILIBRIUM, **values))
     db_session.flush()
     db_session.expire_all()
     read = get_species_thermo(db_session, species_entry_id=thermo.species_entry_id,
@@ -45,11 +45,13 @@ def test_zero_kelvin_custody(db_session, state):
     for projection in (selected, replay):
         assert {key: projection[key] for key in values} == values
 
+EQUILIBRIUM = {"kind": "equilibrium_ensemble"}
+
 
 def test_historical_incomplete_thermo_readable_but_not_replayable(db_session):
     from app.db.models.thermo import ThermoNASA
 
-    thermo = persist_thermo_upload(db_session, ThermoUploadRequest(enthalpy_reference_kind="formation_298k", species_entry=IDENTITY, h298_kj_mol=0))
+    thermo = persist_thermo_upload(db_session, ThermoUploadRequest(enthalpy_reference_kind="formation_298k", species_entry=IDENTITY, thermodynamic_target=EQUILIBRIUM, h298_kj_mol=0))
     db_session.add(ThermoNASA(thermo_id=thermo.id, a1=3.5))
     db_session.flush()
     db_session.expire_all()
@@ -106,7 +108,7 @@ def test_inventory_reports_pending_incompatible_jobs_without_rewriting(db_sessio
     from app.db.models.common import UploadJobKind, UploadJobStatus
     from app.db.models.upload_job import UploadJob
 
-    payload = {"enthalpy_reference_kind": "formation_298k", "species_entry": IDENTITY, "nasa": {}}
+    payload = {"enthalpy_reference_kind": "formation_298k", "species_entry": IDENTITY, "thermodynamic_target": EQUILIBRIUM, "nasa": {}}
     job = UploadJob(kind=UploadJobKind.thermo, status=UploadJobStatus.queued, payload=payload)
     db_session.add(job)
     db_session.flush()

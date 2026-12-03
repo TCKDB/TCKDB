@@ -249,6 +249,7 @@ def _thermo_request(**overrides) -> ThermoUploadRequest:
         "scientific_origin": "computed",
         "h298_kj_mol": -241.8,
         "s298_j_mol_k": 188.8,
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     base.update(overrides)
     return ThermoUploadRequest(**base)

@@ -407,6 +407,7 @@ def _thermo_payload(smiles: str, **overrides) -> dict:
         "species_entry": {"smiles": smiles, "charge": 0, "multiplicity": 1},
         "scientific_origin": "computed",
         "h298_kj_mol": -83.7,
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     base.update(overrides)
     return base
@@ -529,6 +530,7 @@ class TestOptimisationMayServeTheSinglePointRole:
                 "source_calculations": [
                     {"calculation_key": "opt0", "role": "sp"}
                 ],
+                "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
             }
         )
         resp = client.post("/api/v1/uploads/computed-species", json=payload)
@@ -1169,6 +1171,7 @@ class TestSpeciesBundleConformerSourceKeys:
                 "applied_energy_corrections": [
                     _aec_total(source_conformer_key="not-a-conformer")
                 ],
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             }
         )
         resp = client.post("/api/v1/uploads/computed-species", json=payload)
@@ -1187,6 +1190,7 @@ class TestSpeciesBundleConformerSourceKeys:
                 "applied_energy_corrections": [
                     _aec_total(source_conformer_key="c0")
                 ],
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             }
         )
         resp = client.post("/api/v1/uploads/computed-species", json=payload)

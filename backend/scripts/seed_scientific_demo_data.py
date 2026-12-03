@@ -60,6 +60,7 @@ from app.db.models.common import (
     SpeciesEntryStateKind,
     StationaryPointKind,
     StereoKind,
+    ThermoTargetKind,
     ValidationStatus,
 )
 from app.db.models.geometry import Geometry
@@ -277,6 +278,8 @@ def _make_thermo(
         reference_pressure_bar=1.0,
         nasa=nasa,
         note=DEMO_NOTE,
+        # Illustrative values that name no conformer.
+        thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble,
     )
     assert_enthalpy_reference(payload)
     return persist_thermo(session, payload)

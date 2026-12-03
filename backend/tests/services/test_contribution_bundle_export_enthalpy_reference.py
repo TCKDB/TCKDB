@@ -36,7 +36,13 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db.models.app_user import AppUser
-from app.db.models.common import AppUserRole, ScientificOriginKind, SubmissionRecordType, ThermoModelKind
+from app.db.models.common import (
+    AppUserRole,
+    ScientificOriginKind,
+    SubmissionRecordType,
+    ThermoModelKind,
+    ThermoTargetKind,
+)
 from app.db.models.thermo import Thermo, ThermoPoint
 from app.schemas.workflows.contribution_bundle import ContributionBundle
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
@@ -68,8 +74,8 @@ def _legacy_scalar_thermo(session: Session, *, prefix: str) -> Thermo:
             text(
                 "INSERT INTO thermo "
                 "(public_ref, species_entry_id, scientific_origin, h298_kj_mol, "
-                "s298_j_mol_k, tmin_k, tmax_k) "
-                "VALUES (:ref, :entry, 'computed', -74.5, 186.3, 200, 2000) "
+                "s298_j_mol_k, tmin_k, tmax_k, thermodynamic_target_kind) "
+                "VALUES (:ref, :entry, 'computed', -74.5, 186.3, 200, 2000, 'equilibrium_ensemble') "
                 "RETURNING id"
             ),
             {"entry": entry.id, "ref": "th_" + uuid4().hex[:26]},
@@ -94,7 +100,9 @@ def _legacy_fit_thermo(session: Session, *, prefix: str) -> Thermo:
     species = make_species(session, inchi_key=next_inchi_key(prefix))
     entry = make_species_entry(session, species)
     thermo = Thermo(
-        species_entry_id=entry.id, scientific_origin=ScientificOriginKind.computed
+        species_entry_id=entry.id,
+        scientific_origin=ScientificOriginKind.computed,
+        thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble,
     )
     session.add(thermo)
     session.flush()
@@ -119,6 +127,7 @@ def _declared_thermo(session: Session, *, prefix: str) -> Thermo:
         tmin_k=200.0,
         tmax_k=3000.0,
         note=f"declared-{prefix}",
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     thermo = persist_thermo_upload(session, request)
     session.flush()
@@ -252,6 +261,7 @@ def _legacy_point_thermo(
         scientific_origin=ScientificOriginKind.computed,
         s298_j_mol_k=s298_j_mol_k,
         model_kind=model_kind,
+        thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble,
     )
     session.add(thermo)
     session.flush()

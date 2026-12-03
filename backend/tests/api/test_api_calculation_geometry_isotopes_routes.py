@@ -54,6 +54,7 @@ def test_thermo_refuses_a_deuterium_sp_on_a_protium_species(client, via) -> None
         "h298_kj_mol": 218.0,
         "calculations": [{"key": "sp0", "calculation": _sp(isotopes={1: 2}, via=via)}],
         "source_calculations": [{"calculation_key": "sp0", "role": "sp"}],
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     assert _post(client, "/api/v1/uploads/thermo", payload) == (422, CODE)
 
@@ -68,6 +69,7 @@ def test_thermo_accepts_the_unlabelled_sp(client) -> None:
         "h298_kj_mol": 218.0,
         "calculations": [{"key": "sp0", "calculation": _sp(isotopes=None)}],
         "source_calculations": [{"calculation_key": "sp0", "role": "sp"}],
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     assert client.post("/api/v1/uploads/thermo", json=payload).status_code == 201
 

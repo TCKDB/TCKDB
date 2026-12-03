@@ -101,6 +101,7 @@ _BUNDLE = {
                      -17850685.929684434, 7.644792990222567],
                     661.0840282867927, 3000.0,
                 ),
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             },
         },
         {
@@ -152,6 +153,7 @@ _BUNDLE = {
                      -111343997.21073204, 13.943915403155506],
                     615.6012172942251, 3000.0,
                 ),
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             },
         },
         {
@@ -200,6 +202,7 @@ _BUNDLE = {
                      -17639658.73974233, 4.2862278156336115],
                     785.7865750647027, 3000.0,
                 ),
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             },
         },
         {
@@ -252,6 +255,7 @@ _BUNDLE = {
                      -111554350.33811045, 12.201696490273036],
                     594.5444576074173, 3000.0,
                 ),
+                "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             },
         },
     ],

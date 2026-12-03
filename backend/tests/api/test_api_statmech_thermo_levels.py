@@ -156,6 +156,7 @@ def _thermo_payload(smiles: str, **overrides) -> dict:
         "species_entry": {"smiles": smiles, "charge": 0, "multiplicity": 1},
         "scientific_origin": "computed",
         "h298_kj_mol": -83.7,
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     base.update(overrides)
     return base

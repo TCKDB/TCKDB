@@ -170,6 +170,7 @@ def test_a_thermo_citing_another_species_statmech_is_coded(client, db_session) -
             "scientific_origin": "computed",
             "h298_kj_mol": 146.7,
             "existing_statmech_id": statmech.id,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         },
     )
     assert resp.status_code == 422, resp.text[:800]
@@ -202,6 +203,7 @@ def test_a_thermo_citing_its_own_statmech_is_accepted(client, db_session) -> Non
             "scientific_origin": "computed",
             "h298_kj_mol": 146.7,
             "existing_statmech_id": statmech.id,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         },
     )
     assert resp.status_code == 201, resp.text[:800]

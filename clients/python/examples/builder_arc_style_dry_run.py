@@ -296,6 +296,7 @@ def build_upload(artifact_paths: dict[str, Path]) -> ComputedReactionUpload:
                 h298_kj_mol=146.7,
                 s298_j_mol_k=194.2,
                 source_calculations=ch3_sources.only("opt", "freq", "sp"),
+                thermodynamic_target="equilibrium_ensemble",
             ),
         },
         species_statmech={

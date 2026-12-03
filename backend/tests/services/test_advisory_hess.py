@@ -169,7 +169,8 @@ def deposit_rate(session, reactants=("CH4", "OH"), products=("CH3", "H2O"), *, d
 
 
 def deposit_thermo(session, name, **fields):
-    payload = {"species_entry": _participant(name)["species_entry"], "scientific_origin": "computed"}
+    payload = {"species_entry": _participant(name)["species_entry"], "scientific_origin": "computed",
+               "thermodynamic_target": {"kind": "equilibrium_ensemble"}}
     payload.update(fields)
     thermo = persist_thermo_upload(session, ThermoUploadRequest(**payload))
     session.flush()

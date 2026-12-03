@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.232.0 - 2026-12-03
+
+**Breaking.** `Thermo.scalar`, `Thermo.nasa`, `Thermo.points` and the `Thermo` dataclass take a required keyword `thermodynamic_target` (`"equilibrium_ensemble"` or `"single_conformer"`); there is no default. A `Thermo` built without one raises `TCKDBBuilderValidationError` (`thermo_target_required`), and the server refuses a thermo block without a target with the same code. `"single_conformer"` names the conformer the species upload is built from. `RejectionCode` gains `THERMO_TARGET_REQUIRED`. The `tckdb-schemas` window moves to `>=0.186,<0.187` (0.186.0: the target is required on every thermo block). The builder examples, notebooks and docs state a target.
+
 ## 0.231.0 - 2026-12-03
 
 The `tckdb-schemas` window moves to `<0.187` (0.186.0: `solve.me_method` of a pressure-dependent network upload is an enum, and a `computed` solve must state its software release with a version, its method and a bath gas). `search_network_solves(solve_method=...)` takes one of `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`; the server refuses any other text with a 422. `RejectionCode` gains `NETWORK_SOLVE_SOFTWARE_MISSING`, `NETWORK_SOLVE_METHOD_MISSING`, `NETWORK_SOLVE_BATH_GAS_MISSING` and `NETWORK_SOLVE_METHOD_NOTE_MISSING`.

@@ -265,6 +265,13 @@ class Thermo:
     carry h298 / s298 from the same data, for instance) — the backend's
     ``BundleThermoIn`` simply emits whichever fields are present.
 
+    **Thermodynamic target.** ``thermodynamic_target`` is required on the
+    constructor and every factory: ``"equilibrium_ensemble"`` when the values
+    describe the species' thermally equilibrated conformer ensemble,
+    ``"single_conformer"`` when they describe the species' own conformer in
+    this upload. It is never defaulted; ``None`` is refused at construction
+    with ``thermo_target_required``.
+
     **Enthalpy declaration default.** The factories take
     ``enthalpy_reference_kind`` with an omitted-argument sentinel. When it is
     omitted and the record carries enthalpy content (an H298 scalar, a NASA
@@ -305,9 +312,9 @@ class Thermo:
     label: str | None = None
     source_calculations: list[tuple[str, Any]] = field(default_factory=list)
     # What the values are claimed to describe: ``"equilibrium_ensemble"`` or
-    # ``"single_conformer"`` (the species' own conformer in this upload). An
-    # attributed claim; never inferred, never defaulted.
-    thermodynamic_target: str | None = None
+    # ``"single_conformer"`` (the species' own conformer in this upload).
+    # Required; an attributed claim, never inferred, never defaulted.
+    thermodynamic_target: str = field(kw_only=True)
     # How the values were produced: a ``ThermoProtocolDeclaration`` (or the
     # equivalent dict) without supporting calculations, plus the
     # ``Calculation`` builders those calculations are named by.
@@ -339,8 +346,8 @@ class Thermo:
             raise TCKDBBuilderValidationError(f"{error[0]}: {error[1]}")
         if self.thermodynamic_target is not None and not isinstance(self.thermodynamic_target, str):
             raise TCKDBBuilderValidationError(
-                "Thermo.thermodynamic_target must be 'equilibrium_ensemble', "
-                "'single_conformer' or None."
+                "Thermo.thermodynamic_target must be 'equilibrium_ensemble' or "
+                "'single_conformer'."
             )
         self.protocol = _normalise_protocol(self.protocol)
         if self.protocol_calculations and self.protocol is None:
@@ -364,6 +371,7 @@ class Thermo:
             state = {name: getattr(self, name) for name in (
                 "phase", "reference_pressure_bar", "enthalpy_formation_0k_kj_mol",
                 "enthalpy_formation_0k_uncertainty_kj_mol") if getattr(self, name) is not _Omitted.value}
+            state["thermodynamic_target"] = target_for_check
             ThermoStateFields.model_validate(state)
             if self.nasa_block is not None:
                 ThermoNASACreate.model_validate(self.nasa_block)
@@ -426,7 +434,7 @@ class Thermo:
         ) = None,
         label: str | None = None,
         note: str | None = None,
-        thermodynamic_target: str | None = None,
+        thermodynamic_target: str,
         protocol: "ThermoProtocolDeclaration | dict[str, Any] | None" = None,
         protocol_calculations: "list[Calculation] | None" = None,
     ) -> "Thermo":
@@ -494,7 +502,7 @@ class Thermo:
         ) = None,
         label: str | None = None,
         note: str | None = None,
-        thermodynamic_target: str | None = None,
+        thermodynamic_target: str,
         protocol: "ThermoProtocolDeclaration | dict[str, Any] | None" = None,
         protocol_calculations: "list[Calculation] | None" = None,
     ) -> "Thermo":
@@ -601,7 +609,7 @@ class Thermo:
         ) = None,
         label: str | None = None,
         note: str | None = None,
-        thermodynamic_target: str | None = None,
+        thermodynamic_target: str,
         protocol: "ThermoProtocolDeclaration | dict[str, Any] | None" = None,
         protocol_calculations: "list[Calculation] | None" = None,
     ) -> "Thermo":

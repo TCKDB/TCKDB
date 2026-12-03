@@ -42,18 +42,27 @@ SOFTWARE = {"name": "Gaussian", "version": "16"}
 LOT = {"method": "wb97xd", "basis": "def2tzvp"}
 
 
+EQUILIBRIUM = {"kind": "equilibrium_ensemble"}
+
+
 def _standalone(**extra) -> dict:
     return {
         "species_entry": HYDROGEN,
         "scientific_origin": "computed",
         "h298_kj_mol": 217.998,
         "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": EQUILIBRIUM,
         **extra,
     }
 
 
 def _bundle_thermo(**extra) -> dict:
-    return {"h298_kj_mol": 217.998, "enthalpy_reference_kind": "formation_298k", **extra}
+    return {
+        "h298_kj_mol": 217.998,
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": EQUILIBRIUM,
+        **extra,
+    }
 
 
 def _read(client, species_entry_id: int) -> list[dict]:
@@ -85,12 +94,12 @@ def _code(response, status: int = 422) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Legacy-null reads, and existing uploads unchanged
+# A deposit that states only its target
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("route", ["thermo", "computed-species", "computed-reaction"])
-def test_a_deposit_that_omits_both_fields_is_accepted_and_reads_null(client, db_session, route):
+def test_a_deposit_that_states_only_its_target_reads_a_null_protocol(client, db_session, route):
     if route == "thermo":
         response = client.post(THERMO, json=_standalone())
     elif route == "computed-species":
@@ -102,10 +111,14 @@ def test_a_deposit_that_omits_both_fields_is_accepted_and_reads_null(client, db_
     assert response.status_code == 201, response.text
 
     row = _only_thermo(db_session)
-    assert (row.thermodynamic_target_kind, row.target_conformer_group_id, row.protocol_declaration) == (None, None, None)
+    assert (row.thermodynamic_target_kind, row.target_conformer_group_id, row.protocol_declaration) == (
+        ThermoTargetKind.equilibrium_ensemble,
+        None,
+        None,
+    )
     (record,) = _read(client, row.species_entry_id)
-    # Present and null: "not stated", never "equilibrium" and never "standard".
-    assert "thermodynamic_target" in record and record["thermodynamic_target"] is None
+    assert record["thermodynamic_target"]["kind"] == "equilibrium_ensemble"
+    # Present and null: "not stated", never "standard".
     assert "protocol" in record and record["protocol"] is None
 
 
@@ -426,13 +439,31 @@ def test_contribution_bundle_export_then_import_carries_equilibrium_target_and_p
     assert imported.protocol_declaration == G4_PROTOCOL
 
 
-def test_contribution_bundle_export_leaves_out_what_a_portable_bundle_cannot_carry(client, db_session):
+def test_contribution_bundle_export_omits_a_single_conformer_record(client, db_session):
+    """Its group cannot travel and its target is never replaced, so the record is named and left out."""
     entry = resolve_species_entry(db_session, SpeciesEntryIdentityPayload(**HYDROGEN))
     group = make_conformer_group(db_session, entry)
     assert client.post(
         THERMO,
         json=_standalone(
             thermodynamic_target={"kind": "single_conformer", "conformer_group_ref": group.public_ref, "declared_by": "depositor"},
+        ),
+    ).status_code == 201
+    source = _only_thermo(db_session)
+
+    exported = export_thermo_bundle(
+        db_session, thermo_ids=[source.id], title="portable", summary="record left out", exporter_label="tester"
+    )
+    assert exported.bundle is None
+    (omission,) = exported.omissions
+    assert (omission.action, omission.ref) == ("record_omitted", source.public_ref)
+    assert "single_conformer" in omission.detail and "never replaced" in omission.detail
+
+
+def test_contribution_bundle_export_leaves_out_what_a_portable_bundle_cannot_carry(client, db_session):
+    assert client.post(
+        THERMO,
+        json=_standalone(
             calculations=[
                 {
                     "key": "opt0",
@@ -455,29 +486,32 @@ def test_contribution_bundle_export_leaves_out_what_a_portable_bundle_cannot_car
     (omission,) = exported.omissions
     assert omission.action == "declaration_pruned"
     assert omission.ref == source.public_ref
-    assert "single_conformer" in omission.detail and "supporting calculations" in omission.detail
+    assert "supporting calculations" in omission.detail
     (upload,) = exported.bundle.records.thermo_uploads
-    # Absent, never replaced: a dropped single-conformer target does not become an equilibrium one.
-    assert upload.thermodynamic_target is None
+    assert upload.thermodynamic_target.kind.value == "equilibrium_ensemble"
     assert upload.protocol.supporting_calculations == []
     assert upload.protocol.recipe.name.value == "g4"
 
     imported = _import(db_session, exported.bundle)
-    assert imported.thermodynamic_target_kind is None
+    assert imported.thermodynamic_target_kind is ThermoTargetKind.equilibrium_ensemble
     assert imported.target_conformer_group_id is None
     assert "supporting_calculations" not in imported.protocol_declaration
     assert imported.protocol_declaration["recipe"] == {"name": "g4", "recipe_version": "Curtiss 2007"}
 
 
-def test_a_legacy_row_exports_with_no_declarations_and_no_omission(client, db_session):
+def test_a_stored_row_with_no_target_is_omitted_from_an_export_and_named(client, db_session):
     assert client.post(THERMO, json=_standalone()).status_code == 201
     source = _only_thermo(db_session)
+    # A row stored before the target was required.
+    source.thermodynamic_target_kind = None
+    db_session.flush()
     exported = export_thermo_bundle(
-        db_session, thermo_ids=[source.id], title="legacy", summary="no declarations", exporter_label="tester"
+        db_session, thermo_ids=[source.id], title="legacy", summary="no target", exporter_label="tester"
     )
-    assert exported.omissions == []
-    (upload,) = exported.bundle.records.thermo_uploads
-    assert upload.thermodynamic_target is None and upload.protocol is None
+    assert exported.bundle is None
+    (omission,) = exported.omissions
+    assert (omission.action, omission.ref) == ("record_omitted", source.public_ref)
+    assert "states no thermodynamic_target" in omission.detail
 
 
 def test_export_leaves_a_protocol_with_only_calculation_refs_out_entirely(client, db_session):
@@ -660,6 +694,9 @@ def test_chemkin_format_target_must_be_the_equilibrium_ensemble(client, db_sessi
 def test_the_thermo_entity_read_gives_declared_by_only_with_a_target(client, db_session):
     assert client.post(THERMO, json=_standalone()).status_code == 201
     row = _only_thermo(db_session)
+    # A row stored before the target was required.
+    row.thermodynamic_target_kind = None
+    db_session.flush()
     body = client.get(f"/api/v1/thermo/{row.id}").json()
     assert body["thermodynamic_target_kind"] is None
     assert body["thermodynamic_target_declared_by"] is None

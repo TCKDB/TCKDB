@@ -91,6 +91,7 @@ def thermo_payload(atom="O", levels=None, corrections=(), origin="computed") -> 
         "species_entry": _entry(atom),
         "scientific_origin": origin,
         "h298_kj_mol": 249.2,
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         "applied_energy_corrections": list(corrections),
     }
 
@@ -408,7 +409,7 @@ def test_an_entropy_only_species_bundle_thermo_is_not_judged_either(client):
         bundle = _cl_species_bundle(
             [{"level_index": 1, "energy_cm1": 0.0, "degeneracy": 4}, {"level_index": 2, "energy_cm1": 882.3515, "degeneracy": 2}]
         )
-        bundle["thermo"] = thermo
+        bundle["thermo"] = {**thermo, "thermodynamic_target": {"kind": "equilibrium_ensemble"}}
         return _codes(_post(client, "/api/v1/uploads/computed-species", bundle))
 
     assert SOC in codes({"scientific_origin": "computed", "h298_kj_mol": 121.3, "enthalpy_reference_kind": "formation_298k"})

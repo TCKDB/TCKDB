@@ -11,6 +11,7 @@ as a parsed one. The route-level round trips are in
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from tckdb_schemas.fragments.identity import SpeciesEntryIdentityPayload
 from tckdb_schemas.thermo_declarations import (
@@ -60,6 +61,7 @@ def _request(identity=METHANE, **extra) -> ThermoUploadRequest:
             "scientific_origin": "computed",
             "h298_kj_mol": -74.6,
             "enthalpy_reference_kind": "formation_298k",
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
             **extra,
         }
     )
@@ -78,16 +80,33 @@ def _opt_calc() -> dict:
 # ---------------------------------------------------------------------------
 
 
-def test_a_deposit_without_declarations_stores_null_for_all_three(db_session):
+def test_a_deposit_that_states_only_its_target_stores_no_group_and_no_protocol(db_session):
     thermo = persist_thermo_upload(db_session, _request())
     assert (thermo.thermodynamic_target_kind, thermo.target_conformer_group_id, thermo.protocol_declaration) == (
-        None,
+        ThermoTargetKind.equilibrium_ensemble,
         None,
         None,
     )
 
 
-def test_a_statmech_link_does_not_imply_a_target(db_session):
+@pytest.mark.parametrize("target", [None, "absent"])
+def test_a_deposit_without_a_target_is_refused_by_the_schema(target):
+    payload = {
+        "species_entry": METHANE,
+        "scientific_origin": "computed",
+        "h298_kj_mol": -74.6,
+        "enthalpy_reference_kind": "formation_298k",
+    }
+    if target is None:
+        payload["thermodynamic_target"] = None
+    with pytest.raises(ValidationError) as caught:
+        ThermoUploadRequest.model_validate(payload)
+    (error,) = caught.value.errors()
+    assert error["ctx"]["error"].code == "thermo_target_required"
+    assert error["ctx"]["error"].context == {"field": "thermodynamic_target"}
+
+
+def test_a_statmech_link_does_not_change_the_stated_target(db_session):
     """No inference: the target is what the depositor said, not what is attached."""
     from tests.services.scientific_read._factories import make_statmech
 
@@ -95,7 +114,7 @@ def test_a_statmech_link_does_not_imply_a_target(db_session):
     statmech = make_statmech(db_session, species_entry=entry)
     thermo = persist_thermo_upload(db_session, _request(existing_statmech_id=statmech.id))
     assert thermo.statmech_id == statmech.id
-    assert thermo.thermodynamic_target_kind is None
+    assert thermo.thermodynamic_target_kind is ThermoTargetKind.equilibrium_ensemble
     assert thermo.target_conformer_group_id is None
 
 
@@ -292,10 +311,20 @@ def test_the_last_stop_in_persist_thermo_checks_the_resolved_columns(db_session)
     entry = _entry(db_session)
     foreign = make_conformer_group(db_session, _entry(db_session, ETHANE))
     base = {"species_entry_id": entry.id, "scientific_origin": "computed"}
+    stated = {**base, "thermodynamic_target_kind": ThermoTargetKind.equilibrium_ensemble}
 
     cases = [
+        # no kind at all
+        (ThermoCreate.model_construct(**base), "thermo_target_required"),
         # group present, kind absent
-        (ThermoCreate.model_construct(**base, target_conformer_group_id=foreign.id), "thermo_target_group_not_allowed"),
+        (ThermoCreate.model_construct(**base, target_conformer_group_id=foreign.id), "thermo_target_required"),
+        # an equilibrium target that names a group
+        (
+            ThermoCreate.model_construct(
+                **base, thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble, target_conformer_group_id=foreign.id
+            ),
+            "thermo_target_group_not_allowed",
+        ),
         # single_conformer, no group
         (
             ThermoCreate.model_construct(**base, thermodynamic_target_kind=ThermoTargetKind.single_conformer),
@@ -309,10 +338,10 @@ def test_the_last_stop_in_persist_thermo_checks_the_resolved_columns(db_session)
             "thermo_target_group_owner_mismatch",
         ),
         # a protocol the schema would never have produced
-        (ThermoCreate.model_construct(**base, protocol_declaration={"version": 9}), "thermo_protocol_version_unsupported"),
+        (ThermoCreate.model_construct(**stated, protocol_declaration={"version": 9}), "thermo_protocol_version_unsupported"),
         (
             ThermoCreate.model_construct(
-                **base, protocol_declaration={"version": 1, "supporting_calculations": [{"calculation_key": "opt0"}]}
+                **stated, protocol_declaration={"version": 1, "supporting_calculations": [{"calculation_key": "opt0"}]}
             ),
             "thermo_declaration_invalid",
         ),
@@ -328,6 +357,7 @@ def test_the_last_stop_stores_the_validated_form_not_what_it_was_handed(db_sessi
     create = ThermoCreate.model_construct(
         species_entry_id=entry.id,
         scientific_origin="computed",
+        thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble,
         protocol_declaration={"version": 1, "recipe": {"name": "g4"}, "supporting_calculations": []},
     )
     thermo = persist_thermo(db_session, create)

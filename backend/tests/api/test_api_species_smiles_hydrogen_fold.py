@@ -58,6 +58,7 @@ def _thermo(smiles: str, charge: int = 0, multiplicity: int = 1) -> dict:
         "tmax_k": 6000.0,
         "nasa": NASA,
         "note": "reference data",
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
 
 

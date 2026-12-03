@@ -168,6 +168,7 @@ class TestScenario3_ThermoOnly:
                 "b6": -2.98858938e4, "b7": 6.88255571,
             },
             "note": "JANAF/ATcT reference data for H2O",
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         })
         assert resp.status_code == 201
         data = resp.json()

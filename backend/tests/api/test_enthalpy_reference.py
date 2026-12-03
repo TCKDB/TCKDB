@@ -41,7 +41,7 @@ POINT = [{"temperature_k": 400, "h_kj_mol": -74.5}]
         "point_declared", "point_absent",
         "declaration_without_content", "entropy_only", "other_quantity", "near_miss_spelling"])
 def test_deposit_enthalpy_contract(client, db_session, route, content, reference, code):
-    thermo = {**content, "enthalpy_reference_kind": reference}
+    thermo = {**content, "enthalpy_reference_kind": reference, "thermodynamic_target": {"kind": "equilibrium_ensemble"}}
     if route == "thermo":
         payload = {**thermo, "scientific_origin": "computed",
                    "species_entry": {"smiles": "O", "charge": 0, "multiplicity": 1}}
@@ -81,6 +81,7 @@ def test_deposit_enthalpy_contract(client, db_session, route, content, reference
 ], ids=["nasa9_declared", "nasa9_absent", "wilhoit_declared", "wilhoit_absent"])
 def test_deposit_enthalpy_contract_nasa9_and_wilhoit(client, db_session, content, reference, code):
     payload = {**content, "enthalpy_reference_kind": reference, "scientific_origin": "computed",
+               "thermodynamic_target": {"kind": "equilibrium_ensemble"},
                "species_entry": {"smiles": "O", "charge": 0, "multiplicity": 1}}
     response = client.post("/api/v1/uploads/thermo", json=payload)
     assert response.status_code == (422 if code else 201), response.text

@@ -244,25 +244,28 @@ this and exports (and re-imports) exactly as described above.
 
 ### Exporting a target and protocol declaration
 
-`ThermoUploadRequest.thermodynamic_target` and `ThermoUploadRequest.protocol`
-(see `schema_spec.md` § "Thermodynamic target and protocol declarations") are
-optional attributed claims. A bundle must be importable on any instance, so the
-exporter carries what is portable and leaves out, with a report, what names a
-row of the exporting database:
+`ThermoUploadRequest.thermodynamic_target` (required) and
+`ThermoUploadRequest.protocol` (optional; see `schema_spec.md` § "Thermodynamic
+target and protocol declarations") are attributed claims. A bundle must be
+importable on any instance, so the exporter carries what is portable and leaves
+out, with a report, what names a row of the exporting database:
 
 - An `equilibrium_ensemble` target, and the protocol's `recipe`,
   `formation_reference`, `thermal_approximation` and `departures`, are carried
   exactly (`departures: []` stays `[]`: "no departures" is a statement).
+- The protocol's `supporting_calculations` are public refs to calculations of
+  the exporting database, so they are left out (a protocol that said nothing
+  else is left out entirely). Left out means **absent in the bundle, never
+  replaced**. Each such record gets a `declaration_pruned` omission (or, if its
+  enthalpy was also pruned, the `enthalpy_pruned` omission carries both
+  sentences).
 - A `single_conformer` target names a conformer group of the exporting
-  database, so it is left out; the protocol's `supporting_calculations` are
-  public refs to calculations of the exporting database, so they are left out
-  too (a protocol that said nothing else is left out entirely). Left out means
-  **absent in the bundle, never replaced**: a dropped single-conformer target
-  does not become an equilibrium one.
-- Each such record gets a `declaration_pruned` omission (or, if its enthalpy was
-  also pruned, the `enthalpy_pruned` omission carries both sentences).
-
-A legacy record that made no declaration exports none and reports nothing.
+  database, which a bundle cannot carry, and import refuses a record with no
+  target (`thermo_target_required`). The target is never replaced by an
+  equilibrium one, so the record is left out of the bundle and reported as a
+  `record_omitted` omission.
+- A stored record that states no target is left out and reported as a
+  `record_omitted` omission, for the same reason.
 
 ### `local_refs`
 

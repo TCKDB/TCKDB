@@ -4902,15 +4902,8 @@
             "type": "array"
           },
           "thermodynamic_target": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ThermoTargetDeclaration"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the values describe (see ThermoTargetDeclaration). The server never infers it; omitted, it reads as not stated."
+            "$ref": "#/components/schemas/ThermoTargetDeclaration",
+            "description": "What the values describe. Required; never defaulted or inferred."
           },
           "tmax_k": {
             "anyOf": [
@@ -4947,6 +4940,9 @@
             ]
           }
         },
+        "required": [
+          "thermodynamic_target"
+        ],
         "title": "BundleThermoIn",
         "type": "object"
       },
@@ -17247,6 +17243,9 @@
                     "charge": 0,
                     "multiplicity": 1,
                     "smiles": "C"
+                  },
+                  "thermodynamic_target": {
+                    "kind": "equilibrium_ensemble"
                   }
                 }
               ]
@@ -68891,15 +68890,8 @@
             "type": "array"
           },
           "thermodynamic_target": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ThermoTargetDeclaration"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the values describe (see ThermoTargetDeclaration). The server never infers it; omitted, it reads as not stated."
+            "$ref": "#/components/schemas/ThermoTargetDeclaration",
+            "description": "What the values describe. Required; never defaulted or inferred."
           },
           "tmax_k": {
             "anyOf": [
@@ -68936,6 +68928,9 @@
             ]
           }
         },
+        "required": [
+          "thermodynamic_target"
+        ],
         "title": "ThermoInBundle",
         "type": "object"
       },
@@ -72621,6 +72616,9 @@
               "charge": 0,
               "multiplicity": 1,
               "smiles": "C"
+            },
+            "thermodynamic_target": {
+              "kind": "equilibrium_ensemble"
             }
           }
         ],
@@ -72880,15 +72878,8 @@
             "$ref": "#/components/schemas/SpeciesEntryIdentityPayload"
           },
           "thermodynamic_target": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ThermoTargetDeclaration"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the values describe (see ThermoTargetDeclaration). The server never infers it; omitted, it reads as not stated."
+            "$ref": "#/components/schemas/ThermoTargetDeclaration",
+            "description": "What the values describe. Required; never defaulted or inferred."
           },
           "tmax_k": {
             "anyOf": [
@@ -72936,7 +72927,8 @@
           }
         },
         "required": [
-          "species_entry"
+          "species_entry",
+          "thermodynamic_target"
         ],
         "title": "ThermoUploadRequest",
         "type": "object"

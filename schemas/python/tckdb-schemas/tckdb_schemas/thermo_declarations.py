@@ -1,19 +1,18 @@
-"""Scientific declarations a thermo record can carry: its target and its protocol.
+"""Scientific declarations a thermo record carries: its target and its protocol.
 
-Two optional, attributed claims a depositor can make about a thermo record,
-neither of which the record could state before:
+Two attributed claims a depositor makes about a thermo record:
 
-* **the thermodynamic target** -- what the numbers are claimed to describe: the
-  thermally equilibrated ensemble of the species' conformers, or one named
-  conformer group;
-* **the protocol** -- how the numbers were produced, in the small vocabulary a
-  later method-aware comparison needs and no larger.
+* **the thermodynamic target** (required) -- what the numbers are claimed to
+  describe: the thermally equilibrated ensemble of the species' conformers, or
+  one named conformer group;
+* **the protocol** (optional) -- how the numbers were produced, in the small
+  vocabulary a later method-aware comparison needs and no larger.
 
 Both are *claims*, stored as the depositor made them. Neither is inferred from
 anything else (a statmech link does not imply an equilibrium target, a method
-name in a level of theory does not imply a recipe) and neither is ever
-backfilled: every record deposited without one reads ``null``, which means
-"not stated", not "equilibrium" and not "standard".
+name in a level of theory does not imply a recipe), neither is defaulted, and
+neither is ever backfilled: a stored record without one reads ``null``, which
+means "not stated", not "equilibrium" and not "standard".
 
 House rule for the protocol vocabulary: it stores only what a job states, it
 starts small, and a value is added when a real deposit needs it. Adding an
@@ -31,6 +30,7 @@ calculation. What is *stored* carries public refs only
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from enum import Enum
 from typing import Annotated, Any
 
@@ -65,11 +65,15 @@ __all__ = [
     "W_THERMO_RECIPE_NAME_LISTED",
     "W_THERMO_TARGET_GROUP_NOT_ALLOWED",
     "W_THERMO_TARGET_GROUP_REQUIRED",
+    "W_THERMO_TARGET_REQUIRED",
+    "require_thermo_target",
     "thermo_declaration_error",
     "version_is_supported",
     "thermo_target_error",
 ]
 
+#: A thermo record states no ``thermodynamic_target``.
+W_THERMO_TARGET_REQUIRED = "thermo_target_required"
 #: A ``single_conformer`` target does not name exactly one conformer group: it
 #: names none, or names it twice (a ref and a key).
 W_THERMO_TARGET_GROUP_REQUIRED = "thermo_target_group_required"
@@ -508,6 +512,31 @@ class StoredThermoProtocolDeclaration(ThermoProtocolDeclaration):
 # The one rule workflows and the client builder share
 # ---------------------------------------------------------------------------
 
+_TARGET_REQUIRED_MESSAGE = (
+    "A thermo record must state thermodynamic_target: equilibrium_ensemble when the "
+    "values describe the species' thermally equilibrated conformer ensemble, or "
+    "single_conformer naming the conformer they describe. It is never defaulted or "
+    "inferred."
+)
+
+
+def require_thermo_target(data: Any) -> Any:
+    """Refuse a raw thermo payload that states no target; return it unchanged otherwise.
+
+    The ``mode="before"`` validator of every thermo payload model, so an omitted or
+    null ``thermodynamic_target`` is refused with ``thermo_target_required`` rather
+    than as a generic missing field.
+    """
+    if isinstance(data, Mapping) and data.get("thermodynamic_target") is None:
+        raise CodedValidationError(
+            W_THERMO_TARGET_REQUIRED,
+            _TARGET_REQUIRED_MESSAGE,
+            context={"field": "thermodynamic_target"},
+            message_prefix=False,
+        )
+    return data
+
+
 
 def _declared_by_record_error(payload: Any) -> tuple[str, str] | None:
     """The error for a ``chemkin_format`` target on a record that is not gas phase or has no NASA-7 block."""
@@ -531,14 +560,19 @@ def _declared_by_record_error(payload: Any) -> tuple[str, str] | None:
 
 @producer_rule
 def thermo_declaration_error(payload: Any) -> tuple[str, str] | None:
-    """A thermo record's optional target and protocol declarations must be coherent.
+    """A thermo record must declare its target, and its target and optional protocol must be coherent.
 
+    ``thermodynamic_target`` is required on every thermo record and is never defaulted or
+    inferred: ``equilibrium_ensemble`` when the values describe the species' thermally
+    equilibrated conformer ensemble, ``single_conformer`` when they describe one conformer.
     A ``single_conformer`` target names exactly one conformer group, an
     ``equilibrium_ensemble`` target none; ``protocol.version`` is exactly ``1`` and
     unknown fields and values are refused. A target declared by ``chemkin_format`` must be
     ``equilibrium_ensemble`` on a gas-phase record that carries a NASA-7 block.
     """
     target = _get(payload, "thermodynamic_target")
+    if target is None:
+        return (W_THERMO_TARGET_REQUIRED, _TARGET_REQUIRED_MESSAGE)
     error = thermo_target_error(target)
     if error is not None:
         return error

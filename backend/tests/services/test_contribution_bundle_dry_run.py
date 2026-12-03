@@ -150,6 +150,7 @@ def test_dry_run_thermo_existing_species_classifies_as_reuse(db_engine) -> None:
             h298_kj_mol=-241.8,
             s298_j_mol_k=188.8,
             note="seeded for dry-run reuse test",
+            thermodynamic_target={"kind": "equilibrium_ensemble"},
         )
         persist_thermo_upload(session, seed)
         session.flush()

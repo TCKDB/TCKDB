@@ -100,14 +100,15 @@ why that case is judged differently.
 
 ## Saying what the values describe, and how they were made
 
-Two optional blocks let a record state things it could not state before. Both
-are **claims, stored exactly as you make them**. TCKDB does not infer either
-from anything else (a statmech link does not make a record "equilibrium"; a
-method name in a level of theory does not make it "G4"), never defaults either,
-and never fills one in for a record that was deposited without it. Leave a
-block out to say nothing; a record that says nothing reads `null` for it.
+Two blocks state what a record's values describe and how they were produced.
+Both are **claims, stored exactly as you make them**. TCKDB does not infer
+either from anything else (a statmech link does not make a record
+"equilibrium"; a method name in a level of theory does not make it "G4") and
+never defaults either.
 
-**`thermodynamic_target`** says what the values describe.
+**`thermodynamic_target`** says what the values describe. It is **required** on
+every thermo record, on every route: a deposit without it is refused with
+`thermo_target_required`.
 
 - `{"kind": "equilibrium_ensemble"}` — the thermally equilibrated population of
   the species' conformers. It names no conformer group; one that does is
@@ -127,7 +128,8 @@ record with phase `gas` and a NASA-7 block,
 `thermo_declared_by_record_incoherent`) but cannot verify which tool produced
 it. It is stored and read back with the target.
 
-**`protocol`** says how the values were produced. It is versioned
+**`protocol`** says how the values were produced. It is optional: leave it out
+to say nothing, and the record reads `null` for it. It is versioned
 (`"version": 1` is the only accepted value, `thermo_protocol_version_unsupported`
 otherwise), and an unknown field or value is refused. Every block in it is
 optional, but it must say something.
@@ -160,6 +162,19 @@ other enthalpy quantities belong in molecular_property_observation.
 
 Add the declaration if your source really does report formation enthalpies.
 If it reports something else, use the observation route instead.
+
+**`thermo_target_required`**
+
+```
+A thermo record must state thermodynamic_target: equilibrium_ensemble when the
+values describe the species' thermally equilibrated conformer ensemble, or
+single_conformer naming the conformer they describe. It is never defaulted or
+inferred.
+```
+
+State the target. With the Python client builders, pass
+`thermodynamic_target="equilibrium_ensemble"` or `"single_conformer"` to
+`Thermo.scalar`, `Thermo.nasa` or `Thermo.points`; the argument is required.
 
 **`enthalpy_declaration_without_content`**
 
@@ -259,6 +274,7 @@ A scalar deposit with an enthalpy:
   "h298_kj_mol": -74.6,
   "s298_j_mol_k": 186.25,
   "enthalpy_reference_kind": "formation_298k",
+  "thermodynamic_target": { "kind": "equilibrium_ensemble" },
   "phase": "gas",
   "reference_pressure_bar": 1.0
 }
@@ -272,6 +288,7 @@ it, and do not compute one from the fit:
 {
   "nasa": { "...": "coefficients and temperature ranges" },
   "enthalpy_reference_kind": "formation_298k",
+  "thermodynamic_target": { "kind": "equilibrium_ensemble" },
   "phase": "gas",
   "reference_pressure_bar": 1.0
 }
@@ -284,6 +301,7 @@ no declaration:
 {
   "s298_j_mol_k": 186.25,
   "points": [{ "temperature_k": 300.0, "cp_j_mol_k": 35.7 }],
+  "thermodynamic_target": { "kind": "equilibrium_ensemble" },
   "phase": "gas",
   "reference_pressure_bar": 1.0
 }
@@ -291,6 +309,7 @@ no declaration:
 
 ## What the TCKDB server will never do for you
 
+- Infer or default a thermodynamic target.
 - Infer an enthalpy reference from the size of a number, from which program
   produced it, from a neighbouring record, or from whether the record is
   computed or experimental.

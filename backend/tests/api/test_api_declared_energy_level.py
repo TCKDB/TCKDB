@@ -204,6 +204,7 @@ def test_computed_species_bundle_stores_both_declarations(client, db_session):
             {"calculation_key": "sp0", "role": "sp"},
         ],
         "energy_level_of_theory": _LOT_B,
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
     }
     resp = client.post("/api/v1/uploads/computed-species", json=payload)
     assert resp.status_code == 201, resp.text
@@ -259,6 +260,7 @@ def test_computed_reaction_bundle_stores_both_declarations(client, db_session):
                     "h298_kj_mol": 146.7,
                     "source_calculations": [{"calculation_key": "ch3opt", "role": "opt"}],
                     "energy_level_of_theory": _LOT_A,
+                    "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "ch3c"},
                 },
             ),
             _species("h", "[H]", 2, "1\nH\nH 0.0 0.0 0.0"),

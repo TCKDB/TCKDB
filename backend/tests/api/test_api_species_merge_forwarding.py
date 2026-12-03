@@ -242,6 +242,7 @@ def test_thermo_upload_warns(client: TestClient) -> None:
         "scientific_origin": "computed",
         "h298_kj_mol": -11.0,
         "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
     response = client.post("/api/v1/uploads/thermo", json=body)
     assert _UNRESOLVED in _codes(response)
@@ -382,6 +383,7 @@ def _thermo_body(smiles: str) -> dict:
         "scientific_origin": "computed",
         "h298_kj_mol": -11.0,
         "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
 
 

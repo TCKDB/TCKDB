@@ -3029,6 +3029,12 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("thermo_target_group_required", 422, Surface.coded_exception,
             "schemas/python/tckdb-schemas/tckdb_schemas/thermo_declarations.py",
             shape=Shape.relationship),
+    ApiCode("thermo_target_required", 422, Surface.coded_exception,
+            "schemas/python/tckdb-schemas/tckdb_schemas/thermo_declarations.py",
+            note=(
+                "A thermo record that states no thermodynamic_target, on any route "
+                "that creates one. context carries field."
+            )),
     ApiCode("too_many_element_symbols", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/species.py",
             shape=Shape.relationship,

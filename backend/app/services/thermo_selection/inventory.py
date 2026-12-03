@@ -66,6 +66,7 @@ def h298_coverage_inventory(session: Session, *, batch_size: int = 200) -> dict[
         source_findings = assess_source_findings(session, {t.id: thermo_uses(t, unavailable) for t in rows})
         for thermo in rows:
             total += 1
+            # A record with no target is reported as not declared before the request's kind is read.
             kind = thermo.thermodynamic_target_kind or ThermoTargetKind.equilibrium_ensemble
             group = thermo.target_conformer_group_id if kind is ThermoTargetKind.single_conformer else None
             request = H298Request(target_kind=kind, conformer_group_id=group, max_candidates=MAX_CANDIDATES)

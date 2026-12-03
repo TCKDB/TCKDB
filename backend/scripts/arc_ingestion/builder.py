@@ -26,6 +26,7 @@ from .arkane_parser import (
     parse_arkane_kinetics_from_file,
 )
 from .extractor import ARCRunData, SpeciesInfo, TSInfo
+from .thermo_target import BRANCH_ROTORS_UNUSED, species_thermo_target
 
 
 def _read_xyz_text(xyz_path: Path) -> str:
@@ -432,7 +433,7 @@ def _build_species_payload(
     if term is not None:
         species_entry["term_symbol"] = term
 
-    return {
+    payload = {
         "key": label,
         "species_entry": species_entry,
         "conformers": [conformer],
@@ -440,6 +441,16 @@ def _build_species_payload(
         "thermo": thermo,
         "statmech": statmech,
     }
+    if thermo is not None:
+        branch, target = species_thermo_target(payload)
+        if arkane_conformer is None and branch == BRANCH_ROTORS_UNUSED:
+            # Without the Arkane conformer nothing says whether the thermo used the rotors.
+            raise ValueError(
+                f"thermo_target_required: {label} has rotors and no readable Arkane conformer, so "
+                "its thermodynamic_target cannot be stated."
+            )
+        thermo["thermodynamic_target"] = target
+    return payload
 
 
 def _build_ts_payload(

@@ -25,6 +25,16 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Thermodynamic target required on every thermo record (Unreleased)
+
+- **Breaking for producers.** Every route that creates a thermo record refuses one that states no `thermodynamic_target`: `POST /uploads/thermo`, `POST /uploads/computed-species`, `POST /uploads/computed-reaction`, `POST /jobs/thermo`, `POST /jobs/computed-reaction`, `POST /bundles/dry-run` and `POST /bundles/submit`. The refusal is `thermo_target_required` (422; `context.field` is `thermodynamic_target`), for an omitted field and for `null`. Nothing is defaulted or inferred.
+- State `equilibrium_ensemble` when the values describe the species' thermally equilibrated conformer ensemble, or `single_conformer` naming the conformer they describe (`conformer_key` in a species or reaction upload, `conformer_group_ref` on `POST /uploads/thermo`).
+- The rule is checked three times: by the upload schemas, by the workflow rule every thermo route shares, and by `persist_thermo` before a row is written. Scientific check register entry 93.
+- Stored records are unchanged: the column stays nullable, no row is rewritten, and a row with no target reads `thermodynamic_target: null`.
+- Contribution bundle export leaves out, as a `record_omitted` omission naming the record, a thermo record with no target and a record whose target is `single_conformer` (its conformer group cannot travel in a bundle; the target is never replaced). A `single_conformer` record was exported without its target before.
+- In-tree producers state a target: the CCCBDB importer and the demo seed `equilibrium_ensemble`; the ARC ingestion builder, the recorded ARC payloads and the SDF bundle script by the one rule in `backend/scripts/arc_ingestion/thermo_target.py` (a rotor the statmech uses gives `equilibrium_ensemble`; otherwise a rotatable bond or a ring gives `single_conformer`; a bond from a radical centre to a C=C or aromatic atom is not rotatable) (`backend/tests/fixtures/arc_runs/declare_thermo_target.py --check` verifies the fixtures). `examples/bundles/thermo-bundle.json` states `equilibrium_ensemble`.
+- No migration. `tckdb-schemas` 0.187.0 (the field is required), `tckdb-client` 0.232.0 (`Thermo.scalar`, `Thermo.nasa` and `Thermo.points` take a required `thermodynamic_target`). Guide: `docs/guides/depositing_a_thermo_record.md`.
+
 ## Required settings and a method list for a computed network solve (Unreleased)
 
 - Breaking: `solve.me_method` of `POST /uploads/networks/pdep` is one of `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`. Free text is refused as a request validation error that lists the tokens. `other` needs a `solve.note` (`network_solve_method_note_missing`, 422, either kind of solve).

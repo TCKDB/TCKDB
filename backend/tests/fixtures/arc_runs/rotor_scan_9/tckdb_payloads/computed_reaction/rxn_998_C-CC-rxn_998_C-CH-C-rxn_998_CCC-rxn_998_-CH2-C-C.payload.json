@@ -1221,7 +1221,10 @@
           }
         ],
         "s298_j_mol_k": 266.1844289194946,
-        "enthalpy_reference_kind": "formation_298k"
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {
+          "kind": "equilibrium_ensemble"
+        }
       }
     },
     {
@@ -1628,7 +1631,11 @@
           }
         ],
         "s298_j_mol_k": 295.8159639527852,
-        "enthalpy_reference_kind": "formation_298k"
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {
+          "kind": "single_conformer",
+          "conformer_key": "r1_rxn998CCHC_conf0"
+        }
       }
     },
     {
@@ -3545,7 +3552,10 @@
           }
         ],
         "s298_j_mol_k": 270.55884962416815,
-        "enthalpy_reference_kind": "formation_298k"
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {
+          "kind": "equilibrium_ensemble"
+        }
       }
     },
     {
@@ -3952,7 +3962,10 @@
           }
         ],
         "s298_j_mol_k": 257.44978478396314,
-        "enthalpy_reference_kind": "formation_298k"
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {
+          "kind": "equilibrium_ensemble"
+        }
       }
     }
   ],

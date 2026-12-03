@@ -91,6 +91,7 @@ def test_thermo_upload_without_calculations_is_none(client, db_session) -> None:
             "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2},
             "scientific_origin": "computed",
             "h298_kj_mol": 217.998,
+            "thermodynamic_target": {"kind": "equilibrium_ensemble"},
         },
     )
     assert _stamps(db_session, SubmissionRecordType.thermo) == [NONE]
@@ -182,6 +183,7 @@ def _hydrogen_species_bundle(*, sp_logged: bool) -> dict:
             {"calculation_key": "freq0", "role": "freq"},
             {"calculation_key": "opt0", "role": "opt"},
         ],
+        "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
     }
     return payload
 

@@ -49,6 +49,7 @@ def _thermo() -> dict:
         "scientific_origin": "computed",
         "h298_kj_mol": 218.0,
         **_sources(),
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
     }
 
 

@@ -157,6 +157,7 @@ class TestHappyPath:
                 {"calculation_key": "freq0", "role": "freq"},
                 {"calculation_key": "opt0", "role": "opt"},
             ],
+            "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
         }
         resp = client.post("/api/v1/uploads/computed-species", json=payload)
         assert resp.status_code == 201, resp.text
@@ -196,6 +197,7 @@ class TestValidationRejections:
             "source_calculations": [
                 {"calculation_key": "ghost", "role": "sp"},
             ],
+            "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
         }
         resp = client.post("/api/v1/uploads/computed-species", json=payload)
         assert resp.status_code == 422
@@ -285,6 +287,7 @@ class TestRoleTypeCompatibility:
             "source_calculations": [
                 {"calculation_key": "freq0", "role": "opt"},
             ],
+            "thermodynamic_target": {"kind": "single_conformer", "conformer_key": "c0"},
         }
         resp = client.post("/api/v1/uploads/computed-species", json=payload)
         assert resp.status_code == 422

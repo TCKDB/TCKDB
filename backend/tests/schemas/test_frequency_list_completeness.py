@@ -656,6 +656,7 @@ def _thermo_request(frequencies: list[float]):
         h298_kj_mol=-241.8,
         s298_j_mol_k=188.8,
         calculations=_product_upload_calculations(frequencies),
+        thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
 
 
