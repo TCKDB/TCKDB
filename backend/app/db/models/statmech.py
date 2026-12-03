@@ -256,6 +256,7 @@ class StatmechSourceCalculation(Base):
         BigInteger,
         ForeignKey("calculation.id", deferrable=True, initially="IMMEDIATE"),
         primary_key=True,
+        index=True,
     )
     role: Mapped[StatmechCalculationRole] = mapped_column(
         SAEnum(StatmechCalculationRole, name="statmech_calc_role"),

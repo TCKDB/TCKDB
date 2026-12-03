@@ -62,6 +62,8 @@ from app.services.artifact_storage import (
     validate_total_upload_size,
 )
 from app.services.deposit_ownership import ARTIFACT_AUTHORIZING_SUBMISSION_STATUSES
+from app.services.evidence_basis import BASIS_ARTIFACT_KINDS
+from app.services.evidence_basis_recheck import recheck_dependents_of_calculations
 from app.services.submission import link_record
 
 logger = logging.getLogger(__name__)
@@ -152,7 +154,9 @@ def persist_artifact(
     scope (e.g. system-driven backfills).
     """
     decoded = _decode_one(artifact_in)
-    return _store_and_record(session, calculation_id, decoded, created_by)
+    row = _store_and_record(session, calculation_id, decoded, created_by)
+    _recheck_evidence_basis(session, calculation_id, [row])
+    return row
 
 
 def persist_artifact_batch(
@@ -206,6 +210,7 @@ def persist_artifact_batch(
         # violations, missing columns from schema drift, FK problems)
         # trigger the same rollback block as storage errors.
         session.flush()
+        _recheck_evidence_basis(session, calculation_id, rows)
     except ArtifactStorageUnavailable:
         # Real storage outage — keep the explicit type so the route maps
         # it to 503 with `artifact_storage_unavailable`.
@@ -221,6 +226,18 @@ def persist_artifact_batch(
         raise
 
     return rows
+
+
+_BASIS_KINDS = frozenset(kind.value for kind in BASIS_ARTIFACT_KINDS)
+
+
+def _recheck_evidence_basis(session: Session, calculation_id: int, rows: list[CalculationArtifact]) -> None:
+    """Stamp again the product records that rest on the calculation, when a new row is of a kind their basis reads.
+
+    Runs in the caller's transaction and is not caught: a failure fails the upload.
+    """
+    if any(getattr(row.kind, "value", row.kind) in _BASIS_KINDS for row in rows):
+        recheck_dependents_of_calculations(session, [calculation_id])
 
 
 def _store_and_record(

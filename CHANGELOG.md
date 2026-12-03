@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Evidence basis kept current (Unreleased)
+
+- The stored `record_review.evidence_basis` of a statmech, thermo, kinetics, transport or network-solve record is derived again, in the same transaction, when an output log is attached to a calculation the record rests on (`POST /calculations/{ref}/artifacts` and every deposit that stores artifacts) and when an admin record deletion goes through. Dependents are found from stored links: the record's own calculation links, a composite through its inputs, a thermo record through its statmech, a kinetics record through the solve of its network fit, a solve through its network. A derivation that fails fails the write.
+- A stored value replaced by a different one appends a `record_review_event` of the new kind `basis_change`, with `from_basis` and `to_basis` in `details_json` and no status on either side. `basis_checked_at` moves on every derivation. A recheck never changes a review status, and an approved record is derived again like any other.
+- A dataset release's `review_history` lists `created` and `status_change` events only, as before.
+- Migration `b3e7a1d5c9f2`: adds `basis_change` to `record_review_event_kind` and an index on each column by which a product record cites a calculation (the four `*_source_calculation.calculation_id`, the three network-solve energy and barrier source columns, `network_solve_source_calculation.calculation_id`) and on `network_kinetics.solve_id` and `network_solve.network_id`. No stored row is changed and no existing value is derived again. The downgrade drops the indexes and the enum value; it stops while a `basis_change` event exists, because the event table is append-only.
+- No API response, selection, export or review rule reads the stored value.
+
 ## Rate orientation and kinetics-level reversibility (Unreleased)
 
 - A kinetics record stores `reversible` (`true`: the reverse rate follows from the equilibrium constant; `false`: one-way; NULL: not stated). `POST /uploads/kinetics` and a bundle kinetics record take it as an optional field with no default. The reaction's `reversible` is unchanged on uploads and reads, and is not copied onto the record. A stated value that differs from the reaction's is refused with `kinetics_reversible_contradicts_reaction` (422; `context.kinetics_reversible`, `context.reaction_reversible`). For an irreversible rate, state `reversible: false` on the reaction; the kinetics-level field is optional and must agree.

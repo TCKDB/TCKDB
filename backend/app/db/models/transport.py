@@ -121,6 +121,7 @@ class TransportSourceCalculation(Base):
         BigInteger,
         ForeignKey("calculation.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
+        index=True,
     )
     role: Mapped[TransportCalculationRole] = mapped_column(
         SAEnum(TransportCalculationRole, name="transport_calc_role"),

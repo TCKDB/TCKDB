@@ -1,0 +1,542 @@
+"""The stored evidence basis is derived again when a row it rests on changes."""
+
+from __future__ import annotations
+
+import base64
+
+import pytest
+from sqlalchemy import event, select, text
+
+from app.db.models.app_user import AppUser
+from app.db.models.calculation import CalculationArtifact
+from app.db.models.common import (
+    AppUserRole,
+    ArtifactKind,
+    CalculationType,
+    CompositeAssembly,
+    EvidenceBasis,
+    RecordReviewStatus,
+    StatmechCalculationRole,
+    SubmissionRecordType,
+)
+from app.schemas.fragments.artifact import ArtifactIn
+from app.services import artifact_persistence, evidence_basis
+from app.services.artifact_persistence import persist_artifact, persist_artifact_batch
+from app.services.consistency.evidence_basis import compare_evidence_basis
+from app.services.evidence_basis_recheck import (
+    dependents_of_calculations,
+    dependents_of_record,
+    recheck_dependents_of_calculations,
+    recheck_records,
+)
+from app.services.record_deletion import RecordDeletionError, delete_approved_record
+from app.services.record_review import (
+    RecordRef,
+    ReviewPolicy,
+    apply_review_policy,
+    get_record_review,
+    set_record_review_status,
+)
+from tests.services.scientific_read._factories import (
+    attach_artifact,
+    attach_statmech_source_calculation,
+    attach_transport_source_calculation,
+    make_calculation,
+    make_statmech,
+    make_thermo_scalar,
+    make_transport,
+)
+from tests.services.test_evidence_basis import (
+    NO_LOG,
+    _complete,
+    _composite,
+    _entry,
+    _fit,
+    _full,
+    _on_channel,
+    _Reaction,
+    _Solve,
+)
+
+T = SubmissionRecordType
+WITH_OUTPUTS = EvidenceBasis.calculations_with_outputs
+CALCULATIONS = EvidenceBasis.calculations
+
+_LOG = b" Entering Gaussian System, Link 0=g16\n Gaussian 16:  ES64L-G16RevC.01 3-Jul-2019\n # hf/sto-3g\n"
+_USERS = iter(range(1, 10_000))
+
+
+@pytest.fixture(autouse=True)
+def _stub_store(monkeypatch):
+    monkeypatch.setattr(
+        "app.services.artifact_persistence.store_artifact",
+        lambda content, sha256: f"s3://test-bucket/{sha256[:2]}/{sha256}",
+    )
+
+
+def _artifact(kind: str = "output_log") -> ArtifactIn:
+    filename = {"output_log": "late.log", "input": "late.gjf"}[kind]
+    return ArtifactIn(kind=kind, filename=filename, content_base64=base64.b64encode(_LOG).decode())
+
+
+def _user(session, role: AppUserRole) -> AppUser:
+    user = AppUser(username=f"basis-recheck-{role.value}-{next(_USERS)}", role=role)
+    session.add(user)
+    session.flush()
+    return user
+
+
+def _deposit(session, *targets: tuple[SubmissionRecordType, int]) -> None:
+    apply_review_policy(
+        session, targets=[RecordRef(kind, record_id) for kind, record_id in targets], policy=ReviewPolicy(), created_by=None
+    )
+
+
+def _stored(session, record_type, record_id) -> EvidenceBasis | None:
+    session.expire_all()
+    return get_record_review(session, record_type=record_type, record_id=record_id).evidence_basis
+
+
+def _events(session, record_type, record_id) -> list[tuple]:
+    review = get_record_review(session, record_type=record_type, record_id=record_id)
+    return [
+        tuple(row)
+        for row in session.execute(
+            text(
+                "SELECT event_kind::text, from_status::text, to_status::text, details_json "
+                "FROM record_review_event WHERE record_review_id = :r ORDER BY id"
+            ),
+            {"r": review.id},
+        )
+    ]
+
+
+def _stale(session) -> list:
+    return compare_evidence_basis(session).of_state("stale")
+
+
+def _calculations(session, table: str, column: str, record_column: str, record_id: int) -> list[int]:
+    return list(
+        session.scalars(
+            text(f"SELECT {column} FROM {table} WHERE {record_column} = :id AND {column} IS NOT NULL ORDER BY {column}"),
+            {"id": record_id},
+        )
+    )
+
+
+class _Statmech:
+    """A statmech record with an unlogged energy and frequency job, and a thermo record that names it."""
+
+    def __init__(self, session):
+        self.entry = _entry(session)
+        self.statmech = make_statmech(session, species_entry=self.entry)
+        self.sp = make_calculation(session, type=CalculationType.sp, species_entry_id=self.entry.id)
+        self.freq = make_calculation(session, type=CalculationType.freq, species_entry_id=self.entry.id)
+        attach_statmech_source_calculation(session, statmech=self.statmech, calculation=self.sp, role=StatmechCalculationRole.sp)
+        attach_statmech_source_calculation(
+            session, statmech=self.statmech, calculation=self.freq, role=StatmechCalculationRole.freq
+        )
+        self.thermo = make_thermo_scalar(session, species_entry=self.entry, statmech_id=self.statmech.id)
+        _deposit(session, (T.statmech, self.statmech.id), (T.thermo, self.thermo.id))
+
+
+# ---------------------------------------------------------------------------
+# dependents
+# ---------------------------------------------------------------------------
+
+
+def test_dependents_of_a_statmech_calculation_are_the_statmech_and_the_thermo_naming_it(db_session) -> None:
+    world = _Statmech(db_session)
+    stranger = _Statmech(db_session)
+
+    assert dict(dependents_of_calculations(db_session, [world.sp.id])) == {
+        T.statmech: {world.statmech.id},
+        T.thermo: {world.thermo.id},
+    }
+    assert dict(dependents_of_calculations(db_session, [world.sp.id, stranger.freq.id])) == {
+        T.statmech: {world.statmech.id, stranger.statmech.id},
+        T.thermo: {world.thermo.id, stranger.thermo.id},
+    }
+    assert dict(dependents_of_calculations(db_session, [])) == {}
+
+
+def test_dependents_of_a_composite_input_are_the_records_citing_the_composite(db_session) -> None:
+    entry = _entry(db_session)
+    composite = _composite(db_session, entry, assembly=CompositeAssembly.assembled, logged=NO_LOG, inputs=(NO_LOG,))
+    statmech = make_statmech(db_session, species_entry=entry)
+    attach_statmech_source_calculation(
+        db_session, statmech=statmech, calculation=composite, role=StatmechCalculationRole.composite
+    )
+    (input_id,) = _calculations(db_session, "calc_composite_input", "input_calculation_id", "calculation_id", composite.id)
+
+    assert dict(dependents_of_calculations(db_session, [input_id])) == {T.statmech: {statmech.id}}
+
+
+def test_dependents_of_solve_sources_are_the_solve_and_the_kinetics_of_its_fit(db_session) -> None:
+    world = _Solve(db_session)
+    solve = world.build(_complete(), unlogged=_Solve.COMPLETE)
+    kinetics = _on_channel(db_session, world).kinetics([], network_kinetics_id=_fit(db_session, world).id)
+    own = _Reaction(db_session).kinetics(_full(unlogged="freq"))
+    transport = make_transport(db_session, species_entry=world.well_entry)
+    transport_calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=world.well_entry.id)
+    attach_transport_source_calculation(db_session, transport=transport, calculation=transport_calc)
+
+    expected = {T.network_solve: {solve.id}, T.kinetics: {kinetics.id}}
+    for table, column in (
+        ("network_solve_state_energy", "source_calculation_id"),
+        ("network_solve_state_energy_source", "calculation_id"),
+        ("network_solve_channel_barrier", "source_calculation_id"),
+        ("network_solve_source_calculation", "calculation_id"),
+    ):
+        calculation_ids = _calculations(db_session, table, column, "solve_id", solve.id)
+        assert calculation_ids, table
+        for calculation_id in calculation_ids:
+            assert dict(dependents_of_calculations(db_session, [calculation_id])) == expected, table
+    (own_calc, *_) = _calculations(db_session, "kinetics_source_calculation", "calculation_id", "kinetics_id", own.id)
+    assert dict(dependents_of_calculations(db_session, [own_calc])) == {T.kinetics: {own.id}}
+    assert dict(dependents_of_calculations(db_session, [transport_calc.id])) == {T.transport: {transport.id}}
+
+
+def test_dependents_of_a_record_follow_the_record_links(db_session) -> None:
+    world = _Solve(db_session)
+    solve = world.build(_complete(), unlogged=_Solve.COMPLETE)
+    kinetics = _on_channel(db_session, world).kinetics([], network_kinetics_id=_fit(db_session, world).id)
+    species = _Statmech(db_session)
+
+    def found(record_type, record_id):
+        return dict(dependents_of_record(db_session, record_type, record_id))
+
+    assert found(T.network, world.network.id) == {T.network_solve: {solve.id}, T.kinetics: {kinetics.id}}
+    assert found(T.network_solve, solve.id) == {T.kinetics: {kinetics.id}}
+    assert found(T.statmech, species.statmech.id) == {T.thermo: {species.thermo.id}}
+    assert found(T.calculation, species.freq.id) == {T.statmech: {species.statmech.id}, T.thermo: {species.thermo.id}}
+    assert found(T.thermo, species.thermo.id) == {}
+    assert found(T.kinetics, kinetics.id) == {}
+
+
+@pytest.mark.parametrize("dependents", [1, 40])
+def test_the_dependents_lookup_runs_a_fixed_number_of_statements(db_session, dependents) -> None:
+    entry = _entry(db_session)
+    calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
+    for _ in range(dependents):
+        statmech = make_statmech(db_session, species_entry=entry)
+        attach_statmech_source_calculation(db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.sp)
+        make_thermo_scalar(db_session, species_entry=entry, statmech_id=statmech.id)
+
+    statements: list[str] = []
+    connection = db_session.connection()
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        found = dependents_of_calculations(db_session, [calc.id], lock=True)
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+    assert {kind: len(ids) for kind, ids in found.items()} == {T.statmech: dependents, T.thermo: dependents}
+    # Lock the calculation, its composites, the citing rows, then lock and follow the statmech records.
+    assert len(statements) == 5
+
+
+# ---------------------------------------------------------------------------
+# attaching an output log
+# ---------------------------------------------------------------------------
+
+
+def test_a_log_on_each_calculation_raises_the_statmech_and_the_thermo_naming_it(db_session) -> None:
+    world = _Statmech(db_session)
+    assert _stored(db_session, T.statmech, world.statmech.id) is CALCULATIONS
+    assert _stored(db_session, T.thermo, world.thermo.id) is CALCULATIONS
+
+    persist_artifact_batch(db_session, calculation_id=world.sp.id, artifacts=[_artifact()])
+    assert _stored(db_session, T.statmech, world.statmech.id) is CALCULATIONS
+    assert _stale(db_session) == []
+
+    persist_artifact(db_session, calculation_id=world.freq.id, artifact_in=_artifact())
+    assert _stored(db_session, T.statmech, world.statmech.id) is WITH_OUTPUTS
+    assert _stored(db_session, T.thermo, world.thermo.id) is WITH_OUTPUTS
+    change = ("basis_change", None, None, {"from_basis": "calculations", "to_basis": "calculations_with_outputs"})
+    assert _events(db_session, T.statmech, world.statmech.id) == [("created", None, "not_reviewed", None), change]
+    assert _events(db_session, T.thermo, world.thermo.id) == [("created", None, "not_reviewed", None), change]
+    assert _stale(db_session) == []
+
+
+def test_an_artifact_of_another_kind_derives_nothing(db_session, monkeypatch) -> None:
+    world = _Statmech(db_session)
+    monkeypatch.setattr(
+        artifact_persistence,
+        "recheck_dependents_of_calculations",
+        lambda *args, **kwargs: pytest.fail("an input deck is not read by any derivation"),
+    )
+    persist_artifact_batch(db_session, calculation_id=world.sp.id, artifacts=[_artifact("input")])
+    persist_artifact(db_session, calculation_id=world.freq.id, artifact_in=_artifact("input"))
+
+    assert _stored(db_session, T.statmech, world.statmech.id) is CALCULATIONS
+
+
+def test_a_log_on_a_composite_input_raises_the_record_citing_the_composite(db_session) -> None:
+    entry = _entry(db_session)
+    composite = _composite(db_session, entry, assembly=CompositeAssembly.assembled, logged=NO_LOG, inputs=(NO_LOG,))
+    freq = make_calculation(db_session, type=CalculationType.freq, species_entry_id=entry.id)
+    attach_artifact(db_session, calculation=freq)
+    statmech = make_statmech(db_session, species_entry=entry)
+    attach_statmech_source_calculation(
+        db_session, statmech=statmech, calculation=composite, role=StatmechCalculationRole.composite
+    )
+    attach_statmech_source_calculation(db_session, statmech=statmech, calculation=freq, role=StatmechCalculationRole.freq)
+    _deposit(db_session, (T.statmech, statmech.id))
+    assert _stored(db_session, T.statmech, statmech.id) is CALCULATIONS
+    (input_id,) = _calculations(db_session, "calc_composite_input", "input_calculation_id", "calculation_id", composite.id)
+
+    persist_artifact_batch(db_session, calculation_id=input_id, artifacts=[_artifact()])
+
+    assert _stored(db_session, T.statmech, statmech.id) is WITH_OUTPUTS
+
+
+def test_logs_on_every_source_raise_a_solve_and_the_kinetics_inheriting_its_fit(db_session) -> None:
+    world = _Solve(db_session)
+    solve = world.build(_complete(), unlogged=_Solve.COMPLETE)
+    kinetics = _on_channel(db_session, world).kinetics([], network_kinetics_id=_fit(db_session, world).id)
+    own = _Reaction(db_session).kinetics([(role, owner, NO_LOG) for role, owner, _ in _full()])
+    transport = make_transport(db_session, species_entry=world.well_entry)
+    transport_calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=world.well_entry.id)
+    attach_transport_source_calculation(db_session, transport=transport, calculation=transport_calc)
+    records = [(T.network_solve, solve.id), (T.kinetics, kinetics.id), (T.kinetics, own.id), (T.transport, transport.id)]
+    _deposit(db_session, *records)
+    assert [_stored(db_session, *record) for record in records] == [CALCULATIONS] * 4
+
+    unlogged = list(
+        db_session.scalars(
+            text(
+                "SELECT c.id FROM calculation c WHERE NOT EXISTS "
+                "(SELECT 1 FROM calculation_artifact a WHERE a.calculation_id = c.id) ORDER BY c.id"
+            )
+        )
+    )
+    assert len(unlogged) == 12
+    for calculation_id in unlogged:
+        persist_artifact(db_session, calculation_id=calculation_id, artifact_in=_artifact())
+        assert _stale(db_session) == []
+
+    assert [_stored(db_session, *record) for record in records] == [WITH_OUTPUTS] * 4
+    change = ("basis_change", None, None, {"from_basis": "calculations", "to_basis": "calculations_with_outputs"})
+    for record in records:
+        assert _events(db_session, *record) == [("created", None, "not_reviewed", None), change], record
+
+
+# ---------------------------------------------------------------------------
+# approved records, lowering, failure
+# ---------------------------------------------------------------------------
+
+
+def test_an_approved_record_is_derived_again_and_keeps_its_status(db_session) -> None:
+    world = _Statmech(db_session)
+    curator = _user(db_session, AppUserRole.curator)
+    for record in ((T.statmech, world.statmech.id), (T.thermo, world.thermo.id)):
+        set_record_review_status(
+            db_session, record_type=record[0], record_id=record[1], status=RecordReviewStatus.approved, actor=curator
+        )
+    approved = get_record_review(db_session, record_type=T.statmech, record_id=world.statmech.id)
+    first_approved_at, reviewed_at = approved.first_approved_at, approved.reviewed_at
+    assert first_approved_at is not None
+    row_before = db_session.execute(text("SELECT to_jsonb(s) FROM statmech s WHERE id = :i"), {"i": world.statmech.id}).scalar_one()
+
+    for calc in (world.sp, world.freq):
+        persist_artifact_batch(db_session, calculation_id=calc.id, artifacts=[_artifact()])
+
+    for record_type, record_id in ((T.statmech, world.statmech.id), (T.thermo, world.thermo.id)):
+        db_session.expire_all()
+        review = get_record_review(db_session, record_type=record_type, record_id=record_id)
+        assert review.evidence_basis is WITH_OUTPUTS
+        assert review.status is RecordReviewStatus.approved
+    review = get_record_review(db_session, record_type=T.statmech, record_id=world.statmech.id)
+    assert (review.first_approved_at, review.reviewed_at) == (first_approved_at, reviewed_at)
+    assert db_session.execute(
+        text("SELECT to_jsonb(s) FROM statmech s WHERE id = :i"), {"i": world.statmech.id}
+    ).scalar_one() == row_before
+
+    # A log that goes away shows on the approved record too.
+    db_session.execute(text("DELETE FROM calculation_artifact WHERE calculation_id = :c"), {"c": world.freq.id})
+    changed = recheck_dependents_of_calculations(db_session, [world.freq.id])
+
+    assert sorted((row.record_type.value, row.record_id) for row in changed) == [
+        ("statmech", world.statmech.id),
+        ("thermo", world.thermo.id),
+    ]
+    db_session.expire_all()
+    review = get_record_review(db_session, record_type=T.statmech, record_id=world.statmech.id)
+    assert review.evidence_basis is CALCULATIONS
+    assert review.status is RecordReviewStatus.approved
+    assert _events(db_session, T.statmech, world.statmech.id) == [
+        ("created", None, "not_reviewed", None),
+        ("status_change", "not_reviewed", "approved", None),
+        ("basis_change", None, None, {"from_basis": "calculations", "to_basis": "calculations_with_outputs"}),
+        ("basis_change", None, None, {"from_basis": "calculations_with_outputs", "to_basis": "calculations"}),
+    ]
+    assert _stale(db_session) == []
+
+
+def test_a_recheck_that_changes_nothing_moves_the_time_and_writes_no_event(db_session) -> None:
+    world = _Statmech(db_session)
+    before = get_record_review(db_session, record_type=T.statmech, record_id=world.statmech.id).basis_checked_at
+
+    assert recheck_records(db_session, {T.statmech: [world.statmech.id, world.statmech.id + 10_000_000]}) == []
+
+    db_session.expire_all()
+    review = get_record_review(db_session, record_type=T.statmech, record_id=world.statmech.id)
+    assert review.evidence_basis is CALCULATIONS
+    assert review.basis_checked_at >= before
+    assert _events(db_session, T.statmech, world.statmech.id) == [("created", None, "not_reviewed", None)]
+
+
+def test_a_recheck_locks_the_calculation_the_statmech_followed_through_and_the_review_rows(db_session) -> None:
+    world = _Statmech(db_session)
+    statements: list[str] = []
+    connection = db_session.connection()
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(" ".join(statement.split()))
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        recheck_dependents_of_calculations(db_session, [world.sp.id])
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+    locked = [statement.split(" FROM ", 1)[1].split()[0] for statement in statements if statement.endswith("FOR UPDATE")]
+    assert locked == ["calculation", "statmech", "record_review", "record_review"]
+
+
+def test_a_record_without_a_review_row_is_left_alone(db_session) -> None:
+    entry = _entry(db_session)
+    statmech = make_statmech(db_session, species_entry=entry)
+    calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
+    attach_statmech_source_calculation(db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.sp)
+
+    persist_artifact_batch(db_session, calculation_id=calc.id, artifacts=[_artifact()])
+
+    assert get_record_review(db_session, record_type=T.statmech, record_id=statmech.id) is None
+
+
+@pytest.mark.parametrize("persist", ["batch", "single"])
+def test_a_failed_derivation_fails_the_attach(db_session, monkeypatch, persist) -> None:
+    world = _Statmech(db_session)
+
+    def refuse(*args, **kwargs):
+        raise RuntimeError("derivation failed")
+
+    monkeypatch.setattr(evidence_basis, "derive_basis", refuse)
+    savepoint = db_session.begin_nested()
+    with pytest.raises(RuntimeError, match="derivation failed"):
+        if persist == "batch":
+            persist_artifact_batch(db_session, calculation_id=world.sp.id, artifacts=[_artifact()])
+        else:
+            persist_artifact(db_session, calculation_id=world.sp.id, artifact_in=_artifact())
+    savepoint.rollback()
+
+    assert db_session.scalars(select(CalculationArtifact.id)).all() == []
+    assert _stored(db_session, T.statmech, world.statmech.id) is CALCULATIONS
+
+
+# ---------------------------------------------------------------------------
+# deletion
+# ---------------------------------------------------------------------------
+
+
+def _approve(session, curator, record_type, record_id) -> None:
+    set_record_review_status(
+        session, record_type=record_type, record_id=record_id, status=RecordReviewStatus.approved, actor=curator
+    )
+
+
+def _delete(session, admin, record_type, record) -> None:
+    delete_approved_record(
+        session, record_type=record_type, public_ref=record.public_ref, reason="withdrawn by its depositor", actor=admin
+    )
+
+
+def test_deposit_attach_and_delete_sequences_leave_no_stale_basis(db_session) -> None:
+    world = _Statmech(db_session)
+    other = _Statmech(db_session)
+    curator, admin = _user(db_session, AppUserRole.curator), _user(db_session, AppUserRole.admin)
+    for calc in (world.sp, world.freq, other.sp):
+        _deposit(db_session, (T.calculation, calc.id))
+        persist_artifact_batch(db_session, calculation_id=calc.id, artifacts=[_artifact()])
+        assert _stale(db_session) == []
+    assert _stored(db_session, T.thermo, world.thermo.id) is WITH_OUTPUTS
+    assert _stored(db_session, T.thermo, other.thermo.id) is CALCULATIONS
+    for record_type, record in (
+        (T.calculation, world.sp),
+        (T.calculation, world.freq),
+        (T.statmech, world.statmech),
+        (T.thermo, world.thermo),
+    ):
+        _approve(db_session, curator, record_type, record.id)
+
+    # A calculation a record cites, and a statmech a thermo names, stay: the citing record is deleted first.
+    for record_type, record in ((T.calculation, world.freq), (T.statmech, world.statmech)):
+        with pytest.raises(RecordDeletionError) as refused:
+            _delete(db_session, admin, record_type, record)
+        assert refused.value.code == "record_deletion_cited"
+    assert _stored(db_session, T.thermo, world.thermo.id) is WITH_OUTPUTS
+    assert _stale(db_session) == []
+
+    for record_type, record in (
+        (T.thermo, world.thermo),
+        (T.statmech, world.statmech),
+        (T.calculation, world.freq),
+        (T.calculation, world.sp),
+    ):
+        _delete(db_session, admin, record_type, record)
+        assert _stale(db_session) == []
+
+    report = compare_evidence_basis(db_session)
+    assert report.counts() == {"checked": 2, "agreeing": 2, "no_review_row": 0, "not_yet_stamped": 0, "stale": 0}
+    assert _stored(db_session, T.statmech, other.statmech.id) is CALCULATIONS
+
+
+def test_a_deletion_stamps_again_the_records_that_read_the_deleted_one(db_session, monkeypatch) -> None:
+    """With the citation that refuses it taken away, deleting a statmech lowers the thermo that names it."""
+    from app.services import record_deletion
+
+    world = _Statmech(db_session)
+    curator, admin = _user(db_session, AppUserRole.curator), _user(db_session, AppUserRole.admin)
+    for calc in (world.sp, world.freq):
+        attach_artifact(db_session, calculation=calc)
+    recheck_dependents_of_calculations(db_session, [world.sp.id, world.freq.id])
+    assert _stored(db_session, T.thermo, world.thermo.id) is WITH_OUTPUTS
+    _approve(db_session, curator, T.statmech, world.statmech.id)
+    monkeypatch.setattr(
+        record_deletion,
+        "CITATIONS",
+        tuple(c for c in record_deletion.CITATIONS if (c.table, c.column) != ("thermo", "statmech_id")),
+    )
+    db_session.execute(text("UPDATE thermo SET statmech_id = NULL WHERE id = :t"), {"t": world.thermo.id})
+    seen: list[dict] = []
+    real = record_deletion.dependents_of_record
+
+    def with_the_thermo(session, record_type, record_id):
+        found = real(session, record_type, record_id)
+        found[T.thermo].add(world.thermo.id)
+        seen.append(dict(found))
+        return found
+
+    monkeypatch.setattr(record_deletion, "dependents_of_record", with_the_thermo)
+
+    _delete(db_session, admin, T.statmech, world.statmech)
+
+    assert seen == [{T.thermo: {world.thermo.id}}]
+    assert _stored(db_session, T.thermo, world.thermo.id) is EvidenceBasis.none
+    assert _events(db_session, T.thermo, world.thermo.id)[-1] == (
+        "basis_change",
+        None,
+        None,
+        {"from_basis": "calculations_with_outputs", "to_basis": "none"},
+    )
+    assert _stale(db_session) == []
+
+
+def test_only_an_output_log_is_a_kind_the_derivation_reads() -> None:
+    assert evidence_basis.BASIS_ARTIFACT_KINDS == frozenset({ArtifactKind.output_log})

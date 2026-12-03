@@ -2047,11 +2047,14 @@ class RecordReviewEventKind(str, Enum):
 
     ``created`` marks the first appearance of a review row (its initial
     status); ``status_change`` records a subsequent transition between two
-    :class:`RecordReviewStatus` values.
+    :class:`RecordReviewStatus` values; ``basis_change`` records a stored
+    :class:`EvidenceBasis` replaced by a different one, with both values in
+    ``details_json`` and no status on either side.
     """
 
     created = "created"
     status_change = "status_change"
+    basis_change = "basis_change"
 
 
 class EvidenceBasis(str, Enum):

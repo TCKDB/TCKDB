@@ -152,6 +152,37 @@ def test_release_ships_review_history_for_every_candidate(
         assert entry["events"], "the review event log must ship with the release"
 
 
+def test_review_history_lists_status_events_and_no_basis_change(
+    db_session, draft_release, curator, thermo_candidates, species_entry
+):
+    chosen, _other = thermo_candidates
+    review_id = db_session.execute(
+        text("SELECT id FROM record_review WHERE record_type = 'thermo' AND record_id = :id"), {"id": chosen.id}
+    ).scalar_one()
+    db_session.execute(
+        text(
+            "INSERT INTO record_review_event (record_review_id, event_kind, details_json) VALUES "
+            "(:r, 'basis_change', '{\"from_basis\": \"none\", \"to_basis\": \"calculations\"}')"
+        ),
+        {"r": review_id},
+    )
+    _publish_with_selection(db_session, draft_release, curator, chosen, species_entry)
+
+    rendered = {a.path: a for a in render_artifacts(db_session, draft_release)}
+    history = {
+        row["record_ref"]: row
+        for row in map(json.loads, rendered["review_history.ndjson"].content.decode().splitlines())
+    }
+
+    stored = db_session.execute(
+        text("SELECT event_kind::text FROM record_review_event WHERE record_review_id = :r ORDER BY id"), {"r": review_id}
+    ).scalars().all()
+    assert stored.count("basis_change") == 1
+    shipped = [event["event_kind"] for event in history[chosen.public_ref]["events"]]
+    assert shipped == [kind for kind in stored if kind != "basis_change"]
+    assert set(shipped) == {"created", "status_change"}
+
+
 def test_selected_records_carry_their_attribution(
     db_session, draft_release, curator, thermo_candidates, species_entry
 ):

@@ -22,6 +22,10 @@ transaction-local setting ``tckdb.record_deletion``, then deletes. The database 
 record's rows only while both hold in the same transaction (``tckdb_record_deletion_permits``). Everything runs in one
 savepoint: if any step fails, the audit row and the deletes roll back together.
 
+The product records whose evidence basis reads the record's rows are collected before the delete and stamped again
+after it, in the same savepoint (:mod:`app.services.evidence_basis_recheck`). Every link that lookup follows is a
+citation today, so a deletion that goes through leaves that set empty.
+
 ``backend/tests/services/test_record_deletion_inventory.py`` fails if a foreign key into a deletable table, or a table
 carrying a ``SubmissionRecordType`` column, is not classified here.
 """
@@ -40,6 +44,7 @@ from app.db.base import Base
 from app.db.models.app_user import AppUser
 from app.db.models.common import SubmissionRecordType
 from app.db.models.record_deletion import RecordDeletion
+from app.services.evidence_basis_recheck import dependents_of_record, recheck_records
 from app.services.record_containers import resolve_record_container, resolve_record_containers
 from app.services.record_models import RECORD_MODELS
 
@@ -749,6 +754,7 @@ def delete_approved_record(
         ),
     }
     chain = _subject_chain(session, record_type, record_id)
+    basis_dependents = dependents_of_record(session, record_type, record_id)
 
     with session.begin_nested():
         deletion = RecordDeletion(
@@ -789,6 +795,7 @@ def delete_approved_record(
         for overlay in OVERLAY_ROWS:
             session.execute(text(f"DELETE FROM {overlay.table} WHERE {_overlay_predicate(overlay, keys[0])}"), params)
         session.execute(text("SELECT set_config('tckdb.record_deletion', '', true)"))
+        recheck_records(session, basis_dependents)
     # Raw deletes bypass the identity map; nothing loaded before them may be served afterwards.
     session.expire_all()
     return deletion

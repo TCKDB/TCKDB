@@ -167,8 +167,9 @@ def _emit_review_event(
 ) -> RecordReviewEvent:
     """Append one immutable history event to a review row.
 
-    Events are append-only: this is the *only* place that writes
-    ``record_review_event`` rows, and nothing ever updates or deletes them.
+    Events are append-only and nothing ever updates or deletes them. Status
+    events are written here; ``basis_change`` events by
+    :func:`app.services.evidence_basis.stamp_evidence_basis`.
     """
     event = RecordReviewEvent(
         record_review_id=review.id,
