@@ -1310,7 +1310,21 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         expect(within(header).queryByText("Reversible")).not.toBeInTheDocument()
     })
 
-    it("a forward reversible rate is written as the entry is, with the reversible arrow", async () => {
+    it("shows a family outside TCKDB's own as the depositor's, in the lede and in a marked note", async () => {
+        const base = mockFull()
+        handleFull({ ...base, reaction_entry: { ...base.reaction_entry, family: null, depositor_supplied: { reaction_family: "My Own family", reaction_family_source_note: "named in our group notes" } } })
+        page()
+        const title = await screen.findByRole("heading", { level: 1, name: /H2O/ })
+        const header = title.closest("header") as HTMLElement
+        expect(header.querySelector(".record-lede")).toHaveTextContent("Family stated by the depositor, 1 rate record and 1 transition-state entry.")
+        expect(header.textContent).not.toMatch(/No family recorded|not recorded/)
+        const family = within(header).getByText("Family", { selector: "dt" }).nextElementSibling as HTMLElement
+        expect(family.querySelector(".depositor-stated")?.textContent).toBe("Stated by the depositor: My Own family")
+        const note = within(header).getByRole("group", { name: "Family stated by the depositor" })
+        expect([...note.querySelectorAll("blockquote")].map((quote) => quote.textContent)).toEqual(["My Own family", "named in our group notes"])
+    })
+
+    it("a forward reversible rate is written one way, and says reversible only in its own field", async () => {
         handleFull(withRate({
             direction: "forward", reversible: true,
             rate_orientation: { consumes: side("spe_water", "spe_ch3"), produces: side("spe_ch4", "spe_oh"), basis: "entry_as_written", reaction_entry_ref: ENTRY_REF },
@@ -1318,7 +1332,9 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         page()
         await screen.findAllByText("Model kind")
         const card = document.getElementById("kinetics-kin_test1") as HTMLElement
-        expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("H2O + CH3 ⇌ CH4 + HO")
+        expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("H2O + CH3 → CH4 + HO")
+        expect(fact(card, "Rate of").querySelector('[aria-label="reacts to form"]')?.textContent).toBe("→")
+        expect(card.textContent).not.toContain("⇌")
         expect(fact(card, "Direction")).toHaveTextContent("Forward, as this entry is written")
         expect(fact(card, "Reversible")).toHaveTextContent("Yes")
     })

@@ -158,6 +158,10 @@ export type ReactionParticipationMatch = {
     products: EquationParticipantInput[]
     /** `opposite` when the entry is written the other way round from the query; `as_queried`, `symmetric` or null otherwise. */
     entryOrientation: string | null
+    /** The entry's version number among the entries of its reaction; null when the read does not say. */
+    depositPosition: number | null
+    family: string | null
+    depositorSupplied: { reaction_family: string; reaction_family_source_note?: string | null } | null
 }
 
 export type ReactionSearchResult = {
@@ -216,6 +220,9 @@ export async function searchReactionEquation(
             reactants: record.reactants,
             products: record.products,
             entryOrientation: record.entry_orientation ?? null,
+            depositPosition: record.deposit_position ?? null,
+            family: record.family ?? null,
+            depositorSupplied: record.depositor_supplied ?? null,
         })),
         total: parsed.pagination.total,
     }

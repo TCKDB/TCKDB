@@ -53,3 +53,7 @@ def test_an_entry_between_two_entries_of_one_species_reads_symmetric_on_lookup_a
     assert search.status_code == 200, search.text[:400]
     (record,) = search.json()["records"]
     assert (record["reaction_entry_ref"], record["entry_orientation"]) == (entry.public_ref, "symmetric")
+    # The two participants are different entries of one species, and the record says so.
+    (reactant,), (product,) = record["reactants"], record["products"]
+    assert (reactant["species_entry_ref"], product["species_entry_ref"]) == (excited.public_ref, ground.public_ref)
+    assert reactant["species_ref"] == product["species_ref"] == species.public_ref

@@ -38,7 +38,7 @@ from app.schemas.entities.record_review import (
     ReviewQueueMachineFindingsRead,
     ReviewQueuePageRead,
     ReviewQueueReactionEquation,
-    ReviewQueueReactionParticipant,
+    ReviewQueueReactionParticipantRead,
     ReviewQueueRecordRead,
     ReviewQueueSubjectChemistry,
     ReviewQueueSubjectRead,
@@ -231,24 +231,26 @@ def list_review_queue_page(
             reaction=(
                 ReviewQueueReactionEquation(
                     reactants=[
-                        ReviewQueueReactionParticipant(
+                        ReviewQueueReactionParticipantRead(
                             species_entry_ref=p.species_entry_ref,
                             species_entry_label=p.species_entry_label,
                             smiles=p.smiles,
                             formula=p.formula,
                             stoichiometry=p.stoichiometry,
                             participant_index=p.participant_index,
+                            **p.facets,
                         )
                         for p in subject.reaction.reactants
                     ],
                     products=[
-                        ReviewQueueReactionParticipant(
+                        ReviewQueueReactionParticipantRead(
                             species_entry_ref=p.species_entry_ref,
                             species_entry_label=p.species_entry_label,
                             smiles=p.smiles,
                             formula=p.formula,
                             stoichiometry=p.stoichiometry,
                             participant_index=p.participant_index,
+                            **p.facets,
                         )
                         for p in subject.reaction.products
                     ],

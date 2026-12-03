@@ -18,6 +18,7 @@ import app.services.review_queue as review_queue
 from app.api.error_contract import CodedValueError
 from app.db.models.common import (
     RecordReviewStatus,
+    StereoResolution,
     SubmissionRecordType,
 )
 from app.db.models.record_review import RecordReview
@@ -323,6 +324,26 @@ class TestReactionEntrySubjectCarriesItsEquation:
         ]
         assert subject.reaction.reactants[0].formula == "CH3"
         assert subject.reaction.products[0].formula == "CH4"
+
+    def test_participants_that_differ_only_in_configuration_carry_their_stereo_facets(self, db_session):
+        diazene = make_species(db_session, smiles="N=N")
+        cis = make_species_entry(db_session, diazene, stereo_label="Z")
+        trans = make_species_entry(db_session, diazene, stereo_label="E")
+        reaction_entry = make_reaction_entry(
+            db_session,
+            reaction=make_chem_reaction(db_session, reactants=[diazene], products=[diazene]),
+            reactant_entries=[cis],
+            product_entries=[trans],
+        )
+        kinetics = make_kinetics(db_session, reaction_entry=reaction_entry)
+        _review(db_session, record_type=SubmissionRecordType.kinetics, record_id=kinetics.id)
+
+        result = list_review_queue(db_session, status=RecordReviewStatus.not_reviewed, limit=50, offset=0)
+        subject = next(s for s in result.subjects if s.subject_ref == reaction_entry.public_ref)
+        (reactant,), (product,) = subject.reaction.reactants, subject.reaction.products
+        assert (reactant.facets["stereo_label"], reactant.facets["stereo_descriptor"]) == ("Z", "Z")
+        assert (product.facets["stereo_label"], product.facets["stereo_descriptor"]) == ("E", "E")
+        assert reactant.facets["stereo_resolution"] is StereoResolution.resolved
 
     def test_the_reaction_entrys_own_review_row_folds_into_the_same_subject_as_its_kinetics(
         self, db_session

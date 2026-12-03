@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.233.0 - 2026-12-03
+
+Needs a server with the same reads. The `tckdb-schemas` window moves to `<0.189`.
+
+- A reaction record, a reaction entry summary, a transition state's reaction context and a kinetics search row's reaction carry `depositor_supplied`: `None`, or `reaction_family` (the family text a depositor gave that is not one of TCKDB's families) with `reaction_family_source_note`. `family` stays the TCKDB family or `None`.
+- `entry_orientation` of a reaction record is `None` when the query names no side.
+- `browse_reactions`: `orientation` defaults to `as_queried` only when a side is given. `as_queried` or `opposite` with no side is refused (`RejectionCode.ORIENTATION_REQUIRES_REACTION_SIDES`).
+- A reaction participant carries `species_ref`.
+
 ## 0.232.0 - 2026-12-03
 
 **Breaking.** `Thermo.scalar`, `Thermo.nasa`, `Thermo.points` and the `Thermo` dataclass take a required keyword `thermodynamic_target` (`"equilibrium_ensemble"` or `"single_conformer"`); there is no default. A `Thermo` built without one raises `TCKDBBuilderValidationError` (`thermo_target_required`), and the server refuses a thermo block without a target with the same code. `"single_conformer"` names the conformer the species upload is built from. `RejectionCode` gains `THERMO_TARGET_REQUIRED`. The `tckdb-schemas` window moves to `>=0.186,<0.187` (0.186.0: the target is required on every thermo block). The builder examples, notebooks and docs state a target.

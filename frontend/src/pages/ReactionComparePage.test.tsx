@@ -46,7 +46,11 @@ const ENTRY_OF: Record<string, string> = { kin_one: "rxe_one", kin_two: "rxe_one
 
 const POSITION_OF: Record<string, number> = { rxe_one: 1, rxe_two: 2 }
 
-const participant = (ref: string, smiles: string, formula: string, index: number) => ({ species_entry_ref: ref, smiles, formula, stoichiometry: 1, participant_index: index })
+const participant = (ref: string, smiles: string, formula: string, index: number) => ({ species_entry_ref: ref, species_ref: ref.replace("spe_", "spc_"), smiles, formula, stoichiometry: 1, participant_index: index })
+const rateSide = (...refs: string[]) => refs.map((ref) => ({ species_entry_ref: ref, stoichiometry: 1 }))
+/** The rate of the opposite direction: it consumes what `kinetics` produces. */
+const opposite = (spec: Spec) => ({ ...kinetics(spec), rate_orientation: { consumes: rateSide("spe_c", "spe_d"), produces: rateSide("spe_a", "spe_b"), basis: "entry_reversed", reaction_entry_ref: "rxe_one" }, direction: "reverse" })
+const directionless = (spec: Spec) => ({ ...kinetics(spec), rate_orientation: { consumes: null, produces: null, basis: "not_recorded", reaction_entry_ref: "rxe_one" }, direction: null })
 const overview = () => ({
     review_summary: summary,
     records: [{
@@ -194,6 +198,27 @@ describe("reaction compare page", () => {
         expect(rowCells(grid, /^Reversible/)[0]).toHaveTextContent("Not stated")
     })
 
+    it("never sets rates of opposite directions side by side in one group, and names each group's direction", async () => {
+        const K7: Spec = { ...K1, ref: "kin_seven" }
+        const K8: Spec = { ...K1, ref: "kin_eight" }
+        await open({ records: [kinetics(K1), opposite(K2), kinetics(K7), directionless(K8)], entryOf: { kin_one: "rxe_one", kin_two: "rxe_one", kin_seven: "rxe_one", kin_eight: "rxe_one" } })
+        const grid = await table()
+        const groups = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "colgroup")
+        expect(groups.map((head) => head.querySelector(".compare-head-direction")?.textContent)).toEqual([
+            "Rate of CH4 + HO → CH3 + H2O",
+            "Rate of CH3 + H2O → CH4 + HO",
+            "Direction not stated",
+        ])
+        // The two records of one direction are the pair a difference is formed for; the opposite rate is not between them.
+        expect(groups.map((head) => head.getAttribute("colspan"))).toEqual(["3", "1", "1"])
+        const heads = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "col")
+        expect(heads.flatMap((head) => head.textContent?.match(/Δ Record \d − Record \d|Record \d/)?.[0] ?? [])).toEqual(["Record 1", "Record 2", "Δ Record 2 − Record 1", "Record 3", "Record 4"])
+        expect(rowCells(grid, /Activation energy Ea/)[2]).toHaveTextContent("0.00")
+        expect(grid.textContent).not.toContain("⇌")
+        // One level and one program: one profile section, not one per direction.
+        expect(await screen.findAllByRole("heading", { level: 3, name: /wb97xd\/def2tzvp/ })).toHaveLength(1)
+    })
+
     it.each([
         ["every group has one record", [K1, K3, K4]],
         ["a group has more than two", [K1, K2, { ...K2, ref: "kin_five" }]],
@@ -260,7 +285,7 @@ describe("reaction compare page", () => {
         expect(second).not.toHaveTextContent("wb97xd/def2tzvp")
         expect(first).toBeTruthy()
         expect(screen.getByText(/do not state both an energy level of theory and a program/)).toBeInTheDocument()
-        expect(screen.getByText("Each group's profile has its own axis. Profiles of different groups are never drawn together.")).toBeInTheDocument()
+        expect(screen.getByText("One axis per level and program. Different levels or programs are never drawn together.")).toBeInTheDocument()
         expect(screen.getByText("As deposited; k only within each fitted range, tunnelling only if the fit had it.")).toBeInTheDocument()
     })
 
@@ -355,7 +380,7 @@ describe("reaction compare page", () => {
     it("names the order and offers the list view with sort buttons", async () => {
         await open()
         await table()
-        expect(screen.getAllByText(/Grouped by level and program/).length).toBeGreaterThan(0)
+        expect(screen.getAllByText(/Grouped by direction, level and program/).length).toBeGreaterThan(0)
         expect(screen.getAllByText(/approved first, then newest deposited first/).length).toBeGreaterThan(0)
         const list = await screen.findByRole("region", { name: "Rate records as a list" })
         const button = within(list).getAllByRole("button", { name: /Activation energy/ })[0]

@@ -3,6 +3,7 @@ import type { TransitionStateBrowseRecord } from "../api/browseApi"
 import { chargeDisplay, spinDisplay } from "../domain/chemistryFormat"
 import { Fragment, type ReactNode } from "react"
 import { LevelLabel } from "./LevelLabel"
+import { ReactionFamilyValue } from "./ReactionFamilyValue"
 
 function token(value: string) {
     return value.replaceAll("_", " ")
@@ -208,7 +209,7 @@ export function TransitionStateBrowseRow({ record }: { record: TransitionStateBr
                     )
                     : <span className="browse-row-title">{equation}</span>}
                 <span className="browse-row-meta">
-                    {record.reaction.family ? token(record.reaction.family) : <span className="absent">family not recorded</span>}
+                    <ReactionFamilyValue family={record.reaction.family} depositorSupplied={record.reaction.depositor_supplied} prefix="Family" absent="family not recorded" />
                     {" · "}
                     charge {chargeDisplay(record.transition_state_entry.charge)} · spin {spinDisplay(record.transition_state_entry.multiplicity)}
                     {deposited && <> · deposited {deposited}</>}

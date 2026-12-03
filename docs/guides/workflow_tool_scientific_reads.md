@@ -421,9 +421,13 @@ rxns = client.search_reactions(
 Each record carries:
 
 - `reaction_id` / `reaction_ref`, `reaction_entry_id` / `reaction_entry_ref`
-- `equation`, `family`
+- `equation`, `family` (the seeded family the entry states, or null)
+- `depositor_supplied` — for a family outside the seeded ones, the depositor's
+  `reaction_family` and `reaction_family_source_note`; depositor text, not a
+  TCKDB family
 - `entry_orientation` — how the entry is written relative to the query:
-  `as_queried`, `opposite` or `symmetric` (its two sides are the same species)
+  `as_queried`, `opposite` or `symmetric` (its two sides are the same species);
+  null when the query names neither side
 - `reactants`, `products` — participant lists with `species_entry_id`,
   `species_entry_ref`, `smiles`, `participant_index`
 - `availability` — boolean flags + counts (kinetics, transition state,

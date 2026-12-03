@@ -458,6 +458,7 @@ reactants?: string[]            # non-empty list of non-empty SMILES
 products?: string[]             # non-empty list of non-empty SMILES
 orientation?: "as_queried" | "opposite" | "any"   # default "any"; each record's
                                 #   entry_orientation says how the entry is written
+                                #   against the sides searched (null with no side)
 match?: "contains" | "exact"    # default "contains" (set containment
                                 #   per role; "exact" = whole equation)
 family?: string

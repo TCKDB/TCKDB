@@ -188,6 +188,8 @@ class ReactionParticipantRecord(TypedDict, total=False):
     smiles: Required[str]
     participant_index: Required[int]
     stoichiometry: Required[int]
+    #: The species the entry belongs to; two entries of one species share it.
+    species_ref: str | None
     species_entry_id: int
     species_entry_label: str | None
     formula: str | None
@@ -197,13 +199,17 @@ class ReactionRecord(TypedDict, total=False):
     reaction_ref: Required[str]
     reaction_entry_ref: Required[str]
     equation: Required[str]
-    #: How this entry is written relative to the query: ``as_queried``, ``opposite`` or ``symmetric``.
-    entry_orientation: Required[str]
+    #: How this entry is written relative to the query: ``as_queried``, ``opposite`` or ``symmetric``; ``None``
+    #: when the query names neither side.
+    entry_orientation: Required[str | None]
     review: Required[JSONDict]
     reactants: Required[list[ReactionParticipantRecord]]
     products: Required[list[ReactionParticipantRecord]]
     availability: Required[JSONDict]
+    #: The seeded family the entry states, or ``None``.
     family: str | None
+    #: Depositor text: ``reaction_family`` and ``reaction_family_source_note`` for a family outside the seeded ones.
+    depositor_supplied: JSONDict | None
     reaction_id: int
     reaction_entry_id: int
 

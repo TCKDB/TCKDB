@@ -185,6 +185,18 @@ describe("ReactionOverviewPage", () => {
         expect(h1.textContent).not.toMatch(/[⇌→]/)
     })
 
+    it("marks an entry's family outside TCKDB's own as the depositor's, and reads not recorded only for none at all", async () => {
+        const response = searchResponse()
+        Object.assign(response.records[0], { depositor_supplied: { reaction_family: "My Own family", reaction_family_source_note: "named in our group notes" } })
+        server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(response)))
+        page(REACTION_REF)
+        await screen.findByRole("link", { name: "Reaction entry: Version 1" })
+        const cells = screen.getAllByRole("row").slice(1).map((row) => row.querySelector('td[data-label="Family"]') as HTMLElement)
+        expect(cells[0].querySelector(".depositor-stated")?.textContent).toBe("Stated by the depositor: My Own family")
+        expect(cells[0].textContent).not.toMatch(/not recorded/)
+        expect(cells[1].textContent).toBe("not recorded")
+    })
+
     it("states the family per entry, never one family or a reversibility for the whole reaction", async () => {
         const response = searchResponse()
         response.records[0].family = "H_Abstraction" as unknown as null

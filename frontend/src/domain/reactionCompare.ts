@@ -25,14 +25,19 @@ export const PER_TERM = "Per term, see the record"
 export const PER_PRESSURE = "Per pressure, see the record"
 
 type Record_ = ReactionKineticsEntry["record"]
-export type KineticsColumn = { key: string; ref: string; entryRef: string; record: Record_ }
+/** `rate` identifies what the record's rate consumes and produces, by species and by species entry; null when it states no direction. */
+export type KineticsColumn = { key: string; ref: string; entryRef: string; record: Record_; rate: { species: string; entries: string } | null }
 
 /**
- * Records that share an energy level of theory and a program with its version. A part the record does not state is its
- * own "Not recorded"; the level may be the one the depositor declared, which `levelDeclared` says.
+ * Records that are rates of one direction and share an energy level of theory and a program with its version. A part
+ * the record does not state is its own "Not recorded"; the level may be the one the depositor declared, which
+ * `levelDeclared` says. Records that state no direction form a group of their own (`rateKey` null).
  */
 export type KineticsGroup = {
     key: string
+    /** The level and program part of `key`: groups that differ only in direction share it. */
+    levelKey: string
+    rateKey: string | null
     level: LevelOfTheory | null
     levelDeclared: boolean
     program: { name: string; version: string | null; text: string } | null
@@ -40,8 +45,13 @@ export type KineticsGroup = {
     entryRefs: string[]
 }
 
-export function kineticsColumns(records: readonly ReactionKineticsEntry[]): KineticsColumn[] {
-    return records.map(({ entryRef, record }) => ({ key: `kinetics-${record.kinetics_ref}`, ref: record.kinetics_ref, entryRef, record }))
+/** `speciesOf` maps a species entry ref to its species; an entry it does not hold stands for itself. */
+export function kineticsColumns(records: readonly ReactionKineticsEntry[], speciesOf: ReadonlyMap<string, string> = new Map()): KineticsColumn[] {
+    return records.map(({ entryRef, record }) => {
+        const entries = rateOrientationKey(record.rate_orientation)
+        const species = rateOrientationKey(record.rate_orientation, (ref) => speciesOf.get(ref) ?? ref)
+        return { key: `kinetics-${record.kinetics_ref}`, ref: record.kinetics_ref, entryRef, record, rate: entries && species ? { species, entries } : null }
+    })
 }
 
 const levelKey = (level: LevelOfTheory | null) => (level ? (level.level_of_theory_ref ?? lotLabel(level)) : "")
@@ -54,9 +64,13 @@ export function groupKinetics(columns: readonly KineticsColumn[]): KineticsGroup
         const level = energy ?? column.record.levels?.declared_energy ?? null
         const levelDeclared = energy === null && level !== null
         const software = column.record.provenance.primary_software ?? null
-        const key = `${levelKey(level)}|${levelDeclared ? "declared" : "derived"}|${software?.software ?? ""}|${software?.version ?? ""}`
+        const rateKey = column.rate?.species ?? null
+        const ofLevel = `${levelKey(level)}|${levelDeclared ? "declared" : "derived"}|${software?.software ?? ""}|${software?.version ?? ""}`
+        const key = `${ofLevel}|${rateKey ?? "direction not stated"}`
         const group = groups.get(key) ?? {
             key,
+            levelKey: ofLevel,
+            rateKey,
             level,
             levelDeclared,
             program: software ? { name: software.software, version: software.version ?? null, text: programText({ program: software.software, version: software.version }) } : null,
@@ -68,6 +82,21 @@ export function groupKinetics(columns: readonly KineticsColumn[]): KineticsGroup
         groups.set(key, group)
     }
     return [...groups.values()]
+}
+
+/** The groups merged by level and program, whatever the direction of their rates: one per energy profile to draw. */
+export function levelGroups(groups: readonly KineticsGroup[]): KineticsGroup[] {
+    const merged = new Map<string, KineticsGroup>()
+    for (const group of groups) {
+        const held = merged.get(group.levelKey)
+        if (!held) {
+            merged.set(group.levelKey, { ...group, key: group.levelKey, columns: [...group.columns], entryRefs: [...group.entryRefs] })
+            continue
+        }
+        held.columns.push(...group.columns)
+        for (const ref of group.entryRefs) if (!held.entryRefs.includes(ref)) held.entryRefs.push(ref)
+    }
+    return [...merged.values()]
 }
 
 /** What the groups differ in: methods, programs or both; null for fewer than two groups. */
@@ -181,10 +210,10 @@ export function deltaReason(group: KineticsGroup): string | null {
     if (group.columns.length !== 2) return "Differences are formed only for a group of two records"
     const [a, b] = [group.columns[0], group.columns[1]]
     const [x, y] = [a.record, b.record]
-    // Direction is relative to each record's own entry, and two entries can write one reaction opposite ways round.
-    const [consumedByX, consumedByY] = [rateOrientationKey(x.rate_orientation), rateOrientationKey(y.rate_orientation)]
-    if (!consumedByX || !consumedByY) return "Direction is not stated in both records"
-    if (consumedByX !== consumedByY) return "The records are rates of opposite directions"
+    // Direction is relative to each record's own entry, so the sides are compared, species first and then species entries.
+    if (!a.rate || !b.rate) return "Direction is not stated in both records"
+    if (a.rate.species !== b.rate.species) return "The records are rates of opposite directions"
+    if (a.rate.entries !== b.rate.entries) return "The records are rates between different entries of the same species"
     if (x.model_kind !== y.model_kind) return "The records have different model kinds"
     if (formOf(x) !== "simple") return "Differences are formed only for single-term records"
     if ((x.parameters.T0_k ?? null) !== (y.parameters.T0_k ?? null)) return "The records have different reference temperatures"
@@ -263,4 +292,4 @@ export function reactionRows(groups: readonly KineticsGroup[], speciesLabels: Re
     return rows.map((row) => (row.deltas ? row : { ...row, deltas: blank }))
 }
 
-export const DELTA_FORMULA = "Difference = second record minus first record of a group of two, in the archive's order. Ea in kJ/mol, n without a unit. It is formed only when direction, model kind, reference temperature, unit of A and pressure context match."
+export const DELTA_FORMULA = "Difference = second record minus first record of a group of two, in the archive's order. Ea in kJ/mol, n without a unit. It is formed only when direction, species entries, model kind, reference temperature, unit of A and pressure context match."

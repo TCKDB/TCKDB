@@ -165,6 +165,11 @@
     font-weight: 600;
 }
 
+.compare-head-direction {
+    color: var(--ink);
+    font-weight: 600;
+}
+
 .compare-level {
     display: block;
 }

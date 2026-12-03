@@ -33,10 +33,8 @@ import { usePagedList } from "../hooks/usePagedList"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationNeedsStructure, equationText } from "../domain/reactionEquation"
+import { ReactionFamilyValue } from "../components/ReactionFamilyValue"
 
-function statusLabel(status: string): string {
-    return status.replaceAll("_", " ")
-}
 
 /**
  * `/reactions/:reactionRef` -- the chooser page between every `rxe_...`
@@ -203,7 +201,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                                                 {record.products.map((p) => <ParticipantCell key={p.species_entry_ref} participant={p} />)}
                                             </ParticipantLines>
                                         </td>
-                                        <td data-label="Family">{record.family ? statusLabel(record.family) : <span className="absent">not recorded</span>}</td>
+                                        <td data-label="Family"><ReactionFamilyValue family={record.family} depositorSupplied={record.depositor_supplied} /></td>
                                         <td data-label="Review"><ReviewChip status={record.review.status} explain={false} /></td>
                                         <td data-label="Has kinetics">
                                             {record.availability.has_kinetics ? "yes" : "no"}

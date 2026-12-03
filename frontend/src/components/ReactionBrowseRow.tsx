@@ -2,6 +2,7 @@ import { Link } from "react-router-dom"
 import type { ReactionBrowseRecord } from "../api/browseApi"
 import { equationText, WRITTEN_OPPOSITE_NOTE, type EquationParticipantInput } from "../domain/reactionEquation"
 import { ReactionEquation } from "./ReactionEquation"
+import { ReactionFamilyValue } from "./ReactionFamilyValue"
 
 function token(value: string) {
     return value.replaceAll("_", " ")
@@ -92,7 +93,6 @@ export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) 
     const target = `/reactions/${record.reaction_ref}`
     const entryTarget = `/reaction-entries/${record.reaction_entry_ref}`
     const reviewStatusText = token(record.review.status)
-    const familyText = record.family ? token(record.family) : null
     const writtenOpposite = record.entry_orientation === "opposite"
 
     return (
@@ -125,7 +125,7 @@ export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) 
                     </Link>
                 </p>
                 <span className="browse-row-meta">
-                    {familyText ?? <span className="absent">family not recorded</span>}
+                    <ReactionFamilyValue family={record.family} depositorSupplied={record.depositor_supplied} prefix="Family" absent="family not recorded" />
                 </span>
             </div>
             <ul className="browse-row-entries">

@@ -301,6 +301,7 @@ class RejectionCode(str, Enum):
     OBSERVATION_IDENTITY_HINT_CONFLICT = "observation_identity_hint_conflict"
     OBSERVATION_IDENTITY_TARGET_NOT_GROUND_STATE_MINIMUM = "observation_identity_target_not_ground_state_minimum"
     OFFSET_TOO_LARGE = "offset_too_large"
+    ORIENTATION_REQUIRES_REACTION_SIDES = "orientation_requires_reaction_sides"
     OUTPUT_LOG_SIGNATURE_UNRECOGNIZED = "output_log_signature_unrecognized"
     OWNER_MISSING = "owner_missing"
     PARAMETER_RENAMED = "parameter_renamed"
@@ -697,6 +698,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.OBSERVATION_IDENTITY_HINT_CONFLICT,
         RejectionCode.OBSERVATION_IDENTITY_TARGET_NOT_GROUND_STATE_MINIMUM,
         RejectionCode.OFFSET_TOO_LARGE,
+        RejectionCode.ORIENTATION_REQUIRES_REACTION_SIDES,
         RejectionCode.OUTPUT_LOG_SIGNATURE_UNRECOGNIZED,
         RejectionCode.PARAMETER_RENAMED,
         RejectionCode.PARAMETER_VALUE_REQUIRES_KEY,
@@ -1132,6 +1134,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.OBSERVATION_IDENTITY_HINT_CONFLICT: frozenset({422}),
     RejectionCode.OBSERVATION_IDENTITY_TARGET_NOT_GROUND_STATE_MINIMUM: frozenset({422}),
     RejectionCode.OFFSET_TOO_LARGE: frozenset({422}),
+    RejectionCode.ORIENTATION_REQUIRES_REACTION_SIDES: frozenset({422}),
     RejectionCode.OUTPUT_LOG_SIGNATURE_UNRECOGNIZED: frozenset({422}),
     RejectionCode.OWNER_MISSING: frozenset({404}),
     RejectionCode.PARAMETER_RENAMED: frozenset({422}),

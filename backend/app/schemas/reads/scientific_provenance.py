@@ -18,6 +18,7 @@ from app.db.models.common import (
     RecordReviewStatus,
     TransitionStateEntryStatus,
 )
+from app.schemas.reads.depositor_supplied import ReactionEntryDepositorSupplied
 from app.schemas.reads.scientific_calculation import (
     CalculationArtifactSummary,
     CalculationIRCSummary,
@@ -177,6 +178,8 @@ class ReactionEntrySummary(BaseModel):
         )
     )
     family: str | None = None
+    #: A family name outside the seeded families, as the depositor typed it; ``family`` is null then.
+    depositor_supplied: ReactionEntryDepositorSupplied | None = None
     review: RecordReviewBadge
     atom_maps: list[ReactionAtomMapBadge] = Field(default_factory=list)
 

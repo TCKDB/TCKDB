@@ -95,11 +95,12 @@ async function searchReactions(user: ReturnType<typeof userEvent.setup>, value: 
  * `reactionBrowseRecordSchema` (`api/browseApi.ts`) requires `review` and
  * `availability`, which the old participation-only fixtures never needed.
  */
-function reactionRecord(entryRef: string, entryOrientation: string | null = null) {
+function reactionRecord(entryRef: string, entryOrientation: string | null = null, over: Record<string, unknown> = {}) {
     return {
         reaction_ref: `rxn_${entryRef.slice(4)}`,
         reaction_entry_ref: entryRef,
         entry_orientation: entryOrientation,
+        ...over,
         review: { status: "not_reviewed" },
         reactants: [{ species_entry_ref: "spe_h2n_a", smiles: "[NH2]", stoichiometry: 2, participant_index: 0 }],
         products: [{ species_entry_ref: "spe_nn_a", smiles: "NN", stoichiometry: 1, participant_index: 0 }],
@@ -597,6 +598,28 @@ describe("reaction mode: a reverse match is labelled on the row itself, the same
         const rows = within(region).getAllByRole("listitem")
         expect(within(rows[0]).getByText("This entry is written the other way round from your search")).toBeVisible()
         expect(within(rows[1]).queryByText("This entry is written the other way round from your search")).not.toBeInTheDocument()
+    })
+
+    it("tells the entries of one reaction apart by version and family", async () => {
+        const one = { reaction_ref: "rxn_same" }
+        server.use(reactionsBrowseHandler(
+            [
+                reactionRecord("rxe_a0000000000000000000000001", "as_queried", { ...one, deposit_position: 3, family: "H_Abstraction" }),
+                reactionRecord("rxe_b0000000000000000000000002", "as_queried", { ...one, deposit_position: 2, family: null, depositor_supplied: { reaction_family: "My Own family", reaction_family_source_note: "named in our group notes" } }),
+                reactionRecord("rxe_c0000000000000000000000003", "as_queried", { ...one, deposit_position: 1, family: null }),
+            ],
+            3,
+        ).handler)
+        const user = userEvent.setup(); page()
+        await searchReactions(user, "NN")
+
+        const region = await screen.findByRole("region", { name: "Reactions found" })
+        const context = within(region).getAllByRole("listitem").map((row) => row.querySelector(".search-result-context")?.textContent)
+        expect(context).toEqual([
+            "Version 3 · H Abstraction",
+            "Version 2 · Family stated by the depositor: My Own family",
+            "Version 1 · family not recorded",
+        ])
     })
 
     it("renders no note at all when entry_orientation is absent (an older API) -- never asserts a fact the archive did not send", async () => {

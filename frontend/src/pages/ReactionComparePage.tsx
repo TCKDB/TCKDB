@@ -1,5 +1,6 @@
 import { useMemo } from "react"
 import { modelKindWord } from "../domain/kineticsWords"
+import { rateOrientationText } from "../domain/rateOrientation"
 import { recordWords, versionWords } from "../domain/recordWords"
 import { RecordLink } from "../components/RecordLink"
 import { RecordPlaceholder } from "../components/RecordPlaceholder"
@@ -27,7 +28,7 @@ import { originWord } from "../domain/kineticsWords"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { equationNeedsStructure, equationText } from "../domain/reactionEquation"
 import {
-    DELTA_FORMULA, deltaNames, groupDifference, groupKinetics, kineticsColumns, MAX_COLUMNS_PER_GROUP, MAX_PROFILE_ENTRIES, profilesOfGroup, programFromSource, reactionRows,
+    DELTA_FORMULA, deltaNames, groupDifference, groupKinetics, kineticsColumns, levelGroups, MAX_COLUMNS_PER_GROUP, MAX_PROFILE_ENTRIES, profilesOfGroup, programFromSource, reactionRows,
     type KineticsColumn, type KineticsGroup,
 } from "../domain/reactionCompare"
 import { displayLabel, sortNumber, type CompareRow } from "../domain/speciesCompare"
@@ -59,7 +60,7 @@ export default function ReactionComparePage() {
         return <State title="Archive is busy" alert message={`The archive is receiving too many requests right now. Wait ${formatWaitSeconds(state.retryAfterSeconds)} and reload the page.`} />
     }
     if (state.status !== "ready" || !first) return <State title="Reaction unavailable" alert message="The archive response could not be read. Try again later." />
-    return <CompareDocument reactionRef={reactionRef} first={first} labels={speciesLabels(state.record.records)} />
+    return <CompareDocument reactionRef={reactionRef} first={first} labels={speciesLabels(state.record.records)} speciesOf={speciesOfEntries(state.record.records)} />
 }
 
 function State({ title, busy, alert, message }: { title: string; busy?: boolean; alert?: boolean; message?: string }) {
@@ -70,6 +71,16 @@ function State({ title, busy, alert, message }: { title: string; busy?: boolean;
             <p>{message ?? "Retrieving the reaction and its rate records."}</p>
         </RecordPlaceholder>
     )
+}
+
+function speciesOfEntries(records: readonly ReactionOverviewRecord[]): Map<string, string> {
+    const species = new Map<string, string>()
+    for (const record of records) {
+        for (const participant of [...record.reactants, ...record.products]) {
+            if (participant.species_ref) species.set(participant.species_entry_ref, participant.species_ref)
+        }
+    }
+    return species
 }
 
 function speciesLabels(records: readonly ReactionOverviewRecord[]): Map<string, string> {
@@ -90,9 +101,16 @@ function GroupLevel({ group }: { group: KineticsGroup }) {
         : <>{NOT_STATED_LEVEL}{group.program && ` · ${group.program.text}`}</>
 }
 
-function GroupHead({ group }: { group: KineticsGroup }) {
+/** The direction every rate of the group has, consumed side first; the words for a group that states none. */
+function groupDirection(group: KineticsGroup, labels: ReadonlyMap<string, string>): string {
+    const text = group.columns.length > 0 ? rateOrientationText(group.columns[0].record, (ref) => labels.get(ref) ?? ref) : null
+    return text ? `Rate of ${text}` : "Direction not stated"
+}
+
+function GroupHead({ group, labels }: { group: KineticsGroup; labels: ReadonlyMap<string, string> }) {
     return (
         <span className="compare-head">
+            <span className="compare-head-direction">{groupDirection(group, labels)}</span>
             <span className="compare-head-key"><GroupLevel group={group} /></span>
             {!group.program && <span>{NOT_STATED_PROGRAM}</span>}
             {group.program && programFromSource(group) && <span>Program of the source calculation</span>}
@@ -183,7 +201,7 @@ function GroupProfiles({ group, position, reads, readRefs, labels, versions, inl
     } else if (matching.length > 0) {
         body = <Profiles read={{ profiles: matching }} labels={labels} showLevel={false} />
     } else {
-        body = <p className="empty-projection">No complete energy profile is available at this level of theory from this program for the reaction entries of this group.</p>
+        body = <p className="empty-projection">No complete energy profile is available at this level of theory from this program for the reaction entries of these records.</p>
     }
     return (
         <>
@@ -197,7 +215,13 @@ function GroupProfiles({ group, position, reads, readRefs, labels, versions, inl
     )
 }
 
-function CompareDocument({ reactionRef, first, labels }: { reactionRef: string; first: ReactionOverviewRecord; labels: ReadonlyMap<string, string> }) {
+function CompareDocument({ reactionRef, first, labels, speciesOf }: {
+    reactionRef: string
+    first: ReactionOverviewRecord
+    labels: ReadonlyMap<string, string>
+    /** The species of each species entry, so two rates are compared by what species they consume. */
+    speciesOf: ReadonlyMap<string, string>
+}) {
     const state = useWalked(reactionRef, loadReactionKinetics)
     const data = state.status === "ready" ? state.data : null
     const versions = useMemo(() => new Map((data?.records ?? []).map((row) => [row.entryRef, row.entryPosition] as const)), [data])
@@ -210,21 +234,21 @@ function CompareDocument({ reactionRef, first, labels }: { reactionRef: string; 
     const profiles = useEnergyProfiles(readRefs)
     const model = useMemo(() => {
         if (!data) return null
-        const full = groupKinetics(kineticsColumns(data.records))
+        const full = groupKinetics(kineticsColumns(data.records, speciesOf))
         const shown = full.map((group) => ({ ...group, columns: group.columns.slice(0, MAX_COLUMNS_PER_GROUP) }))
         const entries: Entry[] = full.flatMap((group) => group.columns.map((column) => ({ column, group, index: 0 }))).map((entry, index) => ({ ...entry, index }))
         const positions = new Map(entries.map((entry) => [entry.column.key, entry.index + 1] as const))
         const inline = inlineQualifiers(full.flatMap((group) => (group.level ? [group.level] : [])))
         return { full, shown, entries, positions, inline, rows: reactionRows(shown, labels), listRows: reactionRows(full, labels), cut: shown.some((group, index) => group.columns.length < full[index].columns.length), total: entries.length }
-    }, [data, labels])
+    }, [data, labels, speciesOf])
     const tableGroups: CompareTableGroup[] = (model?.shown ?? []).map((group) => ({
         key: group.key,
-        header: <GroupHead group={group} />,
+        header: <GroupHead group={group} labels={labels} />,
         columns: group.columns.map((column) => ({ key: column.key, header: <Head column={column} position={model?.positions.get(column.key) ?? 1} versions={versions} />, to: recordPath(column) })),
         ...(group.columns.length === 2 && { delta: { header: <span className="compare-head"><span className="compare-head-key"><span aria-hidden="true">Δ</span> {deltaNames(group, (column) => recordWords(model?.positions.get(column.key) ?? 1))?.join(" − ")}</span><span>Difference within this group</span></span> } }),
     }))
     const difference = model ? groupDifference(model.full) : null
-    const order = `Grouped by level and program; ${orderWords(data?.sort ?? null) ?? "the archive did not state an order"}.`
+    const order = `Grouped by direction, level and program; ${orderWords(data?.sort ?? null) ?? "the archive did not state an order"}.`
     return (
         <section className="species-overview">
             <PageShell
@@ -258,7 +282,7 @@ function CompareDocument({ reactionRef, first, labels }: { reactionRef: string; 
                                 {model.cut && <p className="note">Showing the first {MAX_COLUMNS_PER_GROUP} records of each group here. The list below has every record.</p>}
                                 {tableGroups.some((group) => group.delta) && <p className="note">{DELTA_FORMULA}</p>}
                                 <CompareTable
-                                    caption="Rate records, one column per record, grouped by energy level of theory and program"
+                                    caption="Rate records, one column per record, grouped by direction, energy level of theory and program"
                                     label="Rate records compared"
                                     groups={tableGroups}
                                     rows={model.rows}
@@ -268,13 +292,13 @@ function CompareDocument({ reactionRef, first, labels }: { reactionRef: string; 
                         )}
                         {model.total >= 1 && (
                             <section aria-labelledby="compare-profiles">
-                                <SectionHeading id="compare-profiles" intro="Each group's profile has its own axis. Profiles of different groups are never drawn together.">
-                                    Energy profiles by group
+                                <SectionHeading id="compare-profiles" intro="One axis per level and program. Different levels or programs are never drawn together.">
+                                    Energy profiles by level and program
                                 </SectionHeading>
                                 {entryOrder.length > readRefs.length && <p className="note" role="note">Profiles were read for the first {readRefs.length} of {entryOrder.length} reaction entries.</p>}
                                 {profiles.status === "retrying" && <p className="note" role="status" aria-busy="true">The archive is busy. Retrying in {formatWaitSeconds(profiles.retryAfterSeconds)}.</p>}
                                 {profiles.status === "loading" && <p className="note" role="status" aria-busy="true">Loading the energy profiles.</p>}
-                                {profiles.status === "ready" && model.full.map((group, position) => (
+                                {profiles.status === "ready" && levelGroups(model.full).map((group, position) => (
                                     <GroupProfiles key={group.key} group={group} position={position} reads={profiles.reads} readRefs={readRefs} labels={labels} versions={versions} inline={model.inline} />
                                 ))}
                             </section>

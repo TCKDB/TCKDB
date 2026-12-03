@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.0 - 2026-12-03
+
+- The README states that a reaction record's `entry_orientation` is null when the search names no side.
+
 ## 0.21.0 - 2026-12-03
 
 `tckdb_network_solve_search` takes `solve_method` as one of `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`. Any other value is refused before a request is sent, and the tool's input schema lists the tokens.

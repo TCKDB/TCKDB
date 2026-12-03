@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.188.0 - 2026-12-03
+
+- The contract's refusal codes gain `orientation_requires_reaction_sides` (422): `GET /scientific/reactions/browse` with `orientation` `as_queried` or `opposite` and no `reactant_smiles` or `product_smiles`.
+
 ## 0.187.0 - 2026-12-03
 
 **Breaking.** `thermodynamic_target` is required on every thermo block: `ThermoUploadRequest` (also inside a contribution bundle), `ThermoInBundle` and `BundleThermoIn`. A block that omits it or sends `null` is refused with `thermo_target_required` (422; `context.field` is `thermodynamic_target`). The server never defaults or infers it.

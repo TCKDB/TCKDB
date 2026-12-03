@@ -19,6 +19,7 @@ from app.schemas.common import (
     SchemaBase,
     TimestampedCreatedByReadSchema,
 )
+from app.schemas.reads.scientific_entry_facets import EntryFacetFields
 
 
 class RecordReviewRead(TimestampedCreatedByReadSchema):
@@ -192,8 +193,8 @@ class ReviewQueueSubjectChemistry(SchemaBase):
     )
 
 
-class ReviewQueueReactionParticipant(SchemaBase):
-    """One participant in a reaction_entry subject's own equation."""
+class ReviewQueueReactionParticipantRead(SchemaBase, EntryFacetFields):
+    """One participant in a reaction_entry subject's own equation, with the facets that tell two entries apart."""
 
     species_entry_ref: str
     species_entry_label: str | None = None
@@ -215,8 +216,8 @@ class ReviewQueueReactionEquation(SchemaBase):
     rather than a second reaction-equation vocabulary being invented here.
     """
 
-    reactants: list[ReviewQueueReactionParticipant]
-    products: list[ReviewQueueReactionParticipant]
+    reactants: list[ReviewQueueReactionParticipantRead]
+    products: list[ReviewQueueReactionParticipantRead]
 
 
 class ReviewQueueMachineFindingsRead(SchemaBase):

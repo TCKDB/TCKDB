@@ -25,6 +25,18 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Reaction reads agree on family and orientation (Unreleased)
+
+- Breaking: `GET /lookup/reaction` returns `reaction_family` and `reaction_family_display` of a `reaction_entry` item only for one of TCKDB's families. Family text a depositor gave that is not one of them is under `depositor_supplied` (`reaction_family`, `reaction_family_source_note`), and no display name is derived from it.
+- Reaction search and browse records, the reaction entry summary of `/scientific/reaction-entries/{ref}/full`, the reaction context of transition-state reads and the reaction of a kinetics search row carry the same `depositor_supplied`; `family` stays null for such an entry.
+- Breaking: `GET /scientific/reactions/browse` with `orientation` `as_queried` or `opposite` and no side is refused with `orientation_requires_reaction_sides` (422, `context.orientation`). `orientation` defaults to `as_queried` only when a side is given, and the `request.filter.orientation` echo is null otherwise.
+- `entry_orientation` is null on reaction search, reaction browse and kinetics search when the query names no side.
+- A reaction participant of reaction search, reaction browse and kinetics search carries `species_ref`.
+- A reaction participant of the review queue carries the entry facets (`species_entry_kind`, `electronic_state_kind`, `stereo_label`, `stereo_descriptor`, `stereo_resolution`, `isotope_key`, `electronic_state_label`, `term_symbol`).
+- Web UI: "Rate of" is always written with `→`, consumed side first; "Reversible" alone says whether the record states it. The compare page groups rate records by direction as well as level and program, with records that state no direction in a group of their own, and draws one energy profile per level and program. Two rates that consume one species through different species entries say so where a difference is not formed.
+- Web UI: a family a depositor stated that is not one of TCKDB's is shown as theirs on the reaction, reaction entry, transition-state, browse and search pages, never as "not recorded". Home reaction search rows show the version and family. The review queue shows a participant's Z or E label. The reaction page's side panel names the sides "Left side" and "Right side".
+- `tckdb-schemas` 0.188.0, `tckdb-client` 0.233.0, `tckdb-mcp` 0.22.0.
+
 ## Thermodynamic target required on every thermo record (Unreleased)
 
 - **Breaking for producers.** Every route that creates a thermo record refuses one that states no `thermodynamic_target`: `POST /uploads/thermo`, `POST /uploads/computed-species`, `POST /uploads/computed-reaction`, `POST /jobs/thermo`, `POST /jobs/computed-reaction`, `POST /bundles/dry-run` and `POST /bundles/submit`. The refusal is `thermo_target_required` (422; `context.field` is `thermodynamic_target`), for an omitted field and for `null`. Nothing is defaulted or inferred.

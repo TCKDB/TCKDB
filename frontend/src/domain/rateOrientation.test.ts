@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { orientationBasisWord, rateArrow, rateEquationSides, rateOrientationKey, rateOrientationText, reversibleWord } from "./rateOrientation"
+import { orientationBasisWord, RATE_ARROW, rateEquationSides, rateOrientationKey, rateOrientationText, reversibleWord } from "./rateOrientation"
 
 const species = (ref: string, stoichiometry = 1) => ({ species_entry_ref: ref, stoichiometry })
 const participant = (ref: string, smiles: string, formula: string, index: number) => ({
@@ -38,14 +38,20 @@ describe("rateOrientationKey", () => {
         expect(rateOrientationKey(forward)).not.toBe(rateOrientationKey(reverse))
         expect(rateOrientationKey(notStated)).toBeNull()
     })
+
+    it("compares at species level when given the species of each entry", () => {
+        const speciesOf = (ref: string) => ({ spe_a: "spc_a", spe_a2: "spc_a", spe_b: "spc_b" })[ref] ?? ref
+        const one = { consumes: [species("spe_a")], produces: [species("spe_b")], basis: "entry_as_written" }
+        const other = { consumes: [species("spe_a2")], produces: [species("spe_b")], basis: "entry_as_written" }
+        expect(rateOrientationKey(one)).not.toBe(rateOrientationKey(other))
+        expect(rateOrientationKey(one, speciesOf)).toBe(rateOrientationKey(other, speciesOf))
+        expect(rateOrientationKey(one, speciesOf)).toBe("1 spc_a>1 spc_b")
+    })
 })
 
 describe("the words and arrow of a rate", () => {
-    it("draws the reversible arrow only when the record says reversible", () => {
-        expect(rateArrow(true)).toBe("reversible")
-        expect(rateArrow(false)).toBe("one_way")
-        expect(rateArrow(null)).toBe("one_way")
-        expect(rateArrow(undefined)).toBe("one_way")
+    it("draws a rate with the one-way arrow: the sides name what the coefficient consumes", () => {
+        expect(RATE_ARROW).toBe("one_way")
     })
 
     it("never reads a null reversible as no", () => {
@@ -64,7 +70,7 @@ describe("the words and arrow of a rate", () => {
     })
 
     it("writes the rate as text with coefficients", () => {
-        expect(rateOrientationText({ rate_orientation: forward, reversible: true }, label)).toBe("2 H ⇌ H2")
+        expect(rateOrientationText({ rate_orientation: forward, reversible: true }, label)).toBe("2 H → H2")
         expect(rateOrientationText({ rate_orientation: reverse, reversible: null }, label)).toBe("H2 → 2 H")
         expect(rateOrientationText({ rate_orientation: notStated, reversible: true }, label)).toBeNull()
     })

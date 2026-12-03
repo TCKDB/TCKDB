@@ -23,6 +23,7 @@ from app.db.models.common import (
     CalculationType,
     TransitionStateEntryStatus,
 )
+from app.schemas.reads.depositor_supplied import ReactionEntryDepositorSupplied
 from app.schemas.reads.scientific_calculation import (
     CalculationGeometryLinkSummary,
 )
@@ -123,6 +124,8 @@ class TransitionStateReactionContext(BaseModel):
     reaction_entry_ref: str | None = None
     equation: str | None = None
     family: str | None = None
+    #: A family name outside the seeded families, as the depositor typed it; ``family`` is null then.
+    depositor_supplied: ReactionEntryDepositorSupplied | None = None
 
 
 # ---------------------------------------------------------------------------

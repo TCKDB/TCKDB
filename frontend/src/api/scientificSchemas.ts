@@ -140,6 +140,12 @@ export const calculationSummarySchema = z.object({
  * The computed identity facets served on every block that names a species entry (see
  * `domain/participantFacets.ts`). Spread into the block's `z.object`.
  */
+/** Text a depositor gave for a reaction entry that TCKDB does not hold as its own value. */
+export const reactionEntryDepositorSuppliedSchema = z.object({
+    reaction_family: z.string(),
+    reaction_family_source_note: z.string().nullable().optional(),
+}).passthrough()
+
 export const entryFacetFields = {
     species_entry_kind: z.string().nullable().optional(),
     electronic_state_kind: z.string().nullable().optional(),

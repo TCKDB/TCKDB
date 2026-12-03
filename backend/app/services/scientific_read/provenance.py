@@ -46,6 +46,7 @@ from app.db.models.record_review import RecordReview
 from app.db.models.software import Software, SoftwareRelease
 from app.db.models.species import ConformerGroup, Species, SpeciesEntry
 from app.db.models.transition_state import TransitionState, TransitionStateEntry
+from app.schemas.reads.depositor_supplied import reaction_entry_depositor_supplied
 from app.schemas.reads.scientific_common import (
     REVIEW_RANK,
     LevelOfTheorySummary,
@@ -244,6 +245,9 @@ def get_reaction_full(
         deposit_position=reaction_entry_deposit_positions(session, [entry.id])[entry.id],
         equation=_format_entry_equation(session, entry, chem),
         family=family_name,
+        depositor_supplied=reaction_entry_depositor_supplied(
+            entry.reaction_family_raw, entry.reaction_family_source_note
+        ),
         review=entry_badge,
         atom_maps=atom_map_badges,
     )

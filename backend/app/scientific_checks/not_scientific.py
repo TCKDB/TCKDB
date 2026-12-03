@@ -255,6 +255,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'offset_too_large': _R03,
     'output_log_job_not_bound': 'A parser could not bind one job of a multi-job log; tooling outcome.',
     'output_not_empty': _R05,
+    'orientation_requires_reaction_sides': _R06,
     'owner_missing': _R04,
     'parameter_renamed': _R06,
     'parameter_value_requires_key': _R06,

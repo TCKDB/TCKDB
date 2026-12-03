@@ -37,8 +37,11 @@ export function reversibleWord(reversible: boolean | null | undefined): string {
     return "Not stated"
 }
 
-/** The arrow of a rate: `⇌` only when the record says it is reversible, `→` otherwise. */
-export const rateArrow = (reversible: boolean | null | undefined): EquationArrow => (reversible === true ? "reversible" : "one_way")
+/**
+ * The arrow of a rate, always one way: the left side is what the rate coefficient consumes. Whether the record says
+ * the rate is reversible is stated by `reversibleWord`, never by the arrow.
+ */
+export const RATE_ARROW: EquationArrow = "one_way"
 
 /** True when the record states the two sides of its rate. */
 export function hasRateSides(orientation: RateOrientation | null | undefined): orientation is RateOrientation & {
@@ -73,22 +76,29 @@ export function rateEquationSides<P extends EquationParticipantInput>(
     return consumes && produces ? { consumes, produces } : null
 }
 
-const sideKey = (rows: readonly RateOrientationSpecies[]) => rows
-    .map((row) => `${row.stoichiometry} ${row.species_entry_ref}`)
-    .sort()
-    .join("+")
-
-/** Identifies what a rate consumes and produces, whichever way its entry is written; null when not stated. */
-export function rateOrientationKey(orientation: RateOrientation | null | undefined): string | null {
-    return hasRateSides(orientation) ? `${sideKey(orientation.consumes)}>${sideKey(orientation.produces)}` : null
+function sideKey(rows: readonly RateOrientationSpecies[], idOf: (speciesEntryRef: string) => string): string {
+    const counts = new Map<string, number>()
+    for (const row of rows) counts.set(idOf(row.species_entry_ref), (counts.get(idOf(row.species_entry_ref)) ?? 0) + row.stoichiometry)
+    return [...counts].map(([id, count]) => `${count} ${id}`).sort().join("+")
 }
 
-/** The rate as plain text, "CH4 + OH → CH3 + H2O", each species named through `label`; null when not stated. */
+/**
+ * Identifies what a rate consumes and produces, whichever way its entry is written; null when not stated. Species
+ * entries are compared by ref unless `idOf` maps each to something coarser, such as its species.
+ */
+export function rateOrientationKey(
+    orientation: RateOrientation | null | undefined,
+    idOf: (speciesEntryRef: string) => string = (ref) => ref,
+): string | null {
+    return hasRateSides(orientation) ? `${sideKey(orientation.consumes, idOf)}>${sideKey(orientation.produces, idOf)}` : null
+}
+
+/** The rate as plain text, "CH4 + OH → CH3 + H2O", consumed side first, each species named through `label`; null when not stated. */
 export function rateOrientationText(statement: RateStatement, label: (speciesEntryRef: string) => string): string | null {
     const orientation = statement.rate_orientation
     if (!hasRateSides(orientation)) return null
     const side = (rows: readonly RateOrientationSpecies[]) => rows
         .map((row) => `${row.stoichiometry > 1 ? `${row.stoichiometry} ` : ""}${label(row.species_entry_ref)}`)
         .join(" + ")
-    return `${side(orientation.consumes)} ${statement.reversible === true ? "⇌" : "→"} ${side(orientation.produces)}`
+    return `${side(orientation.consumes)} → ${side(orientation.produces)}`
 }
