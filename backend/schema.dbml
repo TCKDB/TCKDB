@@ -676,6 +676,7 @@ enum ReadProfile {
 enum RecordReviewEventKind {
   created
   status_change
+  basis_change
 }
 
 enum RecordReviewStatus {
@@ -2822,6 +2823,7 @@ Table kinetics_source_calculation {
 
   indexes {
     (calculation_id, kinetics_id, role) [pk]
+    calculation_id [name: 'ix_kinetics_source_calculation_calculation_id']
   }
 
   Note: 'Links kinetics records to supporting calculations by role.'
@@ -3317,6 +3319,7 @@ Table network_kinetics {
   indexes {
     determination_id [name: 'ix_network_kinetics_determination_id']
     public_ref [unique, name: 'ix_network_kinetics_public_ref']
+    solve_id [name: 'ix_network_kinetics_solve_id']
     determination_id [unique, name: 'uq_network_kinetics_representation_key']
   }
 
@@ -3453,6 +3456,7 @@ Table network_solve {
 
   indexes {
     literature_id [name: 'ix_network_solve_literature_id']
+    network_id [name: 'ix_network_solve_network_id']
     public_ref [unique, name: 'ix_network_solve_public_ref']
   }
 
@@ -3503,6 +3507,7 @@ Table network_solve_channel_barrier {
 
   indexes {
     (channel_id, reaction_entry_id, solve_id, transition_state_entry_id) [pk]
+    source_calculation_id [name: 'ix_network_solve_channel_barrier_source_calculation_id']
   }
 
   checks {
@@ -3544,6 +3549,7 @@ Table network_solve_source_calculation {
 
   indexes {
     (calculation_id, role, solve_id) [pk]
+    calculation_id [name: 'ix_network_solve_source_calculation_calculation_id']
   }
 
   Note: 'Links a network solve to supporting calculations by role.'
@@ -3564,6 +3570,7 @@ Table network_solve_state_energy {
 
   indexes {
     (solve_id, state_id) [pk]
+    source_calculation_id [name: 'ix_network_solve_state_energy_source_calculation_id']
   }
 
   checks {
@@ -3587,6 +3594,7 @@ Table network_solve_state_energy_source {
 
   indexes {
     (solve_id, species_entry_id, state_id) [pk]
+    calculation_id [name: 'ix_nsse_source_calculation_id']
   }
 
   Note: 'The calculation one participant of a state contributes to its energy.'
@@ -4394,6 +4402,7 @@ Table statmech_source_calculation {
 
   indexes {
     (calculation_id, role, statmech_id) [pk]
+    calculation_id [name: 'ix_statmech_source_calculation_calculation_id']
   }
 
   Note: 'Links statmech records to source calculations by role.'
@@ -4809,6 +4818,7 @@ Table thermo_source_calculation {
 
   indexes {
     (calculation_id, role, thermo_id) [pk]
+    calculation_id [name: 'ix_thermo_source_calculation_calculation_id']
   }
 
   Note: 'Links thermo records to supporting calculations by role.'
@@ -4990,6 +5000,7 @@ Table transport_source_calculation {
 
   indexes {
     (calculation_id, role, transport_id) [pk]
+    calculation_id [name: 'ix_transport_source_calculation_calculation_id']
   }
 
   Note: 'Links transport records to supporting calculations by role.'

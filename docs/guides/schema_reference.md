@@ -3060,7 +3060,7 @@ the gap.
 |---|---|---|---|---|---|---|
 | `id` | BIGINT | no | — | — | — | not documented |
 | `record_review_id` | BIGINT | no | — | record_review.id | — | not documented |
-| `event_kind` | RecordReviewEventKind (enum) | no | — | — | `created`, `status_change` | not documented |
+| `event_kind` | RecordReviewEventKind (enum) | no | — | — | `created`, `status_change`, `basis_change` | not documented |
 | `from_status` | RecordReviewStatus (enum) | yes | — | — | `not_reviewed`, `under_review`, `approved`, `rejected`, `deprecated` | not documented |
 | `to_status` | RecordReviewStatus (enum) | yes | — | — | `not_reviewed`, `under_review`, `approved`, `rejected`, `deprecated` | not documented |
 | `actor_user_id` | BIGINT | yes | — | app_user.id | — | not documented |

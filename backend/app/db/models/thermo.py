@@ -567,6 +567,7 @@ class ThermoSourceCalculation(Base):
         BigInteger,
         ForeignKey("calculation.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
+        index=True,
     )
     role: Mapped[ThermoCalculationRole] = mapped_column(
         SAEnum(ThermoCalculationRole, name="thermo_calc_role"),

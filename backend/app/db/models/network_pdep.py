@@ -292,7 +292,7 @@ class NetworkSolveChannelBarrier(Base):
         nullable=False,
     )
     convention_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    source_calculation_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("calculation.id", name="fk_network_solve_channel_barrier_source_calc", deferrable=True, initially="IMMEDIATE"), nullable=True)
+    source_calculation_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("calculation.id", name="fk_network_solve_channel_barrier_source_calc", deferrable=True, initially="IMMEDIATE"), nullable=True, index=True)
 
     solve: Mapped["NetworkSolve"] = relationship(back_populates="channel_barriers")
     channel: Mapped["NetworkChannel"] = relationship()
@@ -358,6 +358,7 @@ class NetworkSolve(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
         BigInteger,
         ForeignKey("network.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
+        index=True,
     )
 
     # Whether the master equation was solved here or the rates were read out
@@ -619,7 +620,7 @@ class NetworkSolveStateEnergy(Base):
     )
     convention_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source_calculation_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("calculation.id", deferrable=True, initially="IMMEDIATE"), nullable=True
+        BigInteger, ForeignKey("calculation.id", deferrable=True, initially="IMMEDIATE"), nullable=True, index=True
     )
 
     #: What comparing the stated energy with the sum of its per-participant
@@ -770,6 +771,8 @@ class NetworkSolveStateEnergySource(Base):
             deferrable=True,
             initially="IMMEDIATE",
         ),
+        # Named by hand: the convention's name is the one ``network_solve_state_energy.source_calculation_id`` takes.
+        Index("ix_nsse_source_calculation_id", "calculation_id"),
     )
 
 
@@ -787,6 +790,7 @@ class NetworkSolveSourceCalculation(Base):
         BigInteger,
         ForeignKey("calculation.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
+        index=True,
     )
     role: Mapped[NetworkSolveCalculationRole] = mapped_column(
         SAEnum(NetworkSolveCalculationRole, name="network_solve_calc_role"),
@@ -883,6 +887,7 @@ class NetworkKinetics(Base, TimestampMixin, PublicRefMixin):
         BigInteger,
         ForeignKey("network_solve.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
+        index=True,
     )
     model_kind: Mapped[NetworkKineticsModelKind] = mapped_column(
         SAEnum(NetworkKineticsModelKind, name="network_kinetics_model_kind"),

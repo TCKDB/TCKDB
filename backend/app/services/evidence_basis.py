@@ -46,6 +46,13 @@ An assembled composite is logged when every one of its input calculations is
 logged and owned by the entry that owns the composite.
 
 A network fit has no review row of its own and reads its solve's basis.
+
+Keeping the stored value current
+--------------------------------
+The value is stamped at deposit and derived again by
+:mod:`app.services.evidence_basis_recheck` whenever a row this module reads
+changes under an existing record. A stored value replaced by a different one
+leaves a ``basis_change`` review event; the review status is never touched.
 """
 
 from __future__ import annotations
@@ -59,17 +66,20 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from app.db.models.common import (
+    ArtifactKind,
     CalculationType,
     EnergyCorrectionConvention,
     EvidenceBasis,
+    RecordReviewEventKind,
     SubmissionRecordType,
 )
-from app.db.models.record_review import RecordReview
+from app.db.models.record_review import RecordReview, RecordReviewEvent
 from app.services.energy_source_types import STATIONARY_POINT_ENERGY_TYPES
 from app.services.monatomic import single_atom_element
 from app.services.network_energy_sources import accepted_energy_source_types
 
 __all__ = [
+    "BASIS_ARTIFACT_KINDS",
     "PRODUCT_RECORD_TYPES",
     "derive_basis",
     "stamp_evidence_basis",
@@ -84,11 +94,16 @@ _RANK: dict[EvidenceBasis, int] = {
 }
 
 
+#: The artifact kinds a derivation reads; an artifact of any other kind changes no basis.
+BASIS_ARTIFACT_KINDS: frozenset[ArtifactKind] = frozenset({ArtifactKind.output_log})
+
+
 def _has_log(calc: str) -> str:
     # The text comparison keeps the lookup on the calculation index, not the kind index.
+    kinds = ", ".join(sorted(repr(kind.value) for kind in BASIS_ARTIFACT_KINDS))
     return (
         "EXISTS (SELECT 1 FROM calculation_artifact la "
-        f"WHERE la.calculation_id = {calc} AND la.kind::text = 'output_log')"
+        f"WHERE la.calculation_id = {calc} AND la.kind::text IN ({kinds}))"
     )
 
 
@@ -519,18 +534,23 @@ def derive_basis(
     return deriver(session, wanted)
 
 
-def stamp_evidence_basis(session: Session, reviews: Iterable[RecordReview]) -> None:
+def stamp_evidence_basis(session: Session, reviews: Iterable[RecordReview]) -> list[RecordReview]:
     """Write the derived basis onto the review rows of product records.
 
     The only writer of ``record_review.evidence_basis``. ``basis_checked_at``
-    moves on every derivation, whether or not the value changed.
+    moves on every derivation, whether or not the value changed. A stored
+    value replaced by a different one appends a ``basis_change`` event with
+    both values; a first stamp appends none. The status is not read or written.
+
+    :returns: the review rows whose stored value was replaced by a different one.
     """
     by_type: dict[SubmissionRecordType, list[RecordReview]] = defaultdict(list)
     for review in reviews:
         if review.record_type in PRODUCT_RECORD_TYPES:
             by_type[review.record_type].append(review)
+    changed: list[RecordReview] = []
     if not by_type:
-        return
+        return changed
     # Pending link rows must be visible to the statements below.
     session.flush()
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -538,7 +558,19 @@ def stamp_evidence_basis(session: Session, reviews: Iterable[RecordReview]) -> N
         derived = derive_basis(session, record_type, (row.record_id for row in rows))
         for row in rows:
             basis = derived.get(row.record_id)
-            if basis is not None:
-                row.evidence_basis = basis
-                row.basis_checked_at = now
+            if basis is None:
+                continue
+            stored = row.evidence_basis
+            if stored is not None and stored is not basis:
+                session.add(
+                    RecordReviewEvent(
+                        record_review_id=row.id,
+                        event_kind=RecordReviewEventKind.basis_change,
+                        details_json={"from_basis": stored.value, "to_basis": basis.value},
+                    )
+                )
+                changed.append(row)
+            row.evidence_basis = basis
+            row.basis_checked_at = now
     session.flush()
+    return changed

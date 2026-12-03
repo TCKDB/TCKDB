@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from sqlalchemy import text
 
 from app.db.models.common import (
     CalculationType,
@@ -18,6 +19,7 @@ from app.services.consistency.evidence_basis import (
     STALE,
     BasisDifference,
     compare_evidence_basis,
+    restamp_evidence_basis,
 )
 from app.services.record_review import (
     RecordRef,
@@ -61,7 +63,7 @@ class _World:
         self.agreeing, _ = _statmech(session, entry)
         _deposit(session, self.agreeing)
         self.unstamped, _ = _statmech(session, entry)
-        ensure_record_review(session, record_type=STATMECH, record_id=self.unstamped.id)
+        ensure_record_review(session, record_type=STATMECH, record_id=self.unstamped.id, stamp=False)
         self.rowless, _ = _statmech(session, entry)
         self.stale, calcs = _statmech(session, entry)
         _deposit(session, self.stale)
@@ -154,7 +156,7 @@ def cli(db_session, monkeypatch):
 def test_cli_passes_on_unstamped_records(db_session, cli, capsys) -> None:
     entry = make_species_entry(db_session, make_species(db_session))
     unstamped, _ = _statmech(db_session, entry)
-    ensure_record_review(db_session, record_type=STATMECH, record_id=unstamped.id)
+    ensure_record_review(db_session, record_type=STATMECH, record_id=unstamped.id, stamp=False)
     _statmech(db_session, entry)
 
     assert cli.main(["--record-type", "statmech", "--fail-on-stale", "--list"]) == 0
@@ -184,3 +186,144 @@ def test_cli_fails_on_a_stale_stamp_only_when_asked(db_session, cli, capsys) -> 
         "stored": "calculations",
         "derived": "calculations_with_outputs",
     } in listed
+
+
+# ---------------------------------------------------------------------------
+# the repair
+# ---------------------------------------------------------------------------
+
+
+def _basis_events(session, statmech) -> list[dict]:
+    review = get_record_review(session, record_type=STATMECH, record_id=statmech.id)
+    return list(
+        session.execute(
+            text(
+                "SELECT details_json FROM record_review_event "
+                "WHERE record_review_id = :r AND event_kind::text = 'basis_change' ORDER BY id"
+            ),
+            {"r": review.id},
+        ).scalars()
+    )
+
+
+@pytest.mark.parametrize("batch_size", [1, 3, 1000])
+def test_the_repair_stamps_unstamped_and_stale_rows_and_a_second_run_changes_nothing(db_session, batch_size) -> None:
+    world = _World(db_session)
+    batches: list[int] = []
+
+    first = restamp_evidence_basis(
+        db_session, record_types=[STATMECH], batch_size=batch_size, after_batch=lambda: batches.append(1)
+    )
+
+    assert first.as_dict() == {
+        "by_record_type": {"statmech": {"rechecked": 3, "stamped": 1, "changed": 1, NO_REVIEW_ROW: 1}},
+        "by_transition": {
+            "statmech": {"calculations->calculations_with_outputs": 1, "unstamped->calculations": 1},
+        },
+    }
+    assert len(batches) == {1: 4, 3: 2, 1000: 1}[batch_size]
+    db_session.expire_all()
+
+    def stored(statmech):
+        return get_record_review(db_session, record_type=STATMECH, record_id=statmech.id).evidence_basis
+
+    assert stored(world.unstamped) is EvidenceBasis.calculations
+    assert stored(world.stale) is EvidenceBasis.calculations_with_outputs
+    assert stored(world.agreeing) is EvidenceBasis.calculations
+    assert get_record_review(db_session, record_type=STATMECH, record_id=world.rowless.id) is None
+    assert _basis_events(db_session, world.unstamped) == []
+    assert _basis_events(db_session, world.agreeing) == []
+    assert _basis_events(db_session, world.stale) == [
+        {"from_basis": "calculations", "to_basis": "calculations_with_outputs"}
+    ]
+    assert compare_evidence_basis(db_session, record_types=[STATMECH]).counts() == {
+        "checked": 4,
+        "agreeing": 3,
+        NO_REVIEW_ROW: 1,
+        NOT_YET_STAMPED: 0,
+        STALE: 0,
+    }
+
+    second = restamp_evidence_basis(db_session, record_types=[STATMECH], batch_size=batch_size)
+
+    assert second.as_dict() == {
+        "by_record_type": {"statmech": {"rechecked": 3, "stamped": 0, "changed": 0, NO_REVIEW_ROW: 1}},
+        "by_transition": {},
+    }
+    assert _basis_events(db_session, world.stale) == [
+        {"from_basis": "calculations", "to_basis": "calculations_with_outputs"}
+    ]
+
+
+def test_the_repair_refuses_a_type_without_a_basis_and_a_batch_below_one(db_session) -> None:
+    with pytest.raises(ValueError, match="calculation"):
+        restamp_evidence_basis(db_session, record_types=[SubmissionRecordType.calculation])
+    with pytest.raises(ValueError, match="batch_size"):
+        restamp_evidence_basis(db_session, batch_size=0)
+
+
+@pytest.fixture
+def stamping_cli(db_session, monkeypatch):
+    from app.api import deps
+    from scripts import check_evidence_basis
+
+    commits: list[int] = []
+
+    class SessionProxy:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def __getattr__(self, name):
+            return getattr(db_session, name)
+
+        def commit(self):
+            db_session.flush()
+            commits.append(1)
+
+        def rollback(self):
+            pass
+
+    monkeypatch.setattr(deps, "SessionLocal", SessionProxy)
+    return check_evidence_basis, commits
+
+
+def test_cli_without_stamp_writes_nothing_and_prints_counts_only(db_session, cli, capsys) -> None:
+    world = _World(db_session)
+
+    assert cli.main(["--record-type", "statmech"]) == 0
+
+    assert json.loads(capsys.readouterr().out) == {
+        "counts": {"checked": 4, "agreeing": 1, NO_REVIEW_ROW: 1, NOT_YET_STAMPED: 1, STALE: 1}
+    }
+    db_session.expire_all()
+    assert get_record_review(db_session, record_type=STATMECH, record_id=world.unstamped.id).evidence_basis is None
+
+
+def test_cli_stamp_repairs_commits_each_batch_and_prints_what_moved(db_session, stamping_cli, capsys) -> None:
+    cli, commits = stamping_cli
+    world = _World(db_session)
+
+    assert cli.main(["--record-type", "statmech", "--stamp", "--batch-size", "3", "--fail-on-stale"]) == 0
+
+    assert json.loads(capsys.readouterr().out) == {
+        "counts": {"checked": 4, "agreeing": 3, NO_REVIEW_ROW: 1, NOT_YET_STAMPED: 0, STALE: 0},
+        "stamp": {
+            "by_record_type": {"statmech": {"rechecked": 3, "stamped": 1, "changed": 1, NO_REVIEW_ROW: 1}},
+            "by_transition": {
+                "statmech": {"calculations->calculations_with_outputs": 1, "unstamped->calculations": 1},
+            },
+        },
+    }
+    assert len(commits) == 2
+    db_session.expire_all()
+    stale = get_record_review(db_session, record_type=STATMECH, record_id=world.stale.id)
+    assert stale.evidence_basis is EvidenceBasis.calculations_with_outputs
+
+    assert cli.main(["--record-type", "statmech", "--stamp"]) == 0
+    assert json.loads(capsys.readouterr().out)["stamp"] == {
+        "by_record_type": {"statmech": {"rechecked": 3, "stamped": 0, "changed": 0, NO_REVIEW_ROW: 1}},
+        "by_transition": {},
+    }

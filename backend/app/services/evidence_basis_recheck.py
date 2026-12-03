@@ -1,0 +1,257 @@
+"""Derive a product record's stored evidence basis again when a row it rests on changes.
+
+:func:`app.services.evidence_basis.derive_basis` reads stored rows only, so the
+stored value on ``record_review`` goes stale when one of those rows changes
+after the deposit. Two writes do that to a record that already exists:
+
+* an output log attached to a calculation (:mod:`app.services.artifact_persistence`), and
+* the admin deletion of a record (:mod:`app.services.record_deletion`).
+
+Each calls into this module inside its own transaction, so the write and the
+new stamp commit or roll back together and a failed derivation fails the write.
+
+Dependents are found from stored links, never by scanning product tables:
+
+* :data:`CALCULATION_LINKS`: the columns by which a product record cites a calculation;
+* :data:`COMPOSITE_INPUT`: an assembled composite is read through its input calculations;
+* :data:`RECORD_LINKS`: a product record that reads another record's links (a
+  thermo record through its statmech, a kinetics record through the solve of
+  its network fit, a solve through its network).
+
+An approved record is derived again like any other: the value lives on its
+review row, not on the frozen product row, and a recheck never changes a
+review status.
+
+Concurrency. The calculations, the records followed through and the review
+rows are locked ``FOR UPDATE`` before the derivation. A transaction that adds a
+row citing one of them waits for this one or is waited for, and two rechecks of
+one record run one after the other, so each derives from everything committed
+before it.
+
+``backend/tests/invariants/test_evidence_basis_writers.py`` fails when the
+derivation reads a table, a calculation column or an artifact writer that is
+not accounted for here.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.db.models.common import EvidenceBasis, SubmissionRecordType
+from app.db.models.record_review import RecordReview
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES, stamp_evidence_basis
+
+T = SubmissionRecordType
+
+Records = dict[SubmissionRecordType, set[int]]
+
+
+@dataclass(frozen=True)
+class CalculationLink:
+    """``table.calculation_column`` cites a calculation for the record ``table.record_column`` names."""
+
+    record_type: SubmissionRecordType
+    table: str
+    record_column: str
+    calculation_column: str
+
+
+#: Every column through which a derivation reaches a calculation from a product record.
+CALCULATION_LINKS: tuple[CalculationLink, ...] = (
+    CalculationLink(T.statmech, "statmech_source_calculation", "statmech_id", "calculation_id"),
+    CalculationLink(T.thermo, "thermo_source_calculation", "thermo_id", "calculation_id"),
+    CalculationLink(T.kinetics, "kinetics_source_calculation", "kinetics_id", "calculation_id"),
+    CalculationLink(T.transport, "transport_source_calculation", "transport_id", "calculation_id"),
+    CalculationLink(T.network_solve, "network_solve_source_calculation", "solve_id", "calculation_id"),
+    CalculationLink(T.network_solve, "network_solve_state_energy", "solve_id", "source_calculation_id"),
+    CalculationLink(T.network_solve, "network_solve_state_energy_source", "solve_id", "calculation_id"),
+    CalculationLink(T.network_solve, "network_solve_channel_barrier", "solve_id", "source_calculation_id"),
+)
+
+#: ``(table, composite column, input column)``: a composite is logged through its inputs.
+COMPOSITE_INPUT: tuple[str, str, str] = ("calc_composite_input", "calculation_id", "input_calculation_id")
+
+
+@dataclass(frozen=True)
+class RecordLink:
+    """Records of ``dependent_type`` read rows of the ``source_type`` record they name.
+
+    ``dependents`` selects the dependent ids and ``lock`` the rows a new
+    dependent would have to reference, both for ``:ids`` of the source type.
+    ``column`` is the ``(table, column)`` holding the reference.
+    """
+
+    source_type: SubmissionRecordType
+    dependent_type: SubmissionRecordType
+    column: tuple[str, str]
+    dependents: str
+    lock: str
+
+
+#: In an order that reaches every dependent in one pass: a source type is never a later link's dependent.
+RECORD_LINKS: tuple[RecordLink, ...] = (
+    RecordLink(
+        T.network,
+        T.network_solve,
+        ("network_solve", "network_id"),
+        "SELECT s.id FROM network_solve s WHERE s.network_id = ANY(:ids)",
+        "SELECT n.id FROM network n WHERE n.id = ANY(:ids) ORDER BY n.id FOR UPDATE",
+    ),
+    RecordLink(
+        T.statmech,
+        T.thermo,
+        ("thermo", "statmech_id"),
+        "SELECT t.id FROM thermo t WHERE t.statmech_id = ANY(:ids)",
+        "SELECT s.id FROM statmech s WHERE s.id = ANY(:ids) ORDER BY s.id FOR UPDATE",
+    ),
+    RecordLink(
+        T.network_solve,
+        T.kinetics,
+        ("kinetics", "network_kinetics_id"),
+        "SELECT k.id FROM kinetics k JOIN network_kinetics nk ON nk.id = k.network_kinetics_id "
+        "WHERE nk.solve_id = ANY(:ids)",
+        "SELECT nk.id FROM network_kinetics nk WHERE nk.solve_id = ANY(:ids) ORDER BY nk.id FOR UPDATE",
+    ),
+)
+
+_LOCK_CALCULATIONS = text("SELECT c.id FROM calculation c WHERE c.id = ANY(:ids) ORDER BY c.id FOR UPDATE")
+
+_COMPOSITES_OF = text(
+    "SELECT DISTINCT i.{composite} FROM {table} i WHERE i.{input} = ANY(:ids)".format(
+        table=COMPOSITE_INPUT[0], composite=COMPOSITE_INPUT[1], input=COMPOSITE_INPUT[2]
+    )
+)
+
+_CITING = text(
+    " UNION ".join(
+        f"SELECT '{link.record_type.value}' AS record_type, l.{link.record_column} AS id "
+        f"FROM {link.table} l WHERE l.{link.calculation_column} = ANY(:ids)"
+        for link in CALCULATION_LINKS
+    )
+)
+
+
+@dataclass(frozen=True)
+class BasisTransition:
+    """One review row whose stored basis a recheck replaced; ``stored`` is ``None`` for a first stamp."""
+
+    record_type: SubmissionRecordType
+    record_id: int
+    stored: EvidenceBasis | None
+    derived: EvidenceBasis
+
+
+def _follow_record_links(session: Session, found: Records, *, lock: bool) -> None:
+    for link in RECORD_LINKS:
+        ids = sorted(found.get(link.source_type, ()))
+        if not ids:
+            continue
+        if lock:
+            session.execute(text(link.lock), {"ids": ids})
+        dependents = set(session.scalars(text(link.dependents), {"ids": ids}))
+        if dependents:
+            found[link.dependent_type] |= dependents
+
+
+def dependents_of_calculations(session: Session, calculation_ids: Iterable[int], *, lock: bool = False) -> Records:
+    """The product records whose basis reads one of the calculations, directly or not.
+
+    A fixed number of statements whatever the number of dependents: the
+    composites that take a calculation as input, one union over
+    :data:`CALCULATION_LINKS`, and one per :data:`RECORD_LINKS` entry reached.
+    With ``lock`` the calculations and the records followed through are locked.
+    """
+    found: Records = defaultdict(set)
+    ids = sorted(set(calculation_ids))
+    if not ids:
+        return found
+    if lock:
+        session.execute(_LOCK_CALCULATIONS, {"ids": ids})
+    composites = sorted(set(session.scalars(_COMPOSITES_OF, {"ids": ids})) - set(ids))
+    if composites and lock:
+        session.execute(_LOCK_CALCULATIONS, {"ids": composites})
+    for record_type, record_id in session.execute(_CITING, {"ids": ids + composites}):
+        found[SubmissionRecordType(record_type)].add(record_id)
+    _follow_record_links(session, found, lock=lock)
+    return found
+
+
+def dependents_of_record(session: Session, record_type: SubmissionRecordType, record_id: int) -> Records:
+    """The other product records whose basis reads rows of this record."""
+    if record_type is T.calculation:
+        return dependents_of_calculations(session, [record_id])
+    found: Records = defaultdict(set)
+    found[record_type].add(record_id)
+    _follow_record_links(session, found, lock=False)
+    del found[record_type]
+    return found
+
+
+def recheck_records(
+    session: Session,
+    records: Mapping[SubmissionRecordType, Iterable[int]],
+    *,
+    transitions: list[BasisTransition] | None = None,
+) -> list[RecordReview]:
+    """Derive and stamp the basis of the given product records that have a review row.
+
+    The review rows are locked first. A record without a review row, or that
+    no longer exists, is left alone. Statuses are not changed. Every row whose
+    stored value moved, a first stamp included, is appended to ``transitions``.
+
+    :returns: the review rows whose stored value was replaced by a different one.
+    """
+    session.flush()
+    reviews: list[RecordReview] = []
+    for record_type in sorted(records, key=lambda kind: kind.value):
+        ids = sorted(set(records[record_type]))
+        if not ids or record_type not in PRODUCT_RECORD_TYPES:
+            continue
+        reviews.extend(
+            session.scalars(
+                select(RecordReview)
+                .where(RecordReview.record_type == record_type, RecordReview.record_id.in_(ids))
+                .order_by(RecordReview.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        )
+    before = {review.id: review.evidence_basis for review in reviews}
+    changed = stamp_evidence_basis(session, reviews)
+    if transitions is not None:
+        transitions.extend(
+            BasisTransition(review.record_type, review.record_id, before[review.id], review.evidence_basis)
+            for review in reviews
+            if review.evidence_basis is not before[review.id]
+        )
+    return changed
+
+
+def recheck_dependents_of_calculations(session: Session, calculation_ids: Iterable[int]) -> list[RecordReview]:
+    """Derive again every product record that reads one of the calculations.
+
+    Call after the triggering rows are in the session, in the same transaction.
+
+    :returns: the review rows whose stored value was replaced by a different one.
+    """
+    session.flush()
+    return recheck_records(session, dependents_of_calculations(session, calculation_ids, lock=True))
+
+
+__all__ = [
+    "CALCULATION_LINKS",
+    "COMPOSITE_INPUT",
+    "RECORD_LINKS",
+    "BasisTransition",
+    "CalculationLink",
+    "RecordLink",
+    "dependents_of_calculations",
+    "dependents_of_record",
+    "recheck_dependents_of_calculations",
+    "recheck_records",
+]

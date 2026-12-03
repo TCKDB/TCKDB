@@ -51,6 +51,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
+    RecordReviewEventKind,
     ReleaseArtifactKind,
     ReleaseSelectionAction,
     SubmissionRecordType,
@@ -676,6 +677,9 @@ def _render_candidates(
     )
 
 
+_STATUS_EVENT_KINDS = (RecordReviewEventKind.created, RecordReviewEventKind.status_change)
+
+
 def _render_review_history(
     session: Session,
     pairs: set[tuple[SubmissionRecordType, int]],
@@ -687,7 +691,11 @@ def _render_review_history(
     if review_ids:
         rows = session.scalars(
             select(RecordReviewEvent)
-            .where(RecordReviewEvent.record_review_id.in_(review_ids))
+            .where(
+                RecordReviewEvent.record_review_id.in_(review_ids),
+                # The history is of review statuses; an evidence-basis event carries none.
+                RecordReviewEvent.event_kind.in_(_STATUS_EVENT_KINDS),
+            )
             .order_by(RecordReviewEvent.id)
         ).all()
         for event in rows:

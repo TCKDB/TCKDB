@@ -450,6 +450,7 @@ class KineticsSourceCalculation(Base):
         BigInteger,
         ForeignKey("calculation.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
+        index=True,
     )
     role: Mapped[KineticsCalculationRole] = mapped_column(
         SAEnum(KineticsCalculationRole, name="kinetics_calc_role"),

@@ -1,5 +1,9 @@
 #!/usr/bin/env python
-"""Compare each product record's stored evidence basis with the derived one. Read-only."""
+"""Compare each product record's stored evidence basis with the derived one. Read-only unless ``--stamp`` is given.
+
+``--stamp`` derives every review row again and stores the result: run it after an identity merge, or whenever the
+comparison reports unstamped or stale rows.
+"""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.db.models.common import SubmissionRecordType
-from app.services.consistency.evidence_basis import STALE, compare_evidence_basis
+from app.services.consistency.evidence_basis import STALE, compare_evidence_basis, restamp_evidence_basis
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 
 
@@ -36,14 +40,29 @@ def main(argv=None):
         action="store_true",
         help="Exit 1 when a stored basis differs from the derived one. Unstamped records never fail the run.",
     )
+    parser.add_argument(
+        "--stamp",
+        action="store_true",
+        help=(
+            "Write: stamp every unstamped or stale review row with the derived basis, one committed batch at a time, "
+            "then compare. A changed value gets a basis_change event; review statuses are not changed."
+        ),
+    )
     args = parser.parse_args(argv)
     record_types = [SubmissionRecordType(value) for value in args.record_type] if args.record_type else None
     from app.api.deps import SessionLocal
 
+    stamped = None
     with SessionLocal() as session:
+        if args.stamp:
+            stamped = restamp_evidence_basis(
+                session, record_types=record_types, batch_size=args.batch_size, after_batch=session.commit
+            )
         report = compare_evidence_basis(session, record_types=record_types, batch_size=args.batch_size)
         session.rollback()
     output: dict = {"counts": report.counts()}
+    if stamped is not None:
+        output["stamp"] = stamped.as_dict()
     if args.list:
         output["differences"] = [
             {

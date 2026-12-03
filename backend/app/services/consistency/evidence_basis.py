@@ -4,6 +4,10 @@ Reads every product record in batches, derives its basis and compares it with
 ``record_review.evidence_basis``. It writes nothing and records no machine
 review: a difference is a fact about the stored stamp, not about the science.
 
+:func:`restamp_evidence_basis` is the repair: it stamps the rows the comparison
+reports as ``not_yet_stamped`` or ``stale``, through the same recheck a write
+path runs.
+
 Three outcomes besides agreement, kept apart because they call for different
 work:
 
@@ -17,7 +21,8 @@ work:
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 
 from sqlalchemy import text
@@ -25,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.common import EvidenceBasis, SubmissionRecordType
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_basis
+from app.services.evidence_basis_recheck import BasisTransition, recheck_records
 
 NO_REVIEW_ROW = "no_review_row"
 NOT_YET_STAMPED = "not_yet_stamped"
@@ -94,6 +100,16 @@ def _batches(session: Session, record_type: SubmissionRecordType, batch_size: in
         after = rows[-1].id
 
 
+def _wanted(record_types: Iterable[SubmissionRecordType] | None, batch_size: int) -> list[SubmissionRecordType]:
+    if batch_size < 1:
+        raise ValueError("batch_size must be at least 1")
+    wanted = sorted(PRODUCT_RECORD_TYPES if record_types is None else set(record_types), key=lambda t: t.value)
+    unknown = [record_type.value for record_type in wanted if record_type not in PRODUCT_RECORD_TYPES]
+    if unknown:
+        raise ValueError(f"record types without an evidence basis: {', '.join(unknown)}")
+    return wanted
+
+
 def compare_evidence_basis(
     session: Session,
     *,
@@ -104,12 +120,7 @@ def compare_evidence_basis(
 
     :raises ValueError: a requested type carries no evidence basis, or ``batch_size`` is below 1.
     """
-    if batch_size < 1:
-        raise ValueError("batch_size must be at least 1")
-    wanted = sorted(PRODUCT_RECORD_TYPES if record_types is None else set(record_types), key=lambda t: t.value)
-    unknown = [record_type.value for record_type in wanted if record_type not in PRODUCT_RECORD_TYPES]
-    if unknown:
-        raise ValueError(f"record types without an evidence basis: {', '.join(unknown)}")
+    wanted = _wanted(record_types, batch_size)
     report = BasisReport()
     with session.no_autoflush:
         for record_type in wanted:
@@ -129,4 +140,72 @@ def compare_evidence_basis(
                     else:
                         state = STALE
                     report.differences.append(BasisDifference(record_type, row.id, state, stored, now))
+    return report
+
+
+#: How a first stamp's missing old value is written in a ``from->to`` key.
+UNSTAMPED = "unstamped"
+
+
+@dataclass
+class RestampReport:
+    """Outcome of one repair run."""
+
+    #: Record type -> ``from->to`` -> number of review rows moved; ``from`` is ``unstamped`` for a first stamp.
+    transitions: dict[str, Counter[str]] = field(default_factory=dict)
+    #: Record type -> review rows derived, moved or not.
+    rechecked: Counter[str] = field(default_factory=Counter)
+    #: Record type -> records with no review row, left alone.
+    no_review_row: Counter[str] = field(default_factory=Counter)
+
+    def add(self, transition: BasisTransition) -> None:
+        stored = transition.stored.value if transition.stored is not None else UNSTAMPED
+        by_type = self.transitions.setdefault(transition.record_type.value, Counter())
+        by_type[f"{stored}->{transition.derived.value}"] += 1
+
+    def as_dict(self) -> dict:
+        types = sorted(set(self.rechecked) | set(self.no_review_row) | set(self.transitions))
+        first = f"{UNSTAMPED}->"
+        return {
+            "by_record_type": {
+                name: {
+                    "rechecked": self.rechecked[name],
+                    "stamped": sum(n for key, n in self.transitions.get(name, {}).items() if key.startswith(first)),
+                    "changed": sum(n for key, n in self.transitions.get(name, {}).items() if not key.startswith(first)),
+                    NO_REVIEW_ROW: self.no_review_row[name],
+                }
+                for name in types
+            },
+            "by_transition": {name: dict(sorted(self.transitions[name].items())) for name in sorted(self.transitions)},
+        }
+
+
+def restamp_evidence_basis(
+    session: Session,
+    *,
+    record_types: Iterable[SubmissionRecordType] | None = None,
+    batch_size: int = 1000,
+    after_batch: Callable[[], None] | None = None,
+) -> RestampReport:
+    """Derive and stamp the basis of every record of the given product types that has a review row.
+
+    One batch of at most ``batch_size`` records is locked and stamped at a
+    time; ``after_batch`` runs after each (a commit, to release its locks). A
+    NULL value is stamped with no event; a different stored value is replaced
+    and gets its ``basis_change`` event. Review statuses are not changed.
+
+    :raises ValueError: a requested type carries no evidence basis, or ``batch_size`` is below 1.
+    """
+    report = RestampReport()
+    for record_type in _wanted(record_types, batch_size):
+        for rows in _batches(session, record_type, batch_size):
+            reviewed = [row.id for row in rows if row.has_review]
+            report.rechecked[record_type.value] += len(reviewed)
+            report.no_review_row[record_type.value] += len(rows) - len(reviewed)
+            transitions: list[BasisTransition] = []
+            recheck_records(session, {record_type: reviewed}, transitions=transitions)
+            for transition in transitions:
+                report.add(transition)
+            if after_batch is not None:
+                after_batch()
     return report

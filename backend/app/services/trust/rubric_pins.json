@@ -7,7 +7,7 @@
       "2": "06ddcd0fb8717ef36e1dbd22f70e11e3c24ea8714007118b84bb70f730d28ce6"
     },
     "computed_kinetics": {
-      "2": "8a47f94f016085487646a66cbcd2828d508de0b4ff353dbcb67ad67ddaef9bda"
+      "2": "71115c3cdfccbdcca622825e8e7df2341e0edc6eb15e85a313a6a6ca720fefa0"
     },
     "computed_statmech": {
       "2": "577a4be91ba2bf8a72c55617f1936b8d8c451d8b79c954f4f9ffa5c6fc49b58d"
@@ -16,7 +16,7 @@
       "2": "ff008a5bf7f855614ad1ac8284cb54557e3c3c94046a87a154e71b3d1ef82ed3"
     },
     "computed_transition_state": {
-      "3": "b606e599ceb49fe885990edb94e6356a676d0b9fd4197284258c0bfa9aec9b16"
+      "3": "af45f1743b6cfab07ce97f434a507cf992bb39d6f36859007f62e9f6e0d5ff1b"
     },
     "computed_transport": {
       "2": "6d4f0342ff26e0c65ec8226c516532005f4ba47707e36ccf5d0609a09cf65707"
@@ -617,6 +617,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "snapshot_defaults lists the new kinetics.reversible with NULL as its unchanged value. No check or grade changes. Every stored kinetics record holds NULL, which is left out of the digest, so a stored assessment keeps its digest and no verdict changes."
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "RecordReviewEventKind, which the rubric's fingerprint walk reaches as a whole class, gained the member basis_change. No code the rubric runs reads that member or branches on the event kind, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "RecordReviewEventKind, which the rubric's fingerprint walk reaches as a whole class, gained the member basis_change. No code the rubric runs reads that member or branches on the event kind, so no verdict of this rubric can change; the unbumped override records that."
     }
   ]
 }
