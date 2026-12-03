@@ -1,8 +1,9 @@
 """The Cantera YAML export of the CHEMKIN round-trip fixtures, loaded by Cantera 3.2.0.
 
-Each fixture is imported, stored and exported twice from ONE record set: as ``mechanism.yaml`` and as CHEMKIN
-files. The YAML file is loaded with ``cantera.Solution``; the CHEMKIN files are converted by ``ck2yaml`` and loaded
-too. The two are compared rate by rate and thermo property by thermo property, and the YAML file is compared with
+Each fixture is imported, stored and exported twice, each time as the route of that format assembles it: as
+``mechanism.yaml`` and as CHEMKIN files. The YAML file is loaded with ``cantera.Solution``; the CHEMKIN files are
+converted by ``ck2yaml`` and loaded too. The two are compared rate by rate and thermo property by thermo property
+on a grid of 200 to 3000 K and 0.001 to 100 bar in two non-equimolar mixtures, and the YAML file is compared with
 TCKDB's own evaluators on the stored rows.
 """
 
@@ -14,6 +15,7 @@ from collections import Counter
 import pytest
 import yaml
 
+from app.api.routes.scientific.export import CanteraExportRequest, mechanism_export
 from app.chemistry.arrhenius import arrhenius_k
 from app.chemistry.network_kinetics_eval import PlogEntry, evaluate_chebyshev, evaluate_plog
 from app.db.models.common import KineticsModelKind
@@ -25,6 +27,8 @@ from tests.services.scientific_read._cantera_support import (
     GRID_P,
     GRID_T,
     TO_KMOL_M_S,
+    WIDE_P,
+    WIDE_T,
     cantera,
     compare_routes,
     load_chemkin,
@@ -135,6 +139,16 @@ def _thermo_agreement(gas, record_set) -> tuple[float, int]:
     return worst, compared
 
 
+def _database_ids(record_set, files: dict[str, str]) -> list[tuple[str, int]]:
+    """Every species id written where a collider is named: before a ``/`` in CHEMKIN, as an efficiency key in YAML."""
+    found = []
+    for sr in record_set.species_records:
+        for member, text in files.items():
+            if re.search(rf"(?<![\w.+-]){sr.species.id}(/|: [-0-9.e+]+[,}}])", text):
+                found.append((member, sr.species.id))
+    return found
+
+
 def _run(db_session, name: str) -> dict:
     cantera()
     if name == "hand":
@@ -145,9 +159,8 @@ def _run(db_session, name: str) -> dict:
         built = real._import_payloads(real.CASES[name])[-1]
         species_refs, reaction_refs = real._persist_and_approve(db_session, built)
         record_set, chemkin = real._export_chemkin(db_session, species_refs, reaction_refs)
-    native = serialize_cantera(
-        record_set, options=CanteraOptions(energy_units="cal/mol", include_transport="tran.dat" in chemkin.files)
-    )
+    body = CanteraExportRequest(seed={"species_refs": sorted(species_refs), "reaction_refs": sorted(reaction_refs)})
+    record_set, native = mechanism_export(body, db_session, options_type=CanteraOptions, serialize=serialize_cantera)
     gas = load_yaml(native)
     rates, rates_compared = _evaluator_agreement(gas, record_set)
     thermo, thermo_compared = _thermo_agreement(gas, record_set)
@@ -164,6 +177,7 @@ def _run(db_session, name: str) -> dict:
         "lines": (native.reaction_lines, chemkin.reaction_lines),
         "counts": (native.counts(), chemkin.counts()),
         "routes": compare_routes(gas, load_chemkin(chemkin)),
+        "database_ids_in_files": _database_ids(record_set, {**native.files, **chemkin.files}),
         "rates": rates,
         "rates_compared": rates_compared,
         "thermo": thermo,
@@ -260,7 +274,8 @@ def _loads_with_every_species_and_reaction(expected, result):
 
 def _the_two_formats_write_the_same_reactions_and_gaps(expected, result):
     assert result["lines"] == (expected["reactions"], expected["reactions"])
-    # The Cantera file names every value written without a stored unit; the CHEMKIN files do not.
+    assert result["gaps"] == result["chemkin_gaps"]
+    assert result["counts"][0] == result["counts"][1]
     assumed = Counter(detail for kind, detail in result["gaps"] if kind == "kinetics_units_assumed")
     assert dict(assumed) == expected["units_assumed"]
     # Every Chebyshev fit of the imported mechanisms is stored without a unit, and each says so in the file.
@@ -268,11 +283,7 @@ def _the_two_formats_write_the_same_reactions_and_gaps(expected, result):
     assert sum(assumed.values()) == expected["types"]["Chebyshev"]
     shared = [gap for gap in result["gaps"] if gap[0] != "kinetics_units_assumed"]
     assert shared == expected["gaps"]
-    assert shared == result["chemkin_gaps"]
-    native, chemkin = result["counts"]
-    assert native["gaps_by_kind"].pop("kinetics_units_assumed", 0) == sum(assumed.values())
-    assert native["gaps"] - sum(assumed.values()) == chemkin["gaps"]
-    assert (native["gaps_by_kind"], native["reaction_lines"]) == (chemkin["gaps_by_kind"], chemkin["reaction_lines"])
+    assert result["counts"][0]["gaps"] == len(expected["gaps"]) + sum(assumed.values())
 
 
 def _the_native_file_and_the_converted_chemkin_export_agree(expected, result):
@@ -282,9 +293,14 @@ def _the_native_file_and_the_converted_chemkin_export_agree(expected, result):
     # ck2yaml writes ``A + B + C <=> D + C`` untyped and Cantera reads a three-body reaction with collider C; the
     # native file types it ``elementary``, as stored. The two rate constants are compared like any other.
     assert routes["rate_type_mismatches"] == expected["rate_type_mismatches"]
-    # Largest measured: 2.9e-14 (forward rate constant and net rate of progress, formic acid model).
+    # Largest measured on the wide grid: 5.7e-14 (forward rate constant and net rate of progress, formic acid model).
     assert routes["kf"] < 1e-12, routes["kf_reaction"]
     assert routes["net"] < 1e-12
+    assert routes["points"] == expected["reactions"] * len(WIDE_T) * len(WIDE_P) * 2
+    # The two mixtures give different rates only where a collider efficiency other than 1 is read by name.
+    # Measured: 0.22 (hand-written), 0.24 (ammonia), 0.19 (formic acid).
+    assert routes["collider_spread"] > 0.1
+    assert result["database_ids_in_files"] == []
     # These fixtures store NASA-7 coefficients of at most nine digits, which both writers print exactly.
     assert (routes["cp_R"], routes["h_RT"], routes["s_R"]) == (0.0, 0.0, 0.0)
 

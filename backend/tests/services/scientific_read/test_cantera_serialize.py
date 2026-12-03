@@ -21,6 +21,7 @@ from app.services.scientific_read.cantera_serialize import (
     thermo_cantera_incompatibilities,
     validate_cantera_mechanism,
 )
+from app.services.scientific_read.chemkin_serialize import validate_chemkin_mechanism
 from app.services.scientific_read.mechanism_plan import refuse_export_without_reaction_line
 from tests.services.scientific_read._cantera_support import (
     GRID_P,
@@ -133,7 +134,7 @@ def test_the_file_is_yaml_with_the_documented_sections():
         ("kj/mol", "kJ/mol", "10.0"),
         ("K", "K", "1202.7235504494272"),
         ("kelvins", "K", "1202.7235504494272"),
-        ("furlongs", "cal/mol", EA_CAL),
+        ("KJoules/Mole", "kJ/mol", "10.0"),
     ],
 )
 def test_the_units_block_names_the_unit_the_activation_energy_is_written_in(requested, unit, ea):
@@ -141,6 +142,24 @@ def test_the_units_block_names_the_unit_the_activation_energy_is_written_in(requ
     lines = mechanism(export).splitlines()
     assert lines[1] == f"units: {{length: cm, time: s, quantity: mol, activation-energy: {unit}}}"
     assert f"  rate-constant: {{A: 1000000000000.0, b: 0.5, Ea: {ea}}}" in lines
+
+
+@pytest.mark.parametrize("requested", ["furlongs", "kcal", "", "cal/mol "])
+def test_an_energy_unit_no_writer_knows_is_refused_by_both(requested):
+    for serialize in (export_yaml, lambda *a, **kw: export_both(*a, **kw)):
+        with pytest.raises(CodedValueError) as refused:
+            serialize(world()[:3], [_h_o2_ho2(rate())], energy_units=requested)
+        assert refused.value.code == "export_energy_unit_unknown"
+        assert refused.value.context == {
+            "accepted": [
+                "cal/mol", "cal/mole", "j/mol", "joules/mole", "k", "kcal/mol", "kcal/mole", "kelvins", "kj/mol",
+                "kjoules/mole",
+            ]
+        }
+        assert str(refused.value) == (
+            "energy_units is not a unit this export writes. Accepted: cal/mol, cal/mole, j/mol, joules/mole, k, "
+            "kcal/mol, kcal/mole, kelvins, kj/mol, kjoules/mole."
+        )
 
 
 def test_a_number_keeps_every_stored_digit_and_reads_as_a_float():
@@ -209,14 +228,14 @@ def _mixed_case():
     ]
 
 
-def test_the_direction_refusal_is_decided_before_a_format_s_own_drops_so_both_formats_refuse_alike():
+def test_the_direction_refusal_is_decided_before_a_withheld_rate_so_both_formats_refuse_alike():
     yaml_export, chemkin_export = export_both(*_mixed_case())
-    assert (yaml_export.reaction_lines, chemkin_export.reaction_lines) == (0, 1)
-    assert [g for g in _gap_details(yaml_export) if g[0] == "kinetics"] == [
-        ("kinetics", "R1-e", "a participant has no species entry in the file (see its composition or thermo gap)")
-    ]
-    refuse_export_without_reaction_line(chemkin_export)
-    refuse_export_without_reaction_line(yaml_export)
+    assert (yaml_export.reaction_lines, chemkin_export.reaction_lines) == (0, 0)
+    for export in (yaml_export, chemkin_export):
+        assert [g for g in _gap_details(export) if g[0] == "kinetics"] == [
+            ("kinetics", "R1-e", "a participant has no species entry in the file (see its composition or thermo gap)")
+        ]
+        refuse_export_without_reaction_line(export)
 
     species, reactions = _mixed_case()
     for export in export_both(species, reactions[1:]):
@@ -226,23 +245,22 @@ def test_the_direction_refusal_is_decided_before_a_format_s_own_drops_so_both_fo
         assert refused.value.context == {"reactions": 1, "without_direction": 1}
 
 
-def test_a_cantera_file_with_no_species_entry_is_refused_and_a_chemkin_export_is_not():
+def test_a_file_with_no_species_entry_is_refused_in_both_formats():
     from app.services.scientific_read.mechanism_plan import refuse_export_without_species
 
     species = world()[:3]
     for sr in species[:2]:
         sr.thermos = []
     species[2].thermos[0].thermo.phase = "liquid"
-    yaml_export, chemkin_export = export_both(species, [])
-    refuse_export_without_species(chemkin_export)
-    with pytest.raises(CodedValueError) as refused:
-        refuse_export_without_species(yaml_export)
-    assert refused.value.code == "export_no_species_entry"
-    assert refused.value.context == {"species": 3, "species_entries": 0}
-    assert str(refused.value) == (
-        "This export would hold no species: none of its 3 species has a thermo record a Cantera species entry can "
-        "be written from, and a Cantera file with no species does not load."
-    )
+    for export in export_both(species, []):
+        with pytest.raises(CodedValueError) as refused:
+            refuse_export_without_species(export)
+        assert refused.value.code == "export_no_species_entry"
+        assert refused.value.context == {"species": 3, "species_entries": 0}
+        assert str(refused.value) == (
+            "This export would hold no species: none of its 3 species has a thermo record a species entry can be "
+            "written from, and a mechanism file with no species does not load."
+        )
 
 
 def test_a_cantera_file_with_species_and_no_reaction_is_not_refused():
@@ -480,19 +498,15 @@ def _gap_details(export) -> list[tuple[str, str, str]]:
                 plog_entries=[plog_entry(1, 1.0, 1.0e10, 0.0, 0.0)],
                 third_body_efficiencies=[efficiency(4, 2.0)],
             ),
-            "collider efficiencies on a rate with no third body cannot be expressed in Cantera YAML",
+            "collider efficiencies on a rate with no third body cannot be written to a mechanism file",
         ),
         (
             lambda: _chebyshev(is_third_body=True),
-            "a third-body PLOG or Chebyshev rate cannot be expressed in Cantera YAML",
+            "a third-body PLOG or Chebyshev rate cannot be written to a mechanism file",
         ),
         (
             lambda: rate(is_third_body=True, third_body_efficiencies=[efficiency(99, 2.0)]),
             "a third-body collider has no species entry in the file",
-        ),
-        (
-            lambda: _chebyshev(a_units=ArrheniusAUnits.cm3_molecule_s),
-            "Chebyshev coefficients are stated in units other than mol, cm, s; no conversion is performed",
         ),
         (
             lambda: rate(
@@ -521,15 +535,20 @@ def _gap_details(export) -> list[tuple[str, str, str]]:
         ),
     ],
 )
-def test_a_rate_cantera_yaml_cannot_hold_is_a_named_gap_and_no_entry(kinetics, detail):
+def test_a_rate_a_mechanism_file_cannot_hold_is_a_named_gap_and_no_entry_in_either_format(kinetics, detail):
     kept = _reaction(["O2-e", "Ar-e"], ["Ar-e", "O2-e"], rate(), ref="R0")
-    export = export_yaml(world(), [kept, _reaction(["H-e", "O2-e"], ["HO2-e"], kinetics(), ref="R1")])
-    assert _gap_details(export) == [("kinetics", "R1-e", detail)]
-    assert export.reaction_lines == 1
+    export, chemkin = export_both(world(), [kept, _reaction(["H-e", "O2-e"], ["HO2-e"], kinetics(), ref="R1")])
+    assert _gap_details(export) == _gap_details(chemkin) == [("kinetics", "R1-e", detail)]
+    assert export.reaction_lines == chemkin.reaction_lines == 1
     assert [ln for ln in reaction_block(export) if ln.startswith("- equation")] == [
         '- equation: "O2 + Ar1 <=> Ar1 + O2"'
     ]
-    validate_cantera_mechanism(export.files) if _cantera_installed() else None
+    assert chemkin.files["chem.inp"].split("MOLES\n")[1] == (
+        f"O2 + Ar1 <=> Ar1 + O2   1.00000000E+12 5.00000000E-01 {float(EA_CAL):.8E}\nEND\n"
+    )
+    if _cantera_installed():
+        validate_cantera_mechanism(export.files)
+        validate_chemkin_mechanism(chemkin.files)
 
 
 def _cantera_installed() -> bool:
@@ -678,23 +697,23 @@ def _plog_never_positive_at_one_pressure():
         (
             _opposite_signs,
             (["HO2-e"], ["H-e", "O2-e"]),
-            "the high- and low-pressure A have opposite signs: Cantera holds a falloff rate of one sign",
+            "the high- and low-pressure A have opposite signs: a falloff rate is of one sign",
         ),
         (
             _plog_never_positive_at_one_pressure,
             (["H-e", "N2-e"], ["N2-e", "H-e"]),
-            "the PLOG rate at 10.0 bar is not positive at 200.0 K: Cantera refuses the reaction",
+            "the PLOG rate at 10.0 bar is not positive at 200.0 K: a mechanism reader refuses the reaction",
         ),
     ],
     ids=["falloff-signs", "plog-negative"],
 )
-def test_one_rate_cantera_would_refuse_is_withheld_and_the_file_still_loads(build, sides, detail):
+def test_one_rate_cantera_would_refuse_is_withheld_and_the_files_still_load(build, sides, detail):
     good = _reaction(["H-e", "O2-e"], ["HO2-e"], rate(), ref="R1")
     bad = _reaction(*sides, build(), ref="R2")
-    export = export_yaml(world(), [good, bad])
-    assert _gap_details(export) == [("kinetics", "R2-e", detail)]
-    assert export.reaction_lines == 1
-    assert load_yaml(export).n_reactions == 1
+    export, chemkin = export_both(world(), [good, bad])
+    assert _gap_details(export) == _gap_details(chemkin) == [("kinetics", "R2-e", detail)]
+    assert export.reaction_lines == chemkin.reaction_lines == 1
+    assert load_yaml(export).n_reactions == load_chemkin(chemkin).n_reactions == 1
 
 
 @pytest.mark.parametrize(
@@ -707,16 +726,18 @@ def test_one_rate_cantera_would_refuse_is_withheld_and_the_file_still_loads(buil
 )
 def test_cantera_refuses_the_rates_the_writer_withholds(monkeypatch, build, sides):
     """The two rules above are Cantera's own: written anyway, either reaction makes the whole file unloadable."""
-    from app.services.scientific_read import cantera_serialize
+    from app.services.scientific_read import mechanism_plan
     from app.services.scientific_read.mechanism_plan import RateReview
 
     ct = cantera()
-    monkeypatch.setattr(cantera_serialize, "_review_rate", lambda *args: RateReview())
+    monkeypatch.setattr(mechanism_plan, "review_rate", lambda *args: RateReview())
     good = _reaction(["H-e", "O2-e"], ["HO2-e"], rate(), ref="R1")
-    export = export_yaml(world(), [good, _reaction(*sides, build(), ref="R2")])
-    assert export.reaction_lines == 2
+    export, chemkin = export_both(world(), [good, _reaction(*sides, build(), ref="R2")])
+    assert export.reaction_lines == chemkin.reaction_lines == 2
     with pytest.raises(ct.CanteraError):
         load_yaml(export)
+    with pytest.raises(ct.CanteraError):
+        load_chemkin(chemkin)
 
 
 def test_a_negative_falloff_pair_is_written_with_the_negative_a_flag_and_loads():
@@ -889,12 +910,12 @@ def test_a_thermo_cantera_yaml_cannot_hold_is_a_gap_and_the_species_is_left_out(
     ("phase", "pressure", "reason"),
     [
         (None, 1.01325, "unknown phase"),
-        ("liquid", 1.01325, "Cantera export requires gas phase"),
+        ("liquid", 1.01325, "a mechanism file requires gas phase"),
         ("gas", None, "unknown reference pressure"),
         (
             "gas",
             1.0,
-            "Cantera export requires reference_pressure_bar=1.01325 (1 atm); no pressure conversion is performed",
+            "a mechanism file requires reference_pressure_bar=1.01325 (1 atm); no pressure conversion is performed",
         ),
     ],
 )

@@ -98,9 +98,12 @@ def test_cantera_and_chemkin_report_the_same_selection_for_one_request(client, d
     assert {k: v for k, v in cantera_manifest.items() if k not in format_specific} == {
         k: v for k, v in chemkin_manifest.items() if k not in format_specific
     }
-    assert cantera_manifest["counts"]["gaps_by_kind"] == {"kinetics_reversible": 1, "transport": 1}
-    assert chemkin_manifest["transport_file"]["written"] is True
-    # Methane has transport and methanol none, so the species entry is written and the phase names no model.
+    # One transport gap for methane's assumed linearity, one for methanol, which has no transport record.
+    assert cantera_manifest["counts"]["gaps_by_kind"] == {"kinetics_reversible": 1, "transport": 2}
+    # Methane has transport and methanol none: no tran.dat is written; the species entry is written and the phase
+    # names no model.
+    assert chemkin_manifest["transport_file"]["written"] is False
+    assert chemkin_manifest["transport_file"]["reason_code"] == "not_every_species_has_transport"
     assert cantera_manifest["transport"]["written"] is True
     assert cantera_manifest["transport"]["phase_model"] is None
     assert cantera_manifest["transport"]["reason_code"] == "not_every_species_has_transport"
@@ -248,27 +251,25 @@ def _reaction_between(db_session, reactant, product, direction="forward"):
     return entry
 
 
-def test_a_cantera_file_with_no_species_is_refused_where_chemkin_writes_its_line(
-    client, db_session, login_as, _api_curator_user
-):
+@pytest.mark.parametrize("fmt", ["chemkin", "cantera"])
+def test_a_file_with_no_species_is_refused(client, db_session, login_as, _api_curator_user, fmt):
     entry = _reaction_between(db_session, _bare_species(db_session, "CC"), _bare_species(db_session, "CCO"))
     login_as(_api_curator_user)
     body = {"seed": {"reaction_refs": [entry.public_ref]}}
 
-    refused = _post(client, "cantera", body)
+    refused = _post(client, fmt, body)
 
     assert refused.status_code == 422, refused.text
     assert refused.json()["code"] == "export_no_species_entry"
     assert refused.json()["context"] == {"species": 2, "species_entries": 0}
     assert refused.json()["detail"] == (
-        "This export would hold no species: none of its 2 species has a thermo record a Cantera species entry can "
-        "be written from, and a Cantera file with no species does not load."
+        "This export would hold no species: none of its 2 species has a thermo record a species entry can be "
+        "written from, and a mechanism file with no species does not load."
     )
     assert "_" not in "".join(str(v) for v in refused.json()["context"].values())
-    assert _post(client, "chemkin", body).headers["X-TCKDB-Reaction-Lines"] == "1"
 
 
-def test_a_reaction_dropped_by_the_format_is_not_blamed_on_direction_and_both_formats_answer_alike(
+def test_a_withheld_reaction_is_not_blamed_on_direction_and_both_formats_answer_alike(
     client, db_session, login_as, _api_curator_user
 ):
     """One reaction names a species with no thermo, the other states no direction."""
@@ -282,19 +283,20 @@ def test_a_reaction_dropped_by_the_format_is_not_blamed_on_direction_and_both_fo
     chemkin = _post(client, "chemkin", body)
     cantera_response = _post(client, "cantera", body)
 
-    _, chemkin_manifest = _package(chemkin)
+    chemkin_archive, chemkin_manifest = _package(chemkin)
     archive, manifest = _package(cantera_response)
-    assert chemkin.headers["X-TCKDB-Reaction-Lines"] == "1"
-    assert cantera_response.headers["X-TCKDB-Reaction-Lines"] == "0"
+    assert chemkin.headers["X-TCKDB-Reaction-Lines"] == cantera_response.headers["X-TCKDB-Reaction-Lines"] == "0"
     assert chemkin.headers["X-TCKDB-Direction-Gaps"] == cantera_response.headers["X-TCKDB-Direction-Gaps"] == "1"
     assert "reactions" not in yaml.safe_load(archive.read("mechanism.yaml"))
+    assert chemkin_archive.read("chem.inp").decode().endswith("REACTIONS CAL/MOLE MOLES\nEND\n")
+    assert chemkin_manifest["counts"] == manifest["counts"]
+    assert chemkin_manifest["gaps"] == manifest["gaps"]
     assert {"kinetics": 1, "kinetics_direction": 1}.items() <= manifest["counts"]["gaps_by_kind"].items()
     assert {
         "kind": "kinetics",
         "ref": nameless.public_ref,
         "detail": "a participant has no species entry in the file (see its composition or thermo gap)",
     } in manifest["gaps"]
-    assert "kinetics" not in chemkin_manifest["counts"]["gaps_by_kind"]
 
     alone = {"seed": {"reaction_refs": [undirected.public_ref]}}
     assert _post(client, "chemkin", alone).json()["code"] == "export_no_reaction_direction"

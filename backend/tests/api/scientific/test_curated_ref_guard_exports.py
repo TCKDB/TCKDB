@@ -34,8 +34,7 @@ from app.services.scientific_read.profile import (
     set_current_read_profile,
 )
 from tests.api.scientific._curated_sweep_inputs import _export_species_refs
-from tests.api.scientific._curated_sweep_world import build_sweep_world
-from tests.services.scientific_read._factories import attach_thermo_nasa, make_thermo_scalar, set_review
+from tests.api.scientific._curated_sweep_world import build_sweep_world, give_writable_thermo
 
 BASE = "/api/v1/scientific"
 CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
@@ -278,6 +277,7 @@ def test_chemkin_files_and_manifest_name_no_hidden_record(client, db_session, wo
     """Kills: no withhold on /export/chemkin; the CHEMKIN transport comment naming a withheld witness."""
     w = world
     hidden = _hidden(w)
+    give_writable_thermo(db_session, w)
     exploratory = _chemkin(client, w, "exploratory")
     w.withhold_hidden(db_session)
     curated = _chemkin(client, w, "curated")
@@ -292,26 +292,11 @@ def test_chemkin_files_and_manifest_name_no_hidden_record(client, db_session, wo
     assert manifest["profile"] == "curated"
 
 
-def _give_writable_thermo(db_session, w) -> None:
-    """A Cantera species entry is its thermo, and transport is part of the entry: give each seeded species one."""
-    for key in ("species_entry", "species_entry_export", "species_entry_conflict", "species_entry_hidden_link"):
-        thermo = make_thermo_scalar(db_session, species_entry=w.extra[key])
-        thermo.phase = "gas"
-        thermo.reference_pressure_bar = 1.01325
-        attach_thermo_nasa(db_session, thermo=thermo)
-        set_review(
-            db_session,
-            record_type=SubmissionRecordType.thermo,
-            record_id=thermo.id,
-            status=RecordReviewStatus.approved,
-        )
-
-
 def test_cantera_file_and_manifest_name_no_hidden_record(client, db_session, world):
     """Kills: no withhold on /export/cantera; the transport note naming a withheld linearity witness."""
     w = world
     hidden = _hidden(w)
-    _give_writable_thermo(db_session, w)
+    give_writable_thermo(db_session, w)
     exploratory = _chemkin(client, w, "exploratory", "cantera")
     w.withhold_hidden(db_session)
     curated = _chemkin(client, w, "curated", "cantera")
@@ -365,11 +350,12 @@ def test_the_route_refuses_a_mechanism_file_that_names_a_hidden_record(
 ):
     """Kills: the route not passing the generated files through ``refuse_hidden_refs_in_text``."""
     w = world
-    _give_writable_thermo(db_session, w)
+    give_writable_thermo(db_session, w)
     w.withhold_hidden(db_session)
     hidden = w.hidden["calc_h"].public_ref
     url = f"{BASE}/export/{fmt}"
-    assert client.post(url, params={"profile": "curated"}, json=_named_body(w)).status_code == 200
+    untampered = client.post(url, params={"profile": "curated"}, json=_named_body(w))
+    assert untampered.status_code == 200, untampered.text
 
     def name_it(result):
         first = next(iter(result.files))
@@ -387,7 +373,7 @@ def test_the_route_withholds_a_hidden_record_named_in_the_manifest(
 ):
     """Kills: the route zipping the manifest without the document withhold."""
     w = world
-    _give_writable_thermo(db_session, w)
+    give_writable_thermo(db_session, w)
     w.withhold_hidden(db_session)
     hidden = w.hidden["thm_h"].public_ref
     _tampered(monkeypatch, serializer, lambda result: result.transport.update({"witness_ref": hidden}))
@@ -862,6 +848,7 @@ def test_every_stream_issues_at_most_one_visibility_statement_per_batch(client, 
     (at most one lookup each, and only when the manifest or a file names a gated ref at all).
     """
     w = world
+    give_writable_thermo(db_session, w)
     streams = {
         "ndjson": lambda: _get(client, "/export/ndjson", "curated", _query(w)),
         "ndjson_all": lambda: _get(client, "/export/ndjson", "curated", _query(w)),
@@ -904,7 +891,6 @@ def test_ml_energy_rows_are_the_named_approved_only_exception_to_the_evidence_ru
     proves the function is what decides).
     """
     from app.db.models.calculation import Calculation
-    from app.db.models.common import SubmissionRecordType
     from app.services.scientific_read.common import linked_evidence_predicate
 
     w = world

@@ -8,9 +8,8 @@ Chebyshev rates), in the field names of the Cantera YAML input reference.
 Rate parameters are written in mol, cm, s and the requested activation-energy unit, declared in the ``units``
 block; pressures are written in bar. Numbers are written with every digit of the stored value.
 
-A species entry in Cantera YAML is its thermo, so a species with no writable thermo is left out (its gap says
-why) and so is every reaction that names it. Anything a record holds that the format has no field for is a gap or
-is carried in a ``note``; nothing is replaced by a default.
+Which species and rates are written, withheld and listed is decided by the shared plan, for every mechanism
+format alike; this module adds only the thermo blocks Cantera YAML holds (NASA-7 and NASA-9) and the text.
 """
 
 from __future__ import annotations
@@ -18,31 +17,27 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections import Counter
 from itertools import pairwise
 
-from app.chemistry.arrhenius import arrhenius_k
-from app.db.models.common import ArrheniusAUnits, KineticsModelKind
-from app.services.scientific_read.export import ExportGap, ExportRecordSet, SpeciesExportRecord
+from app.db.models.common import KineticsModelKind
+from app.services.scientific_read.export import ExportGap, ExportRecordSet
 from app.services.scientific_read.mechanism_plan import (
     _FALLOFF_KINDS,
     MechanismExport,
     MechanismOptions,
     RatePlan,
-    RateReview,
     TransportPlan,
     _a_to_mol_cm_s,
-    _assign_names,
     _convert_ea,
-    _elements,
-    _flatten_cheb,
     _species_structure_comment,
+    canonical_energy_unit,
+    chebyshev_rows_mol_cm_s,
+    is_simple_third_body,
     nasa7_incompatibility,
     plan_rates,
-    plan_thermo,
-    plan_transport,
+    plan_species,
+    plan_species_transport,
     scalar_a_mol_cm_s,
-    species_compositions,
     thermo_state_incompatibilities,
     transport_not_written,
 )
@@ -56,34 +51,19 @@ CanteraOptions = MechanismOptions
 #: The Cantera ``mechanism.yaml`` and its manifest facts.
 CanteraExport = MechanismExport
 
-#: Request energy-unit token -> the unit name of the Cantera ``units`` block. An unknown token is cal/mol, the
-#: unit the shared conversion falls back to.
+#: Energy unit -> its name in the Cantera ``units`` block.
 _ACTIVATION_ENERGY_UNITS = {
     "cal/mol": "cal/mol",
-    "cal/mole": "cal/mol",
     "kcal/mol": "kcal/mol",
-    "kcal/mole": "kcal/mol",
     "j/mol": "J/mol",
-    "joules/mole": "J/mol",
     "kj/mol": "kJ/mol",
-    "kjoules/mole": "kJ/mol",
     "k": "K",
-    "kelvins": "K",
 }
 
 _GEOMETRY = {0: "atom", 1: "linear", 2: "nonlinear"}
 
-#: A units in which a stored rate is already a mol, cm, s number.
-_MOL_CM_S = {ArrheniusAUnits.per_s, ArrheniusAUnits.cm3_mol_s, ArrheniusAUnits.cm6_mol2_s}
-
 _PLAIN_KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*\Z")
 _YAML_WORDS = {"yes", "no", "true", "false", "on", "off", "null"}
-
-_UNITS_ASSUMED = "A units not recorded: written as the mol, cm, s value"
-_CHEBYSHEV_UNITS_ASSUMED = "Chebyshev coefficient units not recorded: written as mol, cm, s values"
-
-#: The temperatures (K) at which Cantera requires a PLOG rate to be positive at every stated pressure.
-_PLOG_CHECK_TEMPERATURES = (200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0)
 
 
 # ---------------------------------------------------------------------------
@@ -142,9 +122,13 @@ def _nasa9_incompatibility(intervals) -> str | None:
     return None
 
 
+def _cantera_thermo_reasons(sr, selected, comp) -> list[str]:
+    return thermo_cantera_incompatibilities(selected)
+
+
 def thermo_cantera_incompatibilities(selected) -> list[str]:
     """Reasons a selected thermo cannot be written as a gas, 1 atm NASA-7 or NASA-9 species entry."""
-    reasons = thermo_state_incompatibilities(selected.thermo, label="Cantera export")
+    reasons = thermo_state_incompatibilities(selected.thermo)
     model = _thermo_model(selected)
     if model is None:
         reasons.append("selected thermo has no NASA-7 or NASA-9 block (unsupported representation)")
@@ -186,15 +170,6 @@ def _thermo_lines(selected) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def _species_composition(sr: SpeciesExportRecord, comp: Counter) -> dict[str, int]:
-    """Element symbol -> count as Cantera spells it, with the charge as electrons (``E``)."""
-    out = {symbol.capitalize(): comp[symbol] for symbol in _elements({0: comp})}
-    charge = getattr(sr.species, "charge", 0) or 0
-    if charge:
-        out["E"] = -charge
-    return out
-
-
 def _transport_lines(planned: TransportPlan) -> list[str]:
     tr = planned.transport
     lines = [
@@ -220,146 +195,6 @@ def _transport_lines(planned: TransportPlan) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def _is_simple_third_body(k) -> bool:
-    """A generic ``+ M`` collider on a rate that is not falloff, PLOG or Chebyshev."""
-    return bool(k.is_third_body) and k.model_kind not in _FALLOFF_KINDS and k.model_kind not in (
-        KineticsModelKind.plog,
-        KineticsModelKind.chebyshev,
-    )
-
-
-def _chebyshev_rows(cb) -> list[list[float]] | None:
-    """The ``n_temperature`` x ``n_pressure`` coefficient matrix, or ``None`` when the stored one is not that shape."""
-    flat = _flatten_cheb(cb.coefficients)
-    if not flat or len(flat) != cb.n_temperature * cb.n_pressure:
-        return None
-    return [flat[i * cb.n_pressure : (i + 1) * cb.n_pressure] for i in range(cb.n_temperature)]
-
-
-def _plog_not_positive(k) -> tuple[float, float] | None:
-    """The first stated pressure and checked temperature at which the summed PLOG rate is not positive."""
-    by_pressure: dict[float, list] = {}
-    for entry in k.plog_entries:
-        by_pressure.setdefault(entry.pressure_bar, []).append(entry)
-    for pressure, entries in sorted(by_pressure.items()):
-        for temperature in _PLOG_CHECK_TEMPERATURES:
-            total = sum(
-                arrhenius_k(
-                    temperature,
-                    a=_a_to_mol_cm_s(entry.a, entry.a_units or k.a_units),
-                    n=entry.n,
-                    ea_kj_mol=entry.ea_kj_mol,
-                )
-                for entry in entries
-            )
-            if not total > 0:
-                return pressure, temperature
-    return None
-
-
-def _review_rate(rate: RatePlan, names_by_ref: dict[str, str], colliders: dict[int, list[str]]) -> RateReview:
-    """What Cantera YAML cannot hold of one rate, and what is written in place of an unstated value."""
-    k = rate.kinetics
-    kind = k.model_kind
-    verdict = RateReview()
-    reasons = verdict.reasons
-    numbers: list[float | None] = []
-    unit_less = False
-    assumed: list[str] = []
-
-    if not rate.sides.consumes or not rate.sides.produces:
-        reasons.append("a side of the reaction has no participant")
-    if any(ref not in names_by_ref for ref in (*rate.sides.consumes, *rate.sides.produces)):
-        reasons.append("a participant has no species entry in the file (see its composition or thermo gap)")
-
-    efficiencies = list(k.third_body_efficiencies or [])
-    takes_efficiencies = kind in _FALLOFF_KINDS or _is_simple_third_body(k)
-    if efficiencies and not takes_efficiencies:
-        reasons.append("collider efficiencies on a rate with no third body cannot be expressed in Cantera YAML")
-    if k.is_third_body and kind in (KineticsModelKind.plog, KineticsModelKind.chebyshev):
-        reasons.append("a third-body PLOG or Chebyshev rate cannot be expressed in Cantera YAML")
-    if any(not colliders.get(tb.collider_species_id) for tb in efficiencies):
-        reasons.append("a third-body collider has no species entry in the file")
-    numbers.extend(tb.efficiency for tb in efficiencies)
-
-    if kind is KineticsModelKind.multi_arrhenius:
-        for entry in k.arrhenius_entries:
-            numbers.extend([entry.a, entry.n or 0.0, entry.ea_kj_mol or 0.0])
-            unit_less = unit_less or (entry.a_units or k.a_units) is None
-    elif kind is KineticsModelKind.chebyshev:
-        cb = k.chebyshev
-        if cb is None:
-            reasons.append("Chebyshev record has no coefficient block")
-        else:
-            if None in (cb.tmin_k, cb.tmax_k, cb.pmin_bar, cb.pmax_bar):
-                reasons.append("Chebyshev record lacks its temperature or pressure range")
-            rows = _chebyshev_rows(cb)
-            if rows is None:
-                reasons.append("Chebyshev coefficients are not an n_temperature x n_pressure matrix")
-            else:
-                numbers.extend(v for row in rows for v in row)
-            numbers.extend(v for v in (cb.tmin_k, cb.tmax_k, cb.pmin_bar, cb.pmax_bar) if v is not None)
-        if k.a_units is None:
-            assumed.append(_CHEBYSHEV_UNITS_ASSUMED)
-        elif k.a_units not in _MOL_CM_S:
-            reasons.append(
-                "Chebyshev coefficients are stated in units other than mol, cm, s; no conversion is performed"
-            )
-    elif kind is KineticsModelKind.plog:
-        if not k.plog_entries:
-            reasons.append("PLOG record has no pressure entries")
-        for entry in k.plog_entries or []:
-            numbers.extend([entry.pressure_bar, entry.a, entry.n or 0.0, entry.ea_kj_mol or 0.0])
-            unit_less = unit_less or (entry.a_units or k.a_units) is None
-    else:
-        if k.a is None:
-            reasons.append("no pre-exponential factor recorded")
-        else:
-            numbers.extend([scalar_a_mol_cm_s(k), k.n or 0.0, k.ea_kj_mol or 0.0])
-            unit_less = unit_less or k.a_units is None
-
-    if kind in _FALLOFF_KINDS:
-        fo = k.falloff
-        if fo is None:
-            reasons.append("falloff record has no low-pressure limit")
-        else:
-            numbers.extend([fo.low_a, fo.low_n or 0.0, fo.low_ea_kj_mol or 0.0])
-            if fo.low_a_units is None:
-                reasons.append(
-                    "low-pressure A units not recorded: its unit is of another order than the high-pressure A's "
-                    "and is not taken from it"
-                )
-            if k.a is not None and fo.low_a is not None and k.a * fo.low_a < 0:
-                reasons.append(
-                    "the high- and low-pressure A have opposite signs: Cantera holds a falloff rate of one sign"
-                )
-            if kind is KineticsModelKind.troe:
-                if None in (fo.troe_alpha, fo.troe_t3, fo.troe_t1):
-                    reasons.append("Troe record lacks alpha, T3 or T1")
-                numbers.extend(v for v in (fo.troe_alpha, fo.troe_t3, fo.troe_t1, fo.troe_t2) if v is not None)
-            if kind is KineticsModelKind.sri:
-                if None in (fo.sri_a, fo.sri_b, fo.sri_c):
-                    reasons.append("SRI record lacks a, b or c")
-                if (fo.sri_d is None) != (fo.sri_e is None):
-                    reasons.append("SRI record states only one of d and e")
-                numbers.extend(v for v in (fo.sri_a, fo.sri_b, fo.sri_c, fo.sri_d, fo.sri_e) if v is not None)
-
-    if any(v is None or not math.isfinite(v) for v in numbers):
-        reasons.append("a rate parameter is missing or not finite")
-    elif kind is KineticsModelKind.plog and k.plog_entries:
-        failed = _plog_not_positive(k)
-        if failed is not None:
-            reasons.append(
-                f"the PLOG rate at {_num(failed[0])} bar is not positive at {_num(failed[1])} K: Cantera refuses "
-                "the reaction"
-            )
-    if unit_less:
-        assumed.insert(0, _UNITS_ASSUMED)
-    if not reasons:
-        verdict.assumptions.extend(assumed)
-    return verdict
-
-
 def _arrhenius(a: float, n: float | None, ea_kj_mol: float | None, options: MechanismOptions) -> str:
     ea = _convert_ea(ea_kj_mol, options.energy_units) or 0.0
     return f"A: {_num(a)}, b: {_num(n if n is not None else 0.0)}, Ea: {_num(ea)}"
@@ -370,7 +205,7 @@ def _equation(rate: RatePlan, names_by_ref: dict[str, str]) -> str:
     k = rate.kinetics
     lhs = " + ".join(names_by_ref[ref] for ref in rate.sides.consumes)
     rhs = " + ".join(names_by_ref[ref] for ref in rate.sides.produces)
-    if _is_simple_third_body(k):
+    if is_simple_third_body(k):
         lhs, rhs = f"{lhs} + M", f"{rhs} + M"
     elif k.model_kind in _FALLOFF_KINDS:
         lhs, rhs = f"{lhs} (+M)", f"{rhs} (+M)"
@@ -427,7 +262,7 @@ def _reaction_entries(
     def elementary(a: float, n, ea_kj_mol) -> list[str]:
         lines = [
             *head,
-            f"  type: {'three-body' if _is_simple_third_body(k) else 'elementary'}",
+            f"  type: {'three-body' if is_simple_third_body(k) else 'elementary'}",
             f"  rate-constant: {{{_arrhenius(a, n, ea_kj_mol, options)}}}",
         ]
         if a < 0:
@@ -449,7 +284,7 @@ def _reaction_entries(
                 f"  temperature-range: [{_num(cb.tmin_k)}, {_num(cb.tmax_k)}]",
                 f"  pressure-range: [{_num(cb.pmin_bar)} bar, {_num(cb.pmax_bar)} bar]",
                 "  data:",
-                *(f"  - {_row(row)}" for row in _chebyshev_rows(cb)),
+                *(f"  - {_row(row)}" for row in chebyshev_rows_mol_cm_s(k)),
                 *tail,
             ]
         ]
@@ -504,47 +339,16 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
     the shared plan and of what Cantera YAML cannot hold.
     """
     options = options or CanteraOptions()
-    compositions = species_compositions(record_set)
-    names = _assign_names(
-        record_set.species_records, naming_policy=options.naming_policy, compositions=compositions
-    )
+    energy_unit = _ACTIVATION_ENERGY_UNITS[canonical_energy_unit(options.energy_units)]
     gaps: list[ExportGap] = list(record_set.gaps)
+    plan = plan_species(record_set, gaps, naming_policy=options.naming_policy, thermo_reasons=_cantera_thermo_reasons)
+    species, names, thermo = plan.species, plan.names, plan.thermo
+    names_by_ref, colliders = plan.names_by_ref, plan.colliders
 
-    thermo = plan_thermo(
-        record_set.species_records, compositions, gaps, thermo_reasons=thermo_cantera_incompatibilities
+    rates, reactions_with_kinetics, planned_reaction_lines = plan_rates(record_set, gaps, plan)
+    transports = plan_species_transport(
+        record_set, plan, gaps, requested=options.include_transport, unit="transport entry"
     )
-    species = [sr for sr in record_set.species_records if sr.species_entry.id in thermo]
-    for sr in species:
-        if getattr(sr.species_entry, "isotope_key", None):
-            gaps.append(
-                ExportGap(
-                    kind="composition",
-                    ref=sr.species_entry.public_ref,
-                    detail="isotope labels are not written: the composition names the elements, not their isotopes",
-                )
-            )
-    names_by_ref = {sr.species_entry.public_ref: names[sr.species_entry.id] for sr in species}
-    names_by_entry_id = {sr.species_entry.id: names[sr.species_entry.id] for sr in species}
-    colliders: dict[int, list[str]] = {}
-    for sr in species:
-        colliders.setdefault(sr.species.id, []).append(names[sr.species_entry.id])
-
-    rates, reactions_with_kinetics, planned_reaction_lines = plan_rates(
-        record_set, gaps, review=lambda rate: _review_rate(rate, names_by_ref, colliders)
-    )
-    transports = (
-        plan_transport(species, compositions, gaps, unit="transport entry") if options.include_transport else {}
-    )
-    if options.include_transport:
-        gaps.extend(
-            ExportGap(
-                kind="transport",
-                ref=sr.species_entry.public_ref,
-                detail="no species entry to carry the transport record (see its composition or thermo gap)",
-            )
-            for sr in record_set.species_records
-            if sr.transports and sr.species_entry.id not in thermo
-        )
     every_species_has_transport = bool(species) and len(transports) == len(species)
     if every_species_has_transport:
         transport = {"written": True, "phase_model": "mixture-averaged", "reason_code": None, "reason": None}
@@ -564,10 +368,7 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
             "phase_model": None,
         }
 
-    elements = [e.capitalize() for e in _elements({i: compositions[i] for i in names_by_entry_id})]
-    if any(getattr(sr.species, "charge", 0) for sr in species):
-        elements.append("E")
-    energy_unit = _ACTIVATION_ENERGY_UNITS.get(options.energy_units.lower(), "cal/mol")
+    elements = [e.capitalize() for e in plan.elements()]
 
     lines = [
         "generator: TCKDB",
@@ -586,7 +387,7 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
     lines += ["  state: {T: 300.0, P: 1.0 atm}", "", "species:"]
     for sr in species:
         se_id = sr.species_entry.id
-        composition = _species_composition(sr, compositions[se_id])
+        composition = {symbol.capitalize(): count for symbol, count in plan.element_counts(sr).items()}
         lines.append(f"- name: {_text(names[se_id])}")
         lines.append("  composition: {" + ", ".join(f"{_key(e)}: {n}" for e, n in composition.items()) + "}")
         lines.extend(_thermo_lines(thermo[se_id]))
@@ -597,7 +398,7 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
     if rates:
         lines += ["", "reactions:"]
         for rate in rates:
-            entries = _reaction_entries(rate, names_by_ref, colliders, names_by_entry_id, options)
+            entries = _reaction_entries(rate, names_by_ref, colliders, names, options)
             assert len(entries) == rate.terms
             for entry in entries:
                 lines.extend(entry)
@@ -611,7 +412,7 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
         reactions_with_kinetics=reactions_with_kinetics,
         line_noun="Cantera reaction entry",
         planned_reaction_lines=planned_reaction_lines,
-        species=len(record_set.species_records),
+        species=plan.selected,
         species_entries=len(species),
     )
 

@@ -6,11 +6,13 @@ reaction. :func:`app.services.scientific_read.export.resolve_single_records` red
 what is a gap: species names and compositions, which thermo block is written, the sides and arrow of each rate,
 which reactions are duplicates of one another, the transport geometry, and the counts the manifest reports.
 
-A format supplies only what it can hold (:class:`FormatRules`) and a writer for what this module planned.
+A format supplies the thermo blocks it can hold and a writer for what this module planned. Every other rule is
+here, so the formats agree on which records are written, withheld and listed.
 """
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -19,7 +21,7 @@ from pydantic import ValidationError
 from tckdb_schemas.thermo import ThermoNASACreate
 
 from app.api.error_contract import CodedValueError
-from app.chemistry.arrhenius import ArrheniusRangeError, a_at_unit_t0
+from app.chemistry.arrhenius import ArrheniusRangeError, a_at_unit_t0, arrhenius_k
 from app.chemistry.stereo import unrepresented_stereo_kinds
 from app.db.models.common import ArrheniusAUnits, KineticsModelKind, MoleculeKind
 from app.services.reaction_orientation import Sides, effective_sides
@@ -47,6 +49,40 @@ _FALLOFF_KINDS = {
 
 CODE_EXPORT_NO_REACTION_DIRECTION = "export_no_reaction_direction"
 CODE_EXPORT_NO_SPECIES_ENTRY = "export_no_species_entry"
+CODE_EXPORT_ENERGY_UNIT_UNKNOWN = "export_energy_unit_unknown"
+CODE_EXPORT_CHEMKIN_NAMING_POLICY = "export_chemkin_naming_policy_unsupported"
+CODE_EXPORT_CHEMKIN_SPECIES_NAME_TOO_LONG = "export_chemkin_species_name_too_long"
+
+#: Request energy-unit token -> the one name the conversion, the CHEMKIN header and the Cantera units block use.
+ENERGY_UNITS = {
+    "cal/mol": "cal/mol",
+    "cal/mole": "cal/mol",
+    "kcal/mol": "kcal/mol",
+    "kcal/mole": "kcal/mol",
+    "j/mol": "j/mol",
+    "joules/mole": "j/mol",
+    "kj/mol": "kj/mol",
+    "kjoules/mole": "kj/mol",
+    "k": "k",
+    "kelvins": "k",
+}
+
+
+def canonical_energy_unit(token: str) -> str:
+    """The energy unit a request names, case-insensitively.
+
+    :raises CodedValueError: ``export_energy_unit_unknown`` (422) for any other token.
+    """
+    unit = ENERGY_UNITS.get(token.lower()) if isinstance(token, str) else None
+    if unit is None:
+        accepted = sorted(ENERGY_UNITS)
+        raise CodedValueError(
+            CODE_EXPORT_ENERGY_UNIT_UNKNOWN,
+            "energy_units is not a unit this export writes. Accepted: " + ", ".join(accepted) + ".",
+            context={"accepted": accepted},
+            message_prefix=False,
+        )
+    return unit
 
 
 @dataclass
@@ -77,7 +113,7 @@ class MechanismExport:
     line_noun: str = "CHEMKIN line"
     #: Reaction lines of the shared plan, before the format's own drops; ``None`` when the format drops none.
     planned_reaction_lines: int | None = None
-    #: Species the export selected, and how many have an entry in the file; ``None`` when every one has.
+    #: Species the export selected, and how many have an entry in the file.
     species: int = 0
     species_entries: int | None = None
 
@@ -123,8 +159,8 @@ def refuse_export_without_species(export: MechanismExport) -> None:
         return
     raise CodedValueError(
         CODE_EXPORT_NO_SPECIES_ENTRY,
-        f"This export would hold no species: none of its {export.species} species has a thermo record a Cantera "
-        "species entry can be written from, and a Cantera file with no species does not load.",
+        f"This export would hold no species: none of its {export.species} species has a thermo record a species "
+        "entry can be written from, and a mechanism file with no species does not load.",
         context={"species": export.species, "species_entries": export.species_entries},
         message_prefix=False,
     )
@@ -302,21 +338,25 @@ def species_compositions(record_set: ExportRecordSet) -> dict[int, Counter | Non
 # ---------------------------------------------------------------------------
 
 
+#: Energy unit -> (factor, divisor) from kJ/mol.
+_KJ_PER_MOL_TO = {
+    "cal/mol": (_KJ_PER_MOL_TO_CAL_PER_MOL, 1.0),
+    "kcal/mol": (_KJ_PER_MOL_TO_CAL_PER_MOL, 1000.0),
+    "j/mol": (_KJ_PER_MOL_TO_J_PER_MOL, 1.0),
+    "kj/mol": (1.0, 1.0),
+    "k": (_KJ_PER_MOL_TO_KELVIN, 1.0),
+}
+
+
 def _convert_ea(ea_kj_mol: float | None, energy_units: str) -> float | None:
+    """An activation energy in the requested unit.
+
+    :raises CodedValueError: ``export_energy_unit_unknown`` for a unit the export does not write.
+    """
     if ea_kj_mol is None:
         return None
-    unit = energy_units.lower()
-    if unit in ("cal/mol", "cal/mole"):
-        return ea_kj_mol * _KJ_PER_MOL_TO_CAL_PER_MOL
-    if unit in ("kcal/mol", "kcal/mole"):
-        return ea_kj_mol * _KJ_PER_MOL_TO_CAL_PER_MOL / 1000.0
-    if unit in ("j/mol", "joules/mole"):
-        return ea_kj_mol * _KJ_PER_MOL_TO_J_PER_MOL
-    if unit in ("kj/mol", "kjoules/mole"):
-        return ea_kj_mol
-    if unit in ("k", "kelvins"):
-        return ea_kj_mol * _KJ_PER_MOL_TO_KELVIN
-    return ea_kj_mol * _KJ_PER_MOL_TO_CAL_PER_MOL
+    factor, divisor = _KJ_PER_MOL_TO[canonical_energy_unit(energy_units)]
+    return ea_kj_mol * factor / divisor
 
 
 def _a_to_mol_cm_s(a: float | None, units: ArrheniusAUnits | None) -> float | None:
@@ -361,6 +401,27 @@ def scalar_a_mol_cm_s(k) -> float | None:
     )
 
 
+#: A units in which a stored rate is already a mol, cm, s number.
+_MOL_CM_S = {ArrheniusAUnits.per_s, ArrheniusAUnits.cm3_mol_s, ArrheniusAUnits.cm6_mol2_s}
+
+
+def chebyshev_rows_mol_cm_s(k) -> list[list[float]] | None:
+    """The ``n_temperature`` x ``n_pressure`` coefficients of ``log10 k`` with k in mol, cm, s.
+
+    The series is of ``log10 k``, and its first basis function is 1, so a rate in other units is the same series
+    with ``log10`` of the unit factor added to the first coefficient. Coefficients with no stored unit are returned
+    as stored. ``None`` when the stored coefficients are not that shape.
+    """
+    cb = k.chebyshev
+    flat = _flatten_cheb(cb.coefficients)
+    if not flat or len(flat) != cb.n_temperature * cb.n_pressure:
+        return None
+    rows = [flat[i * cb.n_pressure : (i + 1) * cb.n_pressure] for i in range(cb.n_temperature)]
+    if k.a_units is not None and k.a_units not in _MOL_CM_S:
+        rows[0][0] += math.log10(_a_to_mol_cm_s(1.0, k.a_units))
+    return rows
+
+
 def _flatten_cheb(coefficients) -> list[float]:
     if isinstance(coefficients, dict):
         coefficients = coefficients.get("coeffs", [])
@@ -379,18 +440,18 @@ def _flatten_cheb(coefficients) -> list[float]:
 # ---------------------------------------------------------------------------
 
 
-def thermo_state_incompatibilities(thermo, *, label: str) -> list[str]:
+def thermo_state_incompatibilities(thermo) -> list[str]:
     """Reasons a stored thermo is not the gas, 1 atm reference state a mechanism file states."""
     reasons = []
     if thermo.phase is None:
         reasons.append("unknown phase")
     elif thermo.phase != "gas":
-        reasons.append(f"{label} requires gas phase")
+        reasons.append("a mechanism file requires gas phase")
     if thermo.reference_pressure_bar is None:
         reasons.append("unknown reference pressure")
     elif thermo.reference_pressure_bar != 1.01325:
         reasons.append(
-            f"{label} requires reference_pressure_bar=1.01325 (1 atm); no pressure conversion is performed"
+            "a mechanism file requires reference_pressure_bar=1.01325 (1 atm); no pressure conversion is performed"
         )
     return reasons
 
@@ -410,7 +471,7 @@ def thermo_chemkin_incompatibilities(thermo, nasa) -> list[str]:
     This checks export applicability, not chemical accuracy. It also accepts
     historical ORM rows without making their ordinary read contract stricter.
     """
-    reasons = thermo_state_incompatibilities(thermo, label="CHEMKIN")
+    reasons = thermo_state_incompatibilities(thermo)
     if nasa is None:
         reasons.append("selected thermo has no NASA-7 block (unsupported representation)")
     else:
@@ -420,17 +481,26 @@ def thermo_chemkin_incompatibilities(thermo, nasa) -> list[str]:
     return reasons
 
 
+def _no_composition_reason(sr: SpeciesExportRecord) -> str:
+    """Why a species has no composition a mechanism file can state."""
+    if sr.species.kind == MoleculeKind.molecule:
+        return f"cannot parse SMILES for elemental composition: {sr.species.smiles!r}"
+    if sr.species.kind == MoleculeKind.electron:
+        return "a free electron is not written by this export"
+    return "a pseudo-species has no atom-resolved composition"
+
+
 def plan_thermo(
     species_records: list[SpeciesExportRecord],
     compositions: dict[int, Counter | None],
     gaps: list[ExportGap],
     *,
-    thermo_reasons: Callable[[object], list[str]],
+    thermo_reasons: Callable[[SpeciesExportRecord, object, Counter], list[str]],
 ) -> dict[int, object]:
     """``species entry id -> the thermo record to write``; every species left out is a gap.
 
-    ``thermo_reasons`` gives the reasons the format cannot hold a selected thermo (none when it can). The
-    resolved record is final: another candidate is never substituted.
+    ``thermo_reasons(species record, selected thermo, composition)`` gives the reasons the format cannot hold a
+    selected thermo (none when it can). The resolved record is final: another candidate is never substituted.
     """
     written: dict[int, object] = {}
     for sr in species_records:
@@ -442,21 +512,100 @@ def plan_thermo(
                 ExportGap(
                     kind="composition",
                     ref=ref,
-                    detail=(
-                        f"cannot parse SMILES for elemental composition: {sr.species.smiles!r}"
-                        if sr.species.kind == MoleculeKind.molecule
-                        else "a pseudo-species has no atom-resolved composition"
-                    ),
+                    detail=_no_composition_reason(sr),
                 )
             )
             continue
         selected = sr.thermos[0] if sr.thermos else None
-        reasons = ["no thermo record"] if selected is None else thermo_reasons(selected)
+        reasons = ["no thermo record"] if selected is None else thermo_reasons(sr, selected, comp)
         if reasons:
             gaps.append(ExportGap(kind="thermo_nasa", ref=ref, detail="; ".join(reasons)))
             continue
         written[se_id] = selected
     return written
+
+
+def element_counts(sr: SpeciesExportRecord, comp: Counter, *, ordered: bool = True) -> dict[str, int]:
+    """Element symbol (upper case) -> count, with the charge as electrons (``E``) last.
+
+    ``ordered`` puts the elements in the order of the file's element list; otherwise they keep the order of the
+    structure's atoms.
+    """
+    out = {symbol: comp[symbol] for symbol in (_elements({0: comp}) if ordered else comp)}
+    charge = getattr(sr.species, "charge", 0) or 0
+    if charge:
+        out["E"] = -charge
+    return out
+
+
+@dataclass
+class SpeciesPlan:
+    """The species that have an entry in the file, and the names every reaction and collider is written with."""
+
+    #: Species with an entry, in the order of the record set.
+    species: list[SpeciesExportRecord]
+    #: ``species entry id -> the thermo record written``.
+    thermo: dict[int, object]
+    #: ``species entry id -> mechanism name``, for the species with an entry.
+    names: dict[int, str]
+    #: ``species entry ref -> mechanism name``, for the species with an entry.
+    names_by_ref: dict[str, str]
+    #: ``species id -> the names of its entries in the file``: what a third-body collider is written as.
+    colliders: dict[int, list[str]]
+    compositions: dict[int, Counter | None]
+    #: Species the record set holds.
+    selected: int = 0
+
+    def element_counts(self, sr: SpeciesExportRecord) -> dict[str, int]:
+        return element_counts(sr, self.compositions[sr.species_entry.id])
+
+    def elements(self) -> list[str]:
+        """The elements of the species in the file, ``E`` last when one is charged."""
+        symbols = _elements({sr.species_entry.id: self.compositions[sr.species_entry.id] for sr in self.species})
+        if any(getattr(sr.species, "charge", 0) for sr in self.species):
+            symbols.append("E")
+        return symbols
+
+
+def plan_species(
+    record_set: ExportRecordSet,
+    gaps: list[ExportGap],
+    *,
+    naming_policy: str,
+    thermo_reasons: Callable[[SpeciesExportRecord, object, Counter], list[str]],
+) -> SpeciesPlan:
+    """The species written to a mechanism file.
+
+    A species entry is its thermo: a species with no thermo the format can state has no entry, which is a gap,
+    and neither a reaction nor a collider can name it. ``thermo_reasons(species record, selected thermo,
+    composition)`` gives the reasons the format cannot hold a selected thermo. Names are assigned over every
+    selected species, so leaving one out renames no other.
+    """
+    compositions = species_compositions(record_set)
+    all_names = _assign_names(record_set.species_records, naming_policy=naming_policy, compositions=compositions)
+    thermo = plan_thermo(record_set.species_records, compositions, gaps, thermo_reasons=thermo_reasons)
+    species = [sr for sr in record_set.species_records if sr.species_entry.id in thermo]
+    for sr in species:
+        if getattr(sr.species_entry, "isotope_key", None):
+            gaps.append(
+                ExportGap(
+                    kind="composition",
+                    ref=sr.species_entry.public_ref,
+                    detail="isotope labels are not written: the composition names the elements, not their isotopes",
+                )
+            )
+    colliders: dict[int, list[str]] = {}
+    for sr in species:
+        colliders.setdefault(sr.species.id, []).append(all_names[sr.species_entry.id])
+    return SpeciesPlan(
+        species=species,
+        thermo=thermo,
+        names={sr.species_entry.id: all_names[sr.species_entry.id] for sr in species},
+        names_by_ref={sr.species_entry.public_ref: all_names[sr.species_entry.id] for sr in species},
+        colliders=colliders,
+        compositions=compositions,
+        selected=len(record_set.species_records),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -510,6 +659,148 @@ class RateReview:
     assumptions: list[str] = field(default_factory=list)
 
 
+UNITS_ASSUMED = "A units not recorded: written as the mol, cm, s value"
+CHEBYSHEV_UNITS_ASSUMED = "Chebyshev coefficient units not recorded: written as mol, cm, s values"
+
+#: The temperatures (K) at which Cantera requires a PLOG rate to be positive at every stated pressure.
+_PLOG_CHECK_TEMPERATURES = (200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0)
+
+
+def is_simple_third_body(k) -> bool:
+    """A generic ``+ M`` collider on a rate that is not falloff, PLOG or Chebyshev."""
+    return bool(k.is_third_body) and k.model_kind not in _FALLOFF_KINDS and k.model_kind not in (
+        KineticsModelKind.plog,
+        KineticsModelKind.chebyshev,
+    )
+
+
+def _plog_not_positive(k) -> tuple[float, float] | None:
+    """The first stated pressure and checked temperature at which the summed PLOG rate is not positive."""
+    by_pressure: dict[float, list] = {}
+    for entry in k.plog_entries:
+        by_pressure.setdefault(entry.pressure_bar, []).append(entry)
+    for pressure, entries in sorted(by_pressure.items()):
+        for temperature in _PLOG_CHECK_TEMPERATURES:
+            total = sum(
+                arrhenius_k(
+                    temperature,
+                    a=_a_to_mol_cm_s(entry.a, entry.a_units or k.a_units),
+                    n=entry.n,
+                    ea_kj_mol=entry.ea_kj_mol,
+                )
+                for entry in entries
+            )
+            if not total > 0:
+                return pressure, temperature
+    return None
+
+
+def review_rate(rate: RatePlan, species: SpeciesPlan) -> RateReview:
+    """What a mechanism file cannot hold of one rate, and what is written in place of an unstated value.
+
+    One rule for every format: a rate is left out when a participant or collider has no species entry, when its
+    form has no reaction type (efficiencies with no third body, a third-body PLOG or Chebyshev rate), when a
+    block it needs is incomplete, when a parameter is missing or not finite, when its low-pressure A has no
+    unit of its own, and when a mechanism reader refuses it (a falloff rate of two signs, a PLOG rate that is
+    not positive at a stated pressure).
+    """
+    k = rate.kinetics
+    kind = k.model_kind
+    verdict = RateReview()
+    reasons = verdict.reasons
+    numbers: list[float | None] = []
+    unit_less = False
+    assumed: list[str] = []
+
+    if not rate.sides.consumes or not rate.sides.produces:
+        reasons.append("a side of the reaction has no participant")
+    if any(ref not in species.names_by_ref for ref in (*rate.sides.consumes, *rate.sides.produces)):
+        reasons.append("a participant has no species entry in the file (see its composition or thermo gap)")
+
+    efficiencies = list(k.third_body_efficiencies or [])
+    takes_efficiencies = kind in _FALLOFF_KINDS or is_simple_third_body(k)
+    if efficiencies and not takes_efficiencies:
+        reasons.append("collider efficiencies on a rate with no third body cannot be written to a mechanism file")
+    if k.is_third_body and kind in (KineticsModelKind.plog, KineticsModelKind.chebyshev):
+        reasons.append("a third-body PLOG or Chebyshev rate cannot be written to a mechanism file")
+    if any(not species.colliders.get(tb.collider_species_id) for tb in efficiencies):
+        reasons.append("a third-body collider has no species entry in the file")
+    numbers.extend(tb.efficiency for tb in efficiencies)
+
+    if kind is KineticsModelKind.multi_arrhenius:
+        for entry in k.arrhenius_entries:
+            numbers.extend([entry.a, entry.n or 0.0, entry.ea_kj_mol or 0.0])
+            unit_less = unit_less or (entry.a_units or k.a_units) is None
+    elif kind is KineticsModelKind.chebyshev:
+        cb = k.chebyshev
+        if cb is None:
+            reasons.append("Chebyshev record has no coefficient block")
+        else:
+            if None in (cb.tmin_k, cb.tmax_k, cb.pmin_bar, cb.pmax_bar):
+                reasons.append("Chebyshev record lacks its temperature or pressure range")
+            rows = chebyshev_rows_mol_cm_s(k)
+            if rows is None:
+                reasons.append("Chebyshev coefficients are not an n_temperature x n_pressure matrix")
+            else:
+                numbers.extend(v for row in rows for v in row)
+            numbers.extend(v for v in (cb.tmin_k, cb.tmax_k, cb.pmin_bar, cb.pmax_bar) if v is not None)
+        if k.a_units is None:
+            assumed.append(CHEBYSHEV_UNITS_ASSUMED)
+    elif kind is KineticsModelKind.plog:
+        if not k.plog_entries:
+            reasons.append("PLOG record has no pressure entries")
+        for entry in k.plog_entries or []:
+            numbers.extend([entry.pressure_bar, entry.a, entry.n or 0.0, entry.ea_kj_mol or 0.0])
+            unit_less = unit_less or (entry.a_units or k.a_units) is None
+    else:
+        if k.a is None:
+            reasons.append("no pre-exponential factor recorded")
+        else:
+            numbers.extend([scalar_a_mol_cm_s(k), k.n or 0.0, k.ea_kj_mol or 0.0])
+            unit_less = unit_less or k.a_units is None
+
+    if kind in _FALLOFF_KINDS:
+        fo = k.falloff
+        if fo is None:
+            reasons.append("falloff record has no low-pressure limit")
+        else:
+            numbers.extend([fo.low_a, fo.low_n or 0.0, fo.low_ea_kj_mol or 0.0])
+            if fo.low_a_units is None:
+                reasons.append(
+                    "low-pressure A units not recorded: its unit is of another order than the high-pressure A's "
+                    "and is not taken from it"
+                )
+            if k.a is not None and fo.low_a is not None and k.a * fo.low_a < 0:
+                reasons.append(
+                    "the high- and low-pressure A have opposite signs: a falloff rate is of one sign"
+                )
+            if kind is KineticsModelKind.troe:
+                if None in (fo.troe_alpha, fo.troe_t3, fo.troe_t1):
+                    reasons.append("Troe record lacks alpha, T3 or T1")
+                numbers.extend(v for v in (fo.troe_alpha, fo.troe_t3, fo.troe_t1, fo.troe_t2) if v is not None)
+            if kind is KineticsModelKind.sri:
+                if None in (fo.sri_a, fo.sri_b, fo.sri_c):
+                    reasons.append("SRI record lacks a, b or c")
+                if (fo.sri_d is None) != (fo.sri_e is None):
+                    reasons.append("SRI record states only one of d and e")
+                numbers.extend(v for v in (fo.sri_a, fo.sri_b, fo.sri_c, fo.sri_d, fo.sri_e) if v is not None)
+
+    if any(v is None or not math.isfinite(v) for v in numbers):
+        reasons.append("a rate parameter is missing or not finite")
+    elif kind is KineticsModelKind.plog and k.plog_entries:
+        failed = _plog_not_positive(k)
+        if failed is not None:
+            reasons.append(
+                f"the PLOG rate at {failed[0]!r} bar is not positive at {failed[1]!r} K: a mechanism reader "
+                "refuses the reaction"
+            )
+    if unit_less:
+        assumed.insert(0, UNITS_ASSUMED)
+    if not reasons:
+        verdict.assumptions.extend(assumed)
+    return verdict
+
+
 def _duplicate_key(rr: ReactionExportRecord) -> tuple:
     # Cantera 3.2's ``Kinetics::checkDuplicates`` groups reactions by their
     # participant set, ignoring side and direction. It rejects (a) two
@@ -542,17 +833,16 @@ def _duplicate_key(rr: ReactionExportRecord) -> tuple:
 def plan_rates(
     record_set: ExportRecordSet,
     gaps: list[ExportGap],
-    *,
-    review: Callable[[RatePlan], RateReview] | None = None,
+    species: SpeciesPlan,
 ) -> tuple[list[RatePlan], int, int]:
     """The rates that are written, in order; the reaction records that held a kinetics record; and the reaction
-    lines planned before the format's ``review``.
+    lines there would be if every record with a direction were written.
 
     A record with no direction is a ``kinetics_direction`` gap. A written record that does not state whether it is
-    reversible is a ``kinetics_reversible`` gap. A record whose A cannot be restated at
-    1 K, a sum with no term, and a record the format's ``review`` cannot hold are ``kinetics`` gaps. Every
-    written rate whose reaction and coarse rate type repeat is marked a duplicate: a multi-term record counts
-    one per term, so its own terms mark one another.
+    reversible is a ``kinetics_reversible`` gap. A record whose A cannot be restated at 1 K, a sum with no term,
+    and a record :func:`review_rate` withholds are ``kinetics`` gaps; a value written with no stored unit is a
+    ``kinetics_units_assumed`` gap. Every written rate whose reaction and coarse rate type repeat is marked a
+    duplicate: a multi-term record counts one per term, so its own terms mark one another.
     """
     emitted = [rr for rr in record_set.reaction_records if rr.kinetics]
     rates: list[RatePlan] = []
@@ -583,13 +873,12 @@ def plan_rates(
             continue
         rate = RatePlan(record=rr, selected=sk, sides=sides, terms=len(k.arrhenius_entries) if is_multi else 1)
         planned_lines += rate.terms
-        if review is not None:
-            verdict = review(rate)
-            if verdict.reasons:
-                gaps.append(ExportGap(kind="kinetics", ref=ref, detail="; ".join(verdict.reasons)))
-                continue
-            rate.assumptions = list(verdict.assumptions)
-            gaps.extend(ExportGap(kind="kinetics_units_assumed", ref=ref, detail=text) for text in rate.assumptions)
+        verdict = review_rate(rate, species)
+        if verdict.reasons:
+            gaps.append(ExportGap(kind="kinetics", ref=ref, detail="; ".join(verdict.reasons)))
+            continue
+        rate.assumptions = list(verdict.assumptions)
+        gaps.extend(ExportGap(kind="kinetics_units_assumed", ref=ref, detail=text) for text in rate.assumptions)
         if k.reversible is None:
             gaps.append(
                 ExportGap(kind="kinetics_reversible", ref=ref, detail="reversible not stated: written <=> (assumed)")
@@ -713,7 +1002,7 @@ def plan_transport(
                     detail=(
                         f"unparseable SMILES: no {unit} written"
                         if sr.species.kind == MoleculeKind.molecule
-                        else f"a pseudo-species has no atom-resolved composition: no {unit} written"
+                        else f"{_no_composition_reason(sr)}: no {unit} written"
                     ),
                 )
             )
@@ -724,6 +1013,43 @@ def plan_transport(
                 ExportGap(kind="transport", ref=sr.species_entry.public_ref, detail=gap_detail)
             )
         written[se_id] = TransportPlan(transport=tr, geometry_index=geom, geometry_source=geom_source)
+    return written
+
+
+NO_TRANSPORT_RECORD = "no transport record, and other species of the file have one"
+
+
+def plan_species_transport(
+    record_set: ExportRecordSet,
+    species: SpeciesPlan,
+    gaps: list[ExportGap],
+    *,
+    requested: bool,
+    unit: str,
+) -> dict[int, TransportPlan]:
+    """The transport written for the species in the file.
+
+    A record whose species has no entry is a gap. When transport is written for some species of the file, every
+    species of the file with no transport record is a gap too.
+    """
+    if not requested:
+        return {}
+    written = plan_transport(species.species, species.compositions, gaps, unit=unit)
+    if written:
+        gaps.extend(
+            ExportGap(kind="transport", ref=sr.species_entry.public_ref, detail=NO_TRANSPORT_RECORD)
+            for sr in species.species
+            if not sr.transports
+        )
+    gaps.extend(
+        ExportGap(
+            kind="transport",
+            ref=sr.species_entry.public_ref,
+            detail="no species entry to carry the transport record (see its composition or thermo gap)",
+        )
+        for sr in record_set.species_records
+        if sr.transports and sr.species_entry.id not in species.thermo
+    )
     return written
 
 
@@ -752,17 +1078,30 @@ def transport_not_written(record_set: ExportRecordSet, *, requested: bool, what:
 
 
 __all__ = [
+    "CODE_EXPORT_CHEMKIN_NAMING_POLICY",
+    "CODE_EXPORT_CHEMKIN_SPECIES_NAME_TOO_LONG",
+    "CODE_EXPORT_ENERGY_UNIT_UNKNOWN",
     "CODE_EXPORT_NO_REACTION_DIRECTION",
+    "CODE_EXPORT_NO_SPECIES_ENTRY",
+    "ENERGY_UNITS",
     "MechanismExport",
     "MechanismOptions",
     "RatePlan",
     "RateReview",
+    "SpeciesPlan",
     "TransportPlan",
+    "canonical_energy_unit",
+    "chebyshev_rows_mol_cm_s",
+    "is_simple_third_body",
     "plan_rates",
+    "plan_species",
+    "plan_species_transport",
     "plan_thermo",
     "plan_transport",
     "rate_is_reversible",
     "refuse_export_without_reaction_line",
+    "refuse_export_without_species",
+    "review_rate",
     "scalar_a_mol_cm_s",
     "species_compositions",
     "structure_comment",

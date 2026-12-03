@@ -198,6 +198,23 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def give_writable_thermo(session, w: SweepWorld) -> None:
+    """A species entry of a mechanism file is its thermo, and carries its transport: give each seeded species one."""
+    from tests.services.scientific_read._factories import attach_thermo_nasa, make_thermo_scalar, set_review
+
+    for key in ("species_entry", "species_entry_export", "species_entry_conflict", "species_entry_hidden_link"):
+        thermo = make_thermo_scalar(session, species_entry=w.extra[key])
+        thermo.phase = "gas"
+        thermo.reference_pressure_bar = 1.01325
+        attach_thermo_nasa(session, thermo=thermo)
+        set_review(
+            session,
+            record_type=SubmissionRecordType.thermo,
+            record_id=thermo.id,
+            status=RecordReviewStatus.approved,
+        )
+
+
 def build_sweep_world(session, *, withheld: bool = False) -> SweepWorld:
     """The world, its hidden records unlisted (as built), or with ``withheld=True`` already rejected / deprecated.
 

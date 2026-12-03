@@ -149,12 +149,17 @@ def test_exported_mechanism_matches_original_on_the_grid(pipeline):
     # species of three or more atoms is exported with an assumed-nonlinear index
     # and a gap naming it. Listing them by name means a new or lost gap fails
     # here rather than passing through a count.
-    gaps = summary["export_gaps"]
+    # The fixture's nine Chebyshev fits are stored with no unit: each is written as a mol, cm, s value and listed.
+    assumed = [g for g in summary["export_gaps"] if g["kind"] == "kinetics_units_assumed"]
+    assert [g["detail"] for g in assumed] == [
+        "Chebyshev coefficient units not recorded: written as mol, cm, s values"
+    ] * 9
+    gaps = [g for g in summary["export_gaps"] if g["kind"] != "kinetics_units_assumed"]
     assert {g["kind"] for g in gaps} == {"transport"}
     assert all("assumed nonlinear from atom count" in g["detail"] for g in gaps)
     gap_smiles = sorted(pipeline["smiles_by_ref"][g["ref"]] for g in gaps)
     assert gap_smiles == EXPECTED_ASSUMED_LINEARITY_SMILES, repr(gap_smiles)
-    assert summary["counts"]["export_gaps"] == len(EXPECTED_ASSUMED_LINEARITY_SMILES)
+    assert summary["counts"]["export_gaps"] == len(EXPECTED_ASSUMED_LINEARITY_SMILES) + len(assumed) == 22
     assert all(entry["within_bound"] for entry in summary["species"])
     assert all(entry["within_bound"] for entry in summary["reactions"])
     assert sum(1 for entry in summary["reactions"] if entry["duplicate"]) == 3

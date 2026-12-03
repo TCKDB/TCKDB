@@ -1424,6 +1424,24 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "corpus total -- so it is logged and appears in neither context nor detail. See the disclosure line "
                 "on Shape."
             )),
+    ApiCode("export_chemkin_naming_policy_unsupported", 422, Surface.coded_exception,
+            "backend/app/services/scientific_read/mechanism_plan.py",
+            note=(
+                "The CHEMKIN export was asked for naming_policy public_ref. A CHEMKIN species name is limited to "
+                "context.limit characters and a public ref is longer; the Cantera YAML export takes the policy."
+            )),
+    ApiCode("export_chemkin_species_name_too_long", 422, Surface.coded_exception,
+            "backend/app/services/scientific_read/mechanism_plan.py",
+            note=(
+                "A species of a CHEMKIN export has a name longer than context.limit characters, the name field of "
+                "a NASA-7 card. context.species lists the species-entry refs; the Cantera YAML export has no limit."
+            )),
+    ApiCode("export_energy_unit_unknown", 422, Surface.coded_exception,
+            "backend/app/services/scientific_read/mechanism_plan.py",
+            note=(
+                "A mechanism export was asked for an activation-energy unit it does not write. context.accepted "
+                "lists the accepted values of energy_units."
+            )),
     ApiCode("export_no_reaction_direction", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/mechanism_plan.py",
             note=(

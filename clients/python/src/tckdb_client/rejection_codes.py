@@ -175,6 +175,9 @@ class RejectionCode(str, Enum):
     ENTHALPY_QUANTITY_NOT_STORABLE_HERE = "enthalpy_quantity_not_storable_here"
     ENTHALPY_REFERENCE_KIND_UNRECOGNIZED = "enthalpy_reference_kind_unrecognized"
     EXPORT_ALL_CAP_EXCEEDED = "export_all_cap_exceeded"
+    EXPORT_CHEMKIN_NAMING_POLICY_UNSUPPORTED = "export_chemkin_naming_policy_unsupported"
+    EXPORT_CHEMKIN_SPECIES_NAME_TOO_LONG = "export_chemkin_species_name_too_long"
+    EXPORT_ENERGY_UNIT_UNKNOWN = "export_energy_unit_unknown"
     EXPORT_NO_REACTION_DIRECTION = "export_no_reaction_direction"
     EXPORT_NO_SPECIES_ENTRY = "export_no_species_entry"
     EXPORT_REF_UNMATCHED = "export_ref_unmatched"
@@ -594,6 +597,9 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ENTHALPY_QUANTITY_NOT_STORABLE_HERE,
         RejectionCode.ENTHALPY_REFERENCE_KIND_UNRECOGNIZED,
         RejectionCode.EXPORT_ALL_CAP_EXCEEDED,
+        RejectionCode.EXPORT_CHEMKIN_NAMING_POLICY_UNSUPPORTED,
+        RejectionCode.EXPORT_CHEMKIN_SPECIES_NAME_TOO_LONG,
+        RejectionCode.EXPORT_ENERGY_UNIT_UNKNOWN,
         RejectionCode.EXPORT_NO_REACTION_DIRECTION,
         RejectionCode.EXPORT_NO_SPECIES_ENTRY,
         RejectionCode.EXPORT_REF_UNMATCHED,
@@ -1008,6 +1014,9 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.ENTHALPY_QUANTITY_NOT_STORABLE_HERE: frozenset({422}),
     RejectionCode.ENTHALPY_REFERENCE_KIND_UNRECOGNIZED: frozenset({422}),
     RejectionCode.EXPORT_ALL_CAP_EXCEEDED: frozenset({422}),
+    RejectionCode.EXPORT_CHEMKIN_NAMING_POLICY_UNSUPPORTED: frozenset({422}),
+    RejectionCode.EXPORT_CHEMKIN_SPECIES_NAME_TOO_LONG: frozenset({422}),
+    RejectionCode.EXPORT_ENERGY_UNIT_UNKNOWN: frozenset({422}),
     RejectionCode.EXPORT_NO_REACTION_DIRECTION: frozenset({422}),
     RejectionCode.EXPORT_NO_SPECIES_ENTRY: frozenset({422}),
     RejectionCode.EXPORT_REF_UNMATCHED: frozenset({422}),
