@@ -673,6 +673,13 @@ class NetworkRepresentationRole(str, Enum):
     overlapping_contribution = "overlapping_contribution"
 
 
+class NetworkMasterEquationResolution(str, Enum):
+    """What the master equation of a solve was resolved in: the energy E, or E and the angular momentum J."""
+
+    energy = "energy"
+    energy_angular_momentum = "energy_angular_momentum"
+
+
 class EnergyCorrectionSchemeKind(str, Enum):
     atom_energy = "atom_energy"
     atom_hf = "atom_hf"
@@ -946,6 +953,7 @@ __all__ = (
     "MoleculeKind",
     "NetworkChannelKind",
     "NetworkKineticsModelKind",
+    "NetworkMasterEquationResolution",
     "NetworkRepresentationRole",
     "NetworkSolveCalculationRole",
     "PathSearchMethod",

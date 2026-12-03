@@ -139,6 +139,8 @@ from app.schemas.reads.scientific_network import (
     NetworkChannelMicroreactionSummary,
     NetworkContextSummary,
     NetworkKineticsSummary,
+    NetworkSolveChannelTreatmentSummary,
+    NetworkSolveCollisionParameterSummary,
     NetworkSolveStateEnergySourceSummary,
     NetworkSolveSummary,
     NetworkSourceCalculationSummary,
@@ -356,13 +358,16 @@ POINTER_MODELS: frozenset[type[BaseModel]] = frozenset(
         NetworkContextSummary,
         NetworkKineticsNetworkContext,
         # Blocks whose subject is the linked record: a solve or fit of the network, a calculation a solve rests on, a
-        # microreaction's transition-state entry, a per-participant energy source, one fit of a batch evaluation, a
-        # record that uses a scale factor.
+        # microreaction's transition-state entry, a per-participant energy source, a transport record a solve cites,
+        # a path treatment with its transition-state entry and high-pressure-limit rate, one fit of a batch
+        # evaluation, a record that uses a scale factor.
         NetworkSolveSummary,
         NetworkKineticsSummary,
         NetworkSourceCalculationSummary,
         NetworkChannelMicroreactionSummary,
         NetworkSolveStateEnergySourceSummary,
+        NetworkSolveCollisionParameterSummary,
+        NetworkSolveChannelTreatmentSummary,
         NetworkKineticsBatchFitEvaluation,
         FrequencyScaleFactorUsageSummary,
         # Conformer usage: each group, and each record listed under one, is a block about the linked record.

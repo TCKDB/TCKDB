@@ -491,6 +491,25 @@ RENDERED: dict[str, str] = {
         "collider) pair, so this record does not resolve how it varies between wells; that variation was not "
         "determined by the run. Per-well declarations are preferred where the calculation supplies them."
     ),
+    "network_solve_energy_grid_not_stated": (
+        "This computed solve states neither a grain size nor a grain count, so the energy grid of the master "
+        "equation is not recorded. The solve is stored as deposited. State grain_size_cm_inv or grain_count."
+    ),
+    "network_solve_lennard_jones_not_linked": (
+        "This computed solve does not say which transport record the Lennard-Jones parameters of a well or of a "
+        "bath gas came from, so its collision frequencies cannot be traced to stored parameters. The solve is "
+        "stored as deposited and no transport record is assumed. Name one per species in transport_sources."
+    ),
+    "network_solve_resolution_not_stated": (
+        "This computed solve does not say whether its master equation was resolved in the energy alone or in the "
+        "energy and the total angular momentum. The solve is stored as deposited and neither is assumed. State "
+        "protocol.resolution as energy or energy_angular_momentum."
+    ),
+    "network_channel_barrierless_treatment_not_stated": (
+        "A barrierless path of this computed solve has no stated treatment, so how its microcanonical rate was "
+        "obtained is not recorded. The solve is stored as deposited and no treatment is assumed. State one per "
+        "path in channel_treatments."
+    ),
     # -- scans ---------------------------------------------------------------------------------------------------
     "scan_point_coordinate_disagrees_with_geometry": (
         "The coordinate values stored for a scan point do not match the coordinate measured on that point's own "
@@ -1604,6 +1623,31 @@ def _one_electron_hf(context: Mapping[str, Any]) -> str | None:
     return sentence
 
 
+def _lennard_jones_not_linked(context: Mapping[str, Any]) -> str | None:
+    count = _int(context.get("species_not_linked"))
+    if count is None or count < 1:
+        return None
+    which = "one species (a well or a bath gas)" if count == 1 else f"{count} species (wells or bath gases)"
+    return (
+        f"This computed solve does not say which transport record the Lennard-Jones parameters of {which} came "
+        "from, so its collision frequencies cannot be traced to stored parameters. The solve is stored as deposited "
+        "and no transport record is assumed. Name one per species in transport_sources."
+    )
+
+
+def _barrierless_treatment_not_stated(context: Mapping[str, Any]) -> str | None:
+    count = _int(context.get("paths_not_stated"))
+    if count is None or count < 1:
+        return None
+    which = "One barrierless path" if count == 1 else f"{count} barrierless paths"
+    verb = "has" if count == 1 else "have"
+    return (
+        f"{which} of this computed solve {verb} no stated treatment, so how the microcanonical rate was obtained "
+        "is not recorded. The solve is stored as deposited and no treatment is assumed. State one per path in "
+        "channel_treatments."
+    )
+
+
 def _basin_wide(context: Mapping[str, Any]) -> str | None:
     count = _int(context.get("optimised_structures"))
     if count is None:
@@ -2164,6 +2208,8 @@ _WITH_CONTEXT: dict[str, Any] = {
     "spin_contamination_above_conventional_threshold": _spin_contamination,
     "spin_expected_contradicts_multiplicity": _spin_expected_contradicts,
     "conformer_basin_wide": _basin_wide,
+    "network_solve_lennard_jones_not_linked": _lennard_jones_not_linked,
+    "network_channel_barrierless_treatment_not_stated": _barrierless_treatment_not_stated,
     "output_log_not_fully_read": _output_log_not_fully_read,
     "hessian_not_stored_unparseable": _hessian_not_stored("hessian_not_stored_unparseable"),
     "hessian_not_stored_failed": _hessian_not_stored("hessian_not_stored_failed"),

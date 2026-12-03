@@ -575,6 +575,13 @@ _KEPT = {
     ),
     "reported_network_solve": (None, ["cannot be re-derived", "cannot be re-solved outside the reported"]),
     "network_wide_energy_transfer_scope": (None, ["(well, collider) pair"]),
+    "network_solve_energy_grid_not_stated": (None, ["grain_size_cm_inv or grain_count"]),
+    "network_solve_lennard_jones_not_linked": ({"species_not_linked": 2}, ["2 species", "transport_sources"]),
+    "network_solve_resolution_not_stated": (None, ["energy or energy_angular_momentum"]),
+    "network_channel_barrierless_treatment_not_stated": (
+        {"paths_not_stated": 1},
+        ["One barrierless path", "channel_treatments"],
+    ),
     "reaction_atom_map_absent": (
         {"deposit_path": "atom_map_field"},
         ["reaction-path degeneracy", "kinetic isotope effect", "will not infer"],

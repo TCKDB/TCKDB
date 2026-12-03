@@ -29,6 +29,7 @@ from app.db.models.common import (
     EnergyZeroConvention,
     NetworkChannelKind,
     NetworkChannelMechanism,
+    NetworkChannelRateTreatment,
     NetworkEnergyTransferScope,
     NetworkKineticsModelKind,
     NetworkRepresentationRole,
@@ -41,12 +42,14 @@ from app.db.models.common import (
 
 if TYPE_CHECKING:
     from app.db.models.calculation import Calculation
+    from app.db.models.kinetics import Kinetics
     from app.db.models.literature import Literature
     from app.db.models.network import Network
     from app.db.models.reaction import ReactionEntry
     from app.db.models.software import SoftwareRelease
     from app.db.models.species import SpeciesEntry
     from app.db.models.transition_state import TransitionStateEntry
+    from app.db.models.transport import Transport
     from app.db.models.workflow import WorkflowToolRelease
 
 
@@ -449,6 +452,12 @@ class NetworkSolve(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     channel_barriers: Mapped[list["NetworkSolveChannelBarrier"]] = relationship(
         back_populates="solve", cascade="all, delete-orphan"
     )
+    transport_links: Mapped[list["NetworkSolveTransport"]] = relationship(
+        back_populates="solve", cascade="all, delete-orphan"
+    )
+    channel_treatments: Mapped[list["NetworkSolveChannelTreatment"]] = relationship(
+        back_populates="solve", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         # A ``reported`` solve's whole claim is "this paper says so", which is
@@ -773,6 +782,102 @@ class NetworkSolveStateEnergySource(Base):
         ),
         # Named by hand: the convention's name is the one ``network_solve_state_energy.source_calculation_id`` takes.
         Index("ix_nsse_source_calculation_id", "calculation_id"),
+    )
+
+
+class NetworkSolveTransport(Base):
+    """The transport record whose Lennard-Jones parameters a solve used for one species.
+
+    One row per species of the solve (a state participant or a bath gas). The composite foreign key holds the
+    transport record to that species entry. A link is stated by the depositor and never inferred.
+    """
+
+    __tablename__ = "network_solve_transport"
+
+    # Each column also has a plain foreign key: the release serializer resolves a column through its own target.
+    solve_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("network_solve.id", deferrable=True, initially="IMMEDIATE"),
+        nullable=False,
+    )
+    species_entry_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("species_entry.id", deferrable=True, initially="IMMEDIATE"),
+        nullable=False,
+        index=True,
+    )
+    transport_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("transport.id", deferrable=True, initially="IMMEDIATE"),
+        nullable=False,
+        index=True,
+    )
+
+    solve: Mapped["NetworkSolve"] = relationship(back_populates="transport_links")
+    species_entry: Mapped["SpeciesEntry"] = relationship()
+    transport: Mapped["Transport"] = relationship(foreign_keys=[transport_id])
+
+    __table_args__ = (
+        PrimaryKeyConstraint("solve_id", "species_entry_id"),
+        ForeignKeyConstraint(
+            ["transport_id", "species_entry_id"],
+            ["transport.id", "transport.species_entry_id"],
+            name="fk_network_solve_transport_species_scope",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+    )
+
+
+class NetworkSolveChannelTreatment(Base):
+    """How a solve obtained the microcanonical rate of one elementary path of a channel.
+
+    Keyed on the path (``network_channel_microreaction``), which may have no transition state. An
+    ``inverse_laplace_transform`` row cites the high-pressure-limit kinetics record it was transformed from, and
+    no other treatment cites one.
+    """
+
+    __tablename__ = "network_solve_channel_treatment"
+
+    solve_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("network_solve.id", deferrable=True, initially="IMMEDIATE"),
+        nullable=False,
+    )
+    channel_microreaction_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "network_channel_microreaction.id",
+            name="fk_nsct_channel_microreaction",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+        nullable=False,
+        index=True,
+    )
+    treatment: Mapped[NetworkChannelRateTreatment] = mapped_column(
+        SAEnum(NetworkChannelRateTreatment, name="network_channel_rate_treatment"),
+        nullable=False,
+    )
+    high_pressure_kinetics_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "kinetics.id", name="fk_nsct_high_pressure_kinetics", deferrable=True, initially="IMMEDIATE"
+        ),
+        nullable=True,
+        index=True,
+    )
+
+    solve: Mapped["NetworkSolve"] = relationship(back_populates="channel_treatments")
+    channel_microreaction: Mapped["NetworkChannelMicroReaction"] = relationship()
+    high_pressure_kinetics: Mapped[Optional["Kinetics"]] = relationship()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("solve_id", "channel_microreaction_id"),
+        CheckConstraint(
+            "(treatment = 'inverse_laplace_transform') = (high_pressure_kinetics_id IS NOT NULL)",
+            name="ilt_cites_kinetics",
+        ),
     )
 
 

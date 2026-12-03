@@ -110,6 +110,7 @@ IDENTITY_REFERENCES: dict[SubmissionRecordType, tuple[IdentityReference, ...]] =
         _child("network_solve_bath_gas", "species_entry_id", T.network_solve, "solve_id"),
         _child("network_solve_energy_transfer", "collider_species_entry_id", T.network_solve, "solve_id"),
         _child("network_solve_state_energy_source", "species_entry_id", T.network_solve, "solve_id"),
+        _child("network_solve_transport", "species_entry_id", T.network_solve, "solve_id"),
         _child("structure_determination_source", "species_entry_id", T.calculation, "calculation_id"),
     ),
     T.conformer_group: (

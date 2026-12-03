@@ -140,6 +140,8 @@ RECORD_VALUE_TABLES: dict[SubmissionRecordType, tuple[ChildTable, ...]] = {
         ChildTable("network_solve_state_energy", "solve_id"),
         ChildTable("network_solve_state_energy_source", "solve_id"),
         ChildTable("network_solve_channel_barrier", "solve_id"),
+        ChildTable("network_solve_transport", "solve_id"),
+        ChildTable("network_solve_channel_treatment", "solve_id"),
         ChildTable("network_solve_source_calculation", "solve_id"),
         # Before ``network_kinetics``: a fit's ``determination_ref`` names a row shipped beside it.
         ChildTable("network_kinetics_determination", "solve_id"),

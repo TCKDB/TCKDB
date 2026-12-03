@@ -27,6 +27,9 @@ _CITATIONS: frozenset[tuple[str, str]] = frozenset(
         ("network_solve_channel_barrier", "transition_state_entry_id"),
         ("network_solve_source_calculation", "calculation_id"),
         ("network_solve_state_energy_source", "calculation_id"),
+        # The transport record a solve cites; ``species_entry_id`` is the second column of the composite key onto it.
+        ("network_solve_transport", "species_entry_id"),
+        ("network_solve_transport", "transport_id"),
         ("software_version_attestation_calculation", "calculation_id"),
         ("statmech_model_member", "member_statmech_id"),
         ("statmech_source_calculation", "calculation_id"),
