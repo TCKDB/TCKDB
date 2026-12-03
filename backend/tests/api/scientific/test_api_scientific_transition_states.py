@@ -268,7 +268,7 @@ def test_ts_detail_reaction_context_present(client, db_session):
     reaction = body["record"]["reaction"]
     assert reaction["reaction_ref"] == chem.public_ref
     assert reaction["reaction_entry_ref"] == rxe.public_ref
-    assert reaction["reversible"] is True
+    assert "reversible" not in reaction
     assert reaction["equation"]
     assert "<=>" in reaction["equation"]
 

@@ -36,22 +36,22 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 49 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `block` | 48 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 28 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 8 | Referred to `machine_review`. Every cross-check against external reference data is here. |
-| `structural` | 6 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
+| `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
 | **total** | **92** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 50 | the `code` field of the 422 error body — a client can branch on it |
+| `error_envelope` | 49 | the `code` field of the 422 error body — a client can branch on it |
 | `upload_warning` | 29 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
-| `none` | 10 | *nothing carries a code* |
+| `none` | 11 | *nothing carries a code* |
 | **total** | **92** | |
 
 ## Recorded divergences
@@ -1579,19 +1579,21 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## Reversibility of a rate
 
-### 88. A kinetics record that states whether it is reversible states the same value as its reaction, and a record that does not state it is accepted.
+### 88. Whether a rate is reversible is stated on its kinetics record alone, and a record that does not state it is accepted.
 
 | Field | Value |
 | --- | --- |
-| **Tier** | `block` |
-| **Code** | `kinetics_reversible_contradicts_reaction` |
-| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+| **Tier** | `structural` |
+| **Code** | *(none — prose only)* |
+| **Code reaches a client via** | *nothing carries a code* |
 
 **Enforced at.**
 
-- `refuse_reversible_contradiction` — `backend/app/services/kinetics_resolution.py::refuse_reversible_contradiction`
+- `kinetics.reversible` is nullable and has no default; `chem_reaction` has no such column, and a reaction block that carries `reversible` is refused as an unknown field
 
-**Escape hatch.** State the same value on the record and on its reaction, or omit it on the record.
+**Escape hatch.** None.
+
+*(No machine-readable code reaches a client for this entry.)*
 
 ## Settings of a network solve
 

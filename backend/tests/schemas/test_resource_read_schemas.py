@@ -19,10 +19,10 @@ def test_orm_read_schemas_validate_from_attributes() -> None:
     reaction_participant = SimpleNamespace(
         reaction_id=1,
         species_id=2,
-        role="reactant",
+        side=1,
         stoichiometry=1,
     )
-    assert ReactionParticipantRead.model_validate(reaction_participant).species_id == 2
+    assert ReactionParticipantRead.model_validate(reaction_participant).side == 1
 
     statmech_source = SimpleNamespace(
         statmech_id=3,

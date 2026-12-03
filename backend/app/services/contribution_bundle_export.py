@@ -856,7 +856,6 @@ def _kinetics_to_upload(
         )
 
     reaction_payload: dict[str, Any] = {
-        "reversible": chem_reaction.reversible,
         "reactants": reactants_payload,
         "products": products_payload,
     }

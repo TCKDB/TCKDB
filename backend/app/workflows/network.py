@@ -15,7 +15,7 @@ from app.services.record_review import (
     apply_review_policy,
 )
 from app.services.species_resolution import resolve_species_entry
-from app.workflows.reaction import persist_reaction_upload, reversible_or_inherited
+from app.workflows.reaction import persist_reaction_upload
 
 
 def persist_network_upload(
@@ -48,9 +48,6 @@ def persist_network_upload(
         persist_reaction_upload(
             session,
             ReactionUploadRequest(
-                reversible=reversible_or_inherited(
-                    session, reaction.reaction, created_by=created_by, field=f"reactions[{index}].reaction.reversible"
-                ),
                 reaction_family=reaction.reaction.reaction_family,
                 reaction_family_source_note=(
                     reaction.reaction.reaction_family_source_note

@@ -1679,7 +1679,6 @@ class ComputedReactionUpload:
 
         payload: dict[str, Any] = {
             "species": species_blocks,
-            "reversible": self.reaction.reversible,
             "reactant_keys": reactant_keys,
             "product_keys": product_keys,
         }

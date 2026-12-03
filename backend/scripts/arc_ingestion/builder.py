@@ -564,7 +564,6 @@ def build_payload(
     payload: dict = {
         "workflow_tool_release": _make_workflow_tool_release(run),
         "species": species_payloads,
-        "reversible": True,
         "reactant_keys": rxn.reactant_labels,
         "product_keys": rxn.product_labels,
         "kinetics": kinetics_payloads,

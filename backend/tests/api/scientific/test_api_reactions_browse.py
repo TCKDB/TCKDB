@@ -129,7 +129,7 @@ def test_browse_returns_the_same_record_shape_as_search(client, db_session):
         r for r in browse_body["records"] if r["reaction_entry_ref"] == entry.public_ref
     )
     assert set(search_record.keys()) == set(browse_record.keys())
-    for key in ("reaction_ref", "reaction_entry_ref", "equation", "reversible", "family"):
+    for key in ("reaction_ref", "reaction_entry_ref", "equation", "family"):
         assert search_record[key] == browse_record[key]
     assert search_record["reactants"] == browse_record["reactants"]
     assert search_record["products"] == browse_record["products"]
@@ -317,7 +317,7 @@ def test_default_sort_orders_records_by_review_rank_then_newest_and_not_by_evide
 def test_a_single_repeated_reactant_smiles_matches_like_a_scalar(client, db_session):
     """A single repeated-param value matches the same records as a scalar
     filter would (the echoed filter *shape* is a one-item list, but the
-    matched records and ``matched_direction`` are the same)."""
+    matched records and ``entry_orientation`` are the same)."""
     matching = _entry(db_session, reactant_smiles="[NH2]", product_smiles="N")
     _entry(db_session, reactant_smiles="O", product_smiles="F")
 
@@ -468,18 +468,15 @@ def test_duplicate_smiles_in_query_returns_same_records_as_single_smiles(
 def test_default_direction_excludes_reverse_matches(client, db_session):
     """The headline defect this task exists to fix -- reproduced live.
 
-    ``entry`` is a REVERSIBLE reaction with ``EIR_B`` stored only on the
-    PRODUCT side. Under the OLD default (``direction=either``,
+    ``entry`` has ``EIR_B`` only on the PRODUCT side. Under the OLD default (``orientation=any``,
     unconditional), a plain ``?reactant_smiles=EIR_B`` query returned
     this entry via the reverse orientation -- so a parameter named
     ``reactant_smiles`` came back with a reaction where ``EIR_B`` is
     never a stored reactant at all. Under the NEW default
-    (``direction=forward``), the same query must NOT return it: the
+    (``orientation=as_queried``), the same query must NOT return it: the
     field means what it says.
     """
     entry = _entry(db_session, reactant_smiles="EIR_A", product_smiles="EIR_B")
-    assert entry.reaction.reversible is True
-
     body = client.get(_browse_url_multi(reactant_smiles=["EIR_B"])).json()
     refs = {r["reaction_entry_ref"] for r in body["records"]}
     assert entry.public_ref not in refs
@@ -492,29 +489,29 @@ def test_explicit_direction_either_still_matches_reverse_orientation(
 
     Same fixture as the default-direction test above: ``EIR_B`` is
     stored only as a product of a reversible reaction. Passing
-    ``direction=either`` explicitly must still surface it, carrying
-    ``matched_direction: "reverse"`` so a caller can tell how it
+    ``orientation=any`` explicitly must still surface it, carrying
+    ``entry_orientation: "reverse"`` so a caller can tell how it
     matched.
     """
     entry = _entry(db_session, reactant_smiles="EIR_A", product_smiles="EIR_B")
 
     body = client.get(
-        _browse_url_multi(reactant_smiles=["EIR_B"], direction="either")
+        _browse_url_multi(reactant_smiles=["EIR_B"], orientation="any")
     ).json()
     matches = [
         r for r in body["records"] if r["reaction_entry_ref"] == entry.public_ref
     ]
     assert len(matches) == 1
-    assert matches[0]["matched_direction"] == "reverse"
+    assert matches[0]["entry_orientation"] == "opposite"
 
 
 def test_explicit_direction_forward_matches_named_side_only(client, db_session):
-    """``direction=forward`` (also the default) pins the orientation."""
+    """``orientation=as_queried`` (also the default) pins the orientation."""
     matching = _entry(db_session, reactant_smiles="DFW_A", product_smiles="DFW_B")
     non_matching = _entry(db_session, reactant_smiles="DFW_C", product_smiles="DFW_A")
 
     body = client.get(
-        _browse_url_multi(reactant_smiles=["DFW_A"], direction="forward")
+        _browse_url_multi(reactant_smiles=["DFW_A"], orientation="as_queried")
     ).json()
     refs = {r["reaction_entry_ref"] for r in body["records"]}
     assert matching.public_ref in refs
@@ -522,18 +519,18 @@ def test_explicit_direction_forward_matches_named_side_only(client, db_session):
 
 
 def test_direction_reverse_swaps_the_single_orientation(client, db_session):
-    """``direction=reverse`` matches ``reactant_smiles`` against stored products."""
+    """``orientation=opposite`` matches ``reactant_smiles`` against stored products."""
     entry = _entry(db_session, reactant_smiles="DRV_A", product_smiles="DRV_B")
 
     forward_hit = client.get(
-        _browse_url_multi(reactant_smiles=["DRV_B"], direction="forward")
+        _browse_url_multi(reactant_smiles=["DRV_B"], orientation="as_queried")
     ).json()
     assert entry.public_ref not in {
         r["reaction_entry_ref"] for r in forward_hit["records"]
     }
 
     reverse_hit = client.get(
-        _browse_url_multi(reactant_smiles=["DRV_B"], direction="reverse")
+        _browse_url_multi(reactant_smiles=["DRV_B"], orientation="opposite")
     ).json()
     reverse_refs = {r["reaction_entry_ref"] for r in reverse_hit["records"]}
     assert entry.public_ref in reverse_refs
@@ -542,25 +539,25 @@ def test_direction_reverse_swaps_the_single_orientation(client, db_session):
         for r in reverse_hit["records"]
         if r["reaction_entry_ref"] == entry.public_ref
     )
-    assert matched["matched_direction"] == "reverse"
+    assert matched["entry_orientation"] == "opposite"
 
 
 def test_direction_exact_is_rejected(client, db_session):
-    """``direction=exact`` is not a legal enum value on browse, matching search."""
-    resp = client.get(_browse_url(reactant_smiles="X", direction="exact"))
+    """``orientation=exact`` is not a legal enum value on browse, matching search."""
+    resp = client.get(_browse_url(reactant_smiles="X", orientation="exact"))
     assert resp.status_code == 422
 
 
 def test_filters_echo_includes_direction(client, db_session):
     """The echoed filter always states which direction was matched under,
-    mirroring ``/reactions/search``'s ``request.filter.direction``."""
+    mirroring ``/reactions/search``'s ``request.filter.orientation``."""
     _entry(db_session, reactant_smiles="ECHODIR_A", product_smiles="ECHODIR_B")
 
     default_body = client.get(_browse_url()).json()
-    assert default_body["request"]["filter"]["direction"] == "forward"
+    assert default_body["request"]["filter"]["orientation"] == "as_queried"
 
-    either_body = client.get(_browse_url(direction="either")).json()
-    assert either_body["request"]["filter"]["direction"] == "either"
+    either_body = client.get(_browse_url(orientation="any")).json()
+    assert either_body["request"]["filter"]["orientation"] == "any"
 
 
 def test_filters_echo_round_trips_multiple_smiles(client, db_session):

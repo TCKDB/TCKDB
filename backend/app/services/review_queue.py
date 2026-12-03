@@ -92,11 +92,9 @@ a kinetics reviewer seeing "Reaction entry rxe_..." and nothing else is
 the exact defect the species side of this module exists to avoid. The
 reaction side handles it the same way: a
 reaction_entry has no formula (it is not one molecule), but it does have
-the fact a reviewer actually wants, the equation itself -- reactants,
-products and reversibility, resolved via ``reaction_entry_structure_
-participant`` -> ``species_entry`` -> ``species`` (one hop) plus
-``chem_reaction`` for ``reversible`` and its own ``reaction_participant``
-table for graph-identity stoichiometry. See :func:`_resolve_reaction_entry_
+the fact a reviewer actually wants, the equation itself as the entry
+writes it -- reactants and products, resolved via ``reaction_entry_structure_
+participant`` -> ``species_entry`` -> ``species`` (one hop). See :func:`_resolve_reaction_entry_
 chemistry` and :class:`ReactionEquation`.
 
 **Cost.** Grouping requires knowing every filtered row's subject, not just
@@ -241,7 +239,6 @@ class ReactionEquation:
     reaction entry page already renders draws this one too.
     """
 
-    reversible: bool
     reactants: list[ReactionEquationParticipant]
     products: list[ReactionEquationParticipant]
 
@@ -382,7 +379,6 @@ def _resolve_reaction_entry_chemistry(
         select(
             ReactionEntry.public_ref.label("reaction_entry_ref"),
             ChemReaction.id.label("reaction_id"),
-            ChemReaction.reversible,
             ReactionEntryStructureParticipant.role,
             ReactionEntryStructureParticipant.participant_index,
             SpeciesEntry.public_ref.label("species_entry_ref"),
@@ -409,14 +405,14 @@ def _resolve_reaction_entry_chemistry(
         .where(ReactionEntry.public_ref.in_(refs))
     ).all()
 
-    reversible_by_ref: dict[str, bool] = {}
+    entry_refs: dict[str, None] = {}
     reactants_by_ref: dict[str, list[ReactionEquationParticipant]] = {}
     products_by_ref: dict[str, list[ReactionEquationParticipant]] = {}
     # One structure-participant row is stored per occurrence (``H + H -> H2``: two rows, one H entry). Each distinct
     # entry is served once per side with its own occurrence count as ``stoichiometry``.
     seen: dict[tuple[str, ReactionRole, str], ReactionEquationParticipant] = {}
     for row in rows:
-        reversible_by_ref[row.reaction_entry_ref] = row.reversible
+        entry_refs[row.reaction_entry_ref] = None
         key = (row.reaction_entry_ref, row.role, row.species_entry_ref)
         if key in seen:
             seen[key].stoichiometry += 1
@@ -440,16 +436,14 @@ def _resolve_reaction_entry_chemistry(
         bucket.setdefault(row.reaction_entry_ref, []).append(participant)
 
     result: dict[str, ReactionEquation] = {}
-    for ref, reversible in reversible_by_ref.items():
+    for ref in entry_refs:
         reactants = sorted(
             reactants_by_ref.get(ref, []), key=lambda p: p.participant_index
         )
         products = sorted(
             products_by_ref.get(ref, []), key=lambda p: p.participant_index
         )
-        result[ref] = ReactionEquation(
-            reversible=reversible, reactants=reactants, products=products
-        )
+        result[ref] = ReactionEquation(reactants=reactants, products=products)
     return result
 
 

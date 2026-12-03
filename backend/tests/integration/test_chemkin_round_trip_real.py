@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 from rdkit import Chem
+from sqlalchemy import select
 
 from app.chemistry.species import identity_mol_from_smiles
 from tests._ci_dependency import require_module
@@ -46,9 +47,11 @@ from tckdb_chemkin.payloads import ImportConfig, build_all_payloads
 from tckdb_chemkin.transport import parse_transport_file
 
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from app.db.models.reaction import ReactionEntry
 from app.schemas.workflows.kinetics_upload import KineticsUploadRequest
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
 from app.schemas.workflows.transport_upload import TransportUploadRequest
+from app.services.reaction_orientation import entry_ref_sides
 from app.services.scientific_read.chemkin_serialize import (
     ChemkinOptions,
     _assign_names,
@@ -63,6 +66,7 @@ from app.services.scientific_read.export import (
 from app.workflows.kinetics import persist_kinetics_upload
 from app.workflows.thermo import persist_thermo_upload
 from app.workflows.transport import persist_transport_upload
+from tests.integration.test_chemkin_round_trip import kinetics_payload_as_deposited
 from tests.services.scientific_read._factories import set_review
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -159,8 +163,7 @@ def _persist_and_approve(session, built):
         )
 
     for payload in built.kinetics:
-        # The pinned importer states no direction; a CHEMKIN line is the forward rate of the reaction it writes.
-        req = KineticsUploadRequest(**{"direction": "forward", **payload})
+        req = KineticsUploadRequest(**kinetics_payload_as_deposited(payload))
         row = persist_kinetics_upload(session, req, review_policy=None)
         set_review(
             session,
@@ -199,6 +202,20 @@ def _export_chemkin(session, species_entry_refs, reaction_entry_refs):
     return rs, export
 
 
+def _reaction_counts(session, reaction_entry_refs) -> dict[str, int]:
+    """How many reaction entries were stored, of how many reactions, and how many reactions are written both ways."""
+    ids = dict(
+        session.execute(
+            select(ReactionEntry.id, ReactionEntry.reaction_id).where(ReactionEntry.public_ref.in_(reaction_entry_refs))
+        ).all()
+    )
+    written: dict[int, set] = {}
+    for entry_id, (_ref, sides) in entry_ref_sides(session, ids).items():
+        written.setdefault(ids[entry_id], set()).add((tuple(sorted(sides.consumes)), tuple(sorted(sides.produces))))
+    both_ways = sum(1 for ways in written.values() if any((b, a) in ways for a, b in ways if a != b))
+    return {"entries": len(ids), "reactions": len(written), "written_both_ways": both_ways}
+
+
 # The persist-and-export step for the formic acid model takes about a minute, so
 # each model is run once per module and the plain-data results (parsed
 # mechanisms, export text, warnings) are shared. The database session of the
@@ -213,6 +230,7 @@ def _run_round_trip(db_session, case: _Case) -> dict:
     mech_in, resolved_in, normalized_in, built = _import_payloads(case)
     species_refs, reaction_refs = _persist_and_approve(db_session, built)
     _rs, export = _export_chemkin(db_session, species_refs, reaction_refs)
+    reaction_counts = _reaction_counts(db_session, reaction_refs)
 
     blocking = [g for g in export.gaps if g.kind in ("thermo_nasa", "kinetics", "kinetics_direction")]
     assert blocking == [], f"unexpected export gaps: {blocking}"
@@ -228,6 +246,7 @@ def _run_round_trip(db_session, case: _Case) -> dict:
 
     _RUNS[case.name] = {
         "case": case,
+        "reaction_counts": reaction_counts,
         "mech_in": mech_in,
         "resolved_in": resolved_in,
         "normalized_in": normalized_in,
@@ -698,6 +717,17 @@ def test_formic_species_counts_and_nasa_map(formic_round_trip):
         ):
             worst = max(worst, _rel(a, b))
     assert worst <= 1e-9, f"largest NASA relative difference {worst:.3g}"
+
+
+def test_formic_lines_written_both_ways_are_entries_of_one_reaction(formic_round_trip):
+    """A line and its mirror are two entries of one reaction, and each is exported again as its own line."""
+    rt = formic_round_trip
+    assert rt["reaction_counts"] == {"entries": 2986, "reactions": 2910, "written_both_ways": 16}
+    sides_in = {key[:2] for key in _group_by_key(rt["normalized_in"], rt["resolved_in"])}
+    sides_out = {key[:2] for key in _group_by_key(rt["normalized_out"], rt["resolved_out"])}
+    mirrored = {(a, b) for a, b in sides_in if (b, a) in sides_in and a != b}
+    assert len(mirrored) == 32
+    assert mirrored <= sides_out
 
 
 def test_formic_reactions_by_form_and_tolerances(formic_round_trip):

@@ -39,7 +39,6 @@ from tests.services.scientific_read._factories import (
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 QUESTION = {
-    "direction": "forward",
     "target": {"kind": "whole_reaction"},
     "coefficient_basis": "elementary_coefficient",
     "temperature_min_k": 500.0,
@@ -81,7 +80,10 @@ def committed_entry(scratch_engine):
         det = determination(session, world, "committed-determination")
         record = declared(session, world, det, status=S.approved)
         refs = SimpleNamespace(entry=entry.public_ref, record=record.public_ref, determination=det.public_ref)
+        reactant_side = [h.public_ref, ch4.public_ref]
         session.commit()
+    # Every request in this module asks for the rate that consumes the entry's reactants as written.
+    QUESTION["reactant_side"] = reactant_side
     return refs
 
 

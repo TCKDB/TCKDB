@@ -63,7 +63,7 @@ thermo = client.search_thermo(
 kinetics = client.search_kinetics(
     reactants=["[CH3]", "c1ccccc1"],
     products=["CH4", "[c]1ccccc1"],
-    direction="either",
+    orientation="any",
     coverage_temperature_min_k=300,
     coverage_temperature_max_k=2000,
     include=["provenance", "review"],
@@ -107,7 +107,7 @@ species = client.search_species(smiles="C[CH2]")
 rxns = client.search_reactions(
     reactants=["[CH3]", "c1ccccc1"],
     products=["CH4", "[c]1ccccc1"],
-    direction="either",
+    orientation="any",
 )
 # Force GET if you prefer query-string encoding:
 rxns_get = client.search_reactions(
@@ -135,7 +135,7 @@ detail = client.get_species_thermo(
 kinetics = client.search_kinetics(
     reactants=["[CH3]", "[CH3]"],
     products=["CC"],
-    direction="either",
+    orientation="any",
 )
 reaction_entry_ref = kinetics["records"][0]["reaction"]["reaction_entry_ref"]
 
@@ -269,7 +269,7 @@ Notes:
 - Client-supplied ``sort=`` is not supported in v0; the backend returns
   422 if a ``sort`` query parameter is sent. The methods deliberately
   omit a ``sort`` argument for that reason.
-- ``direction="exact"`` is rejected by the backend with 422.
+- ``orientation`` is ``"as_queried"``, ``"opposite"`` or ``"any"``; any other value is rejected by the backend with 422.
 - ``include`` accepts a Python list and is serialized as repeated query
   parameters (``?include=a&include=b``).
 - Returned values are parsed JSON ``dict`` envelopes matching the

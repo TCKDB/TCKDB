@@ -114,7 +114,6 @@ def _bundle(
     links.append({"calculation_key": "p-sp", "role": "product_energy"})
     return {
         "species": species,
-        "reversible": True,
         "reactant_keys": reactant_keys,
         "product_keys": ["p"],
         "kinetics": [
@@ -290,8 +289,8 @@ def _deposit(client, smiles: str, multiplicity: int, level: dict, *, also: dict 
 def _standalone(declared: dict) -> dict:
     h = {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}
     return {
+        "reversible": False,
         "reaction": {
-            "reversible": False,
             "reactants": [h, dict(h)],
             "products": [{"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}}],
         },

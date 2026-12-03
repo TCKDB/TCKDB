@@ -923,7 +923,6 @@ def _build_reaction_context(
             ReactionEntry.public_ref.label("entry_ref"),
             ChemReaction.id.label("reaction_id"),
             ChemReaction.public_ref.label("reaction_ref"),
-            ChemReaction.reversible.label("reversible"),
             ChemReaction.reaction_family_id.label("family_id"),
         )
         .join(ChemReaction, ChemReaction.id == ReactionEntry.reaction_id)
@@ -940,21 +939,18 @@ def _build_reaction_context(
             )
         )
 
-    equation = _format_equation(session, row.entry_id, row.reversible)
+    equation = _format_equation(session, row.entry_id)
     return TransitionStateReactionContext(
         reaction_id=row.reaction_id,
         reaction_ref=row.reaction_ref,
         reaction_entry_id=row.entry_id,
         reaction_entry_ref=row.entry_ref,
         equation=equation,
-        reversible=row.reversible,
         family=family_name,
     )
 
 
-def _format_equation(
-    session: Session, reaction_entry_id: int, reversible: bool
-) -> str | None:
+def _format_equation(session: Session, reaction_entry_id: int) -> str | None:
     """Build ``"SMI + SMI <=> SMI + SMI"`` for the reaction entry.
 
     Reaction entries carry an *ordered* participant table
@@ -996,7 +992,7 @@ def _format_equation(
     products = [(r.participant_index, r.smiles) for r in rows if r.role == ReactionRole.product]
     if not reactants and not products:
         return None
-    return format_reaction_equation(reactants, products, reversible)
+    return format_reaction_equation(reactants, products)
 
 
 # ---------------------------------------------------------------------------

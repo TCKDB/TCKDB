@@ -78,27 +78,38 @@ def compress_species_stoichiometry(
     return dict(Counter(species_entry.species_id for species_entry in species_entries))
 
 
-def reaction_stoichiometry_hash(
-    *,
-    reversible: bool,
-    reactants: Mapping[int, int],
-    products: Mapping[int, int],
-) -> str:
-    """Build a canonical graph-identity hash for a reaction submission.
+def reaction_stoichiometry_hash(side_a: Mapping[int, int], side_b: Mapping[int, int]) -> str:
+    """The key of a graph reaction: its two sides, unordered.
 
-    :param reversible: Whether the submitted reaction is reversible.
-    :param reactants: Graph-layer reactant stoichiometry keyed by ``species_id``.
-    :param products: Graph-layer product stoichiometry keyed by ``species_id``.
-    :returns: SHA-256 hash of the canonicalized graph-identity payload.
+    A -> B and B -> A give one key, so they are one reaction.
+
+    :param side_a: Graph-layer stoichiometry of one side keyed by ``species_id``.
+    :param side_b: The same for the other side.
+    :returns: SHA-256 of the canonical payload.
     """
 
-    payload = {
-        "reversible": reversible,
-        "reactants": sorted(reactants.items()),
-        "products": sorted(products.items()),
-    }
-    encoded = json.dumps(payload, separators=(",", ":"), sort_keys=True)
+    sides = sorted([sorted([species_id, count] for species_id, count in side.items()) for side in (side_a, side_b)])
+    encoded = json.dumps({"v": 2, "sides": sides}, separators=(",", ":"), sort_keys=True)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+CODE_REACTION_REVERSIBLE_PARAMETER_REMOVED = "reaction_reversible_parameter_removed"
+
+
+def refuse_reversible_parameter(reversible: bool | None) -> None:
+    """Refuse the ``reversible`` query parameter, which no longer selects a reaction.
+
+    :raises CodedValueError: ``reaction_reversible_parameter_removed`` (422).
+    """
+    if reversible is None:
+        return
+    raise CodedValueError(
+        CODE_REACTION_REVERSIBLE_PARAMETER_REMOVED,
+        "reversible is not part of a reaction's identity and is no longer a query parameter. Omit it; whether a "
+        "rate is reversible is stated on each kinetics record.",
+        context={"field": "reversible"},
+        message_prefix=False,
+    )
 
 
 def _element_counts_for_species(species: Species) -> Counter[str]:
@@ -1003,10 +1014,9 @@ def _reaction_family_conflict(*, recorded: str | None, supplied: str | None) -> 
     )
 
 
-def _resolve_chem_reaction(
+def resolve_chem_reaction(
     session: Session,
     *,
-    reversible: bool,
     reaction_family: str | None = None,
     reaction_family_source_note: str | None = None,
     reactant_stoichiometry: Mapping[int, int],
@@ -1014,8 +1024,11 @@ def _resolve_chem_reaction(
 ) -> ChemReaction:
     """Resolve or create the graph-identity reaction layer for an upload.
 
+    The reaction is the unordered pair of the two sides: an upload written in the opposite
+    orientation of a stored reaction resolves to that reaction. A new row stores the reactants
+    as side 1 and the products as side 2; the numbers carry no meaning.
+
     :param session: Active SQLAlchemy session.
-    :param reversible: Whether the submitted reaction is reversible.
     :param reaction_family: Optional reaction-family label using RMG family names.
     :param reaction_family_source_note: Optional provenance note for non-canonical family labels.
     :param reactant_stoichiometry: Compressed reactant stoichiometry keyed by ``species_id``.
@@ -1042,11 +1055,7 @@ def _resolve_chem_reaction(
     )
     normalized_source_note = normalize_optional_text(reaction_family_source_note)
 
-    stoichiometry_hash = reaction_stoichiometry_hash(
-        reversible=reversible,
-        reactants=reactant_stoichiometry,
-        products=product_stoichiometry,
-    )
+    stoichiometry_hash = reaction_stoichiometry_hash(reactant_stoichiometry, product_stoichiometry)
     chem_reaction = session.scalar(
         select(ChemReaction).where(
             ChemReaction.stoichiometry_hash == stoichiometry_hash,
@@ -1085,7 +1094,6 @@ def _resolve_chem_reaction(
     try:
         with session.begin_nested():
             chem_reaction = ChemReaction(
-                reversible=reversible,
                 stoichiometry_hash=stoichiometry_hash,
                 reaction_family=resolved_reaction_family,
                 reaction_family_raw=reaction_family_raw,
@@ -1099,7 +1107,7 @@ def _resolve_chem_reaction(
                     ReactionParticipant(
                         reaction_id=chem_reaction.id,
                         species_id=species_id,
-                        role=ReactionRole.reactant,
+                        side=1,
                         stoichiometry=stoichiometry,
                     )
                 )
@@ -1109,7 +1117,7 @@ def _resolve_chem_reaction(
                     ReactionParticipant(
                         reaction_id=chem_reaction.id,
                         species_id=species_id,
-                        role=ReactionRole.product,
+                        side=2,
                         stoichiometry=stoichiometry,
                     )
                 )
@@ -1123,109 +1131,4 @@ def _resolve_chem_reaction(
             )
         )
 
-    return chem_reaction
-
-
-#: The code of the warning a deposit gets when a graph reaction with the same participants and the
-#: opposite ``reversible`` value already exists.
-W_REACTION_REVERSIBLE_TWIN = "reaction_reversible_twin"
-def _reaction_with_hash(session: Session, *, reversible: bool, reactants: Mapping[int, int], products: Mapping[int, int]):
-    return session.scalar(
-        select(ChemReaction).where(
-            ChemReaction.stoichiometry_hash
-            == reaction_stoichiometry_hash(reversible=reversible, reactants=reactants, products=products),
-            ChemReaction.merged_into_chem_reaction_id.is_(None),
-        )
-    )
-
-
-def reversible_twin(
-    session: Session,
-    *,
-    reversible: bool,
-    reactant_stoichiometry: Mapping[int, int],
-    product_stoichiometry: Mapping[int, int],
-) -> ChemReaction | None:
-    """The stored graph reaction with these participants and the *opposite* ``reversible`` value, if any.
-
-    ``reversible`` is part of a graph reaction's identity (the stoichiometry hash), so one set of
-    participants stored as reversible and as irreversible is two rows. This finds the other row.
-    """
-    return _reaction_with_hash(
-        session,
-        reversible=not reversible,
-        reactants=reactant_stoichiometry,
-        products=product_stoichiometry,
-    )
-
-
-def inherit_reversible(
-    session: Session,
-    *,
-    reactant_stoichiometry: Mapping[int, int],
-    product_stoichiometry: Mapping[int, int],
-) -> bool | None:
-    """The ``reversible`` value of the one stored graph reaction with these participants, else ``None``.
-
-    A deposit that does not say whether its reaction is reversible has made no claim, so it must
-    neither create a reaction to carry a guess nor be given a default: it joins the single stored
-    reaction with its participants. With none stored, or with both twins stored, there is nothing
-    to inherit and the caller refuses, asking the producer to state it.
-    """
-    reversible_row = _reaction_with_hash(
-        session, reversible=True, reactants=reactant_stoichiometry, products=product_stoichiometry
-    )
-    irreversible_row = _reaction_with_hash(
-        session, reversible=False, reactants=reactant_stoichiometry, products=product_stoichiometry
-    )
-    if reversible_row is not None and irreversible_row is None:
-        return True
-    if irreversible_row is not None and reversible_row is None:
-        return False
-    return None
-
-
-def resolve_chem_reaction(
-    session: Session,
-    *,
-    reversible: bool,
-    reaction_family: str | None = None,
-    reaction_family_source_note: str | None = None,
-    reactant_stoichiometry: Mapping[int, int],
-    product_stoichiometry: Mapping[int, int],
-    warnings_out: list | None = None,
-) -> ChemReaction:
-    """Resolve or create the graph-identity reaction layer for an upload.
-
-    :param warnings_out: Optional sink. When a graph reaction with the same participants and the
-        opposite ``reversible`` value is stored, a ``reaction_reversible_twin`` warning is appended:
-        the deposit is accepted and attached to the reaction it named, and the
-        depositor is told the other one exists. Identity is unchanged.
-    :returns: Existing or newly created ``ChemReaction`` row.
-    """
-    chem_reaction = _resolve_chem_reaction(
-        session,
-        reversible=reversible,
-        reaction_family=reaction_family,
-        reaction_family_source_note=reaction_family_source_note,
-        reactant_stoichiometry=reactant_stoichiometry,
-        product_stoichiometry=product_stoichiometry,
-    )
-    if warnings_out is not None:
-        twin = reversible_twin(
-            session,
-            reversible=reversible,
-            reactant_stoichiometry=reactant_stoichiometry,
-            product_stoichiometry=product_stoichiometry,
-        )
-        if twin is not None:
-            from tckdb_schemas.upload_warning import UploadWarning
-
-            warnings_out.append(
-                UploadWarning.from_code(
-                    field="reaction.reversible",
-                    code=W_REACTION_REVERSIBLE_TWIN,
-                    context={"reversible": bool(reversible), "twin_ref": twin.public_ref},
-                )
-            )
     return chem_reaction

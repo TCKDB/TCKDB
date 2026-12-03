@@ -9,11 +9,10 @@ from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
 from app.api.server_faults import ServerFaultRoute, caller_input
-from app.db.models.common import RecordReviewStatus
+from app.db.models.common import ReactionOrientationQuery, RecordReviewStatus
 from app.schemas.reads.removed_parameters import REACTIONS as _REMOVED_PARAMETERS
 from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_reactions import (
-    ReactionDirectionQuery,
     ReactionMatchMode,
     ReactionSearchRequest,
     ScientificReactionSearchResponse,
@@ -32,7 +31,7 @@ def reaction_search_get(
     session: Session = Depends(get_db),
     reactants: list[str] | None = Query(None),
     products: list[str] | None = Query(None),
-    direction: ReactionDirectionQuery = Query(ReactionDirectionQuery.either),
+    orientation: ReactionOrientationQuery = Query(ReactionOrientationQuery.any),
     match: ReactionMatchMode = Query(ReactionMatchMode.contains),
     family: str | None = Query(None),
     reaction_ref: str | None = Query(None),
@@ -49,7 +48,8 @@ def reaction_search_get(
     """Discover reaction entries by reactants/products with availability + trust.
 
     Repeated ``reactants=`` and ``products=`` are accepted and preserve list
-    order. ``direction=exact`` is rejected (v0). ``sort=`` is rejected (v0).
+    order. ``orientation`` (``as_queried``, ``opposite``, default ``any``) says how a returned entry may be
+    written relative to the query; each record carries ``entry_orientation``. ``sort=`` is rejected (v0).
 
     ``match=contains`` (the default) means set containment per role, so
     ``?reactants=NN`` returns every reaction with NN among its reactants and
@@ -61,7 +61,7 @@ def reaction_search_get(
         ReactionSearchRequest,
         reactants=reactants or [],
         products=products or [],
-        direction=direction,
+        orientation=orientation,
         match=match,
         family=family,
         reaction_ref=reaction_ref,

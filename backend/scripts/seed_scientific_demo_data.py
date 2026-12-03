@@ -295,7 +295,7 @@ def _make_chem_reaction(
     """
     from collections import Counter
 
-    rxn = ChemReaction(reversible=True)
+    rxn = ChemReaction()
     session.add(rxn)
     session.flush()
 
@@ -307,7 +307,7 @@ def _make_chem_reaction(
             ReactionParticipant(
                 reaction_id=rxn.id,
                 species_id=species_id,
-                role=ReactionRole.reactant,
+                side=1,
                 stoichiometry=count,
             )
         )
@@ -316,7 +316,7 @@ def _make_chem_reaction(
             ReactionParticipant(
                 reaction_id=rxn.id,
                 species_id=species_id,
-                role=ReactionRole.product,
+                side=2,
                 stoichiometry=count,
             )
         )

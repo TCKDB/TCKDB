@@ -1725,19 +1725,22 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("kinetics_protocol_calculation_owner_mismatch", 422, Surface.coded_exception,
             "backend/app/services/kinetics_declaration_resolution.py",
             shape=Shape.relationship),
-    ApiCode("kinetics_reversible_contradicts_reaction", 422, Surface.coded_exception,
-            "backend/app/services/kinetics_resolution.py",
+    ApiCode("reaction_reversible_parameter_removed", 422, Surface.coded_exception,
+            "backend/app/services/reaction_resolution.py",
+            note=(
+                "The reversible query parameter of the reaction lookups and the reaction list. A reaction's "
+                "identity holds no reversibility; each kinetics record states its own."
+            )),
+    ApiCode("reactant_side_not_a_side_of_entry", 422, Surface.coded_exception,
+            "backend/app/services/kinetics_selection/public.py",
             shape=Shape.relationship,
             note=(
-                "A kinetics record states reversible and its reaction states the other value. "
-                "context.kinetics_reversible and context.reaction_reversible are the two values. "
-                "An omitted kinetics reversible is always accepted."
+                "A kinetics selection names the side its rate consumes as species-entry refs. They must be one "
+                "whole side of the reaction entry; context.sides lists both."
             )),
     ApiCode("kinetics_selection_population_too_large", 422, Surface.coded_exception,
             "backend/app/services/kinetics_selection/loader.py",
             note="context.visible_candidates and context.limit; the search is refused, never truncated."),
-    ApiCode("reaction_reversible_required", 422, Surface.coded_exception,
-            "backend/app/workflows/reaction.py"),
     ApiCode("last_admin_demotion", 409, Surface.message_prefix,
             "backend/app/api/routes/admin.py",
             note=(
@@ -3335,8 +3338,6 @@ CATALOGUE: tuple[ApiCode, ...] = (
             )),
     ApiCode("unsafe_lowest_energy_comparison", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/species_calculations_search.py"),
-    ApiCode("unsupported_direction", 422, Surface.message_prefix,
-            "backend/app/services/scientific_read/reactions.py"),
     ApiCode("unsupported_filter", 422, Surface.coded_exception,
             "backend/app/api/error_contract.py"),
     ApiCode("unsupported_ranking_for_calculation_type", 422, Surface.message_prefix,

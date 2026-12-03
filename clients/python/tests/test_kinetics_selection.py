@@ -21,7 +21,7 @@ from tckdb_client.errors import TCKDBHTTPError
 
 ENTRY = "rxe_abc123def456"
 QUESTION = {
-    "direction": "forward",
+    "reactant_side": ["spe_h", "spe_ch4"],
     "target": {"kind": "whole_reaction"},
     "coefficient_basis": "elementary_coefficient",
     "temperature_min_k": 500.0,
@@ -90,7 +90,7 @@ def test_an_integer_or_wrong_prefix_ref_is_refused_before_any_request(bad):
 def test_the_question_is_required():
     seen, handler = _recorder()
     with _client(handler) as client, pytest.raises(TypeError):
-        client.select_reaction_kinetics(ENTRY, direction="forward")  # type: ignore[call-arg]
+        client.select_reaction_kinetics(ENTRY, reactant_side=["spe_h", "spe_ch4"])  # type: ignore[call-arg]
     assert seen == []
 
 

@@ -31,7 +31,6 @@ from app.db.models.common import (
     ConformerAssignmentScopeKind,
     ConformerSelectionKind,
     MoleculeKind,
-    ReactionRole,
     ScientificOriginKind,
     SpeciesEntryReviewRole,
     SpeciesEntryStateKind,
@@ -139,20 +138,6 @@ class Species(Base, TimestampMixin, PublicRefMixin):
             name="not_merged_into_itself",
         ),
     )
-
-    @property
-    def as_reactant_in(self) -> list["ReactionParticipant"]:
-        """Return reaction-participant rows where this species is a reactant."""
-        return [
-            rp for rp in self.reaction_participants if rp.role == ReactionRole.reactant
-        ]
-
-    @property
-    def as_product_in(self) -> list["ReactionParticipant"]:
-        """Return reaction-participant rows where this species is a product."""
-        return [
-            rp for rp in self.reaction_participants if rp.role == ReactionRole.product
-        ]
 
 
 class SpeciesEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):

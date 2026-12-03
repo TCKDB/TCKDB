@@ -81,12 +81,19 @@ def test_a_null_pressure_context_is_not_established_pressure_independence():
 # -- direction, target, representation ----------------------------------------------------------
 
 
-def test_reverse_request_does_not_take_a_forward_record_and_a_net_rate_is_unsupported():
+def test_reverse_request_does_not_take_a_forward_record():
     reverse = request(direction=KineticsDirection.reverse)
     a = verdict(norm(), reverse)
     assert a.applicability is A.incompatible and {"direction_mismatch", "determination_direction_mismatch"} <= codes(a)
-    assert verdict(norm(direction="net")).applicability is A.unsupported
-    assert "net_rate_unsupported" in codes(verdict(norm(direction="net")))
+
+
+def test_a_request_on_an_entry_with_equal_sides_takes_a_record_of_either_direction():
+    either = request(direction=None)
+    for direction in ("forward", "reverse"):
+        a = verdict(norm(direction=direction, determination=determination(direction=direction)), either)
+        assert not {"direction_mismatch", "determination_direction_mismatch"} & codes(a)
+    # A record that states none is still unresolved.
+    assert "direction_not_recorded" in codes(verdict(norm(direction=None), either))
 
 
 def test_an_additive_component_is_unsupported_for_a_total_rate():
@@ -427,9 +434,14 @@ def test_a_collider_is_not_required_when_it_is_not_material():
 
 
 def test_incompatible_outranks_unsupported_outranks_unresolved():
-    a = verdict(norm(direction="net", applicability=applicability(phase="liquid", coefficient_basis=None)))
+    a = verdict(
+        norm(
+            representation_role="additive_component",
+            applicability=applicability(phase="liquid", coefficient_basis=None),
+        )
+    )
     assert a.applicability is A.incompatible
-    b = verdict(norm(direction="net", applicability=applicability(coefficient_basis=None)))
+    b = verdict(norm(representation_role="additive_component", applicability=applicability(coefficient_basis=None)))
     assert b.applicability is A.unsupported
     assert {r.applicability for r in b.reasons} == {A.unsupported, A.unresolved}
 

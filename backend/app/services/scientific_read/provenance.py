@@ -243,7 +243,6 @@ def get_reaction_full(
         reaction_ref=chem.public_ref if chem is not None else "",
         deposit_position=reaction_entry_deposit_positions(session, [entry.id])[entry.id],
         equation=_format_entry_equation(session, entry, chem),
-        reversible=chem.reversible if chem else True,
         family=family_name,
         review=entry_badge,
         atom_maps=atom_map_badges,
@@ -1632,5 +1631,4 @@ def _format_entry_equation(
     return format_reaction_equation(
         [(idx, smiles) for role, idx, smiles in rows if role == ReactionRole.reactant],
         [(idx, smiles) for role, idx, smiles in rows if role == ReactionRole.product],
-        chem is None or chem.reversible,
     )

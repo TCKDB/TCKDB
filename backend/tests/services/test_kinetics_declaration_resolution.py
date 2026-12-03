@@ -57,15 +57,15 @@ def world(db_session):
     h = make_species_entry(db_session, make_species(db_session, smiles="[H]", multiplicity=2, inchi_key=next_inchi_key("SRH")))
     h2 = make_species_entry(db_session, make_species(db_session, smiles="[H][H]", multiplicity=1, inchi_key=next_inchi_key("SRI")))
     stranger = make_species_entry(db_session, make_species(db_session, smiles="CC", multiplicity=1, inchi_key=next_inchi_key("SRS")))
-    reaction = make_chem_reaction(db_session, reactants=[h.species, h.species], products=[h2.species], reversible=False)
+    reaction = make_chem_reaction(db_session, reactants=[h.species, h.species], products=[h2.species])
     entry = make_reaction_entry(db_session, reaction=reaction, reactant_entries=[h, h], product_entries=[h2])
     other = make_reaction_entry(db_session, reaction=reaction, reactant_entries=[h, h], product_entries=[h2])
     ts_entry = make_transition_state_entry(
         db_session, transition_state=make_transition_state(db_session, reaction_entry=entry), multiplicity=2
     )
-    foreign_reaction = make_chem_reaction(db_session, reactants=[h2.species], products=[h.species, h.species], reversible=False)
+    foreign_reaction = make_chem_reaction(db_session, reactants=[stranger.species], products=[h.species, h.species])
     foreign_entry = make_reaction_entry(
-        db_session, reaction=foreign_reaction, reactant_entries=[h2], product_entries=[h, h]
+        db_session, reaction=foreign_reaction, reactant_entries=[stranger], product_entries=[h, h]
     )
     foreign_ts = make_transition_state_entry(
         db_session, transition_state=make_transition_state(db_session, reaction_entry=foreign_entry), multiplicity=2

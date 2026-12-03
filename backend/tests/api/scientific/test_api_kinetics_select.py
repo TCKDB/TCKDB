@@ -24,13 +24,20 @@ PREFERRED = {"version": 1, "method_kind": "saddle_point_tst"}
 YIELDING = {"version": 1, "method_kind": "variational_tst"}
 
 BASE = {
-    "direction": "forward",
     "target": {"kind": "whole_reaction"},
     "coefficient_basis": "elementary_coefficient",
     "temperature_min_k": 500.0,
     "temperature_max_k": 1500.0,
     "pressure": {"kind": "independent"},
 }
+
+
+@pytest.fixture(autouse=True)
+def _reactant_side(world):
+    """Every request here asks for the rate that consumes the entry's reactants as written, H + CH4."""
+    BASE["reactant_side"] = [world.h.public_ref, world.ch4.public_ref]
+    yield
+    del BASE["reactant_side"]
 
 
 def body(**changes):
@@ -96,7 +103,8 @@ def test_the_response_echoes_the_normalised_request_and_the_effective_floor(clie
     out = post(client, world.entry, body(phase="gas", quantity="rate_coefficient")).json()
     echo = out["request"]
     assert echo["reaction_entry_ref"] == world.entry.public_ref
-    assert echo["quantity"] == "rate_coefficient" and echo["phase"] == "gas" and echo["direction"] == "forward"
+    assert echo["quantity"] == "rate_coefficient" and echo["phase"] == "gas" and echo["resolved_direction"] == "forward"
+    assert echo["reactant_side"] == [world.h.public_ref, world.ch4.public_ref]
     assert echo["target"] == {"kind": "whole_reaction", "transition_state_entry_ref": None, "network_ref": None, "channel_key": None}
     assert echo["pressure"] == {"kind": "independent", "min_bar": None, "max_bar": None}
     assert echo["collider"] is None and echo["policy"] == "default" and echo["mode"] == "all"
@@ -177,8 +185,9 @@ def test_every_policy_is_administrative_and_the_method_preferred_policy_is_retir
     "changes",
     [
         {"phase": "liquid"},
-        {"direction": "net"},
-        {"direction": "sideways"},
+        {"direction": "forward"},  # replaced by reactant_side
+        {"reactant_side": []},
+        {"reactant_side": "spe_x"},
         {"quantity": "rate_of_progress"},
         {"temperature_min_k": 0},
         {"temperature_min_k": -3.0},
@@ -230,7 +239,7 @@ def test_the_path_takes_a_public_reaction_entry_ref_and_refuses_an_integer_or_an
 
 
 def test_post_search_fields_must_be_in_the_body(client, world):
-    response = client.post(url(world.entry) + "?direction=forward", json=body())
+    response = client.post(url(world.entry) + "?reactant_side=spe_x", json=body())
     assert response.status_code == 422 and "post_search_fields_must_be_in_body" in response.text
 
 
@@ -367,7 +376,7 @@ def test_the_manifest_route_downloads_the_same_decision_and_replays_without_the_
     assert wire["outcome"] == select["outcome"] == "incomparable_alternatives"
     assert wire["decision"]["fronts"] == select["fronts"]
     assert wire["policy"] == {"name": "kinetics_selection", "version": 1}
-    assert wire["format"] == {"name": "kinetics_selection_manifest", "version": 5}
+    assert wire["format"] == {"name": "kinetics_selection_manifest", "version": 6}
     assert wire["snapshot_isolation"] in {"read committed", "repeatable read", "serializable"}
     assert "max_candidates" not in wire["request"] and wire["request"]["profile"] == "exploratory"
     assert replay_matches(wire)
@@ -560,14 +569,14 @@ def test_a_single_collider_is_sent_to_the_service_without_a_fraction_and_a_mixtu
     single = KineticsSelectionRequest.model_validate(
         body(pressure={"kind": "finite", "min_bar": 1.0, "max_bar": 1.0}, collider={"components": [{"species_ref": "spc_n2"}]})
     )
-    assert public_module.to_service_request(single).collider.mole_fractions is None
+    assert public_module.to_service_request(single, direction=None).collider.mole_fractions is None
     mixture = KineticsSelectionRequest.model_validate(
         body(
             pressure={"kind": "finite", "min_bar": 1.0, "max_bar": 1.0},
             collider={"components": [{"species_ref": "spc_n2", "mole_fraction": 0.5}, {"species_ref": "spc_ar", "mole_fraction": 0.5}]},
         )
     )
-    assert public_module.to_service_request(mixture).collider.mole_fractions == (0.5, 0.5)
+    assert public_module.to_service_request(mixture, direction=None).collider.mole_fractions == (0.5, 0.5)
 
 
 # -- the request schema refuses by itself, whatever the layers below would also say -------------------------------

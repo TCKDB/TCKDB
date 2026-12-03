@@ -25,6 +25,23 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## One reaction for both orientations (Unreleased)
+
+Breaking for uploads, searches and kinetics selection.
+
+- A stored reaction is the unordered pair of its two sides: `A -> B` and `B -> A` are one reaction, with one public ref. The way a reaction is written stays on each reaction entry, the direction of a rate (`forward` or `reverse`, relative to its entry) on each kinetics record.
+- A reaction no longer states whether it is reversible. `reversible` is refused (422) on the reaction of every upload route and is gone from every read. A kinetics record states it (`reversible`, optional, no default), and nothing compares it with anything. `kinetics_reversible_contradicts_reaction`, `reaction_reversible_required`, `unsupported_direction` (never returned) and the warning `reaction_reversible_twin` are removed.
+- `net` is no longer a kinetics direction, and `net_of_entry` is no longer a `rate_orientation.basis`.
+- Reaction search, reaction browse and kinetics search take `orientation` (`as_queried`, `opposite`, `any`) in place of `direction`; the old parameter is refused with `parameter_renamed`. Each record carries `entry_orientation` (`as_queried`, `opposite`, `symmetric`) in place of `matched_direction`. Search defaults to `any`, browse to `as_queried`.
+- `GET /lookup/reaction` and `GET /lookup/reaction-kinetics` return the entries of the one reaction written either way; each entry carries `orientation_vs_query`. The `reversible` query parameter of these routes and of `GET /reactions` is refused with `reaction_reversible_parameter_removed` (422).
+- Kinetics selection (`POST /scientific/reaction-entries/{ref}/kinetics/select` and `/manifest`) takes `reactant_side`, the species-entry refs the rate must consume, one per molecule, in place of `direction`. It must be one whole side of the entry, else `reactant_side_not_a_side_of_entry` (422; `context.reaction_entry_ref`, `context.sides`). The response echoes `reactant_side` and `resolved_direction` (null when the entry's two sides are the same species entries, where a record of either direction answers). The manifest format is version 6.
+- CHEMKIN export: the arrow is `=>` only when the record states `reversible: false`, else `<=>`; a record that states nothing is listed as a `kinetics_reversible` gap. The selected-model and ML export formats are version 3: a reaction record carries no `reversible`.
+- A reaction equation is written with `<=>` on every read.
+- The cross-entry kinetics consistency check pairs a forward and a reverse rate of one reaction whichever entries they are stored on, and names why a pair cannot be compared: `direction_not_recorded`, `different_reactions`, `not_opposite_directions`, `species_entries_differ`.
+- `Species.as_reactant_in` and `Species.as_product_in` are removed.
+- Migration `c4a8e1f7d2b6`: copies a reaction's `reversible = false` to each of its kinetics records that states none, then drops `chem_reaction.reversible`; replaces `reaction_participant.role` by `side` (1 or 2; the number has no meaning); gives every live reaction the key of its two sides and merges the live rows that share one (the oldest survives, the others forward to it and hand it their reaction entries; nothing is deleted and no public ref changes); removes `net` from `kinetics_direction`. It stops before any change, listing public refs, on a `net` kinetics or determination row, a live reaction with no key or no participant, a participant that is a merged-away species, a merge that would be a second hop, or a merge of reactions that state different families. The downgrade refuses once a reaction exists.
+- `tckdb-schemas` 0.185.0, `tckdb-client` 0.230.0, `tckdb-mcp` 0.20.0.
+
 ## Cantera YAML export (Unreleased)
 
 - `POST /scientific/export/cantera` returns a zip of `mechanism.yaml` (a Cantera YAML input file) and `manifest.json`. It takes the request body of `POST /scientific/export/chemkin` and makes the same selection: the same named records, review floor, read profile, refusals (`export_selection_ambiguous`, `export_ref_unmatched`, `export_no_reaction_direction`) and count headers. `export_no_reaction_direction` is decided before either format drops a reaction of its own, so both formats refuse the same requests with it. Curator or admin only.

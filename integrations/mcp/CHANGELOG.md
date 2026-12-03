@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0 - 2026-12-03
+
+Breaking. Needs a server with the orientation-free reaction key.
+
+- `tckdb_search_reactions` and `tckdb_search_kinetics` take `orientation` (`as_queried`, `opposite`, `any`) in place of `direction`.
+- `tckdb_select_reaction_entry_kinetics` takes `reactant_side` (a non-empty list of `spe_` refs, one per molecule) in place of `direction`. A list that is empty or names another kind of ref is refused before any request is sent.
+
 ## 0.19.0 - 2026-12-03
 
 The network-solve search and record tools accept four more `include` tokens the server already serves: `state_energies`, `channel_barriers`, `collision_parameters` (the Lennard-Jones parameters a solve used per species, with the transport record they are from) and `channel_treatments` (the rate treatment of each channel path).

@@ -548,7 +548,6 @@ class NetworkMicroReactionIn(SchemaBase):
     """An elementary reaction step in the network (ME input).
 
     :param key: Local key for this micro reaction.
-    :param reversible: Whether this elementary step is reversible.
     :param reaction_family: Optional reaction-family label.
     :param reaction_family_source_note: Required when ``reaction_family`` is non-canonical.
     :param reactants: Ordered reactant participants.
@@ -557,7 +556,6 @@ class NetworkMicroReactionIn(SchemaBase):
     """
 
     key: str = Field(min_length=1)
-    reversible: bool = True
     reaction_family: str | None = None
     reaction_family_source_note: str | None = None
     reactants: list[MicroReactionParticipantUpload] = Field(min_length=1)

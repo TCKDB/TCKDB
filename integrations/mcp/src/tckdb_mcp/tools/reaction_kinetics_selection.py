@@ -11,7 +11,7 @@ Policy choices enforced here (in addition to server-side validation):
 
 - Public refs only. ``reaction_entry_ref`` must start with ``rxe_``; a transition state entry, network and collider
   species are named by ``tse_``, ``net_`` and ``spc_`` refs. Integer-id fields are rejected with a teaching error.
-- The question is required and is never defaulted by this tool: direction, target, coefficient basis, temperature
+- The question is required and is never defaulted by this tool: reactant side, target, coefficient basis, temperature
   window and pressure. Whether the question is well posed (a finite pressure needs a collider, mole fractions sum to
   one, ...) is the server's rule, so the server's own refusal reaches the agent.
 - ``max_candidates``, ``limit``, ``offset`` and any pagination argument are rejected: the 500-candidate cap is the
@@ -44,7 +44,7 @@ TOOL_NAME = "tckdb_select_reaction_entry_kinetics"
 TOOL_DESCRIPTION = (
     "Select which stored kinetics record of a reaction_entry to use for one stated gas-phase rate-coefficient "
     "question, with the reason. Requires a public reaction_entry_ref (starts with 'rxe_') and the whole question: "
-    "direction (forward or reverse), target (whole_reaction, or a resolved_channel with a transition state entry or "
+    "reactant_side (the 'spe_' refs the rate must consume, one per molecule: one side of the entry), target (whole_reaction, or a resolved_channel with a transition state entry or "
     "a network channel), coefficient_basis, a temperature window and a pressure (independent, high_pressure_limit "
     "or finite); a finite pressure or a composition-effective coefficient also needs a collider. Read-only. Returns "
     "the server response unchanged: report its 'outcome' and 'basis' verbatim. 'incomparable_alternatives' means several "
@@ -54,7 +54,6 @@ TOOL_DESCRIPTION = (
     "that did not compete."
 )
 
-DIRECTIONS = ("forward", "reverse")
 TARGET_KINDS = ("whole_reaction", "resolved_channel")
 BASES = ("elementary_coefficient", "third_body_kernel", "composition_effective_coefficient")
 PRESSURE_KINDS = ("independent", "high_pressure_limit", "finite")
@@ -66,7 +65,7 @@ _ACCEPTED_FIELDS: frozenset[str] = frozenset(
     {
         "reaction_entry_ref",
         "quantity",
-        "direction",
+        "reactant_side",
         "target",
         "coefficient_basis",
         "temperature_min_k",
@@ -92,7 +91,7 @@ INPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": [
         "reaction_entry_ref",
-        "direction",
+        "reactant_side",
         "target",
         "coefficient_basis",
         "temperature_min_k",
@@ -112,10 +111,15 @@ INPUT_SCHEMA: dict[str, Any] = {
             "enum": ["rate_coefficient"],
             "description": "Must be 'rate_coefficient' if given; this endpoint answers nothing else.",
         },
-        "direction": {
-            "type": "string",
-            "enum": list(DIRECTIONS),
-            "description": "Relative to the reaction entry's stored reactant-to-product orientation.",
+        "reactant_side": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "pattern": "^spe_[A-Za-z0-9_-]+$", "maxLength": PUBLIC_REF_MAX_LENGTH},
+            "description": (
+                "The species entries the rate must consume, as public 'spe_' refs, one per molecule (repeat a ref "
+                "for a stoichiometry above one). It must be one whole side of the reaction entry; the response's "
+                "request.resolved_direction says which. Anything else is refused by the server."
+            ),
         },
         "target": {
             "type": "object",
@@ -243,7 +247,7 @@ def run(
         args.get("reaction_entry_ref"), field_name="reaction_entry_ref", expected_prefix="rxe_"
     )
     body: dict[str, Any] = {
-        "direction": _enum(args, "direction", DIRECTIONS, required=True),
+        "reactant_side": _validate_reactant_side(args.get("reactant_side")),
         "target": _validate_target(args.get("target")),
         "coefficient_basis": _enum(args, "coefficient_basis", BASES, required=True),
         "temperature_min_k": _number(args, "temperature_min_k", required=True),
@@ -277,6 +281,15 @@ def run(
     quoted_ref = quote(reaction_entry_ref, safe="")
     url = client.scientific_url(f"/scientific/reaction-entries/{quoted_ref}/kinetics/select")
     return client.post_json(url, body, params={"profile": profile})
+
+
+def _validate_reactant_side(value: Any) -> list[str]:
+    if not isinstance(value, list) or not value:
+        raise invalid_input("reactant_side is required: the 'spe_' refs the rate must consume, one per molecule")
+    for ref in value:
+        if not isinstance(ref, str) or not ref.startswith("spe_"):
+            raise invalid_input(f"reactant_side entries must be species-entry refs starting with 'spe_'; got {ref!r}")
+    return list(value)
 
 
 def _enum(args: dict[str, Any], name: str, allowed: tuple[str, ...], *, required: bool) -> Any:

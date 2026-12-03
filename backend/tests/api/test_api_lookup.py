@@ -248,7 +248,6 @@ class TestSpeciesLookupIdentityKey:
 
     def test_reaction_lookup_resolves_participants_on_the_identity_key(self, client):
         payload = {
-            "reversible": True,
             "reactants": [
                 {"species_entry": {"smiles": "CC#C", "charge": 0, "multiplicity": 1}},
                 {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},
@@ -626,7 +625,6 @@ class TestSelectionModes:
 
 def _reaction_payload() -> dict:
     return {
-        "reversible": True,
         "reaction_family": "intra_H_migration",
         "reactants": [
             {"species_entry": {"smiles": "CC=O", "charge": 0, "multiplicity": 1}},
@@ -682,12 +680,37 @@ class TestReactionLookup:
             },
         )
         rxn = next(r for r in resp.json()["results"] if r["resource_type"] == "reaction")
-        assert rxn["summary"]["reversible"] is True
+        assert "reversible" not in rxn["summary"]
         assert rxn["links"]["self"].startswith("/api/v1/reactions/")
         # The identifier is what a client filters on; the display name is
         # derived at read time and is never stored.
         assert rxn["summary"]["reaction_family"] == "intra_H_migration"
         assert rxn["summary"]["reaction_family_display"] == "Intra Hydrogen migration"
+
+    def test_the_reaction_is_found_whichever_way_round_it_is_asked_for(self, client):
+        client.post("/api/v1/uploads/reactions", json=_reaction_payload())
+
+        def entries(reactants: str, products: str) -> list[tuple[int, str]]:
+            resp = client.get(
+                "/api/v1/lookup/reaction",
+                params={
+                    "reactants": reactants,
+                    "products": products,
+                    "reactant_multiplicities": 1,
+                    "product_multiplicities": 1,
+                },
+            )
+            assert resp.json()["match"]["status"] == "exact"
+            return [
+                (r["summary"]["reaction_entry_id"], r["summary"]["orientation_vs_query"])
+                for r in resp.json()["results"]
+                if r["resource_type"] == "reaction_entry"
+            ]
+
+        ((written_id, written),) = entries("CC=O", "C=CO")
+        ((swapped_id, swapped),) = entries("C=CO", "CC=O")
+        assert written_id == swapped_id
+        assert (written, swapped) == ("as_queried", "opposite")
 
     def test_entry_includes_participant_structure(self, client):
         client.post("/api/v1/uploads/reactions", json=_reaction_payload())

@@ -171,7 +171,6 @@ class ReactionEntrySummary(BaseModel):
     reaction_ref: str
     deposit_position: int
     equation: str
-    reversible: bool
     family: str | None = None
     review: RecordReviewBadge
     atom_maps: list[ReactionAtomMapBadge] = Field(default_factory=list)

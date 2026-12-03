@@ -74,7 +74,7 @@ def _create_species_entry(session: Session) -> int:
 
 def _create_ts_entry(session: Session) -> int:
     reaction_id = session.connection().execute(
-        text("INSERT INTO chem_reaction (reversible) VALUES (true) RETURNING id")
+        text("INSERT INTO chem_reaction DEFAULT VALUES RETURNING id")
     ).scalar_one()
     reaction_entry_id = session.connection().execute(
         text(

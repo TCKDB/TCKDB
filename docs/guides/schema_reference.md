@@ -478,11 +478,12 @@ the gap.
 |---|---|---|---|---|---|---|
 | `reaction_id` | BIGINT | no | — | chem_reaction.id | — | not documented |
 | `species_id` | BIGINT | no | — | species.id | — | not documented |
-| `role` | ReactionRole (enum) | no | — | — | `reactant`, `product` | not documented |
+| `side` | SMALLINT | no | — | — | — | not documented |
 | `stoichiometry` | SMALLINT | no | — | — | — | not documented |
 
 **Check constraints:**
 
+- `ck_reaction_participant_side_1_or_2`: `side IN (1, 2)`
 - `ck_reaction_participant_stoichiometry_ge_1`: `stoichiometry >= 1`
 
 ### `software`
@@ -1805,7 +1806,6 @@ the gap.
 | `id` | BIGINT | no | — | — | — | not documented |
 | `stoichiometry_hash` | CHAR(64) | yes | — | — | — | not documented |
 | `merged_into_chem_reaction_id` | BIGINT | yes | — | chem_reaction.id | — | not documented |
-| `reversible` | BOOLEAN | no | — | — | — | not documented |
 | `reaction_family_id` | BIGINT | yes | — | reaction_family.id | — | not documented |
 | `reaction_family_raw` | TEXT | yes | — | — | — | not documented |
 | `reaction_family_source_note` | TEXT | yes | — | — | — | not documented |
@@ -2145,7 +2145,7 @@ the gap.
 | `reaction_entry_id` | BIGINT | no | — | reaction_entry.id | — | not documented |
 | `scientific_origin` | ScientificOriginKind (enum) | no | — | — | `computed`, `experimental`, `estimated` | not documented |
 | `model_kind` | KineticsModelKind (enum) | no | modified_arrhenius | — | `arrhenius`, `modified_arrhenius`, `multi_arrhenius`, `lindemann`, `troe`, `sri`, `plog`, `chebyshev` | not documented |
-| `direction` | KineticsDirection (enum) | yes | — | — | `forward`, `reverse`, `net` | not documented |
+| `direction` | KineticsDirection (enum) | yes | — | — | `forward`, `reverse` | not documented |
 | `reversible` | BOOLEAN | yes | — | — | — | not documented |
 | `is_third_body` | BOOLEAN | no | false | — | — | not documented |
 | `determination_id` | BIGINT | yes | — | kinetics_determination.id | — | not documented |
@@ -2261,7 +2261,7 @@ the gap.
 |---|---|---|---|---|---|---|
 | `id` | BIGINT | no | — | — | — | not documented |
 | `reaction_entry_id` | BIGINT | no | — | reaction_entry.id | — | not documented |
-| `direction` | KineticsDirection (enum) | no | — | — | `forward`, `reverse`, `net` | not documented |
+| `direction` | KineticsDirection (enum) | no | — | — | `forward`, `reverse` | not documented |
 | `target_kind` | KineticsDeterminationTargetKind (enum) | no | — | — | `whole_reaction`, `resolved_channel` | not documented |
 | `target_transition_state_entry_id` | BIGINT | yes | — | transition_state_entry.id | — | not documented |
 | `target_network_channel_id` | BIGINT | yes | — | network_channel.id | — | not documented |

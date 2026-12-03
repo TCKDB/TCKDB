@@ -64,7 +64,6 @@ def _assert_code(response, expected: str) -> dict:
 
 def _reaction_payload(reactants: list[dict], products: list[dict]) -> dict:
     return {
-        "reversible": True,
         "reactants": [{"species_entry": entry} for entry in reactants],
         "products": [{"species_entry": entry} for entry in products],
     }
@@ -981,7 +980,6 @@ def _bundle(
             _bundle_species("h", "[H]", 2, _XYZ_H),
             _bundle_species("ch4", "C", 1, _XYZ_CH4),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "transition_state": transition_state,
@@ -1435,7 +1433,6 @@ PROVED_IN: dict[str, str] = {
     "sp_energy_component_total_mismatch": "api/test_api_sp_energy_components.py",
     "sp_energy_components_do_not_sum": "api/test_api_sp_energy_components.py",
     "kinetics_declaration_contradicts_record": "api/test_api_kinetics_declarations.py",
-    "kinetics_reversible_contradicts_reaction": "api/test_api_rate_orientation.py",
     "kinetics_determination_mismatch": "api/test_api_kinetics_declarations.py",
     "statmech_model_declaration_mismatch": "api/test_api_statmech_model_declaration.py",
     "structure_determination_mismatch": "api/test_api_structure_declarations.py",

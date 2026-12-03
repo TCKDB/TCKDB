@@ -77,8 +77,8 @@ def _statmech_payload(**overrides) -> dict:
 
 def _kinetics_payload(**overrides) -> dict:
     base: dict = {
+        "reversible": False,
         "reaction": {
-            "reversible": False,
             "reactants": [
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -208,7 +208,6 @@ class TestProvenanceProvidedPersists:
 
         payload = _kinetics_payload(
             reaction={
-                "reversible": False,
                 "reactants": [
                     {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
                     {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},

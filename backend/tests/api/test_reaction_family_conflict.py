@@ -8,7 +8,6 @@ in the seeded vocabulary, never depositor text.
 from __future__ import annotations
 
 _BODY = {
-    "reversible": True,
     "reactants": [
         {"species_entry": {"smiles": "CC", "charge": 0, "multiplicity": 1}},
         {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},
@@ -72,6 +71,31 @@ def test_same_family_twice_is_accepted(client):
     assert _post(client, "H_Abstraction").status_code == 201
 
 
+def _post_mirror(client, family):
+    """The same reaction written with its sides the other way round."""
+    return client.post(
+        "/api/v1/uploads/reactions",
+        json={"reactants": _BODY["products"], "products": _BODY["reactants"], "reaction_family": family},
+    )
+
+
+def test_the_reaction_written_the_other_way_under_another_family_is_refused(client):
+    assert _post(client, "H_Abstraction").status_code == 201
+    resp = _post_mirror(client, "Disproportionation")
+    assert resp.status_code == 422
+    body = resp.json()
+    assert body["code"] == "reaction_family_conflict"
+    assert body["context"] == {"recorded_family": "H_Abstraction", "supplied_family": "Disproportionation"}
+
+
+def test_the_reaction_written_the_other_way_under_the_same_family_is_accepted(client):
+    first = _post(client, "H_Abstraction")
+    mirror = _post_mirror(client, "H_Abstraction")
+    assert first.status_code == 201 and mirror.status_code == 201, mirror.text[:400]
+    assert first.json()["reaction_id"] == mirror.json()["reaction_id"]
+    assert first.json()["id"] != mirror.json()["id"]
+
+
 # ---------------------------------------------------------------------------
 # A bundle's family belongs to the bundle's own reaction only
 # ---------------------------------------------------------------------------
@@ -111,7 +135,6 @@ def _bundle_species(key):
 def _bundle(family):
     return {
         "species": [_bundle_species(k) for k in ("h", "h2", "oh", "h2o")],
-        "reversible": True,
         "reactant_keys": ["h", "h"],
         "product_keys": ["h2"],
         "reaction_family": family,
@@ -136,7 +159,6 @@ def _bundle(family):
 
 def test_bundle_family_is_not_applied_to_a_kinetics_fit_of_another_reaction(client):
     other = {
-        "reversible": True,
         "reactants": [
             {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},
             {"species_entry": {"smiles": "[OH]", "charge": 0, "multiplicity": 2}},

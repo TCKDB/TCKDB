@@ -3,7 +3,7 @@
 Why this exists
 ---------------
 Every token TCKDB puts on the wire is a word somebody has to decode.
-``matched_direction: "reverse"``, ``under_review`` beside
+``entry_orientation: "opposite"``, ``under_review`` beside
 ``not_reviewed``, ``ts_graph_or_smiles_present`` reported as
 ``missing``, ``spc_...`` beside ``spe_...`` — each of these is a real
 distinction the code takes seriously and none of them is guessable from

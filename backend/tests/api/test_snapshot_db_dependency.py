@@ -31,7 +31,7 @@ from app.api.routes.scientific import kinetics_selection as route_module
 from app.services.read_snapshot import SnapshotNotConsistentError, begin_read_snapshot
 
 QUESTION = {
-    "direction": "forward",
+    "reactant_side": ["spe_" + "a" * 26],
     "target": {"kind": "whole_reaction"},
     "coefficient_basis": "elementary_coefficient",
     "temperature_min_k": 500.0,
@@ -112,10 +112,11 @@ def test_a_route_given_get_dbs_kind_of_session_fails_loudly_instead_of_answering
     """Swap the dependency for a session that is not a snapshot: the selection refuses, with no 200 and no manifest."""
     client.app.dependency_overrides[api_deps.get_snapshot_db] = lambda: db_session  # no opt-out: a plain session
     url = f"/api/v1/scientific/reaction-entries/{world.entry.public_ref}/kinetics/select"
+    question = {**QUESTION, "reactant_side": [world.h.public_ref, world.ch4.public_ref]}
     with pytest.raises(SnapshotNotConsistentError):
-        client.post(url, json=QUESTION)
+        client.post(url, json=question)
     with pytest.raises(SnapshotNotConsistentError):
-        client.post(url + "/manifest", json=QUESTION)
+        client.post(url + "/manifest", json=question)
 
 
 class _Stop(Exception):

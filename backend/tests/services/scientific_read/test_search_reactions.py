@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import EntryOrientation, ReactionOrientationQuery, RecordReviewStatus, SubmissionRecordType
 from app.schemas.reads.scientific_reactions import (
-    ReactionDirectionQuery,
     ReactionMatchMode,
     ReactionSearchRequest,
 )
@@ -37,7 +36,7 @@ def _setup_reaction(
     reactant_entries = [make_species_entry(session, sp) for sp in reactants]
     product_entries = [make_species_entry(session, sp) for sp in products]
     chem = make_chem_reaction(
-        session, reactants=reactants, products=products, reversible=True
+        session, reactants=reactants, products=products
     )
     entry = make_reaction_entry(
         session,
@@ -90,7 +89,7 @@ def _reaction_of(session, reactant, other: str, product: str):
     other_species = make_species(session, smiles=other, inchi_key=next_inchi_key("R"))
     product_species = make_species(session, smiles=product, inchi_key=next_inchi_key("P"))
     reactants = [reactant, other_species]
-    chem = make_chem_reaction(session, reactants=reactants, products=[product_species], reversible=True)
+    chem = make_chem_reaction(session, reactants=reactants, products=[product_species])
     return make_reaction_entry(
         session,
         reaction=chem,
@@ -132,7 +131,7 @@ def test_direction_forward_excludes_reverse_match(db_session):
         ReactionSearchRequest(
             reactants=["B1"],
             products=["A1"],
-            direction=ReactionDirectionQuery.forward,
+            orientation=ReactionOrientationQuery.as_queried,
         ),
     )
     assert response.records == []
@@ -150,12 +149,12 @@ def test_direction_either_matches_in_either_orientation(db_session):
         ReactionSearchRequest(
             reactants=["B2"],
             products=["A2"],
-            direction=ReactionDirectionQuery.either,
+            orientation=ReactionOrientationQuery.any,
         ),
     )
     assert len(response.records) == 1
-    # Query was reversed against stored — matched_direction should report reverse.
-    assert response.records[0].matched_direction == ReactionDirectionQuery.reverse
+    # Query was reversed against stored — entry_orientation should report reverse.
+    assert response.records[0].entry_orientation == EntryOrientation.opposite
 
 
 def test_direction_either_forward_match_reports_forward(db_session):
@@ -170,11 +169,11 @@ def test_direction_either_forward_match_reports_forward(db_session):
         ReactionSearchRequest(
             reactants=["A3"],
             products=["B3"],
-            direction=ReactionDirectionQuery.either,
+            orientation=ReactionOrientationQuery.any,
         ),
     )
     assert len(response.records) == 1
-    assert response.records[0].matched_direction == ReactionDirectionQuery.forward
+    assert response.records[0].entry_orientation == EntryOrientation.as_queried
 
 
 def test_reactants_only_query_finds_reactions_consuming_that_species(db_session):
@@ -525,16 +524,16 @@ def test_contains_either_matches_the_reverse_orientation(db_session):
     response = search_reactions(
         db_session,
         ReactionSearchRequest(
-            reactants=["DE_B"], direction=ReactionDirectionQuery.either
+            reactants=["DE_B"], orientation=ReactionOrientationQuery.any
         ),
     )
 
     assert len(response.records) == 1
-    assert response.records[0].matched_direction == ReactionDirectionQuery.reverse
+    assert response.records[0].entry_orientation == EntryOrientation.opposite
 
 
 def test_contains_either_reports_forward_for_a_one_sided_forward_match(db_session):
-    """matched_direction must follow the same semantics the matcher used.
+    """entry_orientation must follow the same semantics the matcher used.
 
     Resolving the orientation with multiset equality while the matcher used
     containment reports ``reverse`` for every one-sided ``contains`` hit,
@@ -549,12 +548,12 @@ def test_contains_either_reports_forward_for_a_one_sided_forward_match(db_sessio
     response = search_reactions(
         db_session,
         ReactionSearchRequest(
-            reactants=["DF_A"], direction=ReactionDirectionQuery.either
+            reactants=["DF_A"], orientation=ReactionOrientationQuery.any
         ),
     )
 
     assert len(response.records) == 1
-    assert response.records[0].matched_direction == ReactionDirectionQuery.forward
+    assert response.records[0].entry_orientation == EntryOrientation.as_queried
 
 
 def test_contains_forward_does_not_match_the_reverse_orientation(db_session):
@@ -568,13 +567,13 @@ def test_contains_forward_does_not_match_the_reverse_orientation(db_session):
     matched = search_reactions(
         db_session,
         ReactionSearchRequest(
-            reactants=["DFW_A"], direction=ReactionDirectionQuery.forward
+            reactants=["DFW_A"], orientation=ReactionOrientationQuery.as_queried
         ),
     )
     unmatched = search_reactions(
         db_session,
         ReactionSearchRequest(
-            reactants=["DFW_B"], direction=ReactionDirectionQuery.forward
+            reactants=["DFW_B"], orientation=ReactionOrientationQuery.as_queried
         ),
     )
 
@@ -592,13 +591,13 @@ def test_contains_reverse_matches_only_the_swapped_orientation(db_session):
     matched = search_reactions(
         db_session,
         ReactionSearchRequest(
-            reactants=["DRV_B"], direction=ReactionDirectionQuery.reverse
+            reactants=["DRV_B"], orientation=ReactionOrientationQuery.opposite
         ),
     )
     unmatched = search_reactions(
         db_session,
         ReactionSearchRequest(
-            reactants=["DRV_A"], direction=ReactionDirectionQuery.reverse
+            reactants=["DRV_A"], orientation=ReactionOrientationQuery.opposite
         ),
     )
 
@@ -619,13 +618,13 @@ def test_exact_either_still_matches_in_both_orientations(db_session):
         ReactionSearchRequest(
             reactants=["EE_B"],
             products=["EE_A"],
-            direction=ReactionDirectionQuery.either,
+            orientation=ReactionOrientationQuery.any,
             match=ReactionMatchMode.exact,
         ),
     )
 
     assert len(response.records) == 1
-    assert response.records[0].matched_direction == ReactionDirectionQuery.reverse
+    assert response.records[0].entry_orientation == EntryOrientation.opposite
 
 
 def test_exact_forward_rejects_what_exact_either_accepts(db_session):
@@ -640,7 +639,7 @@ def test_exact_forward_rejects_what_exact_either_accepts(db_session):
         ReactionSearchRequest(
             reactants=["EF_B"],
             products=["EF_A"],
-            direction=ReactionDirectionQuery.forward,
+            orientation=ReactionOrientationQuery.as_queried,
             match=ReactionMatchMode.exact,
         ),
     )
@@ -696,3 +695,24 @@ def test_filter_echo_reports_the_match_mode(db_session):
 
     assert default.request.filter["match"] == "contains"
     assert exact.request.filter["match"] == "exact"
+
+
+@pytest.mark.parametrize(
+    "orientation",
+    [ReactionOrientationQuery.as_queried, ReactionOrientationQuery.opposite, ReactionOrientationQuery.any],
+)
+def test_an_entry_with_two_equal_sides_is_symmetric_whichever_way_it_is_asked_for(db_session, orientation):
+    species = make_species(db_session, smiles="SYM_A", inchi_key=next_inchi_key("SYM"))
+    entry = make_species_entry(db_session, species)
+    make_reaction_entry(
+        db_session,
+        reaction=make_chem_reaction(db_session, reactants=[species], products=[species]),
+        reactant_entries=[entry],
+        product_entries=[entry],
+    )
+
+    response = search_reactions(
+        db_session, ReactionSearchRequest(reactants=["SYM_A"], products=["SYM_A"], orientation=orientation)
+    )
+
+    assert [r.entry_orientation for r in response.records] == [EntryOrientation.symmetric]

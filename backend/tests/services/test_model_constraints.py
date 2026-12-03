@@ -40,8 +40,7 @@ def _create_geometry(connection, *, geom_hash: str, xyz_text: str) -> int:
 
 def _create_transition_state_entry(connection) -> int:
     reaction_id = connection.execute(text("""
-            INSERT INTO chem_reaction (reversible)
-            VALUES (true)
+            INSERT INTO chem_reaction DEFAULT VALUES
             RETURNING id
             """)).scalar_one()
     reaction_entry_id = connection.execute(
@@ -424,16 +423,15 @@ def test_basic_positive_count_checks_reject_nonsense_rows(db_conn) -> None:
     )
 
     reaction_id = db_conn.execute(text("""
-            INSERT INTO chem_reaction (reversible)
-            VALUES (true)
+            INSERT INTO chem_reaction DEFAULT VALUES
             RETURNING id
             """)).scalar_one()
     species_id = _create_species(db_conn, inchi_key=_next_inchi_key("STOICH"))
     _assert_integrity_error(
         db_conn,
         """
-        INSERT INTO reaction_participant (reaction_id, species_id, role, stoichiometry)
-        VALUES (:reaction_id, :species_id, 'reactant', 0)
+        INSERT INTO reaction_participant (reaction_id, species_id, side, stoichiometry)
+        VALUES (:reaction_id, :species_id, 1, 0)
         """,
         {"reaction_id": reaction_id, "species_id": species_id},
     )

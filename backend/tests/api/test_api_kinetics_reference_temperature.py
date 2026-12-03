@@ -27,7 +27,6 @@ _XYZ_H = "1\nH atom\nH 0.0 0.0 0.0"
 _XYZ_H2 = "2\nH2\nH 0.0 0.0 0.0\nH 0.0 0.0 0.74"
 
 _REACTION = {
-    "reversible": False,
     "reactants": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -94,7 +93,6 @@ def _bundle(**kinetics_overrides) -> dict:
             _species("h", "[H]", 2, _XYZ_H),
             _species("h2", "[H][H]", 1, _XYZ_H2),
         ],
-        "reversible": True,
         "reactant_keys": ["h", "h"],
         "product_keys": ["h2"],
         "kinetics": [kinetics],

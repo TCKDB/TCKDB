@@ -933,16 +933,6 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Message: not found by the static search.
 - Scientific check: [`assert_statmech_owned_by`](PRODUCER_CONTRACT.md#k-assert-statmech-owned-by).
 
-<a id="c-kinetics-reversible-contradicts-reaction"></a>
-
-#### `kinetics_reversible_contradicts_reaction`
-
-- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/services/kinetics_resolution.py`.
-- The body's `context` names the things involved.
-- Message: "{field} is {str(reversible).lower()} and the reaction's reversible is {str(stated).lower()}. State the same value on both, or omit it on the kinetics record."
-- Note: A kinetics record states reversible and its reaction states the other value. context.kinetics_reversible and context.reaction_reversible are the two values.
-- Scientific check: [`refuse_reversible_contradiction`](PRODUCER_CONTRACT.md#k-refuse-reversible-contradiction).
-
 <a id="c-level-of-theory-method-is-compound"></a>
 
 #### `level_of_theory_method_is_compound`
@@ -1306,13 +1296,6 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - The body's `context` names the things involved.
 - Message: 'Reaction is not element-balanced (reaction_mass_balance_failed).'
 - Scientific check: [`validate_reaction_elemental_balance`](PRODUCER_CONTRACT.md#k-validate-reaction-elemental-balance).
-
-<a id="c-reaction-reversible-required"></a>
-
-#### `reaction_reversible_required`
-
-- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/workflows/reaction.py`.
-- Message: 'reaction.reversible was not stated, and there is no single stored reaction with these participants to take it from (none is stored, or both a reversible and an irreversible one are). State reversible: true or false.'
 
 <a id="c-record-immutable"></a>
 
@@ -2336,8 +2319,10 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `pressure_alias_conflict` (422)
 - `query_too_expensive` (422)
 - `rationale_required` (422)
+- `reactant_side_not_a_side_of_entry` (422)
 - `reaction_entry_handle_conflict` (422)
 - `reaction_handle_conflict` (422)
+- `reaction_reversible_parameter_removed` (422)
 - `record_deleted` (410)
 - `record_deletion_cited` (409)
 - `record_deletion_in_published_release` (409)
@@ -2418,7 +2403,6 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `unknown_statmech_candidate_ref` (404)
 - `unknown_structure_member_ref` (404)
 - `unsafe_lowest_energy_comparison` (422)
-- `unsupported_direction` (422)
 - `unsupported_filter` (422)
 - `unsupported_ranking_for_calculation_type` (422)
 - `unsupported_release_record_type` (422)

@@ -215,7 +215,6 @@ class ReviewQueueReactionEquation(SchemaBase):
     rather than a second reaction-equation vocabulary being invented here.
     """
 
-    reversible: bool
     reactants: list[ReviewQueueReactionParticipant]
     products: list[ReviewQueueReactionParticipant]
 

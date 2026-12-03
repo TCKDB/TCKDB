@@ -9,7 +9,7 @@ not regenerated here turns the CI gate red.
 
 ## What this is
 
-TCKDB answers in tokens: `not_reviewed`, `hard_failed`, `matched_direction`,
+TCKDB answers in tokens: `not_reviewed`, `hard_failed`, `entry_orientation`,
 `spc_01h9k…`, `smiles_too_long`. Each of them is a real distinction the code
 takes seriously, and most of them are not guessable from the string. This is
 the list, with a plain-language definition for each and the concrete case where
@@ -60,7 +60,7 @@ Three things are deliberately absent:
 
 | Kind of token | Count | Read from |
 | --- | --- | --- |
-| Status, badge and query words | 119 | 27 enums, declared in `backend/app/glossary/declarations.py` |
+| Status, badge and query words | 121 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
 | Refusal codes a caller can receive | 421 | `backend/app/api/code_catalogue.py` |
@@ -519,31 +519,42 @@ The role of one checksummed file inside a dataset release. A release deliberatel
 
 ## How your query matched
 
-### Reaction direction
+### Reaction orientation (request)
 
-*On the wire:* the `direction` request parameter, and — the one that surprises people — `matched_direction` on every reaction and kinetics search result.
+*On the wire:* the `orientation` request parameter on reaction and kinetics search and on the reaction browse.
 
-Which way round the stored equation had to be read for your query to match it. TCKDB stores a reaction in one orientation; a query naming the other side still matches, and `matched_direction` is how the response tells you that happened. It is present on every row, including the forward ones, so its absence never has to be interpreted.
+Which way round a stored reaction entry may be written, relative to the reactants and products your query names. An entry keeps the orientation its depositor wrote; the same reaction may be on file written either way.
 
 | Token | What it means |
 | --- | --- |
-| `forward` | Your query matched the reaction as stored: what you asked for as reactants are that reaction's reactants. |
-| `reverse` | Your query matched the reaction read backwards: **what you asked for as reactants are that reaction's products.** |
-| `either` | Match the reaction in whichever orientation works. This is the default on a request; it is not an answer a result row gives — a matched row always reports `forward` or `reverse`. |
+| `as_queried` | Only entries written as you asked: your reactants are the entry's reactants. |
+| `opposite` | Only entries written the other way round: **your reactants are the entry's products.** |
+| `any` | Entries written either way. Each result says which, in `entry_orientation`. |
 
-> Search `reactants=NN` and one of the results is `[NH2] + [NH2] <=> NN` with `matched_direction: "reverse"`. Nothing is wrong: NN is stored as a **product** of that reaction, and reading the equation backwards puts it on the reactant side, which is what your query asked about. What `matched_direction` does **not** tell you is which way round the rate coefficients on that record run: a kinetics record carries its own `direction` (below), stated relative to the stored orientation. So read both — `matched_direction` says how TCKDB found the reaction for you, `direction` says what the numbers on it describe.
+### Entry orientation (result)
+
+*On the wire:* `entry_orientation` on every reaction and kinetics search result, and `orientation_vs_query` on every entry a reaction lookup returns.
+
+How the returned reaction entry is written, relative to your query. It is present on every row, so its absence never has to be interpreted. The words forward and reverse are kept for rates.
+
+| Token | What it means |
+| --- | --- |
+| `as_queried` | The entry is written as you asked: what you gave as reactants are its reactants. |
+| `opposite` | The entry is written the other way round: **what you gave as reactants are its products.** |
+| `symmetric` | The entry's two sides hold the same species, each as often, so there is no way round to tell. |
+
+> Search `reactants=NN` and one of the results is `[NH2] + [NH2] <=> NN` with `entry_orientation: "opposite"`. Nothing is wrong: that entry writes NN as a **product**. What `entry_orientation` does **not** tell you is which way round the rate coefficients on a record run: a kinetics record carries its own `direction` (below), stated relative to the entry as written, and `rate_orientation` spells out the side it consumes and the side it produces.
 
 ### Kinetics direction
 
 *On the wire:* `direction` on a kinetics record, and the filter of the same name.
 
-Which direction of the stored equation a rate coefficient describes. It is stated relative to the reaction entry's stored reactant-to-product orientation, which is what makes it a different question from `matched_direction`: that one is about your query, this one is about the numbers. A record may leave it unset, in which case the value comes back empty and all you know is that the producer did not say.
+Which direction of the stored equation a rate coefficient describes. It is stated relative to the reaction entry as written, which is what makes it a different question from `entry_orientation`: that one is about your query, this one is about the numbers. A record may leave it unset, in which case the value comes back empty and all you know is that the producer did not say.
 
 | Token | What it means |
 | --- | --- |
 | `forward` | A fit of the rate in the stored orientation: reactants to products as written. |
 | `reverse` | A fit of the rate for the same equation run backwards. It can sit on the same reaction entry as a forward fit — Chemkin and Cantera give the two as separate expressions, so TCKDB keeps them as separate records rather than merging them. |
-| `net` | A rate that already folds both directions together — an apparent or observed net rate. |
 
 ### Participant match mode
 
@@ -946,7 +957,6 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `kinetics_interpretation_conformer_selection_owner_mismatch` | a relationship — read `context` |
 | `kinetics_interpretation_statmech_owner_mismatch` | a relationship — read `context` |
 | `kinetics_protocol_calculation_owner_mismatch` | a relationship — read `context` |
-| `kinetics_reversible_contradicts_reaction` | a relationship — read `context` |
 | `kinetics_selection_population_too_large` | a thing |
 | `level_of_theory_handle_conflict` | a relationship — read `context` |
 | `level_of_theory_method_is_compound` | a thing |
@@ -1020,13 +1030,14 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `pressure_alias_conflict` | a relationship — read `context` |
 | `query_too_expensive` | a relationship — read `context` |
 | `rationale_required` | a thing |
+| `reactant_side_not_a_side_of_entry` | a relationship — read `context` |
 | `reaction_charge_not_conserved` | a relationship — read `context` |
 | `reaction_entry_handle_conflict` | a relationship — read `context` |
 | `reaction_entry_null_reaction` | a relationship — read `context` |
 | `reaction_family_conflict` | a relationship — read `context` |
 | `reaction_handle_conflict` | a relationship — read `context` |
 | `reaction_mass_balance_failed` | a relationship — read `context` |
-| `reaction_reversible_required` | a thing |
+| `reaction_reversible_parameter_removed` | a thing |
 | `record_deletion_type_not_supported` | a thing |
 | `record_has_no_subject` | a thing |
 | `record_not_approved` | a thing |
@@ -1155,7 +1166,6 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `unknown_query_parameter` | a thing |
 | `unknown_record_type` | a thing |
 | `unsafe_lowest_energy_comparison` | a thing |
-| `unsupported_direction` | a thing |
 | `unsupported_filter` | a thing |
 | `unsupported_ranking_for_calculation_type` | a thing |
 | `unsupported_reaction_molecularity` | a thing |

@@ -366,15 +366,15 @@ class TestReactionsBrowse:
         query = _query_of(str(seen[0].url))
         assert "direction" not in query
 
-    def test_direction_lands_in_the_query_string(self):
-        """``direction`` mirrors ``search_reactions``'s spelling/values."""
+    def test_orientation_lands_in_the_query_string(self):
+        """``orientation`` mirrors ``search_reactions``'s spelling/values."""
         handler, seen = _capture(_envelope())
         client, _ = make_client(handler)
 
-        client.browse_reactions(reactant_smiles="[NH2]", direction="either")
+        client.browse_reactions(reactant_smiles="[NH2]", orientation="any")
 
         query = _query_of(str(seen[0].url))
-        assert query["direction"] == ["either"]
+        assert query["orientation"] == ["any"]
 
 
 class TestLevelOfTheoryBrowse:

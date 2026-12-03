@@ -42,7 +42,6 @@ _SOFTWARE = {"name": "gaussian", "version": "16"}
 _LOT = {"method": "B3LYP", "basis": "6-31G(d)"}
 _XYZ_TS = "3\nH transfer TS\nH 0.0 0.0 0.0\nH 0.0 0.0 0.9\nH 0.0 0.0 1.8\n"
 _REACTION = {
-    "reversible": True,
     "reactants": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},

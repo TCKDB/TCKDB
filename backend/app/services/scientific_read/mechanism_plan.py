@@ -470,8 +470,9 @@ def _rate_sides(rr: ReactionExportRecord, k) -> Sides | None:
 
 
 def rate_is_reversible(rr: ReactionExportRecord, k) -> bool:
-    """The arrow of a rate: the record's own statement when it makes one, else the reaction's."""
-    return bool(k.reversible if k.reversible is not None else rr.reaction.reversible)
+    """The arrow of a rate: the record's own statement. A record that states none is written reversible and
+    reported as a ``kinetics_reversible`` gap."""
+    return k.reversible is not False
 
 
 @dataclass
@@ -547,7 +548,8 @@ def plan_rates(
     """The rates that are written, in order; the reaction records that held a kinetics record; and the reaction
     lines planned before the format's ``review``.
 
-    A record with no one-way direction is a ``kinetics_direction`` gap. A record whose A cannot be restated at
+    A record with no direction is a ``kinetics_direction`` gap. A written record that does not state whether it is
+    reversible is a ``kinetics_reversible`` gap. A record whose A cannot be restated at
     1 K, a sum with no term, and a record the format's ``review`` cannot hold are ``kinetics`` gaps. Every
     written rate whose reaction and coarse rate type repeat is marked a duplicate: a multi-term record counts
     one per term, so its own terms mark one another.
@@ -562,9 +564,8 @@ def plan_rates(
         ref = rr.reaction_entry.public_ref
         sides = _rate_sides(rr, k)
         if sides is None:
-            stated = "direction not recorded" if k.direction is None else "net rate of the entry"
             # The detail names no kinetics record: the gap's ref is the reaction entry, as for every kinetics gap.
-            gaps.append(ExportGap(kind="kinetics_direction", ref=ref, detail=f"{stated}: no line written"))
+            gaps.append(ExportGap(kind="kinetics_direction", ref=ref, detail="direction not recorded: no line written"))
             continue
         is_multi = k.model_kind is KineticsModelKind.multi_arrhenius
         if not is_multi and k.model_kind is not KineticsModelKind.chebyshev:
@@ -589,6 +590,10 @@ def plan_rates(
                 continue
             rate.assumptions = list(verdict.assumptions)
             gaps.extend(ExportGap(kind="kinetics_units_assumed", ref=ref, detail=text) for text in rate.assumptions)
+        if k.reversible is None:
+            gaps.append(
+                ExportGap(kind="kinetics_reversible", ref=ref, detail="reversible not stated: written <=> (assumed)")
+            )
         rates.append(rate)
         dup_counts[_duplicate_key(rr)] += rate.terms
     for rate in rates:

@@ -33,7 +33,7 @@ from tckdb_schemas.kinetics_declarations import (
     KineticsPressureDependence,
 )
 
-from app.db.models.common import KineticsDeterminationTargetKind, ScientificOriginKind
+from app.db.models.common import KineticsDeterminationTargetKind, KineticsDirection, ScientificOriginKind
 from app.services.kinetics_selection.models import (
     PRESSURE_ABS_TOL,
     PRESSURE_REL_TOL,
@@ -180,13 +180,11 @@ def _check_identity(c: NormalizedKinetics, request: KineticsRequest, f: _Finding
         f.unsupported("additive_component_not_total_rate")
     if c.direction is None:
         f.unresolved("direction_not_recorded")
-    elif c.direction == "net":
-        f.unsupported("net_rate_unsupported")
-    elif c.direction != request.direction.value:
+    elif request.direction is not None and c.direction != request.direction.value:
         f.incompatible("direction_mismatch")
     if det is None:
         return
-    if det.direction != request.direction.value:
+    if request.direction is not None and det.direction != request.direction.value:
         f.incompatible("determination_direction_mismatch")
     target = request.target
     if det.target_kind != target.kind.value:
@@ -241,7 +239,10 @@ def _check_applicability_block(
     # reactants, a reverse one on the products. Only the canonical convention (rate of reaction progress) is
     # assessed; another (a reactant-loss rate) is a different coefficient for a species counted twice, and v1
     # converts nothing.
-    rate = effective_sides(Sides(c.reactant_stoichiometries, c.product_stoichiometries), request.direction)
+    # ``request.direction`` is None only for an entry whose sides are equal, where either direction gives the same side.
+    rate = effective_sides(
+        Sides(c.reactant_stoichiometries, c.product_stoichiometries), request.direction or KineticsDirection.forward
+    )
     if rate is not None and any(s > 1 for s in rate.consumes):
         convention = block.get("rate_progress_convention")
         if convention is None:

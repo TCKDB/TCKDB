@@ -146,7 +146,6 @@ class NetworkReactionSummary(BaseModel):
     reaction_entry_ref: str
     reaction_id: int | None = None
     reaction_ref: str
-    reversible: bool | None = None
 
 
 class NetworkStateSummary(BaseModel):

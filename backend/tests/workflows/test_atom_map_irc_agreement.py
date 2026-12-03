@@ -148,7 +148,6 @@ def _payload() -> dict:
             _species("h", "[H]", 2, _XYZ_H),
             _species("ch4", "C", 1, _XYZ_CH4),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "transition_state": {
@@ -628,7 +627,6 @@ def _recombination_payload() -> dict:
             _species("ch3", "[CH3]", 2, _XYZ_CH3),
             _species("c2h6", "CC", 1, _XYZ_C2H6),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "ch3"],
         "product_keys": ["c2h6"],
         "transition_state": {
@@ -790,7 +788,6 @@ def _electron_payload() -> dict:
                 },
             },
         ],
-        "reversible": False,
         "reactant_keys": ["oh", "h"],
         "product_keys": ["h2o", "electron"],
         "transition_state": {

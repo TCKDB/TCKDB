@@ -89,7 +89,6 @@ def _bundle_with_tunnelling_label() -> dict:
             _species("h", "[H]", 2, _XYZ_H),
             _species("h2", "[H][H]", 1, _XYZ_H2),
         ],
-        "reversible": True,
         "reactant_keys": ["h", "h"],
         "product_keys": ["h2"],
         "kinetics": [

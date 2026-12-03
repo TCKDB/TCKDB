@@ -103,7 +103,7 @@ from app.services.upload_reference import (
     W_UNKNOWN_TRANSITION_STATE_ENTRY_REF,
     unknown_reference,
 )
-from app.workflows.reaction import persist_reaction_upload, reversible_or_inherited
+from app.workflows.reaction import persist_reaction_upload
 
 
 class EnergySourceLookupError(ValueError):
@@ -341,8 +341,7 @@ def _request_matches_entry(
     ]
     submitted.sort(key=lambda item: (item[0].value, item[1]))
     expected.sort(key=lambda item: (item[0].value, item[1]))
-    stated = request.reaction.reversible
-    return (stated is None or stated == reaction_entry.reaction.reversible) and submitted == expected
+    return submitted == expected
 
 
 def determination_content_key(request: KineticsUploadRequest) -> str | None:
@@ -1000,13 +999,9 @@ def persist_kinetics_upload(
                 "recorded for the reaction entry owned by the declared transition state."
             )
     if reaction_entry is None:
-        reversible = request.reaction.reversible
-        if reversible is None:
-            reversible = reversible_or_inherited(session, request.reaction, created_by=created_by)
         reaction_entry = persist_reaction_upload(
             session,
             ReactionUploadRequest(
-                reversible=reversible,
                 reaction_family=request.reaction.reaction_family,
                 reaction_family_source_note=request.reaction.reaction_family_source_note,
                 reactants=[

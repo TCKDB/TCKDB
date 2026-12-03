@@ -29,9 +29,11 @@ from app.db.models.common import (
     CompositeEnergyVerificationState,
     CompositeTermLinearity,
     DatasetReleaseStatus,
+    EntryOrientation,
     KineticsDirection,
     LegacyCompositeShape,
     ProfileRecommendation,
+    ReactionOrientationQuery,
     ReadProfile,
     RecordReviewStatus,
     ReleaseArtifactKind,
@@ -47,7 +49,6 @@ from app.schemas.reads.scientific_common import (
     SelectionPolicy,
 )
 from app.schemas.reads.scientific_reactions import (
-    ReactionDirectionQuery,
     ReactionMatchMode,
 )
 from app.schemas.reads.scientific_structure_search import (
@@ -755,57 +756,69 @@ _RELEASE_ARTIFACT_KIND = Vocabulary(
 )
 
 
-_DIRECTION = Vocabulary(
+_ORIENTATION_QUERY = Vocabulary(
     group=Group.query,
-    title="Reaction direction",
-    enum=ReactionDirectionQuery,
-    carried_by=(
-        "the `direction` request parameter, and — the one that surprises people "
-        "— `matched_direction` on every reaction and kinetics search result"
-    ),
+    title="Reaction orientation (request)",
+    enum=ReactionOrientationQuery,
+    carried_by="the `orientation` request parameter on reaction and kinetics search and on the reaction browse",
     summary=(
-        "Which way round the stored equation had to be read for your query to "
-        "match it. TCKDB stores a reaction in one orientation; a query naming "
-        "the other side still matches, and `matched_direction` is how the "
-        "response tells you that happened. It is present on every row, "
-        "including the forward ones, so its absence never has to be "
-        "interpreted."
+        "Which way round a stored reaction entry may be written, relative to "
+        "the reactants and products your query names. An entry keeps the "
+        "orientation its depositor wrote; the same reaction may be on file "
+        "written either way."
     ),
     terms=(
         Term(
-            token="forward",
-            means=(
-                "Your query matched the reaction as stored: what you asked for "
-                "as reactants are that reaction's reactants."
-            ),
+            token="as_queried",
+            means="Only entries written as you asked: your reactants are the entry's reactants.",
         ),
         Term(
-            token="reverse",
-            means=(
-                "Your query matched the reaction read backwards: **what you "
-                "asked for as reactants are that reaction's products.**"
-            ),
+            token="opposite",
+            means="Only entries written the other way round: **your reactants are the entry's products.**",
         ),
         Term(
-            token="either",
-            means=(
-                "Match the reaction in whichever orientation works. This is the "
-                "default on a request; it is not an answer a result row gives — "
-                "a matched row always reports `forward` or `reverse`."
-            ),
+            token="any",
+            means="Entries written either way. Each result says which, in `entry_orientation`.",
+        ),
+    ),
+)
+
+
+_ENTRY_ORIENTATION = Vocabulary(
+    group=Group.query,
+    title="Entry orientation (result)",
+    enum=EntryOrientation,
+    carried_by=(
+        "`entry_orientation` on every reaction and kinetics search result, and "
+        "`orientation_vs_query` on every entry a reaction lookup returns"
+    ),
+    summary=(
+        "How the returned reaction entry is written, relative to your query. "
+        "It is present on every row, so its absence never has to be interpreted. "
+        "The words forward and reverse are kept for rates."
+    ),
+    terms=(
+        Term(
+            token="as_queried",
+            means="The entry is written as you asked: what you gave as reactants are its reactants.",
+        ),
+        Term(
+            token="opposite",
+            means="The entry is written the other way round: **what you gave as reactants are its products.**",
+        ),
+        Term(
+            token="symmetric",
+            means="The entry's two sides hold the same species, each as often, so there is no way round to tell.",
         ),
     ),
     worked_example=(
         "Search `reactants=NN` and one of the results is "
-        "`[NH2] + [NH2] <=> NN` with `matched_direction: \"reverse\"`. Nothing "
-        "is wrong: NN is stored as a **product** of that reaction, and reading "
-        "the equation backwards puts it on the reactant side, which is what "
-        "your query asked about. What `matched_direction` does **not** tell you "
-        "is which way round the rate coefficients on that record run: a "
-        "kinetics record carries its own `direction` (below), stated relative "
-        "to the stored orientation. So read both — `matched_direction` says how "
-        "TCKDB found the reaction for you, `direction` says what the numbers on "
-        "it describe."
+        "`[NH2] + [NH2] <=> NN` with `entry_orientation: \"opposite\"`. Nothing "
+        "is wrong: that entry writes NN as a **product**. What `entry_orientation` "
+        "does **not** tell you is which way round the rate coefficients on a "
+        "record run: a kinetics record carries its own `direction` (below), "
+        "stated relative to the entry as written, and `rate_orientation` spells "
+        "out the side it consumes and the side it produces."
     ),
 )
 
@@ -817,10 +830,9 @@ _KINETICS_DIRECTION = Vocabulary(
     carried_by="`direction` on a kinetics record, and the filter of the same name",
     summary=(
         "Which direction of the stored equation a rate coefficient describes. "
-        "It is stated relative to the reaction entry's stored "
-        "reactant-to-product orientation, which is what makes it a different "
-        "question from `matched_direction`: that one is about your query, this "
-        "one is about the numbers. A record may leave it unset, "
+        "It is stated relative to the reaction entry as written, which is what "
+        "makes it a different question from `entry_orientation`: that one is "
+        "about your query, this one is about the numbers. A record may leave it unset, "
         "in which case the value comes back empty and all you know is "
         "that the producer did not say."
     ),
@@ -837,10 +849,6 @@ _KINETICS_DIRECTION = Vocabulary(
                 "Cantera give the two as separate expressions, so TCKDB keeps "
                 "them as separate records rather than merging them."
             ),
-        ),
-        Term(
-            token="net",
-            means="A rate that already folds both directions together — an apparent or observed net rate.",
         ),
     ),
 )
@@ -1249,7 +1257,8 @@ VOCABULARIES: tuple[Vocabulary, ...] = (
     _RELEASE_STATUS,
     _RELEASE_SELECTION_ACTION,
     _RELEASE_ARTIFACT_KIND,
-    _DIRECTION,
+    _ORIENTATION_QUERY,
+    _ENTRY_ORIENTATION,
     _KINETICS_DIRECTION,
     _MATCH_MODE,
     _SELECTION_POLICY,

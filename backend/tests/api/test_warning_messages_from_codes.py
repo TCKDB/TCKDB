@@ -752,7 +752,8 @@ def test_the_context_rule_catches_a_label_moved_out_of_the_marked_key():
     moved = context_problems("scf_stability_source_level_mismatch", {"calculation_key": "ZZQ-key"})
     assert moved and "outside depositor_supplied" in moved[0]
     assert context_problems("term_symbol_contradicts_ground_term", {"element": "3P0"})
-    assert context_problems("reaction_reversible_twin", {"twin_ref": "ZZQ-label"})
+    assert context_problems("ambiguous_energy_correction_scheme_without_literature", {"sibling_ref": "ecs_" + "a" * 26}) == []
+    assert context_problems("ambiguous_energy_correction_scheme_without_literature", {"sibling_ref": "ZZQ-label"})
     assert context_problems("no_such_code", None)
 
 

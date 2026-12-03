@@ -7,7 +7,7 @@ start from reactant/product chemistry (or a family) and have the
 backend resolve reaction/reaction_entry identity.
 
 Final tool in the read-only MVP. Mirrors the shape of
-``tckdb_search_reactions`` (reaction-side discriminators, direction
+``tckdb_search_reactions`` (reaction-side discriminators, orientation
 modifier) and ``tckdb_search_thermo`` (temperature filter, model_kind
 enum, level_of_theory ref, conservative ``["provenance"]`` default).
 
@@ -21,7 +21,7 @@ Policy choices enforced here (in addition to server-side validation):
 - ``limit`` is capped at ``config.max_limit`` (default 50).
 - At least one identity discriminator must be supplied
   (``reactants``, ``products``, ``reaction_ref``, ``reaction_entry_ref``,
-  or ``family``). ``direction`` and ``match`` alone are modifiers, not
+  or ``family``). ``orientation`` and ``match`` alone are modifiers, not
   searches.
 """
 
@@ -63,9 +63,9 @@ LEGAL_INCLUDE_TOKENS = frozenset(
 # backend/app/db/models/common.py::KineticsModelKind.
 LEGAL_MODEL_KINDS = frozenset({"arrhenius", "modified_arrhenius"})
 
-# Legal ``direction`` values from
-# backend/app/schemas/reads/scientific_reactions.py::ReactionDirectionQuery.
-LEGAL_DIRECTIONS = frozenset({"forward", "reverse", "either"})
+# Legal ``orientation`` values from
+# backend/app/schemas/reads/scientific_reactions.py::ReactionOrientationQuery.
+LEGAL_ORIENTATIONS = frozenset({"as_queried", "opposite", "any"})
 
 # Legal ``match`` values from
 # backend/app/schemas/reads/scientific_reactions.py::ReactionMatchMode.
@@ -88,7 +88,7 @@ _ACCEPTED_FIELDS: frozenset[str] = frozenset(
         # Reaction identity
         "reactants",
         "products",
-        "direction",
+        "orientation",
         "match",
         "family",
         "reaction_ref",
@@ -140,10 +140,10 @@ INPUT_SCHEMA: dict[str, Any] = {
             "items": {"type": "string", "minLength": 1},
             "description": "Product SMILES list (order preserved).",
         },
-        "direction": {
+        "orientation": {
             "type": "string",
-            "enum": sorted(LEGAL_DIRECTIONS),
-            "default": "either",
+            "enum": sorted(LEGAL_ORIENTATIONS),
+            "default": "any",
             "description": "Modifier, not a discriminator on its own.",
         },
         "match": {
@@ -272,10 +272,10 @@ def run(
                 f"got {level_of_theory_ref!r}"
             )
 
-    direction = args.get("direction")
-    if direction is not None and direction not in LEGAL_DIRECTIONS:
+    orientation = args.get("orientation")
+    if orientation is not None and orientation not in LEGAL_ORIENTATIONS:
         raise invalid_input(
-            f"direction must be one of {sorted(LEGAL_DIRECTIONS)!r}; got {direction!r}"
+            f"orientation must be one of {sorted(LEGAL_ORIENTATIONS)!r}; got {orientation!r}"
         )
 
     match_mode = args.get("match")
@@ -339,7 +339,7 @@ def run(
     body: dict[str, Any] = {
         "reactants": reactants if reactants else None,
         "products": products if products else None,
-        "direction": direction,
+        "orientation": orientation,
         "match": match_mode,
         "family": args.get("family"),
         "reaction_ref": reaction_ref,
@@ -408,6 +408,6 @@ __all__ = [
     "INPUT_SCHEMA",
     "LEGAL_INCLUDE_TOKENS",
     "LEGAL_MODEL_KINDS",
-    "LEGAL_DIRECTIONS",
+    "LEGAL_ORIENTATIONS",
     "run",
 ]

@@ -128,7 +128,6 @@ conformer = ConformerUploadRequest(
 
 transition_state = TransitionStateUploadRequest(
     reaction={
-        "reversible": True,
         "reactants": [
             {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
             {"species_entry": {"smiles": "C", "charge": 0, "multiplicity": 1}},

@@ -112,8 +112,8 @@ class TransitionStateReactionContext(BaseModel):
     """Lightweight reaction-entry context for a TS / TS-entry record.
 
     Carries refs (always present when the underlying row exists) and a
-    rendered ``equation`` string (``"A + B <=> C + D"`` for reversible,
-    ``"->"`` for irreversible). ``family`` is the reaction-family name
+    rendered ``equation`` string (``"A + B <=> C + D"``, as the entry
+    writes it). ``family`` is the reaction-family name
     when one is attached to the parent ``chem_reaction`` row.
     """
 
@@ -122,7 +122,6 @@ class TransitionStateReactionContext(BaseModel):
     reaction_entry_id: int | None = None
     reaction_entry_ref: str | None = None
     equation: str | None = None
-    reversible: bool | None = None
     family: str | None = None
 
 

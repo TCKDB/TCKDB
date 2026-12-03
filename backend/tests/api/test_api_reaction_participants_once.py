@@ -1,9 +1,9 @@
 """A reaction's participant rows list each distinct species entry ONCE per side, carrying its coefficient.
 
-``H + H -> H2`` has two structure-participant rows for the one H entry. The served rows must not be one per
+``H + H <=> H2`` has two structure-participant rows for the one H entry. The served rows must not be one per
 occurrence while each also carries the species-level coefficient (2), so a consumer that rebuilds the equation from
-the rows would read ``2 H + 2 H -> H2`` (4 H). Each distinct entry appears once with its own count; the served
-``equation`` string keeps the written form (``[H] + [H] -> [H][H]``).
+the rows would read ``2 H + 2 H <=> H2`` (4 H). Each distinct entry appears once with its own count; the served
+``equation`` string keeps the written form (``[H] + [H] <=> [H][H]``).
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ def _post(client, reactants, products) -> str:
     response = client.post(
         "/api/v1/uploads/reactions",
         json={
-            "reversible": False,
             "reactants": [{"species_entry": s} for s in reactants],
             "products": [{"species_entry": s} for s in products],
         },
@@ -54,11 +53,11 @@ def test_h_plus_h_gives_h2_lists_the_h_entry_once_with_coefficient_two(client, d
     record = _search(client, ref)
     assert [(p["smiles"], p["stoichiometry"]) for p in record["reactants"]] == [("[H]", 2)]
     # The served equation is the written form and does not move.
-    assert record["equation"] == "[H] + [H] -> [H][H]"
+    assert record["equation"] == "[H] + [H] <=> [H][H]"
 
 
 def test_interleaved_occurrences_serve_the_same_order_indices_and_equation_on_every_surface(client, db_session) -> None:
-    """``H + H2 + H -> H2 + H2``: ``/full`` and search agree on row order, first positions and the equation."""
+    """``H + H2 + H <=> H2 + H2``: ``/full`` and search agree on row order, first positions and the equation."""
     ref = _entry_ref(client, db_session, _post(client, [_H, _H2, _H], [_H2, _H2]))
 
     full = _full(client, ref)
@@ -74,7 +73,7 @@ def test_interleaved_occurrences_serve_the_same_order_indices_and_equation_on_ev
     assert rows(full["species"]["products"]) == rows(record["products"]) == [("[H][H]", 2, 1)]
 
     # One equation string for the one entry, as written, on every surface.
-    written = "[H] + [H][H] + [H] <=> [H][H] + [H][H]".replace("<=>", "->")
+    written = "[H] + [H][H] + [H] <=> [H][H] + [H][H]"
     assert record["equation"] == full["reaction_entry"]["equation"] == written
 
 

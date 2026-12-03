@@ -582,16 +582,6 @@ A kinetics applicability or protocol declaration does not contradict the columns
 
 If your chemistry is legitimate: Correct whichever statement is wrong, or omit the declaration.
 
-<a id="k-refuse-reversible-contradiction"></a>
-
-### `refuse_reversible_contradiction`
-
-`app.services.kinetics_resolution:refuse_reversible_contradiction`. block; codes [`kinetics_reversible_contradicts_reaction`](REFUSAL_CODES.md#c-kinetics-reversible-contradicts-reaction). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ContributionBundle`](#s-contributionbundle).
-
-A kinetics record that states whether it is reversible states the same value as its reaction, and a record that does not state it is accepted.
-
-If your chemistry is legitimate: State the same value on the record and on its reaction, or omit it on the record.
-
 <a id="k-output-log-coverage-warning"></a>
 
 ### `output_log_coverage_warning`
@@ -1306,7 +1296,7 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 
 ### Code group 4aa549
 
-19 codes on 3 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ContributionBundle`](#s-contributionbundle).
+18 codes on 3 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
 | Code | Status | Traced via |
 |---|---|---|
@@ -1322,7 +1312,6 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 | [`kinetics_interpretation_conformer_selection_owner_mismatch`](REFUSAL_CODES.md#c-kinetics-interpretation-conformer-selection-owner-mismatch) | 422 | route handler |
 | [`kinetics_interpretation_statmech_owner_mismatch`](REFUSAL_CODES.md#c-kinetics-interpretation-statmech-owner-mismatch) | 422 | route handler |
 | [`kinetics_protocol_calculation_owner_mismatch`](REFUSAL_CODES.md#c-kinetics-protocol-calculation-owner-mismatch) | 422 | route handler |
-| [`kinetics_reversible_contradicts_reaction`](REFUSAL_CODES.md#c-kinetics-reversible-contradicts-reaction) | 422 | route handler |
 | [`unknown_calculation_artifact_ref`](REFUSAL_CODES.md#c-unknown-calculation-artifact-ref) | 404 | route handler |
 | [`unknown_conformer_selection`](REFUSAL_CODES.md#c-unknown-conformer-selection) | 404 | route handler |
 | [`unknown_kinetics_determination_ref`](REFUSAL_CODES.md#c-unknown-kinetics-determination-ref) | 404 | route handler |
@@ -1352,16 +1341,6 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 | [`ts_energy_ordering_source_type_mismatch`](REFUSAL_CODES.md#c-ts-energy-ordering-source-type-mismatch) | 422 | route handler |
 | [`ts_energy_ordering_stated_energy_mismatch`](REFUSAL_CODES.md#c-ts-energy-ordering-stated-energy-mismatch) | 422 | route handler |
 | [`ts_validation_source_calculation_owner_mismatch`](REFUSAL_CODES.md#c-ts-validation-source-calculation-owner-mismatch) | 422 | route handler |
-
-<a id="cg-463521"></a>
-
-### Code group 463521
-
-1 code on 3 surfaces: [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkUploadRequest`](#s-networkuploadrequest), [`ContributionBundle`](#s-contributionbundle).
-
-| Code | Status | Traced via |
-|---|---|---|
-| [`reaction_reversible_required`](REFUSAL_CODES.md#c-reaction-reversible-required) | 422 | route handler |
 
 <a id="cg-6aa675"></a>
 
@@ -2061,7 +2040,6 @@ Unknown keys are refused.
 | `workflow_tool_release` | [`WorkflowToolReleaseRef`](#m-workflowtoolreleaseref) \| null | no
 | `rights` | [`DepositRights`](#m-depositrights) \| null | no
 | `species` | array of [`BundleSpeciesIn`](#m-bundlespeciesin) | yes |  | length >= 1
-| `reversible` | boolean | no | `true` |  | Whether the reaction is reversible. Omitted means true: an elementary step is reversible by microscopic reversibility. Send false only to state the step is irreversible.
 | `reaction_family` | string \| null | no
 | `reaction_family_source_note` | string \| null | no
 | `reactant_keys` | array of string | yes |  | length >= 1
@@ -2206,7 +2184,6 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 - [`validate_calculation_geometry`](#k-validate-calculation-geometry) (warn)
 - [`_mismatch`](#k-app-services-kinetics-declaration-resolution-mismatch) (block)
 - [`assert_kinetics_declaration_columns`](#k-assert-kinetics-declaration-columns) (block)
-- [`refuse_reversible_contradiction`](#k-refuse-reversible-contradiction) (block)
 - [`output_log_coverage_warning`](#k-output-log-coverage-warning) (warn)
 - [`declared_parameter_warnings`](#k-declared-parameter-warnings) (warn)
 - [`level_of_theory_qualifier_warnings`](#k-level-of-theory-qualifier-warnings) (warn)
@@ -2267,7 +2244,7 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 - [Code group ea0935](#cg-ea0935): [`kinetics_bath_gas_mole_fraction_sum`](REFUSAL_CODES.md#c-kinetics-bath-gas-mole-fraction-sum), returned on 4 surfaces
 - [Code group 1a217e](#cg-1a217e): 2 codes, returned on 3 surfaces
 - [Code group 2ac41f](#cg-2ac41f): [`transport_source_calculation_owner_mismatch`](REFUSAL_CODES.md#c-transport-source-calculation-owner-mismatch), returned on 3 surfaces
-- [Code group 4aa549](#cg-4aa549): 19 codes, returned on 3 surfaces
+- [Code group 4aa549](#cg-4aa549): 18 codes, returned on 3 surfaces
 - [Code group c8f060](#cg-c8f060): 14 codes, returned on 3 surfaces
 - [Code group 6aa675](#cg-6aa675): 5 codes, returned on 2 surfaces
 - [Code group 02b23e](#cg-02b23e): 9 codes, returned on 2 surfaces
@@ -2303,8 +2280,7 @@ Validated against `ComputedReactionUploadRequest` when this file was generated, 
   ],
   "product_keys": [
     "h2"
-  ],
-  "reversible": true
+  ]
 }
 ```
 
@@ -2741,9 +2717,9 @@ Payload model `app.schemas.workflows.kinetics_upload.KineticsUploadRequest`; JSO
 - [`kinetics_interpretation_conformer_selection_owner_mismatch`](REFUSAL_CODES.md#c-kinetics-interpretation-conformer-selection-owner-mismatch) (422)
 - [`kinetics_interpretation_statmech_owner_mismatch`](REFUSAL_CODES.md#c-kinetics-interpretation-statmech-owner-mismatch) (422)
 - [`kinetics_protocol_calculation_owner_mismatch`](REFUSAL_CODES.md#c-kinetics-protocol-calculation-owner-mismatch) (422)
-- [`kinetics_reversible_contradicts_reaction`](REFUSAL_CODES.md#c-kinetics-reversible-contradicts-reaction) (422): {field} is {str(reversible).lower()} and the reaction's reversible is {str(stated).lower()}.
 - [`reaction_charge_not_conserved`](REFUSAL_CODES.md#c-reaction-charge-not-conserved) (422): Reaction reactants total charge {reactant_charge} but products total {product_charge} (reaction_charge_not_conserved).
 - [`reaction_entry_null_reaction`](REFUSAL_CODES.md#c-reaction-entry-null-reaction) (422): The reactant and product entries are identical and the deposit carries no transition state, kinetics record or non-identity atom mapping…
+- [`reaction_mass_balance_failed`](REFUSAL_CODES.md#c-reaction-mass-balance-failed) (422): Reaction is not element-balanced (reaction_mass_balance_failed).
 
 ### Routes
 
@@ -2761,8 +2737,8 @@ Unknown keys are refused.
 | `reaction` | [`KineticsReactionUpload`](#m-kineticsreactionupload) | yes |  |  |  | Reaction described by scientific content.
 | `scientific_origin` | `ScientificOriginKind` | yes |  |  | `computed`, `experimental`, `estimated` | Scientific origin category.
 | `model_kind` | `KineticsModelKind` | no | `"modified_arrhenius"` |  | `arrhenius`, `modified_arrhenius`, `multi_arrhenius`, `lindemann`, `troe`, `sri`, `plog`, `chebyshev` | Kinetics functional form.
-| `direction` | `KineticsDirection` \| null | no |  |  | `forward`, `reverse`, `net`
-| `reversible` | boolean \| null | no |  |  |  | Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated. A stated value that differs from the reaction's reversible is refused. For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.
+| `direction` | `KineticsDirection` \| null | no |  |  | `forward`, `reverse`
+| `reversible` | boolean \| null | no |  |  |  | Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated.
 | `is_third_body` | boolean | no | `false` |  |  | True for a simple ``+M`` third-body reaction (no falloff), which raises the effective main-line Arrhenius A-units order by one.
 | `determination` | [`KineticsDeterminationDeclaration`](#m-kineticsdeterminationdeclaration) \| null | no |  |  |  | Needs ``direction`` and a literature or workflow tool.
 | `applicability` | [`KineticsApplicabilityDeclaration`](#m-kineticsapplicabilitydeclaration) \| null | no |  |  |  | Optional declaration of what the coefficient is.
@@ -2899,7 +2875,6 @@ Nested models (26; fields and rules in the [model reference](#model-reference)):
 - [`assert_statmech_owned_by`](#k-assert-statmech-owned-by) (block)
 - [`_mismatch`](#k-app-services-kinetics-declaration-resolution-mismatch) (block)
 - [`assert_kinetics_declaration_columns`](#k-assert-kinetics-declaration-columns) (block)
-- [`refuse_reversible_contradiction`](#k-refuse-reversible-contradiction) (block)
 - [`refuse_null_reaction_entry`](#k-refuse-null-reaction-entry) (block)
 - [`validate_reaction_charge_conservation`](#k-validate-reaction-charge-conservation) (block)
 - [`validate_reaction_elemental_balance`](#k-validate-reaction-elemental-balance) (block)
@@ -2921,8 +2896,7 @@ Nested models (26; fields and rules in the [model reference](#model-reference)):
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
 - [Code group ea0935](#cg-ea0935): [`kinetics_bath_gas_mole_fraction_sum`](REFUSAL_CODES.md#c-kinetics-bath-gas-mole-fraction-sum), returned on 4 surfaces
-- [Code group 4aa549](#cg-4aa549): 19 codes, returned on 3 surfaces
-- [Code group 463521](#cg-463521): [`reaction_reversible_required`](REFUSAL_CODES.md#c-reaction-reversible-required), returned on 3 surfaces
+- [Code group 4aa549](#cg-4aa549): 18 codes, returned on 3 surfaces
 - [Code group 505019](#cg-505019): 2 codes, returned on 2 surfaces
 
 ### Minimal valid example
@@ -2932,7 +2906,6 @@ Validated against `KineticsUploadRequest` when this file was generated, and acce
 ```json
 {
   "reaction": {
-    "reversible": false,
     "reactants": [
       {
         "species_entry": {
@@ -2961,6 +2934,8 @@ Validated against `KineticsUploadRequest` when this file was generated, and acce
   },
   "scientific_origin": "computed",
   "model_kind": "modified_arrhenius",
+  "direction": "forward",
+  "reversible": false,
   "a": 1230000000000.0,
   "a_units": "cm3_mol_s",
   "n": 0.0
@@ -3040,7 +3015,6 @@ Nested models (9; fields and rules in the [model reference](#model-reference)):
 - [Code group af2230](#cg-af2230): 4 codes, returned on 13 surfaces
 - [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
-- [Code group 463521](#cg-463521): [`reaction_reversible_required`](REFUSAL_CODES.md#c-reaction-reversible-required), returned on 3 surfaces
 
 ### Minimal valid example
 
@@ -3420,7 +3394,6 @@ Unknown keys are refused.
 
 | Field | Type | Req | Default | Values / constraints | Description
 |---|---|---|---|---|---
-| `reversible` | boolean | yes |  |  | Whether the uploaded reaction is reversible.
 | `reaction_family` | string \| null | no |  |  | Optional reaction-family label.
 | `reaction_family_source_note` | string \| null | no |  |  | Required when ``reaction_family`` is not a supported canonical family.
 | `reactants` | array of [`ReactionParticipantUpload`](#m-reactionparticipantupload) | yes |  | length >= 1 | Ordered structured participants on the reactant side.
@@ -3472,7 +3445,6 @@ Validated against `ReactionUploadRequest` when this file was generated, and acce
 
 ```json
 {
-  "reversible": true,
   "reactants": [
     {
       "species_entry": {
@@ -4265,7 +4237,6 @@ Validated against `TransitionStateUploadRequest` when this file was generated, a
 ```json
 {
   "reaction": {
-    "reversible": true,
     "reactants": [
       {
         "species_entry": {
@@ -4638,7 +4609,6 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 - [`evaluate_frequency_list_linearity`](#k-evaluate-frequency-list-linearity) (warn)
 - [`_mismatch`](#k-app-services-kinetics-declaration-resolution-mismatch) (block)
 - [`assert_kinetics_declaration_columns`](#k-assert-kinetics-declaration-columns) (block)
-- [`refuse_reversible_contradiction`](#k-refuse-reversible-contradiction) (block)
 - [`refuse_null_reaction_entry`](#k-refuse-null-reaction-entry) (block)
 - [`validate_reaction_charge_conservation`](#k-validate-reaction-charge-conservation) (block)
 - [`validate_reaction_elemental_balance`](#k-validate-reaction-elemental-balance) (block)
@@ -4681,8 +4651,7 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 - [Code group 0898ca](#cg-0898ca): [`conformer_key_undeclared`](REFUSAL_CODES.md#c-conformer-key-undeclared), returned on 5 surfaces
 - [Code group 2f985e](#cg-2f985e): 22 codes, returned on 4 surfaces
 - [Code group ea0935](#cg-ea0935): [`kinetics_bath_gas_mole_fraction_sum`](REFUSAL_CODES.md#c-kinetics-bath-gas-mole-fraction-sum), returned on 4 surfaces
-- [Code group 4aa549](#cg-4aa549): 19 codes, returned on 3 surfaces
-- [Code group 463521](#cg-463521): [`reaction_reversible_required`](REFUSAL_CODES.md#c-reaction-reversible-required), returned on 3 surfaces
+- [Code group 4aa549](#cg-4aa549): 18 codes, returned on 3 surfaces
 - [Code group 505019](#cg-505019): 2 codes, returned on 2 surfaces
 - [Code group 227dd0](#cg-227dd0): [`thermo_statmech_owner_mismatch`](REFUSAL_CODES.md#c-thermo-statmech-owner-mismatch), returned on 2 surfaces
 
@@ -5243,8 +5212,8 @@ Unknown keys are refused.
 | `product_keys` | array of string | yes |  |  | length >= 1 | Species keys on the product side of this fit.
 | `scientific_origin` | `ScientificOriginKind` | no | `"computed"` |  | `computed`, `experimental`, `estimated` | Scientific origin category.
 | `model_kind` | `KineticsModelKind` | no | `"modified_arrhenius"` |  | `arrhenius`, `modified_arrhenius`, `multi_arrhenius`, `lindemann`, `troe`, `sri`, `plog`, `chebyshev` | Kinetics functional form.
-| `direction` | `KineticsDirection` \| null | no |  |  | `forward`, `reverse`, `net` | ``forward`` or ``net`` only (a reverse fit swaps the keys).
-| `reversible` | boolean \| null | no |  |  |  | Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated. A stated value that differs from the reaction's reversible is refused. For an irreversible rate, send reversible false on the reaction; this field is optional and must agree.
+| `direction` | `KineticsDirection` \| null | no |  |  | `forward`, `reverse` | ``forward`` or ``net`` only (a reverse fit swaps the keys).
+| `reversible` | boolean \| null | no |  |  |  | Whether the reverse rate follows from equilibrium (true) or the rate is one-way (false). Omitted: not stated.
 | `is_third_body` | boolean | no | `false` |  |  | True for a simple ``+M`` third-body reaction (no falloff).
 | `determination` | [`KineticsDeterminationDeclaration`](#m-kineticsdeterminationdeclaration) \| null | no |  |  |  | Needs ``direction`` and the bundle's literature or workflow tool.
 | `applicability` | [`KineticsApplicabilityDeclaration`](#m-kineticsapplicabilitydeclaration) \| null | no |  |  |  | Optional declaration of what the coefficient is.
@@ -7398,7 +7367,6 @@ Unknown keys are refused.
 
 | Field | Type | Req | Default | Values / constraints | Description
 |---|---|---|---|---|---
-| `reversible` | boolean \| null | no |  |  | Omitted: taken from the one stored reaction with these participants, else refused.
 | `reaction_family` | string \| null | no |  |  | Optional reaction-family label.
 | `reaction_family_source_note` | string \| null | no |  |  | Required when ``reaction_family`` is not a supported canonical family.
 | `reactants` | array of [`KineticsReactionParticipantUpload`](#m-kineticsreactionparticipantupload) | yes |  | length >= 1 | Ordered structured participants on the reactant side.
@@ -7908,7 +7876,6 @@ Unknown keys are refused.
 | Field | Type | Req | Default | Values / constraints | Description
 |---|---|---|---|---|---
 | `key` | string | yes |  | length >= 1 | Local key for this micro reaction.
-| `reversible` | boolean | no | `true` |  | Whether this elementary step is reversible.
 | `reaction_family` | string \| null | no |  |  | Optional reaction-family label.
 | `reaction_family_source_note` | string \| null | no |  |  | Required when ``reaction_family`` is non-canonical.
 | `reactants` | array of [`MicroReactionParticipantUpload`](#m-microreactionparticipantupload) | yes |  | length >= 1 | Ordered reactant participants.
@@ -9425,7 +9392,6 @@ Unknown keys are refused.
 
 | Field | Type | Req | Default | Values / constraints | Description
 |---|---|---|---|---|---
-| `reversible` | boolean | no | `true` |  | Whether the reaction is reversible. Omitted means true: an elementary step is reversible by microscopic reversibility. Send false only to state the step is irreversible.
 | `reaction_family` | string \| null | no |  |  | Optional reaction-family label.
 | `reaction_family_source_note` | string \| null | no |  |  | Required when the family is non-canonical.
 | `reactants` | array of [`TSReactionParticipantUpload`](#m-tsreactionparticipantupload) | yes |  | length >= 1 | Ordered reactant participants.
@@ -10204,7 +10170,7 @@ Enums with more than 8 values, linked from the fields that take them.
 
 ## Refusal code reference
 
-The per-code reference (250 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
+The per-code reference (248 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
 
 ## Write routes that are not producer surfaces
 

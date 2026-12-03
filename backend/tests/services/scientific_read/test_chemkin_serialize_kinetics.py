@@ -127,10 +127,10 @@ def _arr_entry(idx: int, a: float, n: float, ea_kj_mol: float) -> SimpleNamespac
     )
 
 
-def _reaction(reactant_refs, product_refs, k, *, ref="R", reversible=True):
+def _reaction(reactant_refs, product_refs, k, *, ref="R"):
     return ReactionExportRecord(
         reaction_entry=SimpleNamespace(public_ref=f"{ref}-e"),
-        reaction=SimpleNamespace(reversible=reversible, public_ref=ref),
+        reaction=SimpleNamespace(public_ref=ref),
         reaction_family=None,
         reactant_refs=list(reactant_refs),
         product_refs=list(product_refs),
@@ -322,8 +322,10 @@ def test_a_reaction_stored_in_both_directions_is_marked_and_loads(reversible):
     H = _species(1, "[H]", "H")
     O2 = _species(2, "[O][O]", "O2")
     HO2 = _species(3, "[O]O", "HO2")
-    fwd = _reaction(["H-e", "O2-e"], ["HO2-e"], _plain(1.0e12), ref="R1", reversible=reversible)
-    rev = _reaction(["HO2-e"], ["H-e", "O2-e"], _plain(5.0e11), ref="R2", reversible=reversible)
+    one, other = _plain(1.0e12), _plain(5.0e11)
+    one.reversible = other.reversible = reversible
+    fwd = _reaction(["H-e", "O2-e"], ["HO2-e"], one, ref="R1")
+    rev = _reaction(["HO2-e"], ["H-e", "O2-e"], other, ref="R2")
     export, _ = _serialize([H, O2, HO2], [fwd, rev])
 
     body = _reaction_lines(export.files["chem.inp"])

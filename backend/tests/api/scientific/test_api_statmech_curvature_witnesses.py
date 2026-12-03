@@ -157,7 +157,7 @@ def test_ts_owned_record_lists_the_ts_freq_calculation(client, db_session):
         for tag in ("CVR1", "CVR2", "CVP")
     )
     reaction = make_chem_reaction(
-        db_session, reactants=[r1.species, r2.species], products=[p.species], reversible=False
+        db_session, reactants=[r1.species, r2.species], products=[p.species]
     )
     rxn_entry = make_reaction_entry(
         db_session, reaction=reaction, reactant_entries=[r1, r2], product_entries=[p]

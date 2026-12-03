@@ -263,7 +263,6 @@ def test_computed_reaction_bundle_stores_both_declarations(client, db_session):
             ),
             _species("h", "[H]", 2, "1\nH\nH 0.0 0.0 0.0"),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch3", "h"],
     }

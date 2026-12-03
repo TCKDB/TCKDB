@@ -41,7 +41,6 @@ def _network_request() -> NetworkUploadRequest:
         reactions=[
             {
                 "reaction": {
-                    "reversible": False,
                     "reactants": [
                         {
                             "species_entry": {

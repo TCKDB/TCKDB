@@ -291,9 +291,12 @@ class Kinetics:
     #: Reference temperature of ``a``, K: ``k = A (T/T0)^n exp(-Ea/RT)``.
     #: 1 K is the plain ``A T^n`` form and is not sent.
     t0_k: float = 1.0
-    #: ``"forward"`` or ``"net"`` relative to this fit's own reactant/product order
-    #: (a reverse fit swaps the keys). Never inferred; only sent when stated.
+    #: ``"forward"``, relative to this fit's own reactant/product order (a reverse fit
+    #: swaps the keys). Never inferred; only sent when stated.
     direction: str | None = None
+    #: Whether the reverse rate follows from equilibrium (``True``) or the rate is one-way
+    #: (``False``). Never inferred; only sent when stated.
+    reversible: bool | None = None
     #: What the fit is a representation of (``KineticsDeterminationDeclaration`` or its
     #: dict). Needs ``direction`` and the upload's literature or workflow tool.
     determination: Any = None
@@ -318,12 +321,14 @@ class Kinetics:
     _validated: bool = field(default=False, init=False, repr=False)
 
     def __post_init__(self) -> None:
-        if self.direction is not None and self.direction not in {"forward", "net"}:
+        if self.direction is not None and self.direction != "forward":
             raise TCKDBBuilderValidationError(
-                "Kinetics.direction must be 'forward' or 'net' (a bundle fit is stored under "
-                "its own reactant/product order: swap the keys for a reverse fit), got "
+                "Kinetics.direction must be 'forward' (a bundle fit is stored under its own "
+                "reactant/product order: swap the keys for a reverse fit), got "
                 f"{self.direction!r}."
             )
+        if self.reversible is not None and not isinstance(self.reversible, bool):
+            raise TCKDBBuilderValidationError("Kinetics.reversible must be a bool or None.")
         self.determination = _declaration_dict(
             self.determination, KineticsDeterminationDeclaration, "determination"
         )
@@ -441,6 +446,7 @@ class Kinetics:
         note: str | None = None,
         T0: float | None = None,
         direction: str | None = None,
+        reversible: bool | None = None,
         determination: "KineticsDeterminationDeclaration | dict[str, Any] | None" = None,
         applicability: "KineticsApplicabilityDeclaration | dict[str, Any] | None" = None,
         protocol: "KineticsProtocolDeclaration | dict[str, Any] | None" = None,
@@ -456,7 +462,7 @@ class Kinetics:
         ``A T^n`` form (T0 = 1 K). Pass the fit's own T0 rather than folding
         ``A / T0**n`` into ``A``: the server then keeps what was fitted.
 
-        ``direction``, ``determination``, ``applicability`` and ``protocol`` are optional,
+        ``direction``, ``reversible``, ``determination``, ``applicability`` and ``protocol`` are optional,
         attributed claims (``tckdb_schemas.kinetics_declarations``), checked here by the same
         rule the server applies and never inferred or defaulted. A ``protocol``'s supporting
         calculations are given as ``protocol_calculations``, ``(purpose, Calculation)`` pairs
@@ -583,6 +589,7 @@ class Kinetics:
             label=label_clean,
             t0_k=float(T0) if T0 is not None else 1.0,
             direction=direction,
+            reversible=reversible,
             determination=determination,
             applicability=applicability,
             protocol=protocol,
@@ -653,6 +660,8 @@ class Kinetics:
             ]
         if self.direction is not None:
             out["direction"] = self.direction
+        if self.reversible is not None:
+            out["reversible"] = self.reversible
         if self.determination is not None:
             out["determination"] = dict(self.determination)
         if self.applicability is not None:

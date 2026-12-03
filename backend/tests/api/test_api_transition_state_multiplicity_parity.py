@@ -104,7 +104,6 @@ def _species(key: str, entry: dict, xyz: str) -> dict:
 def _bundle(species: list[dict], reactant_keys: list[str], product_keys: list[str], ts_xyz: str, multiplicity: int) -> dict:
     return {
         "species": species,
-        "reversible": True,
         "reactant_keys": reactant_keys,
         "product_keys": product_keys,
         "transition_state": {
@@ -156,7 +155,6 @@ def _standalone(
 ) -> dict:
     return {
         "reaction": {
-            "reversible": True,
             "reactants": [{"species_entry": entry} for entry in reactants],
             "products": [{"species_entry": entry} for entry in products],
         },

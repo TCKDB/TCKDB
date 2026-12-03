@@ -491,7 +491,6 @@ def _reaction_payload_h2o_self() -> dict:
                 "calculations": [],
             },
         ],
-        "reversible": True,
         "reactant_keys": ["wA"],
         "product_keys": ["wB"],
     }
@@ -626,7 +625,6 @@ def test_ts_opt_does_not_get_geometry_validation(db_conn) -> None:
                 "calculations": [],
             },
         ],
-        "reversible": False,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "transition_state": {

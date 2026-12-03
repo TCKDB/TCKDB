@@ -114,7 +114,6 @@ def _seed_nasa9_thermo(session: Session, *, smiles: str, note: str) -> int:
 def _seed_kinetics(session: Session, *, note: str) -> int:
     request = KineticsUploadRequest(
         reaction={
-            "reversible": False,
             "reactants": [
                 {
                     "species_entry": {
@@ -303,7 +302,8 @@ def test_export_kinetics_bundle_validates_and_carries_kinetics_only(
     product_smiles = [p.species_entry.smiles for p in upload.reaction.products]
     assert reactant_smiles == ["[H]", "[H]"]
     assert product_smiles == ["[H][H]"]
-    assert upload.reaction.reversible is False
+    assert upload.reversible is None
+    assert "reversible" not in type(upload.reaction).model_fields
 
     # Arrhenius round-trips through canonical kj_mol storage.
     assert upload.a == pytest.approx(1.23e12)

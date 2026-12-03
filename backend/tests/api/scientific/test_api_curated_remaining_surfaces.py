@@ -76,7 +76,7 @@ def _entry(db_session, tag):
 
 def _ts_world(db_session, hidden_status=None):
     r1, r2, p = _entry(db_session, "RSA1"), _entry(db_session, "RSA2"), _entry(db_session, "RSAP")
-    reaction = make_chem_reaction(db_session, reactants=[r1.species, r2.species], products=[p.species], reversible=False)
+    reaction = make_chem_reaction(db_session, reactants=[r1.species, r2.species], products=[p.species])
     rxn_entry = make_reaction_entry(db_session, reaction=reaction, reactant_entries=[r1, r2], product_entries=[p])
     ts = make_transition_state_entry(
         db_session, transition_state=make_transition_state(db_session, reaction_entry=rxn_entry), multiplicity=2

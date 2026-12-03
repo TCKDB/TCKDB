@@ -195,9 +195,6 @@ RENDERED: dict[str, str] = {
     ),
     "missing_atomic_electronic_levels": "A single atom was deposited without its electronic levels.",
     "missing_atomic_spin_orbit_correction": "A single atom was deposited without a spin-orbit correction.",
-    "reaction_reversible_twin": (
-        "The same participants are also stored with the opposite reversibility, as a separate reaction."
-    ),
     "reaction_family_not_applied": (
         "The reaction family named in the deposit was not applied, because this record is anchored to an existing "
         "reaction entry whose family is set on the shared reaction identity."
@@ -1573,18 +1570,6 @@ def _literature_year(context: Mapping[str, Any]) -> str | None:
     )
 
 
-def _reversible_twin(context: Mapping[str, Any]) -> str | None:
-    reversible = context.get("reversible")
-    if not isinstance(reversible, bool):
-        return None
-    this, other = ("reversible", "irreversible") if reversible else ("irreversible", "reversible")
-    return (
-        f"This reaction is stored as {this}, and the same participants are also stored as {other}, as a separate "
-        "reaction. They are two reactions in TCKDB because reversibility is part of a reaction's identity; rates "
-        "deposited against one are not found under the other."
-    )
-
-
 def _level_without_sources(context: Mapping[str, Any]) -> str | None:
     reason = context.get("reason")
     if reason == "none":
@@ -2192,7 +2177,6 @@ _WITH_CONTEXT: dict[str, Any] = {
     "software_release_identity_corrected_from_artifact": _software_corrected,
     "software_release_version_filled_from_artifact": _software_version_filled,
     "literature_year_mismatch": _literature_year,
-    "reaction_reversible_twin": _reversible_twin,
     "energy_level_stored_without_source_calculations": _level_without_sources,
     "one_electron_hf_substitution": _one_electron_hf,
     "missing_tunneling_application_evidence": _tunneling,
@@ -2309,7 +2293,6 @@ def _closed_values(key: str, code: str) -> Any:
         "tau_software": frozenset(ASSUMED_SOFTWARE),
         "tau_basis": frozenset(_TAU_WHY),
         "stored_basis": frozenset(_TAU_WHY),
-        "twin_ref": _PUBLIC_REF,
         "sibling_ref": _PUBLIC_REF,
         "release_ref": _PUBLIC_REF,
         "declared_level_of_theory_ref": _PUBLIC_REF,

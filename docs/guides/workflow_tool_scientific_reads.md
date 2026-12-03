@@ -138,7 +138,7 @@ attached:
 
 ```python
 client.search_thermo(smiles="...", coverage_temperature_min_k=..., coverage_temperature_max_k=...)
-client.search_kinetics(reactants=[...], products=[...], direction="...")
+client.search_kinetics(reactants=[...], products=[...], orientation="...")
 ```
 
 Entry-id detail methods stay useful for follow-up reads, provenance
@@ -246,7 +246,7 @@ kinetics records with the resolved reaction/reaction-entry identity:
 kinetics = client.search_kinetics(
     reactants=["[CH3]", "c1ccccc1"],
     products=["CH4", "[c]1ccccc1"],
-    direction="either",
+    orientation="any",
     coverage_temperature_min_k=300,
     coverage_temperature_max_k=2000,
     include=["provenance", "review"],
@@ -254,16 +254,16 @@ kinetics = client.search_kinetics(
 ```
 
 Each record carries a `reaction` block (`reaction_id`,
-`reaction_entry_id`, `equation`, `reversible`, `family`,
-`matched_direction`, `reactants`, `products`, `reaction_entry_review`)
+`reaction_entry_id`, `equation`, `family`,
+`entry_orientation`, `reactants`, `products`, `reaction_entry_review`)
 and a `kinetics` block (the same `KineticsRecord` shape as
 `get_reaction_kinetics`).
 
 `search_kinetics` defaults to **POST**; pass `method_http="GET"` for the
 repeated-query-param form (`?reactants=A&reactants=B&products=C`).
 
-`direction="exact"` is **not** supported in v0 — the backend rejects it
-with 422.
+`orientation` accepts `as_queried`, `opposite` or `any`; any other value
+is rejected with 422.
 
 `match` is the other axis and defaults to `contains`: every species you
 name must appear in that role, and an omitted side constrains nothing, so
@@ -413,7 +413,7 @@ than in URL query strings.
 rxns = client.search_reactions(
     reactants=["[CH3]", "c1ccccc1"],
     products=["CH4", "[c]1ccccc1"],
-    direction="either",
+    orientation="any",
     include=["review"],
 )
 ```
@@ -421,23 +421,23 @@ rxns = client.search_reactions(
 Each record carries:
 
 - `reaction_id` / `reaction_ref`, `reaction_entry_id` / `reaction_entry_ref`
-- `equation`, `reversible`, `family`
-- `matched_direction` — which orientation matched the query
+- `equation`, `family`
+- `entry_orientation` — how the entry is written relative to the query:
+  `as_queried`, `opposite` or `symmetric` (its two sides are the same species)
 - `reactants`, `products` — participant lists with `species_entry_id`,
   `species_entry_ref`, `smiles`, `participant_index`
 - `availability` — boolean flags + counts (kinetics, transition state,
   path search) for the entry
 - `review` — direct review badge for the reaction entry
 
-`direction` accepts `forward`, `reverse`, or `either`. `direction=exact`
-is **not** supported in v0 and the backend rejects it with 422.
+`orientation` accepts `as_queried`, `opposite` or `any`; any other value
+is rejected with 422.
 
 `match` accepts `contains` (default) or `exact`, and is independent of
-`direction`: `direction` picks which orientation(s) of the stored
-reaction the query is tried against, `match` picks how a side is compared
-once an orientation is chosen. Under `direction=either` containment is
-tested in both orientations and `matched_direction` reports which one
-matched.
+`orientation`: `orientation` picks which way round an entry may be
+written relative to the query, `match` picks how a side is compared.
+Under `orientation=any` containment is tested both ways round and
+`entry_orientation` reports how each returned entry is written.
 
 If you prefer the GET form (e.g. for a quick interactive lookup with
 plain identifiers), pass `method_http="GET"`:
@@ -693,7 +693,7 @@ The client surfaces backend errors as structured exceptions:
 | 401 | `TCKDBAuthenticationError` | API key missing/invalid (auth-required deployment) |
 | 403 | `TCKDBForbiddenError` | API key valid but lacks permission |
 | 404 | `TCKDBHTTPError` (status_code=404) | unknown `species_entry_id` / `reaction_entry_id`; passing a `species.id` or `chem_reaction.id` instead |
-| 422 | `TCKDBValidationError` | invalid filter, unknown `include` token, unsupported `direction`, invalid temperature range, client-supplied `sort=` |
+| 422 | `TCKDBValidationError` | invalid filter, unknown `include` token, unsupported `orientation`, invalid temperature range, client-supplied `sort=` |
 | other 4xx/5xx | `TCKDBHTTPError` | server error or unexpected status |
 | network / timeout | `TCKDBConnectionError` | transport-level failure |
 
@@ -717,7 +717,7 @@ except TCKDBHTTPError as exc:
 
 try:
     rxns = client.search_reactions(
-        reactants=["A"], products=["B"], direction="exact",  # not supported in v0
+        reactants=["A"], products=["B"], orientation="exact",  # not a value
     )
 except TCKDBValidationError as exc:
     # exc.detail is a structured backend message; log and surface to user.
@@ -756,7 +756,7 @@ client = TCKDBClient(base_url="http://127.0.0.1:8010/api/v1")
 kinetics = client.search_kinetics(
     reactants=["[CH3]", "c1ccccc1"],
     products=["CH4", "[c]1ccccc1"],
-    direction="either",
+    orientation="any",
     coverage_temperature_min_k=300,
     coverage_temperature_max_k=2000,
     include=["provenance", "review"],
@@ -769,7 +769,7 @@ else:
     rec = records[0]
     print("reaction_entry_ref:", rec["reaction"]["reaction_entry_ref"])
     print("reaction_entry_id :", rec["reaction"]["reaction_entry_id"])
-    print("matched_direction :", rec["reaction"]["matched_direction"])
+    print("entry_orientation :", rec["reaction"]["entry_orientation"])
     print("kinetics_ref      :", rec["kinetics"]["kinetics_ref"])
     print("kinetics_id       :", rec["kinetics"]["kinetics_id"])
     print("scientific_origin :", rec["kinetics"]["scientific_origin"])
@@ -786,7 +786,7 @@ fetching kinetics):
 rxns = client.search_reactions(
     reactants=["[CH3]", "c1ccccc1"],
     products=["CH4", "[c]1ccccc1"],
-    direction="either",
+    orientation="any",
 )
 
 records = rxns.get("records", [])

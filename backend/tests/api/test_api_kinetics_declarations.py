@@ -57,7 +57,6 @@ HE = {"smiles": "[He]", "charge": 0, "multiplicity": 1}
 WHOLE = {"kind": "whole_reaction"}
 
 REACTION = {
-    "reversible": False,
     "reactants": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -133,7 +132,6 @@ def _bundle(*, root: dict | None = None, **kinetics) -> dict:
     fit.update(kinetics)
     return {
         "species": [_species("h", "[H]", 2, XYZ_H), _species("h2", "[H][H]", 1, XYZ_H2)],
-        "reversible": True,
         "reactant_keys": ["h", "h"],
         "product_keys": ["h2"],
         "workflow_tool_release": TOOL,
@@ -184,7 +182,7 @@ def corpus(db_session):
     h2 = make_species_entry(
         db_session, make_species(db_session, smiles="[H][H]", multiplicity=1, inchi_key=next_inchi_key("KDI"))
     )
-    reaction = make_chem_reaction(db_session, reactants=[h.species, h.species], products=[h2.species], reversible=False)
+    reaction = make_chem_reaction(db_session, reactants=[h.species, h.species], products=[h2.species])
     entry = make_reaction_entry(db_session, reaction=reaction, reactant_entries=[h, h], product_entries=[h2])
     ts_entry = make_transition_state_entry(
         db_session, transition_state=make_transition_state(db_session, reaction_entry=entry), multiplicity=2
@@ -368,7 +366,6 @@ def test_identical_content_on_one_reaction_entry_resolves_to_the_one_determinati
         (
             {
                 "reaction": {
-                    "reversible": False,
                     "reactants": [{"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}}],
                     "products": [
                         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -504,7 +501,7 @@ def test_a_transition_state_of_another_reaction_is_refused_with_its_own_code(cli
     other_entry = make_reaction_entry(
         db_session,
         reaction=make_chem_reaction(
-            db_session, reactants=[corpus.h2.species], products=[corpus.h.species, corpus.h.species], reversible=False
+            db_session, reactants=[corpus.h2.species], products=[corpus.h.species, corpus.h.species]
         ),
         reactant_entries=[corpus.h2],
         product_entries=[corpus.h, corpus.h],
@@ -720,7 +717,6 @@ def test_an_applicability_declaration_that_contradicts_the_record_is_refused(cli
 
 
 DISSOCIATION = {
-    "reversible": False,
     "reactants": [{"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}}],
     "products": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -736,8 +732,6 @@ DISSOCIATION = {
         ("forward", 2, False),
         ("reverse", 2, True),  # 2 H -> H2 read the other way: second order
         ("reverse", 1, False),
-        ("net", 1, True),  # a net rate has no order this layer can state
-        ("net", 2, True),
     ],
 )
 def test_the_declared_order_is_the_order_of_the_side_the_direction_names(client, db_session, direction, order, accepted):

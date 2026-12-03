@@ -106,6 +106,18 @@ def test_a_record_states_its_own_question_and_nothing_is_defaulted():
     request, missing = own_question(norm())
     assert request is not None and missing == []
     assert request.direction.value == "forward" and request.pressure.kind.value == "independent"
+    assert request.reactant_side == ("spe_inventory_probe",)
+
+
+def test_a_record_s_own_question_names_the_side_it_consumes():
+    from app.services.reaction_orientation import Sides
+    from tests.services.kinetics_selection._support import determination as stated
+
+    sides = Sides(("spe_a", "spe_b"), ("spe_c",))
+    forward, _ = own_question(norm(), sides)
+    reverse, _ = own_question(norm(direction="reverse", determination=stated(direction="reverse")), sides)
+    assert forward.reactant_side == ("spe_a", "spe_b")
+    assert reverse.reactant_side == ("spe_c",)
 
 
 @pytest.mark.parametrize(

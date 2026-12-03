@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Optional
 from sqlalchemy import (
     CHAR,
     BigInteger,
-    Boolean,
     CheckConstraint,
     ForeignKey,
     Index,
@@ -53,7 +52,6 @@ class ChemReaction(Base, TimestampMixin, PublicRefMixin):
         ForeignKey("chem_reaction.id", deferrable=True, initially="IMMEDIATE"),
         nullable=True,
     )
-    reversible: Mapped[bool] = mapped_column(Boolean, nullable=False)
     reaction_family_id: Mapped[Optional[int]] = mapped_column(
         BigInteger,
         ForeignKey("reaction_family.id", deferrable=True, initially="IMMEDIATE"),
@@ -99,8 +97,11 @@ class ChemReaction(Base, TimestampMixin, PublicRefMixin):
 class ReactionParticipant(Base):
     """Compressed stoichiometric summary for a reaction graph identity.
 
-    This is not an ordered participant-slot table. Repeated species on one side
-    of a reaction are represented with `stoichiometry`.
+    A reaction is the unordered pair of its two sides. ``side`` (1 or 2) only
+    says which species stand together: it is the order of the first deposit and
+    names neither reactants nor products. The orientation a depositor wrote is
+    on ``reaction_entry_structure_participant``. Repeated species on one side
+    are represented with ``stoichiometry``.
     """
 
     __tablename__ = "reaction_participant"
@@ -115,16 +116,16 @@ class ReactionParticipant(Base):
         ForeignKey("species.id", deferrable=True, initially="IMMEDIATE"),
         primary_key=True,
     )
-    role: Mapped[ReactionRole] = mapped_column(
-        SAEnum(ReactionRole, name="reaction_role"),
-        primary_key=True,
-    )
+    side: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     stoichiometry: Mapped[int] = mapped_column(SmallInteger, nullable=False)
 
     reaction: Mapped["ChemReaction"] = relationship(back_populates="participants")
     species: Mapped["Species"] = relationship(back_populates="reaction_participants")
 
-    __table_args__ = (CheckConstraint("stoichiometry >= 1", name="stoichiometry_ge_1"),)
+    __table_args__ = (
+        CheckConstraint("stoichiometry >= 1", name="stoichiometry_ge_1"),
+        CheckConstraint("side IN (1, 2)", name="side_1_or_2"),
+    )
 
 
 class ReactionEntry(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):

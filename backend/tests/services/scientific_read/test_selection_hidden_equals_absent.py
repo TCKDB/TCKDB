@@ -503,7 +503,7 @@ def test_thermo_hidden_equals_absent(db_session, captured):
 # ---------------------------------------------------------------------------
 
 KINETICS_BODY = {
-    "direction": "forward",
+    "reactant_side": ["spe_reactantside"],
     "target": {"kind": "whole_reaction"},
     "coefficient_basis": "elementary_coefficient",
     "temperature_min_k": 500.0,
@@ -527,7 +527,7 @@ def kinetics_scene(session, hidden: bool) -> Scene:
     lit = make_literature(session)
     r1 = make_species_entry(session, make_species(session, inchi_key=next_inchi_key("HAKR")))
     p1 = make_species_entry(session, make_species(session, inchi_key=next_inchi_key("HAKP")))
-    reaction = make_chem_reaction(session, reactants=[r1.species], products=[p1.species], reversible=False)
+    reaction = make_chem_reaction(session, reactants=[r1.species], products=[p1.species])
     rxe = make_reaction_entry(session, reaction=reaction, reactant_entries=[r1], product_entries=[p1])
     tse = make_transition_state_entry(session, transition_state=make_transition_state(session, reaction_entry=rxe))
     calc_visible = make_calculation(session, type=CalculationType.sp, transition_state_entry_id=tse.id, lot_id=lot.id)
@@ -601,7 +601,8 @@ def kinetics_scene(session, hidden: bool) -> Scene:
     def run():
         body = KineticsSelectionRequest.model_validate(KINETICS_BODY)
         selection = select_reaction_entry_kinetics(
-            session, reaction_entry_id=rxe.id, request=kinetics_public.to_service_request(body), require_snapshot=False
+            session, reaction_entry_id=rxe.id, request=kinetics_public.to_service_request(body, direction=KineticsDirection.forward),
+            require_snapshot=False,
         )
         return kinetics_public.redact_manifest(selection.manifest, withhold_excluded=kinetics_public.profile_has_floor())
 
@@ -1010,7 +1011,8 @@ def hidden_entry_determination_scene(session, hidden: bool) -> Scene:
     def run():
         body = KineticsSelectionRequest.model_validate(KINETICS_BODY)
         selection = select_reaction_entry_kinetics(
-            session, reaction_entry_id=rxe.id, request=kinetics_public.to_service_request(body), require_snapshot=False
+            session, reaction_entry_id=rxe.id, request=kinetics_public.to_service_request(body, direction=KineticsDirection.forward),
+            require_snapshot=False,
         )
         return kinetics_public.redact_manifest(selection.manifest, withhold_excluded=kinetics_public.profile_has_floor())
 

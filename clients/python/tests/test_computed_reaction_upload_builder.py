@@ -119,7 +119,6 @@ def test_to_payload_snapshot(minimal_upload):
                 "calculations": [],
             },
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "reaction_family": "H_Abstraction",

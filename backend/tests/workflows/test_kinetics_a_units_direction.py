@@ -21,7 +21,7 @@ _H = {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}
 
 def _request(*, direction, a_units, reactants=(_H2,), products=(_H, _H), **extra) -> dict:
     return {
-        "reaction": {"reversible": True, "reactants": list(reactants), "products": list(products)},
+        "reaction": {"reactants": list(reactants), "products": list(products)},
         "scientific_origin": "experimental",
         "model_kind": "modified_arrhenius",
         "direction": direction,
@@ -101,10 +101,9 @@ def test_unstated_direction_and_third_body_shifts_both_sides() -> None:
         KineticsUploadRequest.model_validate(_request(direction=None, a_units="per_s", is_third_body=True))
 
 
-def test_net_rate_has_no_order_to_check() -> None:
-    """A net rate folds both directions: no side's order applies, so even units matching neither side pass."""
-    for units in ("per_s", "cm3_mol_s", "cm6_mol2_s"):
-        KineticsUploadRequest.model_validate(_request(direction="net", a_units=units))
+def test_net_is_not_a_direction() -> None:
+    with pytest.raises(ValidationError, match="direction"):
+        KineticsUploadRequest.model_validate(_request(direction="net", a_units="per_s"))
 
 
 def test_reverse_of_a_bimolecular_forward_reaction_is_unimolecular() -> None:

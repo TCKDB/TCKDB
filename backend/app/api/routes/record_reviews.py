@@ -230,7 +230,6 @@ def list_review_queue_page(
             ),
             reaction=(
                 ReviewQueueReactionEquation(
-                    reversible=subject.reaction.reversible,
                     reactants=[
                         ReviewQueueReactionParticipant(
                             species_entry_ref=p.species_entry_ref,

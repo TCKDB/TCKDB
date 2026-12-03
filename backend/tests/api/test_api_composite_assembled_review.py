@@ -397,7 +397,6 @@ def test_the_reaction_bundle_writes_the_inputs_of_an_assembled_composite(client,
             species("h", "[H]", 2, "1\nH atom\nH 0.0 0.0 0.0"),
             species("h2", "[H][H]", 1, "2\nH2\nH 0.0 0.0 0.0\nH 0.0 0.0 0.74", [*f.sps_b(), composite]),
         ],
-        "reversible": True,
         "reactant_keys": ["h", "h"],
         "product_keys": ["h2"],
     }
