@@ -73,14 +73,12 @@ def effective_sides(entry: ReactionEntry | Sides, direction: KineticsDirection |
 def orientation(entry: ReactionEntry | Sides, direction: KineticsDirection | str | None) -> tuple[RateOrientationBasis, Sides | None]:
     """The basis of a rate's orientation and the sides it states.
 
-    No sides are stated for a rate with no direction, a net rate, or an entry with no participant.
+    No sides are stated for a rate with no direction or an entry with no participant.
     """
     sides = entry if isinstance(entry, Sides) else entry_sides(entry)
     token = _token(direction)
     if token is None or sides.empty:
         return RateOrientationBasis.not_recorded, None
-    if token == KineticsDirection.net.value:
-        return RateOrientationBasis.net_of_entry, None
     effective = effective_sides(sides, token)
     assert effective is not None
     if sides.symmetric:

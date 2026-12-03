@@ -443,11 +443,11 @@ Output: the server search envelope (`request`, `pagination`, `records`,
 ### `tckdb_search_reactions`
 
 Search reactions and reaction_entries by reactant/product SMILES, family,
-direction, or public ref.
+orientation, or public ref.
 
 At least one discriminator is required: `reactants`, `products`,
 `reaction_ref`, `reaction_entry_ref`, or `family`. Modifiers alone
-(`direction`, `match`, `min_review_status`) do not constitute a search.
+(`orientation`, `match`, `min_review_status`) do not constitute a search.
 
 Matching defaults to containment. `reactants: ["NN"]` on its own returns
 every reaction with NN among its reactants and leaves the product side
@@ -456,7 +456,8 @@ unconstrained; `match: "exact"` asks for one whole equation instead.
 ```text
 reactants?: string[]            # non-empty list of non-empty SMILES
 products?: string[]             # non-empty list of non-empty SMILES
-direction?: "forward" | "reverse" | "either"   # default "either"
+orientation?: "as_queried" | "opposite" | "any"   # default "any"; each record's
+                                #   entry_orientation says how the entry is written
 match?: "contains" | "exact"    # default "contains" (set containment
                                 #   per role; "exact" = whole equation)
 family?: string
@@ -600,7 +601,8 @@ why. Read-only; the browse order of `tckdb_get_reaction_entry_kinetics` is uncha
 
 ```text
 reaction_entry_ref: string         # REQUIRED, must start with "rxe_"
-direction: "forward" | "reverse"   # REQUIRED, relative to the stored orientation
+reactant_side: string[]            # REQUIRED, "spe_..." refs the rate consumes, one per
+                                   #   molecule: one whole side of the entry
 target: object                     # REQUIRED
   kind: "whole_reaction" | "resolved_channel"
   transition_state_entry_ref?: string   # "tse_...", for a resolved_channel
@@ -891,13 +893,13 @@ Complements `tckdb_get_reaction_entry_kinetics`.
 
 At least one identity discriminator is **required**: `reactants`,
 `products`, `reaction_ref`, `reaction_entry_ref`, or `family`. Modifiers
-alone (`direction`, `match`, temperature/pressure, model_kind, review
+alone (`orientation`, `match`, temperature/pressure, model_kind, review
 filters) are rejected to avoid unbounded scans.
 
 ```text
 reactants?: string[]                 # non-empty SMILES list
 products?: string[]                  # non-empty SMILES list
-direction?: "forward" | "reverse" | "either"   # modifier; default "either"
+orientation?: "as_queried" | "opposite" | "any"   # modifier; default "any"
 match?: "contains" | "exact"         # modifier; default "contains"
 family?: string
 reaction_ref?: string                # must start with "rxn_"

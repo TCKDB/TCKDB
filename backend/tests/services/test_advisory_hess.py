@@ -135,7 +135,7 @@ def _participant(name):
 
 
 def _reaction(reactants, products):
-    return {"reversible": True, "reactants": [_participant(n) for n in reactants],
+    return {"reactants": [_participant(n) for n in reactants],
             "products": [_participant(n) for n in products]}
 
 

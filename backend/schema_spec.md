@@ -334,17 +334,14 @@ Notes:
 
 - `id`
 - `stoichiometry_hash`
-- `reversible`
-- `reaction_family_id`
-- `reaction_family_raw`
-- `reaction_family_source_note`
 - `created_at`
 
 Notes:
 
 - `reaction_family.name` is unique
-- `stoichiometry_hash` is unique when present
-- if `reaction_family_raw` is set, `reaction_family_source_note` is required
+- `stoichiometry_hash` is unique when present; it covers the two sides as an unordered pair, so a reaction and
+  its reverse are one row
+- a reaction states no family: a family names a direction, so each reaction entry states its own
 
 ### 4.2 Reaction Entry and Participants
 
@@ -352,14 +349,19 @@ Notes:
 
 - `id`
 - `reaction_id`
+- `reaction_family_id`
+- `reaction_family_raw`
+- `reaction_family_source_note`
 - `created_at`
 - `created_by`
+
+If `reaction_family_raw` is set, `reaction_family_source_note` is required.
 
 `reaction_participant` fields:
 
 - `reaction_id`
 - `species_id`
-- `role`
+- `side` (1 or 2; the number carries no meaning)
 - `stoichiometry`
 
 `reaction_entry_structure_participant` fields:
@@ -376,7 +378,9 @@ Notes:
 Notes:
 
 - `reaction_participant` is the compressed graph-level stoichiometric summary
-- `reaction_participant` uses `(reaction_id, role, species_id)` as its composite primary key
+- `reaction_participant` uses `(reaction_id, side, species_id)` as its composite primary key
+- which side a rate consumes is read from the entry's `reaction_entry_structure_participant.role` and the kinetics
+  record's `direction`, never from `reaction_participant.side`
 - `reaction_participant.stoichiometry >= 1`
 - `reaction_entry_structure_participant` is the ordered, entry-level species-entry assignment layer
 - `reaction_entry_structure_participant` is unique on `(reaction_entry_id, role, participant_index)`
@@ -2257,20 +2261,11 @@ workflow, which build the `kinetics` row.
 - **Release and archive.** A released kinetics record ships its determination embedded (without the
   identity hash, which digests this database's ids); the archive carries the table.
 
-### `reaction.reversible` on the kinetics route (#598)
+### `reversible` on a kinetics record
 
-`chem_reaction.reversible` is part of a graph reaction's identity (the stoichiometry hash), and that is
-unchanged. On `/uploads/kinetics`, and in the reactions of `/uploads/networks`, the field is optional, because
-a rate does not need it: an omitted value is *not stated*, and is never guessed (the transition-state and
-computed-reaction routes state `reversible`, defaulting it in their own schema; a bare rate has no such context).
-A deposit that does not state it takes the value of the one stored reaction with its participants, or of the
-reaction its transition state or cited determination anchors it to. When nothing can be inherited (none is
-stored, or both twins are), it is refused with `reaction_reversible_required` and the producer states
-`reversible: true` or `false`. There is no nullable column and no default. A transition-state-anchored rate
-that states the opposite of the anchored reaction is still refused. Separately, every route that can create a
-reaction (reactions, kinetics, computed reactions, bundles, networks and pressure-dependent networks, and their
-job results) reports `reaction_reversible_twin` when the reaction it attached to has a twin (same participants,
-opposite `reversible`), naming the twin by public ref.
+A reaction states no reversibility. A kinetics record may state `reversible` (`true`, `false`, or omitted: not
+stated); the standalone route and a bundle fit both take it. A reaction block that carries `reversible` is refused
+as an unknown field.
 
 ### Determinations: roles, deletion, and order
 

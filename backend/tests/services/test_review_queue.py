@@ -291,7 +291,7 @@ class TestReactionEntrySubjectCarriesItsEquation:
         reactant = make_species(db_session, smiles="[CH3]")
         product = make_species(db_session, smiles="C")
         reaction = make_chem_reaction(
-            db_session, reactants=[reactant], products=[product], reversible=True
+            db_session, reactants=[reactant], products=[product]
         )
         reactant_entry = make_species_entry(db_session, reactant)
         product_entry = make_species_entry(db_session, product)
@@ -314,7 +314,7 @@ class TestReactionEntrySubjectCarriesItsEquation:
         )
         assert subject.subject_type is SubmissionRecordType.reaction_entry
         assert subject.reaction is not None
-        assert subject.reaction.reversible is True
+        assert not hasattr(subject.reaction, "reversible")
         assert [p.species_entry_ref for p in subject.reaction.reactants] == [
             reactant_entry.public_ref
         ]
@@ -338,7 +338,7 @@ class TestReactionEntrySubjectCarriesItsEquation:
         reactant = make_species(db_session, smiles="[OH]")
         product = make_species(db_session, smiles="O", multiplicity=1)
         reaction = make_chem_reaction(
-            db_session, reactants=[reactant], products=[product], reversible=False
+            db_session, reactants=[reactant], products=[product]
         )
         reactant_entry = make_species_entry(db_session, reactant)
         product_entry = make_species_entry(db_session, product)

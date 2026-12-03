@@ -171,3 +171,21 @@ def test_rows_merged_before_the_revision_are_reported_as_a_block(scratch_db):
     report = json.loads(done.stdout)
     assert report["merged_rows"] == {"species": 1, "species_entry": 0}
     assert any("1 merged species and 0 merged species_entry rows" in block for block in report["blocks"])
+
+
+def test_a_database_past_the_revisions_the_preflight_reads_is_refused_in_one_sentence(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", "head", env)
+    with engine.connect() as conn:
+        head = conn.scalar(text("SELECT version_num FROM alembic_version"))
+        before = conn.execute(text(DUMP)).one()
+    for args in ((), ("--json",)):
+        done = _run(env, *args)
+        assert done.returncode == 3, done.stdout + done.stderr
+        assert done.stdout == ""
+        assert done.stderr == (
+            f"This database is at revision {head}, where reaction_participant has no role column: the species "
+            "identity revision this preflight reports on was applied before it, so there is nothing to preflight.\n"
+        )
+    with engine.connect() as conn:
+        assert conn.execute(text(DUMP)).one() == before

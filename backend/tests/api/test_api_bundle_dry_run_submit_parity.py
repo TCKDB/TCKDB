@@ -104,13 +104,6 @@ def _kinetics(**changes: Any) -> dict:
     return bundle
 
 
-def _kinetics_without_reversible(_session: Session) -> dict:
-    """A rate that does not state ``reaction.reversible``, with nothing stored to take it from."""
-    bundle = _kinetics()
-    del bundle["records"]["kinetics_uploads"][0]["reaction"]["reversible"]
-    return bundle
-
-
 def _interpretations(statmech_ref: str) -> list[dict]:
     """A complete interpretation set for H + H -> H2, all naming one ref."""
     conventions = {
@@ -141,7 +134,7 @@ def _seed_foreign_ts_entry_ref(session: Session) -> str:
     reactant_entry = make_species_entry(session, reactant)
     product_entry = make_species_entry(session, product)
     reaction = make_chem_reaction(
-        session, reactants=[reactant], products=[product], reversible=False
+        session, reactants=[reactant], products=[product]
     )
     reaction_entry = make_reaction_entry(
         session,
@@ -170,13 +163,6 @@ def _wigner(ts_ref: str) -> dict:
 #: without the parity check, except ``preview_blocking_smiles``, whose refusal the preview
 #: already saw but reported without submit's code.
 REFUSED: dict[str, tuple[Callable[[Session], dict], int, str]] = {
-    # app/workflows/reaction.py reversible_or_inherited: an unstated reaction.reversible with no single
-    # stored reaction to inherit it from is refused, never defaulted.
-    "kinetics_reaction_reversible_required": (
-        _kinetics_without_reversible,
-        422,
-        "reaction_reversible_required",
-    ),
     # app/workflows/thermo.py assert_enthalpy_reference, called first in
     # persist_thermo_upload -- the gap this parity check covers.
     "thermo_enthalpy_declaration_absent": (
@@ -258,7 +244,6 @@ REFUSED: dict[str, tuple[Callable[[Session], dict], int, str]] = {
     "kinetics_reaction_mass_imbalance": (
         lambda _s: _kinetics(
             reaction={
-                "reversible": False,
                 "reactants": [
                     {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
                     {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -412,7 +397,6 @@ def _kinetics_rich(session: Session) -> dict:
     bundle["records"]["kinetics_uploads"] = [
         {
             "reaction": {
-                "reversible": True,
                 "reactants": [_content(reactant_sm)],
                 "products": [_content(sm) for sm in product_sms],
             },
@@ -512,13 +496,13 @@ def test_dry_run_refuses_an_undeclared_enthalpy_as_submit_does(client) -> None:
     assert errors[0]["message"] == sub.json()["detail"]
 
 
-def test_dry_run_previews_an_unstated_reversible_from_the_one_stored_reaction(client) -> None:
-    """An unstated ``reaction.reversible`` is taken from the single stored reaction, and the preview says so."""
+def test_dry_run_previews_reuse_of_the_reaction_stored_the_other_way_round(client) -> None:
+    """A rate whose reaction is already stored with its sides swapped reuses that reaction, and the preview says so."""
     stated = _kinetics()["records"]["kinetics_uploads"][0]["reaction"]
-    reaction = {"reversible": False, "reactants": stated["reactants"], "products": stated["products"]}
-    assert client.post("/api/v1/uploads/reactions", json=reaction).status_code == 201
+    mirrored = {"reactants": stated["products"], "products": stated["reactants"]}
+    assert client.post("/api/v1/uploads/reactions", json=mirrored).status_code == 201
 
-    bundle = _kinetics_without_reversible(client._db_session)
+    bundle = _kinetics()
     dry = client.post(DRY_RUN, json=bundle)
     assert dry.status_code == 200, dry.text
     items = [i for i in dry.json()["items"] if i["record_type"] == "chem_reaction"]

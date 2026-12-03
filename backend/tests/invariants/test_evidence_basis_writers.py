@@ -225,6 +225,12 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         "the species-identity step of a schema revision: it re-points entries and their rows to a survivor, which no "
         "route does. Run check_evidence_basis.py --stamp after it",
     ),
+    "app/services/reaction_identity_migration.py": (
+        RECHECK,
+        frozenset({"reaction_entry"}),
+        "the reaction-key step of a schema revision: it moves reaction entries to the surviving reaction, and the "
+        "kinetics records under each merged reaction are stamped again in the same step",
+    ),
     "app/services/archive/core.py": (
         RESTORE,
         frozenset({DYNAMIC}),
@@ -869,7 +875,11 @@ def test_an_unlisted_writer_is_reported(monkeypatch):
 def test_a_recheck_writer_calls_the_recheck():
     modules = _modules()
     rechecked = [module for module, (cover, _, _) in WRITERS.items() if cover == RECHECK]
-    assert sorted(rechecked) == ["app/services/artifact_persistence.py", "app/services/record_deletion.py"]
+    assert sorted(rechecked) == [
+        "app/services/artifact_persistence.py",
+        "app/services/reaction_identity_migration.py",
+        "app/services/record_deletion.py",
+    ]
     for module in rechecked:
         assert module in _importers("app/services/evidence_basis_recheck.py"), module
         assert _calls(modules[module], "recheck_"), module

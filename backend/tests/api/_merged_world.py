@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.db.models.common import ReactionRole, StereoResolution
+from app.db.models.common import StereoResolution
 from app.db.models.reaction import ChemReaction, ReactionParticipant
 from app.db.models.species import Species, SpeciesEntry
 from app.services.public_refs import PREFIXES, make_content_ref
@@ -100,14 +100,11 @@ def build_world(session: Session) -> World:
 
     reaction = make_chem_reaction(session, reactants=[species], products=[butane])
     make_reaction_entry(session, reaction=reaction, reactant_entries=[entry], product_entries=[butane_entry])
-    kept_reaction = ChemReaction(
-        reversible=reaction.reversible,
-        stoichiometry_hash="legacy-" + "0" * 57,
-    )
+    kept_reaction = ChemReaction(stoichiometry_hash="legacy-" + "0" * 57)
     session.add(kept_reaction)
     session.flush()
-    for sp, role in ((species, ReactionRole.reactant), (butane, ReactionRole.product)):  # the migration re-pointed these
-        session.add(ReactionParticipant(reaction_id=kept_reaction.id, species_id=sp.id, role=role, stoichiometry=1))
+    for sp, side in ((species, 1), (butane, 2)):  # the migration re-pointed these
+        session.add(ReactionParticipant(reaction_id=kept_reaction.id, species_id=sp.id, side=side, stoichiometry=1))
     session.flush()
     # Marked only now, as the migration does: the participants it still has were written while it was live.
     session.execute(
@@ -119,7 +116,7 @@ def build_world(session: Session) -> World:
     # skip merged-away rows must not be rescued by returning the physically first match.
     session.execute(text("UPDATE species SET inchi_key = inchi_key WHERE id = :i"), {"i": species.id})
     session.execute(text("UPDATE species_entry SET kind = kind WHERE id = :i"), {"i": entry.id})
-    session.execute(text("UPDATE chem_reaction SET reversible = reversible WHERE id = :i"), {"i": reaction.id})
+    session.execute(text("UPDATE chem_reaction SET stoichiometry_hash = stoichiometry_hash WHERE id = :i"), {"i": reaction.id})
     # ...and the kept row that holds the key's SMILES last, for the lookups that keep the final match.
     session.execute(text("UPDATE species SET inchi_key = inchi_key WHERE id = :i"), {"i": kept_flat_species.id})
     session.expire_all()

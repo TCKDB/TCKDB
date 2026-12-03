@@ -224,7 +224,7 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Workflow-facing reaction upload payload.\n\nThe backend resolves the graph identity into ``ChemReaction`` and\n``ReactionParticipant`` rows, then creates a new ``ReactionEntry`` with\nordered structured participants for the resolved species-entry forms.\n\n:param reversible: Whether the uploaded reaction is reversible.\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when ``reaction_family`` is not a supported canonical family.\n:param reactants: Ordered structured participants on the reactant side.\n:param products: Ordered structured participants on the product side.",
+  "description": "Workflow-facing reaction upload payload.\n\nThe backend resolves the graph identity into ``ChemReaction`` and\n``ReactionParticipant`` rows, then creates a new ``ReactionEntry`` with\nordered structured participants for the resolved species-entry forms.\n\n:param reaction_family: Optional reaction-family label.\n:param reaction_family_source_note: Required when ``reaction_family`` is not a supported canonical family.\n:param reactants: Ordered structured participants on the reactant side.\n:param products: Ordered structured participants on the product side.",
   "examples": [
     {
       "products": [
@@ -251,8 +251,7 @@
             "smiles": "[H]"
           }
         }
-      ],
-      "reversible": true
+      ]
     }
   ],
   "properties": {
@@ -296,10 +295,6 @@
       "default": null,
       "title": "Reaction Family Source Note"
     },
-    "reversible": {
-      "title": "Reversible",
-      "type": "boolean"
-    },
     "rights": {
       "anyOf": [
         {
@@ -313,7 +308,6 @@
     }
   },
   "required": [
-    "reversible",
     "reactants",
     "products"
   ],

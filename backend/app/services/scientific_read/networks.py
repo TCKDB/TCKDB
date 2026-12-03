@@ -539,7 +539,6 @@ def _build_reactions(
             ReactionEntry.public_ref.label("entry_ref"),
             ChemReaction.id.label("reaction_id"),
             ChemReaction.public_ref.label("reaction_ref"),
-            ChemReaction.reversible,
         )
         .join(
             NetworkReaction,
@@ -555,7 +554,6 @@ def _build_reactions(
             reaction_entry_ref=r.entry_ref,
             reaction_id=r.reaction_id,
             reaction_ref=r.reaction_ref,
-            reversible=r.reversible,
         )
         for r in rows
     ]

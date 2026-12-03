@@ -50,7 +50,6 @@ _METHANIDE = {"smiles": "[CH3-]", "charge": -1, "multiplicity": 1}
 
 def _request(*, reactants: list[dict], products: list[dict]) -> ReactionUploadRequest:
     return ReactionUploadRequest(
-        reversible=False,
         reactants=[{"species_entry": dict(item)} for item in reactants],
         products=[{"species_entry": dict(item)} for item in products],
     )
@@ -218,7 +217,6 @@ def test_a_pseudo_species_participant_is_exempt(db_conn) -> None:
             reaction_entry = persist_reaction_upload(
                 session,
                 ReactionUploadRequest(
-                    reversible=False,
                     reactants=[{"species_entry_id": entries[0].id}],
                     products=[{"species_entry_id": entries[1].id}],
                 ),

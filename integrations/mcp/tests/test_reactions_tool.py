@@ -114,13 +114,13 @@ def test_rejects_when_no_discriminator() -> None:
 
 
 def test_rejects_when_only_modifiers_supplied() -> None:
-    """``direction`` and ``min_review_status`` alone are not a search."""
+    """``orientation`` and ``min_review_status`` alone are not a search."""
     client = _make_client(_ok_handler([]))
     with pytest.raises(MCPToolError):
         reactions_tool.run(
             client,
             _cfg(),
-            {"direction": "forward", "min_review_status": "approved"},
+            {"orientation": "as_queried", "min_review_status": "approved"},
         )
     client.close()
 
@@ -277,25 +277,25 @@ def test_integer_id_rejection_runs_before_unknown_field() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("direction", ["forward", "reverse", "either"])
-def test_legal_direction_values_forwarded(direction: str) -> None:
+@pytest.mark.parametrize("orientation", ["as_queried", "opposite", "any"])
+def test_legal_orientation_values_forwarded(orientation: str) -> None:
     captured: list[dict[str, Any]] = []
     client = _make_client(_ok_handler(captured))
     reactions_tool.run(
-        client, _cfg(), {"reactants": ["[OH]", "CC"], "direction": direction}
+        client, _cfg(), {"reactants": ["[OH]", "CC"], "orientation": orientation}
     )
-    assert captured[0]["body"]["direction"] == direction
+    assert captured[0]["body"]["orientation"] == orientation
     client.close()
 
 
-def test_rejects_unknown_direction() -> None:
+def test_rejects_unknown_orientation() -> None:
     client = _make_client(_ok_handler([]))
     with pytest.raises(MCPToolError) as excinfo:
         reactions_tool.run(
-            client, _cfg(), {"reactants": ["[OH]"], "direction": "exact"}
+            client, _cfg(), {"reactants": ["[OH]"], "orientation": "exact"}
         )
     assert excinfo.value.code == "invalid_input"
-    assert "direction" in excinfo.value.detail
+    assert "orientation" in excinfo.value.detail
     client.close()
 
 

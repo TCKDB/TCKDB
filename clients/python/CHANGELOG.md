@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.230.0 - 2026-12-03
+
+Breaking. Needs a server with the orientation-free reaction key; the `tckdb-schemas` window is `>=0.185,<0.186`.
+
+- `ChemReaction` takes no `reversible`, and a computed-reaction payload no longer carries it. `Kinetics` and `Kinetics.create` take `reversible` (`True`, `False` or omitted) and send it only when stated.
+- `Kinetics.direction` is `"forward"` or omitted; `"net"` is refused.
+- `search_reactions`, `browse_reactions` and `search_kinetics` take `orientation` (`"as_queried"`, `"opposite"`, `"any"`) in place of `direction`. A reaction record carries `entry_orientation` (`"as_queried"`, `"opposite"`, `"symmetric"`) in place of `matched_direction`, and no `reversible`.
+- `select_reaction_kinetics` and `get_reaction_kinetics_selection_manifest` take `reactant_side` (the species-entry refs the rate must consume, one per molecule) in place of `direction`. The response's `request` echoes `reactant_side` and `resolved_direction`.
+- Kinetics record types carry `reversible` and `rate_orientation`.
+- `tckdb get` writes a reaction entry's two sides joined by `=`.
+- `RejectionCode` gains `REACTION_REVERSIBLE_PARAMETER_REMOVED` and `REACTANT_SIDE_NOT_A_SIDE_OF_ENTRY` and loses `KINETICS_REVERSIBLE_CONTRADICTS_REACTION`, `REACTION_REVERSIBLE_REQUIRED` and `UNSUPPORTED_DIRECTION`.
+
 ## 0.229.0 - 2026-12-03
 
 `export_cantera` posts to `/scientific/export/cantera` and returns the bytes of a zip holding `mechanism.yaml` (a Cantera YAML input file) and `manifest.json`. It takes the arguments of `export_chemkin`; `energy_units` names the activation-energy unit of the file. `RejectionCode` gains `EXPORT_NO_SPECIES_ENTRY`.

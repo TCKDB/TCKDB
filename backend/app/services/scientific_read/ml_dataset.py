@@ -994,7 +994,6 @@ class MLReactionRecord:
             "reaction_ref": self.reaction.public_ref,
             "reaction_entry_ref": self.reaction_entry.public_ref,
             "review_status": self.review_status.value,
-            "reversible": self.reaction.reversible,
             "reaction_family": self.reaction_family,
             "reactant_refs": list(self.reactant_refs),
             "product_refs": list(self.product_refs),
@@ -1318,10 +1317,10 @@ def _build_reaction_record(
     review_status = _reaction_entry_review(session, reaction_entry_id)
 
     family = None
-    if reaction.reaction_family_id is not None:
+    if entry.reaction_family_id is not None:
         family = session.scalar(
             select(ReactionFamily.name).where(
-                ReactionFamily.id == reaction.reaction_family_id
+                ReactionFamily.id == entry.reaction_family_id
             )
         )
 

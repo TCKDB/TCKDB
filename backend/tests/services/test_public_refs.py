@@ -775,13 +775,13 @@ class TestCanonicalizerInvariants:
     # ------------------------------------------------------------------
 
     def test_chem_reaction_refs_differ_when_stoichiometry_hash_differs(self):
-        a = ChemReaction(reversible=True, stoichiometry_hash="aaa111")
-        b = ChemReaction(reversible=True, stoichiometry_hash="bbb222")
+        a = ChemReaction(stoichiometry_hash="aaa111")
+        b = ChemReaction(stoichiometry_hash="bbb222")
         assert generate_ref_for(a) != generate_ref_for(b)
 
     def test_chem_reaction_refs_match_for_identical_stoichiometry_hash(self):
-        a = ChemReaction(reversible=True, stoichiometry_hash="ccc333")
-        b = ChemReaction(reversible=True, stoichiometry_hash="ccc333")
+        a = ChemReaction(stoichiometry_hash="ccc333")
+        b = ChemReaction(stoichiometry_hash="ccc333")
         assert generate_ref_for(a) == generate_ref_for(b)
 
     def test_chem_reaction_without_stoichiometry_hash_uses_opaque_ref(self):
@@ -794,11 +794,11 @@ class TestCanonicalizerInvariants:
         """
         from app.services.public_refs import _CANONICALIZERS
 
-        bare = ChemReaction(reversible=True)
+        bare = ChemReaction()
         assert _CANONICALIZERS["ChemReaction"](bare) is None
 
         refs = {
-            generate_ref_for(ChemReaction(reversible=True)) for _ in range(50)
+            generate_ref_for(ChemReaction()) for _ in range(50)
         }
         # All opaque → all unique. (Same prefix, random body.)
         assert len(refs) == 50

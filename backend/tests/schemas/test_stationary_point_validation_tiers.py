@@ -1032,7 +1032,6 @@ class TestBundleSpeciesBlocks:
 
 def _ts_reaction() -> dict:
     return {
-        "reversible": True,
         "reactants": [{"species_entry": {**_SPECIES_ENTRY, "smiles": "[H]"}}],
         "products": [{"species_entry": {**_SPECIES_ENTRY, "smiles": "[H]"}}],
     }

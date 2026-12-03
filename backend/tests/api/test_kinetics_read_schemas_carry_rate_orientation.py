@@ -42,6 +42,5 @@ def test_the_block_names_species_by_public_ref_and_never_by_database_id(client):
         "entry_as_written",
         "entry_reversed",
         "symmetric",
-        "net_of_entry",
         "not_recorded",
     ]

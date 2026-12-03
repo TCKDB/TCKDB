@@ -762,25 +762,22 @@ def _sibling(session, entry):
     return make_species_entry(session, entry.species, stereo_label=f"sibling-of-{entry.id}")
 
 
-def _ts_of(session, reactants, products, *, reversible=True):
+def _ts_of(session, reactants, products):
     """A transition-state entry of a new reaction entry ``reactants -> products``."""
     reaction = make_chem_reaction(
         session,
         reactants=[entry.species for entry in reactants],
         products=[entry.species for entry in products],
-        reversible=reversible,
     )
     entry = make_reaction_entry(session, reaction=reaction, reactant_entries=reactants, product_entries=products)
     return _ts_entry(session, entry)
 
 
-# The record is A + B -> C; each case is the reaction entry its transition state is of (``=>``: irreversible).
+# The record is A + B -> C; each case is the reaction entry its transition state is of .
 _TS_ENTRY_CASES = [
     pytest.param(lambda s, a, b, c, d: _ts_of(s, [a, b], [c]), WITH_OUTPUTS, id="A+B->C"),
     pytest.param(lambda s, a, b, c, d: _ts_of(s, [b, a], [c]), WITH_OUTPUTS, id="B+A->C"),
     pytest.param(lambda s, a, b, c, d: _ts_of(s, [c], [a, b]), WITH_OUTPUTS, id="C->A+B"),
-    pytest.param(lambda s, a, b, c, d: _ts_of(s, [a, b], [c], reversible=False), WITH_OUTPUTS, id="A+B=>C"),
-    pytest.param(lambda s, a, b, c, d: _ts_of(s, [c], [a, b], reversible=False), WITH_OUTPUTS, id="C=>A+B"),
     pytest.param(lambda s, a, b, c, d: _ts_of(s, [c], [a]), PARTIAL, id="C->A"),
     pytest.param(lambda s, a, b, c, d: _ts_of(s, [c], [a, b, d]), PARTIAL, id="C->A+B+D"),
     pytest.param(lambda s, a, b, c, d: _ts_of(s, [a], [c]), PARTIAL, id="A->C"),

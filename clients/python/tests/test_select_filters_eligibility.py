@@ -18,7 +18,7 @@ NETWORK = "net_abc123def456"
 FILTERS = {"software": "orca"}
 ELIGIBILITY = {"include_rejected": True}
 KINETICS = {
-    "direction": "forward", "target": {"kind": "whole_reaction"}, "coefficient_basis": "elementary_coefficient",
+    "reactant_side": ["spe_h", "spe_ch4"], "target": {"kind": "whole_reaction"}, "coefficient_basis": "elementary_coefficient",
     "temperature_min_k": 500.0, "temperature_max_k": 1500.0, "pressure": {"kind": "independent"},
 }
 NETWORK_Q = {

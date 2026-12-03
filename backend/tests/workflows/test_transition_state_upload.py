@@ -65,7 +65,6 @@ H  0.0  0.0  1.8
 
 # Embedded reaction content: [H] + [H][H] → [H] + [H][H]
 _REACTION = {
-    "reversible": True,
     "reactants": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[H][H]", "charge": 0, "multiplicity": 1}},
@@ -834,7 +833,6 @@ H -0.400  1.400  0.000
 """
 
 _AD_REACTION = {
-    "reversible": False,
     "reactants": [
         {"species_entry": {"smiles": "[OH-]", "charge": -1, "multiplicity": 1}},
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},

@@ -359,13 +359,13 @@ def recipe_kinetics_search(
     print(
         f"\n=== Recipe 4: kinetics search ===\n"
         f"  reactants={args.reactant} products={args.product}"
-        f" direction=either"
+        f" orientation=any"
         f" T={args.coverage_temperature_min_k:g}..{args.coverage_temperature_max_k:g} K"
     )
     response = client.search_kinetics(
         reactants=args.reactant,
         products=args.product,
-        direction="either",
+        orientation="any",
         coverage_temperature_min_k=args.coverage_temperature_min_k,
         coverage_temperature_max_k=args.coverage_temperature_max_k,
         include=_includes(args, "provenance", "review"),
@@ -382,7 +382,7 @@ def recipe_kinetics_search(
         params = kinetics.get("parameters") or {}
         print(
             f"  reaction_entry_ref={reaction.get('reaction_entry_ref')}"
-            f" matched_direction={reaction.get('matched_direction')}"
+            f" entry_orientation={reaction.get('entry_orientation')}"
         )
         print(
             f"  kinetics_ref={kinetics.get('kinetics_ref')}"

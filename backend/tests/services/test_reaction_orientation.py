@@ -26,7 +26,7 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
 )
 
-FORWARD, REVERSE, NET = KineticsDirection.forward, KineticsDirection.reverse, KineticsDirection.net
+FORWARD, REVERSE = KineticsDirection.forward, KineticsDirection.reverse
 
 
 def _random_sides(rng: random.Random) -> Sides:
@@ -63,9 +63,13 @@ def test_effective_sides_swap_identity_over_random_sides():
         assert relation(forward, reverse) is expected
 
 
-@pytest.mark.parametrize("direction", [None, NET, "net"])
-def test_no_one_way_direction_has_no_effective_sides(direction):
-    assert effective_sides(Sides(("A",), ("B",)), direction) is None
+def test_no_direction_has_no_effective_sides():
+    assert effective_sides(Sides(("A",), ("B",)), None) is None
+
+
+def test_net_is_not_a_direction():
+    assert [d.value for d in KineticsDirection] == ["forward", "reverse"]
+    assert [b.value for b in RateOrientationBasis] == ["entry_as_written", "entry_reversed", "symmetric", "not_recorded"]
 
 
 def test_effective_sides_accept_the_stored_token():
@@ -96,8 +100,6 @@ def test_relation_compares_sides_as_multisets(a, b, expected):
         (Sides(("A",), ("B",)), REVERSE, RateOrientationBasis.entry_reversed),
         (Sides(("H", "H2"), ("H2", "H")), FORWARD, RateOrientationBasis.symmetric),
         (Sides(("H", "H2"), ("H2", "H")), REVERSE, RateOrientationBasis.symmetric),
-        (Sides(("A",), ("B",)), NET, RateOrientationBasis.net_of_entry),
-        (Sides(("H", "H2"), ("H2", "H")), NET, RateOrientationBasis.net_of_entry),
         (Sides(("A",), ("B",)), None, RateOrientationBasis.not_recorded),
         (Sides(("H", "H2"), ("H2", "H")), None, RateOrientationBasis.not_recorded),
     ],
@@ -146,7 +148,7 @@ def test_species_are_listed_in_the_order_written_not_by_ref():
     ]
 
 
-@pytest.mark.parametrize("direction", [FORWARD, REVERSE, NET, None])
+@pytest.mark.parametrize("direction", [FORWARD, REVERSE, None])
 def test_an_entry_with_no_participant_is_not_symmetric_and_states_nothing(direction):
     empty = Sides((), ())
     assert empty.symmetric is False
@@ -154,18 +156,12 @@ def test_an_entry_with_no_participant_is_not_symmetric_and_states_nothing(direct
     assert relation(empty, empty) is SideRelation.unrelated
 
 
-def test_no_direction_states_no_sides_and_a_net_rate_is_labelled():
+def test_no_direction_states_no_sides():
     sides = Sides(("spe_a",), ("spe_b",))
     assert _block(sides, None) == {
         "consumes": None,
         "produces": None,
         "basis": "not_recorded",
-        "reaction_entry_ref": "rxe_x",
-    }
-    assert _block(sides, NET) == {
-        "consumes": None,
-        "produces": None,
-        "basis": "net_of_entry",
         "reaction_entry_ref": "rxe_x",
     }
 

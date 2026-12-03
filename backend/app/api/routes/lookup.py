@@ -67,8 +67,11 @@ from app.db.models.calculation import (
 )
 from app.db.models.common import (
     CalculationGeometryRole,
+    EntryOrientation,
+    KineticsDirection,
     ProfileRecommendation,
     ReadProfile,
+    SideRelation,
     SubmissionRecordType,
 )
 from app.db.models.geometry import Geometry
@@ -85,8 +88,10 @@ from app.db.models.statmech import Statmech
 from app.db.models.thermo import Thermo
 from app.db.models.transport import Transport
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
+from app.schemas.fragments.rate_orientation import RateOrientation
 from app.schemas.reads.scientific_common import HiddenByDefault, OrderEcho, browse_order
-from app.services.reaction_resolution import reaction_stoichiometry_hash
+from app.services.reaction_orientation import Sides, participant_sides, rate_orientations, relation
+from app.services.reaction_resolution import reaction_stoichiometry_hash, refuse_reversible_parameter
 from app.services.scientific_read.handles import canonical_level_of_theory_id
 from app.services.scientific_read.lot_identity_filters import basis_matches, method_matches
 from app.services.scientific_read.profile import current_read_profile
@@ -184,13 +189,32 @@ class ResourceLink(BaseModel):
     owner: str | None = None
 
 
+class LookupKineticsSummary(BaseModel):
+    """The summary of a kinetics item: its rate, and which side of its reaction entry the rate consumes."""
+
+    model_kind: str
+    scientific_origin: str
+    direction: KineticsDirection | None = Field(
+        description="Direction of the rate relative to its reaction entry as written; null where not recorded."
+    )
+    reversible: bool | None = Field(description="Whether the record states the rate is reversible; null where not stated.")
+    rate_orientation: RateOrientation
+    a: float | None = None
+    a_units: str | None = None
+    n: float | None = None
+    t0_k: float | None = None
+    ea_kj_mol: float | None = None
+    tmin_k: float | None = None
+    tmax_k: float | None = None
+
+
 class LookupResultItem(BaseModel):
     """One matched resource in the results list."""
 
     resource_type: str
     id: int
     links: ResourceLink
-    summary: dict[str, Any]
+    summary: LookupKineticsSummary | dict[str, Any]
     #: For a record that sits on a species or reaction entry, in a lookup that also lists the entries: ``False`` when this
     #: request does not list that entry (so the record has no entry row beside it), ``True`` when it does. ``None`` where
     #: the question does not arise.
@@ -650,32 +674,22 @@ def _calc_summary(
     return summary
 
 
-def _kinetics_summary(kin: Kinetics) -> dict[str, Any]:
-    """Build a summary dict for a kinetics record."""
-    summary: dict[str, Any] = {
-        "model_kind": (
-            kin.model_kind.value if hasattr(kin.model_kind, "value") else str(kin.model_kind)
-        ),
-        "scientific_origin": (
-            kin.scientific_origin.value
-            if hasattr(kin.scientific_origin, "value")
-            else str(kin.scientific_origin)
-        ),
-    }
-    if kin.a is not None:
-        summary["a"] = kin.a
-    if kin.a_units is not None:
-        summary["a_units"] = kin.a_units.value if hasattr(kin.a_units, "value") else str(kin.a_units)
-    if kin.n is not None:
-        summary["n"] = kin.n
-    summary["t0_k"] = kin.t0_k
-    if kin.ea_kj_mol is not None:
-        summary["ea_kj_mol"] = kin.ea_kj_mol
-    if kin.tmin_k is not None:
-        summary["tmin_k"] = kin.tmin_k
-    if kin.tmax_k is not None:
-        summary["tmax_k"] = kin.tmax_k
-    return summary
+def _kinetics_summary(kin: Kinetics, orientation: RateOrientation) -> LookupKineticsSummary:
+    """The summary of a kinetics record, with the sides its rate consumes and produces."""
+    return LookupKineticsSummary(
+        model_kind=kin.model_kind.value,
+        scientific_origin=kin.scientific_origin.value,
+        direction=kin.direction,
+        reversible=kin.reversible,
+        rate_orientation=orientation,
+        a=kin.a,
+        a_units=kin.a_units.value if kin.a_units is not None else None,
+        n=kin.n,
+        t0_k=kin.t0_k,
+        ea_kj_mol=kin.ea_kj_mol,
+        tmin_k=kin.tmin_k,
+        tmax_k=kin.tmax_k,
+    )
 
 
 def _resolve_species_list(
@@ -717,11 +731,14 @@ def _resolve_reaction(
     p_charges: list[int],
     r_mults: list[int],
     p_mults: list[int],
-    reversible: bool,
     session: Session,
     mb: _MatchBuilder,
-) -> tuple[ChemReaction | None, list[LookupResultItem]]:
-    """Shared reaction resolution for /lookup/reaction and /lookup/reaction-kinetics."""
+) -> tuple[ChemReaction | None, list[LookupResultItem], Sides]:
+    """Shared reaction resolution for /lookup/reaction and /lookup/reaction-kinetics.
+
+    A reaction is the unordered pair of its sides, so the query matches whichever way it is written. The third
+    value is the query's sides by species id, against which each entry is labelled.
+    """
     from collections import Counter
 
     r_species = _resolve_species_list(reactants, r_charges, r_mults, "reactant", session, mb)
@@ -729,14 +746,13 @@ def _resolve_reaction(
 
     if r_species is None or p_species is None:
         mb.add(REACTION_IDENTITY_NONE, "could not resolve all participants")
-        return None, []
+        return None, [], Sides((), ())
 
     r_stoich = dict(Counter(sp.id for sp in r_species))
     p_stoich = dict(Counter(sp.id for sp in p_species))
 
-    stoi_hash = reaction_stoichiometry_hash(
-        reversible=reversible, reactants=r_stoich, products=p_stoich,
-    )
+    queried = Sides(tuple(sp.id for sp in r_species), tuple(sp.id for sp in p_species))
+    stoi_hash = reaction_stoichiometry_hash(r_stoich, p_stoich)
     chem_rxn = session.scalar(
         select(ChemReaction).where(
             ChemReaction.stoichiometry_hash == stoi_hash,
@@ -745,34 +761,25 @@ def _resolve_reaction(
     )
     if chem_rxn is None:
         mb.add(REACTION_IDENTITY_NONE, "no reaction with this stoichiometry exists")
-        return None, []
+        return None, [], queried
 
     mb.add(REACTION_IDENTITY_EXACT, "reaction identity matched exactly by stoichiometry hash")
 
-    family_name = None
-    if chem_rxn.reaction_family:
-        family_name = chem_rxn.reaction_family.name
-    elif chem_rxn.reaction_family_raw:
-        family_name = chem_rxn.reaction_family_raw
-
-    # ``reaction_family`` stays the stored identifier — it is what a client
-    # filters on. ``reaction_family_display`` is the readable form, derived,
-    # never stored.
-    family_display = None
-    if family_name and family_name.strip():
-        family_display = reaction_family_display_name(family_name)
-
+    # A reaction states no family: each of its entries states its own.
     results: list[LookupResultItem] = [LookupResultItem(
         resource_type="reaction",
         id=chem_rxn.id,
         links=ResourceLink(self=f"/api/v1/reactions/{chem_rxn.id}"),
-        summary={
-            "reversible": chem_rxn.reversible,
-            "reaction_family": family_name,
-            "reaction_family_display": family_display,
-        },
+        summary={},
     )]
-    return chem_rxn, results
+    return chem_rxn, results, queried
+
+
+_ORIENTATION_OF_RELATION = {
+    SideRelation.same: EntryOrientation.as_queried,
+    SideRelation.opposite: EntryOrientation.opposite,
+    SideRelation.symmetric: EntryOrientation.symmetric,
+}
 
 
 def _reaction_entry_result(
@@ -780,11 +787,18 @@ def _reaction_entry_result(
     chem_rxn_id: int,
     session: Session,
     visibility: LegacyVisibility,
+    queried: Sides,
 ) -> LookupResultItem:
     """Build a reaction_entry result item with resolved participant structure.
 
-    ``kinetics_count`` counts the kinetics records the request shows.
+    ``kinetics_count`` counts the kinetics records the request shows. ``orientation_vs_query`` says whether the
+    entry is written the way the query is, the opposite way, or has two equal sides; it compares species, so an
+    entry between two entries of one species (a Z to E isomerisation) reads ``symmetric``.
+    ``reaction_family`` is the stored identifier, what a client filters on; ``reaction_family_display`` is derived.
     """
+    family_name = entry.reaction_family.name if entry.reaction_family else entry.reaction_family_raw
+    family_display = reaction_family_display_name(family_name) if family_name and family_name.strip() else None
+
     kinetics_count = session.scalar(
         visibility.restrict(
             select(func.count(Kinetics.id)).where(Kinetics.reaction_entry_id == entry.id),
@@ -804,12 +818,14 @@ def _reaction_entry_result(
     ).all()
 
     participant_list = []
+    species_of: dict[int, int | None] = {}
     for p in participants:
         se = session.get(SpeciesEntry, p.species_entry_id)
         sp = session.get(Species, se.species_id) if se else None
+        species_of[p.species_entry_id] = sp.id if sp else None
 
         participant_list.append({
-            "side": p.role.value if hasattr(p.role, "value") else str(p.role),
+            "role": p.role.value if hasattr(p.role, "value") else str(p.role),
             "index": p.participant_index,
             "species_entry_id": p.species_entry_id,
             "species_id": sp.id if sp else None,
@@ -832,7 +848,12 @@ def _reaction_entry_result(
         summary={
             "reaction_id": chem_rxn_id,
             "reaction_entry_id": entry.id,
+            "reaction_family": family_name,
+            "reaction_family_display": family_display,
             "kinetics_count": kinetics_count,
+            "orientation_vs_query": _ORIENTATION_OF_RELATION[
+                relation(queried, participant_sides(participants, key=lambda p: species_of[p.species_entry_id]))
+            ].value,
             "participants": participant_list,
         },
     )
@@ -1289,11 +1310,14 @@ def lookup_reaction(
     product_charges: list[int] = Query(None, description="Product charges (default: 0)"),
     reactant_multiplicities: list[int] = Query(None, description="Reactant multiplicities"),
     product_multiplicities: list[int] = Query(None, description="Product multiplicities"),
-    reversible: bool = Query(True, description="Whether the reaction is reversible"),
+    reversible: bool | None = Query(None, deprecated=True, description="Removed: any value is refused (422)."),
     visibility: LegacyVisibility = Depends(),
     session: Session = Depends(get_db),
 ):
     """Resolve a reaction by reactant/product chemical identities.
+
+    The reaction is matched whichever way it is written; each entry carries ``orientation_vs_query``
+    (``as_queried``, ``opposite`` or ``symmetric``).
 
     Contract: this endpoint resolves to ``reaction_entry`` level, not just
     ``chem_reaction`` identity.  Each returned reaction_entry includes its
@@ -1301,6 +1325,7 @@ def lookup_reaction(
     via ``reaction_entry_structure_participant``. Entries are listed in the display order; their kinetics counts are
     of the records the request shows.
     """
+    refuse_reversible_parameter(reversible)
     r_charges = reactant_charges or [0] * len(reactants)
     p_charges = product_charges or [0] * len(products)
     r_mults = reactant_multiplicities or [1] * len(reactants)
@@ -1309,13 +1334,12 @@ def lookup_reaction(
     query_echo = caller_input(
         LookupQuery,
         kind="reaction",
-        inputs={"reactants": reactants, "products": products, "reversible": reversible},
+        inputs={"reactants": reactants, "products": products},
     )
     mb = _MatchBuilder()
 
-    chem_rxn, results = _resolve_reaction(
-        reactants, products, r_charges, p_charges, r_mults, p_mults,
-        reversible, session, mb,
+    chem_rxn, results, queried = _resolve_reaction(
+        reactants, products, r_charges, p_charges, r_mults, p_mults, session, mb,
     )
     if chem_rxn is None:
         return _respond(query_echo, mb)
@@ -1337,7 +1361,7 @@ def lookup_reaction(
         mb.add(REACTION_ENTRY_EXISTS, f"{len(entries)} reaction entry(ies)")
 
     for entry in entries:
-        results.append(_reaction_entry_result(entry, chem_rxn.id, session, visibility))
+        results.append(_reaction_entry_result(entry, chem_rxn.id, session, visibility, queried))
 
     return _respond(query_echo, mb, results, entries_hidden=entries_hidden)
 
@@ -1377,6 +1401,7 @@ def lookup_kinetics(
         mb.add(KINETICS_NONE, "no kinetics records found")
     else:
         mb.add(KINETICS_EXISTS, f"{len(rows)} kinetics record(s) found")
+        orientations = rate_orientations(session, rows)
         for kin in rows:
             results.append(LookupResultItem(
                 resource_type="kinetics",
@@ -1385,7 +1410,7 @@ def lookup_kinetics(
                     self=f"/api/v1/kinetics/{kin.id}",
                     owner=f"/api/v1/reaction-entries/{reaction_entry_id}",
                 ),
-                summary=_kinetics_summary(kin),
+                summary=_kinetics_summary(kin, orientations[kin.id]),
             ))
 
     return _respond(query_echo, mb, results, hidden=hidden)
@@ -1404,7 +1429,7 @@ def lookup_reaction_kinetics(
     product_charges: list[int] = Query(None, description="Product charges (default: 0)"),
     reactant_multiplicities: list[int] = Query(None, description="Reactant multiplicities"),
     product_multiplicities: list[int] = Query(None, description="Product multiplicities"),
-    reversible: bool = Query(True, description="Whether the reaction is reversible"),
+    reversible: bool | None = Query(None, deprecated=True, description="Removed: any value is refused (422)."),
     model_kind: str | None = Query(None, description="Kinetics model kind filter"),
     visibility: LegacyVisibility = Depends(),
     session: Session = Depends(get_db),
@@ -1414,22 +1439,20 @@ def lookup_reaction_kinetics(
     The kinetics of every entry are listed together in one display order (review status, deposition newest first, id
     descending); no entry is picked.
     """
+    refuse_reversible_parameter(reversible)
     r_charges = reactant_charges or [0] * len(reactants)
     p_charges = product_charges or [0] * len(products)
     r_mults = reactant_multiplicities or [1] * len(reactants)
     p_mults = product_multiplicities or [1] * len(products)
 
-    inputs: dict[str, Any] = {
-        "reactants": reactants, "products": products, "reversible": reversible,
-    }
+    inputs: dict[str, Any] = {"reactants": reactants, "products": products}
     if model_kind:
         inputs["model_kind"] = model_kind
     query_echo = caller_input(LookupQuery, kind="reaction_kinetics", inputs=inputs)
     mb = _MatchBuilder()
 
-    chem_rxn, results = _resolve_reaction(
-        reactants, products, r_charges, p_charges, r_mults, p_mults,
-        reversible, session, mb,
+    chem_rxn, results, queried = _resolve_reaction(
+        reactants, products, r_charges, p_charges, r_mults, p_mults, session, mb,
     )
     if chem_rxn is None:
         return _respond(query_echo, mb)
@@ -1455,7 +1478,7 @@ def lookup_reaction_kinetics(
         mb.add(REACTION_ENTRY_EXISTS, f"{len(entries)} reaction entry(ies)")
 
     for entry in entries:
-        results.append(_reaction_entry_result(entry, chem_rxn.id, session, visibility))
+        results.append(_reaction_entry_result(entry, chem_rxn.id, session, visibility, queried))
 
     stmt = select(Kinetics).where(Kinetics.reaction_entry_id.in_(entries_stmt.with_only_columns(ReactionEntry.id)))
     if model_kind:
@@ -1477,6 +1500,7 @@ def lookup_reaction_kinetics(
                 f"records on reaction entry id(s) {unlisted}, which this request does not list: the entry listing follows "
                 "the entry visibility, and an entry never withholds a record on it",
             )
+        orientations = rate_orientations(session, all_kinetics)
         for kin in all_kinetics:
             results.append(LookupResultItem(
                 resource_type="kinetics",
@@ -1485,7 +1509,7 @@ def lookup_reaction_kinetics(
                     self=f"/api/v1/kinetics/{kin.id}",
                     owner=f"/api/v1/reaction-entries/{kin.reaction_entry_id}",
                 ),
-                summary=_kinetics_summary(kin),
+                summary=_kinetics_summary(kin, orientations[kin.id]),
                 entry_listed=kin.reaction_entry_id in listed_ids,
             ))
 

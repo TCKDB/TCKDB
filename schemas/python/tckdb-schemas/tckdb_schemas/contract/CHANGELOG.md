@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.185.0 - 2026-12-03
+
+Breaking. A reaction no longer states whether it is reversible, and `A -> B` and `B -> A` are one reaction.
+
+- `reversible` is removed from every reaction block: `ComputedReactionUploadRequest.reversible`, `TransitionStateUploadRequest.reaction.reversible`, and the reaction of `POST /uploads/reactions`, `POST /uploads/kinetics`, `POST /uploads/networks` and `POST /uploads/networks/pdep`. Upload schemas forbid unknown fields, so a payload that still sends it is refused with 422. State it on the kinetics record instead (`reversible`, optional, no default).
+- A kinetics record's `reversible` is no longer compared with anything; `kinetics_reversible_contradicts_reaction` and `reaction_reversible_required` are removed from the refusal-code list.
+- `KineticsDirection` loses `net`: a direction is `forward` or `reverse`, relative to the reaction entry as the payload writes it. A payload that sends `net` is refused with 422.
+- The warning code `reaction_reversible_twin` is removed.
+- The refusal-code list gains `reaction_reversible_parameter_removed` (422: the `reversible` query parameter of `GET /reactions`, `GET /lookup/reaction` and `GET /lookup/reaction-kinetics`; `context.field` is `reversible`) and `reactant_side_not_a_side_of_entry` (422: `reactant_side` of a kinetics selection is not one whole side of the reaction entry; `context` holds `reaction_entry_ref` and `sides`).
+
 ## 0.184.1 - 2026-12-03
 
 No schema changed. The route list gains `POST /scientific/export/cantera` (curator or admin): the request body and refusals of `POST /scientific/export/chemkin`, answered with a zip of `mechanism.yaml` (Cantera YAML) and `manifest.json`. `export_no_reaction_direction` (422) is returned by both routes. The refusal-code list gains `export_no_species_entry` (422: the Cantera file would hold no species; `context` holds `species` and `species_entries`).

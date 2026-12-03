@@ -1,4 +1,10 @@
-"""D3: supplied elementary forward/reverse rates against supplied NASA thermo."""
+"""D3: a supplied elementary rate and its reverse against supplied NASA thermo.
+
+The two records are a pair when they are on the same live reaction and the sides the second runs between are the
+first's, swapped. They need not share a reaction entry.
+"""
+from collections import Counter
+from dataclasses import replace
 from itertools import product
 from math import isfinite, log
 
@@ -14,6 +20,7 @@ from app.services.consistency.core import (
     thermo_inputs,
 )
 from app.services.consistency.stoichiometry import element_balance, entry_facts, is_balanced, participant_slots
+from app.services.reaction_orientation import Sides, effective_sides, relation
 from app.services.trust.rubrics import THERMO_KINETICS_CONSISTENCY
 
 RUNNER = "thermo_kinetics_consistency"
@@ -67,8 +74,37 @@ def _with_determination(row, captured):
     return captured
 
 
+def _species_sides(entry, sides):
+    species = {p.species_entry_id: p.species_entry.species_id for p in entry.structure_participants}
+    return Sides(tuple(species[i] for i in sides.consumes), tuple(species[i] for i in sides.produces))
+
+
+def pairing_reason(forward, reverse):
+    """Why the two records are not a rate and its reverse, or ``None`` when they are."""
+    if forward.direction is None or reverse.direction is None:
+        return "direction_not_recorded"
+    if forward.reaction_entry.reaction_id != reverse.reaction_entry.reaction_id:
+        return "different_reactions"
+    first = effective_sides(forward.reaction_entry, forward.direction)
+    second = effective_sides(reverse.reaction_entry, reverse.direction)
+    how = relation(first, second)
+    if how in ("opposite", "symmetric"):
+        return None
+    if how == "same":
+        return "not_opposite_directions"
+    # The species entries do not line up. At species level the rates either run the same way or are a pair whose
+    # entries differ (two conformers or stereoisomers of one species).
+    by_species = relation(
+        _species_sides(forward.reaction_entry, first), _species_sides(reverse.reaction_entry, second)
+    )
+    return "not_opposite_directions" if by_species == "same" else "species_entries_differ"
+
+
 def compare_kinetics(forward, reverse, thermo_by_entry, *, temperature_grid):
-    """Pure comparison. Mapping keys are resolved species-entry ids, never guessed."""
+    """Pure comparison. Mapping keys are resolved species-entry ids, never guessed.
+
+    ``forward`` is the rate compared; its reactants are the side it consumes, whichever way its entry is written.
+    """
     grid = temperatures(temperature_grid)
     if not grid:
         raise ValueError("thermo-kinetics comparisons require explicit temperatures")
@@ -76,9 +112,15 @@ def compare_kinetics(forward, reverse, thermo_by_entry, *, temperature_grid):
     entry = forward.reaction_entry
     participants = list(entry.structure_participants)
     slots = participant_slots(participants)
+    rate_sides = effective_sides(entry, forward.direction)
+    if rate_sides is not None:
+        slots = replace(slots, reactants=Counter(rate_sides.consumes), products=Counter(rate_sides.produces))
     entries = slots.entries
     thermo_items = sorted(thermo_by_entry.items())
     refs = [forward.public_ref, reverse.public_ref, entry.public_ref]
+    other_entry = reverse.reaction_entry if reverse.reaction_entry_id != forward.reaction_entry_id else None
+    if other_entry is not None:
+        refs.append(other_entry.public_ref)
     # Per-input findings keep citation cardinality and JSON message sizes bounded.
     findings = []
     for record in (forward, reverse):
@@ -97,11 +139,9 @@ def compare_kinetics(forward, reverse, thermo_by_entry, *, temperature_grid):
             "h298_uncertainty_kj_mol": thermo.h298_uncertainty_kj_mol,
             "fit_uncertainty": None, "coverage_covariance_independence": "unspecified",
         }, [thermo.public_ref, thermo.species_entry.public_ref]))
-    reason = None
-    if forward.reaction_entry_id != reverse.reaction_entry_id:
-        reason = "different_reaction_entries"
-    elif forward.direction != "forward" or reverse.direction != "reverse":
-        reason = "explicit_opposite_directions_required"
+    reason = pairing_reason(forward, reverse)
+    if reason is not None:
+        pass
     elif set(entries) != set(thermo_by_entry) or any(t.species_entry_id != key for key, t in thermo_items):
         reason = "incomplete_or_incompatible_thermo_mapping"
     reactants, products = slots.reactants, slots.products
@@ -205,6 +245,15 @@ def compare_kinetics(forward, reverse, thermo_by_entry, *, temperature_grid):
                      exclude=KINETICS_HASH_EXCLUDED_COLUMNS),
         ),
         "participants": sorted((snapshot(p, ("species_entry",)) for p in participants), key=encoded),
+        **(
+            {
+                "reverse_participants": sorted(
+                    (snapshot(p, ("species_entry",)) for p in other_entry.structure_participants), key=encoded
+                )
+            }
+            if other_entry is not None
+            else {}
+        ),
         "species": sorted((snapshot(e.species) for e in entries.values()), key=encoded),
         "thermo_mapping": [(key, thermo_inputs(t)) for key, t in thermo_items],
         "grid": grid, "engine": f"cantera/{engine.ENGINE_VERSION}", "units": "kmol,m,s;bar;K;kJ/mol",

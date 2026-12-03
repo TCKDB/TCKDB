@@ -12,7 +12,8 @@ Two kinds:
   picks one. ``collapse`` and ``selection_policy`` asked it to pick. "Give me one"
   is the select endpoints' job, so the refusal says which one.
 * **Renamed** (``parameter_renamed``). The parameter stays but its name described something it never did. The
-  refusal names the new spelling.
+  refusal names the new spelling. ``direction`` on the reaction searches is one: it chose how a reaction entry is
+  written relative to the query, which is ``orientation``; forward and reverse are words for a rate.
 
 The same table guards a GET route (``reject_removed_query_params``, which looks at the raw query string) and a POST
 body (``RemovedParameters.guard_body``, a Pydantic ``mode="before"`` validator), so the two entry points cannot
@@ -48,6 +49,8 @@ class RemovedParameters:
 
     select_endpoint: str | None = None
     renamed: Mapping[str, str] = field(default_factory=dict)
+    #: Old parameter name to the sentence that says why it was renamed, where the default does not apply.
+    rename_reasons: Mapping[str, str] = field(default_factory=dict)
     picking: bool = True
     #: Overrides the sentence that says where to go instead (an export has no select endpoint to point at).
     pointer: str | None = None
@@ -57,10 +60,14 @@ class RemovedParameters:
         present = set(names)
         for old, new in self.renamed.items():
             if old in present:
+                reason = self.rename_reasons.get(
+                    old,
+                    "It never filtered the records; it only sets the window the temperature_coverage field of "
+                    "each record is computed against.",
+                )
                 raise CodedValidationError(
                     "parameter_renamed",
-                    f"{old} was renamed {new}. It never filtered the records; it only sets the window the "
-                    f"temperature_coverage field of each record is computed against. Use {new}.",
+                    f"{old} was renamed {new}. {reason} Use {new}.",
                     context={"parameter": old, "replacement": new},
                 )
         if not self.picking:
@@ -108,5 +115,20 @@ KINETICS = RemovedParameters(
 STATMECH = RemovedParameters(select_endpoint=STATMECH_SELECT)
 TRANSPORT = RemovedParameters(select_endpoint=None)
 SPECIES = RemovedParameters(select_endpoint=None)
-REACTIONS = RemovedParameters(select_endpoint=None)
+_ORIENTATION_REASON = (
+    "It says how a reaction entry is written relative to the query (as_queried, opposite or any); forward and "
+    "reverse describe a rate."
+)
+_KINETICS_RENAMED = {
+    "temperature_min": "coverage_temperature_min_k",
+    "temperature_max": "coverage_temperature_max_k",
+}
+REACTIONS = RemovedParameters(
+    select_endpoint=None, renamed={"direction": "orientation"}, rename_reasons={"direction": _ORIENTATION_REASON}
+)
+KINETICS_SEARCH = RemovedParameters(
+    select_endpoint=KINETICS_SELECT,
+    renamed={**_KINETICS_RENAMED, "direction": "orientation"},
+    rename_reasons={"direction": _ORIENTATION_REASON},
+)
 SPECIES_CALCULATIONS = RemovedParameters(select_endpoint=CALCULATION_SELECT)

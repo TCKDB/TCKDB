@@ -13,7 +13,13 @@ from typing import Self
 from pydantic import BaseModel, Field, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
 
-from app.db.models.common import KineticsModelKind, RecordReviewStatus, ScientificOriginKind
+from app.db.models.common import (
+    EntryOrientation,
+    KineticsModelKind,
+    ReactionOrientationQuery,
+    RecordReviewStatus,
+    ScientificOriginKind,
+)
 from app.schemas.reads._field_bounds import (
     MAX_BASIS_LENGTH as _MAX_BASIS_LENGTH,
 )
@@ -39,7 +45,7 @@ from app.schemas.reads._field_bounds import (
     MAX_WORKFLOW_TOOL_LENGTH as _MAX_WORKFLOW_TOOL_LENGTH,
 )
 from app.schemas.reads._method_family import DftRungBound, MethodFamilyFilter
-from app.schemas.reads.removed_parameters import KINETICS as _REMOVED_PARAMETERS
+from app.schemas.reads.removed_parameters import KINETICS_SEARCH as _REMOVED_PARAMETERS
 from app.schemas.reads.scientific_assessment import refuse_check_inputs_in_body
 from app.schemas.reads.scientific_common import (
     CursorToken,
@@ -53,7 +59,6 @@ from app.schemas.reads.scientific_common import (
 )
 from app.schemas.reads.scientific_kinetics import KineticsRecord
 from app.schemas.reads.scientific_reactions import (
-    ReactionDirectionQuery,
     ReactionMatchMode,
     ReactionParticipantSummary,
 )
@@ -93,7 +98,7 @@ class KineticsSearchRequest(BaseModel):
     products: list[str] = Field(
         default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION
     )
-    direction: ReactionDirectionQuery = ReactionDirectionQuery.either
+    orientation: ReactionOrientationQuery = ReactionOrientationQuery.any
     match: ReactionMatchMode = ReactionMatchMode.contains
     family: str | None = Field(default=None, max_length=_MAX_FAMILY_LENGTH)
 
@@ -210,10 +215,15 @@ class KineticsSearchReactionContext(BaseModel):
     #: 1-based deposit position of the entry among all entries of its reaction (filters, paging and review status
     #: do not enter).
     deposit_position: int
-    equation: str
-    reversible: bool
+    equation: str = Field(
+        description=(
+            "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no "
+            "reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`)."
+        )
+    )
     family: str | None = None
-    matched_direction: ReactionDirectionQuery
+    #: How the entry is written relative to the query's reactants and products.
+    entry_orientation: EntryOrientation
     reactants: list[ReactionParticipantSummary]
     products: list[ReactionParticipantSummary]
     reaction_entry_review: RecordReviewBadge

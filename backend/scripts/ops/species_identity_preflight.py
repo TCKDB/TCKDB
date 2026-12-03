@@ -15,7 +15,8 @@ transaction, and prints:
   whose derived stereo kind changes with it (``app.services.union_stereo_migration``), and what would stop that step (a
   contradiction, a letter that cannot be read again, a shared key).
 
-Exit status: 0 nothing to change, 1 changes and no block, 2 the migration would stop.
+Exit status: 0 nothing to change, 1 changes and no block, 2 the migration would stop, 3 the database is past the
+revisions this preflight reads (it says so in one sentence and reports nothing).
 
 Usage::
 
@@ -41,6 +42,17 @@ from app.services.union_stereo_migration import plan_union_stereo  # noqa: E402
 def begin_read_only(session: Session) -> None:
     """Make the session's transaction refuse every write."""
     session.execute(text("SET TRANSACTION READ ONLY"))
+
+
+def past_supported_revision(session: Session) -> str | None:
+    """The database's revision when its schema is later than the one the plan reads, else ``None``."""
+    has_role = session.scalar(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' "
+            "AND table_name = 'reaction_participant' AND column_name = 'role')"
+        )
+    )
+    return None if has_role else session.scalar(text("SELECT version_num FROM alembic_version"))
 
 
 def build_report(session: Session) -> dict:
@@ -128,6 +140,16 @@ def main() -> int:
     as_json = "--json" in sys.argv[1:]
     with SessionLocal() as session:
         begin_read_only(session)
+        revision = past_supported_revision(session)
+        if revision is not None:
+            session.rollback()
+            print(
+                f"This database is at revision {revision}, where reaction_participant has no role column: the "
+                "species identity revision this preflight reports on was applied before it, so there is nothing to "
+                "preflight.",
+                file=sys.stderr,
+            )
+            return 3
         report = build_report(session)
         session.rollback()
     if as_json:

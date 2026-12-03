@@ -313,7 +313,7 @@ def _build_unlisted_world(session) -> SweepWorld:
     r1 = make_species_entry(session, make_species(session, inchi_key=next_inchi_key("SWR1")))
     r2 = make_species_entry(session, make_species(session, inchi_key=next_inchi_key("SWR2")))
     p1 = make_species_entry(session, make_species(session, inchi_key=next_inchi_key("SWP1")))
-    reaction = make_chem_reaction(session, reactants=[r1.species, r2.species], products=[p1.species], reversible=False)
+    reaction = make_chem_reaction(session, reactants=[r1.species, r2.species], products=[p1.species])
     rxe = make_reaction_entry(session, reaction=reaction, reactant_entries=[r1, r2], product_entries=[p1])
     ext["reaction_entry"], ext["reaction"] = rxe, reaction
 
@@ -726,6 +726,10 @@ def _add_path_search(session, calc, geometry) -> None:
     session.flush()
 
 
+def _first_reactant(reaction_entry):
+    return next(p for p in reaction_entry.structure_participants if p.role == ReactionRole.reactant)
+
+
 def _atom_map(session, *, reaction_entry, tse, participant):
     """A declared one-pair atom map of ``tse`` (the pair binds a reactant atom to a saddle-point atom)."""
     from app.db.models.reaction_atom_map import ReactionAtomMap, ReactionAtomMapPair
@@ -941,7 +945,7 @@ def _extend_for_ts_and_reaction_family(
     ts_v.note = f"reviewed against {calc_ts_h.public_ref}"
 
     # -- atom maps: one on the hidden entry, one on the visible entry --------------------------------------------------
-    participant = rxe.structure_participants[0]
+    participant = _first_reactant(rxe)
     _atom_map(session, reaction_entry=rxe, tse=tse_h, participant=participant)
     _atom_map(session, reaction_entry=rxe, tse=tse_v2, participant=participant)
 
@@ -1059,10 +1063,10 @@ def _extend_for_ts_and_reaction_family(
         for tag in ("SWU1", "SWU2", "SWU3", "SWU4")
     )
     reaction_u = make_chem_reaction(
-        session, reactants=[ru1.species, ru2.species], products=[pu1.species], reversible=False
+        session, reactants=[ru1.species, ru2.species], products=[pu1.species]
     )
     rxe_u = make_reaction_entry(session, reaction=reaction_u, reactant_entries=[ru1, ru2], product_entries=[pu1])
-    reaction_a = make_chem_reaction(session, reactants=[ru1.species], products=[pa1.species], reversible=False)
+    reaction_a = make_chem_reaction(session, reactants=[ru1.species], products=[pa1.species])
     rxe_a = make_reaction_entry(session, reaction=reaction_a, reactant_entries=[ru1], product_entries=[pa1])
     ts_u = make_transition_state(session, reaction_entry=rxe_u, label="unreviewed-entry-ts")
     tse_vu = make_transition_state_entry(session, transition_state=ts_u)
@@ -1103,7 +1107,7 @@ def _extend_for_ts_and_reaction_family(
     wr1, wp1 = (
         make_species_entry(session, make_species(session, inchi_key=next_inchi_key(t))) for t in ("SWW1", "SWW2")
     )
-    reaction_w = make_chem_reaction(session, reactants=[wr1.species], products=[wp1.species], reversible=False)
+    reaction_w = make_chem_reaction(session, reactants=[wr1.species], products=[wp1.species])
     rxe_w = make_reaction_entry(session, reaction=reaction_w, reactant_entries=[wr1], product_entries=[wp1])
     ts_hw = make_transition_state(session, reaction_entry=rxe_w, label="hidden-only-ts")
     tse_hw = make_transition_state_entry(session, transition_state=ts_hw)
@@ -1113,7 +1117,7 @@ def _extend_for_ts_and_reaction_family(
     _add_path_search(session, calc_h_psw, geom_ts)
     kin_hw = make_kinetics(session, reaction_entry=rxe_w, a=7.0e-12)
     # The only atom map of this reaction entry belongs to the hidden entry: ``has_atom_map`` must follow the floor.
-    _atom_map(session, reaction_entry=rxe_w, tse=tse_hw, participant=rxe_w.structure_participants[0])
+    _atom_map(session, reaction_entry=rxe_w, tse=tse_hw, participant=_first_reactant(rxe_w))
     hid["ts_hw"], hid["tse_hw"], hid["calc_h_psw"], hid["kin_hw"] = ts_hw, tse_hw, calc_h_psw, kin_hw
     ext["reaction_entry_all_hidden"] = rxe_w
     ext["scoping_approved_extra"].append((R.reaction_entry, rxe_w))
@@ -1126,7 +1130,7 @@ def _extend_for_ts_and_reaction_family(
     sr1, sp1 = (
         make_species_entry(session, make_species(session, inchi_key=next_inchi_key(tag))) for tag in ("SWS1", "SWS2")
     )
-    reaction_s = make_chem_reaction(session, reactants=[sr1.species], products=[sp1.species], reversible=False)
+    reaction_s = make_chem_reaction(session, reactants=[sr1.species], products=[sp1.species])
     rxe_s = make_reaction_entry(session, reaction=reaction_s, reactant_entries=[sr1], product_entries=[sp1])
     ts_s = make_transition_state(session, reaction_entry=rxe_s, label="visible-sibling-ts")
     tse_s = make_transition_state_entry(session, transition_state=ts_s)
@@ -1271,7 +1275,7 @@ def _extend_for_export_family(session, w: SweepWorld, *, lot, rxe, r1, r2, tse_v
 
     # -- ML reactions: a visible transition-state entry whose transition state is hidden -------------------------------------
     dr, dp = entry("SWD1"), entry("SWD2")
-    reaction_d = make_chem_reaction(session, reactants=[dr.species], products=[dp.species], reversible=False)
+    reaction_d = make_chem_reaction(session, reactants=[dr.species], products=[dp.species])
     rxe_d = make_reaction_entry(session, reaction=reaction_d, reactant_entries=[dr], product_entries=[dp])
     ts_h_x = make_transition_state(session, reaction_entry=rxe_d, label="hidden-owner-of-visible-entry")
     tse_xd = make_transition_state_entry(session, transition_state=ts_h_x)

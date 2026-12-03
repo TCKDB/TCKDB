@@ -69,7 +69,6 @@ _O_ATOM = {"smiles": "[O]", "charge": 0, "multiplicity": 3}
 
 def _request(*, reactants: list[dict], products: list[dict]) -> ReactionUploadRequest:
     return ReactionUploadRequest(
-        reversible=False,
         reactants=[{"species_entry": dict(item)} for item in reactants],
         products=[{"species_entry": dict(item)} for item in products],
     )
@@ -174,7 +173,6 @@ def test_the_electron_is_part_of_the_reaction_identity(db_conn) -> None:
     reactions that happen to differ in their product species.
     """
 
-    from app.db.models.common import ReactionRole
     from app.services.reaction_resolution import reaction_stoichiometry_hash
 
     with Session(db_conn) as session:
@@ -193,9 +191,8 @@ def test_the_electron_is_part_of_the_reaction_identity(db_conn) -> None:
 
             def hash_of(rows) -> str:
                 return reaction_stoichiometry_hash(
-                    reversible=reaction.reversible,
-                    reactants={p.species_id: p.stoichiometry for p in rows if p.role == ReactionRole.reactant},
-                    products={p.species_id: p.stoichiometry for p in rows if p.role == ReactionRole.product},
+                    {p.species_id: p.stoichiometry for p in rows if p.side == 1},
+                    {p.species_id: p.stoichiometry for p in rows if p.side == 2},
                 )
 
             # The stored hash is the one over every participant, electron included, and leaving the
@@ -306,7 +303,6 @@ def test_a_pseudo_participant_still_exempts_and_an_electron_still_does_not(
             entry = persist_reaction_upload(
                 session,
                 ReactionUploadRequest(
-                    reversible=False,
                     reactants=[
                         {"species_entry": dict(item)}
                         for item in (_HYDROXIDE, _H_ATOM, _METHANE)

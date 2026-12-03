@@ -130,7 +130,7 @@ def _chemkin_main_line(kinetics: Kinetics) -> list[str]:
     from app.services.scientific_read.chemkin_serialize import ChemkinOptions, _kinetics_lines
 
     rr = SimpleNamespace(
-        reaction=SimpleNamespace(reversible=False),
+        reaction=SimpleNamespace(),
         reactant_refs=["a", "b"],
         product_refs=["c"],
     )

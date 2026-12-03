@@ -171,7 +171,7 @@ Important detail:
 kinetics = client.search_kinetics(
     reactants=["[CH3]", "[CH3]"],
     products=["CC"],
-    direction="either",
+    orientation="any",
     coverage_temperature_min_k=300,
     coverage_temperature_max_k=2000,
     include=["provenance", "review"],
@@ -181,7 +181,7 @@ rec = kinetics["records"][0]
 reaction = rec["reaction"]
 params   = rec["kinetics"]["parameters"]
 print("reaction_entry_ref:", reaction["reaction_entry_ref"])
-print("matched_direction :", reaction["matched_direction"])
+print("entry_orientation :", reaction["entry_orientation"])
 print("kinetics_ref      :", rec["kinetics"]["kinetics_ref"])
 print(f"A = {params['A']} ({params['A_units']}) n = {params['n']}"
       f" Ea = {params['Ea_kj_mol']} kJ/mol")
@@ -189,8 +189,8 @@ print(f"A = {params['A']} ({params['A_units']}) n = {params['n']}"
 
 Notes:
 
-- `direction="either"` matches in either forward or reverse orientation; the response says which (`matched_direction`).
-- `direction="exact"` is **not** supported in v0 — the backend returns 422. It is not the same thing as `match="exact"`, which is supported and described below.
+- `orientation="any"` matches an entry written either way round; `entry_orientation` says how each is written relative to the query.
+- `orientation` is `"as_queried"`, `"opposite"` or `"any"`; any other value returns 422. It is independent of `match="exact"`, described below.
 - `match="contains"` (the default) means **set containment per role**: every species you name must appear in that role, and a side you leave out constrains nothing. So `search_kinetics(reactants=["CC"])` on its own is a real query — "kinetics for reactions consuming ethane" — and so is `search_reactions(products=["[OH]"])`. Counts are ignored in this mode: naming one `[OH]` matches a reaction consuming two.
 - `match="exact"` demands the whole equation, both sides, counts included. Use it when you mean one specific reaction and do not hold its `reaction_ref`. Before `match` existed this was the only behaviour, which is why a one-sided query used to come back empty.
 - The first record in the list is first in display order (review status, then newest, then id); it is not a pick, and nothing is dropped. `coverage_temperature_min_k` / `coverage_temperature_max_k` do not filter or re-rank; they only fill each record's `temperature_coverage`, and `evidence_completeness` is displayed, not ranked.

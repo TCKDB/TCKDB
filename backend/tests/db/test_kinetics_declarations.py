@@ -24,7 +24,7 @@ PROTOCOL = '{"version": 1, "method": {"kind": "experimental"}}'
 
 def _reaction_entry(db_session) -> int:
     reaction_id = db_session.scalar(
-        text("INSERT INTO chem_reaction (reversible, stoichiometry_hash, public_ref) VALUES (true, :h, :r) RETURNING id"),
+        text("INSERT INTO chem_reaction (stoichiometry_hash, public_ref) VALUES (:h, :r) RETURNING id"),
         {"h": uuid4().hex * 2, "r": "rxn_" + uuid4().hex[:26]},
     )
     return db_session.scalar(

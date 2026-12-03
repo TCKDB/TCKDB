@@ -16,7 +16,6 @@ CONSTRAINT_NAME = "ck_kinetics_degeneracy_finite_positive"
 
 def _make_kinetics(db_session, *, degeneracy: float | None = None) -> Kinetics:
     reaction = ChemReaction(
-        reversible=True,
         stoichiometry_hash=uuid4().hex * 2,
     )
     db_session.add(reaction)

@@ -63,7 +63,6 @@ _CONVENTIONS = {
 }
 
 _REACTION = {
-    "reversible": False,
     "reactants": [
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
         {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
@@ -122,7 +121,6 @@ def _bundle(client, evidence: dict):
                 _species("h", "[H]", 2, _XYZ_H),
                 _species("h2", "[H][H]", 1, _XYZ_H2),
             ],
-            "reversible": False,
             "reactant_keys": ["h", "h"],
             "product_keys": ["h2"],
             "kinetics": [
@@ -168,7 +166,7 @@ def corpus(db_session):
         make_species(db_session, smiles="[H][H]", multiplicity=1, inchi_key=next_inchi_key("PAI")),
     )
     reaction = make_chem_reaction(
-        db_session, reactants=[h.species, h.species], products=[h2.species], reversible=False
+        db_session, reactants=[h.species, h.species], products=[h2.species]
     )
     entry = make_reaction_entry(
         db_session,
@@ -538,7 +536,7 @@ def test_the_bundle_refuses_a_ts_of_a_different_reaction(client, db_session, cor
     )
     other_entry = make_reaction_entry(
         db_session,
-        reaction=make_chem_reaction(db_session, reactants=[a.species, a.species], products=[b.species], reversible=False),
+        reaction=make_chem_reaction(db_session, reactants=[a.species, a.species], products=[b.species]),
         reactant_entries=[a, a],
         product_entries=[b],
     )

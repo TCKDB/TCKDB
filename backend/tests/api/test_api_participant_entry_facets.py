@@ -27,7 +27,6 @@ def _post(client, reactants, products) -> str:
     response = client.post(
         "/api/v1/uploads/reactions",
         json={
-            "reversible": False,
             "reactants": [{"species_entry": s} for s in reactants],
             "products": [{"species_entry": s} for s in products],
         },

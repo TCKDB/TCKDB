@@ -42,7 +42,7 @@ def test_evaluation_is_curator_gated_and_server_derived(
     login_as,
     _api_curator_user,
 ) -> None:
-    reaction = ChemReaction(reversible=True)
+    reaction = ChemReaction()
     db_session.add(reaction)
     db_session.flush()
     url = _assessment_url("reaction", reaction.id) + "/evaluate"
@@ -66,7 +66,7 @@ def test_latest_assessment_read_is_curator_gated(
     login_as,
     _api_curator_user,
 ) -> None:
-    reaction = ChemReaction(reversible=True)
+    reaction = ChemReaction()
     db_session.add(reaction)
     db_session.flush()
     base = _assessment_url("reaction", reaction.id)

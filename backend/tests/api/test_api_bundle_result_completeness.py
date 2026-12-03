@@ -85,7 +85,6 @@ def _bundle(**overrides) -> dict:
             _species("h", "[H]", 2, _XYZ_H),
             _species("h2", "[H][H]", 1, _XYZ_H2),
         ],
-        "reversible": True,
         "reactant_keys": ["h", "h"],
         "product_keys": ["h2"],
     }
@@ -197,7 +196,6 @@ def _mapped_bundle(with_map: bool) -> dict:
             _species("h", "[H]", 2, _XYZ_H),
             _species("ch4", "C", 1, _XYZ_CH4),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "transition_state": {

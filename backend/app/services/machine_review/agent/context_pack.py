@@ -30,6 +30,7 @@ from app.api.errors import not_found
 from app.chemistry.level_label import render_level_label
 from app.db.models.common import SubmissionRecordType
 from app.db.models.deposit_warning import DepositWarning
+from app.db.models.kinetics import Kinetics
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.reaction import ChemReaction, ReactionEntry
 from app.db.models.record_machine_review import RecordMachineReviewRow
@@ -50,6 +51,7 @@ from app.services.llm_precheck.schemas import (
 from app.services.machine_review.providers.interface import MachineReviewContext
 from app.services.machine_review.providers.prompt import MACHINE_REVIEW_SYSTEM_PROMPT, build_user_message
 from app.services.machine_review.query import SCIENTIFIC_CHECK_PROVIDER, _latest_first_order_by
+from app.services.reaction_orientation import Sides, entry_sides, orientation
 from app.services.record_models import RECORD_MODELS
 
 _MAX_LABEL_CHARS = 64
@@ -287,6 +289,7 @@ class _Subjects:
         self._offered = offered
         self._tables = {model.__tablename__: record_type.value for record_type, model in RECORD_MODELS.items()}
         self._reactions: dict[int, str | None] = {}
+        self._entries: dict[int, Sides | None] = {}
 
     def _species(self, row: Any) -> Species | None:
         if isinstance(row, Species):
@@ -303,16 +306,25 @@ class _Subjects:
             reaction = self._session.get(ChemReaction, reaction_id)
             text = None
             if reaction is not None:
-                sides: dict[str, list[str]] = {"reactant": [], "product": []}
-                for participant in sorted(reaction.participants, key=lambda p: (p.role.value, p.species_id)):
+                # A stored reaction is an unordered pair of sides: neither is "the reactants".
+                sides: dict[int, list[str]] = {1: [], 2: []}
+                for participant in sorted(reaction.participants, key=lambda p: (p.side, p.species_id)):
                     smiles = participant.species.smiles
-                    sides[participant.role.value].append(
+                    sides[participant.side].append(
                         smiles if participant.stoichiometry == 1 else f"{participant.stoichiometry} {smiles}"
                     )
-                arrow = " <=> " if reaction.reversible else " => "
-                text = _clip(f"{' + '.join(sides['reactant'])}{arrow}{' + '.join(sides['product'])}", 400)
+                text = _clip(f"{' + '.join(sides[1])} = {' + '.join(sides[2])}", 400)
             self._reactions[reaction_id] = text
         return self._reactions[reaction_id]
+
+    def _entry_sides(self, entry_id: int) -> Sides | None:
+        """The entry's sides as it writes them, one SMILES per molecule."""
+        if entry_id not in self._entries:
+            entry = self._session.get(ReactionEntry, entry_id)
+            self._entries[entry_id] = (
+                entry_sides(entry, key=lambda p: p.species_entry.species.smiles) if entry is not None else None
+            )
+        return self._entries[entry_id]
 
     def subject(self, row: Any) -> dict[str, str]:
         out: dict[str, str] = {}
@@ -320,13 +332,18 @@ class _Subjects:
         if species is not None:
             out["smiles"] = species.smiles
             out["inchi_key"] = species.inchi_key
-        reaction_id = row.id if isinstance(row, ChemReaction) else getattr(row, "reaction_id", None)
-        entry_id = getattr(row, "reaction_entry_id", None)
-        if reaction_id is None and entry_id is not None:
-            entry = self._session.get(ReactionEntry, entry_id)
-            reaction_id = entry.reaction_id if entry is not None else None
-        if reaction_id is not None:
-            equation = self._reaction_equation(reaction_id)
+        entry_id = row.id if isinstance(row, ReactionEntry) else getattr(row, "reaction_entry_id", None)
+        written = self._entry_sides(entry_id) if entry_id is not None else None
+        if written is not None and not written.empty:
+            out["reaction_entry"] = _clip(f"{' + '.join(written.consumes)} = {' + '.join(written.produces)}", 400)
+            if isinstance(row, Kinetics):
+                basis, rate = orientation(written, row.direction)
+                out["rate_orientation"] = basis.value
+                if rate is not None:
+                    out["rate_consumes"] = _clip(" + ".join(rate.consumes), 200)
+                    out["rate_produces"] = _clip(" + ".join(rate.produces), 200)
+        elif isinstance(row, ChemReaction) or getattr(row, "reaction_id", None) is not None:
+            equation = self._reaction_equation(row.id if isinstance(row, ChemReaction) else row.reaction_id)
             if equation:
                 out["reaction"] = equation
         return out

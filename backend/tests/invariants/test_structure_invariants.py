@@ -135,7 +135,6 @@ def test_reaction_upload_rejects_elementally_imbalanced_ordinary_reaction(
     """Upload-level enforcement: ``H -> O`` is not element-balanced and
     must be rejected by the shared reaction-resolution seam."""
     request = ReactionUploadRequest(
-        reversible=True,
         reactants=[{"species_entry": _H_ATOM.model_dump()}],
         products=[{"species_entry": _O_ATOM.model_dump()}],
     )
@@ -160,13 +159,11 @@ def test_reaction_upload_requires_at_least_one_participant_per_side() -> None:
     balance enforcement, so this is pinned as the floor of the policy."""
     with pytest.raises(ValidationError):
         ReactionUploadRequest(
-            reversible=True,
             reactants=[],
             products=[{"species_entry": _H_ATOM.model_dump()}],
         )
     with pytest.raises(ValidationError):
         ReactionUploadRequest(
-            reversible=True,
             reactants=[{"species_entry": _H_ATOM.model_dump()}],
             products=[],
         )

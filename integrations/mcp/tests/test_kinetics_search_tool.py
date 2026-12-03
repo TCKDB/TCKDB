@@ -126,7 +126,7 @@ def test_rejects_no_discriminator() -> None:
 
 
 def test_rejects_modifier_only_request() -> None:
-    """Pure modifiers (direction, temperature, pressure, model_kind, review filters)
+    """Pure modifiers (orientation, temperature, pressure, model_kind, review filters)
     are not a search."""
     client = _make_client(_ok_handler([]))
     with pytest.raises(MCPToolError) as excinfo:
@@ -134,7 +134,7 @@ def test_rejects_modifier_only_request() -> None:
             client,
             _cfg(),
             {
-                "direction": "forward",
+                "orientation": "as_queried",
                 "coverage_temperature_min_k": 300,
                 "coverage_temperature_max_k": 2000,
                 "pressure": 1.0,
@@ -146,10 +146,10 @@ def test_rejects_modifier_only_request() -> None:
     client.close()
 
 
-def test_direction_alone_rejected_as_modifier_only() -> None:
+def test_orientation_alone_rejected_as_modifier_only() -> None:
     client = _make_client(_ok_handler([]))
     with pytest.raises(MCPToolError) as excinfo:
-        ks_tool.run(client, _cfg(), {"direction": "forward"})
+        ks_tool.run(client, _cfg(), {"orientation": "as_queried"})
     assert "discriminator" in excinfo.value.detail
     client.close()
 
@@ -404,24 +404,24 @@ def test_rejects_off_endpoint_fields(field: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("direction", ["forward", "reverse", "either"])
-def test_legal_direction_values_forwarded(direction: str) -> None:
+@pytest.mark.parametrize("orientation", ["as_queried", "opposite", "any"])
+def test_legal_orientation_values_forwarded(orientation: str) -> None:
     captured: list[dict[str, Any]] = []
     client = _make_client(_ok_handler(captured))
     ks_tool.run(
-        client, _cfg(), {"reactants": ["[OH]", "CC"], "direction": direction}
+        client, _cfg(), {"reactants": ["[OH]", "CC"], "orientation": orientation}
     )
-    assert captured[0]["body"]["direction"] == direction
+    assert captured[0]["body"]["orientation"] == orientation
     client.close()
 
 
-def test_rejects_unknown_direction() -> None:
+def test_rejects_unknown_orientation() -> None:
     client = _make_client(_ok_handler([]))
     with pytest.raises(MCPToolError) as excinfo:
         ks_tool.run(
-            client, _cfg(), {"reactants": ["[OH]"], "direction": "exact"}
+            client, _cfg(), {"reactants": ["[OH]"], "orientation": "exact"}
         )
-    assert "direction" in excinfo.value.detail
+    assert "orientation" in excinfo.value.detail
     client.close()
 
 

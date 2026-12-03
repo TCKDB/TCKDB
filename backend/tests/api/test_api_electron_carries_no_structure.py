@@ -81,7 +81,6 @@ def _bundle(*, electron_xyz: str | None = None, electron_calculations=None) -> d
             _species("h2o", {"smiles": "O", "charge": 0, "multiplicity": 1}, _XYZ_H2O),
             electron,
         ],
-        "reversible": False,
         "reactant_keys": ["oh", "h"],
         "product_keys": ["h2o", "e"],
     }

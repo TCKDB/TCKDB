@@ -384,7 +384,6 @@ def sdf_to_bundle(
     bundle: dict = {
         "software_release": {"name": "Arkane", "version": "3.0"},
         "species": list(species_by_smiles.values()),
-        "reversible": True,
         "reactant_keys": reactant_keys,
         "product_keys": product_keys,
         "kinetics": kinetics,

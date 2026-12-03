@@ -28,6 +28,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 from rdkit import Chem
 
 from app.chemistry.species import identity_mol_from_smiles
@@ -140,8 +141,7 @@ def _persist_and_approve(session, built, *, state_direction: bool = True):
         )
 
     for payload in built.kinetics:
-        # The pinned importer states no direction; a CHEMKIN line is the forward rate of the reaction it writes.
-        req = KineticsUploadRequest(**({"direction": "forward", **payload} if state_direction else payload))
+        req = KineticsUploadRequest(**kinetics_payload_as_deposited(payload, state_direction=state_direction))
         row = persist_kinetics_upload(session, req, review_policy=None)
         set_review(
             session,
@@ -220,6 +220,26 @@ def round_trip(db_session):
         "record_set": rs,
         "export": export,
     }
+
+
+def kinetics_payload_as_deposited(payload: dict, *, state_direction: bool = True) -> dict:
+    """A kinetics payload of the pinned importer in the shape the upload accepts.
+
+    The pinned importer writes the arrow as ``reversible`` on the reaction and states no direction. The upload takes
+    ``reversible`` on the kinetics record, and a CHEMKIN line is the forward rate of the reaction it writes, so both
+    are set here.
+    """
+    reaction = dict(payload["reaction"])
+    out = {**payload, "reaction": reaction, "reversible": reaction.pop("reversible")}
+    return {"direction": "forward", **out} if state_direction else out
+
+
+def test_the_pinned_importer_writes_the_arrow_on_the_reaction_and_the_upload_refuses_it_there():
+    _, _, _, built = _import_payloads()
+    assert built.kinetics and all("reversible" in payload["reaction"] for payload in built.kinetics)
+    with pytest.raises(ValidationError) as caught:
+        KineticsUploadRequest(**built.kinetics[0])
+    assert [(e["type"], e["loc"]) for e in caught.value.errors()] == [("extra_forbidden", ("reaction", "reversible"))]
 
 
 def test_the_importer_s_payloads_as_sent_state_no_direction_and_the_export_is_refused(db_session):

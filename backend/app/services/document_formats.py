@@ -33,8 +33,9 @@ for _name in (DATASET_RELEASE, ARCHIVE, DEPOSIT, REVIEW_POLICY):
 # Version 2 of the export and the ML export: no export picks a record any more. The native export lists every
 # qualifying record (its manifest says ``records``, not ``collapse`` / ``selection_policy``), and the ML species export
 # carries ``thermos``, a list, where version 1 carried the one thermo it had picked. Pre-release, so version 1 is not kept.
+# Version 3: a reaction record carries no ``reversible``; each kinetics record states its own. Version 2 is not kept.
 for _name in (EXPORT, ML_EXPORT):
-    FORMATS.register(_name, 2, VersionRef(name=_name, version=2), current=True)
+    FORMATS.register(_name, 3, VersionRef(name=_name, version=3), current=True)
 del _name
 FORMATS.validate()
 

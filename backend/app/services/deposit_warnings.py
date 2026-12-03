@@ -171,7 +171,6 @@ _IDENTITY_SUBJECT_PREFIXES = (
     "electronic_state_contradicts_method",
     "atomic_electronic_",
     "missing_atomic_",
-    "reaction_reversible_twin",
     "reaction_family_not_applied",
     "literature_",
     "software_release_version_is_composite",

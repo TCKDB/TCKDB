@@ -53,7 +53,7 @@ def test_post_accepts_json_body(client, db_session):
         json={
             "reactants": ["X2"],
             "products": ["Y2"],
-            "direction": "either",
+            "orientation": "any",
             "include": ["provenance"],
         },
     )
@@ -181,7 +181,7 @@ def test_get_repeated_query_params(client, db_session):
 
 def test_get_rejects_direction_exact(client, db_session):
     resp = client.get(
-        "/api/v1/scientific/kinetics/search?reactants=A&products=B&direction=exact"
+        "/api/v1/scientific/kinetics/search?reactants=A&products=B&orientation=exact"
     )
     assert resp.status_code == 422
 

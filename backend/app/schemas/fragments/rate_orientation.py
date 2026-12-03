@@ -17,8 +17,8 @@ class RateOrientationSpecies(BaseModel):
 class RateOrientation(BaseModel):
     """What a rate consumes and produces, and what that statement rests on.
 
-    ``consumes`` and ``produces`` are ``null`` when the record states no one-way direction (``not_recorded``,
-    ``net_of_entry``); otherwise each lists its species entries in the order the entry writes them.
+    ``consumes`` and ``produces`` are ``null`` when the record states no direction (``not_recorded``);
+    otherwise each lists its species entries in the order the entry writes them.
     """
 
     consumes: list[RateOrientationSpecies] | None = None

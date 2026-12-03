@@ -85,7 +85,6 @@ class ChemReaction:
     transition_state: TransitionState | None = None
     kinetics: list["Kinetics"] = field(default_factory=list)
     label: str | None = None
-    reversible: bool = True
     family_source_note: str | None = None
     _validated: bool = field(default=False, init=False, repr=False)
 
@@ -95,10 +94,6 @@ class ChemReaction:
         # "no kinetics yet").
         if self.kinetics is None:  # type: ignore[truthy-bool]
             self.kinetics = []
-        if not isinstance(self.reversible, bool):
-            raise TCKDBBuilderValidationError(
-                "ChemReaction.reversible must be a bool."
-            )
         if not self.reactants:
             raise TCKDBBuilderValidationError(
                 "ChemReaction requires at least one reactant."

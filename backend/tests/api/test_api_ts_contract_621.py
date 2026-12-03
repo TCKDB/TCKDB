@@ -735,7 +735,6 @@ def _standalone(**changes) -> dict:
     """CH3 + H -> CH4 as a standalone transition-state upload."""
     payload: dict = {
         "reaction": {
-            "reversible": True,
             "reactants": [
                 {"species_entry": {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}},
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},

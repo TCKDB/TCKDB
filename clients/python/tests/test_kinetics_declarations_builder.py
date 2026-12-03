@@ -60,11 +60,20 @@ def test_a_typed_declaration_model_is_accepted():
     assert _payload(_kinetics(protocol=model))["protocol"] == PROTOCOL
 
 
-@pytest.mark.parametrize("direction", ["reverse", "backward", ""])
-def test_a_bundle_fit_cannot_state_a_reverse_direction(direction):
+@pytest.mark.parametrize("direction", ["reverse", "net", "backward", ""])
+def test_a_bundle_fit_states_forward_or_nothing(direction):
     with pytest.raises(TCKDBBuilderValidationError, match="Kinetics.direction"):
         _kinetics(direction=direction)
-    assert _payload(_kinetics(direction="net"))["direction"] == "net"
+    assert _payload(_kinetics(direction="forward"))["direction"] == "forward"
+    assert "direction" not in _payload(_kinetics())
+
+
+def test_reversible_is_sent_only_when_stated():
+    assert "reversible" not in _payload(_kinetics())
+    assert _payload(_kinetics(reversible=False))["reversible"] is False
+    assert _payload(_kinetics(reversible=True))["reversible"] is True
+    with pytest.raises(TCKDBBuilderValidationError, match="Kinetics.reversible"):
+        _kinetics(reversible="yes")
 
 
 @pytest.mark.parametrize(

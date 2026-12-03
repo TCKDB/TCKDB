@@ -242,7 +242,6 @@ def test_a_species_outside_the_solve_is_refused(client) -> None:
     payload["micro_reactions"].append(
         {
             "key": "rxn_isom",
-            "reversible": True,
             "reactants": [{"species_key": "ethylperoxy"}],
             "products": [{"species_key": "bystander"}],
         }

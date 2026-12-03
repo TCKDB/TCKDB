@@ -40,8 +40,8 @@ def _thermo_upload() -> dict:
 
 def _kinetics_upload() -> dict:
     return {
+        "reversible": False,
         "reaction": {
-            "reversible": False,
             "reactants": [
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
                 {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},

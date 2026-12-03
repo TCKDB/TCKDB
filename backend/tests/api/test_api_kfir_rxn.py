@@ -259,7 +259,6 @@ _BUNDLE = {
     # ------------------------------------------------------------------
     # Reaction: NH3 + [N]=c1onno1 → [NH2] + N=c1onno1(H)
     # ------------------------------------------------------------------
-    "reversible": True,
     "reactant_keys": ["nh3", "furazan_rad"],
     "product_keys": ["nh2", "furazan_h"],
 

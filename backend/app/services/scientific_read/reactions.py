@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 
 from sqlalchemy import func, select
@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationType,
+    EntryOrientation,
+    ReactionOrientationQuery,
     ReactionRole,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -34,7 +36,6 @@ from app.schemas.reads.scientific_common import (
 )
 from app.schemas.reads.scientific_reactions import (
     ReactionAvailability,
-    ReactionDirectionQuery,
     ReactionMatchMode,
     ReactionParticipantSummary,
     ReactionsBrowseRequest,
@@ -96,11 +97,9 @@ def search_reactions(
 ) -> ScientificReactionSearchResponse:
     """Discover reaction entries by reactants/products with availability + trust.
 
-    Direction matching is query-time semantics — the schema does not store a
-    per-entry direction. ``either`` matches in either orientation; ``forward``
-    requires query reactants → stored reactants and query products → stored
-    products; ``reverse`` requires the swap. ``direction=exact`` is **not**
-    supported in v0 (rejected with 422 ``unsupported_direction``).
+    ``orientation`` says how a returned entry may be written relative to the query: ``as_queried`` (query
+    reactants among the entry's reactants, query products among its products), ``opposite`` (the swap) or
+    ``any`` (default).
 
     ``match`` is the orthogonal axis and defaults to ``contains``: every
     queried species must appear in that role, and a side the caller left
@@ -120,7 +119,7 @@ def search_reactions(
     :param session: SQLAlchemy session.
     :param request: Parsed request model.
     :returns: ``ScientificReactionSearchResponse`` Pydantic model.
-    :raises ValueError: 422 for sort/include/pagination/direction validation failures.
+    :raises ValueError: 422 for sort/include/pagination validation failures.
     """
     reject_client_sort(request.sort)
     offset, limit = validate_pagination(request.offset, request.limit)
@@ -182,7 +181,7 @@ def search_reactions(
             session,
             reactant_species_ids=reactant_species_ids,
             product_species_ids=product_species_ids,
-            direction=request.direction,
+            orientation=request.orientation,
             match=request.match,
         )
         # Narrow the participant-derived candidate set with
@@ -248,7 +247,7 @@ def search_reactions(
         entries = [
             e
             for e in entries
-            if chem_reactions[e.reaction_id].reaction_family_id == family.id
+            if e.reaction_family_id == family.id
         ]
 
     # Bulk fetch review badges for the entries.
@@ -305,22 +304,22 @@ def search_reactions(
     )
     availability_by_entry = _compute_availability(session, [e.id for e in entries])
 
-    # Determine matched_direction for each entry.
-    matched_direction_by_entry: dict[int, ReactionDirectionQuery] = {}
+    # How each entry is written relative to the query.
+    entry_orientation_by_entry: dict[int, EntryOrientation] = {}
     for e in entries:
-        matched_direction_by_entry[e.id] = _matched_direction(
+        entry_orientation_by_entry[e.id] = _entry_orientation(
             entry_species=species_by_entry[e.id],
             reactant_species_ids=reactant_species_ids,
             product_species_ids=product_species_ids,
-            requested=request.direction,
+            requested=request.orientation,
             match=request.match,
         )
 
     family_name_by_id: dict[int, str] = {}
     family_ids = {
-        chem_reactions[e.reaction_id].reaction_family_id
+        e.reaction_family_id
         for e in entries
-        if chem_reactions[e.reaction_id].reaction_family_id is not None
+        if e.reaction_family_id is not None
     }
     if family_ids:
         family_name_by_id = {
@@ -341,7 +340,7 @@ def search_reactions(
         species_id_by_entry_species=species_id_by_entry_species,
         badges=badges,
         availability_by_entry=availability_by_entry,
-        matched_direction_by_entry=matched_direction_by_entry,
+        entry_orientation_by_entry=entry_orientation_by_entry,
         family_name_by_id=family_name_by_id,
         deposit_position_by_entry=reaction_entry_deposit_positions(session, [e.id for e in entries]),
     )
@@ -403,22 +402,10 @@ def browse_reactions(
     this endpoint exists to close (``reactions/search`` has no unfiltered
     form).
 
-    ``reactant_smiles`` / ``product_smiles`` are matched under
-    ``request.direction``, which defaults to ``forward`` (see
-    :class:`~app.schemas.reads.scientific_reactions.ReactionsBrowseRequest`).
-    Under ``forward`` a
-    ``reactant_smiles`` group is matched only against the stored
-    reactants and ``product_smiles`` only against the stored products,
-    so the field names mean what they say. Under the caller-requested
-    ``either`` each list is still matched as **one group, against a
-    single stored side, in a single orientation**, not species-by-
-    species: a ``reactant_smiles`` group is tried whole against the
-    stored reactants (forward) and whole against the stored products
-    (reverse), which is why a matched record can come back with
-    ``matched_direction: "reverse"`` -- but a group mixing a genuine
-    reactant with a genuine product of the same reaction matches in
-    neither orientation, because no single stored side contains both.
-    ``reverse`` swaps the single orientation tried, symmetrically.
+    ``reactant_smiles`` / ``product_smiles`` are each matched as **one group against a single side** of a stored
+    entry, under ``request.orientation`` (default ``as_queried``, see
+    :class:`~app.schemas.reads.scientific_reactions.ReactionsBrowseRequest`). A group mixing a reactant and a product
+    of one entry matches neither way.
 
     Partial resolution is a hard empty, not a degraded match: if any
     SMILES in either list fails to resolve to a species TCKDB has on
@@ -477,7 +464,7 @@ def browse_reactions(
             session,
             reactant_species_ids=reactant_species_ids,
             product_species_ids=product_species_ids,
-            direction=request.direction,
+            orientation=request.orientation,
             match=ReactionMatchMode.contains,
         )
     else:
@@ -515,7 +502,7 @@ def browse_reactions(
         entries = [
             e
             for e in entries
-            if chem_reactions[e.reaction_id].reaction_family_id == family.id
+            if e.reaction_family_id == family.id
         ]
         if not entries:
             return _empty_browse_response(request, offset, limit)
@@ -583,21 +570,21 @@ def browse_reactions(
         session, all_participant_species_entry_ids
     )
 
-    matched_direction_by_entry: dict[int, ReactionDirectionQuery] = {}
+    entry_orientation_by_entry: dict[int, EntryOrientation] = {}
     for e in entries:
-        matched_direction_by_entry[e.id] = _matched_direction(
+        entry_orientation_by_entry[e.id] = _entry_orientation(
             entry_species=species_by_entry[e.id],
             reactant_species_ids=reactant_species_ids,
             product_species_ids=product_species_ids,
-            requested=request.direction,
+            requested=request.orientation,
             match=ReactionMatchMode.contains,
         )
 
     family_name_by_id: dict[int, str] = {}
     family_ids = {
-        chem_reactions[e.reaction_id].reaction_family_id
+        e.reaction_family_id
         for e in entries
-        if chem_reactions[e.reaction_id].reaction_family_id is not None
+        if e.reaction_family_id is not None
     }
     if family_ids:
         family_name_by_id = {
@@ -618,7 +605,7 @@ def browse_reactions(
         species_id_by_entry_species=species_id_by_entry_species,
         badges=badges,
         availability_by_entry=availability_by_entry,
-        matched_direction_by_entry=matched_direction_by_entry,
+        entry_orientation_by_entry=entry_orientation_by_entry,
         family_name_by_id=family_name_by_id,
         deposit_position_by_entry=reaction_entry_deposit_positions(session, [e.id for e in entries]),
     )
@@ -735,39 +722,30 @@ def _find_matching_reaction_entry_ids(
     *,
     reactant_species_ids: list[_Slot],
     product_species_ids: list[_Slot],
-    direction: ReactionDirectionQuery,
+    orientation: ReactionOrientationQuery,
     match: ReactionMatchMode,
 ) -> list[int]:
     """Find reaction_entry IDs whose structure participants match the query.
 
     Two independent axes, and they compose:
 
-    * ``direction`` picks which orientation(s) of the stored entry the query
-      is tried against — ``forward``, ``reverse``, or (default) ``either``.
-    * ``match`` picks how a side is compared once an orientation is chosen —
+    * ``orientation`` picks which way(s) the stored entry may be written relative to the query:
+      ``as_queried``, ``opposite``, or (default) ``any``.
+    * ``match`` picks how a side is compared once an orientation is chosen:
       ``contains`` (set containment per role, the default) or ``exact``
       (multiset equality on both roles).
 
-    Under ``either`` + ``contains``, containment is tested in *both*
-    orientations and an entry matching in either one is returned.
-
-    ``direction=exact`` is rejected upstream of this helper; it is not the
-    same thing as ``match=exact``, which is what "precisely this equation"
-    now means.
+    Under ``any`` + ``contains``, containment is tested both ways and an entry matching either is returned.
     """
-    if direction == ReactionDirectionQuery.forward:
+    if orientation == ReactionOrientationQuery.as_queried:
         orientations = [(reactant_species_ids, product_species_ids)]
-    elif direction == ReactionDirectionQuery.reverse:
+    elif orientation == ReactionOrientationQuery.opposite:
         orientations = [(product_species_ids, reactant_species_ids)]
-    elif direction == ReactionDirectionQuery.either:
+    else:
         orientations = [
             (reactant_species_ids, product_species_ids),
             (product_species_ids, reactant_species_ids),
         ]
-    else:  # pragma: no cover — Pydantic validation prevents this
-        raise ValueError(
-            "unsupported_direction: direction=exact is not supported in v0."
-        )
 
     # Pull all participants for entries that touch any of the supplied
     # species ids; then test the multiset-match in Python. For v0 dataset
@@ -1021,27 +999,26 @@ def _compute_availability(
     }
 
 
-def _matched_direction(
+def _entry_orientation(
     *,
     entry_species: dict[ReactionRole, list[int]],
     reactant_species_ids: list[_Slot],
     product_species_ids: list[_Slot],
-    requested: ReactionDirectionQuery,
+    requested: ReactionOrientationQuery,
     match: ReactionMatchMode,
-) -> ReactionDirectionQuery:
-    """Determine which orientation of the entry the query actually matched.
+) -> EntryOrientation:
+    """How the entry is written relative to the query.
 
-    For ``forward`` and ``reverse`` the requested orientation is the matched
-    orientation. For ``either``, prefer ``forward`` when the query matches the
-    stored orientation *under the same* ``match`` semantics the matcher used;
-    otherwise ``reverse``. Testing this with multiset equality while the
-    matcher used containment would report ``reverse`` for every one-sided
-    ``contains`` query, including the forward ones.
+    ``symmetric`` when the entry's two sides hold the same species, each as often. Otherwise the requested
+    orientation; for ``any``, ``as_queried`` when the query matches the entry as written *under the same*
+    ``match`` semantics the matcher used, else ``opposite``.
     """
-    if requested == ReactionDirectionQuery.forward:
-        return ReactionDirectionQuery.forward
-    if requested == ReactionDirectionQuery.reverse:
-        return ReactionDirectionQuery.reverse
+    if Counter(entry_species[ReactionRole.reactant]) == Counter(entry_species[ReactionRole.product]):
+        return EntryOrientation.symmetric
+    if requested == ReactionOrientationQuery.as_queried:
+        return EntryOrientation.as_queried
+    if requested == ReactionOrientationQuery.opposite:
+        return EntryOrientation.opposite
 
     if _orientation_matches(
         stored_reactants=entry_species[ReactionRole.reactant],
@@ -1050,8 +1027,8 @@ def _matched_direction(
         queried_products=product_species_ids,
         match=match,
     ):
-        return ReactionDirectionQuery.forward
-    return ReactionDirectionQuery.reverse
+        return EntryOrientation.as_queried
+    return EntryOrientation.opposite
 
 
 def _entry_species_ids(
@@ -1158,7 +1135,7 @@ def _materialize_and_sort_reaction_records(
     species_id_by_entry_species: dict[int, int],
     badges: dict[int, RecordReviewBadge],
     availability_by_entry: dict[int, ReactionAvailability],
-    matched_direction_by_entry: dict[int, ReactionDirectionQuery],
+    entry_orientation_by_entry: dict[int, EntryOrientation],
     family_name_by_id: dict[int, str],
     deposit_position_by_entry: dict[int, int],
 ) -> list[ReactionScientificRecord]:
@@ -1194,7 +1171,6 @@ def _materialize_and_sort_reaction_records(
         equation = format_reaction_equation(
             [(idx, smiles_by_entry_species.get(se, "")) for se, role, idx in participants if role == ReactionRole.reactant],
             [(idx, smiles_by_entry_species.get(se, "")) for se, role, idx in participants if role == ReactionRole.product],
-            chem.reversible,
         )
         records.append(
             ReactionScientificRecord(
@@ -1203,11 +1179,10 @@ def _materialize_and_sort_reaction_records(
                 reaction_entry_id=e.id,
                 reaction_entry_ref=e.public_ref,
                 equation=equation,
-                matched_direction=matched_direction_by_entry[e.id],
-                reversible=chem.reversible,
+                entry_orientation=entry_orientation_by_entry[e.id],
                 family=(
-                    family_name_by_id.get(chem.reaction_family_id)
-                    if chem.reaction_family_id is not None
+                    family_name_by_id.get(e.reaction_family_id)
+                    if e.reaction_family_id is not None
                     else None
                 ),
                 deposit_position=deposit_position_by_entry[e.id],
@@ -1250,7 +1225,7 @@ def _filter_echo(request: ReactionSearchRequest) -> dict[str, object]:
         echo["reactants"] = list(request.reactants)
     if request.products:
         echo["products"] = list(request.products)
-    echo["direction"] = request.direction.value
+    echo["orientation"] = request.orientation.value
     echo["match"] = request.match.value
     if request.family is not None:
         echo["family"] = request.family
@@ -1293,7 +1268,7 @@ def _browse_filter_echo(request: ReactionsBrowseRequest) -> dict[str, object]:
         echo["reactant_smiles"] = list(request.reactant_smiles)
     if request.product_smiles:
         echo["product_smiles"] = list(request.product_smiles)
-    echo["direction"] = request.direction.value
+    echo["orientation"] = request.orientation.value
     if request.family is not None:
         echo["family"] = request.family
     if request.has_kinetics is not None:

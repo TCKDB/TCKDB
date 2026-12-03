@@ -31,18 +31,19 @@ that sibling's file.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery
 from app.api.server_faults import ServerFaultRoute, caller_input
-from app.db.models.common import RecordReviewStatus
+from app.db.models.common import ReactionOrientationQuery, RecordReviewStatus
 from app.schemas.reads._field_bounds import (
     MAX_PARTICIPANTS_PER_REACTION as _MAX_PARTICIPANTS_PER_REACTION,
 )
+from app.schemas.reads.removed_parameters import REACTIONS as _REMOVED_PARAMETERS
+from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_reactions import (
-    ReactionDirectionQuery,
     ReactionsBrowseRequest,
     ScientificReactionSearchResponse,
 )
@@ -70,6 +71,7 @@ def _drop_blank_smiles(values: list[str] | None) -> list[str]:
 
 @router.get("/browse", response_model=ScientificReactionSearchResponse)
 def scientific_reactions_browse(
+    http_request: Request,
     session: Session = Depends(get_db),
     family: str | None = Query(
         None,
@@ -93,7 +95,7 @@ def scientific_reactions_browse(
             "all of them are matched together as a single group against "
             "one stored side in one orientation, not independently -- "
             "which side(s) that group is tried against is governed by "
-            "``direction`` (below): with the default ``forward`` this "
+            "``orientation`` (below): with the default ``as_queried`` this "
             "group is matched only against the stored reactants, "
             "leaving the product side unconstrained unless "
             "``product_smiles`` is also given. If any supplied SMILES "
@@ -115,7 +117,7 @@ def scientific_reactions_browse(
             "all of them are matched together as a single group against "
             "one stored side in one orientation, not independently -- "
             "which side(s) that group is tried against is governed by "
-            "``direction`` (below): with the default ``forward`` this "
+            "``orientation`` (below): with the default ``as_queried`` this "
             "group is matched only against the stored products, "
             "leaving the reactant side unconstrained unless "
             "``reactant_smiles`` is also given. If any supplied SMILES "
@@ -123,23 +125,13 @@ def scientific_reactions_browse(
             "empty rather than a partial match on the ones that did."
         ),
     ),
-    direction: ReactionDirectionQuery = Query(
-        ReactionDirectionQuery.forward,
+    orientation: ReactionOrientationQuery = Query(
+        ReactionOrientationQuery.as_queried,
         description=(
-            "Which stored orientation(s) ``reactant_smiles`` / "
-            "``product_smiles`` are matched against. The default is "
-            "``forward``: ``reactant_smiles`` matches only the stored "
-            "reactant side and ``product_smiles`` only the stored product "
-            "side. ``direction=either`` tries both orientations and "
-            "returns a record that matches in either; every "
-            "returned record carries ``matched_direction`` saying which "
-            "orientation actually matched. ``direction=reverse`` swaps "
-            "the single orientation tried (``reactant_smiles`` against "
-            "stored products, ``product_smiles`` against stored "
-            "reactants). Mirrors ``/scientific/reactions/search``'s "
-            "``direction`` parameter and vocabulary "
-            "(:class:`~app.schemas.reads.scientific_reactions.ReactionDirectionQuery`); "
-            "``direction=exact`` is not a legal value here either."
+            "Which side(s) of a stored entry ``reactant_smiles`` / ``product_smiles`` are matched against. "
+            "``as_queried`` (the default): ``reactant_smiles`` against the entry's reactants and "
+            "``product_smiles`` against its products. ``opposite``: the swap. ``any``: both. Every returned "
+            "record carries ``entry_orientation`` saying how the entry is written relative to the query."
         ),
     ),
     has_kinetics: bool | None = Query(None),
@@ -171,23 +163,22 @@ def scientific_reactions_browse(
     operation has none to accept.
 
     ``reactant_smiles`` / ``product_smiles`` are each matched as a group
-    against the stored side(s) selected by ``direction``, not just
+    against the stored side(s) selected by ``orientation``, not just
     species-by-species -- every SMILES within one parameter's group must
     land on the same stored side together; see the parameter
     descriptions and
     :func:`app.services.scientific_read.reactions.browse_reactions`.
 
-    ``direction`` defaults to ``forward``; ``direction=either`` tries
-    both stored orientations and returns a record that matches in
-    either. ``matched_direction`` on each record reports which
-    orientation matched.
+    ``orientation`` defaults to ``as_queried``; ``entry_orientation`` on each record reports how the entry is
+    written relative to the query.
     """
+    reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     request = caller_input(
         ReactionsBrowseRequest,
         family=family,
         reactant_smiles=_drop_blank_smiles(reactant_smiles),
         product_smiles=_drop_blank_smiles(product_smiles),
-        direction=direction,
+        orientation=orientation,
         has_kinetics=has_kinetics,
         has_transition_state=has_transition_state,
         min_review_status=min_review_status,

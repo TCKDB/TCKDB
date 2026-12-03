@@ -221,6 +221,8 @@ def rate(direction="forward", **kw):
         "n": 0.5,
         "ea_kj_mol": 10.0,
         "direction": direction,
+        # Stated, so a stand-in rate is written ``<=>`` without a ``kinetics_reversible`` gap.
+        "reversible": True,
     }
     base.update(kw)
     return _kinetics(**base)

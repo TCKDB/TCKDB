@@ -46,7 +46,7 @@ from app.db.models.common import (
 from app.db.models.kinetics import Kinetics
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.reaction import (
-    ChemReaction,
+    ReactionEntry,
     ReactionEntryStructureParticipant,
 )
 from app.db.models.species import Species, SpeciesEntry
@@ -836,7 +836,6 @@ def _kinetics_to_upload(
 ) -> dict[str, Any]:
     """Reconstruct an upload-equivalent kinetics dict from a ``Kinetics`` row."""
     entry = kinetics.reaction_entry
-    chem_reaction = entry.reaction
 
     reactants_payload = [
         _kinetics_participant_payload(p)
@@ -856,11 +855,10 @@ def _kinetics_to_upload(
         )
 
     reaction_payload: dict[str, Any] = {
-        "reversible": chem_reaction.reversible,
         "reactants": reactants_payload,
         "products": products_payload,
     }
-    family_payload = _reaction_family_payload(chem_reaction)
+    family_payload = _reaction_family_payload(entry)
     reaction_payload.update(family_payload)
 
     payload: dict[str, Any] = {
@@ -1110,7 +1108,7 @@ def _kinetics_participant_payload(
     return payload
 
 
-def _reaction_family_payload(chem_reaction: ChemReaction) -> dict[str, Any]:
+def _reaction_family_payload(entry: ReactionEntry) -> dict[str, Any]:
     """Return the reaction-family fields, if any, in upload-schema shape.
 
     The upload validator requires ``reaction_family_source_note`` whenever
@@ -1122,9 +1120,9 @@ def _reaction_family_payload(chem_reaction: ChemReaction) -> dict[str, Any]:
     * raw family + source note
     * neither
     """
-    family = chem_reaction.reaction_family
-    raw = chem_reaction.reaction_family_raw
-    source_note = chem_reaction.reaction_family_source_note
+    family = entry.reaction_family
+    raw = entry.reaction_family_raw
+    source_note = entry.reaction_family_source_note
 
     if raw is not None:
         # CHECK constraint guarantees source_note is non-null here.

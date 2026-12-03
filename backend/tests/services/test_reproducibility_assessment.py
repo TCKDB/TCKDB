@@ -33,7 +33,7 @@ _T0 = datetime(2026, 7, 20, 12, 0, 0)
 
 
 def _make_target(db_session) -> int:
-    target = ChemReaction(reversible=True)
+    target = ChemReaction()
     db_session.add(target)
     db_session.flush()
     return target.id

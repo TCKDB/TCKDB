@@ -259,7 +259,7 @@ def test_search_reactions_defaults_to_post_with_json_body():
     client.search_reactions(
         reactants=["[CH3]", "c1ccccc1"],
         products=["CH4", "[c]1ccccc1"],
-        direction="either",
+        orientation="any",
         include=["kinetics"],
     )
 
@@ -269,7 +269,7 @@ def test_search_reactions_defaults_to_post_with_json_body():
     payload = json.loads(seen[0].content.decode("utf-8"))
     assert payload["reactants"] == ["[CH3]", "c1ccccc1"]
     assert payload["products"] == ["CH4", "[c]1ccccc1"]
-    assert payload["direction"] == "either"
+    assert payload["orientation"] == "any"
     assert payload["include"] == ["kinetics"]
 
 

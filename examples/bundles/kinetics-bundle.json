@@ -27,8 +27,8 @@
     "thermo_uploads": [],
     "kinetics_uploads": [
       {
+        "reversible": false,
         "reaction": {
-          "reversible": false,
           "reactants": [
             {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
             {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}}

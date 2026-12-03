@@ -111,7 +111,6 @@ def _bundle_payload() -> dict:
             _species_block("h", "[H]", 0, 2, _XYZ_H),
             _species_block("ch4", "C", 0, 1, _XYZ_CH4),
         ],
-        "reversible": True,
         "reactant_keys": ["ch3", "h"],
         "product_keys": ["ch4"],
         "transition_state": {

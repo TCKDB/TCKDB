@@ -318,7 +318,6 @@ def _kinetics_payload(reactants: list[dict], products: list[dict], **overrides) 
     """A minimal experimental Arrhenius deposit for the given participants."""
     payload: dict = {
         "reaction": {
-            "reversible": True,
             "reactants": [{"species_entry": e} for e in reactants],
             "products": [{"species_entry": e} for e in products],
         },

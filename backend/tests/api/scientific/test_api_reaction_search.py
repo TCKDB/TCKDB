@@ -61,7 +61,7 @@ def test_post_accepts_json_body(client, db_session):
         json={
             "reactants": ["P1"],
             "products": ["P2"],
-            "direction": "either",
+            "orientation": "any",
         },
     )
     assert resp.status_code == 200
@@ -104,7 +104,7 @@ def test_get_rejects_direction_exact(client, db_session):
     _setup(db_session, reactant_smiles="X1", product_smiles="X2")
 
     resp = client.get(
-        "/api/v1/scientific/reactions/search?reactants=X1&products=X2&direction=exact"
+        "/api/v1/scientific/reactions/search?reactants=X1&products=X2&orientation=exact"
     )
     # FastAPI rejects at enum-validation time → 422.
     assert resp.status_code == 422
@@ -272,12 +272,12 @@ def test_get_direction_reverse_composes_with_contains(client, db_session):
     _setup_two_by_two(db_session, "HDIR")
 
     reverse_hit = client.get(
-        "/api/v1/scientific/reactions/search?reactants=HDIR_C&direction=reverse"
+        "/api/v1/scientific/reactions/search?reactants=HDIR_C&orientation=opposite"
     )
     reverse_miss = client.get(
-        "/api/v1/scientific/reactions/search?reactants=HDIR_A&direction=reverse"
+        "/api/v1/scientific/reactions/search?reactants=HDIR_A&orientation=opposite"
     )
 
     assert len(reverse_hit.json()["records"]) == 1
-    assert reverse_hit.json()["records"][0]["matched_direction"] == "reverse"
+    assert reverse_hit.json()["records"][0]["entry_orientation"] == "opposite"
     assert reverse_miss.json()["records"] == []

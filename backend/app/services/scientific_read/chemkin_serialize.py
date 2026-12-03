@@ -13,7 +13,8 @@ request names them or is refused) and emits the three canonical mechanism files:
   polarizability, rotational relaxation).
 
 A reaction line is written from the side its rate consumes: a ``reverse`` record is the reverse line. A record that
-states no direction, or a ``net`` one, is written as no line and reported as a ``kinetics_direction`` gap.
+states no direction is written as no line and reported as a ``kinetics_direction`` gap. The arrow is the record's own
+``reversible``; a record that states none is written ``<=>`` and reported as a ``kinetics_reversible`` gap.
 
 Every species carries a ``!``-comment with its SMILES + TCKDB public ref
 so an exported mechanism stays traceable back to the database. Anything

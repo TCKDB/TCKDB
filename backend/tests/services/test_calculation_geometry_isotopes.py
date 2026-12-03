@@ -342,7 +342,6 @@ def _ts_payload(*, geometry_isotopes: dict[int, int] | None, deuterated: bool) -
         "multiplicity": 2,
         "geometry": _geom(_XYZ_H3_TS, geometry_isotopes),
         "reaction": {
-            "reversible": True,
             "reactants": [{"species_entry": h}, {"species_entry": h2}],
             "products": [{"species_entry": h}, {"species_entry": h2}],
         },
@@ -490,7 +489,6 @@ def test_ts_reference_does_not_deduplicate_identical_reactants(db_conn) -> None:
             "multiplicity": 1,
             "geometry": _geom("2\nD2\nH 0.0 0.0 0.0\nH 0.0 0.0 0.8", isotopes),
             "reaction": {
-                "reversible": True,
                 "reactants": [{"species_entry": d}, {"species_entry": d}],
                 "products": [{"species_entry": dd}],
             },

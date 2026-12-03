@@ -213,7 +213,6 @@ def test_dry_run_kinetics_existing_reaction_and_provenance_classifies_as_reuse(
     with _isolated_session(db_engine) as session:
         seed = KineticsUploadRequest(
             reaction={
-                "reversible": False,
                 "reactants": [
                     {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
                     {"species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},

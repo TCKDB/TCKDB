@@ -135,7 +135,6 @@ from app.services.kinetics_declaration_resolution import (
 )
 from app.services.kinetics_resolution import (
     assert_kinetics_source_role_compatible,
-    refuse_reversible_contradiction,
     resolve_network_kinetics_ref,
 )
 from app.services.literature_resolution import resolve_or_create_literature
@@ -157,6 +156,7 @@ from app.services.reaction_atom_map import (
 )
 from app.services.reaction_resolution import (
     compress_species_stoichiometry,
+    reaction_family_columns,
     refuse_null_reaction_entry,
     resolve_chem_reaction,
     validate_transition_state_composition,
@@ -887,17 +887,15 @@ def persist_computed_reaction_upload(
 
     chem_reaction = resolve_chem_reaction(
         session,
-        warnings_out=sp_energy_warnings,
-        reversible=request.reversible,
-        reaction_family=request.reaction_family,
-        reaction_family_source_note=request.reaction_family_source_note,
         reactant_stoichiometry=compress_species_stoichiometry(reactant_entries),
         product_stoichiometry=compress_species_stoichiometry(product_entries),
     )
 
     # We create one reaction entry for the bundle's canonical direction
     canonical_reaction_entry = ReactionEntry(
-        reaction_id=chem_reaction.id, created_by=created_by
+        reaction_id=chem_reaction.id,
+        created_by=created_by,
+        **reaction_family_columns(session, request.reaction_family, request.reaction_family_source_note),
     )
     session.add(canonical_reaction_entry)
     session.flush()
@@ -1951,10 +1949,6 @@ def persist_computed_reaction_upload(
 
             kin_chem_rxn = resolve_chem_reaction(
                 session,
-                warnings_out=sp_energy_warnings,
-                reversible=request.reversible,
-                # The bundle's family describes the bundle's own reaction, resolved above. A fit
-                # for another reaction must not stamp it there, nor be refused because of it.
                 reactant_stoichiometry=compress_species_stoichiometry(
                     kin_reactant_entries
                 ),
@@ -1963,6 +1957,7 @@ def persist_computed_reaction_upload(
                 ),
             )
 
+            # The bundle's family is of the bundle's own entry; a fit for another reaction states none.
             kin_entry = ReactionEntry(
                 reaction_id=kin_chem_rxn.id, created_by=created_by
             )
@@ -2117,12 +2112,6 @@ def persist_computed_reaction_upload(
         )
         kin_energy_links: list[RoleLink] = []
 
-        refuse_reversible_contradiction(
-            session,
-            reaction_entry_id=kin_entry.id,
-            reversible=kin.reversible,
-            field=f"{kin_field_prefix}reversible",
-        )
         kinetics = Kinetics(
             reaction_entry_id=kin_entry.id,
             scientific_origin=kin.scientific_origin,

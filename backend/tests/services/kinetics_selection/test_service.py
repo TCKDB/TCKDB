@@ -63,6 +63,7 @@ from tests.services.scientific_read._factories import (
 )
 
 REQUEST = KineticsRequest(
+    reactant_side=("spe_reactant",),
     direction=KineticsDirection.forward,
     target=TargetRequest(KineticsDeterminationTargetKind.whole_reaction),
     coefficient_basis=KineticsCoefficientBasis.elementary_coefficient,

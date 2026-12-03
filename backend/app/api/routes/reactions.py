@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import PaginationParams, get_db
@@ -25,6 +25,7 @@ from app.schemas.entities.kinetics import KineticsRead
 from app.schemas.entities.reaction import ChemReactionRead, ReactionEntryRead
 from app.schemas.entities.transition_state import TransitionStateRead
 from app.services.reaction_orientation import kinetics_reads
+from app.services.reaction_resolution import refuse_reversible_parameter
 
 router = APIRouter(route_class=LegacyReadRoute)
 
@@ -38,17 +39,25 @@ router = APIRouter(route_class=LegacyReadRoute)
 def list_reactions(
     session: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
-    reversible: bool | None = Query(None),
+    reversible: bool | None = Query(None, deprecated=True, description="Removed: any value is refused (422)."),
     reaction_family_id: int | None = Query(None),
     reaction_family_raw: str | None = Query(None),
 ):
+    refuse_reversible_parameter(reversible)
     base = select(ChemReaction.id).where(ChemReaction.merged_into_chem_reaction_id.is_(None))
-    if reversible is not None:
-        base = base.where(ChemReaction.reversible == reversible)
+    # A family is stated by a reaction entry: a reaction matches when one of its entries states it.
     if reaction_family_id is not None:
-        base = base.where(ChemReaction.reaction_family_id == reaction_family_id)
+        base = base.where(
+            exists().where(
+                ReactionEntry.reaction_id == ChemReaction.id, ReactionEntry.reaction_family_id == reaction_family_id
+            )
+        )
     if reaction_family_raw is not None:
-        base = base.where(ChemReaction.reaction_family_raw == reaction_family_raw)
+        base = base.where(
+            exists().where(
+                ReactionEntry.reaction_id == ChemReaction.id, ReactionEntry.reaction_family_raw == reaction_family_raw
+            )
+        )
 
     total = session.scalar(
         select(func.count()).select_from(base.subquery())
