@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.192.0 - 2026-12-04
+
+The refusal-code catalogue gains three 409 codes of the review routes: `reference_record_not_approvable`, `submission_has_no_approvable_record` and `approved_record_basis_lost`. No model changes.
+
 ## 0.191.0 - 2026-12-03
 
 - The contract's refusal codes lose `record_deletion_not_approved` (409): `POST /admin/record-deletions` deletes a record that was never approved.
