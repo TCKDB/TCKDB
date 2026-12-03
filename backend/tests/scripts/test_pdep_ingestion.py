@@ -27,7 +27,7 @@ from app.db.models.calculation import (
     CalculationFreqResult,
     CalculationSPResult,
 )
-from app.db.models.common import CalculationType, NetworkEnergyTransferScope
+from app.db.models.common import CalculationType, NetworkEnergyTransferScope, NetworkSolveMethod
 from app.db.models.network import NetworkReaction, NetworkSpecies
 from app.db.models.network_pdep import (
     NetworkChannel,
@@ -37,12 +37,11 @@ from app.db.models.network_pdep import (
     NetworkSolveEnergyTransfer,
     NetworkSolveStateEnergy,
     NetworkSolveStateEnergySource,
+    NetworkSolveTransport,
     NetworkState,
 )
-from app.db.models.transition_state import TransitionStateEntry
-from app.db.models.common import NetworkSolveMethod
-from app.db.models.network_pdep import NetworkSolveTransport
 from app.db.models.software import SoftwareRelease
+from app.db.models.transition_state import TransitionStateEntry
 from app.db.models.transport import Transport
 from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 from app.workflows.network_pdep import persist_network_pdep_upload
