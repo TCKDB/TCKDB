@@ -73,7 +73,7 @@ from app.db.models.record_review import RecordReview
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_record_supersession import supersede_scientific_record
 from tests.api.scientific._curated_sweep_selection_world import extend_for_selection_documents
-from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._backing import ADDED, back_with_outputs, withhold_added
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_conformer_selection,
@@ -141,6 +141,8 @@ class SweepWorld:
     visible: dict[str, object] = field(default_factory=dict)
     #: Anything else a route provider needs (entries, reaction, literature, geometry, ...).
     extra: dict[str, object] = field(default_factory=dict)
+    #: The product records an approval added calculations to, as ``(record type, id)``.
+    backed: list[tuple[str, int]] = field(default_factory=list)
 
     def hidden_refs(self) -> dict[str, str]:
         return {k: v.public_ref for k, v in self.hidden.items()}
@@ -156,7 +158,11 @@ class SweepWorld:
         """
         from app.services.scientific_read.ref_guard import GATED_TYPES
 
+        # The calculations an approval added are withheld with the hidden records: the world's own evidence is read.
+        for record_type, record_id in self.backed:
+            withhold_added(session, SubmissionRecordType(record_type), record_id)
         out: dict[str, RecordReviewStatus] = {}
+        curator_id = self.extra["curator"].id  # read before a row is half-written: loading it would flush that row
         for i, (key, row) in enumerate(sorted(self.hidden.items())):
             gated = GATED_TYPES[row.public_ref.split("_", 1)[0]]
             if gated.parent_fk is not None:
@@ -170,9 +176,9 @@ class SweepWorld:
             if existing is None:
                 set_review(session, record_type=gated.record_type, record_id=row.id, status=status)
             else:
-                existing.status = status
-                existing.reviewed_by = existing.reviewed_by or self.extra["curator"].id
+                existing.reviewed_by = existing.reviewed_by or curator_id
                 existing.reviewed_at = existing.reviewed_at or datetime.now(timezone.utc)
+                existing.status = status
             out[key] = status
         session.flush()
         return out
@@ -223,7 +229,9 @@ def build_sweep_world(session, *, withheld: bool = False) -> SweepWorld:
     withholds is named nowhere takes ``withheld=True``. A test that needs the exploratory read of the same world as a control
     builds the default and calls :meth:`SweepWorld.withhold_hidden` after taking it.
     """
+    before = set(ADDED)
     w = _build_unlisted_world(session)
+    w.backed = sorted(set(ADDED) - before)
     if withheld:
         w.withhold_hidden(session)
     return w

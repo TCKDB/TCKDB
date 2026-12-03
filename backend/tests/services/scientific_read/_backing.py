@@ -22,6 +22,7 @@ from app.db.models.common import (
     EvidenceBasis,
     KineticsCalculationRole,
     NetworkSolveCalculationRole,
+    RecordReviewStatus,
     StatmechCalculationRole,
     SubmissionRecordType,
     ThermoCalculationRole,
@@ -465,6 +466,7 @@ def back_with_outputs(session: Session, record_type: SubmissionRecordType, recor
     """
     assert record_type in PRODUCT_RECORD_TYPES, f"{record_type.value} records carry no evidence basis"
     session.flush()
+    last = _rows(session, "SELECT coalesce(max(id), 0) FROM calculation")[0][0]
     if derive_basis(session, record_type, [record_id]).get(record_id) is not TOP:
         if record_type in (SubmissionRecordType.statmech, SubmissionRecordType.thermo):
             _species_product(session, record_type, record_id)
@@ -475,9 +477,33 @@ def back_with_outputs(session: Session, record_type: SubmissionRecordType, recor
         else:
             _network_solve(session, record_id)
         session.expire_all()
+        ADDED.setdefault((record_type.value, record_id), []).extend(
+            row[0] for row in _rows(session, "SELECT id FROM calculation WHERE id > :last ORDER BY id", last=last)
+        )
     basis = derive_basis(session, record_type, [record_id]).get(record_id)
     assert basis is TOP, f"{record_type.value} record is backed to {basis}, not to {TOP.value}"
     return basis
+
+
+def withhold_added(
+    session: Session,
+    record_type: SubmissionRecordType,
+    record_id: int,
+    status: RecordReviewStatus = RecordReviewStatus.rejected,
+) -> list[int]:
+    """Reject the calculations :func:`back_with_outputs` added to a record, as a curator can after approving it.
+
+    The record keeps its basis: the derivation does not read a calculation's review status. A curated read
+    then shows only the world's own calculations.
+
+    :returns: the ids of the calculations given the status.
+    """
+    from tests.services.scientific_read._factories import set_review
+
+    added = ADDED.get((record_type.value, record_id), [])
+    for calculation_id in added:
+        set_review(session, record_type=SubmissionRecordType.calculation, record_id=calculation_id, status=status)
+    return list(added)
 
 
 def back_if_product(session: Session, record_type: SubmissionRecordType, record_id: int) -> None:
@@ -516,6 +542,8 @@ def back_before_approval(session: Session, record_type: SubmissionRecordType, re
 
 
 _STORED: set[str] = set()
+#: The calculations added per backed record, keyed by record type value and id.
+ADDED: dict[tuple[str, int], list[int]] = {}
 
 
 def store_backing_logs() -> None:
@@ -553,3 +581,9 @@ def back_submission(session: Session, submission_id: int, *, link_calculations: 
                 )
             )
         session.flush()
+
+
+def withhold_added_if_product(session: Session, record_type: SubmissionRecordType, record_id: int) -> None:
+    """Reject the calculations added to back an approved product record; other record types have none."""
+    if record_type in PRODUCT_RECORD_TYPES:
+        withhold_added(session, record_type, record_id)

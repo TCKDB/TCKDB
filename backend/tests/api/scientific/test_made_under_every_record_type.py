@@ -20,6 +20,7 @@ from app.db.models.common import (
 )
 from app.db.models.kinetics import KineticsSourceCalculation
 from app.services.reproducibility_rubric import evaluate_and_append_reproducibility
+from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import (
     attach_statmech_source_calculation,
     attach_thermo_source_calculation,
@@ -68,6 +69,8 @@ def _species_entry(db_session):
 
 
 def _finish(db_session, record_type, record):
+    # Backed first: the assessment is made over the inputs the approved record keeps.
+    back_with_outputs(db_session, record_type, record.id)
     evaluate_and_append_reproducibility(db_session, record_type=record_type, record_id=record.id)
     # Approved last: an accepted record's source links are immutable.
     set_review(db_session, record_type=record_type, record_id=record.id, status=A)

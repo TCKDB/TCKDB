@@ -408,6 +408,8 @@ def test_resolving_a_page_of_chains_costs_a_fixed_number_of_queries(
     superseded = _statmech_page(db_session, count=page_size, actor=actor)
     db_session.flush()
 
+    record_ids = [row.id for row in superseded]  # read before counting: loading a row is not the resolver's cost
+
     statements: list[str] = []
 
     def record(conn, cursor, statement, parameters, context, executemany):
@@ -418,7 +420,7 @@ def test_resolving_a_page_of_chains_costs_a_fixed_number_of_queries(
         notices = fetch_supersession_notices(
             db_session,
             record_type=SubmissionRecordType.statmech,
-            record_ids=[row.id for row in superseded],
+            record_ids=record_ids,
         )
     finally:
         event.remove(db_session.get_bind(), "before_cursor_execute", record)

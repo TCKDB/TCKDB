@@ -17,7 +17,7 @@ import json
 import pytest
 from sqlalchemy import event
 
-from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import CalculationType, RecordReviewStatus, SubmissionRecordType, ThermoCalculationRole
 from tests.api.test_browse_order_echo import (
     ROW_SPECS,
     Seeded,
@@ -179,11 +179,12 @@ def test_a_curated_thermo_names_unreviewed_calculations_and_not_rejected_ones(cl
     species = make_species(db_session, smiles="C=O", inchi_key=next_inchi_key("LNK"))
     entry = make_species_entry(db_session, species)
     thermo = make_thermo_scalar(db_session, species_entry=entry)
-    shown = make_calculation(db_session, species_entry_id=entry.id)
-    hidden = make_calculation(db_session, species_entry_id=entry.id)  # never reviewed
+    # The energy and frequency jobs approval needs are the record's own, so none is added.
+    shown = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
+    hidden = make_calculation(db_session, type=CalculationType.freq, species_entry_id=entry.id)  # never reviewed
     rejected = make_calculation(db_session, species_entry_id=entry.id)
-    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=shown)
-    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=hidden)
+    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=shown, role=ThermoCalculationRole.sp)
+    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=hidden, role=ThermoCalculationRole.freq)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=rejected)
     set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=S.approved)
     set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=shown.id, status=S.approved)
@@ -276,7 +277,11 @@ def test_the_disclosure_costs_one_statement_per_list_and_none_under_curated(clie
     assert len(aggregate) == 1, aggregate
     # count, page, and the one aggregate (the per-row loads of a thermo page are not part of this arithmetic).
     assert len(default) == 3, default
-    assert len(curated) == 2, curated
+    # Curated shows the one approved record. Its two linked calculations are evidence, so their review rows and the
+    # record's are read as it is rendered: three passes of two statements, beside the count and the page.
+    evidence = [x for x in curated if x.lstrip().startswith("SELECT record_review.id")]
+    assert len(curated) - len(evidence) == 2, curated
+    assert len(evidence) == 6, evidence
     assert not any("GROUP BY record_review.status" in x for x in curated + both_lifted)
 
 

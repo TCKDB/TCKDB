@@ -23,6 +23,7 @@ from app.db.models.common import (
     StatmechCalculationRole,
     SubmissionRecordType,
 )
+from tests.services.scientific_read._backing import withhold_added_if_product
 from tests.services.scientific_read._factories import (
     attach_statmech_source_calculation,
     attach_statmech_torsion,
@@ -39,18 +40,23 @@ URL = "/api/v1/scientific/statmech/"
 
 
 def _world(db_session, hidden_status=None):
-    """An approved statmech linking an approved opt and a freq calculation that is not reviewed (or ``hidden_status``)."""
+    """An approved statmech linking an approved opt, an approved energy job (``sm.energy``) and a freq calculation
+    that is not reviewed (or ``hidden_status``)."""
     entry = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key("CSRC")))
     sm = make_statmech(db_session, species_entry=entry)
     shown = make_calculation(db_session, type=CalculationType.opt, species_entry_id=entry.id)
     hidden = make_calculation(db_session, type=CalculationType.freq, species_entry_id=entry.id)
     attach_statmech_source_calculation(db_session, statmech=sm, calculation=shown, role=R.opt)
     attach_statmech_source_calculation(db_session, statmech=sm, calculation=hidden, role=R.freq)
+    energy = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
+    attach_statmech_source_calculation(db_session, statmech=sm, calculation=energy, role=R.sp)
+    set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=energy.id, status=RecordReviewStatus.approved)
     set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=shown.id, status=RecordReviewStatus.approved)
     if hidden_status is not None:
         set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=hidden.id, status=hidden_status)
     # Approve last: an approved statmech is immutable, so its links must exist first.
     set_review(db_session, record_type=SubmissionRecordType.statmech, record_id=sm.id, status=RecordReviewStatus.approved)
+    sm.energy = energy  # type: ignore[attr-defined]
     return entry, sm, shown, hidden
 
 
@@ -71,9 +77,9 @@ def test_curated_names_an_unreviewed_calculation_with_its_badge(client, db_sessi
     frequency pointer names it. Kills: the earlier rule, which left it out of both blocks."""
     _, sm, shown, hidden = _world(db_session)
     rec = _record(client, sm, "curated")
-    assert sorted(_src_refs(rec)) == sorted([shown.public_ref, hidden.public_ref])
+    assert sorted(_src_refs(rec)) == sorted([shown.public_ref, hidden.public_ref, sm.energy.public_ref])
     by_ref = {c["calculation_ref"]: c["review"]["status"] for c in rec["source_calculations"]}
-    assert by_ref == {shown.public_ref: "approved", hidden.public_ref: "not_reviewed"}
+    assert by_ref == {shown.public_ref: "approved", hidden.public_ref: "not_reviewed", sm.energy.public_ref: "approved"}
     assert rec["frequencies"]["source_freq_calculation_refs"] == [hidden.public_ref]
 
 
@@ -82,7 +88,7 @@ def test_curated_hides_the_withheld_calculation_from_both_blocks(client, db_sess
     _, sm, shown, hidden = _world(db_session, RecordReviewStatus.rejected)
     assert client.get(f"/api/v1/scientific/calculations/{hidden.public_ref}", params={"profile": "curated"}).status_code == 404
     rec = _record(client, sm, "curated")
-    assert _src_refs(rec) == [shown.public_ref]
+    assert sorted(_src_refs(rec)) == sorted([shown.public_ref, sm.energy.public_ref])
     assert rec["frequencies"]["source_freq_calculation_refs"] == []
     assert hidden.public_ref not in str(rec["source_calculations"]) + str(rec["frequencies"])
 
@@ -91,7 +97,7 @@ def test_exploratory_still_lists_every_linked_calculation(client, db_session):
     """Kills: filtering regardless of profile."""
     _, sm, shown, hidden = _world(db_session)
     rec = _record(client, sm, "exploratory")
-    assert sorted(_src_refs(rec)) == sorted([shown.public_ref, hidden.public_ref])
+    assert sorted(_src_refs(rec)) == sorted([shown.public_ref, hidden.public_ref, sm.energy.public_ref])
     assert rec["frequencies"]["source_freq_calculation_refs"] == [hidden.public_ref]
 
 
@@ -101,7 +107,7 @@ def test_exploratory_still_lists_a_rejected_calculation(client, db_session):
     set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=hidden.id, status=RecordReviewStatus.rejected)
     rec = _record(client, sm, "exploratory")
     by_ref = {c["calculation_ref"]: c["review"]["status"] for c in rec["source_calculations"]}
-    assert by_ref == {shown.public_ref: "approved", hidden.public_ref: "rejected"}
+    assert by_ref == {shown.public_ref: "approved", hidden.public_ref: "rejected", sm.energy.public_ref: "approved"}
     assert rec["frequencies"]["source_freq_calculation_refs"] == [hidden.public_ref]
 
 
@@ -112,7 +118,7 @@ def test_default_profile_output_is_unchanged(client, db_session):
     default = client.get(url, params={"include": "source_calculations,frequencies"}).json()["record"]
     explicit = client.get(url, params={"include": "source_calculations,frequencies", "profile": "exploratory"}).json()["record"]
     assert default == explicit
-    assert len(default["source_calculations"]) == 2
+    assert len(default["source_calculations"]) == 3
 
 
 def test_record_level_facts_do_not_vary_by_profile(client, db_session):
@@ -125,7 +131,7 @@ def test_record_level_facts_do_not_vary_by_profile(client, db_session):
 
     assert facts("curated") == facts("exploratory")
     evidence, sections, _ = facts("curated")
-    assert evidence["source_calculation_count"] == 2
+    assert evidence["source_calculation_count"] == 3
     assert sections["has_frequencies"] is True
 
 
@@ -137,6 +143,7 @@ def test_approved_calculations_stay_visible_under_curated(client, db_session):
     attach_statmech_source_calculation(db_session, statmech=sm2, calculation=calc, role=R.freq)
     set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=calc.id, status=RecordReviewStatus.approved)
     set_review(db_session, record_type=SubmissionRecordType.statmech, record_id=sm2.id, status=RecordReviewStatus.approved)
+    withhold_added_if_product(db_session, SubmissionRecordType.statmech, sm2.id)
     rec = _record(client, sm2, "curated")
     assert _src_refs(rec) == [calc.public_ref]
     assert rec["frequencies"]["source_freq_calculation_refs"] == [calc.public_ref]
@@ -178,6 +185,7 @@ def _torsion_world(db_session, *, scan_status):
     if scan_status is not None:
         set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=scan.id, status=scan_status)
     set_review(db_session, record_type=SubmissionRecordType.statmech, record_id=sm.id, status=RecordReviewStatus.approved)
+    withhold_added_if_product(db_session, SubmissionRecordType.statmech, sm.id)
     return sm, scan
 
 

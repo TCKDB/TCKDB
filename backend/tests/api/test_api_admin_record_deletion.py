@@ -232,7 +232,8 @@ def test_admin_deletes_an_approved_kinetics_record_and_nothing_references_it(
     assert body["deleted_by"] == "testadmin"
     assert body["reason"] == "duplicate of an earlier deposit"
     assert body["removed_rows"]["kinetics"] == 1
-    assert body["removed_rows"]["kinetics_source_calculation"] == 1
+    # Its own link, and the four energy and frequency jobs the approval needed.
+    assert body["removed_rows"]["kinetics_source_calculation"] == 5
     assert body["removed_rows"]["record_review"] == 1
     assert body["removed_rows"]["record_review_event"] >= 1
     assert body["removed_rows"]["deposit_warning"] == 1

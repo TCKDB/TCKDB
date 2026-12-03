@@ -31,6 +31,7 @@ from app.db.models.common import (
     ThermoTargetKind,
 )
 from app.db.models.statmech import Statmech
+from tests.services.scientific_read._backing import withhold_added_if_product
 from tests.services.scientific_read._factories import (
     attach_statmech_source_calculation,
     attach_thermo_source_calculation,
@@ -56,7 +57,8 @@ APPROVED = RecordReviewStatus.approved
 BASE = "/api/v1/scientific"
 
 EXPECTED_THERMO_LIST_STATEMENTS = 22  # a thermo list read: 20 statements plus the two warning lookups (record_warnings, deposit_warnings)
-EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS = 60  # the statmech search conformers read, over n=8 records
+# The statmech search conformers read, over n=8 approved records, each with the energy and frequency job it needs.
+EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS = 84
 EXPECTED_CURATED_EXTRA_STATEMENTS = 0
 #: The central ref guard resolves every ref of a response in one batched statement (independent of the page size), on
 #: the route families it is enabled for.
@@ -65,6 +67,9 @@ EXPECTED_REF_GUARD_STATEMENTS = 1
 
 def _review(db_session, kind, row, status=APPROVED):
     set_review(db_session, record_type=kind, record_id=row.id, status=status)
+    if status is APPROVED:
+        # The calculations added for the approval are rejected afterwards: the world's own are the evidence read.
+        withhold_added_if_product(db_session, kind, row.id)
 
 
 def _entry(db_session, tag):
@@ -92,6 +97,11 @@ def _ts_world(db_session, hidden_status=None):
     hidden = make_calculation(db_session, type=T.freq, transition_state_entry_id=ts.id)
     attach_statmech_source_calculation(db_session, statmech=sm, calculation=shown, role=R.opt)
     attach_statmech_source_calculation(db_session, statmech=sm, calculation=hidden, role=R.freq)
+    # The energy job completes the roles approval needs, so no calculation is added for it.
+    energy = make_calculation(db_session, type=T.sp, transition_state_entry_id=ts.id)
+    attach_statmech_source_calculation(db_session, statmech=sm, calculation=energy, role=R.sp)
+    _review(db_session, SubmissionRecordType.calculation, energy)
+    sm.energy = energy  # type: ignore[attr-defined]
     _review(db_session, SubmissionRecordType.calculation, shown)
     if hidden_status is not None:
         _review(db_session, SubmissionRecordType.calculation, hidden, hidden_status)
@@ -111,7 +121,9 @@ def test_ts_entry_statmech_curated_names_an_unreviewed_calculation(client, db_se
     """The unreviewed source calculation is linked evidence of the approved statmech, so it is listed."""
     ts, sm, shown, hidden = _ts_world(db_session)
     summary = _ts_sources(client, ts, "curated")
-    assert {c["calculation_ref"] for c in summary["source_calculations"]} == {shown.public_ref, hidden.public_ref}
+    assert {c["calculation_ref"] for c in summary["source_calculations"]} == {
+        shown.public_ref, hidden.public_ref, sm.energy.public_ref
+    }
 
 
 def test_ts_entry_statmech_curated_omits_withheld_calculation(client, db_session):
@@ -119,7 +131,9 @@ def test_ts_entry_statmech_curated_omits_withheld_calculation(client, db_session
     ts, sm, shown, hidden = _ts_world(db_session, RecordReviewStatus.rejected)
     assert client.get(f"{BASE}/calculations/{hidden.public_ref}", params={"profile": "curated"}).status_code == 404
     summary = _ts_sources(client, ts, "curated")
-    assert [c["calculation_ref"] for c in summary["source_calculations"]] == [shown.public_ref]
+    assert sorted(c["calculation_ref"] for c in summary["source_calculations"]) == sorted(
+        [shown.public_ref, sm.energy.public_ref]
+    )
     assert hidden.public_ref not in str(summary)
 
 
@@ -129,7 +143,9 @@ def test_ts_entry_statmech_exploratory_lists_everything(client, db_session):
     explicit = _ts_sources(client, ts, "exploratory")
     default = client.get(f"{BASE}/transition-state-entries/{ts.public_ref}", params={"include": "statmech"}).json()["record"]["statmech"][0]
     assert explicit == default
-    assert {c["calculation_ref"] for c in explicit["source_calculations"]} == {shown.public_ref, hidden.public_ref}
+    assert {c["calculation_ref"] for c in explicit["source_calculations"]} == {
+        shown.public_ref, hidden.public_ref, sm.energy.public_ref
+    }
 
 
 def _ts_world_with_hidden_statmech(db_session, hidden_status=None):
@@ -579,7 +595,8 @@ def _n_statmech_with_groups(db_session, n=8):
         sm = make_statmech(db_session, species_entry=entry)
         group = make_conformer_group(db_session, entry, label=f"g{i}")
         _review(db_session, SubmissionRecordType.conformer_group, group)
-        _review(db_session, SubmissionRecordType.statmech, sm)
+        # The calculations approval adds stay not reviewed, so both profiles load the same rows.
+        set_review(db_session, record_type=SubmissionRecordType.statmech, record_id=sm.id, status=APPROVED)
         sms.append(sm)
     return sms
 

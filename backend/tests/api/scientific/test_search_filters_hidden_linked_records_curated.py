@@ -21,6 +21,7 @@ from app.db.models.common import (
     StatmechCalculationRole,
     SubmissionRecordType,
 )
+from tests.services.scientific_read._backing import withhold_added_if_product
 from tests.services.scientific_read._factories import (
     attach_dependency,
     attach_statmech_source_calculation,
@@ -56,6 +57,9 @@ LINK_STATUSES = [
 def _set(db_session, record_type, record_id, status):
     if status is not None:
         set_review(db_session, record_type=record_type, record_id=record_id, status=status)
+        if status is S.approved:
+            # The calculations added for the approval are rejected afterwards: the world's own are the evidence read.
+            withhold_added_if_product(db_session, record_type, record_id)
 
 
 def _approve(db_session, record_type, record_id):

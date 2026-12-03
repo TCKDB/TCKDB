@@ -6,6 +6,7 @@ import pytest
 
 from app.db.models.common import CalculationType, RecordReviewStatus, SubmissionRecordType, ThermoCalculationRole
 from app.services.reproducibility_rubric import evaluate_and_append_reproducibility
+from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import (
     attach_thermo_source_calculation,
     make_calculation,
@@ -35,6 +36,8 @@ def _approved_thermo_with_a_second_source(db_session, second_status: RecordRevie
         set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=second.id, status=second_status)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=visible, role=ThermoCalculationRole.opt)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=second, role=ThermoCalculationRole.sp)
+    # Backed first: the assessment is made over the inputs the approved record keeps.
+    back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
     evaluate_and_append_reproducibility(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id)
     # Approved last: an accepted record's source links are immutable.
     set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=RecordReviewStatus.approved)

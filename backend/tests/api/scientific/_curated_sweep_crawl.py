@@ -119,7 +119,8 @@ def variants_for(spec: RouteSpec, world: SweepWorld, *, with_internal_ids: bool)
             if spec.method == "POST" and body is None:
                 body = {}
             if "limit" in spec.query_params and "limit" not in query:
-                query["limit"] = 100
+                # The calculation analytics lists every calculation of the world, more than the other lists hold.
+                query["limit"] = 200 if spec.path.endswith("/analytics/calculations") else 100
             if with_internal_ids:
                 include = list(query.get("include", [])) if isinstance(query.get("include"), list) else []
                 if "include" in spec.query_params:
