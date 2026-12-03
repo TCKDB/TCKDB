@@ -28,9 +28,10 @@ from pathlib import Path
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.db.models.common import (
+    EvidenceBasis,
     ArtifactKind,
     CalculationDependencyRole,
     CalculationType,
@@ -47,6 +48,7 @@ from app.services.release.curation import (
     withdraw_selection,
 )
 from tests.services.release._attest import attest_thermo
+from tests.services.scientific_read._backing import back_with_outputs, stamped_basis
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_dependency,
@@ -157,6 +159,20 @@ def released_thermo(db_session, curator):
             role=ThermoCalculationRole.freq,
         )
     )
+    # Approval needs a logged calculation for the energy as well as the frequencies.
+    sp = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id, lot_id=lot.id)
+    attach_artifact(
+        db_session,
+        calculation=sp,
+        kind=ArtifactKind.output_log,
+        sha256=_digest("sweep-sp"),
+        filename="sp.log",
+    )
+    db_session.add(
+        ThermoSourceCalculation(thermo_id=thermo.id, calculation_id=sp.id, role=ThermoCalculationRole.sp)
+    )
+    db_session.flush()
+    assert stamped_basis(db_session, SubmissionRecordType.thermo, thermo.id) is EvidenceBasis.calculations_with_outputs
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
@@ -255,6 +271,7 @@ def test_release_scope_covers_the_artifacts_of_those_calculations(
     assert {row.sha256 for row in artifacts} == {
         _digest("sweep-opt"),
         _digest("sweep-freq"),
+        _digest("sweep-sp"),
     }
 
 
@@ -729,6 +746,7 @@ def released_without_artifacts(db_session, curator):
             role=ThermoCalculationRole.freq,
         )
     )
+    back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
@@ -736,6 +754,14 @@ def released_without_artifacts(db_session, curator):
         status=RecordReviewStatus.approved,
         actor=curator,
         note="approved for the empty-evidence fixture",
+    )
+    # Approval needs the logs; the release is cut after they are gone.
+    db_session.execute(
+        text(
+            "DELETE FROM calculation_artifact WHERE calculation_id IN "
+            "(SELECT calculation_id FROM thermo_source_calculation WHERE thermo_id = :id)"
+        ),
+        {"id": thermo.id},
     )
     attest_thermo(db_session, depositor=curator, rows=[thermo])
     policy = resolve_curation_policy(
@@ -858,7 +884,7 @@ def test_a_storage_outage_is_not_a_pass(
 
     out = capsys.readouterr().out
     assert code == sweep.EXIT_NOT_VERIFIED
-    assert "unchecked=2" in out
+    assert "unchecked=3" in out
     assert "verified=0" in out
 
 

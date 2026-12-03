@@ -8,6 +8,8 @@ kept and given an output log when they are counted.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -265,8 +267,21 @@ def _network_solve(session: Session, record_id: int) -> None:
 
     network, kind = _rows(session, "SELECT network_id, kind::text FROM network_solve WHERE id = :id", id=record_id)[0]
     assert kind == "computed", "a reported network solve cannot be backed"
-    states = _rows(session, "SELECT id, kind::text FROM network_state WHERE network_id = :id ORDER BY id", id=network)
-    assert states, "a solve of a network without states cannot be backed"
+    state_sql = "SELECT id, kind::text FROM network_state WHERE network_id = :id ORDER BY id"
+    states = _rows(session, state_sql, id=network)
+    if not states:
+        # The smallest network a solve can state an energy for: one well of one species.
+        from app.db.models.common import NetworkStateKind
+        from app.db.models.network_pdep import NetworkState, NetworkStateParticipant
+        from tests.services.scientific_read._factories import make_species, make_species_entry
+
+        entry = make_species_entry(session, make_species(session))
+        well = NetworkState(network_id=network, kind=NetworkStateKind.well, composition_hash=f"backing-{entry.id}")
+        session.add(well)
+        session.flush()
+        session.add(NetworkStateParticipant(state_id=well.id, species_entry_id=entry.id, stoichiometry=1))
+        session.flush()
+        states = _rows(session, state_sql, id=network)
     counted: list[int] = []
     for state, state_kind in states:
         participants = [
@@ -428,9 +443,30 @@ def back_with_outputs(session: Session, record_type: SubmissionRecordType, recor
     return basis
 
 
+def back_if_product(session: Session, record_type: SubmissionRecordType, record_id: int) -> None:
+    """:func:`back_with_outputs` for a record type that carries an evidence basis; nothing for any other."""
+    if record_type in PRODUCT_RECORD_TYPES:
+        back_with_outputs(session, record_type, record_id)
+
+
 def stamped_basis(session: Session, record_type: SubmissionRecordType, record_id: int) -> EvidenceBasis | None:
     """The basis a review row of the record holds: derived for a product record, ``none`` when it does not exist."""
     if record_type not in PRODUCT_RECORD_TYPES:
         return None
     session.flush()
     return derive_basis(session, record_type, [record_id]).get(record_id, EvidenceBasis.none)
+
+
+def review_basis(
+    session: Session, record_type: SubmissionRecordType, record_id: int, *, backed: bool = True
+) -> dict:
+    """Keyword arguments that give a directly constructed review row its evidence basis.
+
+    Empty for a record type that carries none. A product record is backed
+    first (``backed=False`` leaves it as deposited), and the value is derived.
+    """
+    if record_type not in PRODUCT_RECORD_TYPES:
+        return {}
+    if backed:
+        back_with_outputs(session, record_type, record_id)
+    return {"evidence_basis": stamped_basis(session, record_type, record_id), "basis_checked_at": datetime.now()}

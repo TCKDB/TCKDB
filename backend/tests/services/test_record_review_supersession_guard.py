@@ -29,6 +29,7 @@ from app.services.record_review import (
     set_record_review_status,
 )
 from app.services.scientific_record_supersession import supersede_scientific_record
+from tests.services.scientific_read._backing import back_if_product, back_with_outputs
 from tests.services.scientific_read._factories import (
     make_applied_energy_correction,
     make_calculation,
@@ -223,6 +224,7 @@ def test_the_guard_is_scoped_to_record_type(db_session) -> None:
     entry = make_species_entry(db_session, make_species(db_session))
     thermo = make_thermo_scalar(db_session, species_entry=entry)
     assert thermo.id == old.id
+    back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
     ensure_record_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id)
     review = _set(
         db_session, thermo.id, RecordReviewStatus.approved, actor, record_type=SubmissionRecordType.thermo
@@ -367,6 +369,7 @@ def test_every_supersession_type_refuses_reapproval(db_session, record_type) -> 
     actor = _curator(db_session)
     old, new = PAIR_BUILDERS[record_type](db_session)
     for row in (old, new):
+        back_if_product(db_session, record_type, row.id)
         ensure_record_review(db_session, record_type=record_type, record_id=row.id)
         _set(db_session, row.id, RecordReviewStatus.approved, actor, record_type=record_type)
 

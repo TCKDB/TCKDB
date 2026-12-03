@@ -3079,6 +3079,8 @@ the gap.
 
 **Check constraints:**
 
+- `ck_record_review_approved_has_approvable_basis`: `status <> 'approved' OR evidence_basis IS NULL OR evidence_basis = 'calculations_with_outputs'`
+- `ck_record_review_product_has_evidence_basis`: `record_type NOT IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve') OR evidence_basis IS NOT NULL`
 - `ck_record_review_record_review_approved_has_first_approval`: `status <> 'approved' OR first_approved_at IS NOT NULL`
 - `ck_record_review_record_review_terminal_requires_reviewer`: `(status NOT IN ('approved', 'rejected', 'deprecated')) OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)`
 

@@ -88,6 +88,7 @@ class RejectionCode(str, Enum):
     APPLIED_ENERGY_CORRECTION_SOURCE_CALCULATION_OWNER_MISMATCH = "applied_energy_correction_source_calculation_owner_mismatch"
     APPLIED_ENERGY_CORRECTION_SOURCE_KEY_UNDECLARED = "applied_energy_correction_source_key_undeclared"
     APPLIED_ENERGY_CORRECTION_VALUE_CONFLICT = "applied_energy_correction_value_conflict"
+    APPROVED_RECORD_BASIS_LOST = "approved_record_basis_lost"
     ARRHENIUS_A_UNITS_MOLECULARITY_MISMATCH = "arrhenius_a_units_molecularity_mismatch"
     ARTIFACT_EMPTY = "artifact_empty"
     ARTIFACT_ENCODED_PAYLOAD_TOO_LARGE = "artifact_encoded_payload_too_large"
@@ -338,6 +339,7 @@ class RejectionCode(str, Enum):
     RECORD_TYPE_NOT_REVIEWABLE = "record_type_not_reviewable"
     RECORD_TYPE_NOT_SELECTABLE = "record_type_not_selectable"
     REFERENCE_CONFLICT = "reference_conflict"
+    REFERENCE_RECORD_NOT_APPROVABLE = "reference_record_not_approvable"
     RELATIVE_CONFORMER_ENERGY_COMPARE_IDENTICAL_PROTOCOLS = "relative_conformer_energy_compare_identical_protocols"
     RELATIVE_CONFORMER_ENERGY_POPULATION_TOO_LARGE = "relative_conformer_energy_population_too_large"
     RELATIVE_CONFORMER_ENERGY_SCOPE_OWNER_MISMATCH = "relative_conformer_energy_scope_owner_mismatch"
@@ -428,6 +430,7 @@ class RejectionCode(str, Enum):
     STRUCTURE_SELECTION_UNSUPPORTED = "structure_selection_unsupported"
     SUBJECT_TYPE_MISMATCH = "subject_type_mismatch"
     SUBMISSION_APPROVAL_BLOCKED = "submission_approval_blocked"
+    SUBMISSION_HAS_NO_APPROVABLE_RECORD = "submission_has_no_approvable_record"
     SUBMISSION_REJECTION_BLOCKED = "submission_rejection_blocked"
     SUBMISSION_SELF_APPROVAL = "submission_self_approval"
     SUBMISSION_SUPERSEDE_NOT_OWNER = "submission_supersede_not_owner"
@@ -867,6 +870,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
 #: (404, 426, 429); read the HTTP status for those.
 CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
     {
+        RejectionCode.APPROVED_RECORD_BASIS_LOST,
         RejectionCode.ATOM_MAP_ELEMENT_NOT_CONSERVED,
         RejectionCode.ATOM_MAP_NOT_A_BIJECTION,
         RejectionCode.CALCULATION_DEPENDENCY_CYCLE,
@@ -893,6 +897,7 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.RECORD_DELETION_IN_PUBLISHED_RELEASE,
         RejectionCode.RECORD_IMMUTABLE,
         RejectionCode.REFERENCE_CONFLICT,
+        RejectionCode.REFERENCE_RECORD_NOT_APPROVABLE,
         RejectionCode.RELEASE_NOT_DRAFT,
         RejectionCode.RELEASE_NOT_PUBLISHED,
         RejectionCode.RELEASE_TAG_TAKEN,
@@ -902,6 +907,7 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.STATE_CONFLICT,
         RejectionCode.STATMECH_SUBJECT_NOT_EXACTLY_ONE,
         RejectionCode.SUBMISSION_APPROVAL_BLOCKED,
+        RejectionCode.SUBMISSION_HAS_NO_APPROVABLE_RECORD,
         RejectionCode.SUBMISSION_REJECTION_BLOCKED,
         RejectionCode.SUPERSEDED_RECORD_NOT_APPROVABLE,
         RejectionCode.UNIQUE_CONFLICT,
@@ -927,6 +933,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.APPLIED_ENERGY_CORRECTION_SOURCE_CALCULATION_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.APPLIED_ENERGY_CORRECTION_SOURCE_KEY_UNDECLARED: frozenset({422}),
     RejectionCode.APPLIED_ENERGY_CORRECTION_VALUE_CONFLICT: frozenset({422}),
+    RejectionCode.APPROVED_RECORD_BASIS_LOST: frozenset({409}),
     RejectionCode.ARRHENIUS_A_UNITS_MOLECULARITY_MISMATCH: frozenset({422}),
     RejectionCode.ARTIFACT_EMPTY: frozenset({422}),
     RejectionCode.ARTIFACT_ENCODED_PAYLOAD_TOO_LARGE: frozenset({422}),
@@ -1177,6 +1184,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.RECORD_TYPE_NOT_REVIEWABLE: frozenset({422}),
     RejectionCode.RECORD_TYPE_NOT_SELECTABLE: frozenset({422}),
     RejectionCode.REFERENCE_CONFLICT: frozenset({409}),
+    RejectionCode.REFERENCE_RECORD_NOT_APPROVABLE: frozenset({409}),
     RejectionCode.RELATIVE_CONFORMER_ENERGY_COMPARE_IDENTICAL_PROTOCOLS: frozenset({422}),
     RejectionCode.RELATIVE_CONFORMER_ENERGY_POPULATION_TOO_LARGE: frozenset({422}),
     RejectionCode.RELATIVE_CONFORMER_ENERGY_SCOPE_OWNER_MISMATCH: frozenset({422}),
@@ -1267,6 +1275,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.STRUCTURE_SELECTION_UNSUPPORTED: frozenset({422}),
     RejectionCode.SUBJECT_TYPE_MISMATCH: frozenset({422}),
     RejectionCode.SUBMISSION_APPROVAL_BLOCKED: frozenset({409}),
+    RejectionCode.SUBMISSION_HAS_NO_APPROVABLE_RECORD: frozenset({409}),
     RejectionCode.SUBMISSION_REJECTION_BLOCKED: frozenset({409}),
     RejectionCode.SUBMISSION_SELF_APPROVAL: frozenset({403}),
     RejectionCode.SUBMISSION_SUPERSEDE_NOT_OWNER: frozenset({403}),

@@ -55,6 +55,15 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Message: 'A correction for this entry, scheme and role is already recorded in the database or earlier in this upload, and {differs} {remedy}'
 - Note: An applied correction with the same target, source, scheme or scale factor, role and temperature is already stored with a different total or component breakdown. context carries the record kind, the role, the target and scheme public refs, the stored and sent totals with units, and which of value and components differ.
 
+<a id="c-approved-record-basis-lost"></a>
+
+#### `approved_record_basis_lost`
+
+- Status: 409; client-facing; arrives as: message_prefix; defined in `backend/app/services/evidence_basis.py`.
+- The body's `context` names the things involved.
+- Message: 'this change would leave an approved record without calculations and output files for every required role; move the record out of approved first.'
+- Note: A write that would leave an approved statmech, thermo, kinetics, transport or network solve record without calculations and output files for every required role: the admin deletion of a calculation such a record rests on.
+
 <a id="c-arrhenius-a-units-molecularity-mismatch"></a>
 
 #### `arrhenius_a_units_molecularity_mismatch`
@@ -2390,6 +2399,7 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `record_type_not_reviewable` (422)
 - `record_type_not_selectable` (422)
 - `reference_conflict` (409)
+- `reference_record_not_approvable` (409)
 - `relative_conformer_energy_compare_identical_protocols` (422)
 - `relative_conformer_energy_population_too_large` (422)
 - `relative_conformer_energy_scope_owner_mismatch` (422)
@@ -2435,6 +2445,7 @@ Refusals a client can receive that no producer route's code path was traced to: 
 - `structure_selection_unsupported` (422)
 - `subject_type_mismatch` (422)
 - `submission_approval_blocked` (409)
+- `submission_has_no_approvable_record` (409)
 - `submission_rejection_blocked` (409)
 - `submission_self_approval` (403)
 - `superseded_record_not_approvable` (409)

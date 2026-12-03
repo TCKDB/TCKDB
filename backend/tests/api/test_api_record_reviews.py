@@ -40,6 +40,7 @@ from app.db.models.submission import (
 from app.db.models.thermo import Thermo
 from app.services.machine_review.schemas import MachineReviewSeverity
 from tests.api import _machine_review_seed as _mr
+from tests.services.scientific_read._backing import back_with_outputs, review_basis
 from tests.services.scientific_read._factories import (
     make_applied_energy_correction,
     make_calculation,
@@ -326,6 +327,13 @@ class TestSubmissionApprovalFlipsReviewState:
         resp = client.post("/api/v1/bundles/submit", json=bundle)
         assert resp.status_code == 201
         submission_id = resp.json()["submission_id"]
+        for thermo_id in db_session.scalars(
+            select(RecordReview.record_id).where(
+                RecordReview.submission_id == submission_id,
+                RecordReview.record_type == SubmissionRecordType.thermo,
+            )
+        ).all():
+            back_with_outputs(db_session, SubmissionRecordType.thermo, thermo_id)
 
         login_as(_api_curator_user)
         approve_resp = client.post(
@@ -333,6 +341,7 @@ class TestSubmissionApprovalFlipsReviewState:
             json={"summary": "looks good"},
         )
         assert approve_resp.status_code == 200, approve_resp.text
+        assert approve_resp.json()["skipped_records"] == []
 
         rows = db_session.scalars(
             select(RecordReview).where(
@@ -390,7 +399,8 @@ class TestSubmissionApprovalFlipsReviewState:
 
 
 class TestRecordReviewApi:
-    def _seed_thermo(self, client) -> int:
+    def _seed_thermo(self, client, *, backed: bool = False) -> int:
+        """Deposit a thermo record; ``backed`` adds the calculation and output log an approval needs."""
         resp = client.post(
             "/api/v1/uploads/thermo",
             json={"enthalpy_reference_kind": "formation_298k",
@@ -405,6 +415,8 @@ class TestRecordReviewApi:
             },
         )
         assert resp.status_code == 201
+        if backed:
+            back_with_outputs(client._db_session, SubmissionRecordType.thermo, resp.json()["id"])
         return resp.json()["id"]
 
     # The review queue is a curator surface: the flat list and the
@@ -538,6 +550,7 @@ class TestRecordReviewApi:
                 record_type=SubmissionRecordType.thermo,
                 record_id=9_999_999,
                 status=RecordReviewStatus.not_reviewed,
+                **review_basis(db_session, SubmissionRecordType.thermo, 9_999_999, backed=False),
             )
         )
         db_session.flush()
@@ -562,7 +575,7 @@ class TestRecordReviewApi:
         record's name on every approval if this route were the one that
         forgot to resolve it.
         """
-        thermo_id = self._seed_thermo(client)
+        thermo_id = self._seed_thermo(client, backed=True)
         before = client.get(f"/api/v1/record-reviews/thermo/{thermo_id}").json()
 
         login_as(_api_curator_user)
@@ -649,7 +662,7 @@ class TestRecordReviewApi:
         assert resp.status_code == 403
 
     def test_curator_can_approve(self, client, login_as, _api_curator_user):
-        thermo_id = self._seed_thermo(client)
+        thermo_id = self._seed_thermo(client, backed=True)
         login_as(_api_curator_user)
         resp = client.patch(
             f"/api/v1/record-reviews/thermo/{thermo_id}",
@@ -661,7 +674,7 @@ class TestRecordReviewApi:
         assert body["reviewed_by"] == _api_curator_user
 
     def test_disallowed_transition(self, client, login_as, _api_curator_user):
-        thermo_id = self._seed_thermo(client)
+        thermo_id = self._seed_thermo(client, backed=True)
         login_as(_api_curator_user)
         # First go approved.
         approve = client.patch(
@@ -827,6 +840,7 @@ class TestReviewRowSaysWhereItsRecordCanBeSeen:
                 record_type=SubmissionRecordType.thermo,
                 record_id=second.id,
                 status=RecordReviewStatus.not_reviewed,
+                **review_basis(db_session, SubmissionRecordType.thermo, second.id),
             )
         )
         db_session.flush()
@@ -881,6 +895,7 @@ class TestReviewRowSaysWhereItsRecordCanBeSeen:
                         record_type=SubmissionRecordType.thermo,
                         record_id=thermo.id,
                         status=RecordReviewStatus.under_review,
+                        **review_basis(db_session, SubmissionRecordType.thermo, thermo.id),
                     )
                 )
             db_session.flush()
@@ -939,6 +954,7 @@ class TestReviewRowSaysWhereItsRecordCanBeSeen:
                             record_type=record_type,
                             record_id=record_id,
                             status=RecordReviewStatus.under_review,
+                            **review_basis(db_session, record_type, record_id),
                         )
                     )
             db_session.flush()
@@ -989,6 +1005,7 @@ class TestReviewRowSaysWhereItsRecordCanBeSeen:
                     reviewed_by=_api_curator_user,
                     reviewed_at=datetime(2026, 1, 1),
                     first_approved_at=datetime(2026, 1, 1) if status is RecordReviewStatus.approved else None,
+                    **review_basis(db_session, SubmissionRecordType.thermo, thermo.id),
                 )
             )
         db_session.flush()
@@ -1138,21 +1155,25 @@ class TestReviewQueueSubjectsApi:
                     record_type=SubmissionRecordType.thermo,
                     record_id=first_thermo.id,
                     status=RecordReviewStatus.not_reviewed,
+                    **review_basis(db_session, SubmissionRecordType.thermo, first_thermo.id),
                 ),
                 RecordReview(
                     record_type=SubmissionRecordType.thermo,
                     record_id=second_thermo.id,
                     status=RecordReviewStatus.not_reviewed,
+                    **review_basis(db_session, SubmissionRecordType.thermo, second_thermo.id),
                 ),
                 RecordReview(
                     record_type=SubmissionRecordType.statmech,
                     record_id=second_statmech.id,
                     status=RecordReviewStatus.not_reviewed,
+                    **review_basis(db_session, SubmissionRecordType.statmech, second_statmech.id),
                 ),
                 RecordReview(
                     record_type=SubmissionRecordType.thermo,
                     record_id=third_thermo.id,
                     status=RecordReviewStatus.not_reviewed,
+                    **review_basis(db_session, SubmissionRecordType.thermo, third_thermo.id),
                 ),
             ]
         )
@@ -1180,11 +1201,13 @@ class TestReviewQueueSubjectsApi:
                     record_type=SubmissionRecordType.thermo,
                     record_id=thermo.id,
                     status=RecordReviewStatus.not_reviewed,
+                    **review_basis(db_session, SubmissionRecordType.thermo, thermo.id),
                 ),
                 RecordReview(
                     record_type=SubmissionRecordType.statmech,
                     record_id=statmech.id,
                     status=RecordReviewStatus.not_reviewed,
+                    **review_basis(db_session, SubmissionRecordType.statmech, statmech.id),
                 ),
             ]
         )
@@ -1264,6 +1287,7 @@ class TestReviewQueueSubjectsApi:
                     record_type=SubmissionRecordType.thermo,
                     record_id=thermo.id,
                     status=RecordReviewStatus.not_reviewed,
+                    **review_basis(db_session, SubmissionRecordType.thermo, thermo.id),
                 )
             )
             db_session.flush()
@@ -1420,6 +1444,7 @@ def test_queue_machine_findings_do_not_cost_more_queries_for_a_longer_page(
 def test_queue_filters_by_record_type_and_submission(client, db_session, login_as, _api_admin_user):
     species = make_species(db_session)
     other = make_species(db_session)
+    thermo_record = make_thermo_scalar(db_session, species_entry=make_species_entry(db_session, species))
     sub_a = _mr.new_submission(db_session, _api_admin_user)
     sub_b = _mr.new_submission(db_session, _api_admin_user)
     db_session.add_all(
@@ -1438,9 +1463,10 @@ def test_queue_filters_by_record_type_and_submission(client, db_session, login_a
             ),
             RecordReview(
                 record_type=SubmissionRecordType.thermo,
-                record_id=species.id,
+                record_id=thermo_record.id,
                 status=RecordReviewStatus.not_reviewed,
                 submission_id=sub_a.id,
+                **review_basis(db_session, SubmissionRecordType.thermo, thermo_record.id),
             ),
         ]
     )

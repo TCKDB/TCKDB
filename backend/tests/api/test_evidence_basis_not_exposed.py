@@ -1,4 +1,4 @@
-"""The stored evidence basis is not part of any API contract or response."""
+"""The stored evidence basis is named by no read; only a refused or skipped approval names it."""
 
 from __future__ import annotations
 
@@ -21,12 +21,21 @@ def _named(text: str) -> list[str]:
     return [token for token in _TOKENS if token in text]
 
 
-def test_the_openapi_document_and_its_golden_do_not_name_the_basis(client) -> None:
+#: The only response models that name the basis: a record a submission approval left as it was.
+_NAMING_MODELS = ["EvidenceBasis", "SubmissionUnapprovedRecordRead"]
+
+
+def _naming_models(document: dict) -> list[str]:
+    return sorted(name for name, schema in document["components"]["schemas"].items() if _named(json.dumps(schema)))
+
+
+def test_the_openapi_document_and_its_golden_name_the_basis_only_on_an_approval_skip(client) -> None:
     live = client.get("/openapi.json")
     assert live.status_code == 200
-    assert len(live.json()["paths"]) > 100
-    assert _named(live.text) == []
-    assert _named(_GOLDEN.read_text()) == []
+    for document in (live.json(), json.loads(_GOLDEN.read_text())):
+        assert len(document["paths"]) > 100
+        assert _named(json.dumps(document["paths"])) == []
+        assert _naming_models(document) == _NAMING_MODELS
 
 
 def test_no_response_about_a_stamped_record_carries_the_basis(
@@ -60,6 +69,7 @@ def test_no_response_about_a_stamped_record_carries_the_basis(
         f"/api/v1/record-reviews/statmech/{statmech_id}",
         "/api/v1/record-reviews?record_type=statmech",
         "/api/v1/record-reviews/queue",
+        "/api/v1/record-reviews/queue?include_reference=true",
         f"/api/v1/submissions/{deposit.json()['submission_id']}",
     ]
     assert _named(deposit.text) == []

@@ -26,6 +26,7 @@ from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionReco
 from app.db.models.level_of_theory import LevelOfTheory, LevelOfTheoryMerge
 from app.db.models.record_review import RecordReview
 from app.services.calculation_resolution import _level_of_theory_hash
+from tests.services.scientific_read._backing import review_basis
 from tests.services.scientific_read._factories import (
     make_calculation,
     make_frequency_scale_factor,
@@ -128,6 +129,7 @@ def _approve(db_session, record, record_type=SubmissionRecordType.calculation) -
             reviewed_by=curator.id,
             reviewed_at=when,
             first_approved_at=when,
+            **review_basis(db_session, record_type, record.id),
         )
     )
     db_session.flush()

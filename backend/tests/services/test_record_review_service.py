@@ -18,6 +18,7 @@ from app.api.errors import DomainError, RecordSelfApprovalForbidden, SubmissionS
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
+    EvidenceBasis,
     RecordReviewEventKind,
     RecordReviewStatus,
     SubmissionKind,
@@ -36,6 +37,7 @@ from app.services.record_review import (
     set_record_review_status,
 )
 from app.services.submission import approve_submission
+from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
@@ -225,6 +227,7 @@ class TestUniqueConstraint:
             record_type=SubmissionRecordType.thermo,
             record_id=99,
             status=RecordReviewStatus.not_reviewed,
+            evidence_basis=EvidenceBasis.none,
         )
         db_session.add(first)
         db_session.flush()
@@ -233,6 +236,7 @@ class TestUniqueConstraint:
             record_type=SubmissionRecordType.thermo,
             record_id=99,
             status=RecordReviewStatus.not_reviewed,
+            evidence_basis=EvidenceBasis.none,
         )
         db_session.add(dup)
         with pytest.raises(IntegrityError):
@@ -596,6 +600,7 @@ class TestSelfApprovalRule:
         citer = _user(db_session, "own_citer", AppUserRole.curator)
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
+        back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
         ensure_record_review(
             db_session,
             record_type=SubmissionRecordType.thermo,
@@ -615,6 +620,7 @@ class TestSelfApprovalRule:
         approver = _user(db_session, "q3_approver", AppUserRole.curator)
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
+        back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
         thermo.created_by = owner.id
         db_session.flush()
         self._deposit(db_session, owner, SubmissionRecordType.thermo, thermo.id)
@@ -632,6 +638,7 @@ class TestSelfApprovalRule:
         uploader_c = _user(db_session, "rs2_c", AppUserRole.user)
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
+        back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
         thermo.created_by = depositor_a.id
         db_session.flush()
         self._deposit(db_session, depositor_a, SubmissionRecordType.thermo, thermo.id)
@@ -657,6 +664,7 @@ class TestSelfApprovalRule:
         depositor = _user(db_session, "dep_owner", AppUserRole.curator)
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
+        back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
         thermo.created_by = depositor.id
         db_session.flush()
         with pytest.raises(RecordSelfApprovalForbidden):
@@ -687,6 +695,7 @@ class TestSelfApprovalRule:
         other = _user(db_session, "p2b_other", AppUserRole.user)
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
+        back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
         sub = self._deposit(db_session, other, SubmissionRecordType.thermo, thermo.id)
         self._deposit(db_session, first, SubmissionRecordType.thermo, thermo.id)
         with pytest.raises(RecordSelfApprovalForbidden):
@@ -721,6 +730,7 @@ class TestSelfApprovalRule:
         approver = _user(db_session, "rs_approver", AppUserRole.curator)
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
+        back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
         sub = self._deposit(db_session, depositor, SubmissionRecordType.thermo, thermo.id)
         self._approve(db_session, approver, SubmissionRecordType.thermo, thermo.id)
         # The single-record route still refuses the depositor re-approving...

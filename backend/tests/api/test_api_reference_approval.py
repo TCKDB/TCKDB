@@ -1,0 +1,546 @@
+"""Only a product record backed by calculations with output logs for every required role can be approved.
+
+Covers the single-record route, the submission route and the review queue.
+"""
+
+from __future__ import annotations
+
+import base64
+
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
+
+from app.api.errors import RecordReviewConflict
+from app.db.models.common import (
+    CalculationType,
+    EvidenceBasis,
+    RecordReviewStatus,
+    StatmechCalculationRole,
+    SubmissionAuditEventKind,
+    SubmissionKind,
+    SubmissionRecordType,
+    SubmissionStatus,
+)
+from app.db.models.record_review import RecordReview
+from app.db.models.submission import SubmissionAuditEvent
+from app.schemas.fragments.artifact import ArtifactIn
+from app.services.artifact_persistence import persist_artifact_batch
+from app.services.record_review import (
+    RecordRef,
+    bulk_set_record_review_status,
+    ensure_record_review,
+    get_record_review,
+)
+from app.services.submission import create_submission, link_record
+from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._factories import (
+    attach_artifact,
+    attach_statmech_source_calculation,
+    make_calculation,
+    make_chem_reaction,
+    make_kinetics,
+    make_network,
+    make_network_solve,
+    make_reaction_entry,
+    make_species,
+    make_species_entry,
+    make_statmech,
+    make_thermo_scalar,
+    make_transport,
+)
+
+T = SubmissionRecordType
+
+DETAIL = (
+    "reference_record_not_approvable: only a record backed by calculations with output files for every "
+    "required role can be approved; this record can still be rejected or deprecated."
+)
+
+
+def _entry(session):
+    return make_species_entry(session, make_species(session))
+
+
+def _statmech(session, entry, *, roles=("sp", "freq"), logged: bool = False):
+    """A statmech record citing one calculation per role, with or without output logs."""
+    statmech = make_statmech(session, species_entry=entry)
+    for role in roles:
+        calc = make_calculation(session, type=CalculationType(role), species_entry_id=entry.id)
+        attach_statmech_source_calculation(
+            session, statmech=statmech, calculation=calc, role=StatmechCalculationRole(role)
+        )
+        if logged:
+            attach_artifact(session, calculation=calc)
+    return statmech
+
+
+def _unbacked(session, basis: str):
+    """``(record type, record)`` of a record that derives to ``basis``."""
+    entry = _entry(session)
+    if basis == "none":
+        return T.thermo, make_thermo_scalar(session, species_entry=entry)
+    if basis == "partial_calculations":
+        return T.statmech, _statmech(session, entry, roles=("sp",), logged=True)
+    return T.statmech, _statmech(session, entry)
+
+
+def _reaction_entry(session):
+    reactant, product = make_species(session), make_species(session)
+    return make_reaction_entry(
+        session,
+        reaction=make_chem_reaction(session, reactants=[reactant], products=[product]),
+        reactant_entries=[make_species_entry(session, reactant)],
+        product_entries=[make_species_entry(session, product)],
+    )
+
+
+_BUILDERS = {
+    T.statmech: lambda s: make_statmech(s, species_entry=_entry(s)),
+    T.thermo: lambda s: make_thermo_scalar(s, species_entry=_entry(s)),
+    T.transport: lambda s: make_transport(s, species_entry=_entry(s)),
+    T.kinetics: lambda s: make_kinetics(s, reaction_entry=_reaction_entry(s)),
+    T.network_solve: lambda s: make_network_solve(s, network=make_network(s, name=None)),
+}
+
+
+def _status(session, record_type, record_id) -> RecordReviewStatus:
+    session.expire_all()
+    return get_record_review(session, record_type=record_type, record_id=record_id).status
+
+
+def _event_kinds(session, record_type, record_id) -> list[tuple]:
+    review = get_record_review(session, record_type=record_type, record_id=record_id)
+    return [
+        tuple(row)
+        for row in session.execute(
+            text(
+                "SELECT event_kind::text, from_status::text, to_status::text, details_json "
+                "FROM record_review_event WHERE record_review_id = :r ORDER BY id"
+            ),
+            {"r": review.id},
+        )
+    ]
+
+
+# ---------------------------------------------------------------------------
+# PATCH /record-reviews/{type}/{id}
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("basis", ["none", "partial_calculations", "calculations"])
+def test_patch_approval_below_the_top_basis_is_409_and_names_the_basis(
+    client, db_session, login_as, _api_curator_user, basis
+) -> None:
+    login_as(_api_curator_user)
+    record_type, record = _unbacked(db_session, basis)
+    ensure_record_review(db_session, record_type=record_type, record_id=record.id)
+
+    resp = client.patch(f"/api/v1/record-reviews/{record_type.value}/{record.id}", json={"status": "approved"})
+
+    assert resp.status_code == 409, resp.text
+    body = resp.json()
+    assert body["code"] == "reference_record_not_approvable"
+    assert body["detail"] == DETAIL
+    assert body["context"] == {
+        "record_type": record_type.value,
+        "record_ref": record.public_ref,
+        "evidence_basis": basis,
+    }
+    assert _status(db_session, record_type, record.id) is RecordReviewStatus.not_reviewed
+    assert _event_kinds(db_session, record_type, record.id) == [("created", None, "not_reviewed", None)]
+
+
+def test_patch_approval_of_a_record_with_no_review_row_is_refused_the_same_way(
+    client, db_session, login_as, _api_curator_user
+) -> None:
+    login_as(_api_curator_user)
+    thermo = make_thermo_scalar(db_session, species_entry=_entry(db_session))
+
+    resp = client.patch(f"/api/v1/record-reviews/thermo/{thermo.id}", json={"status": "approved"})
+
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["code"] == "reference_record_not_approvable"
+    assert resp.json()["context"] == {
+        "record_type": "thermo",
+        "record_ref": thermo.public_ref,
+        "evidence_basis": "none",
+    }
+
+
+@pytest.mark.parametrize("record_type", sorted(_BUILDERS, key=lambda kind: kind.value), ids=lambda kind: kind.value)
+def test_patch_approves_a_backed_record_of_every_product_type(
+    client, db_session, login_as, _api_curator_user, record_type
+) -> None:
+    login_as(_api_curator_user)
+    record = _BUILDERS[record_type](db_session)
+    refused = client.patch(f"/api/v1/record-reviews/{record_type.value}/{record.id}", json={"status": "approved"})
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "reference_record_not_approvable"
+
+    back_with_outputs(db_session, record_type, record.id)
+    resp = client.patch(f"/api/v1/record-reviews/{record_type.value}/{record.id}", json={"status": "approved"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "approved"
+    db_session.expire_all()
+    review = get_record_review(db_session, record_type=record_type, record_id=record.id)
+    assert review.status is RecordReviewStatus.approved
+    assert review.evidence_basis is EvidenceBasis.calculations_with_outputs
+
+
+def test_patch_approval_derives_the_basis_again_and_records_the_change(
+    client, db_session, login_as, _api_curator_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    statmech = _statmech(db_session, entry)
+    review = ensure_record_review(db_session, record_type=T.statmech, record_id=statmech.id)
+    assert review.evidence_basis is EvidenceBasis.calculations
+    # Logs written without a recheck: the stored value is now behind.
+    db_session.execute(
+        text(
+            "INSERT INTO calculation_artifact (calculation_id, kind, uri, sha256, bytes, filename) "
+            "SELECT l.calculation_id, 'output_log', 's3://bucket/job.log', repeat('a', 64), 1, 'job.log' "
+            "FROM statmech_source_calculation l WHERE l.statmech_id = :id"
+        ),
+        {"id": statmech.id},
+    )
+
+    resp = client.patch(f"/api/v1/record-reviews/statmech/{statmech.id}", json={"status": "approved"})
+
+    assert resp.status_code == 200, resp.text
+    assert _event_kinds(db_session, T.statmech, statmech.id) == [
+        ("created", None, "not_reviewed", None),
+        ("basis_change", None, None, {"from_basis": "calculations", "to_basis": "calculations_with_outputs"}),
+        ("status_change", "not_reviewed", "approved", None),
+    ]
+
+
+def test_patch_approval_is_refused_when_the_stored_basis_is_ahead_of_the_rows(
+    client, db_session, login_as, _api_curator_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    statmech = _statmech(db_session, entry, logged=True)
+    review = ensure_record_review(db_session, record_type=T.statmech, record_id=statmech.id)
+    assert review.evidence_basis is EvidenceBasis.calculations_with_outputs
+    db_session.execute(
+        text(
+            "DELETE FROM calculation_artifact WHERE calculation_id IN "
+            "(SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :id)"
+        ),
+        {"id": statmech.id},
+    )
+
+    resp = client.patch(f"/api/v1/record-reviews/statmech/{statmech.id}", json={"status": "approved"})
+
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["context"] == {
+        "record_type": "statmech",
+        "record_ref": statmech.public_ref,
+        "evidence_basis": "calculations",
+    }
+    assert _status(db_session, T.statmech, statmech.id) is RecordReviewStatus.not_reviewed
+
+
+@pytest.mark.parametrize("status", ["under_review", "rejected", "deprecated"])
+def test_patch_every_other_status_stays_open_to_an_unbacked_record(
+    client, db_session, login_as, _api_curator_user, status
+) -> None:
+    login_as(_api_curator_user)
+    thermo = make_thermo_scalar(db_session, species_entry=_entry(db_session))
+    ensure_record_review(db_session, record_type=T.thermo, record_id=thermo.id)
+
+    resp = client.patch(f"/api/v1/record-reviews/thermo/{thermo.id}", json={"status": status})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == status
+
+
+def test_a_record_type_without_a_basis_is_approved_as_before(client, db_session, login_as, _api_curator_user) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    calculation = make_calculation(db_session, species_entry_id=entry.id)
+
+    resp = client.patch(f"/api/v1/record-reviews/calculation/{calculation.id}", json={"status": "approved"})
+
+    assert resp.status_code == 200, resp.text
+    review = get_record_review(db_session, record_type=T.calculation, record_id=calculation.id)
+    assert review.evidence_basis is None
+
+
+# ---------------------------------------------------------------------------
+# approval of a list, and the database check behind every path
+# ---------------------------------------------------------------------------
+
+
+def test_bulk_approval_of_a_list_with_one_unbacked_record_refuses_the_list(db_session, login_as, _api_curator_user):
+    actor = login_as(_api_curator_user)
+    entry = _entry(db_session)
+    backed = _statmech(db_session, entry, logged=True)
+    unbacked = make_thermo_scalar(db_session, species_entry=entry)
+    for record_type, record in ((T.statmech, backed), (T.thermo, unbacked)):
+        ensure_record_review(db_session, record_type=record_type, record_id=record.id)
+
+    with pytest.raises(RecordReviewConflict) as refused:
+        bulk_set_record_review_status(
+            db_session,
+            targets=[RecordRef(T.statmech, backed.id), RecordRef(T.thermo, unbacked.id)],
+            status=RecordReviewStatus.approved,
+            actor=actor,
+        )
+
+    assert str(refused.value) == DETAIL
+    assert refused.value.context == {
+        "record_type": "thermo",
+        "record_ref": unbacked.public_ref,
+        "evidence_basis": "none",
+    }
+
+
+def test_the_database_refuses_an_approval_written_past_the_services(db_session, login_as, _api_curator_user) -> None:
+    actor = login_as(_api_curator_user)
+    thermo = make_thermo_scalar(db_session, species_entry=_entry(db_session))
+    review = ensure_record_review(db_session, record_type=T.thermo, record_id=thermo.id)
+
+    with pytest.raises(IntegrityError, match="ck_record_review_approved_has_approvable_basis"):
+        with db_session.begin_nested():
+            db_session.execute(
+                text(
+                    "UPDATE record_review SET status = 'approved', reviewed_by = :by, reviewed_at = now() "
+                    "WHERE id = :id"
+                ),
+                {"by": actor.id, "id": review.id},
+            )
+    with pytest.raises(IntegrityError, match="ck_record_review_product_has_evidence_basis"):
+        with db_session.begin_nested():
+            db_session.execute(
+                text("UPDATE record_review SET evidence_basis = NULL WHERE id = :id"), {"id": review.id}
+            )
+
+
+# ---------------------------------------------------------------------------
+# POST /submissions/{id}/approve
+# ---------------------------------------------------------------------------
+
+
+def _submission(session, uploader_id, records):
+    submission = create_submission(session, created_by=uploader_id, submission_kind=SubmissionKind.thermo, title="mixed")
+    session.flush()
+    for record_type, record in records:
+        ensure_record_review(session, record_type=record_type, record_id=record.id, submission_id=submission.id)
+        link_record(session, submission=submission, record_type=record_type, record_id=record.id)
+    session.flush()
+    return submission
+
+
+def test_submission_approval_skips_unbacked_records_and_reports_them(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    backed = _statmech(db_session, entry, logged=True)
+    no_output = _statmech(db_session, entry)
+    no_calculation = make_thermo_scalar(db_session, species_entry=entry)
+    submission = _submission(
+        db_session,
+        _api_test_user,
+        [(T.species_entry, entry), (T.statmech, backed), (T.statmech, no_output), (T.thermo, no_calculation)],
+    )
+    skipped = [
+        {
+            "record_type": "statmech",
+            "record_ref": no_output.public_ref,
+            "evidence_basis": "calculations",
+            "reason": "evidence_basis_not_approvable",
+        },
+        {
+            "record_type": "thermo",
+            "record_ref": no_calculation.public_ref,
+            "evidence_basis": "none",
+            "reason": "evidence_basis_not_approvable",
+        },
+    ]
+
+    resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["status"] == "approved"
+    assert body["skipped_records"] == skipped
+    assert _status(db_session, T.species_entry, entry.id) is RecordReviewStatus.approved
+    assert _status(db_session, T.statmech, backed.id) is RecordReviewStatus.approved
+    assert _status(db_session, T.statmech, no_output.id) is RecordReviewStatus.not_reviewed
+    assert _status(db_session, T.thermo, no_calculation.id) is RecordReviewStatus.not_reviewed
+    assert _event_kinds(db_session, T.thermo, no_calculation.id) == [("created", None, "not_reviewed", None)]
+    event = db_session.scalar(
+        select(SubmissionAuditEvent).where(
+            SubmissionAuditEvent.submission_id == submission.id,
+            SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
+        )
+    )
+    assert event.details_json == {"skipped_unapprovable_records": skipped}
+    assert event.to_status is SubmissionStatus.approved
+
+
+def test_submission_approval_with_every_record_backed_skips_nothing(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    backed = _statmech(db_session, entry, logged=True)
+    submission = _submission(db_session, _api_test_user, [(T.statmech, backed)])
+
+    resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == []
+    event = db_session.scalar(
+        select(SubmissionAuditEvent).where(
+            SubmissionAuditEvent.submission_id == submission.id,
+            SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
+        )
+    )
+    assert event.details_json is None
+
+
+def test_submission_approval_is_409_when_no_product_record_is_approvable_and_writes_nothing(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    no_output = _statmech(db_session, entry)
+    no_calculation = make_thermo_scalar(db_session, species_entry=entry)
+    submission = _submission(
+        db_session, _api_test_user, [(T.species_entry, entry), (T.statmech, no_output), (T.thermo, no_calculation)]
+    )
+    status_before = submission.status
+
+    resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
+
+    assert resp.status_code == 409, resp.text
+    body = resp.json()
+    assert body["code"] == "submission_has_no_approvable_record"
+    assert body["detail"] == (
+        "submission_has_no_approvable_record: none of this submission's statmech, thermo, kinetics, "
+        "transport or network solve records is backed by calculations with output files for every "
+        "required role, so there is nothing to approve; reject the submission or leave it as it is."
+    )
+    assert body["context"] == {
+        "submission_ref": submission.public_ref,
+        "blocking_records": [
+            {"record_type": "statmech", "record_ref": no_output.public_ref, "evidence_basis": "calculations"},
+            {"record_type": "thermo", "record_ref": no_calculation.public_ref, "evidence_basis": "none"},
+        ],
+    }
+    db_session.expire_all()
+    assert submission.status is status_before
+    assert status_before is not SubmissionStatus.approved
+    # The identity record of the submission is not approved either.
+    assert _status(db_session, T.species_entry, entry.id) is RecordReviewStatus.not_reviewed
+    assert (
+        db_session.scalar(
+            select(SubmissionAuditEvent.id).where(
+                SubmissionAuditEvent.submission_id == submission.id,
+                SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
+            )
+        )
+        is None
+    )
+
+
+# ---------------------------------------------------------------------------
+# GET /record-reviews/queue
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _stub_store(monkeypatch):
+    monkeypatch.setattr(
+        "app.services.artifact_persistence.store_artifact",
+        lambda content, sha256: f"s3://test-bucket/{sha256[:2]}/{sha256}",
+    )
+
+
+def _log() -> ArtifactIn:
+    content = b" Entering Gaussian System, Link 0=g16\n Gaussian 16:  ES64L-G16RevC.01 3-Jul-2019\n # hf/sto-3g\n"
+    return ArtifactIn(kind="output_log", filename="late.log", content_base64=base64.b64encode(content).decode())
+
+
+def _queue(client, **params):
+    resp = client.get("/api/v1/record-reviews/queue", params={"limit": 200, **params})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def _listed(subjects) -> set[tuple[str, str]]:
+    return {(record["record_type"], record["record_public_ref"]) for subject in subjects for record in subject["records"]}
+
+
+def test_the_queue_leaves_unbacked_product_records_out_counts_them_and_lists_them_apart(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    backed = _statmech(db_session, entry, logged=True)
+    no_output = _statmech(db_session, entry)
+    no_calculation = make_thermo_scalar(db_session, species_entry=entry)
+    submission = _submission(
+        db_session,
+        _api_test_user,
+        [(T.species_entry, entry), (T.statmech, backed), (T.statmech, no_output), (T.thermo, no_calculation)],
+    )
+    approvable = {("species_entry", entry.public_ref), ("statmech", backed.public_ref)}
+    reference = {("statmech", no_output.public_ref), ("thermo", no_calculation.public_ref)}
+
+    default = _queue(client, submission_id=submission.id)
+
+    assert _listed(default["subjects"]) == approvable
+    assert default["record_total"] == 2
+    assert default["reference_tier"] == {"not_shown": 2, "include_with": "include_reference=true", "counted": "records"}
+    assert default["reference_subjects"] is None
+    assert default["reference_subject_total"] is None
+
+    both = _queue(client, submission_id=submission.id, include_reference="true")
+
+    assert _listed(both["subjects"]) == approvable
+    assert both["record_total"] == 2
+    assert _listed(both["reference_subjects"]) == reference
+    assert both["reference_subject_total"] == 1
+    assert both["reference_tier"] == {"not_shown": 0, "include_with": "include_reference=true", "counted": "records"}
+    flags = {
+        record["record_public_ref"]: record["actor_may_approve"]
+        for subject in both["reference_subjects"] + both["subjects"]
+        for record in subject["records"]
+    }
+    assert flags == {
+        no_output.public_ref: False,
+        no_calculation.public_ref: False,
+        backed.public_ref: True,
+        entry.public_ref: True,
+    }
+
+    # The count follows the filter.
+    assert _queue(client, submission_id=submission.id, record_type="thermo")["reference_tier"]["not_shown"] == 1
+    assert _queue(client, submission_id=submission.id, record_type="species_entry")["reference_tier"]["not_shown"] == 0
+    assert _queue(client, submission_id=submission.id, status="approved")["reference_tier"]["not_shown"] == 0
+
+
+def test_a_record_enters_the_queue_once_its_outputs_are_attached(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    statmech = _statmech(db_session, entry)
+    submission = _submission(db_session, _api_test_user, [(T.statmech, statmech)])
+    assert _listed(_queue(client, submission_id=submission.id)["subjects"]) == set()
+
+    for calculation_id in db_session.scalars(
+        text("SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :id"), {"id": statmech.id}
+    ).all():
+        persist_artifact_batch(db_session, calculation_id=calculation_id, artifacts=[_log()])
+
+    after = _queue(client, submission_id=submission.id)
+    assert _listed(after["subjects"]) == {("statmech", statmech.public_ref)}
+    assert after["reference_tier"]["not_shown"] == 0
