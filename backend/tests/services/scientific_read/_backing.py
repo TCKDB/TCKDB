@@ -496,3 +496,14 @@ def store_backing_logs() -> None:
         if sha256 not in _STORED:
             store_artifact(content, sha256)
             _STORED.add(sha256)
+
+
+def back_submission(session: Session, submission_id: int) -> None:
+    """Back every product record a submission links, so that approving the submission approves them."""
+    rows = _rows(
+        session,
+        "SELECT record_type::text, record_id FROM submission_record_link WHERE submission_id = :id ORDER BY 1, 2",
+        id=submission_id,
+    )
+    for record_type, record_id in rows:
+        back_if_product(session, SubmissionRecordType(record_type), record_id)

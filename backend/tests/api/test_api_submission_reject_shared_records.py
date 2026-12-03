@@ -24,6 +24,7 @@ from app.db.models.submission import (
     SubmissionRecordLink,
 )
 from app.services.record_refs import resolve_record_public_refs
+from tests.services.scientific_read._backing import back_submission
 from tests.api.test_api_kinetics_declarations import (
     CHEBYSHEV,
     _determination,
@@ -92,6 +93,8 @@ def _reject(client, submission_id: int):
 
 
 def _approve(client, submission_id: int):
+    """Approve a deposit whose product records have the calculations and output logs approval needs."""
+    back_submission(client._db_session, submission_id)
     return client.post(f"/api/v1/submissions/{submission_id}/approve")
 
 
@@ -348,6 +351,7 @@ def test_rejection_is_refused_when_a_record_the_deposit_created_is_approved(
     thermo = (T.thermo, only["id"])
     entry = (T.species_entry, only["species_entry_id"])
     login_as(_api_curator_user)
+    back_submission(db_session, only["submission_id"])
     patched = client.patch(f"/api/v1/record-reviews/thermo/{only['id']}", json={"status": "approved"})
     assert patched.status_code == 200, patched.text
 
