@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.229.0 - 2026-12-03
+
+`export_cantera` posts to `/scientific/export/cantera` and returns the bytes of a zip holding `mechanism.yaml` (a Cantera YAML input file) and `manifest.json`. It takes the arguments of `export_chemkin`; `energy_units` names the activation-energy unit of the file. `RejectionCode` gains `EXPORT_NO_SPECIES_ENTRY`.
+
 ## 0.228.0 - 2026-12-03
 
 The `tckdb-schemas` window moves to `<0.185` (0.184.0: `solve.transport_sources`, `solve.channel_treatments` and `solve.protocol.resolution` of a pressure-dependent network upload). `RejectionCode` gains `NETWORK_SOLVE_TRANSPORT_UNDECLARED`, `NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH`, `NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES`, `NETWORK_SOLVE_TRANSPORT_SPECIES_OUTSIDE_SOLVE`, `NETWORK_CHANNEL_TREATMENT_PATH_UNDECLARED`, `NETWORK_CHANNEL_TREATMENT_INCONSISTENT`, `NETWORK_CHANNEL_ILT_KINETICS_REQUIRED`, `NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT`, `NETWORK_CHANNEL_ILT_KINETICS_REACTION_MISMATCH`, `NETWORK_CHANNEL_ILT_KINETICS_NOT_HIGH_PRESSURE_LIMIT`, `NETWORK_SOLVE_TRANSPORT_NOT_CITABLE`, `NETWORK_CHANNEL_ILT_KINETICS_NOT_CITABLE`, `UNKNOWN_TRANSPORT_REF` and `UNKNOWN_KINETICS_REF`.

@@ -35,7 +35,7 @@ dataset must never require a code release.
 - New refusal `export_no_species_entry` (422; `context.species`, `context.species_entries`): the Cantera file would hold no species, which Cantera does not load. A file with species and no reaction is returned.
 - The phase names the `mixture-averaged` transport model only when every species in the file has transport data; `manifest.json` reports it under `transport.phase_model`.
 - The CHEMKIN export is unchanged. Both formats are written from one selection and gap pass.
-- No migration. `tckdb-schemas` 0.183.1 (route list, refusal code), `tckdb-client` 0.228.0 (`export_cantera`, `RejectionCode.EXPORT_NO_SPECIES_ENTRY`). Guide: `docs/guides/exporting_a_mechanism.md`.
+- No migration. `tckdb-schemas` 0.184.1 (route list, refusal code), `tckdb-client` 0.229.0 (`export_cantera`, `RejectionCode.EXPORT_NO_SPECIES_ENTRY`). Guide: `docs/guides/exporting_a_mechanism.md`.
 
 ## Collision parameters, resolution and path treatments of a network solve (Unreleased)
 

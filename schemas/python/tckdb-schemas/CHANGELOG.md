@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.184.1 - 2026-12-03
+
+No schema changed. The route list gains `POST /scientific/export/cantera` (curator or admin): the request body and refusals of `POST /scientific/export/chemkin`, answered with a zip of `mechanism.yaml` (Cantera YAML) and `manifest.json`. `export_no_reaction_direction` (422) is returned by both routes. The refusal-code list gains `export_no_species_entry` (422: the Cantera file would hold no species; `context` holds `species` and `species_entries`).
+
 ## 0.184.0 - 2026-12-03
 
 The `solve` block of `NetworkPDepUploadRequest` gains two optional lists, and `NetworkProtocolDeclaration` one optional statement.
