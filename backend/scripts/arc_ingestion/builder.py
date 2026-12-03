@@ -26,7 +26,7 @@ from .arkane_parser import (
     parse_arkane_kinetics_from_file,
 )
 from .extractor import ARCRunData, SpeciesInfo, TSInfo
-from .thermo_target import BRANCH_ROTORS_UNUSED, arc_thermo_target
+from .thermo_target import BRANCH_ROTORS_UNUSED, species_thermo_target
 
 
 def _read_xyz_text(xyz_path: Path) -> str:
@@ -424,20 +424,6 @@ def _build_species_payload(
         except Exception as e:
             print(f"  Warning: failed to parse statmech for {label}: {e}")
 
-    if thermo is not None:
-        rotors_used = len(arkane_conformer.hindered_rotors) if arkane_conformer else 0
-        branch, target_kind = arc_thermo_target(smiles or "", rotors_used=rotors_used, rotor_scans=0)
-        if arkane_conformer is None and branch == BRANCH_ROTORS_UNUSED:
-            # Without the Arkane conformer nothing says whether the thermo used the rotors.
-            raise ValueError(
-                f"thermo_target_required: {label} has rotors and no readable Arkane conformer, so "
-                "its thermodynamic_target cannot be stated."
-            )
-        target = {"kind": target_kind}
-        if target_kind == "single_conformer":
-            target["conformer_key"] = conformer["key"]
-        thermo["thermodynamic_target"] = target
-
     # Derive term symbol from multiplicity + linearity
     # TODO: pass point_group once output.yml parsing is wired up
     term = derive_term_symbol(
@@ -447,7 +433,7 @@ def _build_species_payload(
     if term is not None:
         species_entry["term_symbol"] = term
 
-    return {
+    payload = {
         "key": label,
         "species_entry": species_entry,
         "conformers": [conformer],
@@ -455,6 +441,16 @@ def _build_species_payload(
         "thermo": thermo,
         "statmech": statmech,
     }
+    if thermo is not None:
+        branch, target = species_thermo_target(payload)
+        if arkane_conformer is None and branch == BRANCH_ROTORS_UNUSED:
+            # Without the Arkane conformer nothing says whether the thermo used the rotors.
+            raise ValueError(
+                f"thermo_target_required: {label} has rotors and no readable Arkane conformer, so "
+                "its thermodynamic_target cannot be stated."
+            )
+        thermo["thermodynamic_target"] = target
+    return payload
 
 
 def _build_ts_payload(

@@ -12,7 +12,8 @@ no rotor and no ring                        ``equilibrium_ensemble``
 a ring and no rotor                         ``single_conformer``
 ==========================================  ======================
 
-The rule is ``scripts.arc_ingestion.thermo_target.arc_thermo_target``. A rotor
+The rule is ``scripts.arc_ingestion.thermo_target.species_thermo_target``, the
+one the ARC builder applies to the payload it builds. A rotor
 scan the statmech uses is a ``statmech.torsions`` entry treated as a hindered
 or free rotor; a rotor scan is a scan calculation in the payload. A
 ``single_conformer`` target names the species' conformer;
@@ -37,14 +38,9 @@ from typing import Any
 from rdkit import RDLogger
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.arc_ingestion.thermo_target import arc_thermo_target
+from scripts.arc_ingestion.thermo_target import species_thermo_target
 
 FIXTURE_ROOT = Path(__file__).resolve().parent
-ROTOR_TREATMENTS = frozenset({"hindered_rotor", "free_rotor"})
-
-
-class Undecided(ValueError):
-    """The payload does not carry enough to state a target for a species."""
 
 
 @dataclass(frozen=True)
@@ -57,37 +53,10 @@ class Decision:
     target: dict[str, Any]
 
 
-def _conformer_key(species: dict[str, Any]) -> str:
-    """The conformer the thermo uses: the only one, or the one whose optimisation the statmech cites."""
-    conformers = species.get("conformers") or []
-    if len(conformers) == 1:
-        return conformers[0]["key"]
-    cited = {
-        link["calculation_key"]
-        for block in (species.get("thermo") or {}, species.get("statmech") or {})
-        for link in block.get("source_calculations") or []
-        if link.get("role") == "opt"
-    }
-    matches = [c["key"] for c in conformers if (c.get("calculation") or {}).get("key") in cited]
-    if len(matches) != 1:
-        raise Undecided(f"{len(conformers)} conformers and no single one the thermo cites")
-    return matches[0]
-
-
 def decide(species: dict[str, Any]) -> Decision:
     """The target one species' thermo block states, from the payload's own content."""
-    smiles = species["species_entry"]["smiles"]
-    statmech = species.get("statmech") or {}
-    used = [t for t in statmech.get("torsions") or [] if t.get("treatment_kind") in ROTOR_TREATMENTS]
-    scans = [c for c in species.get("calculations") or [] if c.get("type") == "scan"]
-    try:
-        branch, kind = arc_thermo_target(smiles, rotors_used=len(used), rotor_scans=len(scans))
-    except ValueError as exc:
-        raise Undecided(str(exc)) from exc
-    target: dict[str, Any] = {"kind": kind}
-    if kind == "single_conformer":
-        target["conformer_key"] = _conformer_key(species)
-    return Decision(species["key"], smiles, branch, target)
+    branch, target = species_thermo_target(species)
+    return Decision(species["key"], species["species_entry"]["smiles"], branch, target)
 
 
 def payload_paths() -> list[Path]:
@@ -109,7 +78,7 @@ def apply(path: Path, *, write: bool) -> tuple[list[Decision], list[str], bool]:
             continue
         try:
             decision = decide(species)
-        except Undecided as exc:
+        except ValueError as exc:
             undecided.append(f"{species['key']}: {exc}")
             continue
         decisions.append(decision)

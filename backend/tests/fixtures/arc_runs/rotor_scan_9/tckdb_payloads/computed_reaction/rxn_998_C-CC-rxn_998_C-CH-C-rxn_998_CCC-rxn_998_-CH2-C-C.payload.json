@@ -3964,8 +3964,7 @@
         "s298_j_mol_k": 257.44978478396314,
         "enthalpy_reference_kind": "formation_298k",
         "thermodynamic_target": {
-          "kind": "single_conformer",
-          "conformer_key": "p1_rxn998CH2CC_conf0"
+          "kind": "equilibrium_ensemble"
         }
       }
     }

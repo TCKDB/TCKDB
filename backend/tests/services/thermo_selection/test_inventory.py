@@ -97,6 +97,9 @@ def test_an_undeclared_target_is_assessed_against_itself_not_counted_as_a_mismat
     after = h298_coverage_inventory(db_session)
     assert delta(after, before, "h298_not_applicable_reasons", "target_kind_mismatch") == 0
     assert delta(after, before, "h298_not_applicable_reasons", "thermodynamic_target_not_declared") == 1
+    assert delta(after, before, "h298_applicability", "unresolved") == 1
+    assert delta(after, before, "h298_applicability", "applicable") == 0
+    assert delta(after, before, "h298_applicability", "incompatible") == 0
 
 
 # -- a confirmed finding about a record's own source calculation ------------------------------------------------
