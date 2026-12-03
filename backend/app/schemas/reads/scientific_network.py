@@ -618,7 +618,7 @@ class NetworkSolveChannelTreatmentSummary(BaseModel):
 
     One row per treatment the depositor stated. ``transition_state_entry_ref`` is ``null`` for a barrierless
     path. ``high_pressure_kinetics_ref`` is the high-pressure-limit rate an ``inverse_laplace_transform`` started
-    from, and ``null`` for every other treatment.
+    from. It is ``null`` for every other treatment, and for a transform whose rate the read profile withholds.
     """
 
     channel_key: str

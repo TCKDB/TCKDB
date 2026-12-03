@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 119 | 27 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 418 | `backend/app/api/code_catalogue.py` |
-| **total** | **756** | |
+| Refusal codes a caller can receive | 420 | `backend/app/api/code_catalogue.py` |
+| **total** | **758** | |
 
 ## How a record is named
 
@@ -828,7 +828,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (326 codes)
+### HTTP 422 (328 codes)
 
 | Code | Names |
 | --- | --- |
@@ -968,6 +968,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `multiple_structure_queries` | a relationship — read `context` |
 | `n_imag_contradicts_minimum` | a relationship — read `context` |
 | `network_channel_high_pressure_kinetics_without_ilt` | a relationship — read `context` |
+| `network_channel_ilt_kinetics_not_citable` | a relationship — read `context` |
 | `network_channel_ilt_kinetics_not_high_pressure_limit` | a relationship — read `context` |
 | `network_channel_ilt_kinetics_reaction_mismatch` | a relationship — read `context` |
 | `network_channel_ilt_kinetics_required` | a relationship — read `context` |
@@ -994,6 +995,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_selection_population_too_large` | a relationship — read `context` |
 | `network_selection_snapshot_too_large` | a relationship — read `context` |
 | `network_solve_transport_no_lennard_jones` | a relationship — read `context` |
+| `network_solve_transport_not_citable` | a relationship — read `context` |
 | `network_solve_transport_species_mismatch` | a relationship — read `context` |
 | `network_solve_transport_species_outside_solve` | a relationship — read `context` |
 | `network_solve_transport_undeclared` | a relationship — read `context` |

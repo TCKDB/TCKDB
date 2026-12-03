@@ -995,6 +995,15 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Scientific check (block): A path treated by inverse Laplace transform cites a stored kinetics record of the path's own reaction whose pressure context is the high-pressure limit, and no other treatment cites one.
 - If your chemistry is legitimate: Deposit the high-pressure-limit rate of the path's reaction with pressure_context high_p_limit and cite it, or state the treatment that was used.
 
+<a id="c-network-channel-ilt-kinetics-not-citable"></a>
+
+#### `network_channel_ilt_kinetics_not_citable`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/services/network_solve_links.py`.
+- The body's `context` names the things involved.
+- Message: not found by the static search.
+- Note: The kinetics record a channel treatment cites is rejected or deprecated. context.review_status says which.
+
 <a id="c-network-channel-ilt-kinetics-not-high-pressure-limit"></a>
 
 #### `network_channel_ilt_kinetics_not_high_pressure_limit`
@@ -1130,6 +1139,15 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Note: The cited transport record holds no sigma and epsilon.
 - Scientific check (block): A transport record a solve cites for a species is a record of that species entry, holds a Lennard-Jones sigma and epsilon, and the species is a participant of a state of the network or a bath gas of the solve.
 - If your chemistry is legitimate: Cite a transport record of the species that holds the pair, or leave the link out.
+
+<a id="c-network-solve-transport-not-citable"></a>
+
+#### `network_solve_transport_not_citable`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/services/network_solve_links.py`.
+- The body's `context` names the things involved.
+- Message: not found by the static search.
+- Note: The transport record a solve cites by transport_ref is rejected or deprecated. context.review_status says which.
 
 <a id="c-network-solve-transport-species-mismatch"></a>
 

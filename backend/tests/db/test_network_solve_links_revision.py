@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from tests.db._migration_chain import script_directory
-from tests.db._resonance_seed import _alembic, _entry, _species, scratch_database
+from tests.db._resonance_seed import _alembic, _entry, _merge, _species, scratch_database
 
 REVISION = "d2a6f8c4e1b9"
 PREVIOUS = "b3e7a1d5c9f2"
@@ -104,3 +104,29 @@ def test_upgrade_adds_both_tables_with_their_guards_and_round_trips(scratch_db):
     _alembic("upgrade", REVISION, env)
     assert _schema(engine) == _PRESENT
     assert _transport_rows(engine) == stored
+
+
+def test_a_link_to_a_merged_species_entry_is_refused(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", REVISION, env)
+    transport = text(
+        "INSERT INTO transport (species_entry_id, scientific_origin, sigma_angstrom, epsilon_over_k_k) "
+        "VALUES (:e, CAST('computed' AS scientific_origin_kind), 3.33, 136.5) RETURNING id"
+    )
+    link = text("INSERT INTO network_solve_transport (solve_id, species_entry_id, transport_id) VALUES (:s, :e, :t)")
+    # One transaction, rolled back: a computed solve with no state energy is refused at commit.
+    with engine.connect() as conn:
+        transaction = conn.begin()
+        argon = _species(conn, "[Ar]", "XKRFYHLGVUSROY-UHFFFAOYSA-N", 1, identity_key=True)
+        survivor, loser = _entry(conn, argon, "[Ar]"), _entry(conn, argon, "[Ar]", isotope_key="40Ar")
+        of_survivor = conn.scalar(transport, {"e": survivor})
+        of_loser = conn.scalar(transport, {"e": loser})
+        network = conn.scalar(text("INSERT INTO network DEFAULT VALUES RETURNING id"))
+        solve = conn.scalar(text("INSERT INTO network_solve (network_id) VALUES (:n) RETURNING id"), {"n": network})
+        _merge(conn, "species_entry", loser, survivor)
+
+        with pytest.raises(Exception, match="names a merged-away species_entry row"), conn.begin_nested():
+            conn.execute(link, {"s": solve, "e": loser, "t": of_loser})
+        conn.execute(link, {"s": solve, "e": survivor, "t": of_survivor})
+        assert conn.scalar(text("SELECT count(*) FROM network_solve_transport")) == 1
+        transaction.rollback()

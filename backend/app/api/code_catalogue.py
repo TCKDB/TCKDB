@@ -1892,6 +1892,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/schemas/workflows/network_pdep_upload.py",
             shape=Shape.relationship,
             note="A channel treatment other than inverse_laplace_transform cites a high_pressure_kinetics_ref."),
+    ApiCode("network_channel_ilt_kinetics_not_citable", 422, Surface.coded_exception,
+            "backend/app/services/network_solve_links.py",
+            shape=Shape.relationship,
+            note=(
+                "The kinetics record a channel treatment cites is rejected or deprecated. "
+                "context.review_status says which."
+            )),
     ApiCode("network_channel_ilt_kinetics_not_high_pressure_limit", 422, Surface.coded_exception,
             "backend/app/services/network_solve_links.py",
             shape=Shape.relationship,
@@ -2064,6 +2071,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/network_solve_links.py",
             shape=Shape.relationship,
             note="The cited transport record holds no sigma and epsilon."),
+    ApiCode("network_solve_transport_not_citable", 422, Surface.coded_exception,
+            "backend/app/services/network_solve_links.py",
+            shape=Shape.relationship,
+            note=(
+                "The transport record a solve cites by transport_ref is rejected or deprecated. "
+                "context.review_status says which."
+            )),
     ApiCode("network_solve_transport_species_mismatch", 422, Surface.coded_exception,
             "backend/app/services/network_solve_links.py",
             shape=Shape.relationship,

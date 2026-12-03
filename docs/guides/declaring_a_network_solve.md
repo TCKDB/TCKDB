@@ -116,7 +116,12 @@ warning on the solve record; a `reported` solve is not asked.
   and with the same treatment.
 
 An `inverse_laplace_transform` cites the rate it started from as `high_pressure_kinetics_ref`: a stored kinetics
-record of the path's reaction whose `pressure_context` is `high_p_limit`. Deposit that rate first.
+record of the path's reaction whose `pressure_context` is `high_p_limit`. Deposit that rate first. The record may be
+of either direction of the reaction, and the forward and the reverse channel of a path cite the same one.
+
+A cited transport or kinetics record that is rejected or deprecated is refused. If a cited record is rejected or
+deprecated after the solve was deposited, a curated read leaves the collision-parameter row out, and keeps the path
+treatment with `high_pressure_kinetics_ref` null.
 
 Refusals (422 unless noted):
 
@@ -124,6 +129,7 @@ Refusals (422 unless noted):
 |---|---|
 | `network_solve_transport_undeclared` | no `transport` block on the species and no `transport_ref` |
 | `unknown_transport_ref` (404) | `transport_ref` names no transport record |
+| `network_solve_transport_not_citable` | the transport record is rejected or deprecated |
 | `network_solve_transport_species_mismatch` | the transport record belongs to another species entry |
 | `network_solve_transport_no_lennard_jones` | the transport record holds no sigma and epsilon |
 | `network_solve_transport_species_outside_solve` | the species is in no state of the network and is not a bath gas |
@@ -132,6 +138,7 @@ Refusals (422 unless noted):
 | `network_channel_ilt_kinetics_required` | `inverse_laplace_transform` without `high_pressure_kinetics_ref` |
 | `network_channel_high_pressure_kinetics_without_ilt` | another treatment with `high_pressure_kinetics_ref` |
 | `unknown_kinetics_ref` (404) | `high_pressure_kinetics_ref` names no kinetics record |
+| `network_channel_ilt_kinetics_not_citable` | the rate is rejected or deprecated |
 | `network_channel_ilt_kinetics_reaction_mismatch` | the rate is of another reaction |
 | `network_channel_ilt_kinetics_not_high_pressure_limit` | the rate's `pressure_context` is not `high_p_limit` |
 

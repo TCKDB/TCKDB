@@ -86,7 +86,12 @@ TRANSPORT_INCLUDES = frozenset({"source_calculations", "review", "all"})
 NETWORK_INCLUDES = frozenset(
     {"species", "reactions", "states", "channels", "solves", "kinetics", "source_calculations", "review", "all"}
 )
-NETWORK_SOLVE_INCLUDES = frozenset({"bath_gas", "energy_transfer", "kinetics", "source_calculations", "review", "all"})
+NETWORK_SOLVE_INCLUDES = frozenset(
+    {
+        "bath_gas", "energy_transfer", "state_energies", "channel_barriers", "collision_parameters",
+        "channel_treatments", "kinetics", "source_calculations", "review", "all",
+    }
+)
 NETWORK_KINETICS_INCLUDES = frozenset({"coefficients", "plog", "points", "source_calculations", "review", "all"})
 LITERATURE_RECORD_INCLUDES = frozenset({"review", "all"})
 FSF_INCLUDES = frozenset({"literature", "used_by", "all"})

@@ -6,6 +6,8 @@ Every refusal is read from ``response.json()["code"]`` and every stored row is r
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import func, select
@@ -17,6 +19,7 @@ from app.api.deps import get_write_db
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
+    KineticsDirection,
     NetworkChannelRateTreatment,
     PressureContext,
     RecordReviewStatus,
@@ -34,9 +37,10 @@ from app.db.models.network_pdep import (
 from app.db.models.reaction import ReactionEntry
 from app.db.models.species import SpeciesEntry
 from app.db.models.transport import Transport
+from app.services.network_solve_links import persist_solve_transport_links
 from app.services.record_review import ensure_record_review, set_record_review_status
 from tests.services.scientific_read._factories import make_kinetics
-from tests.workflows.test_network_pdep_upload import _full_payload, _reported_payload
+from tests.workflows.test_network_pdep_upload import _full_payload, _parallel_path_payload, _reported_payload
 
 URL = "/api/v1/uploads/networks/pdep"
 
@@ -618,6 +622,216 @@ def test_no_network_is_left_by_a_refused_link(client, db_session) -> None:
     payload["solve"]["transport_sources"] = [{"species_key": "ethylperoxy"}]
     _refused(client, payload)
     assert db_session.scalar(select(func.count()).select_from(Network)) == before
+
+
+# ---------------------------------------------------------------------------
+# The review status of a cited record
+# ---------------------------------------------------------------------------
+
+_REJECTED = (RecordReviewStatus.rejected,)
+_DEPRECATED = (RecordReviewStatus.approved, RecordReviewStatus.deprecated)
+
+
+def _move(db_session, record_type: SubmissionRecordType, record_id: int, *statuses: RecordReviewStatus) -> None:
+    actor = db_session.scalars(select(AppUser).where(AppUser.username == "solve-links-status")).first()
+    if actor is None:
+        actor = AppUser(username="solve-links-status", role=AppUserRole.curator)
+        db_session.add(actor)
+        db_session.flush()
+    ensure_record_review(db_session, record_type=record_type, record_id=record_id)
+    for status in statuses:
+        set_record_review_status(db_session, record_type=record_type, record_id=record_id, status=status, actor=actor)
+    db_session.flush()
+
+
+@pytest.mark.parametrize("statuses", [_REJECTED, _DEPRECATED], ids=["rejected", "deprecated"])
+def test_a_rejected_or_deprecated_transport_record_cannot_be_cited(client, db_session, statuses) -> None:
+    first = _give_transport(_full_payload(), "ethylperoxy", block={"sigma_angstrom": 4.25, "epsilon_over_k_k": 310.0})
+    _post(client, first)
+    ref = _transport_ref_of(db_session, "ethylperoxy", first)
+    transport = db_session.scalars(select(Transport).where(Transport.public_ref == ref)).one()
+    _move(db_session, SubmissionRecordType.transport, transport.id, *statuses)
+
+    second = _full_payload()
+    second["solve"]["transport_sources"] = [{"species_key": "ethylperoxy", "transport_ref": ref}]
+    body = _refused(client, second)
+    assert body["code"] == "network_solve_transport_not_citable"
+    assert body["context"] == {
+        "field": "solve.transport_sources[0].transport_ref",
+        "transport_ref": ref,
+        "review_status": statuses[-1].value,
+    }
+
+
+@pytest.mark.parametrize("statuses", [_REJECTED, _DEPRECATED], ids=["rejected", "deprecated"])
+def test_a_rejected_or_deprecated_rate_cannot_be_cited(client, db_session, statuses) -> None:
+    kinetics = _high_pressure_rate(client, db_session)
+    _move(db_session, SubmissionRecordType.kinetics, kinetics.id, *statuses)
+    body = _refused(client, _ilt_payload(kinetics.public_ref))
+    assert body["code"] == "network_channel_ilt_kinetics_not_citable"
+    assert body["context"] == {
+        "field": "solve.channel_treatments[0].high_pressure_kinetics_ref",
+        "kinetics_ref": kinetics.public_ref,
+        "review_status": statuses[-1].value,
+    }
+
+
+def test_a_record_under_review_can_be_cited(client, db_session) -> None:
+    kinetics = _high_pressure_rate(client, db_session)
+    _move(db_session, SubmissionRecordType.kinetics, kinetics.id, RecordReviewStatus.under_review)
+    _post(client, _ilt_payload(kinetics.public_ref))
+
+
+_SECTIONS = "include=collision_parameters&include=channel_treatments"
+
+
+def _solve_citing_one_link_and_one_rate(client, db_session):
+    """An approved solve whose only transport link and only cited rate are then moved to ``statuses`` by the caller."""
+    kinetics = _high_pressure_rate(client, db_session)
+    payload = _give_transport(_ilt_payload(kinetics.public_ref), "ethylperoxy")
+    payload["solve"]["transport_sources"] = [{"species_key": "ethylperoxy"}]
+    _post(client, payload)
+    solve = _solve(db_session)
+    (link,) = db_session.scalars(select(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve.id)).all()
+    _move(db_session, SubmissionRecordType.network_solve, solve.id, RecordReviewStatus.approved)
+    return solve, db_session.get(Transport, link.transport_id), kinetics
+
+
+def _served_solve(client, solve: NetworkSolve, profile: str, *, search: bool) -> tuple[dict, str]:
+    base = "/api/v1/scientific/network-solves"
+    if search:
+        response = client.get(f"{base}/search?network_solve_ref={solve.public_ref}&{_SECTIONS}&profile={profile}")
+        assert response.status_code == 200, response.text[:800]
+        (record,) = response.json()["records"]
+    else:
+        response = client.get(f"{base}/{solve.public_ref}?{_SECTIONS}&profile={profile}")
+        assert response.status_code == 200, response.text[:800]
+        record = response.json()["record"]
+    return record, response.text
+
+
+@pytest.mark.parametrize("search", [False, True], ids=["detail", "search"])
+@pytest.mark.parametrize("statuses", [_REJECTED, _DEPRECATED], ids=["rejected", "deprecated"])
+def test_records_hidden_after_the_deposit_are_withheld_and_the_path_keeps_its_treatment(
+    client, db_session, statuses, search
+) -> None:
+    solve, transport, kinetics = _solve_citing_one_link_and_one_rate(client, db_session)
+    _move(db_session, SubmissionRecordType.transport, transport.id, *statuses)
+    _move(db_session, SubmissionRecordType.kinetics, kinetics.id, *statuses)
+    paths = {("association_path", "inverse_laplace_transform"), ("dissociation_path", "inverse_laplace_transform")}
+
+    record, _ = _served_solve(client, solve, "exploratory", search=search)
+    assert record["available_sections"]["has_collision_parameters"] is True
+    assert record["available_sections"]["has_channel_treatments"] is True
+    assert [row["transport_ref"] for row in record["collision_parameters"]] == [transport.public_ref]
+    assert {(row["channel_key"], row["treatment"]) for row in record["channel_treatments"]} == paths
+    assert {row["high_pressure_kinetics_ref"] for row in record["channel_treatments"]} == {kinetics.public_ref}
+
+    record, text_ = _served_solve(client, solve, "curated", search=search)
+    assert record["available_sections"]["has_collision_parameters"] is False
+    assert record["collision_parameters"] == []
+    # The path is still treated: only the pointer to the hidden rate is withheld.
+    assert record["available_sections"]["has_channel_treatments"] is True
+    assert {(row["channel_key"], row["treatment"]) for row in record["channel_treatments"]} == paths
+    assert [row["high_pressure_kinetics_ref"] for row in record["channel_treatments"]] == [None, None]
+    assert all(row["reaction_entry_ref"] and row["path_kind"] == "barrierless" for row in record["channel_treatments"])
+    assert kinetics.public_ref not in text_
+    assert transport.public_ref not in text_
+
+
+# ---------------------------------------------------------------------------
+# One path, one treatment
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("direction", [KineticsDirection.forward, KineticsDirection.reverse])
+def test_a_rate_of_either_direction_of_the_reaction_is_accepted(client, db_session, direction) -> None:
+    _post(client, _full_payload(include_solve=False))
+    kinetics = make_kinetics(
+        db_session,
+        reaction_entry=_reaction_entry_of(db_session, "association_path"),
+        pressure_context=PressureContext.high_p_limit,
+        direction=direction,
+    )
+    _post(client, _ilt_payload(kinetics.public_ref))
+    rows = db_session.scalars(
+        select(NetworkSolveChannelTreatment).where(NetworkSolveChannelTreatment.solve_id == _solve(db_session).id)
+    ).all()
+    assert [row.high_pressure_kinetics_id for row in rows] == [kinetics.id, kinetics.id]
+
+
+def test_two_transition_states_of_one_reaction_may_state_different_treatments(client, db_session) -> None:
+    payload = _parallel_path_payload()
+    payload["solve"]["channel_treatments"] = [
+        {**_ELIMINATION, "treatment": "rrkm"},
+        {**_ELIMINATION, "transition_state_key": "ts_elim_anti", "treatment": "variational_tst"},
+    ]
+    _post(client, payload)
+    rows = db_session.scalars(
+        select(NetworkSolveChannelTreatment).where(NetworkSolveChannelTreatment.solve_id == _solve(db_session).id)
+    ).all()
+    assert sorted(row.treatment.value for row in rows) == ["rrkm", "variational_tst"]
+
+
+def test_forward_and_reverse_of_one_path_cannot_cite_different_rates(client, db_session) -> None:
+    one = _high_pressure_rate(client, db_session)
+    other = make_kinetics(
+        db_session,
+        reaction_entry=_reaction_entry_of(db_session, "association_path"),
+        pressure_context=PressureContext.high_p_limit,
+        a=3.4e-11,
+    )
+    assert one.public_ref != other.public_ref
+    payload = _ilt_payload(one.public_ref)
+    payload["solve"]["channel_treatments"][1]["high_pressure_kinetics_ref"] = other.public_ref
+    body = _refused(client, payload)
+    assert body["code"] == "network_channel_treatment_inconsistent"
+    assert body["context"] == {
+        "field": "solve.channel_treatments[1]",
+        "other_field": "solve.channel_treatments[0]",
+        "treatment": "inverse_laplace_transform",
+        "other_treatment": "inverse_laplace_transform",
+    }
+
+
+def test_a_path_listed_twice_is_refused(client) -> None:
+    payload = _full_payload()
+    payload["solve"]["channel_treatments"] = [
+        {**_ASSOCIATION, "treatment": "phase_space_theory"},
+        {**_ASSOCIATION, "treatment": "phase_space_theory"},
+    ]
+    response = client.post(URL, json=payload)
+    assert response.status_code == 422, response.text[:800]
+    assert "channel_treatments must be unique by (channel_key, micro_reaction_key, transition_state_key)" in response.text
+
+
+def test_a_species_key_listed_twice_is_refused(client) -> None:
+    payload = _give_transport(_full_payload(), "ethylperoxy")
+    payload["solve"]["transport_sources"] = [{"species_key": "ethylperoxy"}, {"species_key": "ethylperoxy"}]
+    response = client.post(URL, json=payload)
+    assert response.status_code == 422, response.text[:800]
+    assert "transport_sources must name each species_key at most once" in response.text
+
+
+def test_two_keys_of_one_species_entry_cannot_both_be_linked(client, db_session) -> None:
+    _post(client, _give_transport(_full_payload(), "ethylperoxy"))
+    solve = _solve(db_session)
+    transport = db_session.scalars(select(Transport).order_by(Transport.id.desc())).first()
+    entry = db_session.get(SpeciesEntry, transport.species_entry_id)
+    before = db_session.scalar(select(func.count()).select_from(NetworkSolveTransport))
+    with pytest.raises(ValueError, match="listed more than once"), db_session.begin_nested():
+        persist_solve_transport_links(
+            db_session,
+            solve=solve,
+            sources=[
+                SimpleNamespace(species_key="first_key", transport_ref=None),
+                SimpleNamespace(species_key="second_key", transport_ref=None),
+            ],
+            species_key_to_entry={"first_key": entry, "second_key": entry},
+            transport_by_species_key={"first_key": transport, "second_key": transport},
+            solve_species_entry_ids={entry.id},
+        )
+    assert db_session.scalar(select(func.count()).select_from(NetworkSolveTransport)) == before
 
 
 # ---------------------------------------------------------------------------

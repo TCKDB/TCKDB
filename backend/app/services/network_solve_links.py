@@ -14,7 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError
-from app.db.models.common import NetworkChannelRateTreatment, PressureContext
+from app.db.models.common import (
+    NetworkChannelRateTreatment,
+    PressureContext,
+    RecordReviewStatus,
+    SubmissionRecordType,
+)
 from app.db.models.kinetics import Kinetics
 from app.db.models.network_pdep import (
     NetworkChannel,
@@ -30,6 +35,7 @@ from app.services.local_key_resolution import (
     resolve_species_key,
     resolve_transition_state_key,
 )
+from app.services.record_review import get_record_review
 from app.services.upload_reference import (
     W_UNKNOWN_KINETICS_REF,
     W_UNKNOWN_TRANSPORT_REF,
@@ -37,9 +43,11 @@ from app.services.upload_reference import (
 )
 
 __all__ = [
+    "W_NETWORK_CHANNEL_ILT_KINETICS_NOT_CITABLE",
     "W_NETWORK_CHANNEL_ILT_KINETICS_NOT_HIGH_PRESSURE_LIMIT",
     "W_NETWORK_CHANNEL_ILT_KINETICS_REACTION_MISMATCH",
     "W_NETWORK_CHANNEL_TREATMENT_INCONSISTENT",
+    "W_NETWORK_SOLVE_TRANSPORT_NOT_CITABLE",
     "W_NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES",
     "W_NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH",
     "W_NETWORK_SOLVE_TRANSPORT_SPECIES_OUTSIDE_SOLVE",
@@ -64,10 +72,33 @@ W_NETWORK_CHANNEL_TREATMENT_INCONSISTENT = "network_channel_treatment_inconsiste
 W_NETWORK_CHANNEL_ILT_KINETICS_REACTION_MISMATCH = "network_channel_ilt_kinetics_reaction_mismatch"
 #: The kinetics record an inverse Laplace transform cites is not declared a high-pressure-limit rate.
 W_NETWORK_CHANNEL_ILT_KINETICS_NOT_HIGH_PRESSURE_LIMIT = "network_channel_ilt_kinetics_not_high_pressure_limit"
+#: The cited transport record is rejected or deprecated.
+W_NETWORK_SOLVE_TRANSPORT_NOT_CITABLE = "network_solve_transport_not_citable"
+#: The kinetics record an inverse Laplace transform cites is rejected or deprecated.
+W_NETWORK_CHANNEL_ILT_KINETICS_NOT_CITABLE = "network_channel_ilt_kinetics_not_citable"
+
+#: A record at one of these is withheld from a curated read, so a link to it would not be shown there.
+_NOT_CITABLE = (RecordReviewStatus.rejected, RecordReviewStatus.deprecated)
 
 
 def _refuse(code: str, detail: str, **context: Any) -> CodedValueError:
     return CodedValueError(code, detail, context=context, message_prefix=False)
+
+
+def _assert_citable(
+    session: Session, record_type: SubmissionRecordType, record_id: int, *, code: str, field: str, **context: Any
+) -> None:
+    """Refuse a cited record whose review status is rejected or deprecated."""
+    review = get_record_review(session, record_type=record_type, record_id=record_id)
+    if review is not None and review.status in _NOT_CITABLE:
+        raise _refuse(
+            code,
+            f"{field}: the cited {record_type.value} record is {review.status.value}, and a solve cannot cite a "
+            "rejected or deprecated record. Cite a record that is not withdrawn.",
+            field=field,
+            **context,
+            review_status=review.status.value,
+        )
 
 
 def assert_lennard_jones_of_species(transport: Transport, species_entry_id: int, *, field: str, species_key: str) -> None:
@@ -142,6 +173,14 @@ def persist_solve_transport_links(
                     ref=source.transport_ref,
                     remedy="Deposit the transport record first, or correct the ref.",
                 )
+            _assert_citable(
+                session,
+                SubmissionRecordType.transport,
+                transport.id,
+                code=W_NETWORK_SOLVE_TRANSPORT_NOT_CITABLE,
+                field=f"{field}.transport_ref",
+                transport_ref=transport.public_ref,
+            )
         assert_lennard_jones_of_species(transport, entry_id, field=field, species_key=source.species_key)
         session.add(NetworkSolveTransport(solve_id=solve.id, species_entry_id=entry_id, transport_id=transport.id))
 
@@ -236,6 +275,14 @@ def persist_solve_channel_treatments(
                     ref=item.high_pressure_kinetics_ref,
                     remedy="Deposit the high-pressure-limit rate first, or correct the ref.",
                 )
+            _assert_citable(
+                session,
+                SubmissionRecordType.kinetics,
+                kinetics.id,
+                code=W_NETWORK_CHANNEL_ILT_KINETICS_NOT_CITABLE,
+                field=f"{field}.high_pressure_kinetics_ref",
+                kinetics_ref=kinetics.public_ref,
+            )
             assert_high_pressure_limit_rate_of(
                 kinetics, reaction_entry.reaction_id, field=f"{field}.high_pressure_kinetics_ref"
             )

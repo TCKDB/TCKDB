@@ -1645,7 +1645,7 @@ def _channel_treatment_rows(solve_id: int, stmt, *, detail: bool):
     """``stmt`` over the solve's channel treatments.
 
     A path's transition-state entry is shown as a channel barrier's is: the record floor for a list row, the evidence
-    rule for a served solve detail. The cited kinetics record follows the evidence rule on both.
+    rule for a served solve detail. A row whose cited kinetics record is withheld stays: the path is still treated.
     """
     stmt = (
         stmt.select_from(NetworkSolveChannelTreatment)
@@ -1657,11 +1657,15 @@ def _channel_treatment_rows(solve_id: int, stmt, *, detail: bool):
     )
     entry_id = NetworkChannelMicroReaction.transition_state_entry_id
     entry_shown = shown_predicate(entry_id, SubmissionRecordType.transition_state_entry, detail=detail)
-    stmt = where_visible(stmt, None if entry_shown is None else or_(entry_id.is_(None), entry_shown))
-    return where_visible(
-        stmt,
-        linked_evidence_predicate(NetworkSolveChannelTreatment.high_pressure_kinetics_id, SubmissionRecordType.kinetics),
-    )
+    return where_visible(stmt, None if entry_shown is None else or_(entry_id.is_(None), entry_shown))
+
+
+def _cited_rate_join():
+    """``kinetics.id = high_pressure_kinetics_id`` that holds only for a rate the evidence rule shows, so the ref of a
+    rejected or deprecated rate reads as null on a row that is kept."""
+    on = Kinetics.id == NetworkSolveChannelTreatment.high_pressure_kinetics_id
+    visible = linked_evidence_predicate(Kinetics.id, SubmissionRecordType.kinetics)
+    return on if visible is None else and_(on, visible)
 
 
 def _build_channel_treatments_for_solve(
@@ -1684,7 +1688,7 @@ def _build_channel_treatments_for_solve(
         .outerjoin(
             TransitionStateEntry, TransitionStateEntry.id == NetworkChannelMicroReaction.transition_state_entry_id
         )
-        .outerjoin(Kinetics, Kinetics.id == NetworkSolveChannelTreatment.high_pressure_kinetics_id)
+        .outerjoin(Kinetics, _cited_rate_join())
         .order_by(NetworkChannel.channel_key, ReactionEntry.public_ref, TransitionStateEntry.public_ref)
     ).all()
     return [

@@ -40348,7 +40348,7 @@
         "type": "object"
       },
       "NetworkSolveChannelTreatmentSummary": {
-        "description": "How a solve obtained the microcanonical rate of one channel path.\n\nOne row per treatment the depositor stated. ``transition_state_entry_ref`` is ``null`` for a barrierless\npath. ``high_pressure_kinetics_ref`` is the high-pressure-limit rate an ``inverse_laplace_transform`` started\nfrom, and ``null`` for every other treatment.",
+        "description": "How a solve obtained the microcanonical rate of one channel path.\n\nOne row per treatment the depositor stated. ``transition_state_entry_ref`` is ``null`` for a barrierless\npath. ``high_pressure_kinetics_ref`` is the high-pressure-limit rate an ``inverse_laplace_transform`` started\nfrom. It is ``null`` for every other treatment, and for a transform whose rate the read profile withholds.",
         "properties": {
           "channel_key": {
             "title": "Channel Key",
