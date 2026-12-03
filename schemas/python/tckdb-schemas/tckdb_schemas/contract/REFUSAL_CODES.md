@@ -1127,8 +1127,6 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/schemas/workflows/network_pdep_upload.py`.
 - Message: not found by the static search.
 - Note: A computed solve states no bath gas; context names the field.
-- Scientific check (block): A computed solve states the master-equation program with its version, the method that reduced the master equation, and the bath gas.
-- If your chemistry is legitimate: State the missing setting. Rates transcribed from a publication are deposited as a reported solve, which is asked for none of the three.
 
 <a id="c-network-solve-method-missing"></a>
 
@@ -1137,8 +1135,6 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/schemas/workflows/network_pdep_upload.py`.
 - Message: not found by the static search.
 - Note: A computed solve states no me_method; context names the field.
-- Scientific check (block): A computed solve states the master-equation program with its version, the method that reduced the master equation, and the bath gas.
-- If your chemistry is legitimate: State the missing setting. Rates transcribed from a publication are deposited as a reported solve, which is asked for none of the three.
 
 <a id="c-network-solve-method-note-missing"></a>
 
@@ -1147,8 +1143,6 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/schemas/workflows/network_pdep_upload.py`.
 - Message: "me_method 'other' needs solve.note to say which method was used."
 - Note: me_method is 'other' and the solve has no note saying which method; asked of every solve kind.
-- Scientific check (block): A solve whose method is 'other' names the method in its note.
-- If your chemistry is legitimate: Name the method in solve.note, or leave me_method out of a reported solve.
 
 <a id="c-network-solve-reported-requires-literature"></a>
 
@@ -1166,8 +1160,6 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/schemas/workflows/network_pdep_upload.py`.
 - Message: not found by the static search.
 - Note: A computed solve names no software_release, or one with no version; context names the field.
-- Scientific check (block): A computed solve states the master-equation program with its version, the method that reduced the master equation, and the bath gas.
-- If your chemistry is legitimate: State the missing setting. Rates transcribed from a publication are deposited as a reported solve, which is asked for none of the three.
 
 <a id="c-network-solve-transport-no-lennard-jones"></a>
 

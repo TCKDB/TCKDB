@@ -1759,38 +1759,6 @@ CHECK_AN_INVERSE_LAPLACE_TRANSFORM_CITES_A_HIGH_PRESSURE_LIMIT_RATE = Scientific
     ),
 )
 
-CHECK_A_COMPUTED_SOLVE_STATES_ITS_SOFTWARE_METHOD_AND_BATH_GAS = ScientificCheck(
-    group="Settings of a network solve",
-    sort_key=5,
-    code=(
-        network_pdep_upload.W_NETWORK_SOLVE_SOFTWARE_MISSING,
-        network_pdep_upload.W_NETWORK_SOLVE_METHOD_MISSING,
-        network_pdep_upload.W_NETWORK_SOLVE_BATH_GAS_MISSING,
-    ),
-    asserts=(
-        "A computed solve states the master-equation program with its version, the method that reduced the "
-        "master equation, and the bath gas."
-    ),
-    tier=CheckTier.block,
-    channel=CodeChannel.error_envelope,
-    enforced_by=(PythonCheck(network_pdep_upload.NetworkSolveIn._require_computed_settings),),
-    escape_hatch=(
-        "State the missing setting. Rates transcribed from a publication are deposited as a reported solve, "
-        "which is asked for none of the three."
-    ),
-)
-
-CHECK_AN_UNLISTED_SOLVE_METHOD_IS_NAMED_IN_THE_NOTE = ScientificCheck(
-    group="Settings of a network solve",
-    sort_key=6,
-    code=network_pdep_upload.W_NETWORK_SOLVE_METHOD_NOTE_MISSING,
-    asserts="A solve whose method is 'other' names the method in its note.",
-    tier=CheckTier.block,
-    channel=CodeChannel.error_envelope,
-    enforced_by=(PythonCheck(network_pdep_upload.NetworkSolveIn.validate_method_statements),),
-    escape_hatch="Name the method in solve.note, or leave me_method out of a reported solve.",
-)
-
 
 # ---------------------------------------------------------------------------
 # Collection
