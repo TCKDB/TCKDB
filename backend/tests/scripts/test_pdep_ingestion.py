@@ -28,6 +28,7 @@ from app.db.models.calculation import (
     CalculationSPResult,
 )
 from app.db.models.common import CalculationType, NetworkEnergyTransferScope, NetworkSolveMethod
+from app.db.models.literature import Literature
 from app.db.models.network import NetworkReaction, NetworkSpecies
 from app.db.models.network_pdep import (
     NetworkChannel,
@@ -1239,40 +1240,206 @@ def test_a_run_that_states_no_method_states_none_and_is_refused(tmp_path) -> Non
     assert error["ctx"]["error"].code == "network_solve_method_missing"
 
 
-def test_each_collision_model_becomes_a_transport_block_and_a_transport_source() -> None:
+TRANSPORT_SOURCES = Path(__file__).parents[1] / "fixtures" / "pdep" / "hydrazine_mrci_transport_sources.json"
+
+_JASPER_MILLER_2014 = {
+    "kind": "article",
+    "title": (
+        "Lennard-Jones parameters for combustion and chemical kinetics modeling from "
+        "full-dimensional intermolecular potentials"
+    ),
+    "journal": "Combust. Flame",
+    "year": 2014,
+    "volume": "161",
+    "pages": "101",
+}
+_ONEDMIN = "(OneDMin, N2 as bath gas, DF-MP2/aug-cc-pVDZ potential)"
+
+
+def _declared_payload():
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
+    return build_network_pdep_payload(FIXTURE_DIR, transport_declaration=load_transport_declaration(TRANSPORT_SOURCES))
+
+
+def test_without_a_declaration_the_builder_invents_no_origin_and_the_coverage_names_each_species() -> None:
     payload, gap = build_network_pdep_payload(FIXTURE_DIR)
+    assert [s["key"] for s in payload["species"] if "transport" in s] == []
+    assert "transport_sources" not in payload["solve"]
+    assert gap.transport_declared == []
+    assert sorted(gap.transport_undeclared) == ["H2", "H2NN", "N2H4", "nitrogen"]
+    request = NetworkPDepUploadRequest.model_validate(payload)
+    assert request.solve.transport_sources == []
+
+
+def test_a_declared_species_gets_its_declared_origin_note_and_literature_and_the_inputs_numbers() -> None:
+    payload, gap = _declared_payload()
     transport = {s["key"]: s.get("transport") for s in payload["species"]}
-    note = "Read from the collisionModel of the Arkane input, which does not say how the parameters were obtained."
 
     # sigma in angstrom as written; epsilon in J/mol divided by the gas constant.
     assert transport["N2H4"] == {
-        "scientific_origin": "estimated",
+        "scientific_origin": "computed",
         "sigma_angstrom": 3.62,
         "epsilon_over_k_k": pytest.approx(2866.18 / _GAS_CONSTANT, rel=1e-12),
-        "note": note,
+        "literature": _JASPER_MILLER_2014,
+        "note": (
+            f"Sigma and epsilon equal the N2H4 entry of the RMG-database transport library OneDMinN2 {_ONEDMIN}; "
+            "the input gives sigma to three significant figures (3.62, library 3.617)."
+        ),
     }
     assert transport["N2H4"]["epsilon_over_k_k"] == pytest.approx(344.7222, abs=1e-4)
-    assert transport["H2NN"]["sigma_angstrom"] == 3.47
-    assert transport["H2NN"]["epsilon_over_k_k"] == pytest.approx(3222.33 / _GAS_CONSTANT, rel=1e-12)
-    assert transport["H2"]["sigma_angstrom"] == 2.92
-    assert transport["H2"]["epsilon_over_k_k"] == pytest.approx(315.95 / _GAS_CONSTANT, rel=1e-12)
+    assert transport["H2NN"] == {
+        "scientific_origin": "computed",
+        "sigma_angstrom": 3.47,
+        "epsilon_over_k_k": pytest.approx(3222.33 / _GAS_CONSTANT, rel=1e-12),
+        "literature": _JASPER_MILLER_2014,
+        "note": (
+            f"Sigma and epsilon equal the H2NN(S) entry of the RMG-database transport library OneDMinN2 {_ONEDMIN}; "
+            "the input gives sigma to three significant figures (3.47, library 3.467)."
+        ),
+    }
     # The bath gas gives epsilon in K and the other TransportData quantities; 0 C*m is 0 D.
     assert transport["nitrogen"] == {
-        "scientific_origin": "estimated",
+        "scientific_origin": "computed",
         "sigma_angstrom": 3.461,
         "epsilon_over_k_k": 322.846,
         "dipole_debye": 0.0,
         "polarizability_angstrom3": 1.76,
         "rotational_relaxation": 4.0,
-        "note": note + " Its comment reads: Jasper, ANL",
+        "literature": _JASPER_MILLER_2014,
+        "note": (
+            f"Sigma and epsilon equal the N2 entry of the RMG-database transport library OneDMinN2 {_ONEDMIN}. "
+            "The dipole moment, polarizability and rotational relaxation number in the input are not that entry's "
+            "(library: 1.781 D, 0 A^3, 1.0). Comment in the Arkane input: Jasper, ANL"
+        ),
     }
+    # H2 has no declaration: no block, not cited, named in the coverage.
+    assert transport["H2"] is None
+    assert sorted(gap.transport_declared) == ["H2NN", "N2H4", "nitrogen"]
+    assert gap.transport_undeclared == ["H2"]
     assert payload["solve"]["transport_sources"] == [
-        {"species_key": "H2"},
         {"species_key": "H2NN"},
         {"species_key": "N2H4"},
         {"species_key": "nitrogen"},
     ]
     assert gap.followups == []
+    NetworkPDepUploadRequest.model_validate(payload)
+
+
+def test_a_declaration_without_note_or_literature_states_only_the_origin(tmp_path) -> None:
+    from tckdb_schemas.enums import ScientificOriginKind
+
+    from scripts.pdep_ingestion.builder import TransportDeclaration, load_transport_declaration
+
+    declaration_file = tmp_path / "sources.json"
+    declaration_file.write_text('{"N2H4": {"scientific_origin": "experimental"}}')
+    payload, gap = build_network_pdep_payload(
+        FIXTURE_DIR, transport_declaration=load_transport_declaration(declaration_file)
+    )
+    block = next(s for s in payload["species"] if s["key"] == "N2H4")["transport"]
+    assert block == {
+        "scientific_origin": "experimental",
+        "sigma_angstrom": 3.62,
+        "epsilon_over_k_k": pytest.approx(2866.18 / _GAS_CONSTANT, rel=1e-12),
+    }
+    assert payload["solve"]["transport_sources"] == [{"species_key": "N2H4"}]
+    assert sorted(gap.transport_undeclared) == ["H2", "H2NN", "nitrogen"]
+    assert load_transport_declaration(declaration_file) == {"N2H4": TransportDeclaration(ScientificOriginKind.experimental)}
+
+
+def test_a_declared_label_the_run_does_not_contain_is_an_error(tmp_path) -> None:
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
+    declaration_file = tmp_path / "sources.json"
+    declaration_file.write_text(
+        '{"N2H4": {"scientific_origin": "computed"}, "N2H5": {"scientific_origin": "computed"}}'
+    )
+    with pytest.raises(ValueError, match=r"names \['N2H5'\], which the Arkane input does not define"):
+        build_network_pdep_payload(FIXTURE_DIR, transport_declaration=load_transport_declaration(declaration_file))
+
+
+def test_a_declaration_for_a_species_whose_input_states_no_parameters_is_reported_not_dropped(tmp_path) -> None:
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
+    run = _copied_run(tmp_path)
+    _rewrite(
+        run / "input.py",
+        "        collisionModel = TransportData(sigma=(3.62,'angstrom'), epsilon=(2866.18,'J/mol')),\n",
+        "",
+    )
+    declaration_file = tmp_path / "sources.json"
+    declaration_file.write_text('{"N2H4": {"scientific_origin": "computed"}}')
+    payload, gap = build_network_pdep_payload(run, transport_declaration=load_transport_declaration(declaration_file))
+    assert "transport" not in next(s for s in payload["species"] if s["key"] == "N2H4")
+    assert any(item.startswith("transport declaration for N2H4 gave no transport block") for item in gap.followups)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("[]", "expected a JSON object mapping species labels"),
+        ('{"N2H4": "computed"}', "'N2H4': expected an object"),
+        ('{"N2H4": {}}', "scientific_origin must be one of"),
+        ('{"N2H4": {"scientific_origin": "measured"}}', "got 'measured'"),
+        ('{"N2H4": {"scientific_origin": "computed", "sigma_angstrom": 3.6}}', r"unknown keys \['sigma_angstrom'\]"),
+        ('{"N2H4": {"scientific_origin": "computed", "note": "  "}}', "note must be a non-empty string"),
+        ('{"N2H4": {"scientific_origin": "computed", "literature": {"journal": "J"}}}', "not a valid literature"),
+        ("{not json", "not valid JSON"),
+    ],
+)
+def test_a_malformed_declaration_is_refused_naming_the_label(tmp_path, text, message) -> None:
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
+    declaration_file = tmp_path / "sources.json"
+    declaration_file.write_text(text)
+    with pytest.raises(ValueError, match=message):
+        load_transport_declaration(declaration_file)
+
+
+def test_a_doi_alone_is_an_accepted_literature_fragment(tmp_path) -> None:
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
+    declaration_file = tmp_path / "sources.json"
+    declaration_file.write_text('{"N2H4": {"scientific_origin": "computed", "literature": {"doi": "10.1000/xyz"}}}')
+    assert load_transport_declaration(declaration_file)["N2H4"].literature == {"doi": "10.1000/xyz"}
+
+
+def test_the_cli_reads_the_declaration_names_the_undeclared_species_and_refuses_an_unknown_label(tmp_path, capsys) -> None:
+    from scripts.pdep_ingestion import cli
+
+    assert cli.main([str(FIXTURE_DIR), "--transport-sources", str(TRANSPORT_SOURCES), "--no-validate"]) == 0
+    captured = capsys.readouterr()
+    assert "transport blocks with a declared origin (3): ['N2H4', 'H2NN', 'nitrogen']" in captured.err
+    assert "NO TRANSPORT BLOCK (collision parameters in the input, no origin declared) (1): ['H2']" in captured.err
+    assert '"scientific_origin": "computed"' in captured.out
+
+    assert cli.main([str(FIXTURE_DIR), "--no-validate"]) == 0
+    err = capsys.readouterr().err
+    assert "NO TRANSPORT BLOCK (collision parameters in the input, no origin declared) (4):" in err
+
+    unknown = tmp_path / "unknown.json"
+    unknown.write_text('{"N2H5": {"scientific_origin": "computed"}}')
+    assert cli.main([str(FIXTURE_DIR), "--transport-sources", str(unknown), "--no-validate"]) == 2
+    assert "ERROR: transport declaration names ['N2H5']" in capsys.readouterr().err
+
+    assert cli.main([str(FIXTURE_DIR), "--transport-sources", str(tmp_path / "missing.json")]) == 2
+    assert "ERROR:" in capsys.readouterr().err
+
+
+def test_the_dual_form_build_takes_the_same_declaration() -> None:
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
+    payload, gap = build_dual_form_payload(
+        FIXTURE_DIR,
+        PLOG_FIXTURE_DIR,
+        transport_declaration=load_transport_declaration(TRANSPORT_SOURCES),
+    )
+    assert payload["solve"]["transport_sources"] == [
+        {"species_key": "H2NN"},
+        {"species_key": "N2H4"},
+        {"species_key": "nitrogen"},
+    ]
+    assert gap.transport_undeclared == ["H2"]
 
 
 def test_a_species_with_no_collision_model_gets_no_transport_block_and_no_source(tmp_path) -> None:
@@ -1282,20 +1449,21 @@ def test_a_species_with_no_collision_model_gets_no_transport_block_and_no_source
         "        collisionModel = TransportData(sigma=(3.62,'angstrom'), epsilon=(2866.18,'J/mol')),\n",
         "",
     )
-    payload, _gap = build_network_pdep_payload(run)
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
+    payload, gap = build_network_pdep_payload(run, transport_declaration=load_transport_declaration(TRANSPORT_SOURCES))
     assert "transport" not in next(s for s in payload["species"] if s["key"] == "N2H4")
-    assert payload["solve"]["transport_sources"] == [
-        {"species_key": "H2"},
-        {"species_key": "H2NN"},
-        {"species_key": "nitrogen"},
-    ]
+    assert payload["solve"]["transport_sources"] == [{"species_key": "H2NN"}, {"species_key": "nitrogen"}]
+    assert "N2H4" not in gap.transport_undeclared
     NetworkPDepUploadRequest.model_validate(payload)
 
 
 def test_collision_parameters_in_units_the_builder_does_not_convert_are_left_out(tmp_path) -> None:
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
     run = _copied_run(tmp_path)
     _rewrite(run / "input.py", "sigma=(3.62,'angstrom')", "sigma=(3.62,'bohr')")
-    payload, gap = build_network_pdep_payload(run)
+    payload, gap = build_network_pdep_payload(run, transport_declaration=load_transport_declaration(TRANSPORT_SOURCES))
     assert "transport" not in next(s for s in payload["species"] if s["key"] == "N2H4")
     assert {"species_key": "N2H4"} not in payload["solve"]["transport_sources"]
     assert any("collisionModel of N2H4 not converted" in item for item in gap.followups)
@@ -1333,8 +1501,14 @@ _HYDRAZINE_WARNING_CODES = [
 ]
 
 
+def _declared_request():
+    from scripts.pdep_ingestion.builder import load_transport_declaration
+
+    return build_network_pdep_request(FIXTURE_DIR, transport_declaration=load_transport_declaration(TRANSPORT_SOURCES))
+
+
 def test_the_hydrazine_deposit_stores_its_solve_settings_and_carries_none_of_the_setting_warnings(db_engine) -> None:
-    request = build_network_pdep_request(FIXTURE_DIR)
+    request = _declared_request()
     warnings: list = []
     with _rolled_back_session(db_engine) as session:
         network = persist_network_pdep_upload(session, request, created_by=None, warnings=warnings)
@@ -1349,21 +1523,61 @@ def test_the_hydrazine_deposit_stores_its_solve_settings_and_carries_none_of_the
         assert len(solve.bath_gases) == 1
 
         links = session.scalars(select(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve.id)).all()
-        assert len(links) == 4
-        stored = sorted(
-            (session.get(Transport, link.transport_id).sigma_angstrom, session.get(Transport, link.transport_id).epsilon_over_k_k)
-            for link in links
-        )
+        assert len(links) == 3
+        records = [session.get(Transport, link.transport_id) for link in links]
+        stored = sorted((r.sigma_angstrom, r.epsilon_over_k_k) for r in records)
         assert stored == [
-            (2.92, pytest.approx(315.95 / _GAS_CONSTANT)),
             (3.461, 322.846),
             (3.47, pytest.approx(3222.33 / _GAS_CONSTANT)),
             (3.62, pytest.approx(2866.18 / _GAS_CONSTANT)),
         ]
+        assert {r.scientific_origin.value for r in records} == {"computed"}
+        literature = {session.get(Literature, r.literature_id).title for r in records}
+        assert literature == {_JASPER_MILLER_2014["title"]}
 
     codes = sorted({warning.code for warning in warnings})
     assert not _SOLVE_SETTING_WARNINGS & set(codes)
     assert codes == _HYDRAZINE_WARNING_CODES
+
+
+def test_an_undeclared_hydrazine_deposit_links_no_collision_parameters_and_says_so(db_engine) -> None:
+    request = build_network_pdep_request(FIXTURE_DIR)
+    warnings: list = []
+    with _rolled_back_session(db_engine) as session:
+        network = persist_network_pdep_upload(session, request, created_by=None, warnings=warnings)
+        session.flush()
+        solve = session.scalars(select(NetworkSolve).where(NetworkSolve.network_id == network.id)).one()
+        assert session.scalars(select(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve.id)).all() == []
+    (not_linked,) = [w for w in warnings if w.code == "network_solve_lennard_jones_not_linked"]
+    # The warning concerns the species that collide: the one well and the bath gas.
+    assert not_linked.context["species_not_linked"] == 2
+    assert sorted(not_linked.context["depositor_supplied"]["species_keys"]) == ["N2H4", "nitrogen"]
+
+
+def test_the_declared_hydrazine_payload_uploads_through_the_route_with_its_literal_warnings(client, db_session) -> None:
+    payload, _gap = _declared_payload()
+    response = client.post("/api/v1/uploads/networks/pdep", json=payload)
+    assert response.status_code == 201, response.text[:600]
+    assert sorted(w["code"] for w in response.json()["warnings"]) == _HYDRAZINE_WARNING_CODES
+
+    stored = {
+        t.sigma_angstrom: t
+        for t in db_session.scalars(select(Transport).where(Transport.sigma_angstrom.in_([3.461, 3.47, 3.62, 2.92])))
+    }
+    assert sorted(stored) == [3.461, 3.47, 3.62]
+    assert {t.scientific_origin.value for t in stored.values()} == {"computed"}
+    assert stored[3.62].note.startswith("Sigma and epsilon equal the N2H4 entry of the RMG-database transport library")
+
+
+def test_the_undeclared_hydrazine_payload_uploads_through_the_route_and_warns_about_the_unlinked_species(client, db_session) -> None:
+    payload, _gap = build_network_pdep_payload(FIXTURE_DIR)
+    response = client.post("/api/v1/uploads/networks/pdep", json=payload)
+    assert response.status_code == 201, response.text[:600]
+    warnings = response.json()["warnings"]
+    assert sorted(w["code"] for w in warnings) == sorted(
+        [*_HYDRAZINE_WARNING_CODES, "network_solve_lennard_jones_not_linked"]
+    )
+    assert db_session.scalars(select(Transport)).all() == []
 
 
 def test_the_hydrazine_deposit_warns_about_each_setting_its_run_does_not_state(tmp_path, db_engine) -> None:
@@ -1394,24 +1608,3 @@ def test_the_hydrazine_deposit_warns_about_each_setting_its_run_does_not_state(t
         "network_solve_resolution_not_stated",
     }
     assert codes - _SOLVE_SETTING_WARNINGS == set(_HYDRAZINE_WARNING_CODES)
-
-
-def test_the_origin_of_a_collision_model_is_one_constant_every_transport_block_carries(monkeypatch) -> None:
-    from scripts.pdep_ingestion import builder
-
-    assert builder.COLLISION_MODEL_ORIGIN == "estimated"
-    assert builder.COLLISION_MODEL_ORIGIN_NOTE == (
-        "Read from the collisionModel of the Arkane input, which does not say how the parameters were obtained."
-    )
-    payload, _gap = build_network_pdep_payload(FIXTURE_DIR)
-    blocks = [s["transport"] for s in payload["species"] if "transport" in s]
-    assert len(blocks) == 4
-    assert {block["scientific_origin"] for block in blocks} == {"estimated"}
-
-    monkeypatch.setattr(builder, "COLLISION_MODEL_ORIGIN", "computed")
-    monkeypatch.setattr(builder, "COLLISION_MODEL_ORIGIN_NOTE", "Stated by the owner.")
-    payload, _gap = build_network_pdep_payload(FIXTURE_DIR)
-    blocks = {s["key"]: s["transport"] for s in payload["species"] if "transport" in s}
-    assert {block["scientific_origin"] for block in blocks.values()} == {"computed"}
-    assert blocks["N2H4"]["note"] == "Stated by the owner."
-    assert blocks["nitrogen"]["note"] == "Stated by the owner. Its comment reads: Jasper, ANL"
