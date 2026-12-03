@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.229.0 - 2026-12-03
+
+The `tckdb-schemas` window moves to `<0.186` (0.185.0: `solve.me_method` of a pressure-dependent network upload is an enum, and a `computed` solve must state its software release with a version, its method and a bath gas). `search_network_solves(solve_method=...)` takes one of `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`; the server refuses any other text with a 422. `RejectionCode` gains `NETWORK_SOLVE_SOFTWARE_MISSING`, `NETWORK_SOLVE_METHOD_MISSING`, `NETWORK_SOLVE_BATH_GAS_MISSING` and `NETWORK_SOLVE_METHOD_NOTE_MISSING`.
+
 ## 0.228.0 - 2026-12-03
 
 The `tckdb-schemas` window moves to `<0.185` (0.184.0: `solve.transport_sources`, `solve.channel_treatments` and `solve.protocol.resolution` of a pressure-dependent network upload). `RejectionCode` gains `NETWORK_SOLVE_TRANSPORT_UNDECLARED`, `NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH`, `NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES`, `NETWORK_SOLVE_TRANSPORT_SPECIES_OUTSIDE_SOLVE`, `NETWORK_CHANNEL_TREATMENT_PATH_UNDECLARED`, `NETWORK_CHANNEL_TREATMENT_INCONSISTENT`, `NETWORK_CHANNEL_ILT_KINETICS_REQUIRED`, `NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT`, `NETWORK_CHANNEL_ILT_KINETICS_REACTION_MISMATCH`, `NETWORK_CHANNEL_ILT_KINETICS_NOT_HIGH_PRESSURE_LIMIT`, `NETWORK_SOLVE_TRANSPORT_NOT_CITABLE`, `NETWORK_CHANNEL_ILT_KINETICS_NOT_CITABLE`, `UNKNOWN_TRANSPORT_REF` and `UNKNOWN_KINETICS_REF`.

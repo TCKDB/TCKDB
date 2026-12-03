@@ -25,6 +25,16 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Required settings and a method list for a computed network solve (Unreleased)
+
+- Breaking: `solve.me_method` of `POST /uploads/networks/pdep` is one of `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`. Free text is refused as a request validation error that lists the tokens. `other` needs a `solve.note` (`network_solve_method_note_missing`, 422, either kind of solve).
+- Breaking: a `computed` solve is refused without a software release that has a version (`network_solve_software_missing`), a method (`network_solve_method_missing`) or a bath gas (`network_solve_bath_gas_missing`); all 422 with `context.field`. A workflow tool release does not stand in for the software release. A `reported` solve is asked for none of them. Temperature and pressure range and one energy-transfer model per well stay required of every solve.
+- `solve.me_method` and `solve.protocol.reduction_method`, when both stated, must name the same method (`network_declaration_invalid`).
+- Reads carry the token in `me_method`; the `solve_method` filter of the network-solve search takes a token and refuses other text with a 422. A literature record list labels a solve with the token.
+- Migration `e8c4a2f6d1b7`: `network_solve.me_method` becomes the type `network_solve_method`. A stored value that is a token in any letter case, with spaces or hyphens for underscores, becomes that token; nothing else is mapped. The upgrade stops with a list of solve refs, and changes nothing, when a stored method is no such spelling, when a solve with method `other` has no note, or when a computed solve has no software release, no release version, no method or no bath gas. `backend/scripts/ops/network_solve_requirements_preflight.py` prints the same list without writing. The downgrade returns the column to text holding the tokens. A solve whose method was respelled gets a different reproducibility context hash at its next assessment; a solve stored with a token or with no method keeps its hash.
+- The hydrazine ingestion script reads the Arkane version and RMG-Py commit from the run's `arkane.log`, deposits each `collisionModel` as a transport record the solve cites, and states the resolution when the input sets `activeJRotor`. A run whose log states no version is refused on upload.
+- `tckdb-schemas` 0.185.0, `tckdb-client` 0.229.0, `tckdb-mcp` 0.20.0.
+
 ## Collision parameters, resolution and path treatments of a network solve (Unreleased)
 
 - A solve can name the transport record behind the Lennard-Jones parameters of each species (`solve.transport_sources[]`, by the species' own `transport` block or by `transport_ref`). The link is stored in `network_solve_transport`, one row per species of the solve, and the database holds the transport record to that species entry. A record of another species, a record with no sigma and epsilon, and a species that is in no state and is not a bath gas are refused.

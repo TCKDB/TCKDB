@@ -588,6 +588,14 @@ enum NetworkSolveKind {
   reported
 }
 
+enum NetworkSolveMethod {
+  modified_strong_collision
+  reservoir_state
+  chemically_significant_eigenvalues
+  simulation_least_squares
+  other
+}
+
 enum NetworkSpeciesRole {
   well
   reactant
@@ -3444,7 +3452,7 @@ Table network_solve {
   literature_id bigint [ref: > literature.id]
   software_release_id bigint [ref: > software_release.id]
   workflow_tool_release_id bigint [ref: > workflow_tool_release.id]
-  me_method text
+  me_method NetworkSolveMethod
   interpolation_model text
   grain_size_cm_inv double
   grain_count int

@@ -295,3 +295,14 @@ def test_upgrade_stops_with_the_public_refs_of_solves_it_cannot_convert(scratch_
         conn.execute(text("UPDATE network_solve SET note = 'A stochastic solver.' WHERE public_ref = :r"), {"r": other})
     _alembic("upgrade", REVISION, env)
     assert _methods(engine) == {fine: "reservoir_state", reported: None, other: "other"}
+
+
+def test_a_solve_snapshot_holds_the_token_as_the_string_the_text_column_held():
+    from app.db.models.common import NetworkSolveMethod
+    from app.db.models.network_pdep import NetworkSolve
+    from app.services.reproducibility_rubric import _mapped_columns
+
+    snapshot = _mapped_columns(NetworkSolve(network_id=1, me_method=NetworkSolveMethod.reservoir_state))
+    assert snapshot["me_method"] == "reservoir_state"
+    assert type(snapshot["me_method"]) is str
+    assert _mapped_columns(NetworkSolve(network_id=1))["me_method"] is None

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.0 - 2026-12-03
+
+`tckdb_network_solve_search` takes `solve_method` as one of `modified_strong_collision`, `reservoir_state`, `chemically_significant_eigenvalues`, `simulation_least_squares`, `other`. Any other value is refused before a request is sent, and the tool's input schema lists the tokens.
+
 ## 0.19.0 - 2026-12-03
 
 The network-solve search and record tools accept four more `include` tokens the server already serves: `state_energies`, `channel_barriers`, `collision_parameters` (the Lennard-Jones parameters a solve used per species, with the transport record they are from) and `channel_treatments` (the rate treatment of each channel path).

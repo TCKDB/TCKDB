@@ -278,7 +278,11 @@ class RejectionCode(str, Enum):
     NETWORK_KINETICS_RATE_UNITS_MISSING = "network_kinetics_rate_units_missing"
     NETWORK_SELECTION_POPULATION_TOO_LARGE = "network_selection_population_too_large"
     NETWORK_SELECTION_SNAPSHOT_TOO_LARGE = "network_selection_snapshot_too_large"
+    NETWORK_SOLVE_BATH_GAS_MISSING = "network_solve_bath_gas_missing"
+    NETWORK_SOLVE_METHOD_MISSING = "network_solve_method_missing"
+    NETWORK_SOLVE_METHOD_NOTE_MISSING = "network_solve_method_note_missing"
     NETWORK_SOLVE_REPORTED_REQUIRES_LITERATURE = "network_solve_reported_requires_literature"
+    NETWORK_SOLVE_SOFTWARE_MISSING = "network_solve_software_missing"
     NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES = "network_solve_transport_no_lennard_jones"
     NETWORK_SOLVE_TRANSPORT_NOT_CITABLE = "network_solve_transport_not_citable"
     NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH = "network_solve_transport_species_mismatch"
@@ -670,6 +674,10 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.NETWORK_KINETICS_RATE_UNITS_MISSING,
         RejectionCode.NETWORK_SELECTION_POPULATION_TOO_LARGE,
         RejectionCode.NETWORK_SELECTION_SNAPSHOT_TOO_LARGE,
+        RejectionCode.NETWORK_SOLVE_BATH_GAS_MISSING,
+        RejectionCode.NETWORK_SOLVE_METHOD_MISSING,
+        RejectionCode.NETWORK_SOLVE_METHOD_NOTE_MISSING,
+        RejectionCode.NETWORK_SOLVE_SOFTWARE_MISSING,
         RejectionCode.NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES,
         RejectionCode.NETWORK_SOLVE_TRANSPORT_NOT_CITABLE,
         RejectionCode.NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH,
@@ -1099,7 +1107,11 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.NETWORK_KINETICS_RATE_UNITS_MISSING: frozenset({422}),
     RejectionCode.NETWORK_SELECTION_POPULATION_TOO_LARGE: frozenset({422}),
     RejectionCode.NETWORK_SELECTION_SNAPSHOT_TOO_LARGE: frozenset({422}),
+    RejectionCode.NETWORK_SOLVE_BATH_GAS_MISSING: frozenset({422}),
+    RejectionCode.NETWORK_SOLVE_METHOD_MISSING: frozenset({422}),
+    RejectionCode.NETWORK_SOLVE_METHOD_NOTE_MISSING: frozenset({422}),
     RejectionCode.NETWORK_SOLVE_REPORTED_REQUIRES_LITERATURE: frozenset({409}),
+    RejectionCode.NETWORK_SOLVE_SOFTWARE_MISSING: frozenset({422}),
     RejectionCode.NETWORK_SOLVE_TRANSPORT_NO_LENNARD_JONES: frozenset({422}),
     RejectionCode.NETWORK_SOLVE_TRANSPORT_NOT_CITABLE: frozenset({422}),
     RejectionCode.NETWORK_SOLVE_TRANSPORT_SPECIES_MISMATCH: frozenset({422}),
