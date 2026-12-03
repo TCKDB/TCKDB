@@ -57,6 +57,7 @@ from app.services.release.manifest import (
 )
 from tests.services.archive.conftest import _restore_sequences, _snapshot_sequences
 from tests.services.archive.test_archive import _empty_archive_tables
+from tests.services.scientific_read._backing import store_backing_logs
 from tests.services.scientific_read._factories import make_thermo_scalar, set_review
 
 SELECTED = "selected_records.ndjson"
@@ -104,6 +105,7 @@ def frozen(db_session, draft_release, curator, thermo_candidates, species_entry)
     for artifact in manifest.artifacts:
         assert hashlib.sha256(artifact.content).hexdigest() == artifact.sha256
     archive = io.BytesIO()
+    store_backing_logs()  # the archive reads every output log back from the artifact store
     write_archive(db_session, archive)
     return {
         "archive": archive.getvalue(),
@@ -278,6 +280,7 @@ def test_a_ts_owned_statmech_release_freezes_archives_and_replays(db_session, dr
     assert verify_release(db_session, draft_release).problems == []
 
     archive = io.BytesIO()
+    store_backing_logs()  # the archive reads every output log back from the artifact store
     write_archive(db_session, archive)
     frozen_ts = {
         "archive": archive.getvalue(),

@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Approval needs calculations with output files (Unreleased)
+
+- **Breaking for curators.** A statmech, thermo, kinetics, transport or network solve record can be approved only when it is backed by calculations with an output log for every required role. Any other is refused with 409 `reference_record_not_approvable`; it can still be rejected or deprecated. The record is checked again inside the approving request.
+- `POST /submissions/{id}/approve` approves the records that qualify and lists the others in `skipped_records` and on the `curator_approved` audit event. When none of the submission's product records qualifies it answers 409 `submission_has_no_approvable_record` and writes nothing.
+- The review queue leaves out records that cannot be approved, reports them as `reference_tier`, and lists them with `include_reference=true`.
+- **Migration.** Revision `c9f3b7a1e5d2` stamps the evidence basis on every existing review row of those record types, returns each approved row that does not qualify to `not_reviewed` with a review event, and adds two CHECK constraints on `record_review`. Records without a review row are left alone. Run `python backend/scripts/check_evidence_basis.py --approval-preflight --list` before upgrading to see which rows will change.
+- A record with no calculations, such as experimental or literature kinetics, a reported network solve or an imported CHEMKIN model, cannot be approved.
+
 ## The origin of PDep collision parameters is declared, not assumed (Unreleased)
 
 - The pressure-dependent network ingestion script (`backend/scripts/pdep_ingestion`) takes `--transport-sources FILE`, a JSON object from species label to `scientific_origin`, optional `note` and optional `literature`. A species with a `collisionModel` and no entry gets no transport block and is not cited in `solve.transport_sources`; the coverage report names it. A label the run does not define is an error. Sigma and epsilon always come from the Arkane input.
