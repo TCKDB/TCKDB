@@ -169,6 +169,8 @@ Unknown state, other phases, 1 bar, incomplete fits and other representations
 produce export gaps. The exporter performs no pressure conversion, substitutes
 no candidate and invents no coefficients or temperature bounds. Consequently,
 the computed-upload default of 1 bar is not eligible for CHEMKIN export.
+The Cantera YAML export applies the same state rule and also writes NASA-9
+fits; see [Exporting a mechanism](../guides/exporting_a_mechanism.md).
 A mechanism missing required thermo cannot pass strict executable-mechanism
 validation. Structured exports retain the supplied scientific values.
 

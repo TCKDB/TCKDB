@@ -1250,7 +1250,7 @@ class TestExports:
             kinetics_refs=["kin_a"],
             energy_units="kj/mol",
             include_transport=False,
-            naming_policy="label_formula",
+            naming_policy="public_ref",
             min_review_status="approved",
         )
 
@@ -1265,7 +1265,7 @@ class TestExports:
             "kinetics_refs": ["kin_a"],
             "energy_units": "kj/mol",
             "include_transport": False,
-            "naming_policy": "label_formula",
+            "naming_policy": "public_ref",
         }
 
     def test_export_cantera_sends_only_what_was_given(self):

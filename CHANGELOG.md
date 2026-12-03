@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Cantera YAML export (Unreleased)
+
+- `POST /scientific/export/cantera` returns a zip of `mechanism.yaml` (a Cantera YAML input file) and `manifest.json`. It takes the request body of `POST /scientific/export/chemkin` and makes the same selection: the same named records, review floor, read profile, refusals (`export_selection_ambiguous`, `export_ref_unmatched`, `export_no_reaction_direction`) and count headers. Curator or admin only.
+- The file holds one `ideal-gas` phase; NASA-7 and NASA-9 species thermo; Lennard-Jones gas transport; and `elementary`, `three-body`, `falloff` (Lindemann, Troe, SRI), `pressure-dependent-Arrhenius` and `Chebyshev` reactions, with `duplicate` on the terms of a sum and `=>` for a one-way rate. The `units` block is cm, s, mol and the requested activation-energy unit; pressures are in bar.
+- A species with no writable thermo has no entry, and a reaction that names it is not written; each is a gap in `manifest.json`. So is every rate the format cannot hold: collider efficiencies on a rate with no third body, a third-body PLOG or Chebyshev rate, Chebyshev coefficients not in mol, cm, s, and a missing or non-finite parameter. A rate whose A has no stored unit is written as a mol, cm, s value and listed. Isotope labels are not written and are listed.
+- The phase names the `mixture-averaged` transport model only when every species in the file has transport data; `manifest.json` reports it under `transport.phase_model`.
+- The CHEMKIN export is unchanged. Both formats are written from one selection and gap pass.
+- No migration. `tckdb-schemas` 0.183.1 (route list), `tckdb-client` 0.228.0 (`export_cantera`). Guide: `docs/guides/exporting_a_mechanism.md`.
 ## Collision parameters, resolution and path treatments of a network solve (Unreleased)
 
 - A solve can name the transport record behind the Lennard-Jones parameters of each species (`solve.transport_sources[]`, by the species' own `transport` block or by `transport_ref`). The link is stored in `network_solve_transport`, one row per species of the solve, and the database holds the transport record to that species entry. A record of another species, a record with no sigma and epsilon, and a species that is in no state and is not a bath gas are refused.
