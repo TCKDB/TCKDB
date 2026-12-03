@@ -22,7 +22,7 @@ are rejected when channels are explicitly provided.
 import math
 from typing import Literal, Self
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from app.db.models.common import (
     ArrheniusAUnits,
@@ -579,7 +579,7 @@ class NetworkMicroReactionIn(SchemaBase):
     key: str = Field(min_length=1)
     reaction_family: str | None = None
     reaction_family_source_note: str | None = None
-    reaction_family_not_listed: bool = Field(
+    reaction_family_not_listed: StrictBool = Field(
         default=False,
         description=(
             "True when reaction_family is deliberately not a listed family although it is close to one; "

@@ -1,6 +1,6 @@
 from typing import Self
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, StrictBool, field_validator, model_validator
 from tckdb_schemas.rights import DepositRights
 
 from app.schemas.common import SchemaBase
@@ -83,7 +83,7 @@ class ReactionUploadRequest(SchemaBase):
 
     reaction_family: str | None = None
     reaction_family_source_note: str | None = None
-    reaction_family_not_listed: bool = Field(
+    reaction_family_not_listed: StrictBool = Field(
         default=False,
         description=(
             "True when reaction_family is deliberately not a listed family although it is close to one; "

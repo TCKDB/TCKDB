@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.235.0 - 2026-12-03
+## 0.236.0 - 2026-12-03
 
-`ChemReaction` takes `family_not_listed` (default `False`); when true the computed-reaction payload carries `reaction_family_not_listed: true`, which accepts a `family` that is close to a listed family as depositor text (with `family_source_note`). `RejectionCode` gains `REACTION_FAMILY_NEAR_MATCH` (422; `context.suggested_families` lists up to three listed names). The `tckdb-schemas` window moves to `<0.190`.
+`ChemReaction` takes `family_not_listed` (default `False`); when true the computed-reaction payload carries `reaction_family_not_listed: true`, which accepts a `family` that is close to a listed family as depositor text (with `family_source_note`). `RejectionCode` gains `REACTION_FAMILY_NEAR_MATCH` (422; `context.suggested_families` lists up to three listed names). The `tckdb-schemas` window moves to `<0.191`.
 
 ## 0.234.0 - 2026-12-03
 

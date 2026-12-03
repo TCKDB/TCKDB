@@ -45,6 +45,20 @@ def _jobs(db_session) -> int:
     return db_session.scalar(select(func.count()).select_from(UploadJob))
 
 
+def _strings_outside_the_marked_field(value):
+    """Every key and string of a response body except what sits under ``depositor_supplied``."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key != "depositor_supplied":
+                yield key
+                yield from _strings_outside_the_marked_field(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings_outside_the_marked_field(item)
+
+
 def _assert_near_match_refusal(response, *, supplied: str = NEAR, suggested: str = "H_Abstraction") -> None:
     assert response.status_code == 422, response.text[:600]
     body = response.json()
@@ -52,7 +66,12 @@ def _assert_near_match_refusal(response, *, supplied: str = NEAR, suggested: str
     assert body["context"]["depositor_supplied"] == {"reaction_family": supplied}
     assert body["context"]["suggested_families"][0] == suggested
     assert len(body["context"]["suggested_families"]) <= 3
-    assert supplied not in body["detail"]
+    detail = body["detail"]
+    assert isinstance(detail, list) and len(detail) == 1, detail
+    assert detail[0]["loc"][-1] == "reaction_family", detail[0]["loc"]
+    assert suggested in detail[0]["msg"]
+    assert supplied not in detail[0]["msg"]
+    assert [text for text in _strings_outside_the_marked_field(body) if supplied in text] == []
 
 
 # --- the payload for each path, with a family block merged in -------------------------------------------------
@@ -139,12 +158,22 @@ def test_the_same_payload_with_the_listed_name_is_accepted(client, db_session, r
     assert client.post(sync, json=build({"reaction_family": "H_Abstraction"})).status_code == 201
 
 
+@pytest.mark.parametrize("declared", ["yes", "true", 1])
+def test_the_declaration_must_be_a_boolean(client, db_session, route, declared):
+    sync, _, build = route
+    response = client.post(sync, json=build({**_NEAR_ONLY, "reaction_family_not_listed": declared}))
+    assert response.status_code == 422, response.text[:600]
+    assert response.json()["code"] != CODE
+    assert response.json()["detail"][0]["loc"][-1] == "reaction_family_not_listed"
+    assert _entries(db_session) == 0
+
+
 def test_a_far_name_with_a_note_is_accepted_without_the_field(client, db_session, route):
     sync, _, build = route
     assert client.post(sync, json=build(_FAR)).status_code == 201
 
 
-def test_a_far_name_without_a_note_is_refused_as_before(client, db_session, route):
+def test_a_far_name_without_a_note_is_refused_for_the_missing_note(client, db_session, route):
     sync, _, build = route
     response = client.post(sync, json=build({"reaction_family": "My Own family"}))
     assert response.status_code == 422

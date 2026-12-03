@@ -123,8 +123,11 @@ family names such as `H_Abstraction`.
   refused with `reaction_family_near_match` (422). `context.suggested_families` holds up to three listed
   names, best first, and `context.depositor_supplied.reaction_family` the name you sent. Send the listed name.
   If you mean a family the list does not hold, send the same name with `reaction_family_not_listed: true` and
-  `reaction_family_source_note`.
-- `reaction_family_not_listed` needs `reaction_family`, is not stored, and changes nothing on a listed name.
+  `reaction_family_source_note`. Only a name that is absent from the served list may be sent this way: a
+  producer that relays family names from RMG or ARC checks each against the list and never sets the field
+  unconditionally.
+- `reaction_family_not_listed` is a boolean (`true` or `false`), needs `reaction_family`, is not stored, and
+  changes nothing on a listed name. The refusal is located at `reaction_family`.
   Asynchronous (`/jobs/...`) routes refuse before the job is queued; `POST /bundles/dry-run` and
   `/bundles/submit` refuse the same way. A kinetics upload that reuses a stored reaction entry is refused
   before the entry is reused.

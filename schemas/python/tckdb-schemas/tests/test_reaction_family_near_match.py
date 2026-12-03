@@ -55,8 +55,35 @@ _SUGGESTIONS = [
     ("intramolecular H migration", ["intra_OH_migration", "intra_H_migration"]),
     ("H_migration", ["intra_H_migration", "intra_OH_migration"]),
     ("Substitution", ["SubstitutionS", "Substitution_O", "Li_NO_Substitution"]),
-    ("Cycloaddition", ["1+2_Cycloaddition", "2+2_cycloaddition"]),
-    ("Ring opening", ["Li_NO_Ring_Opening"]),
+    ("Cycloaddition", ["1+2_Cycloaddition", "2+2_cycloaddition", "Intra_2+2_cycloaddition_Cd"]),
+    ("Ring opening", ["Li_NO_Ring_Opening", "Cation_NO_Ring_Opening"]),
+    # a listed name that holds every word of the input comes first, then ratio, then name
+    ("HO2 elimination", ["HO2_Elimination_from_PeroxyRadical", "1,2_Elimination_LiR", "1,2_NH3_elimination"]),
+    ("ho2 Elimination", ["HO2_Elimination_from_PeroxyRadical", "1,2_Elimination_LiR", "1,2_NH3_elimination"]),
+    ("HO2_Eliminaton_from_PeroxyRadical", ["HO2_Elimination_from_PeroxyRadical"]),
+    ("Addition", ["R_Addition_COm", "R_Addition_CSm", "Diels_alder_addition"]),
+    ("Elimination", ["1,2_Elimination_LiR", "1,2_NH3_elimination", "1,3_NH3_elimination"]),
+    ("radical recombination", ["R_Recombination", "Birad_R_Recombination", "Cation_R_Recombination"]),
+    ("radical_recombination", ["R_Recombination", "Birad_R_Recombination", "Cation_R_Recombination"]),
+    ("Biradical recombination", ["Birad_recombination", "Birad_R_Recombination", "R_Recombination"]),
+    ("CH3_Abstraction", ["H_Abstraction", "Cl_Abstraction", "F_Abstraction"]),
+    ("Surface_Dissociation_Single", ["Surface_Dissociation_Charge_Single", "Surface_Dissociation", "Surface_Dissociation_Double"]),
+    # the surface families added from RMG-database
+    ("Surface_Dissociation_vdWBidentat", ["Surface_Dissociation_vdWBidentate", "Surface_Dissociation_vdWBidentate_Beta", "Surface_Dissociation_vdW_to_vdWBidentate"]),
+    ("Surface_Dissociaton_vdWBidentate_Beta", ["Surface_Dissociation_vdWBidentate_Beta", "Surface_Dissociation_vdWBidentate", "Surface_Dissociation_vdW_to_vdWBidentate"]),
+    ("Surface_Monodentate_to_vdWBidentat", ["Surface_Monodentate_to_vdWBidentate", "Surface_Monodentate_to_Bidentate"]),
+    ("Surface_Abstraction_Charge_Singel", ["Surface_Abstraction_Charge_Single", "Surface_Abstraction_Charge_Separation", "Surface_Abstraction_Single_vdW"]),
+    ("Surface_Dissociation_Charge_Separaton", ["Surface_Dissociation_Charge_Separation", "Surface_Dissociation_Charge_Single", "Surface_Abstraction_Charge_Separation"]),
+    # an alias of a listed name is a spelling of it: close to the alias, close to the name
+    ("Surface_Proton_Reducti", ["Surface_Proton_Electron_Reduction_Beta", "Surface_Proton_Electron_Reduction_Alpha"]),
+    # the better of a name's listed and alias ratios decides its place
+    ("Surface_Proton_Electron_Reduction_Alph", ["Surface_Proton_Electron_Reduction_Alpha", "Surface_Proton_Electron_Reduction_Alpha_vdW", "Surface_Proton_Electron_Reduction_Beta"]),
+    # a ratio of exactly the threshold is close (19 matching characters of 19 + 31 in all: 2 * 19 / 50 == 0.76)
+    ("Baeyer-Villiger_step2 qqqqqqqqqqqq", ["Baeyer-Villiger_step2"]),
+    ("Baeyer-Villiger_step2 qqqqqqqqqqqqq", []),
+    # look-alike characters: NFKC folds full-width letters; other look-alikes are not folded and stay close names
+    ("Ｈ_Abstracton", ["H_Abstraction", "F_Abstraction", "Br_Abstraction"]),
+    ("H_Abstractioη", ["H_Abstraction", "F_Abstraction", "Br_Abstraction"]),
     # far from every listed name, or too weakly similar to suggest
     ("beta scission", []),
     ("Beta_scission", []),
@@ -85,6 +112,16 @@ def test_suggestions_for_a_name_that_is_not_listed(name, expected):
 
 def test_the_table_has_at_least_twenty_five_near_misses():
     assert sum(1 for _, expected in _SUGGESTIONS if expected) >= 25
+
+
+def test_a_full_width_letter_is_the_listed_letter():
+    assert find_canonical_reaction_family("Ｈ_Abstraction") == "H_Abstraction"
+    assert suggest_reaction_families("Ｈ_Abstraction") == []
+    check_reaction_family_statement("Ｈ_Abstraction", None, False)
+
+
+def test_a_look_alike_letter_is_not_folded_into_the_listed_one():
+    assert find_canonical_reaction_family("H_Abstractioη") is None
 
 
 @pytest.mark.parametrize(
@@ -156,9 +193,11 @@ def test_suggestions_are_listed_names_only():
 
 
 def _refusal(family, note=None, not_listed=False) -> CodedValidationError:
-    with pytest.raises(CodedValidationError) as caught:
+    with pytest.raises(ValidationError) as caught:
         check_reaction_family_statement(family, note, not_listed)
-    return caught.value
+    (error,) = caught.value.errors()
+    assert error["loc"] == ("reaction_family",)
+    return error["ctx"]["error"]
 
 
 def test_a_near_miss_is_refused_with_the_supplied_name_and_the_suggestions_in_context():
@@ -171,6 +210,7 @@ def test_a_near_miss_is_refused_with_the_supplied_name_and_the_suggestions_in_co
     assert "H_Abstraction" in refused.detail
     assert "reaction_family_not_listed" in refused.detail
     assert "H_Abstracton" not in refused.detail  # depositor text is not rendered as TCKDB's words
+    assert str(refused) == refused.detail  # no code prefix ahead of the sentence
 
 
 def test_a_near_miss_without_a_note_is_still_refused_as_a_near_miss():
@@ -186,7 +226,7 @@ def test_the_explicit_field_does_not_waive_the_note():
         check_reaction_family_statement("H_Abstracton", None, True)
 
 
-def test_a_far_name_with_a_note_is_accepted_and_without_one_is_refused_as_before():
+def test_a_far_name_with_a_note_is_accepted_and_without_one_is_refused_for_the_missing_note():
     check_reaction_family_statement("My Own family", "named in our notes", False)
     with pytest.raises(ValueError, match="reaction_family_source_note is required"):
         check_reaction_family_statement("My Own family", None, False)
@@ -223,11 +263,12 @@ def _ts_block(**family) -> dict:
 def test_the_transition_state_reaction_block_refuses_a_near_miss_and_accepts_it_with_the_field():
     with pytest.raises(ValidationError) as caught:
         TSReactionUpload.model_validate(_ts_block(reaction_family="H_Abstracton", reaction_family_source_note="n"))
-    assert any(
-        isinstance(error.get("ctx", {}).get("error"), CodedValidationError)
-        and error["ctx"]["error"].code == "reaction_family_near_match"
+    assert [
+        error["loc"][-1]
         for error in caught.value.errors()
-    )
+        if isinstance(error.get("ctx", {}).get("error"), CodedValidationError)
+        and error["ctx"]["error"].code == "reaction_family_near_match"
+    ] == ["reaction_family"]
     block = TSReactionUpload.model_validate(
         _ts_block(reaction_family="H_Abstracton", reaction_family_source_note="n", reaction_family_not_listed=True)
     )
@@ -246,5 +287,18 @@ def test_the_computed_reaction_refuses_a_near_miss_and_accepts_it_with_the_field
         if isinstance(error.get("ctx", {}).get("error"), CodedValidationError)
     ]
     assert codes == ["reaction_family_near_match"]
+    assert [error["loc"][-1] for error in caught.value.errors()] == ["reaction_family"]
     accepted = ComputedReactionUploadRequest.model_validate({**base, **fields, "reaction_family_not_listed": True})
     assert accepted.reaction_family == "H_Abstracton"
+
+
+@pytest.mark.parametrize("declared", ["yes", "true", "True", 1, 0, "", None])
+def test_the_declaration_must_be_a_boolean(declared):
+    with pytest.raises(ValidationError) as caught:
+        TSReactionUpload.model_validate(
+            _ts_block(reaction_family="H_Abstracton", reaction_family_source_note="n", reaction_family_not_listed=declared)
+        )
+    assert [error["loc"][-1] for error in caught.value.errors()] == ["reaction_family_not_listed"]
+    base = ComputedReactionUploadRequest.model_json_schema()["examples"][0]
+    with pytest.raises(ValidationError):
+        ComputedReactionUploadRequest.model_validate({**base, "reaction_family_not_listed": declared})
