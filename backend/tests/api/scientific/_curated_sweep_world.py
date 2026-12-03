@@ -90,6 +90,7 @@ from tests.services.scientific_read._factories import (
     attach_scf_stability,
     attach_statmech_source_calculation,
     attach_statmech_torsion,
+    attach_thermo_nasa,
     attach_thermo_source_calculation,
     attach_transport_source_calculation,
     make_applied_energy_correction,
@@ -285,6 +286,9 @@ def _build_unlisted_world(session) -> SweepWorld:
 
     # Thermo: thm_v rests on sm_v and names the hidden freq calc; thm_v2 rests on the hidden statmech; thm_h is hidden.
     thm_v = make_thermo_scalar(session, species_entry=sa, statmech_id=sm_v.id)
+    # A gas, 1 atm NASA-7 fit: the one species entry a Cantera export of this world holds.
+    thm_v.phase, thm_v.reference_pressure_bar = "gas", 1.01325
+    attach_thermo_nasa(session, thermo=thm_v)
     thm_v2 = make_thermo_scalar(session, species_entry=sa, statmech_id=sm_h.id, h298_kj_mol=-20.0)
     thm_h = make_thermo_scalar(session, species_entry=sa, h298_kj_mol=-30.0)
     thm_h.literature_id = lit.id  # so /literature/{ref}/records names it

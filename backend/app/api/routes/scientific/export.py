@@ -350,8 +350,12 @@ def export_cantera(
     pressure-dependent-Arrhenius and Chebyshev reactions. A species with no
     writable thermo has no entry, and neither has a reaction that names it;
     each is a gap in ``manifest.json``, as is every rate the format cannot
-    hold. The phase names a transport model only when every species has
+    hold. A value written as mol, cm, s because its record stores no unit is
+    a ``kinetics_units_assumed`` gap and is marked in the reaction's note.
+    The phase names a transport model only when every species has
     transport data; ``manifest.json`` says which under ``transport``.
+    A file that would hold no species is refused with 422
+    ``export_no_species_entry``.
 
     A reaction entry is a rate in one direction. A kinetics record that states
     no direction, or ``net``, is written as no entry and listed as a

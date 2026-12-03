@@ -12,12 +12,13 @@ import re
 from collections import Counter
 
 import pytest
+import yaml
 
 from app.chemistry.arrhenius import arrhenius_k
 from app.chemistry.network_kinetics_eval import PlogEntry, evaluate_chebyshev, evaluate_plog
 from app.db.models.common import KineticsModelKind
 from app.services.consistency.engine import evaluate as evaluate_thermo
-from app.services.scientific_read.cantera_serialize import CanteraOptions, serialize_cantera
+from app.services.scientific_read.cantera_serialize import CANTERA_FILE, CanteraOptions, serialize_cantera
 from tests.integration import test_chemkin_round_trip as hand
 from tests.integration import test_chemkin_round_trip_real as real
 from tests.services.scientific_read._cantera_support import (
@@ -155,6 +156,9 @@ def _run(db_session, name: str) -> dict:
         "reactions": gas.n_reactions,
         "types": Counter(r.reaction_type for r in gas.reactions()),
         "transport_model": gas.transport_model,
+        "noted": Counter(
+            r["type"] for r in yaml.safe_load(native.files[CANTERA_FILE])["reactions"] if "units_assumed=mol,cm,s" in r["note"]
+        ),
         "gaps": sorted((g.kind, g.detail) for g in native.gaps),
         "chemkin_gaps": sorted((g.kind, g.detail) for g in chemkin.gaps),
         "lines": (native.reaction_lines, chemkin.reaction_lines),
@@ -187,6 +191,7 @@ EXPECTED = {
         },
         "transport_model": "mixture-averaged",
         "gaps": [_LINEARITY] * 3,
+        "units_assumed": {"Chebyshev coefficient units not recorded: written as mol, cm, s values": 1},
         "rate_type_mismatches": [],
         "rates_compared": {
             "arrhenius": 12,
@@ -205,6 +210,7 @@ EXPECTED = {
         "types": {"Arrhenius": 45, "three-body-Arrhenius": 5, "falloff-Troe": 5, "Chebyshev": 9},
         "transport_model": "mixture-averaged",
         "gaps": [_LINEARITY] * 13,
+        "units_assumed": {"Chebyshev coefficient units not recorded: written as mol, cm, s values": 9},
         "rate_type_mismatches": [("Arrhenius", "three-body-Arrhenius")],
         "rates_compared": {
             "arrhenius": 468,
@@ -230,6 +236,7 @@ EXPECTED = {
         },
         "transport_model": "none",
         "gaps": [],
+        "units_assumed": {"Chebyshev coefficient units not recorded: written as mol, cm, s values": 1674},
         "rate_type_mismatches": [("Arrhenius", "three-body-Arrhenius")],
         "rates_compared": {
             "arrhenius": 15180,
@@ -253,9 +260,19 @@ def _loads_with_every_species_and_reaction(expected, result):
 
 def _the_two_formats_write_the_same_reactions_and_gaps(expected, result):
     assert result["lines"] == (expected["reactions"], expected["reactions"])
-    assert result["gaps"] == expected["gaps"]
-    assert result["gaps"] == result["chemkin_gaps"]
-    assert result["counts"][0] == result["counts"][1]
+    # The Cantera file names every value written without a stored unit; the CHEMKIN files do not.
+    assumed = Counter(detail for kind, detail in result["gaps"] if kind == "kinetics_units_assumed")
+    assert dict(assumed) == expected["units_assumed"]
+    # Every Chebyshev fit of the imported mechanisms is stored without a unit, and each says so in the file.
+    assert dict(result["noted"]) == {"Chebyshev": expected["types"]["Chebyshev"]}
+    assert sum(assumed.values()) == expected["types"]["Chebyshev"]
+    shared = [gap for gap in result["gaps"] if gap[0] != "kinetics_units_assumed"]
+    assert shared == expected["gaps"]
+    assert shared == result["chemkin_gaps"]
+    native, chemkin = result["counts"]
+    assert native["gaps_by_kind"].pop("kinetics_units_assumed", 0) == sum(assumed.values())
+    assert native["gaps"] - sum(assumed.values()) == chemkin["gaps"]
+    assert (native["gaps_by_kind"], native["reaction_lines"]) == (chemkin["gaps_by_kind"], chemkin["reaction_lines"])
 
 
 def _the_native_file_and_the_converted_chemkin_export_agree(expected, result):
