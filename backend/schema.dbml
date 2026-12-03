@@ -3813,7 +3813,7 @@ Table record_deletion {
   subject_type SubmissionRecordType
   subject_public_ref string
   subject_chain jsonb [not null, default: '[]'::jsonb']
-  first_approved_at timestamp [not null]
+  first_approved_at timestamp
   reason text [not null]
   deleted_by bigint [not null, ref: > app_user.id]
   deleted_at timestamp [not null, default: 'now']
@@ -3834,7 +3834,7 @@ Table record_deletion {
     `record_type IN ('calculation', 'thermo', 'statmech', 'kinetics', 'transport', 'network', 'network_solve', 'applied_energy_correction', 'transition_state_entry', 'conformer_observation')` [name: 'ck_record_deletion_supported_type']
   }
 
-  Note: 'One approved record removed by an admin, with a copy of everything removed.'
+  Note: 'One record removed by an admin, with a copy of everything removed.'
 }
 
 Table record_machine_review {

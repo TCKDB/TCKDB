@@ -29,7 +29,7 @@ from app.services.evidence_basis_recheck import (
     recheck_dependents_of_calculations,
     recheck_records,
 )
-from app.services.record_deletion import RecordDeletionError, delete_approved_record
+from app.services.record_deletion import RecordDeletionError, delete_scientific_record
 from app.services.record_review import (
     RecordRef,
     ReviewPolicy,
@@ -508,7 +508,7 @@ def _approve(session, curator, record_type, record_id) -> None:
 
 
 def _delete(session, admin, record_type, record) -> None:
-    delete_approved_record(
+    delete_scientific_record(
         session, record_type=record_type, public_ref=record.public_ref, reason="withdrawn by its depositor", actor=admin
     )
 

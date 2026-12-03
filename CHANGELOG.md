@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Admins can delete a record that was never approved (Unreleased)
+
+- **Behaviour:** `POST /api/v1/admin/record-deletions` deletes a record that was never approved by the same path as an approved one: the same owned rows, the same refusals (`record_deletion_cited`, `record_deletion_in_published_release`), the same audit row written first, one savepoint. The refusal `record_deletion_not_approved` is removed.
+- **Behaviour:** `first_approved_at` of a deletion in `GET /admin/record-deletions` and `GET /admin/record-deletions/{public_ref}`, and of the `POST` response, is `null` for a record that was never approved.
+- **Schema and migration:** new revision `f4b9d2e6a1c8`, ordered after `c4a8e1f7d2b6` and before `e8c4a2f6d1b7`: `record_deletion.first_approved_at` is nullable; the insert check requires it to equal the record's `record_review.first_approved_at`, value for value; a deferred constraint trigger refuses a commit while an audit row's record still exists. The accepted-science guards are unchanged. The downgrade stops, changing nothing, while an audit row has no approval date, and a recorded never-approved deletion keeps it from running. No new environment variable.
+- **Operators:** `backend/scripts/ops/delete_scientific_record.py` deletes a record through the same service as the route (dry run by default, `--apply` to delete, `--i-know-this-is-deployed` on a database not named `tckdb_test*`), and prints the citing records on a refusal. A computed network solve that the `e8c4a2f6d1b7` preflight lists is removed with `alembic upgrade f4b9d2e6a1c8`, that script, then `alembic upgrade head`. `backend/docs/deployment/migrations.md` has the command sequence.
+- `tckdb-schemas` 0.191.0, `tckdb-client` 0.237.0.
+
 ## Reaction reads agree on family and orientation (Unreleased)
 
 - Breaking: `GET /lookup/reaction` returns `reaction_family` and `reaction_family_display` of a `reaction_entry` item only for one of TCKDB's families. Family text a depositor gave that is not one of them is under `depositor_supplied` (`reaction_family`, `reaction_family_source_note`), and no display name is derived from it.

@@ -9,6 +9,8 @@ it eligible.
 
 from __future__ import annotations
 
+from sqlalchemy import func, select, text
+
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
@@ -18,8 +20,9 @@ from app.db.models.common import (
     StructureFindingVerdict,
     SubmissionRecordType,
 )
-from app.db.models.structure_determination import StructureEvidenceFinding
-from app.services.record_deletion import delete_approved_record
+from app.db.models.record_deletion import RecordDeletion
+from app.db.models.structure_determination import StructureDeterminationSource, StructureEvidenceFinding
+from app.services.record_deletion import delete_scientific_record
 from app.services.structure_evidence_finding import present_findings
 from app.services.structure_selection import assess_entry_structures
 from app.services.structure_selection.assessment import REQUIRED_SOURCE_DELETED
@@ -32,7 +35,7 @@ def _delete(session, calculation) -> tuple[str, str]:
     session.add(admin)
     session.flush()
     ref = calculation.public_ref
-    deletion = delete_approved_record(
+    deletion = delete_scientific_record(
         session, record_type=SubmissionRecordType.calculation, public_ref=ref, reason="withdrawn", actor=admin
     )
     return ref, deletion.deleted_at.isoformat()
@@ -127,3 +130,27 @@ def test_a_finding_whose_adjudication_was_removed_reads_the_removal(db_session) 
     ]
     # The adjudication went with the calculation it rested on, so the finding is in force again.
     assert read["in_force"] is True
+
+
+def test_a_never_approved_calculation_pinned_by_a_determination_is_deleted_with_its_history_links(db_session) -> None:
+    world = make_world(db_session)
+    d, _opt, sp, _f = build_basin(world, statuses={"sp": None})
+    world.settle()
+    sp_id, d_ref = sp.id, d.public_ref
+    assert db_session.scalar(
+        text("SELECT count(*) FROM record_review WHERE record_type = 'calculation' AND record_id = :id"), {"id": sp_id}
+    ) == 0
+    pins = select(func.count()).select_from(StructureDeterminationSource).where(
+        StructureDeterminationSource.calculation_id == sp_id
+    )
+    pinned = db_session.scalar(pins)
+    assert pinned >= 1
+
+    sp_ref, deleted_at = _delete(db_session, sp)
+
+    assert db_session.scalar(pins) == 0
+    audit = db_session.scalar(select(RecordDeletion).where(RecordDeletion.record_public_ref == sp_ref))
+    assert audit.first_approved_at is None
+    assert len(audit.snapshot["history"]["structure_determination_source"]) == pinned
+    marked, _det = _marked(_assess(db_session, world), d_ref)
+    assert [(s.role, s.deleted_calculation_ref, s.deleted_at) for s in marked] == [("energy", sp_ref, deleted_at)]

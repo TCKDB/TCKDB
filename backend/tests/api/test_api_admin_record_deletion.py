@@ -1,6 +1,7 @@
 """``DELETE /api/v1/admin/records/{record_type}/{public_ref}`` and the deletion audit.
 
-An approved record is immutable to everyone; this route is the one sanctioned way to remove one, admin only, with a
+An approved record is immutable to everyone; this route is the one sanctioned way to remove one (a record never
+approved takes the same path: ``test_api_admin_record_deletion_unapproved.py``), admin only, with a
 reason, refused while anything cites it or a published release selects it, and leaving an append-only audit row with a
 JSON copy of every row it removed.
 """
@@ -319,17 +320,6 @@ def test_a_depositor_is_refused_and_an_anonymous_caller_is_unauthenticated(clien
     assert _delete(client, "kinetics", kinetics.public_ref).status_code == 403
     assert _delete(anon_client, "kinetics", kinetics.public_ref).status_code == 401
     assert anon_client.get("/api/v1/admin/record-deletions").status_code == 401
-    assert _count(db_session, "SELECT count(*) FROM kinetics WHERE id = :id", id=kinetics.id) == 1
-
-
-def test_a_never_approved_record_is_refused(client, db_session, login_as, _api_admin_user) -> None:
-    kinetics = _kinetics(db_session, approve=False)
-    login_as(_api_admin_user)
-
-    response = _delete(client, "kinetics", kinetics.public_ref)
-
-    assert response.status_code == 409
-    assert response.json()["code"] == "record_deletion_not_approved"
     assert _count(db_session, "SELECT count(*) FROM kinetics WHERE id = :id", id=kinetics.id) == 1
 
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.191.0 - 2026-12-03
+
+- The contract's refusal codes lose `record_deletion_not_approved` (409): `POST /admin/record-deletions` deletes a record that was never approved.
+
 ## 0.190.0 - 2026-12-03
 
 - `reaction_family_not_listed` (strict boolean, default false) joins `reaction_family` and `reaction_family_source_note` on `TSReactionUpload` and `ComputedReactionUploadRequest`; the same field is on the reaction blocks of `ReactionUploadRequest`, `KineticsReactionUpload` and `NetworkMicroReactionIn` in the backend's upload schemas. It requires `reaction_family`. A value that is not `true` or `false` is refused.

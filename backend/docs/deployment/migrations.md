@@ -186,7 +186,52 @@ Do not run `alembic downgrade` on a database that holds data you want to keep.
 conda run -n tckdb_env python backend/scripts/ops/network_solve_requirements_preflight.py   # add --json for a machine-readable report
 ```
 
-It is read-only. `respelled` lists the solves whose text becomes a token (`'Modified strong collision'` to `modified_strong_collision`). `respelled_approved` lists those of them that were ever approved. The migration respells an approved solve under a declared repair: one `accepted_science_repair` row for `network_solve.me_method` and one change row per solve; an unapproved solve is respelled by the type change alone and a database with no approved respelling declares no repair. A respelled solve's reproducibility context and its rendered release record both change, so a published release that contains one reports live divergence afterwards. The stored bytes and digests of the release are unchanged. A solve already stored as a token keeps both. `stops` lists the solves, by public ref, that stop the migration, each with its reasons; exit status 2 means the upgrade would stop. Remove each listed solve (an approved one through the admin record-deletion route, `POST .../record-deletions` with record type `network_solve`; on a development database, re-seed) and deposit it again with the missing settings, then run the preflight again. The downgrade keeps the tokens as text and does not restore the earlier spelling.
+It is read-only. `respelled` lists the solves whose text becomes a token (`'Modified strong collision'` to `modified_strong_collision`). `respelled_approved` lists those of them that were ever approved. The migration respells an approved solve under a declared repair: one `accepted_science_repair` row for `network_solve.me_method` and one change row per solve; an unapproved solve is respelled by the type change alone and a database with no approved respelling declares no repair. A respelled solve's reproducibility context and its rendered release record both change, so a published release that contains one reports live divergence afterwards. The stored bytes and digests of the release are unchanged. A solve already stored as a token keeps both. `stops` lists the solves, by public ref, that stop the migration, each with its reasons; exit status 2 means the upgrade would stop. Remove each listed solve, approved or not, with the sequence below, and deposit it again with the missing settings. The downgrade keeps the tokens as text and does not restore the earlier spelling.
+
+### Removing a solve that stops `e8c4a2f6d1b7`
+
+`f4b9d2e6a1c8` (admin deletion of a record that was never approved) sits just before `e8c4a2f6d1b7`, so it can be applied and committed on its own. Run these from the new image, in this order, while the old API keeps serving:
+
+```bash
+# 1. Apply the deletion revision alone. It commits; `alembic upgrade head` is not run yet.
+conda run -n tckdb_env alembic upgrade f4b9d2e6a1c8
+
+# 2. List what stops the next revision.
+conda run -n tckdb_env python backend/scripts/ops/network_solve_requirements_preflight.py     # exit 2 lists the solves
+
+# 3. For each listed solve: a dry run, then the deletion. The actor is an existing active admin user.
+conda run -n tckdb_env python backend/scripts/ops/delete_scientific_record.py \
+    --actor <admin username> --reason "<why>" --record-type network_solve --public-ref <solve public ref>
+conda run -n tckdb_env python backend/scripts/ops/delete_scientific_record.py \
+    --actor <admin username> --reason "<why>" --record-type network_solve --public-ref <solve public ref> \
+    --apply --i-know-this-is-deployed
+
+# 4. The preflight now exits 0 (or 1 for respellings only); finish the upgrade.
+conda run -n tckdb_env python backend/scripts/ops/network_solve_requirements_preflight.py
+conda run -n tckdb_env alembic upgrade head
+```
+
+With the image `tckdb_deploy.sh` runs, the same four steps are `docker run` commands. `IMAGE`, `DB_NETWORK`, `ENV_FILE` and `MIGRATION_ENV_ARGS` are the deploy script's values: the image tag being deployed, the compose project's network, the API env file, and `--env-file <TCKDB_MIGRATION_ENV_FILE>` when one is set. The alembic steps take the migration credentials; the scripts take the API env file only.
+
+```bash
+docker run --rm --network "$DB_NETWORK" --env-file "$ENV_FILE" $MIGRATION_ENV_ARGS -e DB_HOST=db -e DB_PORT=5432 \
+    "$IMAGE" alembic upgrade f4b9d2e6a1c8
+docker run --rm --network "$DB_NETWORK" --env-file "$ENV_FILE" -e DB_HOST=db -e DB_PORT=5432 \
+    "$IMAGE" python scripts/ops/network_solve_requirements_preflight.py
+docker run --rm --network "$DB_NETWORK" --env-file "$ENV_FILE" -e DB_HOST=db -e DB_PORT=5432 \
+    "$IMAGE" python scripts/ops/delete_scientific_record.py --actor <admin username> --reason "<why>" \
+    --record-type network_solve --public-ref <solve public ref> --apply --i-know-this-is-deployed
+docker run --rm --network "$DB_NETWORK" --env-file "$ENV_FILE" $MIGRATION_ENV_ARGS -e DB_HOST=db -e DB_PORT=5432 \
+    "$IMAGE" alembic upgrade head
+```
+
+Then run `tckdb_deploy.sh <tag>` as usual: its `alembic upgrade head` has nothing left to do.
+
+- **A dry run changes nothing.** It runs the deletion in a transaction and rolls it back, so it prints the rows an `--apply` would remove, or the refusal the apply would meet. `--apply` on a database not named `tckdb_test*` also needs `--i-know-this-is-deployed`.
+- **A cited solve is refused.** The script exits 1 and prints each citing record (type, public ref, citing column) or each published release in the way. Delete the citing record with the same script (for example `--record-type kinetics`), withdraw the draft release selection, or withdraw the release first, then delete the solve. Nothing is removed by a refusal.
+- **The window.** Between step 1 and the API restart the database is at `f4b9d2e6a1c8`, a revision the running API does not know. Its start-up checks, `/readyz` and `/status` only read that a revision exists and report it, so they stay healthy, and reads, uploads and deletions of approved records keep working. After step 3 the audit holds a row with no approval date; the running API's admin audit endpoints (`GET /api/v1/admin/record-deletions` and `.../{public_ref}`) answer 500 until the API is restarted on the new image, because that API's response model requires a date. Nothing else reads the audit.
+- **No way back below the deletion revision after step 3.** `alembic downgrade c4a8e1f7d2b6` refuses, changing nothing, while the audit holds a deletion of a record that was never approved: the audit is append-only, so the row can be neither removed nor given a date. Restore the pre-deploy dump instead.
+
 
 ---
 

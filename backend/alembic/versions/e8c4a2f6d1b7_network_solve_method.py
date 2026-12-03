@@ -31,7 +31,8 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "e8c4a2f6d1b7"
-down_revision: Union[str, Sequence[str], None] = "c4a8e1f7d2b6"
+# After f4b9d2e6a1c8, which commits first, so a solve this revision stops on can be deleted before it runs.
+down_revision: Union[str, Sequence[str], None] = "f4b9d2e6a1c8"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

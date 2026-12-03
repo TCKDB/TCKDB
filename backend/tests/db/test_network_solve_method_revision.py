@@ -18,7 +18,7 @@ from tests.db._migration_chain import script_directory
 from tests.db._resonance_seed import REPO_BACKEND, _alembic, _entry, _species, scratch_database
 
 REVISION = "e8c4a2f6d1b7"
-PREVIOUS = "c4a8e1f7d2b6"
+PREVIOUS = "f4b9d2e6a1c8"
 SCRIPT = REPO_BACKEND / "scripts" / "ops" / "network_solve_requirements_preflight.py"
 
 _TOKENS = [
