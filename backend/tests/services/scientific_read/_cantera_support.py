@@ -134,6 +134,20 @@ def relative(a: float, b: float) -> float:
     return 0.0 if scale == 0.0 else abs(a - b) / scale
 
 
+def _sides(rxn) -> tuple[dict, dict]:
+    """Reactants and products with a named collider counted on both sides.
+
+    Cantera reads an untyped ``A + B + C <=> D + C`` as a three-body reaction with collider ``C`` and drops ``C``
+    from both sides; the native file types the same reaction ``elementary`` and keeps it. The rate law is the same.
+    """
+    reactants, products = dict(rxn.reactants), dict(rxn.products)
+    collider = rxn.third_body.name if rxn.third_body is not None else "M"
+    if collider != "M" and not rxn.reaction_type.startswith("falloff"):
+        reactants[collider] = reactants.get(collider, 0.0) + 1.0
+        products[collider] = products.get(collider, 0.0) + 1.0
+    return reactants, products
+
+
 def compare_routes(gas_yaml, gas_chemkin) -> dict:
     """Largest differences between the native YAML and the ``ck2yaml`` conversion of the CHEMKIN export.
 
@@ -146,9 +160,8 @@ def compare_routes(gas_yaml, gas_chemkin) -> dict:
     assert gas_yaml.n_reactions == gas_chemkin.n_reactions
     for i in range(gas_yaml.n_reactions):
         ours, theirs = gas_yaml.reaction(i), gas_chemkin.reaction(i)
-        assert (ours.reactants, ours.products, ours.reversible, ours.duplicate) == (
-            theirs.reactants,
-            theirs.products,
+        assert (*_sides(ours), ours.reversible, ours.duplicate) == (
+            *_sides(theirs),
             theirs.reversible,
             theirs.duplicate,
         ), ours.equation
@@ -172,10 +185,9 @@ def compare_routes(gas_yaml, gas_chemkin) -> dict:
             net_a, net_b = gas_yaml.net_rates_of_progress, gas_chemkin.net_rates_of_progress
             fwd_a = gas_yaml.forward_rates_of_progress
             for i in range(gas_yaml.n_reactions):
-                if rate_types[i][0] == rate_types[i][1]:
-                    difference = relative(kf_a[i], kf_b[i])
-                    if difference > worst["kf"]:
-                        worst["kf"], worst["kf_reaction"] = difference, gas_yaml.reaction(i).equation
+                difference = relative(kf_a[i], kf_b[i])
+                if difference > worst["kf"]:
+                    worst["kf"], worst["kf_reaction"] = difference, gas_yaml.reaction(i).equation
                 # The net rate is a difference of two rates, so it is compared on the scale of the forward one.
                 scale = max(abs(fwd_a[i]), abs(net_a[i]), 1e-300)
                 worst["net"] = max(worst["net"], abs(net_a[i] - net_b[i]) / scale)

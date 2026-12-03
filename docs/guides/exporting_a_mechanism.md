@@ -85,7 +85,8 @@ What differs from the CHEMKIN export:
 
 - A species needs thermo to have an entry. A species with no writable thermo
   is left out of the file, and so is every reaction that names it. Each is a
-  gap.
+  gap. A file in which no species has writable thermo holds no species, and
+  Cantera does not load it.
 - NASA-9 thermo is written. CHEMKIN holds NASA-7 only.
 - The phase names the `mixture-averaged` transport model only when every
   species in the file has transport data. Otherwise the species that have

@@ -52,7 +52,7 @@ from tests.services.scientific_read.test_chemkin_serialize_kinetics import _spec
 EA_CAL = "2390.057361376673"
 
 #: The two routes print the same stored numbers, CHEMKIN with nine significant digits and YAML with all of them, so
-#: a rate constant differs by at most the half-unit of each printed parameter. Measured worst case below: 6e-9.
+#: a rate constant differs by at most the half-unit of each printed parameter. Largest measured below: 5.5e-9.
 ROUTE_RTOL = 1e-7
 
 
@@ -509,6 +509,33 @@ def test_a_dropped_rate_does_not_leave_its_duplicate_partner_marked():
 # ---------------------------------------------------------------------------
 
 
+def test_the_low_range_of_a_nasa7_fit_is_written_first_and_cantera_reads_it_below_the_midpoint():
+    species = world()[:1]
+    nasa = species[0].thermos[0].nasa
+    nasa.t_low, nasa.t_mid, nasa.t_high = 200.0, 1000.0, 6000.0
+    for i, (low, high) in enumerate(
+        [(2.5, 3.5), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (-745.0, -1745.0), (4.0, 2.0)], start=1
+    ):
+        setattr(nasa, f"a{i}", low)
+        setattr(nasa, f"b{i}", high)
+    export = export_yaml(species, [])
+    block = species_block(export, "H1")
+    start = block.index("  thermo:")
+    assert block[start : start + 6] == [
+        "  thermo:",
+        "    model: NASA7",
+        "    temperature-ranges: [200.0, 1000.0, 6000.0]",
+        "    data:",
+        "    - [2.5, 0.0, 0.0, 0.0, 0.0, -745.0, 4.0]",
+        "    - [3.5, 0.0, 0.0, 0.0, 0.0, -1745.0, 2.0]",
+    ]
+    ct = cantera()
+    with pytest.warns(UserWarning, match="discontinuity"):
+        thermo = load_yaml(export).species("H1").thermo
+    assert thermo.cp(500.0) / ct.gas_constant == pytest.approx(2.5, rel=1e-12)
+    assert thermo.cp(2000.0) / ct.gas_constant == pytest.approx(3.5, rel=1e-12)
+
+
 def _nasa9_interval(index, t_min, t_max, shift=0.0):
     coefficients = [0.0, 0.0, 3.5 + shift, 0.0, 0.0, 0.0, 0.0, -1000.0, 5.0]
     return SimpleNamespace(
@@ -850,7 +877,7 @@ def test_cantera_evaluates_each_form_as_tckdb_s_evaluators_do():
             )
             for measured, expected in pairs:
                 worst = max(worst, relative(measured, expected))
-    # Measured 2.4e-11: the two gas constants (8.314462618 here, CODATA to more digits in Cantera).
+    # Largest measured: 7.4e-11: the two gas constants (8.314462618 here, CODATA to more digits in Cantera).
     assert worst < 1e-9
 
 
