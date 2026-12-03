@@ -46,6 +46,7 @@ _FALLOFF_KINDS = {
 }
 
 CODE_EXPORT_NO_REACTION_DIRECTION = "export_no_reaction_direction"
+CODE_EXPORT_NO_SPECIES_ENTRY = "export_no_species_entry"
 
 
 @dataclass
@@ -74,6 +75,11 @@ class MechanismExport:
     reactions_with_kinetics: int = 0
     #: What one written reaction is called in this format's refusal message.
     line_noun: str = "CHEMKIN line"
+    #: Reaction lines of the shared plan, before the format's own drops; ``None`` when the format drops none.
+    planned_reaction_lines: int | None = None
+    #: Species the export selected, and how many have an entry in the file; ``None`` when every one has.
+    species: int = 0
+    species_entries: int | None = None
 
     @property
     def direction_gaps(self) -> int:
@@ -91,9 +97,12 @@ class MechanismExport:
 def refuse_export_without_reaction_line(export: MechanismExport) -> None:
     """Refuse a mechanism that would hold no reaction line while a kinetics record states no one-way direction.
 
+    Decided on the shared plan, before a format's own drops, so every format refuses the same requests.
+
     :raises CodedValueError: ``export_no_reaction_direction`` (422).
     """
-    if export.reaction_lines or not export.direction_gaps:
+    planned = export.reaction_lines if export.planned_reaction_lines is None else export.planned_reaction_lines
+    if planned or not export.direction_gaps:
         return
     raise CodedValueError(
         CODE_EXPORT_NO_REACTION_DIRECTION,
@@ -101,6 +110,22 @@ def refuse_export_without_reaction_line(export: MechanismExport) -> None:
         f"{export.reactions_with_kinetics} reaction(s) has a kinetics record that does not state forward or reverse. "
         f"A {export.line_noun} is a rate in one direction.",
         context={"reactions": export.reactions_with_kinetics, "without_direction": export.direction_gaps},
+        message_prefix=False,
+    )
+
+
+def refuse_export_without_species(export: MechanismExport) -> None:
+    """Refuse a file that would hold no species entry, which its format cannot load.
+
+    :raises CodedValueError: ``export_no_species_entry`` (422).
+    """
+    if export.species_entries is None or export.species_entries:
+        return
+    raise CodedValueError(
+        CODE_EXPORT_NO_SPECIES_ENTRY,
+        f"This export would hold no species: none of its {export.species} species has a thermo record a Cantera "
+        "species entry can be written from, and a Cantera file with no species does not load.",
+        context={"species": export.species, "species_entries": export.species_entries},
         message_prefix=False,
     )
 
@@ -461,6 +486,8 @@ class RatePlan:
     terms: int
     #: Every reaction this record writes carries the duplicate mark.
     duplicate: bool = False
+    #: What the format wrote in place of a value the record does not state.
+    assumptions: list[str] = field(default_factory=list)
 
     @property
     def kinetics(self):
@@ -477,7 +504,8 @@ class RateReview:
 
     #: Why the rate cannot be written; any reason leaves the reaction out, as one ``kinetics`` gap.
     reasons: list[str] = field(default_factory=list)
-    #: Values written in place of ones no record states; each is a ``kinetics`` gap beside the written reaction.
+    #: Values written in place of ones no record states; each is a ``kinetics_units_assumed`` gap beside the
+    #: written reaction.
     assumptions: list[str] = field(default_factory=list)
 
 
@@ -515,8 +543,9 @@ def plan_rates(
     gaps: list[ExportGap],
     *,
     review: Callable[[RatePlan], RateReview] | None = None,
-) -> tuple[list[RatePlan], int]:
-    """The rates that are written, in order, and the reaction records that held a kinetics record.
+) -> tuple[list[RatePlan], int, int]:
+    """The rates that are written, in order; the reaction records that held a kinetics record; and the reaction
+    lines planned before the format's ``review``.
 
     A record with no one-way direction is a ``kinetics_direction`` gap. A record whose A cannot be restated at
     1 K, a sum with no term, and a record the format's ``review`` cannot hold are ``kinetics`` gaps. Every
@@ -525,6 +554,7 @@ def plan_rates(
     """
     emitted = [rr for rr in record_set.reaction_records if rr.kinetics]
     rates: list[RatePlan] = []
+    planned_lines = 0
     dup_counts: Counter = Counter()
     for rr in emitted:
         sk = rr.kinetics[0]
@@ -551,17 +581,19 @@ def plan_rates(
             )
             continue
         rate = RatePlan(record=rr, selected=sk, sides=sides, terms=len(k.arrhenius_entries) if is_multi else 1)
+        planned_lines += rate.terms
         if review is not None:
             verdict = review(rate)
             if verdict.reasons:
                 gaps.append(ExportGap(kind="kinetics", ref=ref, detail="; ".join(verdict.reasons)))
                 continue
-            gaps.extend(ExportGap(kind="kinetics", ref=ref, detail=text) for text in verdict.assumptions)
+            rate.assumptions = list(verdict.assumptions)
+            gaps.extend(ExportGap(kind="kinetics_units_assumed", ref=ref, detail=text) for text in rate.assumptions)
         rates.append(rate)
         dup_counts[_duplicate_key(rr)] += rate.terms
     for rate in rates:
         rate.duplicate = dup_counts[_duplicate_key(rate.record)] > 1
-    return rates, len(emitted)
+    return rates, len(emitted), planned_lines
 
 
 # ---------------------------------------------------------------------------

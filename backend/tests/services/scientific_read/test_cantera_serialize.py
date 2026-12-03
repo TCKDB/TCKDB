@@ -197,6 +197,61 @@ def test_an_export_with_no_entry_and_a_direction_gap_is_refused_in_cantera_s_wor
     )
 
 
+def _mixed_case():
+    """One reaction naming a species with no thermo, and one whose rate states no direction."""
+    species = world()[:4]
+    species[3].thermos = []
+    return species, [
+        _reaction(["H-e", "N2-e"], ["N2-e", "H-e"], rate(), ref="R1"),
+        _reaction(["H-e", "O2-e"], ["HO2-e"], rate(None), ref="R2"),
+    ]
+
+
+def test_the_direction_refusal_is_decided_before_a_format_s_own_drops_so_both_formats_refuse_alike():
+    yaml_export, chemkin_export = export_both(*_mixed_case())
+    assert (yaml_export.reaction_lines, chemkin_export.reaction_lines) == (0, 1)
+    assert [g for g in _gap_details(yaml_export) if g[0] == "kinetics"] == [
+        ("kinetics", "R1-e", "a participant has no species entry in the file (see its composition or thermo gap)")
+    ]
+    refuse_export_without_reaction_line(chemkin_export)
+    refuse_export_without_reaction_line(yaml_export)
+
+    species, reactions = _mixed_case()
+    for export in export_both(species, reactions[1:]):
+        with pytest.raises(CodedValueError) as refused:
+            refuse_export_without_reaction_line(export)
+        assert refused.value.code == "export_no_reaction_direction"
+        assert refused.value.context == {"reactions": 1, "without_direction": 1}
+
+
+def test_a_cantera_file_with_no_species_entry_is_refused_and_a_chemkin_export_is_not():
+    from app.services.scientific_read.mechanism_plan import refuse_export_without_species
+
+    species = world()[:3]
+    for sr in species[:2]:
+        sr.thermos = []
+    species[2].thermos[0].thermo.phase = "liquid"
+    yaml_export, chemkin_export = export_both(species, [])
+    refuse_export_without_species(chemkin_export)
+    with pytest.raises(CodedValueError) as refused:
+        refuse_export_without_species(yaml_export)
+    assert refused.value.code == "export_no_species_entry"
+    assert refused.value.context == {"species": 3, "species_entries": 0}
+    assert str(refused.value) == (
+        "This export would hold no species: none of its 3 species has a thermo record a Cantera species entry can "
+        "be written from, and a Cantera file with no species does not load."
+    )
+
+
+def test_a_cantera_file_with_species_and_no_reaction_is_not_refused():
+    from app.services.scientific_read.mechanism_plan import refuse_export_without_species
+
+    export = export_yaml(world()[:2], [])
+    refuse_export_without_species(export)
+    refuse_export_without_reaction_line(export)
+    assert load_yaml(export).n_species == 2
+
+
 def test_both_formats_report_the_same_gaps_counts_and_lines_for_one_record_set():
     reactions = [
         _reaction(["HO2-e"], ["H-e", "O2-e"], rate(), ref="R1"),
@@ -485,13 +540,230 @@ def _cantera_installed() -> bool:
     return True
 
 
+A_UNITS_ASSUMED = "A units not recorded: written as the mol, cm, s value"
+CHEBYSHEV_UNITS_ASSUMED = "Chebyshev coefficient units not recorded: written as mol, cm, s values"
+
+
 def test_an_a_with_no_recorded_units_is_written_as_stored_and_named():
     export = export_yaml(world()[:3], [_h_o2_ho2(rate(a_units=None))])
-    assert _gap_details(export) == [
-        ("kinetics", "R1-e", "A units not recorded: written as the mol, cm, s value")
+    assert _gap_details(export) == [("kinetics_units_assumed", "R1-e", A_UNITS_ASSUMED)]
+    assert reaction_block(export) == [
+        '- equation: "H1 + O2 <=> H1O2"',
+        "  type: elementary",
+        f"  rate-constant: {{A: 1000000000000.0, b: 0.5, Ea: {EA_CAL}}}",
+        '  note: "ref=R1-e kinetics=k units_assumed=mol,cm,s"',
     ]
-    assert f"  rate-constant: {{A: 1000000000000.0, b: 0.5, Ea: {EA_CAL}}}" in reaction_block(export)
     assert export.reaction_lines == 1
+    assert export.counts()["gaps_by_kind"] == {"kinetics_units_assumed": 1}
+
+
+def _unit_less_plog():
+    k = _plog()
+    for entry in k.plog_entries:
+        entry.a_units = None
+    k.a_units = None
+    return k
+
+
+def _unit_less_terms():
+    k = _two_terms()
+    for entry in k.arrhenius_entries:
+        entry.a_units = None
+    k.a_units = None
+    return k
+
+
+@pytest.mark.parametrize(
+    ("build", "detail", "written"),
+    [
+        (lambda: _chebyshev(a_units=None), CHEBYSHEV_UNITS_ASSUMED, "  - [8.0, 0.5]"),
+        (_unit_less_plog, A_UNITS_ASSUMED, "  - {P: 0.1 bar, A: 10000000000.0, b: 0.0, Ea: 1195.0286806883364}"),
+        (_unit_less_terms, A_UNITS_ASSUMED, "  rate-constant: {A: 1000000000000.0, b: 0.0, Ea: 0.0}"),
+        (
+            lambda: rate(
+                model_kind=KineticsModelKind.lindemann,
+                a=1.0e13,
+                a_units=None,
+                falloff=falloff(low_a_units=ArrheniusAUnits.cm3_mol_s),
+            ),
+            A_UNITS_ASSUMED,
+            f"  high-P-rate-constant: {{A: 10000000000000.0, b: 0.5, Ea: {EA_CAL}}}",
+        ),
+    ],
+    ids=["chebyshev", "plog", "sum", "falloff-high"],
+)
+def test_every_value_written_without_a_stored_unit_is_a_gap_of_its_own_kind_and_noted_in_the_file(
+    build, detail, written
+):
+    export = export_yaml(world(), [_reaction(["H-e", "N2-e"], ["N2-e", "H-e"], build(), ref="R1")])
+    assert _gap_details(export) == [("kinetics_units_assumed", "R1-e", detail)]
+    block = reaction_block(export)
+    assert written in block
+    notes = [line for line in block if line.startswith("  note: ")]
+    assert notes and all(line.endswith('units_assumed=mol,cm,s"') for line in notes)
+    load_yaml(export)
+
+
+def test_a_rate_with_stored_units_carries_no_assumption_in_its_note():
+    export = export_yaml(world(), _forms())
+    assert not [line for line in reaction_block(export) if "units_assumed" in line]
+    assert "kinetics_units_assumed" not in export.counts()["gaps_by_kind"]
+
+
+def test_a_low_pressure_a_with_no_stored_unit_is_withheld_and_never_given_the_high_pressure_unit():
+    k = rate(
+        model_kind=KineticsModelKind.troe,
+        a=1.0e-11,
+        a_units=ArrheniusAUnits.cm3_molecule_s,
+        falloff=falloff(low_a=1.0e-30, low_a_units=None, troe_alpha=0.6, troe_t3=100.0, troe_t1=1000.0),
+    )
+    export = export_yaml(world()[:3], [_h_o2_ho2(k)])
+    assert _gap_details(export) == [
+        (
+            "kinetics",
+            "R1-e",
+            "low-pressure A units not recorded: its unit is of another order than the high-pressure A's and is not "
+            "taken from it",
+        )
+    ]
+    assert export.reaction_lines == 0
+    assert "reactions:" not in mechanism(export)
+
+
+def test_the_low_pressure_a_is_converted_by_its_own_unit():
+    k = rate(
+        model_kind=KineticsModelKind.lindemann,
+        a=1.0e-11,
+        a_units=ArrheniusAUnits.cm3_molecule_s,
+        falloff=falloff(low_a=1.0e-30, low_a_units=ArrheniusAUnits.cm6_molecule2_s),
+    )
+    export = export_yaml(world()[:3], [_h_o2_ho2(k)])
+    assert export.gaps == []
+    block = reaction_block(export)
+    # 1e-11 cm3/molecule/s times Avogadro's number; 1e-30 cm6/molecule2/s times its square.
+    assert f"  high-P-rate-constant: {{A: 6022140759999.999, b: 0.5, Ea: {EA_CAL}}}" in block
+    assert "  low-P-rate-constant: {A: 3.626617933325338e+17, b: -1.0, Ea: 478.0114722753346}" in block
+
+
+def test_a_plog_entry_is_converted_by_its_own_unit():
+    k = _plog()
+    k.plog_entries[0].a = 1.0e-11
+    k.plog_entries[0].a_units = ArrheniusAUnits.cm3_molecule_s
+    export = export_yaml(world(), [_reaction(["H-e", "N2-e"], ["N2-e", "H-e"], k, ref="R1")])
+    assert export.gaps == []
+    assert reaction_block(export)[3:5] == [
+        "  - {P: 0.1 bar, A: 6022140759999.999, b: 0.0, Ea: 1195.0286806883364}",
+        "  - {P: 10.0 bar, A: 100000000000.0, b: 0.1, Ea: 1434.0344168260037}",
+    ]
+
+
+def _opposite_signs():
+    return rate(
+        model_kind=KineticsModelKind.lindemann,
+        a=1.0e13,
+        a_units=ArrheniusAUnits.per_s,
+        falloff=falloff(low_a=-1.0e16, low_a_units=ArrheniusAUnits.cm3_mol_s),
+    )
+
+
+def _plog_never_positive_at_one_pressure():
+    k = _plog()
+    k.plog_entries[1].a = -1.0e11
+    return k
+
+
+@pytest.mark.parametrize(
+    ("build", "sides", "detail"),
+    [
+        (
+            _opposite_signs,
+            (["HO2-e"], ["H-e", "O2-e"]),
+            "the high- and low-pressure A have opposite signs: Cantera holds a falloff rate of one sign",
+        ),
+        (
+            _plog_never_positive_at_one_pressure,
+            (["H-e", "N2-e"], ["N2-e", "H-e"]),
+            "the PLOG rate at 10.0 bar is not positive at 200.0 K: Cantera refuses the reaction",
+        ),
+    ],
+    ids=["falloff-signs", "plog-negative"],
+)
+def test_one_rate_cantera_would_refuse_is_withheld_and_the_file_still_loads(build, sides, detail):
+    good = _reaction(["H-e", "O2-e"], ["HO2-e"], rate(), ref="R1")
+    bad = _reaction(*sides, build(), ref="R2")
+    export = export_yaml(world(), [good, bad])
+    assert _gap_details(export) == [("kinetics", "R2-e", detail)]
+    assert export.reaction_lines == 1
+    assert load_yaml(export).n_reactions == 1
+
+
+@pytest.mark.parametrize(
+    ("build", "sides"),
+    [
+        (_opposite_signs, (["HO2-e"], ["H-e", "O2-e"])),
+        (_plog_never_positive_at_one_pressure, (["H-e", "N2-e"], ["N2-e", "H-e"])),
+    ],
+    ids=["falloff-signs", "plog-negative"],
+)
+def test_cantera_refuses_the_rates_the_writer_withholds(monkeypatch, build, sides):
+    """The two rules above are Cantera's own: written anyway, either reaction makes the whole file unloadable."""
+    from app.services.scientific_read import cantera_serialize
+    from app.services.scientific_read.mechanism_plan import RateReview
+
+    ct = cantera()
+    monkeypatch.setattr(cantera_serialize, "_review_rate", lambda *args: RateReview())
+    good = _reaction(["H-e", "O2-e"], ["HO2-e"], rate(), ref="R1")
+    export = export_yaml(world(), [good, _reaction(*sides, build(), ref="R2")])
+    assert export.reaction_lines == 2
+    with pytest.raises(ct.CanteraError):
+        load_yaml(export)
+
+
+def test_a_negative_falloff_pair_is_written_with_the_negative_a_flag_and_loads():
+    k = rate(
+        model_kind=KineticsModelKind.lindemann,
+        a=-1.0e13,
+        a_units=ArrheniusAUnits.per_s,
+        falloff=falloff(low_a=-1.0e16, low_a_units=ArrheniusAUnits.cm3_mol_s),
+    )
+    export = export_yaml(world()[:3], [_reaction(["HO2-e"], ["H-e", "O2-e"], k, ref="R1")])
+    assert export.gaps == []
+    assert "  negative-A: true" in reaction_block(export)
+    load_yaml(export)
+
+
+@pytest.mark.parametrize(
+    ("symbol", "written"),
+    [("N", "N"), ("Y", "Y"), ("No", '"No"'), ("On", '"On"'), ("E", "E"), ("C-13", '"C-13"'), ("True", '"True"')],
+)
+def test_a_key_a_yaml_reader_would_take_for_a_boolean_is_quoted(symbol, written):
+    from app.services.scientific_read.cantera_serialize import _key
+
+    assert _key(symbol) == written
+
+
+def test_nobelium_is_written_as_a_quoted_element():
+    species = world()[:1]
+    species[0].species.smiles = "[No]"
+    lines = mechanism(export_yaml(species, [])).splitlines()
+    assert '  elements: ["No"]' in lines
+    assert '  composition: {"No": 1}' in lines
+
+
+def test_in_kelvin_the_file_evaluates_as_tckdb_s_arrhenius_to_rounding():
+    """An activation energy in K is Ea/R with the gas constant of TCKDB's evaluators, and Cantera divides it by T."""
+    gas = load_yaml(export_yaml(world()[:3], [_h_o2_ho2(rate(ea_kj_mol=250.0))], energy_units="K"))
+    worst = 0.0
+    for temperature in GRID_T:
+        gas.TP = temperature, 101325.0
+        expected = arrhenius_k(temperature, a=1.0e12, n=0.5, ea_kj_mol=250.0) * 1.0e-3
+        worst = max(worst, relative(gas.forward_rate_constants[0], expected))
+    assert worst < 1e-13
+    drift = load_yaml(export_yaml(world()[:3], [_h_o2_ho2(rate(ea_kj_mol=250.0))], energy_units="cal/mol"))
+    drift.TP = 300.0, 101325.0
+    reference = arrhenius_k(300.0, a=1.0e12, n=0.5, ea_kj_mol=250.0) * 1.0e-3
+    # In any other unit Cantera divides by its own gas constant, which has more digits than 8.314462618.
+    assert 1e-10 < relative(drift.forward_rate_constants[0], reference) < 1e-8
 
 
 def test_a_dropped_rate_does_not_leave_its_duplicate_partner_marked():

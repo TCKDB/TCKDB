@@ -59,7 +59,7 @@ from app.services.scientific_read.export import (
     iter_export_ndjson,
     resolve_single_records,
 )
-from app.services.scientific_read.mechanism_plan import MechanismExport
+from app.services.scientific_read.mechanism_plan import MechanismExport, refuse_export_without_species
 from app.services.scientific_read.ml_dataset import (
     MLFilters,
     iter_ml_reactions_ndjson,
@@ -250,6 +250,7 @@ def _mechanism_package(
     )
     result = serialize(record_set, options=options)
     refuse_export_without_reaction_line(result)
+    refuse_export_without_species(result)
 
     manifest = record_set.manifest()
     manifest["gaps"] = [g.to_dict() for g in result.gaps]

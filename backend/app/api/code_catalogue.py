@@ -1431,6 +1431,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "neither forward nor reverse. context.reactions counts the reactions with a kinetics record and "
                 "context.without_direction those whose record states no one-way direction."
             )),
+    ApiCode("export_no_species_entry", 422, Surface.coded_exception,
+            "backend/app/services/scientific_read/mechanism_plan.py",
+            note=(
+                "A Cantera export would hold no species entry: no species in it has a thermo record the file can "
+                "state, and Cantera does not load a file with no species. context.species counts the species of the "
+                "export and context.species_entries those the file would hold (0)."
+            )),
     ApiCode("export_ref_unmatched", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/export.py",
             shape=Shape.relationship,

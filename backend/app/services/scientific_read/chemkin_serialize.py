@@ -401,7 +401,7 @@ def _build_chem_inp(
     # DUPLICATE keyword (otherwise a downstream interpreter rejects the file).
     # A ``multi_arrhenius`` record is written once per Arrhenius term, all
     # sharing one equation, so each of its own lines is marked too.
-    rates, reactions_with_kinetics = plan_rates(record_set, gaps)
+    rates, reactions_with_kinetics, _ = plan_rates(record_set, gaps)
     written = 0
     for rate in rates:
         blocks = _kinetics_lines(rate.record, rate.selected, names_by_ref, collider_names, options)

@@ -21,6 +21,7 @@ import re
 from collections import Counter
 from itertools import pairwise
 
+from app.chemistry.arrhenius import arrhenius_k
 from app.db.models.common import ArrheniusAUnits, KineticsModelKind
 from app.services.scientific_read.export import ExportGap, ExportRecordSet, SpeciesExportRecord
 from app.services.scientific_read.mechanism_plan import (
@@ -79,6 +80,10 @@ _PLAIN_KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*\Z")
 _YAML_WORDS = {"yes", "no", "true", "false", "on", "off", "null"}
 
 _UNITS_ASSUMED = "A units not recorded: written as the mol, cm, s value"
+_CHEBYSHEV_UNITS_ASSUMED = "Chebyshev coefficient units not recorded: written as mol, cm, s values"
+
+#: The temperatures (K) at which Cantera requires a PLOG rate to be positive at every stated pressure.
+_PLOG_CHECK_TEMPERATURES = (200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0)
 
 
 # ---------------------------------------------------------------------------
@@ -231,6 +236,27 @@ def _chebyshev_rows(cb) -> list[list[float]] | None:
     return [flat[i * cb.n_pressure : (i + 1) * cb.n_pressure] for i in range(cb.n_temperature)]
 
 
+def _plog_not_positive(k) -> tuple[float, float] | None:
+    """The first stated pressure and checked temperature at which the summed PLOG rate is not positive."""
+    by_pressure: dict[float, list] = {}
+    for entry in k.plog_entries:
+        by_pressure.setdefault(entry.pressure_bar, []).append(entry)
+    for pressure, entries in sorted(by_pressure.items()):
+        for temperature in _PLOG_CHECK_TEMPERATURES:
+            total = sum(
+                arrhenius_k(
+                    temperature,
+                    a=_a_to_mol_cm_s(entry.a, entry.a_units or k.a_units),
+                    n=entry.n,
+                    ea_kj_mol=entry.ea_kj_mol,
+                )
+                for entry in entries
+            )
+            if not total > 0:
+                return pressure, temperature
+    return None
+
+
 def _review_rate(rate: RatePlan, names_by_ref: dict[str, str], colliders: dict[int, list[str]]) -> RateReview:
     """What Cantera YAML cannot hold of one rate, and what is written in place of an unstated value."""
     k = rate.kinetics
@@ -239,6 +265,7 @@ def _review_rate(rate: RatePlan, names_by_ref: dict[str, str], colliders: dict[i
     reasons = verdict.reasons
     numbers: list[float | None] = []
     unit_less = False
+    assumed: list[str] = []
 
     if not rate.sides.consumes or not rate.sides.produces:
         reasons.append("a side of the reaction has no participant")
@@ -272,7 +299,9 @@ def _review_rate(rate: RatePlan, names_by_ref: dict[str, str], colliders: dict[i
             else:
                 numbers.extend(v for row in rows for v in row)
             numbers.extend(v for v in (cb.tmin_k, cb.tmax_k, cb.pmin_bar, cb.pmax_bar) if v is not None)
-        if k.a_units is not None and k.a_units not in _MOL_CM_S:
+        if k.a_units is None:
+            assumed.append(_CHEBYSHEV_UNITS_ASSUMED)
+        elif k.a_units not in _MOL_CM_S:
             reasons.append(
                 "Chebyshev coefficients are stated in units other than mol, cm, s; no conversion is performed"
             )
@@ -295,7 +324,15 @@ def _review_rate(rate: RatePlan, names_by_ref: dict[str, str], colliders: dict[i
             reasons.append("falloff record has no low-pressure limit")
         else:
             numbers.extend([fo.low_a, fo.low_n or 0.0, fo.low_ea_kj_mol or 0.0])
-            unit_less = unit_less or (fo.low_a_units or k.a_units) is None
+            if fo.low_a_units is None:
+                reasons.append(
+                    "low-pressure A units not recorded: its unit is of another order than the high-pressure A's "
+                    "and is not taken from it"
+                )
+            if k.a is not None and fo.low_a is not None and k.a * fo.low_a < 0:
+                reasons.append(
+                    "the high- and low-pressure A have opposite signs: Cantera holds a falloff rate of one sign"
+                )
             if kind is KineticsModelKind.troe:
                 if None in (fo.troe_alpha, fo.troe_t3, fo.troe_t1):
                     reasons.append("Troe record lacks alpha, T3 or T1")
@@ -309,8 +346,17 @@ def _review_rate(rate: RatePlan, names_by_ref: dict[str, str], colliders: dict[i
 
     if any(v is None or not math.isfinite(v) for v in numbers):
         reasons.append("a rate parameter is missing or not finite")
-    if unit_less and not reasons:
-        verdict.assumptions.append(_UNITS_ASSUMED)
+    elif kind is KineticsModelKind.plog and k.plog_entries:
+        failed = _plog_not_positive(k)
+        if failed is not None:
+            reasons.append(
+                f"the PLOG rate at {_num(failed[0])} bar is not positive at {_num(failed[1])} K: Cantera refuses "
+                "the reaction"
+            )
+    if unit_less:
+        assumed.insert(0, _UNITS_ASSUMED)
+    if not reasons:
+        verdict.assumptions.extend(assumed)
     return verdict
 
 
@@ -350,6 +396,8 @@ def _rate_note(rate: RatePlan, names_by_entry_id: dict[int, str]) -> str:
     ]
     if bath:
         parts.append("bath_gas=" + ",".join(sorted(bath)))
+    if rate.assumptions:
+        parts.append("units_assumed=mol,cm,s")
     return " ".join(parts)
 
 
@@ -424,7 +472,7 @@ def _reaction_entries(
     high_a = scalar_a_mol_cm_s(k)
     if kind in _FALLOFF_KINDS:
         fo = k.falloff
-        low_a = _a_to_mol_cm_s(fo.low_a, fo.low_a_units or k.a_units)
+        low_a = _a_to_mol_cm_s(fo.low_a, fo.low_a_units)
         lines = [
             *head,
             "  type: falloff",
@@ -481,7 +529,7 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
     for sr in species:
         colliders.setdefault(sr.species.id, []).append(names[sr.species_entry.id])
 
-    rates, reactions_with_kinetics = plan_rates(
+    rates, reactions_with_kinetics, planned_reaction_lines = plan_rates(
         record_set, gaps, review=lambda rate: _review_rate(rate, names_by_ref, colliders)
     )
     transports = (
@@ -562,6 +610,9 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
         reaction_lines=reaction_lines,
         reactions_with_kinetics=reactions_with_kinetics,
         line_noun="Cantera reaction entry",
+        planned_reaction_lines=planned_reaction_lines,
+        species=len(record_set.species_records),
+        species_entries=len(species),
     )
 
 

@@ -225,6 +225,171 @@ def test_a_species_only_cantera_export_is_not_refused(client, db_session, login_
     assert "kinetics" not in document["phases"][0]
 
 
+def _bare_species(db_session, smiles: str):
+    """A species entry with no thermo record."""
+    return make_species_entry(db_session, make_species(db_session, smiles=smiles, inchi_key=next_inchi_key("CZ")))
+
+
+def _reaction_between(db_session, reactant, product, direction="forward"):
+    entry = make_reaction_entry(
+        db_session,
+        reaction=make_chem_reaction(db_session, reactants=[reactant.species], products=[product.species]),
+        reactant_entries=[reactant],
+        product_entries=[product],
+    )
+    kinetics = make_kinetics(db_session, reaction_entry=entry, direction=direction)
+    set_review(
+        db_session, record_type=SubmissionRecordType.kinetics, record_id=kinetics.id, status=RecordReviewStatus.approved
+    )
+    return entry
+
+
+def test_a_cantera_file_with_no_species_is_refused_where_chemkin_writes_its_line(
+    client, db_session, login_as, _api_curator_user
+):
+    entry = _reaction_between(db_session, _bare_species(db_session, "CC"), _bare_species(db_session, "CCO"))
+    login_as(_api_curator_user)
+    body = {"seed": {"reaction_refs": [entry.public_ref]}}
+
+    refused = _post(client, "cantera", body)
+
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == "export_no_species_entry"
+    assert refused.json()["context"] == {"species": 2, "species_entries": 0}
+    assert refused.json()["detail"] == (
+        "This export would hold no species: none of its 2 species has a thermo record a Cantera species entry can "
+        "be written from, and a Cantera file with no species does not load."
+    )
+    assert "_" not in "".join(str(v) for v in refused.json()["context"].values())
+    assert _post(client, "chemkin", body).headers["X-TCKDB-Reaction-Lines"] == "1"
+
+
+def test_a_reaction_dropped_by_the_format_is_not_blamed_on_direction_and_both_formats_answer_alike(
+    client, db_session, login_as, _api_curator_user
+):
+    """One reaction names a species with no thermo, the other states no direction."""
+    entry = _seed_reaction(db_session)
+    (reactant,) = [p.species_entry for p in entry.structure_participants if p.role.value == "reactant"]
+    nameless = _reaction_between(db_session, reactant, _bare_species(db_session, "CCO"))
+    undirected = _reaction_between(db_session, reactant, _bare_species(db_session, "CCC"), direction=None)
+    login_as(_api_curator_user)
+    body = {"seed": {"reaction_refs": [nameless.public_ref, undirected.public_ref]}}
+
+    chemkin = _post(client, "chemkin", body)
+    cantera_response = _post(client, "cantera", body)
+
+    _, chemkin_manifest = _package(chemkin)
+    archive, manifest = _package(cantera_response)
+    assert chemkin.headers["X-TCKDB-Reaction-Lines"] == "1"
+    assert cantera_response.headers["X-TCKDB-Reaction-Lines"] == "0"
+    assert chemkin.headers["X-TCKDB-Direction-Gaps"] == cantera_response.headers["X-TCKDB-Direction-Gaps"] == "1"
+    assert "reactions" not in yaml.safe_load(archive.read("mechanism.yaml"))
+    assert {"kinetics": 1, "kinetics_direction": 1}.items() <= manifest["counts"]["gaps_by_kind"].items()
+    assert {
+        "kind": "kinetics",
+        "ref": nameless.public_ref,
+        "detail": "a participant has no species entry in the file (see its composition or thermo gap)",
+    } in manifest["gaps"]
+    assert "kinetics" not in chemkin_manifest["counts"]["gaps_by_kind"]
+
+    alone = {"seed": {"reaction_refs": [undirected.public_ref]}}
+    assert _post(client, "chemkin", alone).json()["code"] == "export_no_reaction_direction"
+    assert _post(client, "cantera", alone).json()["code"] == "export_no_reaction_direction"
+
+
+@pytest.mark.parametrize("fmt", ["chemkin", "cantera"])
+def test_the_direction_header_counts_direction_gaps_and_no_other_gap(
+    client, db_session, login_as, _api_curator_user, fmt
+):
+    entry = _seed_reaction(db_session, with_transport=True)
+    undirected = _undirected(db_session, entry, None)
+    login_as(_api_curator_user)
+
+    response = _post(client, fmt, {"seed": {"reaction_refs": [entry.public_ref, undirected.public_ref]}})
+
+    _, manifest = _package(response)
+    assert manifest["counts"]["gaps_by_kind"]["kinetics_direction"] == 1
+    assert manifest["counts"]["gaps"] > 1
+    assert response.headers["X-TCKDB-Direction-Gaps"] == "1"
+    assert response.headers["X-TCKDB-Reaction-Lines"] == "1"
+
+
+_UNREVIEWED = {"min_review_status": "not_reviewed"}
+
+
+def _upload_h_recombination(client, db_session, falloff: dict):
+    """Deposit ``H + H -> H2`` as a Troe rate through ``POST /uploads/kinetics`` and give its species thermo."""
+    from sqlalchemy import select
+
+    from app.db.models.kinetics import Kinetics
+    from app.db.models.reaction import ReactionEntry
+    from tests.api.test_api_bundle_kinetics_evidence_parity import _KINETICS, _REACTION
+
+    response = client.post(
+        _KINETICS,
+        json={
+            "reaction": _REACTION,
+            "scientific_origin": "computed",
+            "model_kind": "troe",
+            "direction": "forward",
+            "a": 1.0e-11,
+            "a_units": "cm3_molecule_s",
+            "falloff": {"low_a": 1.0e-30, "troe_alpha": 0.6, "troe_t3": 100.0, "troe_t1": 1000.0, **falloff},
+        },
+    )
+    assert response.status_code == 201, response.text
+    kinetics = db_session.scalars(select(Kinetics).order_by(Kinetics.id.desc())).first()
+    entry = db_session.get(ReactionEntry, kinetics.reaction_entry_id)
+    for species_entry in {p.species_entry for p in entry.structure_participants}:
+        thermo = make_thermo_scalar(db_session, species_entry=species_entry)
+        thermo.phase = "gas"
+        thermo.reference_pressure_bar = 1.01325
+        attach_thermo_nasa(db_session, thermo=thermo)
+        set_review(
+            db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=RecordReviewStatus.approved
+        )
+    return entry
+
+
+def test_an_uploaded_falloff_rate_with_no_low_pressure_unit_is_withheld_from_the_cantera_file(
+    client, db_session, login_as, _api_curator_user
+):
+    entry = _upload_h_recombination(client, db_session, {})
+    login_as(_api_curator_user)
+
+    response = _post(client, "cantera", _UNREVIEWED | {"seed": {"reaction_refs": [entry.public_ref]}})
+
+    archive, manifest = _package(response)
+    assert "reactions" not in yaml.safe_load(archive.read("mechanism.yaml"))
+    assert manifest["gaps"] == [
+        {
+            "kind": "kinetics",
+            "ref": entry.public_ref,
+            "detail": (
+                "low-pressure A units not recorded: its unit is of another order than the high-pressure A's and is "
+                "not taken from it"
+            ),
+        }
+    ]
+    assert response.headers["X-TCKDB-Reaction-Lines"] == "0"
+
+
+def test_an_uploaded_falloff_rate_is_written_with_each_limit_in_its_own_unit(
+    client, db_session, login_as, _api_curator_user
+):
+    entry = _upload_h_recombination(client, db_session, {"low_a_units": "cm6_molecule2_s"})
+    login_as(_api_curator_user)
+
+    archive, manifest = _package(_post(client, "cantera", _UNREVIEWED | {"seed": {"reaction_refs": [entry.public_ref]}}))
+
+    assert manifest["gaps"] == []
+    (reaction,) = yaml.safe_load(archive.read("mechanism.yaml"))["reactions"]
+    assert reaction["equation"] == "H1 + H1 (+M) => H2 (+M)"
+    # 1e-11 cm3/molecule/s times Avogadro's number; 1e-30 cm6/molecule2/s times its square.
+    assert reaction["high-P-rate-constant"] == {"A": 6022140759999.999, "b": 0.0, "Ea": 0.0}
+    assert reaction["low-P-rate-constant"] == {"A": 3.626617933325338e17, "b": 0.0, "Ea": 0.0}
+
+
 def _balanced_reaction(db_session):
     """Vinyl alcohol to acetaldehyde, each with thermo and transport: a reaction Cantera's balance check accepts."""
     entries = []
