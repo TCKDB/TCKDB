@@ -1,0 +1,436 @@
+"""Back a product record with the calculations and output logs its top evidence basis needs.
+
+Only a record whose basis is ``calculations_with_outputs`` can be approved, so
+a test world that needs an approved record deposits the backing first. The
+helper adds the rows that are missing and nothing else; rows already there are
+kept and given an output log when they are counted.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.db.models.common import (
+    ArtifactKind,
+    CalculationType,
+    EnergyCorrectionConvention,
+    EnergyZeroConvention,
+    EvidenceBasis,
+    KineticsCalculationRole,
+    NetworkSolveCalculationRole,
+    StatmechCalculationRole,
+    SubmissionRecordType,
+    ThermoCalculationRole,
+    TransportCalculationRole,
+)
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_basis
+from app.services.network_energy_sources import accepted_energy_source_types
+
+TOP = EvidenceBasis.calculations_with_outputs
+
+_ENERGY_TYPES = ("sp", "opt", "composite")
+
+
+def _rows(session: Session, sql: str, **params) -> list:
+    return list(session.execute(text(sql), params))
+
+
+def _calc(session: Session, *, type_: CalculationType, entry: int | None = None, ts_entry: int | None = None) -> int:
+    from tests.services.scientific_read._factories import make_calculation
+
+    return make_calculation(session, type=type_, species_entry_id=entry, transition_state_entry_id=ts_entry).id
+
+
+def _log(session: Session, calculation_ids) -> None:
+    """Give each calculation an output log unless it has one; an assembled composite through its inputs."""
+    from app.db.models.calculation import CalculationArtifact
+
+    ids = sorted({i for i in calculation_ids if i is not None})
+    if not ids:
+        return
+    inputs = [
+        row[0]
+        for row in _rows(
+            session,
+            "SELECT li.input_calculation_id FROM calc_composite_input li "
+            "JOIN calc_composite_result lr ON lr.calculation_id = li.calculation_id AND lr.assembly = 'assembled' "
+            "WHERE li.calculation_id = ANY(:ids)",
+            ids=ids,
+        )
+    ]
+    ids = sorted(set(ids) | set(inputs))
+    logged = {
+        row[0]
+        for row in _rows(
+            session,
+            "SELECT calculation_id FROM calculation_artifact WHERE calculation_id = ANY(:ids) AND kind = 'output_log'",
+            ids=ids,
+        )
+    }
+    for calculation_id in ids:
+        if calculation_id in logged:
+            continue
+        session.add(
+            CalculationArtifact(
+                calculation_id=calculation_id,
+                kind=ArtifactKind.output_log,
+                uri=f"s3://bucket/backing/{calculation_id}/output.log",
+                sha256=f"{calculation_id:064x}",
+                bytes=1,
+                filename="output.log",
+            )
+        )
+    session.flush()
+
+
+def _species_product(session: Session, record_type: SubmissionRecordType, record_id: int) -> None:
+    from app.db.models.statmech import StatmechSourceCalculation
+    from app.db.models.thermo import ThermoSourceCalculation
+
+    if record_type is SubmissionRecordType.statmech:
+        entry, ts_entry = _rows(
+            session, "SELECT species_entry_id, transition_state_entry_id FROM statmech WHERE id = :id", id=record_id
+        )[0]
+        links = _rows(
+            session,
+            "SELECT l.role::text, c.id, c.type::text FROM statmech_source_calculation l "
+            "JOIN calculation c ON c.id = l.calculation_id WHERE l.statmech_id = :id "
+            "AND (c.species_entry_id = :entry OR c.transition_state_entry_id = :ts_entry)",
+            id=record_id,
+            entry=entry,
+            ts_entry=ts_entry,
+        )
+    else:
+        entry, ts_entry = _rows(session, "SELECT species_entry_id FROM thermo WHERE id = :id", id=record_id)[0][0], None
+        links = _rows(
+            session,
+            "SELECT l.role::text, c.id, c.type::text FROM thermo_source_calculation l "
+            "JOIN calculation c ON c.id = l.calculation_id "
+            "WHERE l.thermo_id = :id AND c.species_entry_id = :entry "
+            "UNION ALL "
+            "SELECT l.role::text, c.id, c.type::text FROM thermo t "
+            "JOIN statmech s ON s.id = t.statmech_id AND s.species_entry_id = t.species_entry_id "
+            "JOIN statmech_source_calculation l ON l.statmech_id = s.id "
+            "JOIN calculation c ON c.id = l.calculation_id "
+            "WHERE t.id = :id AND c.species_entry_id = :entry",
+            id=record_id,
+            entry=entry,
+        )
+    energy = [cid for role, cid, type_ in links if role in ("sp", "composite") and type_ in _ENERGY_TYPES]
+    freq = [cid for role, cid, type_ in links if role == "freq" and type_ == "freq"]
+
+    def link(calculation_id: int, role: str) -> None:
+        if record_type is SubmissionRecordType.statmech:
+            session.add(
+                StatmechSourceCalculation(
+                    statmech_id=record_id, calculation_id=calculation_id, role=StatmechCalculationRole(role)
+                )
+            )
+        else:
+            session.add(
+                ThermoSourceCalculation(
+                    thermo_id=record_id, calculation_id=calculation_id, role=ThermoCalculationRole(role)
+                )
+            )
+        session.flush()
+
+    if not energy:
+        energy.append(_calc(session, type_=CalculationType.sp, entry=entry, ts_entry=ts_entry))
+        link(energy[-1], "sp")
+    _log(session, energy + freq)
+    # A single atom needs the energy only.
+    if not freq and derive_basis(session, record_type, [record_id])[record_id] is not TOP:
+        freq.append(_calc(session, type_=CalculationType.freq, entry=entry, ts_entry=ts_entry))
+        link(freq[-1], "freq")
+        _log(session, freq)
+
+
+def _transport(session: Session, record_id: int) -> None:
+    from app.db.models.transport import TransportSourceCalculation
+
+    entry = _rows(session, "SELECT species_entry_id FROM transport WHERE id = :id", id=record_id)[0][0]
+    owned = [
+        row[0]
+        for row in _rows(
+            session,
+            "SELECT c.id FROM transport_source_calculation l JOIN calculation c ON c.id = l.calculation_id "
+            "WHERE l.transport_id = :id AND l.role = 'full_transport' AND c.species_entry_id = :entry",
+            id=record_id,
+            entry=entry,
+        )
+    ]
+    if not owned:
+        owned.append(_calc(session, type_=CalculationType.sp, entry=entry))
+        session.add(
+            TransportSourceCalculation(
+                transport_id=record_id, calculation_id=owned[-1], role=TransportCalculationRole.full_transport
+            )
+        )
+        session.flush()
+    _log(session, owned)
+
+
+def _kinetics(session: Session, record_id: int) -> None:
+    from app.db.models.kinetics import KineticsSourceCalculation
+    from app.db.models.transition_state import TransitionState, TransitionStateEntry
+
+    reaction_entry = _rows(session, "SELECT reaction_entry_id FROM kinetics WHERE id = :id", id=record_id)[0][0]
+    sides: dict[str, set[int]] = {"reactant": set(), "product": set()}
+    for role, entry in _rows(
+        session,
+        "SELECT role::text, species_entry_id FROM reaction_entry_structure_participant WHERE reaction_entry_id = :id",
+        id=reaction_entry,
+    ):
+        sides[role].add(entry)
+    assert sides["reactant"] and sides["product"], (
+        "a kinetics record on a reaction entry without stored reactants and products cannot be backed"
+    )
+    links = _rows(
+        session,
+        "SELECT l.role::text, c.id, c.type::text, c.species_entry_id, c.transition_state_entry_id, "
+        "ts.reaction_entry_id FROM kinetics_source_calculation l JOIN calculation c ON c.id = l.calculation_id "
+        "LEFT JOIN transition_state_entry tse ON tse.id = c.transition_state_entry_id "
+        "LEFT JOIN transition_state ts ON ts.id = tse.transition_state_id WHERE l.kinetics_id = :id",
+        id=record_id,
+    )
+    counted: list[int] = []
+
+    def link(calculation_id: int, role: str) -> None:
+        session.add(
+            KineticsSourceCalculation(
+                kinetics_id=record_id, calculation_id=calculation_id, role=KineticsCalculationRole(role)
+            )
+        )
+        session.flush()
+        counted.append(calculation_id)
+
+    energy_of: dict[int, int] = {}
+    freq_of: dict[int, int] = {}
+    covered: dict[str, set[int]] = {"reactant": set(), "product": set()}
+    for role, cid, type_, entry, ts_entry, ts_reaction_entry in links:
+        if ts_entry is not None and ts_reaction_entry == reaction_entry:
+            if role == "ts_energy" and type_ in ("sp", "composite"):
+                energy_of[ts_entry] = cid
+                counted.append(cid)
+            if role == "freq" and type_ == "freq":
+                freq_of[ts_entry] = cid
+                counted.append(cid)
+        for side in ("reactant", "product"):
+            if role == f"{side}_energy" and type_ in ("sp", "composite") and entry in sides[side]:
+                covered[side].add(entry)
+                counted.append(cid)
+    ts_entries = sorted(set(energy_of) | set(freq_of))
+    if ts_entries:
+        ts_entry = next((i for i in ts_entries if i in energy_of and i in freq_of), ts_entries[0])
+    else:
+        found = _rows(
+            session,
+            "SELECT tse.id FROM transition_state_entry tse JOIN transition_state ts ON ts.id = tse.transition_state_id "
+            "WHERE ts.reaction_entry_id = :id ORDER BY tse.id LIMIT 1",
+            id=reaction_entry,
+        )
+        if found:
+            ts_entry = found[0][0]
+        else:
+            ts = TransitionState(reaction_entry_id=reaction_entry)
+            session.add(ts)
+            session.flush()
+            row = TransitionStateEntry(transition_state_id=ts.id, charge=0, multiplicity=2)
+            session.add(row)
+            session.flush()
+            ts_entry = row.id
+    if ts_entry not in energy_of:
+        link(_calc(session, type_=CalculationType.sp, ts_entry=ts_entry), "ts_energy")
+    if ts_entry not in freq_of:
+        link(_calc(session, type_=CalculationType.freq, ts_entry=ts_entry), "freq")
+    for side in ("reactant", "product"):
+        for entry in sorted(sides[side] - covered[side]):
+            link(_calc(session, type_=CalculationType.sp, entry=entry), f"{side}_energy")
+    _log(session, counted)
+
+
+def _energy_type(convention: str) -> CalculationType:
+    accepted = accepted_energy_source_types(EnergyCorrectionConvention(convention))
+    return CalculationType.sp if CalculationType.sp in accepted else sorted(accepted, key=lambda kind: kind.value)[0]
+
+
+def _network_solve(session: Session, record_id: int) -> None:
+    from app.db.models.network_pdep import (
+        NetworkSolveChannelBarrier,
+        NetworkSolveSourceCalculation,
+        NetworkSolveStateEnergy,
+        NetworkSolveStateEnergySource,
+    )
+
+    network, kind = _rows(session, "SELECT network_id, kind::text FROM network_solve WHERE id = :id", id=record_id)[0]
+    assert kind == "computed", "a reported network solve cannot be backed"
+    states = _rows(session, "SELECT id, kind::text FROM network_state WHERE network_id = :id ORDER BY id", id=network)
+    assert states, "a solve of a network without states cannot be backed"
+    counted: list[int] = []
+    for state, state_kind in states:
+        participants = [
+            row[0]
+            for row in _rows(
+                session,
+                "SELECT species_entry_id FROM network_state_participant WHERE state_id = :id ORDER BY species_entry_id",
+                id=state,
+            )
+        ]
+        assert participants, "a network state without participants cannot be backed"
+        energy = session.get(NetworkSolveStateEnergy, (record_id, state))
+        if energy is None:
+            energy = NetworkSolveStateEnergy(
+                solve_id=record_id,
+                state_id=state,
+                energy_kj_mol=0.0,
+                energy_zero_convention=EnergyZeroConvention.entrance_channel,
+                correction_convention=EnergyCorrectionConvention.electronic_plus_zpe,
+            )
+            session.add(energy)
+            session.flush()
+        type_ = _energy_type(energy.correction_convention.value)
+        accepted = {kind.value for kind in accepted_energy_source_types(energy.correction_convention)}
+        direct = _rows(
+            session,
+            "SELECT c.id, c.species_entry_id, c.type::text FROM calculation c WHERE c.id = :id",
+            id=energy.source_calculation_id,
+        )
+        if len(participants) == 1 and direct and direct[0][1] == participants[0] and direct[0][2] in accepted:
+            counted.append(direct[0][0])
+        else:
+            sourced = {
+                entry: cid
+                for entry, cid, owner, calc_type in _rows(
+                    session,
+                    "SELECT x.species_entry_id, c.id, c.species_entry_id, c.type::text "
+                    "FROM network_solve_state_energy_source x JOIN calculation c ON c.id = x.calculation_id "
+                    "WHERE x.solve_id = :solve AND x.state_id = :state",
+                    solve=record_id,
+                    state=state,
+                )
+                if owner == entry and calc_type in accepted
+            }
+            if len(participants) == 1 and not sourced and energy.source_calculation_id is None:
+                energy.source_calculation_id = _calc(session, type_=type_, entry=participants[0])
+                session.flush()
+                counted.append(energy.source_calculation_id)
+            else:
+                for entry in participants:
+                    if entry not in sourced:
+                        sourced[entry] = _calc(session, type_=type_, entry=entry)
+                        session.add(
+                            NetworkSolveStateEnergySource(
+                                solve_id=record_id, state_id=state, species_entry_id=entry, calculation_id=sourced[entry]
+                            )
+                        )
+                        session.flush()
+                counted.extend(sourced.values())
+        if state_kind == "well":
+            freq = _rows(
+                session,
+                "SELECT c.id FROM network_solve_source_calculation l JOIN calculation c ON c.id = l.calculation_id "
+                "WHERE l.solve_id = :solve AND l.role = 'well_freq' AND c.type = 'freq' "
+                "AND c.species_entry_id = ANY(:entries)",
+                solve=record_id,
+                entries=participants,
+            )
+            if freq:
+                counted.extend(row[0] for row in freq)
+            else:
+                counted.append(_calc(session, type_=CalculationType.freq, entry=participants[0]))
+                session.add(
+                    NetworkSolveSourceCalculation(
+                        solve_id=record_id, calculation_id=counted[-1], role=NetworkSolveCalculationRole.well_freq
+                    )
+                )
+                session.flush()
+    for channel, reaction_entry, ts_entry in _rows(
+        session,
+        "SELECT m.channel_id, m.reaction_entry_id, m.transition_state_entry_id FROM network_channel ch "
+        "JOIN network_channel_microreaction m ON m.channel_id = ch.id "
+        "WHERE ch.network_id = :id AND m.transition_state_entry_id IS NOT NULL",
+        id=network,
+    ):
+        if session.get(NetworkSolveChannelBarrier, (record_id, channel, reaction_entry, ts_entry)) is None:
+            session.add(
+                NetworkSolveChannelBarrier(
+                    solve_id=record_id,
+                    channel_id=channel,
+                    reaction_entry_id=reaction_entry,
+                    transition_state_entry_id=ts_entry,
+                    forward_barrier_kj_mol=100.0,
+                    reverse_barrier_kj_mol=70.0,
+                    energy_zero_convention=EnergyZeroConvention.entrance_channel,
+                    correction_convention=EnergyCorrectionConvention.electronic_plus_zpe,
+                )
+            )
+            session.flush()
+    session.expire_all()
+    for barrier in session.query(NetworkSolveChannelBarrier).filter_by(solve_id=record_id):
+        accepted = {kind.value for kind in accepted_energy_source_types(barrier.correction_convention)}
+        source = _rows(
+            session,
+            "SELECT c.transition_state_entry_id, c.type::text FROM calculation c WHERE c.id = :id",
+            id=barrier.source_calculation_id,
+        )
+        if not (source and source[0][0] == barrier.transition_state_entry_id and source[0][1] in accepted):
+            barrier.source_calculation_id = _calc(
+                session,
+                type_=_energy_type(barrier.correction_convention.value),
+                ts_entry=barrier.transition_state_entry_id,
+            )
+            session.flush()
+        counted.append(barrier.source_calculation_id)
+        freq = _rows(
+            session,
+            "SELECT c.id FROM network_solve_source_calculation l JOIN calculation c ON c.id = l.calculation_id "
+            "WHERE l.solve_id = :solve AND l.role = 'barrier_freq' AND c.type = 'freq' "
+            "AND c.transition_state_entry_id = :ts_entry",
+            solve=record_id,
+            ts_entry=barrier.transition_state_entry_id,
+        )
+        if freq:
+            counted.extend(row[0] for row in freq)
+        else:
+            counted.append(_calc(session, type_=CalculationType.freq, ts_entry=barrier.transition_state_entry_id))
+            session.add(
+                NetworkSolveSourceCalculation(
+                    solve_id=record_id, calculation_id=counted[-1], role=NetworkSolveCalculationRole.barrier_freq
+                )
+            )
+            session.flush()
+    _log(session, counted)
+
+
+def back_with_outputs(session: Session, record_type: SubmissionRecordType, record_id: int) -> EvidenceBasis:
+    """Add what the record lacks to be backed by calculations with output logs for every required role.
+
+    Call before the record is approved: a record that was ever approved is frozen.
+
+    :returns: the derived basis, always the top value.
+    :raises AssertionError: the record cannot be backed, or is not at the top basis afterwards.
+    """
+    assert record_type in PRODUCT_RECORD_TYPES, f"{record_type.value} records carry no evidence basis"
+    session.flush()
+    if derive_basis(session, record_type, [record_id]).get(record_id) is not TOP:
+        if record_type in (SubmissionRecordType.statmech, SubmissionRecordType.thermo):
+            _species_product(session, record_type, record_id)
+        elif record_type is SubmissionRecordType.transport:
+            _transport(session, record_id)
+        elif record_type is SubmissionRecordType.kinetics:
+            _kinetics(session, record_id)
+        else:
+            _network_solve(session, record_id)
+        session.expire_all()
+    basis = derive_basis(session, record_type, [record_id]).get(record_id)
+    assert basis is TOP, f"{record_type.value} record is backed to {basis}, not to {TOP.value}"
+    return basis
+
+
+def stamped_basis(session: Session, record_type: SubmissionRecordType, record_id: int) -> EvidenceBasis | None:
+    """The basis a review row of the record holds: derived for a product record, ``none`` when it does not exist."""
+    if record_type not in PRODUCT_RECORD_TYPES:
+        return None
+    session.flush()
+    return derive_basis(session, record_type, [record_id]).get(record_id, EvidenceBasis.none)

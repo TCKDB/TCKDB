@@ -32,6 +32,11 @@ group) are refused only to their sole depositor, judged on the review row's
 uploaders. Every other record is refused to its depositor, judged on its own
 ``created_by`` and the review row's (linked uploaders only when both are NULL).
 Other transitions a creator can perform if they have the curator/admin role.
+
+Evidence basis guard: a statmech, thermo, kinetics, transport or network solve
+record moves to ``approved`` only when its evidence basis, derived again inside
+the transaction, is ``calculations_with_outputs``
+(``reference_record_not_approvable``, 409). Every other status stays open to it.
 """
 
 from __future__ import annotations
@@ -49,6 +54,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.calculation import CalculationArtifact
 from app.db.models.common import (
     AppUserRole,
+    EvidenceBasis,
     RecordReviewEventKind,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -58,7 +64,8 @@ from app.db.models.scientific_record_supersession import ScientificRecordSuperse
 from app.db.models.submission import Submission, SubmissionRecordLink
 from app.services.accepted_science import lock_scientific_records
 from app.services.deposit_warnings import note_deposit_targets
-from app.services.evidence_basis import stamp_evidence_basis
+from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES, derive_basis, stamp_evidence_basis
+from app.services.evidence_basis_recheck import recheck_records
 from app.services.record_models import RECORD_MODELS
 from app.services.record_refs import resolve_record_public_refs
 
@@ -273,8 +280,13 @@ def _insert_or_adopt_review(
     submission_id: Optional[int],
     created_by: Optional[int],
     note: Optional[str],
+    evidence_basis: Optional[EvidenceBasis] = None,
 ) -> tuple[RecordReview, bool]:
     """Create the review row for one record, or adopt a concurrent one.
+
+    A product record's row is inserted with its evidence basis: ``evidence_basis``
+    when the caller derived it, otherwise derived here (``none`` when the record
+    does not exist).
 
     Returns ``(review, created)``. ``created`` is ``False`` when another
     transaction got there first — the caller must then *not* append a
@@ -327,6 +339,11 @@ def _insert_or_adopt_review(
         "created_by": created_by,
         "note": note,
     }
+    if record_type in PRODUCT_RECORD_TYPES:
+        if evidence_basis is None:
+            evidence_basis = derive_basis(session, record_type, [record_id]).get(record_id, EvidenceBasis.none)
+        values["evidence_basis"] = evidence_basis
+        values["basis_checked_at"] = _now_naive_utc()
     # ``session.execute`` autoflushes, so anything the caller has pending —
     # the upload's scientific rows — is INSERTed before this statement and is
     # never entangled with it.
@@ -364,12 +381,13 @@ def ensure_record_review(
     submission_id: Optional[int] = None,
     created_by: Optional[int] = None,
     note: Optional[str] = None,
-    stamp: bool = True,
+    evidence_basis: Optional[EvidenceBasis] = None,
 ) -> RecordReview:
     """Idempotently ensure a review row exists for ``(record_type, record_id)``.
 
-    A row created here for a product record gets its evidence basis stamped;
-    ``stamp=False`` is for a caller that stamps its whole batch itself.
+    A row created here for a product record carries its evidence basis from
+    the insert on; ``evidence_basis`` is for a caller that derived its whole
+    batch itself.
 
     First call inserts. Subsequent calls return the existing row unchanged
     — this helper does not mutate ``status`` once written. Use
@@ -410,6 +428,7 @@ def ensure_record_review(
         submission_id=submission_id,
         created_by=created_by,
         note=note,
+        evidence_basis=evidence_basis,
     )
     if not created:
         # Someone else created it; ``record_review_event`` is append-only
@@ -425,8 +444,6 @@ def ensure_record_review(
         actor_user_id=created_by,
         reason=note,
     )
-    if stamp:
-        stamp_evidence_basis(session, [review])
     return review
 
 
@@ -513,6 +530,80 @@ def _refuse_superseded_approval(
         "superseded it instead.",
         context=context,
     )
+
+
+def unapprovable_entry(
+    record_type: SubmissionRecordType, record_ref: Optional[str], basis: Optional[EvidenceBasis]
+) -> dict[str, str]:
+    """``{record_type, record_ref, evidence_basis}`` of a record its basis keeps from approval; public ref only."""
+    entry = {"record_type": record_type.value}
+    if record_ref is not None:
+        entry["record_ref"] = record_ref
+    entry["evidence_basis"] = (basis or EvidenceBasis.none).value
+    return entry
+
+
+def _refuse_unapprovable_basis(session: Session, review: RecordReview, *, rechecked: bool) -> None:
+    """Refuse approving a product record whose evidence basis is not approvable.
+
+    The basis is derived again first, and a stored value that differs is
+    replaced with its ``basis_change`` event, unless the caller did so for its
+    whole batch (``rechecked``). The stored value is judged either way.
+    """
+    if review.record_type not in PRODUCT_RECORD_TYPES:
+        return
+    if not rechecked:
+        recheck_records(session, {review.record_type: [review.record_id]})
+    if review.evidence_basis in APPROVABLE_BASES:
+        return
+    key = (review.record_type, review.record_id)
+    raise RecordReviewConflict(
+        "reference_record_not_approvable: only a record backed by calculations with output files for every "
+        "required role can be approved; this record can still be rejected or deprecated.",
+        context=unapprovable_entry(
+            review.record_type, resolve_record_public_refs(session, [key]).get(key), review.evidence_basis
+        ),
+    )
+
+
+def split_unapprovable_targets(
+    session: Session, targets: Iterable[RecordRef]
+) -> tuple[list[RecordRef], list[dict[str, str]]]:
+    """Split ``targets`` into ``(approvable, skipped)`` by evidence basis, for a submission approval.
+
+    The basis of every product target is derived again; a review row whose
+    stored value differs is stamped with its ``basis_change`` event.
+    ``skipped`` are the product targets whose basis is not approvable, each as
+    ``{record_type, record_ref, evidence_basis}`` (public refs only). A target
+    of any other record type is approvable. Order is preserved.
+    """
+    targets = list(targets)
+    products: dict[SubmissionRecordType, set[int]] = {}
+    for target in targets:
+        if target.record_type in PRODUCT_RECORD_TYPES:
+            products.setdefault(target.record_type, set()).add(target.record_id)
+    if not products:
+        return targets, []
+    recheck_records(session, products)
+    bases: dict[_RecordKey, EvidenceBasis] = {}
+    for record_type, ids in products.items():
+        for record_id, basis in derive_basis(session, record_type, ids).items():
+            bases[(record_type, record_id)] = basis
+    refused = [
+        (t.record_type, t.record_id)
+        for t in targets
+        if t.record_type in PRODUCT_RECORD_TYPES and bases.get((t.record_type, t.record_id)) not in APPROVABLE_BASES
+    ]
+    refs = resolve_record_public_refs(session, refused)
+    approvable: list[RecordRef] = []
+    skipped: list[dict[str, str]] = []
+    for target in targets:
+        key = (target.record_type, target.record_id)
+        if key in refused:
+            skipped.append(unapprovable_entry(key[0], refs.get(key), bases.get(key)))
+        else:
+            approvable.append(target)
+    return approvable, skipped
 
 
 #: Identities several accounts deposit against: refused to their sole depositor only.
@@ -663,6 +754,7 @@ def set_record_review_status(
     submission_id: Optional[int] = None,
     note: Optional[str] = None,
     restamp_exempt: bool = False,
+    basis_rechecked: bool = False,
 ) -> RecordReview:
     """Curator/admin-gated transition of one record's review status.
 
@@ -680,7 +772,10 @@ def set_record_review_status(
     type is judged on its own ``created_by`` and the review row's, falling
     back to linked uploaders only when both are NULL, and refused to any
     depositor. ``restamp_exempt`` (the bulk submission path) returns an
-    already-approved record untouched. Other
+    already-approved record untouched. A product record is approved only on an
+    approvable evidence basis (``reference_record_not_approvable``, 409);
+    ``basis_rechecked`` says the caller derived the basis of its whole batch
+    again in this transaction. Other
     transitions are allowed for the creator if they meet the role check --
     self-deprecation and self-reopening are different trust problems than
     self-approval and are not blocked here.
@@ -714,7 +809,6 @@ def set_record_review_status(
                 to_status=RecordReviewStatus.not_reviewed,
                 actor_user_id=None,
             )
-            stamp_evidence_basis(session, [existing])
 
     if (
         restamp_exempt
@@ -743,6 +837,7 @@ def set_record_review_status(
         # After the root lock, which ``supersede_scientific_record`` also takes,
         # so a concurrent supersession and approval serialize.
         _refuse_superseded_approval(session, record_type, record_id)
+        _refuse_unapprovable_basis(session, existing, rechecked=basis_rechecked)
 
     existing.status = status
     if submission_id is not None:
@@ -803,7 +898,8 @@ def bulk_set_record_review_status(
     ``approved`` / ``rejected`` / ``deprecated`` in one go. The whole
     batch shares the same actor and timestamp; if any single transition
     is disallowed, the call raises before mutating later targets and
-    the caller's outer transaction rolls back.
+    the caller's outer transaction rolls back. A product target whose
+    evidence basis is not approvable refuses an approval the same way.
     """
     targets = list(targets)
     if status is RecordReviewStatus.approved:
@@ -811,6 +907,12 @@ def bulk_set_record_review_status(
         # stable order before changing review rows so concurrent bulk
         # approvals cannot deadlock by receiving targets in opposite orders.
         lock_scientific_records(session, targets)
+        products: dict[SubmissionRecordType, set[int]] = {}
+        for target in targets:
+            if target.record_type in PRODUCT_RECORD_TYPES:
+                products.setdefault(target.record_type, set()).add(target.record_id)
+        # One derivation per record type for the batch; a record without a review row is derived when its row is made.
+        recheck_records(session, products)
 
     out: list[RecordReview] = []
     for target in targets:
@@ -824,6 +926,7 @@ def bulk_set_record_review_status(
                 submission_id=submission_id,
                 note=note,
                 restamp_exempt=True,
+                basis_rechecked=status is RecordReviewStatus.approved,
             )
         )
     return out
@@ -850,6 +953,58 @@ def blocked_transitions(
     return blocked
 
 
+def _ensure_reviews(
+    session: Session,
+    *,
+    targets: Iterable[RecordRef],
+    status: RecordReviewStatus,
+    submission_id: Optional[int],
+    created_by: Optional[int],
+    note: Optional[str],
+) -> tuple[list[RecordReview], set[int]]:
+    """Ensure a review row per target; returns the rows and the ids of those this call created.
+
+    The basis of the product targets without a row is derived first, one statement per record type.
+    """
+    if status in _TERMINAL_STATUSES:
+        raise DomainError(
+            "ensure_record_review cannot create rows in a terminal status; "
+            "use set_record_review_status for approved/rejected/deprecated."
+        )
+    targets = list(targets)
+    existing = get_reviews_for_records(session, targets=targets)
+    missing: dict[SubmissionRecordType, set[int]] = {}
+    for target in targets:
+        if target.record_type in PRODUCT_RECORD_TYPES and (target.record_type, target.record_id) not in existing:
+            missing.setdefault(target.record_type, set()).add(target.record_id)
+    bases: dict[_RecordKey, EvidenceBasis] = {}
+    for record_type, ids in missing.items():
+        derived = derive_basis(session, record_type, ids)
+        for record_id in ids:
+            bases[(record_type, record_id)] = derived.get(record_id, EvidenceBasis.none)
+    out: list[RecordReview] = []
+    created: set[int] = set()
+    for target in targets:
+        key = (target.record_type, target.record_id)
+        review = existing.get(key)
+        if review is None:
+            review = ensure_record_review(
+                session,
+                record_type=target.record_type,
+                record_id=target.record_id,
+                status=status,
+                submission_id=submission_id,
+                created_by=created_by,
+                note=note,
+                evidence_basis=bases.get(key),
+            )
+            existing[key] = review
+            if key in bases:
+                created.add(review.id)
+        out.append(review)
+    return out, created
+
+
 def bulk_ensure_record_reviews(
     session: Session,
     *,
@@ -858,30 +1013,15 @@ def bulk_ensure_record_reviews(
     submission_id: Optional[int] = None,
     created_by: Optional[int] = None,
     note: Optional[str] = None,
-    stamp: bool = True,
 ) -> list[RecordReview]:
     """Idempotently ensure review rows exist for many records.
 
-    Rows without an evidence basis are stamped in one batch afterwards, unless
-    ``stamp=False`` (a caller that stamps the returned rows itself).
+    A row created for a product record carries its evidence basis.
     """
-    out: list[RecordReview] = []
-    for target in targets:
-        out.append(
-            ensure_record_review(
-                session,
-                record_type=target.record_type,
-                record_id=target.record_id,
-                status=status,
-                submission_id=submission_id,
-                created_by=created_by,
-                note=note,
-                stamp=False,
-            )
-        )
-    if stamp:
-        stamp_evidence_basis(session, [review for review in out if review.evidence_basis is None])
-    return out
+    reviews, _ = _ensure_reviews(
+        session, targets=targets, status=status, submission_id=submission_id, created_by=created_by, note=note
+    )
+    return reviews
 
 
 def get_reviews_for_records(
@@ -1038,8 +1178,9 @@ def apply_review_policy(
     given ``record_review`` rows, since an artifact is contribution evidence,
     not a reviewable scientific result.
 
-    Product records among the targets get their evidence basis stamped on
-    the review row (:func:`app.services.evidence_basis.stamp_evidence_basis`).
+    Product records among the targets get their evidence basis on the review
+    row: at the insert for a new row, by
+    :func:`app.services.evidence_basis.stamp_evidence_basis` for one that exists.
     """
     if policy is None:
         return []
@@ -1047,16 +1188,17 @@ def apply_review_policy(
     if policy.submission_id is not None:
         # The deposit's warnings are stored against these records by the route or worker that finishes the request.
         note_deposit_targets(session, policy.submission_id, targets)
-    reviews = bulk_ensure_record_reviews(
+    # A derivation failure fails the deposit, like a failed review row.
+    reviews, created = _ensure_reviews(
         session,
         targets=targets,
         status=policy.status,
         submission_id=policy.submission_id,
         created_by=created_by,
-        stamp=False,
+        note=None,
     )
-    # A derivation failure fails the deposit, like a failed review row.
-    stamp_evidence_basis(session, reviews)
+    # A row that was already there is derived again: this deposit may have added to what it rests on.
+    stamp_evidence_basis(session, [review for review in reviews if review.id not in created])
     if policy.submission_id is not None and policy.link_records:
         for target in targets:
             _ensure_record_link(
@@ -1094,4 +1236,6 @@ __all__ = [
     "list_record_review_events",
     "list_record_reviews",
     "set_record_review_status",
+    "split_unapprovable_targets",
+    "unapprovable_entry",
 ]

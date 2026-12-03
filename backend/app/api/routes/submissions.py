@@ -55,6 +55,7 @@ from app.schemas.entities.submission import (
     SubmissionMachineReviewStateRead,
     SubmissionRead,
     SubmissionRecordLinkRead,
+    SubmissionApproveRead,
     SubmissionRejectRead,
     SubmissionRejectRequest,
     SubmissionSupersedeRequest,
@@ -358,7 +359,7 @@ def read_record_links(
 
 @router.post(
     "/{submission_id}/approve",
-    response_model=SubmissionRead,
+    response_model=SubmissionApproveRead,
     dependencies=[Depends(require_supported_tckdb_client)],
 )
 def approve(
@@ -366,19 +367,27 @@ def approve(
     body: SubmissionApproveRequest | None = None,
     session: Session = Depends(get_write_db, scope="function"),
     actor: AppUser = Depends(require_curator_or_admin),
-) -> SubmissionRead:
+) -> SubmissionApproveRead:
     """Approve a submission. Curator/admin only; uploader cannot self-approve.
 
     When a linked record cannot move to ``approved``, or a record of the
     submission this one supersedes cannot move to ``deprecated``, the approval
     is refused: 409 ``submission_approval_blocked``, with the blocking records
     in ``context``.
+
+    A linked statmech, thermo, kinetics, transport or network solve record that
+    is not backed by calculations with output files for every required role is
+    not approved; it is left as it is and listed in ``skipped_records``. When
+    the submission has such records and none can be approved, the approval is
+    refused: 409 ``submission_has_no_approvable_record``.
     """
     summary = body.summary if body is not None else None
+    skipped: list[dict[str, str]] = []
     submission = approve_submission(
-        session, submission_id=submission_id, actor=actor, summary=summary
+        session, submission_id=submission_id, actor=actor, summary=summary, skipped_out=skipped
     )
-    return SubmissionRead.model_validate(submission)
+    read = SubmissionRead.model_validate(submission)
+    return SubmissionApproveRead(**read.model_dump(), skipped_records=skipped)
 
 
 @router.post(

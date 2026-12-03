@@ -123,6 +123,7 @@ from app.db.models.thermo import (
 from app.db.models.transition_state import TransitionState, TransitionStateEntry
 from app.db.models.transport import Transport, TransportSourceCalculation
 from app.db.models.workflow import WorkflowTool, WorkflowToolRelease
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 from app.services.species_resolution import null_safe_equals
 
 _INCHI_COUNTER = 0
@@ -436,17 +437,29 @@ def set_review(
 
     Terminal statuses (``approved``, ``rejected``, ``deprecated``) require
     a ``reviewed_by`` user — one is created on the fly if not supplied.
+
+    A product record gets its derived evidence basis on the row. Before it is
+    approved it is backed with calculations and output logs
+    (:func:`tests.services.scientific_read._backing.back_with_outputs`).
     """
+    from tests.services.scientific_read._backing import back_with_outputs, stamped_basis
+
     if status in _TERMINAL_STATUSES and reviewed_by is None:
         reviewed_by = _ensure_reviewer(session)
+    if status is RecordReviewStatus.approved and record_type in PRODUCT_RECORD_TYPES:
+        back_with_outputs(session, record_type, record_id)
+    basis = stamped_basis(session, record_type, record_id)
 
+    now = datetime.now(timezone.utc)
     review = RecordReview(
         record_type=record_type,
         record_id=record_id,
         status=status,
-        reviewed_at=datetime.now(timezone.utc),
+        reviewed_at=now,
         reviewed_by=reviewed_by,
         note=note,
+        evidence_basis=basis,
+        basis_checked_at=now if basis is not None else None,
     )
     session.add(review)
     session.flush()

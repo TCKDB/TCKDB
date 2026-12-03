@@ -56,6 +56,8 @@ from app.db.models.submission import (
     SubmissionAuditEvent,
     SubmissionRecordLink,
 )
+from app.services.accepted_science import lock_scientific_records
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 from app.services.identity_dependents import identity_records_in_use
 from app.services.public_refs import PREFIXES
 from app.services.record_refs import resolve_record_public_refs
@@ -64,6 +66,7 @@ from app.services.record_review import (
     blocked_transitions,
     bulk_set_record_review_status,
     split_superseded_targets,
+    split_unapprovable_targets,
 )
 from app.services.scientific_read.handles import (
     handle_type_mismatch_error,
@@ -532,6 +535,9 @@ def _record_links_as_targets(
 #: Why a transition that follows a submission left a linked record as it was.
 SKIPPED_IN_USE_REASON = "in_use_by_other_records"
 
+#: Why a submission approval left a linked product record as it was.
+SKIPPED_UNAPPROVABLE_REASON = "evidence_basis_not_approvable"
+
 
 def _split_in_use(
     session: Session, submission: Submission
@@ -601,6 +607,7 @@ def approve_submission(
     submission_id: int,
     actor: AppUser,
     summary: str | None = None,
+    skipped_out: list[dict[str, str]] | None = None,
 ) -> Submission:
     """Approve a submission and flip its linked records' review state.
 
@@ -618,12 +625,22 @@ def approve_submission(
     supersession edge) is left as it is rather than re-approved, and is listed
     by public ref in the ``curator_approved`` event's ``details_json``.
 
+    A linked statmech, thermo, kinetics, transport or network solve record
+    whose evidence basis is not approvable is left as it is too. The submission
+    still becomes ``approved``; each such record is listed, as ``{record_type,
+    record_ref, evidence_basis, reason}`` (public refs only), in the event's
+    ``details_json.skipped_unapprovable_records`` and in ``skipped_out``. When
+    the submission links such records and none of them is approvable, the
+    approval is refused.
+
     :raises DomainError: If the actor lacks curator/admin role, if the
         actor is also the uploader (self-approval is disallowed), or if
         the submission is not in an approvable state.
     :raises RecordReviewConflict: ``submission_approval_blocked`` when a linked
         record cannot move to ``approved``, or a record of the superseded
-        submission cannot move to ``deprecated``. Nothing is written.
+        submission cannot move to ``deprecated``;
+        ``submission_has_no_approvable_record`` when no linked product record
+        has an approvable evidence basis. Nothing is written.
     """
     _require_curator(actor)
     submission = _require_submission(session, submission_id)
@@ -651,6 +668,19 @@ def approve_submission(
     approvable, skipped = split_superseded_targets(
         session, _record_links_as_targets(submission)
     )
+    # Roots before review rows, the order a single-record approval takes them in.
+    lock_scientific_records(session, approvable)
+    approvable, unapprovable = split_unapprovable_targets(session, approvable)
+    if unapprovable and not any(target.record_type in PRODUCT_RECORD_TYPES for target in approvable):
+        raise RecordReviewConflict(
+            "submission_has_no_approvable_record: none of this submission's statmech, thermo, kinetics, "
+            "transport or network solve records is backed by calculations with output files for every "
+            "required role, so there is nothing to approve; reject the submission or leave it as it is.",
+            context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
+        )
+    skipped_unapprovable = [{**entry, "reason": SKIPPED_UNAPPROVABLE_REASON} for entry in unapprovable]
+    if skipped_out is not None:
+        skipped_out.extend(skipped_unapprovable)
     blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
     deprecable: list[RecordRef] = []
     skipped_in_use: list[dict[str, str]] = []
@@ -708,6 +738,7 @@ def approve_submission(
                 for key, value in (
                     ("skipped_superseded_records", skipped),
                     ("skipped_in_use_records", skipped_in_use),
+                    ("skipped_unapprovable_records", skipped_unapprovable),
                 )
                 if value
             }

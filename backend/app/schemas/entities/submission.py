@@ -17,6 +17,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.models.common import (
+    EvidenceBasis,
     MachineReviewJobStatus,
     MachineReviewSeverity,
     MachineReviewStatus,
@@ -88,6 +89,30 @@ class SubmissionSkippedRecordRead(BaseModel):
     record_type: SubmissionRecordType
     record_ref: str | None = None
     reason: Literal["in_use_by_other_records"]
+
+
+class SubmissionUnapprovedRecordRead(BaseModel):
+    """A linked record an approval left as it was, named by public ref.
+
+    ``evidence_basis`` says how far deposited calculations back the record;
+    only ``calculations_with_outputs`` can be approved.
+    """
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+    evidence_basis: EvidenceBasis
+    reason: Literal["evidence_basis_not_approvable"]
+
+
+class SubmissionApproveRead(SubmissionRead):
+    """An approved submission, with the linked records the approval did not approve.
+
+    ``skipped_records`` lists each linked statmech, thermo, kinetics, transport
+    or network solve record that is not backed by calculations with output
+    files for every required role; its review status is unchanged.
+    """
+
+    skipped_records: list[SubmissionUnapprovedRecordRead] = Field(default_factory=list)
 
 
 class SubmissionRejectRead(SubmissionRead):

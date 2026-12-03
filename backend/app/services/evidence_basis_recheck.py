@@ -20,7 +20,9 @@ Dependents are found from stored links, never by scanning product tables:
 
 An approved record is derived again like any other: the value lives on its
 review row, not on the frozen product row, and a recheck never changes a
-review status.
+review status. When the derived basis of an approved record is no longer an
+approvable one, nothing is stamped and the triggering write is refused
+(``approved_record_basis_lost``).
 
 Concurrency. The calculations, the records followed through and the review
 rows are locked ``FOR UPDATE`` before the derivation. A transaction that adds a
@@ -44,7 +46,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.common import EvidenceBasis, SubmissionRecordType
 from app.db.models.record_review import RecordReview
-from app.services.evidence_basis import PRODUCT_RECORD_TYPES, stamp_evidence_basis
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES, ApprovedBasisLoss, stamp_evidence_basis
 
 T = SubmissionRecordType
 
@@ -197,6 +199,7 @@ def recheck_records(
     records: Mapping[SubmissionRecordType, Iterable[int]],
     *,
     transitions: list[BasisTransition] | None = None,
+    losses: list[ApprovedBasisLoss] | None = None,
 ) -> list[RecordReview]:
     """Derive and stamp the basis of the given product records that have a review row.
 
@@ -204,7 +207,12 @@ def recheck_records(
     no longer exists, is left alone. Statuses are not changed. Every row whose
     stored value moved, a first stamp included, is appended to ``transitions``.
 
+    An approved row whose derived basis is not approvable is not stamped: it
+    is appended to ``losses`` when given, and otherwise the call writes nothing
+    and raises ``approved_record_basis_lost``.
+
     :returns: the review rows whose stored value was replaced by a different one.
+    :raises RecordReviewConflict: see above.
     """
     session.flush()
     reviews: list[RecordReview] = []
@@ -222,7 +230,7 @@ def recheck_records(
             )
         )
     before = {review.id: review.evidence_basis for review in reviews}
-    changed = stamp_evidence_basis(session, reviews)
+    changed = stamp_evidence_basis(session, reviews, losses=losses)
     if transitions is not None:
         transitions.extend(
             BasisTransition(review.record_type, review.record_id, before[review.id], review.evidence_basis)
