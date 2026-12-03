@@ -437,6 +437,11 @@ with TCKDBClient(base_url, api_key=api_key) as client:
     result = client.upload(upload)
 ```
 
+`family` is a listed family name (`GET /api/v1/scientific/meta/reaction-families`). A name that is not listed is
+sent with `family_source_note`; if it is close to a listed name the server refuses it
+(`RejectionCode.REACTION_FAMILY_NEAR_MATCH`, suggestions in `context.suggested_families`) unless
+`family_not_listed=True`.
+
 #### Attaching transport to a computed species
 
 ```python

@@ -37,6 +37,15 @@ dataset must never require a code release.
 - Web UI: a family a depositor stated that is not one of TCKDB's is shown as theirs on the reaction, reaction entry, transition-state, browse and search pages, never as "not recorded". Home reaction search rows show the version and family. The review queue shows a participant's Z or E label. The reaction page's side panel names the sides "Left side" and "Right side".
 - `tckdb-schemas` 0.188.0, `tckdb-client` 0.233.0, `tckdb-mcp` 0.22.0.
 
+## A reaction family name close to a listed one is refused (Unreleased)
+
+- A `reaction_family` that is not in the list of reaction families (`GET /api/v1/scientific/meta/reaction-families`) but is close to a listed name is refused with `reaction_family_near_match` (422). `context.suggested_families` holds up to three listed names, best first; the name sent travels only under `context.depositor_supplied.reaction_family`. A name that matches a listed one after case, spaces, hyphens and underscores are ignored is listed, as before.
+- Closeness is the `difflib` ratio of the two names with those characters removed, at least 0.76. A name with no near match is depositor text as before and needs `reaction_family_source_note`.
+- To state a family that is close to a listed one but is a different family, set `reaction_family_not_listed: true` beside `reaction_family_source_note`. The field is an upload-time statement; nothing stores it, and on a listed name it changes nothing.
+- Every block that carries a family takes the field and the rule: `POST /uploads/reactions`, `/uploads/kinetics`, `/uploads/networks`, `/uploads/networks/pdep` (micro reactions), `/uploads/transition-states`, `/uploads/computed-reaction`, the matching `/jobs/...` routes (refused before queueing), and the kinetics records of `POST /bundles/dry-run` and `/bundles/submit`. A kinetics upload anchored to a stored reaction entry is refused the same way before it is anchored.
+- A contribution bundle exported from stored depositor text carries `reaction_family_not_listed: true`.
+- No migration, no new environment variable. `tckdb-schemas` 0.189.0 (new optional field, new refusal code), `tckdb-client` 0.235.0 (`ChemReaction.family_not_listed`; `RejectionCode.REACTION_FAMILY_NEAR_MATCH`). Producers send a listed name, or `reaction_family_not_listed: true` with the note.
+
 ## Thermodynamic target required on every thermo record (Unreleased)
 
 - **Breaking for producers.** Every route that creates a thermo record refuses one that states no `thermodynamic_target`: `POST /uploads/thermo`, `POST /uploads/computed-species`, `POST /uploads/computed-reaction`, `POST /jobs/thermo`, `POST /jobs/computed-reaction`, `POST /bundles/dry-run` and `POST /bundles/submit`. The refusal is `thermo_target_required` (422; `context.field` is `thermodynamic_target`), for an omitted field and for `null`. Nothing is defaulted or inferred.

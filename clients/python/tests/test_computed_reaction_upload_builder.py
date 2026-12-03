@@ -324,3 +324,20 @@ def test_same_species_on_both_sides_dedups_in_species_block(
     assert keys == ["a", "b"]
     assert payload["reactant_keys"] == ["a", "b"]
     assert payload["product_keys"] == ["b", "a"]
+
+
+# ----- the family the list does not hold -----------------------------
+
+
+def test_family_not_listed_is_sent_only_when_set(minimal_upload):
+    assert "reaction_family_not_listed" not in minimal_upload.to_payload()
+
+    minimal_upload.reaction.family = "H_Abstracton"
+    minimal_upload.reaction.family_source_note = "our own name"
+    assert "reaction_family_not_listed" not in minimal_upload.to_payload()
+
+    minimal_upload.reaction.family_not_listed = True
+    payload = minimal_upload.to_payload()
+    assert payload["reaction_family"] == "H_Abstracton"
+    assert payload["reaction_family_source_note"] == "our own name"
+    assert payload["reaction_family_not_listed"] is True

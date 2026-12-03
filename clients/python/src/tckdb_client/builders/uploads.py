@@ -1688,6 +1688,8 @@ class ComputedReactionUpload:
             payload["reaction_family_source_note"] = (
                 self.reaction.family_source_note
             )
+        if self.reaction.family_not_listed:
+            payload["reaction_family_not_listed"] = True
         if ts_block is not None:
             payload["transition_state"] = ts_block
         if self.reaction.kinetics:
