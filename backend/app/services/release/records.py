@@ -416,6 +416,14 @@ NATURAL_KEYS: dict[str, str] = {
 }
 
 
+#: FK targets with neither a ``public_ref`` nor a natural key, identified by their own foreign keys.
+#: A row that points at one ships those keys' identifiers in place of the pointer: a path of a network
+#: channel is its channel, its reaction entry and its transition state entry.
+SPELLED_OUT_TARGETS: dict[str, tuple[str, ...]] = {
+    "network_channel_microreaction": ("channel_id", "reaction_entry_id", "transition_state_entry_id"),
+}
+
+
 class RefResolver:
     """Turns internal foreign keys into public refs, batched and cached.
 
@@ -549,6 +557,24 @@ def _encode_row(mapping: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _spelled_out_targets(
+    session: Session, table: Table, payload: dict[str, Any], resolver: RefResolver
+) -> dict[str, Any]:
+    """The identifying fields of every :data:`SPELLED_OUT_TARGETS` row this row points at."""
+    out: dict[str, Any] = {}
+    for column in table.c:
+        for fk in column.foreign_keys:
+            target = fk.column.table
+            value = payload.get(column.name)
+            if target.name not in SPELLED_OUT_TARGETS or not isinstance(value, int):
+                continue
+            row = session.execute(
+                select(*(target.c[name] for name in SPELLED_OUT_TARGETS[target.name])).where(target.c.id == value)
+            ).mappings().one()
+            out.update(resolver.encode_row(target, dict(row)))
+    return out
+
+
 def _fetch_children(
     session: Session,
     spec: ChildTable,
@@ -576,6 +602,7 @@ def _fetch_children(
         rendered: list[dict[str, Any]] = []
         for pk, payload in entries:
             encoded = resolver.encode_row(table, payload)
+            encoded.update(_spelled_out_targets(session, table, payload, resolver))
             for column in RELEASE_OMITTED_COLUMNS.get(spec.table, ()):
                 encoded.pop(column, None)
             for nested in spec.children:

@@ -618,3 +618,37 @@ def test_no_network_is_left_by_a_refused_link(client, db_session) -> None:
     payload["solve"]["transport_sources"] = [{"species_key": "ethylperoxy"}]
     _refused(client, payload)
     assert db_session.scalar(select(func.count()).select_from(Network)) == before
+
+
+# ---------------------------------------------------------------------------
+# A dataset release
+# ---------------------------------------------------------------------------
+
+
+def test_a_release_names_the_path_of_each_treatment(client, db_session) -> None:
+    from app.services.release.records import serialize_records
+
+    payload = _full_payload()
+    payload["solve"]["channel_treatments"] = [
+        {**_ASSOCIATION, "treatment": "phase_space_theory"},
+        {**_ELIMINATION, "treatment": "rrkm"},
+    ]
+    _post(client, payload)
+    solve = _solve(db_session)
+
+    shipped = serialize_records(
+        db_session, record_type=SubmissionRecordType.network_solve, record_ids=[solve.id]
+    )[solve.id]["network_solve_channel_treatment"]
+
+    by_channel = {row["channel_key"]: row for row in shipped}
+    assert set(by_channel) == {"association_path", "elimination_path"}
+    association, elimination = by_channel["association_path"], by_channel["elimination_path"]
+    assert association["treatment"] == "phase_space_theory"
+    assert association["reaction_entry_ref"] == _reaction_entry_of(db_session, "association_path").public_ref
+    assert "transition_state_entry_ref" not in association
+    assert elimination["treatment"] == "rrkm"
+    assert elimination["reaction_entry_ref"] == _reaction_entry_of(db_session, "elimination_path").public_ref
+    assert elimination["transition_state_entry_ref"].startswith("tse_")
+    assert association["reaction_entry_ref"] != elimination["reaction_entry_ref"]
+    for row in shipped:
+        assert not any(key == "id" or key.endswith("_id") for key in row), row
