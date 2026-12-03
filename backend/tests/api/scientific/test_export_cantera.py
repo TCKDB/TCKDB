@@ -1,0 +1,230 @@
+"""``POST /scientific/export/cantera``: the CHEMKIN export's request, refusals, manifest and headers, in Cantera YAML."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+
+import pytest
+import yaml
+
+from app.db.models.common import KineticsDirection, RecordReviewStatus, SubmissionRecordType
+from tests.api.scientific.test_export_endpoints import _seed_reaction
+from tests.api.scientific.test_export_never_picks import _reaction, _two_transports
+from tests.services.scientific_read._factories import (
+    make_chem_reaction,
+    make_kinetics,
+    make_reaction_entry,
+    set_review,
+)
+
+EXPORT = "/api/v1/scientific/export"
+
+
+def _post(client, fmt: str, body: dict, **kw):
+    return client.post(f"{EXPORT}/{fmt}", json=body, **kw)
+
+
+def _package(response) -> tuple[zipfile.ZipFile, dict]:
+    assert response.status_code == 200, response.text
+    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    return archive, json.loads(archive.read("manifest.json"))
+
+
+def test_cantera_requires_curator(client, db_session):
+    assert _post(client, "cantera", {"seed": {"reaction_refs": ["x"]}}).status_code == 403
+
+
+def test_cantera_export_returns_the_mechanism_and_the_manifest(client, db_session, login_as, _api_curator_user):
+    entry = _seed_reaction(db_session)
+    login_as(_api_curator_user)
+
+    response = _post(client, "cantera", {"seed": {"reaction_refs": [entry.public_ref]}})
+
+    archive, manifest = _package(response)
+    assert response.headers["content-type"] == "application/zip"
+    assert response.headers["content-disposition"] == "attachment; filename=tckdb_cantera_export.zip"
+    assert set(archive.namelist()) == {"mechanism.yaml", "manifest.json"}
+    assert response.headers["X-TCKDB-Reaction-Lines"] == "1"
+    assert response.headers["X-TCKDB-Direction-Gaps"] == "0"
+    assert manifest["records"] == "named"
+    assert manifest["counts"] == {"species": 2, "reactions": 1, "gaps": 0, "gaps_by_kind": {}, "reaction_lines": 1}
+    assert manifest["gaps"] == []
+    assert manifest["transport"] == {
+        "written": False,
+        "phase_model": None,
+        "reason_code": "no_exported_species_has_transport",
+        "reason": "no transport entry was written because no exported species had transport data",
+    }
+    assert "transport_file" not in manifest
+
+    document = yaml.safe_load(archive.read("mechanism.yaml"))
+    assert [sp["name"] for sp in document["species"]] == ["C1H4", "C1H4O1"]
+    assert [sp["composition"] for sp in document["species"]] == [{"C": 1, "H": 4}, {"C": 1, "H": 4, "O": 1}]
+    (reaction,) = document["reactions"]
+    assert reaction["equation"] == "C1H4 <=> C1H4O1"
+    assert reaction["type"] == "elementary"
+    assert reaction["note"].startswith(f"ref={entry.public_ref} kinetics=kin_")
+
+
+def test_cantera_and_chemkin_report_the_same_selection_for_one_request(client, db_session, login_as, _api_curator_user):
+    entry = _seed_reaction(db_session, with_transport=True)
+    login_as(_api_curator_user)
+    body = {"seed": {"reaction_refs": [entry.public_ref]}}
+
+    cantera_response, chemkin_response = _post(client, "cantera", body), _post(client, "chemkin", body)
+    _, cantera_manifest = _package(cantera_response)
+    _, chemkin_manifest = _package(chemkin_response)
+
+    for header in ("X-TCKDB-Reaction-Lines", "X-TCKDB-Direction-Gaps"):
+        assert cantera_response.headers[header] == chemkin_response.headers[header]
+    format_specific = {"generated_at", "transport", "transport_file"}
+    assert {k: v for k, v in cantera_manifest.items() if k not in format_specific} == {
+        k: v for k, v in chemkin_manifest.items() if k not in format_specific
+    }
+    assert cantera_manifest["counts"]["gaps_by_kind"] == {"transport": 1}
+    assert chemkin_manifest["transport_file"]["written"] is True
+    # Methane has transport and methanol none, so the species entry is written and the phase names no model.
+    assert cantera_manifest["transport"]["written"] is True
+    assert cantera_manifest["transport"]["phase_model"] is None
+    assert cantera_manifest["transport"]["reason_code"] == "not_every_species_has_transport"
+
+
+def test_cantera_refuses_to_pick_exactly_as_chemkin_does(client, db_session, login_as, _api_curator_user):
+    reaction_entry, entries, thermos, extra = _reaction(db_session)
+    _two_transports(db_session, entries["c"])
+    login_as(_api_curator_user)
+    body = {"seed": {"reaction_refs": [reaction_entry.public_ref]}, "kinetics_refs": ["kin_nosuchrecord"]}
+
+    cantera_response, chemkin_response = _post(client, "cantera", body), _post(client, "chemkin", body)
+
+    assert cantera_response.status_code == 422, cantera_response.text
+    refused = cantera_response.json()
+    assert refused["code"] == "export_selection_ambiguous"
+    assert {(a["subject_ref"], a["record_kind"]) for a in refused["context"]["ambiguous"]} == {
+        (entries["a"].public_ref, "thermo"),
+        (entries["c"].public_ref, "transport"),
+    }
+    assert refused["context"]["unmatched"] == [{"record_kind": "kinetics", "ref": "kin_nosuchrecord"}]
+    assert refused == chemkin_response.json()
+    assert cantera_response.headers["content-type"].startswith("application/json")
+
+
+def test_cantera_writes_the_named_record_and_refuses_a_ref_that_is_nobodys_candidate(
+    client, db_session, login_as, _api_curator_user
+):
+    reaction_entry, entries, thermos, extra = _reaction(db_session)
+    login_as(_api_curator_user)
+    seed = {"seed": {"reaction_refs": [reaction_entry.public_ref]}}
+
+    archive, manifest = _package(_post(client, "cantera", {**seed, "thermo_refs": [extra.public_ref]}))
+    assert manifest["records"] == "named"
+    assert len(yaml.safe_load(archive.read("mechanism.yaml"))["species"]) == 2
+
+    unmatched = _post(client, "cantera", {**seed, "thermo_refs": [extra.public_ref, "thm_nosuchrecord"]})
+    assert unmatched.status_code == 422, unmatched.text
+    assert unmatched.json()["code"] == "export_ref_unmatched"
+    assert unmatched.json()["context"]["unmatched"] == [{"record_kind": "thermo", "ref": "thm_nosuchrecord"}]
+
+
+def test_cantera_without_transport_does_not_refuse_on_transport_candidates(
+    client, db_session, login_as, _api_curator_user
+):
+    reaction_entry, entries, thermos, extra = _reaction(db_session)
+    _two_transports(db_session, entries["c"])
+    login_as(_api_curator_user)
+    body = {"seed": {"reaction_refs": [reaction_entry.public_ref]}, "thermo_refs": [extra.public_ref]}
+
+    refused = _post(client, "cantera", {**body, "include_transport": True})
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["context"]["ambiguous"][0]["record_kind"] == "transport"
+
+    archive, manifest = _package(_post(client, "cantera", {**body, "include_transport": False}))
+    assert manifest["transport"]["reason_code"] == "not_requested"
+    assert all("transport" not in sp for sp in yaml.safe_load(archive.read("mechanism.yaml"))["species"])
+
+
+@pytest.mark.parametrize("extra", [{"collapse": "first"}, {"selection_policy": "latest"}])
+def test_cantera_refuses_the_picking_parameters(client, db_session, login_as, _api_curator_user, extra):
+    reaction_entry, *_ = _reaction(db_session)
+    login_as(_api_curator_user)
+    response = _post(client, "cantera", {"seed": {"reaction_refs": [reaction_entry.public_ref]}, **extra})
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "browse_parameter_removed"
+
+
+def _undirected(db_session, entry, direction):
+    """A second reaction entry of the same species whose rate states no one-way direction."""
+    (reactant,) = [p.species_entry for p in entry.structure_participants if p.role.value == "reactant"]
+    (product,) = [p.species_entry for p in entry.structure_participants if p.role.value == "product"]
+    turned = make_reaction_entry(
+        db_session,
+        reaction=make_chem_reaction(db_session, reactants=[product.species], products=[reactant.species]),
+        reactant_entries=[product],
+        product_entries=[reactant],
+    )
+    kinetics = make_kinetics(db_session, reaction_entry=turned, direction=direction)
+    set_review(
+        db_session, record_type=SubmissionRecordType.kinetics, record_id=kinetics.id, status=RecordReviewStatus.approved
+    )
+    return turned
+
+
+@pytest.mark.parametrize(
+    ("direction", "stated"),
+    [(None, "direction not recorded"), (KineticsDirection.net, "net rate of the entry")],
+)
+def test_a_rate_with_no_one_way_direction_is_a_gap_and_alone_it_is_refused(
+    client, db_session, login_as, _api_curator_user, direction, stated
+):
+    entry = _seed_reaction(db_session)
+    undirected = _undirected(db_session, entry, direction)
+    login_as(_api_curator_user)
+
+    response = _post(client, "cantera", {"seed": {"reaction_refs": [entry.public_ref, undirected.public_ref]}})
+    archive, manifest = _package(response)
+    assert len(yaml.safe_load(archive.read("mechanism.yaml"))["reactions"]) == 1
+    assert manifest["gaps"] == [
+        {"kind": "kinetics_direction", "ref": undirected.public_ref, "detail": f"{stated}: no line written"}
+    ]
+    assert manifest["counts"]["reactions"] == 2
+    assert manifest["counts"]["reaction_lines"] == 1
+    assert manifest["counts"]["gaps_by_kind"] == {"kinetics_direction": 1}
+    assert response.headers["X-TCKDB-Reaction-Lines"] == "1"
+    assert response.headers["X-TCKDB-Direction-Gaps"] == "1"
+
+    refused = _post(client, "cantera", {"seed": {"reaction_refs": [undirected.public_ref]}})
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == "export_no_reaction_direction"
+    assert refused.json()["context"] == {"reactions": 1, "without_direction": 1}
+    assert refused.json()["detail"].endswith("A Cantera reaction entry is a rate in one direction.")
+    chemkin = _post(client, "chemkin", {"seed": {"reaction_refs": [undirected.public_ref]}})
+    assert chemkin.json()["code"] == "export_no_reaction_direction"
+    assert chemkin.json()["detail"].endswith("A CHEMKIN line is a rate in one direction.")
+
+
+def test_a_species_only_cantera_export_is_not_refused(client, db_session, login_as, _api_curator_user):
+    entry = _seed_reaction(db_session)
+    (reactant,) = [p.species_entry for p in entry.structure_participants if p.role.value == "reactant"]
+    login_as(_api_curator_user)
+
+    response = _post(client, "cantera", {"seed": {"species_refs": [reactant.public_ref]}})
+
+    archive, manifest = _package(response)
+    assert response.headers["X-TCKDB-Reaction-Lines"] == "0"
+    assert response.headers["X-TCKDB-Direction-Gaps"] == "0"
+    document = yaml.safe_load(archive.read("mechanism.yaml"))
+    assert "reactions" not in document
+    assert "kinetics" not in document["phases"][0]
+
+
+def test_the_exported_file_loads_in_cantera(client, db_session, login_as, _api_curator_user):
+    from app.services.scientific_read.cantera_serialize import validate_cantera_mechanism
+    from tests.services.scientific_read._cantera_support import cantera
+
+    cantera()
+    entry = _seed_reaction(db_session, with_transport=True)
+    login_as(_api_curator_user)
+    archive, _ = _package(_post(client, "cantera", {"seed": {"reaction_refs": [entry.public_ref]}}))
+    validate_cantera_mechanism({"mechanism.yaml": archive.read("mechanism.yaml").decode()})
