@@ -92,6 +92,7 @@ nav:
       - Selecting kinetics: guides/selecting_kinetics.md
       - Selecting network kinetics: guides/selecting_network_kinetics.md
       - Relative conformer energies: guides/relative_conformer_energies.md
+      - Exporting a mechanism: guides/exporting_a_mechanism.md
   - Depositing:
       - Thermo record: guides/depositing_a_thermo_record.md
       - Kinetics record: guides/declaring_a_kinetics_record.md
