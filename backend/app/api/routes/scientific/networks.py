@@ -21,6 +21,7 @@ from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.common import (
     NetworkKineticsModelKind,
     NetworkSolveKind,
+    NetworkSolveMethod,
     RecordReviewStatus,
 )
 from app.schemas.reads.scientific_network import (
@@ -324,7 +325,7 @@ def scientific_network_solves_search_get(
     network_solve_ref: str | None = Query(None),
     network_ref: str | None = Query(None),
     kind: NetworkSolveKind | None = Query(None),
-    solve_method: str | None = Query(None),
+    solve_method: NetworkSolveMethod | None = Query(None),
     temperature_min: float | None = Query(None),
     temperature_max: float | None = Query(None),
     pressure_min: float | None = Query(None),
@@ -358,7 +359,7 @@ def scientific_network_solves_search_get(
     meaningful. ``kind`` selects by origin — ``computed`` for rates this
     database can re-derive, ``reported`` for rates transcribed from a
     publication. ``solve_method`` filters
-    ``NetworkSolve.me_method`` (the master-equation algorithm);
+    ``NetworkSolve.me_method`` (the master-equation method, one of the ``NetworkSolveMethod`` tokens);
     ``method`` / ``basis`` filter through the source-calculation
     level-of-theory join.
     """

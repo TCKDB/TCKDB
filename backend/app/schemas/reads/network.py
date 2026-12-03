@@ -23,6 +23,7 @@ from app.db.models.common import (
     NetworkKineticsModelKind,
     NetworkSolveCalculationRole,
     NetworkSolveKind,
+    NetworkSolveMethod,
     NetworkSpeciesRole,
     NetworkStateKind,
     PressureUnit,
@@ -240,7 +241,7 @@ class _NetworkSolveBase(ORMBaseSchema):
     software_release_id: int | None = None
     workflow_tool_release_id: int | None = None
 
-    me_method: str | None = None
+    me_method: NetworkSolveMethod | None = None
     interpolation_model: str | None = None
 
     grain_size_cm_inv: float | None = None

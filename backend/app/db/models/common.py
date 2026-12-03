@@ -1581,6 +1581,19 @@ class NetworkMasterEquationResolution(str, Enum):
     energy_angular_momentum = "energy_angular_momentum"
 
 
+class NetworkSolveMethod(str, Enum):
+    """How the master equation of a solve was reduced to phenomenological rate coefficients.
+
+    ``other`` is a method outside this list; the solve's note then says which.
+    """
+
+    modified_strong_collision = "modified_strong_collision"
+    reservoir_state = "reservoir_state"
+    chemically_significant_eigenvalues = "chemically_significant_eigenvalues"
+    simulation_least_squares = "simulation_least_squares"
+    other = "other"
+
+
 class NetworkChannelRateTreatment(str, Enum):
     """How the microcanonical rate of one elementary path of a solve was obtained.
 

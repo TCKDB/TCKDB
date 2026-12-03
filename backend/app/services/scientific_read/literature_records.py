@@ -451,13 +451,8 @@ def _load_network_solves(
             record_id=r.id,
             record_ref=r.public_ref,
             created_at=r.created_at,
-            # ``label`` stays ``me_method``: it is still the useful
-            # short identification for a computed solve, and folding an
-            # enum into a free-text slot would leave a consumer unable to
-            # tell the token "reported" from an ME method that happens to
-            # be spelled that way. One predicate is wanted, not a
-            # string match.
-            label=r.me_method,
+            # The solve's kind is served in its own field, so the label is the method token alone.
+            label=r.me_method.value if r.me_method is not None else None,
             network_ref=r.network_ref,
             network_solve_ref=r.public_ref,
             network_solve_kind=r.kind,

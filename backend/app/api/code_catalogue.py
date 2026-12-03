@@ -2065,8 +2065,23 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("network_selection_snapshot_too_large", 422, Surface.coded_exception,
             "backend/app/services/network_selection/bounds.py",
             shape=Shape.relationship),
+    ApiCode("network_solve_bath_gas_missing", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            note="A computed solve states no bath gas; context names the field. A reported solve is not asked."),
+    ApiCode("network_solve_method_missing", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            note="A computed solve states no me_method; context names the field. A reported solve is not asked."),
+    ApiCode("network_solve_method_note_missing", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            note="me_method is 'other' and the solve has no note saying which method; asked of every solve kind."),
     ApiCode("network_solve_reported_requires_literature", 409, Surface.database_constraint,
             "backend/app/scientific_checks/declarations.py"),
+    ApiCode("network_solve_software_missing", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            note=(
+                "A computed solve names no software_release, or one with no version; context names the field. "
+                "A workflow_tool_release does not stand in for it. A reported solve is not asked."
+            )),
     ApiCode("network_solve_transport_no_lennard_jones", 422, Surface.coded_exception,
             "backend/app/services/network_solve_links.py",
             shape=Shape.relationship,

@@ -332,6 +332,7 @@ def _full_payload(*, include_solve: bool = True) -> dict:
     if include_solve:
         payload["solve"] = {
             "me_method": "reservoir_state",
+            "software_release": {"name": "Arkane", "version": "3.2.0"},
             "tmin_k": 300,
             "tmax_k": 2000,
             "pmin_bar": 0.01,

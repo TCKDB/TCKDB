@@ -129,8 +129,8 @@ class LiteratureLinkedRecordSummary(BaseModel):
     # Whether a linked ``network_solve`` solved the master equation here or
     # transcribed the rates out of a publication. ``reported`` is
     # the *only* kind required to carry a literature link, so every reported
-    # solve is listed on this surface and its ``me_method`` — the sole
-    # free-text ``label`` for the type — is in practice NULL, though nothing
+    # solve is listed on this surface and its ``me_method`` token — the sole
+    # ``label`` for the type — is in practice NULL, though nothing
     # forbids one: a depositor transcribing rates may record the method the
     # paper states, and the upload schema accepts it, so two rows can be
     # identical apart from their refs. Without this field a
