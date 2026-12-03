@@ -6,6 +6,8 @@ in a read-only transaction, and prints:
 
 * ``respelled``: solves whose stored method text becomes a token (``'Modified strong collision'`` to
   ``modified_strong_collision``), by solve public ref;
+* ``respelled_approved``: the public refs of the respelled solves that were ever approved. The migration respells
+  these under a declared repair (one ``accepted_science_repair`` row, one change row per solve);
 * ``stops``: solves that would stop the migration, by solve public ref, each with its reasons: a method text that is a
   spelling of no token, the method ``other`` with no note, or a computed solve with no software release, a software
   release with no version, no method or no bath gas.
@@ -42,6 +44,7 @@ def build_report(session: Session) -> dict:
         "respelled": [
             {"network_solve_ref": ref, "stored": stored, "token": token} for ref, stored, token in plan.respelled
         ],
+        "respelled_approved": list(plan.respelled_approved),
         "stops": list(plan.problems),
     }
 
@@ -51,6 +54,9 @@ def _print(report: dict) -> None:
     print(f"respelled: {len(report['respelled'])}")
     for row in report["respelled"]:
         print(f"  {row['network_solve_ref']}: {row['stored']!r} -> {row['token']}")
+    print(f"respelled, approved (declared repair): {len(report['respelled_approved'])}")
+    for ref in report["respelled_approved"]:
+        print(f"  {ref}")
     print(f"stops: {len(report['stops'])}")
     for stop in report["stops"]:
         print(f"  {stop}")

@@ -1394,3 +1394,24 @@ def test_the_hydrazine_deposit_warns_about_each_setting_its_run_does_not_state(t
         "network_solve_resolution_not_stated",
     }
     assert codes - _SOLVE_SETTING_WARNINGS == set(_HYDRAZINE_WARNING_CODES)
+
+
+def test_the_origin_of_a_collision_model_is_one_constant_every_transport_block_carries(monkeypatch) -> None:
+    from scripts.pdep_ingestion import builder
+
+    assert builder.COLLISION_MODEL_ORIGIN == "estimated"
+    assert builder.COLLISION_MODEL_ORIGIN_NOTE == (
+        "Read from the collisionModel of the Arkane input, which does not say how the parameters were obtained."
+    )
+    payload, _gap = build_network_pdep_payload(FIXTURE_DIR)
+    blocks = [s["transport"] for s in payload["species"] if "transport" in s]
+    assert len(blocks) == 4
+    assert {block["scientific_origin"] for block in blocks} == {"estimated"}
+
+    monkeypatch.setattr(builder, "COLLISION_MODEL_ORIGIN", "computed")
+    monkeypatch.setattr(builder, "COLLISION_MODEL_ORIGIN_NOTE", "Stated by the owner.")
+    payload, _gap = build_network_pdep_payload(FIXTURE_DIR)
+    blocks = {s["key"]: s["transport"] for s in payload["species"] if "transport" in s}
+    assert {block["scientific_origin"] for block in blocks.values()} == {"computed"}
+    assert blocks["N2H4"]["note"] == "Stated by the owner."
+    assert blocks["nitrogen"]["note"] == "Stated by the owner. Its comment reads: Jasper, ANL"

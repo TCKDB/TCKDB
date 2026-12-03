@@ -22,7 +22,9 @@ METHOD_TOKENS: tuple[str, ...] = (
 
 _SOLVES = sa.text(
     "SELECT s.public_ref, s.kind::text, s.me_method::text, s.note, s.software_release_id IS NOT NULL, r.version, "
-    "EXISTS (SELECT 1 FROM network_solve_bath_gas b WHERE b.solve_id = s.id) "
+    "EXISTS (SELECT 1 FROM network_solve_bath_gas b WHERE b.solve_id = s.id), "
+    "EXISTS (SELECT 1 FROM record_review v WHERE v.record_type = 'network_solve' AND v.record_id = s.id "
+    "AND v.first_approved_at IS NOT NULL) "
     "FROM network_solve s LEFT JOIN software_release r ON r.id = s.software_release_id "
     "ORDER BY s.id"
 )
@@ -46,12 +48,14 @@ class SolveRequirementsPlan:
 
     :ivar examined: Solves read.
     :ivar respelled: ``(solve public ref, stored text, token)`` for each solve whose stored text is not already its token.
+    :ivar respelled_approved: The public refs of the respelled solves that were ever approved.
     :ivar mapping: ``{stored text: token}`` over every distinct stored text.
     :ivar problems: One line per solve that stops the conversion, naming the solve by public ref.
     """
 
     examined: int = 0
     respelled: list[tuple[str, str, str]] = field(default_factory=list)
+    respelled_approved: list[str] = field(default_factory=list)
     mapping: dict[str, str] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
 
@@ -64,7 +68,7 @@ def plan_network_solve_requirements(bind) -> SolveRequirementsPlan:
     or no bath gas.
     """
     plan = SolveRequirementsPlan()
-    for public_ref, kind, method, note, has_release, version, has_bath_gas in bind.execute(_SOLVES):
+    for public_ref, kind, method, note, has_release, version, has_bath_gas, approved in bind.execute(_SOLVES):
         plan.examined += 1
         reasons: list[str] = []
         token = method_token(method)
@@ -74,6 +78,8 @@ def plan_network_solve_requirements(bind) -> SolveRequirementsPlan:
             plan.mapping[method] = token
             if method != token:
                 plan.respelled.append((public_ref, method, token))
+                if approved:
+                    plan.respelled_approved.append(public_ref)
             if token == "other" and not (note or "").strip():
                 reasons.append("method 'other' has no note")
         if kind == "computed":

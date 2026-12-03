@@ -112,6 +112,42 @@ def _column(engine) -> tuple[str, str, list[str]]:
     return data_type, udt_name, labels
 
 
+def _approve(conn, *public_refs: str) -> None:
+    """Mark solves as once approved, which is what the accepted-science guard reads."""
+    conn.execute(
+        text(
+            "INSERT INTO record_review (record_type, record_id, first_approved_at) "
+            "SELECT CAST('network_solve' AS submission_record_type), id, now() FROM network_solve "
+            "WHERE public_ref = ANY(:refs)"
+        ),
+        {"refs": list(public_refs)},
+    )
+
+
+def _repairs(engine) -> list[tuple]:
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT target_table, declared_columns, alembic_revision FROM accepted_science_repair ORDER BY id")
+        ).all()
+    return [tuple(row) for row in rows]
+
+
+def _changes(engine) -> list[tuple]:
+    """``(solve public ref, changed columns, before, after)`` of every change row, in solve order."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT s.public_ref, c.changed_columns, c.before_json, c.after_json "
+                "FROM accepted_science_repair_change c JOIN network_solve s ON s.id = c.record_id "
+                "WHERE c.record_type = 'network_solve' AND c.target_table = 'network_solve' ORDER BY s.id"
+            )
+        ).all()
+    return [
+        (ref, columns, {k: before[k] for k in columns}, {k: after[k] for k in columns})
+        for ref, columns, before, after in rows
+    ]
+
+
 _TEXT = ("text", "text", [])
 _ENUM = ("USER-DEFINED", "network_solve_method", _TOKENS)
 
@@ -162,19 +198,17 @@ def test_upgrade_respells_each_spelling_keeps_nulls_and_round_trips(scratch_db):
         world = _world(conn)
         refs = {
             "spaced": _solve(conn, world, "modified strong collision"),
-            "cased": _solve(conn, world, "Reservoir-State"),
+            "cased": _solve(conn, world, "Reservoir-State", kind="reported", release=None, bath_gas=False),
             "token": _solve(conn, world, "chemically_significant_eigenvalues"),
             "least_squares": _solve(conn, world, " simulation least squares "),
             "other": _solve(conn, world, "other", note="A stochastic solver."),
             "reported_bare": _solve(conn, world, None, kind="reported", release=None, bath_gas=False),
             "reported_stated": _solve(conn, world, "Reservoir state", kind="reported", release=None, bath_gas=False),
         }
-        # Marked as once approved: the conversion does not go through the row triggers of an accepted solve.
+        _approve(conn, refs["cased"], refs["token"], refs["reported_bare"])
+    with engine.connect() as conn, pytest.raises(Exception, match="accepted"):
         conn.execute(
-            text(
-                "INSERT INTO record_review (record_type, record_id, first_approved_at) "
-                "SELECT CAST('network_solve' AS submission_record_type), id, now() FROM network_solve"
-            )
+            text("UPDATE network_solve SET me_method = 'reservoir_state' WHERE public_ref = :r"), {"r": refs["cased"]}
         )
     expected = {
         refs["spaced"]: "modified_strong_collision",
@@ -191,6 +225,7 @@ def test_upgrade_respells_each_spelling_keeps_nulls_and_round_trips(scratch_db):
     assert report.returncode == 1, report.stderr
     body = json.loads(report.stdout)
     assert body["solves_examined"] == 7 and body["stops"] == []
+    assert body["respelled_approved"] == [refs["cased"]]
     assert {(row["network_solve_ref"], row["stored"], row["token"]) for row in body["respelled"]} == {
         (refs["spaced"], "modified strong collision", "modified_strong_collision"),
         (refs["cased"], "Reservoir-State", "reservoir_state"),
@@ -200,14 +235,22 @@ def test_upgrade_respells_each_spelling_keeps_nulls_and_round_trips(scratch_db):
     assert _column(engine) == _TEXT
 
     upgraded = _alembic("upgrade", REVISION, env)
-    assert "7 solve(s) read, 6 distinct value(s), 4 solve(s) respelled" in upgraded.stdout
+    assert (
+        "7 solve(s) read, 6 distinct value(s), 4 solve(s) respelled, "
+        "1 approved solve(s) respelled under a declared repair"
+    ) in upgraded.stdout
     assert _column(engine) == _ENUM
     assert _methods(engine) == expected
-    with engine.connect() as conn:
-        assert conn.scalar(text("SELECT count(*) FROM accepted_science_repair")) == 0
+    # The approved respelling is a declared repair with one change row; the unapproved ones write none.
+    assert _repairs(engine) == [("network_solve", ["me_method"], REVISION)]
+    assert _changes(engine) == [
+        (refs["cased"], ["me_method"], {"me_method": "Reservoir-State"}, {"me_method": "reservoir_state"})
+    ]
     after = _preflight(env, "--json")
     assert after.returncode == 0, after.stderr
-    assert json.loads(after.stdout) == {"solves_examined": 7, "respelled": [], "stops": []}
+    assert json.loads(after.stdout) == {
+        "solves_examined": 7, "respelled": [], "respelled_approved": [], "stops": []
+    }
 
     with engine.connect() as conn, pytest.raises(Exception, match="network_solve_method"):
         conn.execute(text("INSERT INTO network_solve (network_id, kind, me_method) VALUES (:n, 'reported', 'RRKM/ME')"),
@@ -216,9 +259,52 @@ def test_upgrade_respells_each_spelling_keeps_nulls_and_round_trips(scratch_db):
     _alembic("downgrade", PREVIOUS, env)
     assert _column(engine) == _TEXT
     assert _methods(engine) == expected
-    _alembic("upgrade", REVISION, env)
+    again = _alembic("upgrade", REVISION, env)
+    assert "0 solve(s) respelled, 0 approved solve(s) respelled under a declared repair" in again.stdout
     assert _column(engine) == _ENUM
     assert _methods(engine) == expected
+    assert len(_repairs(engine)) == 1 and len(_changes(engine)) == 1
+
+
+def test_approved_solves_already_spelled_as_tokens_declare_no_repair(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        world = _world(conn)
+        token = _solve(conn, world, "reservoir_state")
+        bare = _solve(conn, world, None, kind="reported", release=None, bath_gas=False)
+        unapproved = _solve(conn, world, "Modified Strong Collision")
+        _approve(conn, token, bare)
+    body = json.loads(_preflight(env, "--json").stdout)
+    assert body["respelled_approved"] == []
+    assert [row["network_solve_ref"] for row in body["respelled"]] == [unapproved]
+
+    upgraded = _alembic("upgrade", REVISION, env)
+    assert "1 solve(s) respelled, 0 approved solve(s) respelled under a declared repair" in upgraded.stdout
+    assert _methods(engine) == {token: "reservoir_state", bare: None, unapproved: "modified_strong_collision"}
+    assert _repairs(engine) == [] and _changes(engine) == []
+
+
+def test_every_approved_respelling_gets_its_own_change_row_under_one_declaration(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        world = _world(conn)
+        # Reported: a bare computed row has none of the evidence its deferred trigger asks for once it is updated.
+        first = _solve(conn, world, "Reservoir State", kind="reported", release=None, bath_gas=False)
+        second = _solve(conn, world, "Reservoir State", kind="reported", release=None, bath_gas=False)
+        third = _solve(conn, world, "OTHER", kind="reported", release=None, bath_gas=False, note="A stochastic solver.")
+        _approve(conn, first, second, third)
+    assert json.loads(_preflight(env, "--json").stdout)["respelled_approved"] == [first, second, third]
+
+    upgraded = _alembic("upgrade", REVISION, env)
+    assert "3 solve(s) respelled, 3 approved solve(s) respelled under a declared repair" in upgraded.stdout
+    assert _repairs(engine) == [("network_solve", ["me_method"], REVISION)]
+    assert _changes(engine) == [
+        (first, ["me_method"], {"me_method": "Reservoir State"}, {"me_method": "reservoir_state"}),
+        (second, ["me_method"], {"me_method": "Reservoir State"}, {"me_method": "reservoir_state"}),
+        (third, ["me_method"], {"me_method": "OTHER"}, {"me_method": "other"}),
+    ]
 
 
 def test_upgrade_on_a_database_with_no_solves(scratch_db):

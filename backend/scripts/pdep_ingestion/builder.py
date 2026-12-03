@@ -99,6 +99,13 @@ _SOFTWARE_REGISTRY: dict[str, dict] = {
 }
 
 #: Arkane's ``pressureDependence(method=...)`` strings and the ``me_method`` token each one is.
+#: The ``scientific_origin`` of a transport record built from a ``collisionModel``, and the note it carries.
+#: The Arkane input does not say how the parameters were obtained.
+COLLISION_MODEL_ORIGIN = "estimated"
+COLLISION_MODEL_ORIGIN_NOTE = (
+    "Read from the collisionModel of the Arkane input, which does not say how the parameters were obtained."
+)
+
 _ARKANE_METHODS: dict[str, str] = {
     "modified strong collision": "modified_strong_collision",
     "reservoir state": "reservoir_state",
@@ -140,7 +147,7 @@ def _transport_block(model: CollisionModel | None, followups: list[str], label: 
         return None
     try:
         block: dict = {
-            "scientific_origin": "estimated",
+            "scientific_origin": COLLISION_MODEL_ORIGIN,
             "sigma_angstrom": sigma_to_angstrom(*model.sigma),
             "epsilon_over_k_k": epsilon_to_kelvin(*model.epsilon),
         }
@@ -153,7 +160,7 @@ def _transport_block(model: CollisionModel | None, followups: list[str], label: 
         return None
     if model.rotational_relaxation is not None:
         block["rotational_relaxation"] = model.rotational_relaxation
-    note = "Read from the collisionModel of the Arkane input, which does not say how the parameters were obtained."
+    note = COLLISION_MODEL_ORIGIN_NOTE
     if model.comment:
         note += f" Its comment reads: {model.comment.strip()}"
     block["note"] = note
