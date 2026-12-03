@@ -54,12 +54,17 @@ from app.services.scientific_read.chemkin_serialize import (
     serialize_chemkin,
 )
 from app.services.scientific_read.export import (
+    ExportRecordSet,
     SeedSelection,
     build_export_record_set,
     iter_export_ndjson,
     resolve_single_records,
 )
-from app.services.scientific_read.mechanism_plan import MechanismExport, refuse_export_without_species
+from app.services.scientific_read.mechanism_plan import (
+    MechanismExport,
+    canonical_energy_unit,
+    refuse_export_without_species,
+)
 from app.services.scientific_read.ml_dataset import (
     MLFilters,
     iter_ml_reactions_ndjson,
@@ -190,7 +195,10 @@ class ChemkinExportRequest(BaseModel):
     kinetics_refs: list[str] = Field(default_factory=list)
     energy_units: str = Field(
         "cal/mol",
-        description="REACTIONS energy unit: cal/mol|kcal/mol|j/mol|kj/mol|k",
+        description=(
+            "REACTIONS energy unit: cal/mol|kcal/mol|j/mol|kj/mol|k, or the CHEMKIN word for one "
+            "(cal/mole, kcal/mole, joules/mole, kjoules/mole, kelvins). Any other value is refused."
+        ),
     )
     include_transport: bool = True
     naming_policy: str = Field("formula", description="formula | public_ref")
@@ -206,7 +214,10 @@ class CanteraExportRequest(ChemkinExportRequest):
 
     energy_units: str = Field(
         "cal/mol",
-        description="activation-energy unit of the units block: cal/mol|kcal/mol|j/mol|kj/mol|k",
+        description=(
+            "activation-energy unit of the units block: cal/mol|kcal/mol|j/mol|kj/mol|k, or the CHEMKIN word for "
+            "one (cal/mole, kcal/mole, joules/mole, kjoules/mole, kelvins). Any other value is refused."
+        ),
     )
 
 
@@ -224,33 +235,7 @@ def _mechanism_package(
     Everything but the writer is the same for every mechanism format: the seed, the review floor, the named
     records, the refusals, the manifest and the two count headers.
     """
-    seed = SeedSelection(
-        reaction_refs=body.seed.reaction_refs,
-        species_refs=body.seed.species_refs,
-        reaction_family=body.seed.reaction_family,
-        all_reactions=body.seed.all_reactions,
-    )
-    record_set = build_export_record_set(
-        session,
-        seed=seed,
-        min_review_status=body.min_review_status,
-    )
-    resolve_single_records(
-        record_set,
-        thermo_refs=body.thermo_refs,
-        transport_refs=body.transport_refs,
-        kinetics_refs=body.kinetics_refs,
-        include_transport=body.include_transport,
-    )
-    options = caller_input(
-        options_type,
-        energy_units=body.energy_units,
-        include_transport=body.include_transport,
-        naming_policy=body.naming_policy,
-    )
-    result = serialize(record_set, options=options)
-    refuse_export_without_reaction_line(result)
-    refuse_export_without_species(result)
+    record_set, result = mechanism_export(body, session, options_type=options_type, serialize=serialize)
 
     manifest = record_set.manifest()
     manifest["gaps"] = [g.to_dict() for g in result.gaps]
@@ -291,6 +276,50 @@ def _mechanism_package(
     )
 
 
+def mechanism_export(
+    body: ChemkinExportRequest,
+    session: Session,
+    *,
+    options_type: type,
+    serialize: Callable[..., MechanismExport],
+) -> tuple[ExportRecordSet, MechanismExport]:
+    """The record set of a mechanism request and the files ``serialize`` writes from it, or the request's refusal.
+
+    :raises CodedValueError: 422 ``export_energy_unit_unknown``, ``export_selection_ambiguous``,
+        ``export_ref_unmatched``, ``export_no_reaction_direction``, ``export_no_species_entry``, and for CHEMKIN
+        ``export_chemkin_naming_policy_unsupported`` or ``export_chemkin_species_name_too_long``.
+    """
+    canonical_energy_unit(body.energy_units)
+    seed = SeedSelection(
+        reaction_refs=body.seed.reaction_refs,
+        species_refs=body.seed.species_refs,
+        reaction_family=body.seed.reaction_family,
+        all_reactions=body.seed.all_reactions,
+    )
+    record_set = build_export_record_set(
+        session,
+        seed=seed,
+        min_review_status=body.min_review_status,
+    )
+    resolve_single_records(
+        record_set,
+        thermo_refs=body.thermo_refs,
+        transport_refs=body.transport_refs,
+        kinetics_refs=body.kinetics_refs,
+        include_transport=body.include_transport,
+    )
+    options = caller_input(
+        options_type,
+        energy_units=body.energy_units,
+        include_transport=body.include_transport,
+        naming_policy=body.naming_policy,
+    )
+    result = serialize(record_set, options=options)
+    refuse_export_without_reaction_line(result)
+    refuse_export_without_species(result)
+    return record_set, result
+
+
 @router.post("/chemkin", responses={200: {"headers": CHEMKIN_EXPORT_HEADERS}})
 def export_chemkin(
     body: ChemkinExportRequest,
@@ -299,9 +328,15 @@ def export_chemkin(
 ) -> StreamingResponse:
     """Export a CHEMKIN mechanism zip (chem.inp, therm.dat, optional tran.dat, and a manifest).
 
-    ``tran.dat`` is written only when at least one transport line can be
-    written; otherwise ``manifest.json`` says so under ``transport_file`` with a
-    ``reason_code``.
+    ``tran.dat`` is written only when a transport line can be written for
+    every species of the mechanism; otherwise ``manifest.json`` says so under
+    ``transport_file`` with a ``reason_code``.
+
+    A species name is limited to 18 characters, the name field of a NASA-7
+    card. ``naming_policy`` ``public_ref`` is refused with 422
+    ``export_chemkin_naming_policy_unsupported``, and a species whose name is
+    longer with 422 ``export_chemkin_species_name_too_long``; the Cantera YAML
+    export has no such limit.
 
     CHEMKIN holds exactly one thermo, transport and kinetics record per
     species or reaction, and the exporter never picks one. Where a species or

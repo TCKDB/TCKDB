@@ -1,11 +1,12 @@
 """Exact custody and categorical CHEMKIN applicability across public paths."""
 
 from collections import Counter
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
 
-from app.db.models.common import RecordReviewStatus
+from app.db.models.common import MoleculeKind, RecordReviewStatus
 from app.schemas.reads.scientific_thermo import ThermoReadRequest
 from app.schemas.reads.scientific_thermo_search import ThermoSearchRequest
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
@@ -88,20 +89,27 @@ def test_chemkin_never_fabricates_missing_science():
 
 
 def test_chemkin_does_not_substitute_another_selected_candidate():
-    from app.services.scientific_read.chemkin_serialize import _build_therm_dat
+    from app.services.scientific_read.chemkin_serialize import ChemkinOptions, serialize_chemkin
+    from app.services.scientific_read.export import ExportRecordSet, SeedSelection
 
     unknown = SimpleNamespace(thermo=SimpleNamespace(phase=None, reference_pressure_bar=None), nasa=None)
     eligible = SimpleNamespace(thermo=SimpleNamespace(phase="gas", reference_pressure_bar=1.01325),
                                nasa=SimpleNamespace(**nasa7()))
     species = SimpleNamespace(species_entry=SimpleNamespace(id=1, public_ref="spe_water"),
-                              species=SimpleNamespace(smiles="O", public_ref="spc_water"),
-                              thermos=[unknown, eligible])
-    gaps = []
-    thermo_file = _build_therm_dat(SimpleNamespace(species_records=[species]), {1: "H2O"},
-                                  {1: Counter(H=2, O=1)}, gaps)
-    assert len(gaps) == 1 and gaps[0].ref == "spe_water"
-    assert "unknown phase" in gaps[0].detail
-    assert "H2O" not in thermo_file
+                              species=SimpleNamespace(id=1, smiles="O", public_ref="spc_water", kind=MoleculeKind.molecule, charge=0),
+                              thermos=[unknown, eligible], transports=[], geometry_candidates=[])
+    record_set = ExportRecordSet(
+        seed=SeedSelection(species_refs=[], reaction_refs=[]),
+        min_review_status=None,
+        generated_at=datetime.now(timezone.utc),
+        species_records=[species],
+        reaction_records=[],
+    )
+    export = serialize_chemkin(record_set, options=ChemkinOptions(include_transport=False))
+    assert [(g.kind, g.ref) for g in export.gaps] == [("thermo_nasa", "spe_water")]
+    assert "unknown phase" in export.gaps[0].detail
+    assert "H2O" not in export.files["therm.dat"] + export.files["chem.inp"]
+    assert export.species_entries == 0
 
 
 def test_inventory_reports_pending_incompatible_jobs_without_rewriting(db_session):

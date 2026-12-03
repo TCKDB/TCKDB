@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.188.1 - 2026-12-03
+
+No schema changed. The refusal-code list gains `export_energy_unit_unknown` (422) of `POST /scientific/export/chemkin` and `POST /scientific/export/cantera`: `energy_units` is none of `cal/mol`, `kcal/mol`, `j/mol`, `kj/mol`, `k` or the CHEMKIN words `cal/mole`, `kcal/mole`, `joules/mole`, `kjoules/mole`, `kelvins` (any letter case); `context.accepted` lists them. `export_no_species_entry` (422) is returned by both routes. The list also gains `export_chemkin_naming_policy_unsupported` and `export_chemkin_species_name_too_long` (422) of `POST /scientific/export/chemkin`: a CHEMKIN species name is limited to 18 characters.
+
 ## 0.188.0 - 2026-12-03
 
 - The contract's refusal codes gain `orientation_requires_reaction_sides` (422): `GET /scientific/reactions/browse` with `orientation` `as_queried` or `opposite` and no `reactant_smiles` or `product_smiles`.

@@ -151,21 +151,14 @@ def _record_set(species_records, reaction_records) -> ExportRecordSet:
 
 
 def _serialize(species_records, reaction_records):
-    """Serialize with formula naming + matching collider names, no transport."""
+    """Serialize with formula naming and no transport; also the names the species get."""
     rs = _record_set(species_records, reaction_records)
     comps = {
         sr.species_entry.id: _composition(sr.species.smiles, sr.species.kind)
         for sr in rs.species_records
     }
     names = _assign_names(rs.species_records, naming_policy="formula", compositions=comps)
-    collider_names = {
-        sr.species.id: names[sr.species_entry.id] for sr in rs.species_records
-    }
-    export = serialize_chemkin(
-        rs,
-        options=ChemkinOptions(energy_units="cal/mol", include_transport=False),
-        collider_names=collider_names,
-    )
+    export = serialize_chemkin(rs, options=ChemkinOptions(energy_units="cal/mol", include_transport=False))
     return export, names
 
 
@@ -656,6 +649,5 @@ def test_a_pseudo_species_with_a_parsable_label_is_a_composition_gap_not_a_misre
     assert "C1" not in therm and "H4" not in therm
     gap = next(g for g in export.gaps if g.kind == "composition")
     assert gap.detail == "a pseudo-species has no atom-resolved composition"
-    chem = export.files["chem.inp"]
-    assert "SMILES=CO" not in chem
-    assert "PSEUDO=CO" in chem
+    assert export.files["chem.inp"] == "ELEMENTS\n \nEND\n\nSPECIES\nEND\n\nREACTIONS CAL/MOLE MOLES\nEND\n"
+    assert (export.species, export.species_entries) == (1, 0)

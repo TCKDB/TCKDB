@@ -48,6 +48,7 @@ from tckdb_chemkin.transport import parse_transport_file
 
 # --- backend upload schemas + persist workflows
 from app.api.error_contract import CodedValueError
+from app.api.routes.scientific.export import ChemkinExportRequest, mechanism_export
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.schemas.workflows.kinetics_upload import KineticsUploadRequest
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
@@ -56,15 +57,8 @@ from app.schemas.workflows.transport_upload import TransportUploadRequest
 # --- backend export service + CHEMKIN serializer
 from app.services.scientific_read.chemkin_serialize import (
     ChemkinOptions,
-    _assign_names,
-    _composition,
-    refuse_export_without_reaction_line,
     serialize_chemkin,
     validate_chemkin_mechanism,
-)
-from app.services.scientific_read.export import (
-    SeedSelection,
-    build_export_record_set,
 )
 from app.workflows.kinetics import persist_kinetics_upload
 from app.workflows.thermo import persist_thermo_upload
@@ -155,38 +149,14 @@ def _persist_and_approve(session, built, *, state_direction: bool = True):
 
 
 def _export_chemkin(session, species_entry_refs, reaction_entry_refs):
-    """Backend export + CHEMKIN serialization for the imported mechanism.
+    """The mechanism the CHEMKIN route assembles for these species and reactions.
 
-    Seeds both the reactions and every species explicitly so third-body
-    colliders that are not reaction participants (e.g. the bath gas) are part
-    of the closure and therefore get a mechanism name. ``collider_names`` is
-    reconstructed with the serializer's own naming helper so efficiency lines
-    reference the same names as the SPECIES declarations (otherwise colliders
-    fall back to a bare species id and cannot be re-parsed).
+    Every species is seeded so that a collider that takes part in no reaction (a bath gas) is in the file.
     """
-    rs = build_export_record_set(
-        session,
-        seed=SeedSelection(
-            species_refs=sorted(species_entry_refs),
-            reaction_refs=sorted(reaction_entry_refs),
-        ),
+    body = ChemkinExportRequest(
+        seed={"species_refs": sorted(species_entry_refs), "reaction_refs": sorted(reaction_entry_refs)}
     )
-    compositions = {
-        sr.species_entry.id: _composition(sr.species.smiles, sr.species.kind)
-        for sr in rs.species_records
-    }
-    names = _assign_names(
-        rs.species_records, naming_policy="formula", compositions=compositions
-    )
-    collider_names = {
-        sr.species.id: names[sr.species_entry.id] for sr in rs.species_records
-    }
-    export = serialize_chemkin(
-        rs,
-        options=ChemkinOptions(energy_units="cal/mol"),
-        collider_names=collider_names,
-    )
-    return rs, export
+    return mechanism_export(body, session, options_type=ChemkinOptions, serialize=serialize_chemkin)
 
 
 @pytest.fixture
@@ -247,12 +217,9 @@ def test_the_importer_s_payloads_as_sent_state_no_direction_and_the_export_is_re
     _, _, _, built = _import_payloads()
     assert built.kinetics and all("direction" not in payload for payload in built.kinetics)
     species_refs, reaction_refs = _persist_and_approve(db_session, built, state_direction=False)
-    _, export = _export_chemkin(db_session, species_refs, reaction_refs)
-
-    assert export.reaction_lines == 0
-    assert export.direction_gaps == export.reactions_with_kinetics == len(reaction_refs) > 0
+    assert len(reaction_refs) > 0
     with pytest.raises(CodedValueError) as refused:
-        refuse_export_without_reaction_line(export)
+        _export_chemkin(db_session, species_refs, reaction_refs)
     assert refused.value.code == "export_no_reaction_direction"
     assert refused.value.context == {"reactions": len(reaction_refs), "without_direction": len(reaction_refs)}
 

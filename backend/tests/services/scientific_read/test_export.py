@@ -406,9 +406,10 @@ def test_scalar_only_record_still_exports_scalar(db_session):
 
 def test_chemkin_serialize_produces_files(db_session):
     entry, (e_a, e_b, e_c), kin = _build_one_reaction(db_session)
-    # Give one species transport so tran.dat has content.
-    tr = make_transport(db_session, species_entry=e_a)
-    _approve(db_session, SubmissionRecordType.transport, tr.id)
+    # tran.dat is written with a line for every species.
+    for species_entry in (e_a, e_b, e_c):
+        tr = make_transport(db_session, species_entry=species_entry)
+        _approve(db_session, SubmissionRecordType.transport, tr.id)
 
     rs = build_export_record_set(
         db_session, seed=SeedSelection(reaction_refs=[entry.public_ref])
@@ -1037,8 +1038,12 @@ def test_unparseable_smiles_drops_the_line_with_a_gap(db_session):
     assert result.transport["written"] is False
     assert result.transport["reason_code"] == "no_transport_line_written"
     gaps = _transport_gaps(result)
-    assert [g.ref for g in gaps] == [entry.public_ref]
-    assert "unparseable SMILES" in gaps[0].detail
+    assert [(g.ref, g.detail) for g in gaps] == [
+        (entry.public_ref, "no species entry to carry the transport record (see its composition or thermo gap)")
+    ]
+    assert [g.detail for g in result.gaps if g.kind == "composition"] == [
+        "cannot parse SMILES for elemental composition: 'not a smiles'"
+    ]
 
 
 def test_transport_linearity_is_absent_when_linked_records_disagree(db_session):

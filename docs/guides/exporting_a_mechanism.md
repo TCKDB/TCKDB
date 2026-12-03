@@ -1,10 +1,10 @@
 # Exporting a mechanism
 
-TCKDB writes a mechanism in two formats. Both take the same request and make
-the same selection of records. They do not hold the same things: the Cantera
-file leaves out some records the CHEMKIN files hold and writes some the
-CHEMKIN files cannot. [The differences](#what-differs-from-the-chemkin-export)
-are listed below.
+TCKDB writes a mechanism in two formats. Both take the same request, make the
+same selection of records and apply the same rules: a record one format
+leaves out, the other leaves out too, with the same gap in the manifest. The
+few records one format cannot express are listed under
+[what differs between the formats](#what-differs-between-the-formats).
 
 | Route | Archive contents |
 |---|---|
@@ -33,6 +33,13 @@ with open("tckdb_cantera_export.zip", "wb") as fh:
 
 `export_chemkin` takes the same arguments.
 
+`energy_units` is the unit of every activation energy in the file, and the
+file names it: in the `REACTIONS` line of `chem.inp` and in the `units` block
+of `mechanism.yaml`. The CHEMKIN words `cal/mole`, `kcal/mole`,
+`joules/mole`, `kjoules/mole` and `kelvins` are accepted for the same five
+units, in any letter case. Any other value is refused with 422
+`export_energy_unit_unknown`; `context.accepted` lists the accepted values.
+
 A mechanism holds one thermo, one transport and one kinetics record per
 species or reaction, and TCKDB does not pick one. Where there are several
 candidates the request is refused with 422 `export_selection_ambiguous`, which
@@ -46,10 +53,59 @@ states no direction is written as no reaction and listed as a
 request is refused with 422 `export_no_reaction_direction`. Both formats
 refuse the same requests with this code.
 
-A Cantera file with no species does not load. When no species in the export
-has thermo the Cantera file can state, the Cantera request is refused with 422
+A mechanism file with no species does not load. When no species in the
+export has thermo the format can state, the request is refused with 422
 `export_no_species_entry`; `context.species` counts the species of the export.
 A file with species and no reaction is returned.
+
+## What is left out
+
+A species entry in a mechanism file is its thermo. A species is left out of
+every file of the export, with a gap, when:
+
+- it has no thermo record, or its structure gives no composition;
+- it is a free electron, which this export does not write;
+- its thermo is not gas phase at a reference pressure of 1 atm (1.01325 bar);
+- its thermo has no fit the format holds, or the fit is incomplete.
+
+A reaction is left out, with a `kinetics` gap, when:
+
+- a participant or a third-body collider has no species entry in the file;
+- a side of the reaction has no participant;
+- it has collider efficiencies and no third body, or it is a third-body PLOG
+  or Chebyshev rate;
+- it is a Troe rate without alpha, T3 and T1, or an SRI rate without a, b and
+  c or with only one of d and e;
+- it is a fall-off rate whose low-pressure A has no stored unit. The unit of
+  the high-pressure A is of another order and is not used for it;
+- a mechanism reader refuses it, which would make the whole file unloadable:
+  a fall-off rate whose high- and low-pressure A have opposite signs, and a
+  PLOG rate that is not positive at one of its pressures;
+- a parameter is missing or not finite.
+
+A transport record of a species with no entry is a `transport` gap. When
+transport is written for some species of the file, every species of the file
+with no transport record is a `transport` gap too.
+
+Written with an assumption, each a `kinetics_units_assumed` gap:
+
+- An Arrhenius A with no stored unit, written as the mol, cm, s value.
+- Chebyshev coefficients with no stored unit, written as mol, cm, s values.
+
+Written after a conversion:
+
+- Every A, to mol, cm, s.
+- Chebyshev coefficients stored for a rate in other units. The series is of
+  log10 k, so the logarithm of the unit factor is added to its first
+  coefficient. Both files hold the converted fit to a relative 1e-12 of the
+  stored one, in every unit TCKDB stores a rate in.
+
+Isotope labels are not written: the species is written with its elements and
+a `composition` gap says the labels were dropped. A missing activation energy
+is written as zero.
+
+A third-body collider is written under the name its species has in the file.
+No file of an export contains a database id.
 
 ## The manifest
 
@@ -71,6 +127,36 @@ that is in the file with a value read as mol, cm, s because the record stores
 no unit for it. A gap of kind `kinetics_reversible` is a reaction that is in
 the file with `<=>` because its kinetics record does not state whether the
 rate is reversible.
+
+## CHEMKIN
+
+`chem.inp` and `therm.dat` load with Cantera's `ck2yaml`; the export is tested
+against Cantera 3.2.0.
+
+The charge of an ion is written as its electron count, element `E`, in the
+`ELEMENTS` block and in the element fields of its NASA-7 card: `E  -1` for a
+cation of charge +1. A composition that does not fit the four element fields
+of a card (more than four elements, the charge counting as one, or a count of
+more than three digits) is written in CHEMKIN's extended form: the first line
+of the card ends with `&` and the next line lists every element and its
+count. This is the `&` continuation of later CHEMKIN releases. Cantera's
+`ck2yaml` reads it; a strict CHEMKIN-II reader will not. No other reader was
+tested.
+
+A species name is limited to 18 characters, the name field of a NASA-7 card;
+a longer name would shift every column after it. The `public_ref` naming
+policy is therefore refused with 422
+`export_chemkin_naming_policy_unsupported`. Under the `formula` policy, an
+export with a species whose name is longer is refused with 422
+`export_chemkin_species_name_too_long`; `context.species` lists the species
+entries. Leave them out, or use the Cantera YAML export, which has no limit.
+
+`tran.dat` is written only when it has a line for every species of the file:
+a reader that takes a transport file needs every species in it. When some
+species have none, no `tran.dat` is written,
+`transport_file.reason_code` is `not_every_species_has_transport`,
+`transport_file.reason` counts the species that have a line, and each species
+without one is a `transport` gap.
 
 ## Cantera YAML
 
@@ -95,53 +181,28 @@ activation-energy unit you asked for. Pressures are written in bar.
 | Rate whose record states `reversible: false` | `=>` in the equation; otherwise `<=>` |
 
 Each species and reaction carries a `note` with its TCKDB refs, so a line in
-the file can be traced to its record.
+the file can be traced to its record. A reaction written with an assumed unit
+has `units_assumed=mol,cm,s` in its `note`.
 
-### What differs from the CHEMKIN export
+## What differs between the formats
 
-The Cantera file writes what the CHEMKIN files do not:
+Only the Cantera file holds:
 
-- NASA-9 thermo. CHEMKIN holds NASA-7 only.
-- The charge of an ion, as electrons (`E`) in its composition.
-- Each collider under its species name in the file.
-- Numbers with every stored digit.
+- NASA-9 thermo. CHEMKIN holds NASA-7 only, so a species with NASA-9 thermo
+  alone has no entry in the CHEMKIN files and its reactions are `kinetics`
+  gaps there.
+- Numbers with every stored digit. The CHEMKIN files write nine significant
+  digits, except a Chebyshev block, which is written with every digit.
+- The `public_ref` naming policy, and a species name of more than 18
+  characters. The CHEMKIN export refuses both.
+- Transport for some species only. The Cantera phase names the
+  `mixture-averaged` transport model only when every species in the file has
+  transport data; otherwise the species that have data keep it, the phase
+  names no transport model, and the manifest says so under
+  `transport.phase_model`. The CHEMKIN export writes no `tran.dat` then.
 
-The Cantera file withholds what the CHEMKIN files write. Each is a gap:
-
-- A species with no thermo the file can state: thermo that is not gas phase
-  at a reference pressure of 1 atm (1.01325 bar), that has neither a NASA-7
-  nor a NASA-9 fit, or whose NASA-9 intervals do not share their boundaries.
-  The species has no entry, and every reaction that names it, as a
-  participant or as a collider, is not written.
-- Chebyshev coefficients stated in units other than mol, cm, s.
-- Collider efficiencies on a rate with no third body, and a third-body PLOG
-  or Chebyshev rate.
-- A Troe rate without alpha, T3 and T1, and an SRI rate without a, b and c or
-  with only one of d and e.
-- A fall-off rate whose low-pressure A has no stored unit. The unit of the
-  high-pressure A is of another order and is not used for it.
-- A rate Cantera refuses, which would make the whole file unloadable: a
-  fall-off rate whose high- and low-pressure A have opposite signs, and a
-  PLOG rate that is not positive at one of its pressures.
-- A rate with a missing or non-finite parameter.
-
-Written with an assumption, each a `kinetics_units_assumed` gap and marked
-`units_assumed=mol,cm,s` in the reaction's `note`:
-
-- An Arrhenius A with no stored unit, written as the mol, cm, s value.
-- Chebyshev coefficients with no stored unit, written as mol, cm, s values.
-
-The CHEMKIN files make the same assumption and do not list it.
-
-Also different:
-
-- A missing activation energy is written as `Ea: 0.0`, in both formats.
-- Isotope labels are not written: the species is written with its elements
-  and a gap says the labels were dropped.
-- The phase names the `mixture-averaged` transport model only when every
-  species in the file has transport data. Otherwise the species that have
-  data keep it, the phase names no transport model, and the manifest says so
-  under `transport.phase_model`.
+For every other record the two manifests list the same gaps in the same
+words, and `counts` is the same.
 
 Uncertainties, reaction-path degeneracy and tunnelling corrections are stored
 by TCKDB and written by neither format.

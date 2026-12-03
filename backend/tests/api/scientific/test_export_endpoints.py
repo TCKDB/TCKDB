@@ -133,7 +133,7 @@ def test_chemkin_export_returns_zip(
     assert species_lines.count("MULT=1") == 2  # every species comment states its multiplicity
 
 
-def test_chemkin_export_with_some_transport_writes_tran_dat(
+def test_chemkin_export_with_some_transport_writes_no_tran_dat(
     client, db_session, login_as, _api_curator_user
 ):
     entry = _seed_reaction(db_session, with_transport=True)
@@ -145,11 +145,15 @@ def test_chemkin_export_with_some_transport_writes_tran_dat(
     )
     assert resp.status_code == 200
     zf = zipfile.ZipFile(io.BytesIO(resp.content))
-    assert {"chem.inp", "therm.dat", "tran.dat", "manifest.json"} <= set(zf.namelist())
+    # One of the two species has a transport record: a partial tran.dat is not written, and the manifest says so.
+    assert set(zf.namelist()) == {"chem.inp", "therm.dat", "manifest.json"}
     assert json.loads(zf.read("manifest.json"))["transport_file"] == {
-        "written": True,
-        "reason_code": None,
-        "reason": None,
+        "written": False,
+        "reason_code": "not_every_species_has_transport",
+        "reason": (
+            "no tran.dat was written because a transport line could be written for 1 of 2 species, and a reader "
+            "needs one for every species of the mechanism (see the transport gaps)"
+        ),
     }
 
 

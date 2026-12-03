@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.chemistry.arrhenius import GAS_CONSTANT_J_MOL_K, a_at_unit_t0, arrhenius_k
+from app.db.models.common import KineticsModelKind
 from app.db.models.kinetics import Kinetics
 
 A = 1.0e10
@@ -128,19 +129,16 @@ def test_the_thermo_kinetics_check_is_unchanged_for_a_row_at_one_kelvin():
 
 def _chemkin_main_line(kinetics: Kinetics) -> list[str]:
     from app.services.scientific_read.chemkin_serialize import ChemkinOptions, _kinetics_lines
+    from app.services.scientific_read.mechanism_plan import RatePlan, _rate_sides
 
     rr = SimpleNamespace(
         reaction=SimpleNamespace(),
         reactant_refs=["a", "b"],
         product_refs=["c"],
     )
-    blocks = _kinetics_lines(
-        rr,
-        SimpleNamespace(kinetics=kinetics),
-        {"a": "A", "b": "B", "c": "C"},
-        {},
-        ChemkinOptions(energy_units="kj/mol"),
-    )
+    rate = RatePlan(record=rr, selected=SimpleNamespace(kinetics=kinetics), sides=_rate_sides(rr, kinetics), terms=1)
+    species = SimpleNamespace(names_by_ref={"a": "A", "b": "B", "c": "C"}, colliders={})
+    blocks = _kinetics_lines(rate, species, ChemkinOptions(energy_units="kj/mol"))
     assert len(blocks) == 1
     return blocks[0]
 
@@ -163,7 +161,7 @@ def test_the_chemkin_export_of_a_falloff_rate_rescales_its_high_pressure_limit()
     from app.db.models.kinetics import KineticsFalloff
 
     row = _row(T0)
-    row.model_kind = "troe"
+    row.model_kind = KineticsModelKind.troe
     row.falloff = KineticsFalloff(
         low_a=1.0e18,
         low_a_units="cm6_mol2_s",

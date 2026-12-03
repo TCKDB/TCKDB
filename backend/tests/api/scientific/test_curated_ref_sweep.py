@@ -43,7 +43,7 @@ from tests.api.scientific._curated_sweep_analysis import (
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes, missing_providers
 from tests.api.scientific._curated_sweep_inputs import CRAWL_UNSUPPORTED
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
-from tests.api.scientific._curated_sweep_world import GATED_KINDS, build_sweep_world
+from tests.api.scientific._curated_sweep_world import GATED_KINDS, build_sweep_world, give_writable_thermo
 
 BASE = "/api/v1/scientific"
 
@@ -123,6 +123,7 @@ _KSEARCH = f"{BASE}/kinetics/search"
 _TSBROWSE = f"{BASE}/transition-states/browse"
 _X_ND = f"{BASE}/export/ndjson"
 _X_CK = f"{BASE}/export/chemkin"
+_X_CA = f"{BASE}/export/cantera"
 _X_MLS = f"{BASE}/export/ml/species.ndjson"
 _X_MLR = f"{BASE}/export/ml/reactions.ndjson"
 
@@ -168,9 +169,9 @@ EXPECTED_EXPLORATORY_SIGHTINGS: dict[str, set[str]] = {
     "kin_hw": {_KIN, _X_ND, _X_MLR},
     "calc_h_psp": {_TSE, _TS, _TSBROWSE, _FULL},
     # Hidden records in every position the four export streams can name one.
-    "calc_h_xlin": {_X_ND, _X_CK, _X_MLS, f"{BASE}/transport/search"},
+    "calc_h_xlin": {_X_ND, _X_CK, _X_CA, _X_MLS, f"{BASE}/transport/search"},
     "calc_h_xsp": {_X_MLS},
-    "sm_h_y": {_X_ND, _X_CK},
+    "sm_h_y": {_X_ND, _X_CK, _X_CA},
     "calc_h_zh": {f"{BASE}/transport/search"},
     "calc_h_xts": {_X_MLR},
     "ts_h_x": {_X_MLR},
@@ -402,6 +403,8 @@ def test_curated_sweep_enforces_the_guard(client, db_session, login_as, monkeypa
     from app.api.config import settings
 
     world = build_sweep_world(db_session)
+    # A mechanism file names the transport and statmech of a species only when the species has an entry in it.
+    give_writable_thermo(db_session, world)
     login_as(world.extra["curator"].id)
     specs = enumerate_routes(client.app)
     spy = install_spy(monkeypatch)

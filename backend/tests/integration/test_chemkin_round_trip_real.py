@@ -46,6 +46,7 @@ from tckdb_chemkin.parser import parse_mechanism
 from tckdb_chemkin.payloads import ImportConfig, build_all_payloads
 from tckdb_chemkin.transport import parse_transport_file
 
+from app.api.routes.scientific.export import ChemkinExportRequest, mechanism_export
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.db.models.reaction import ReactionEntry
 from app.schemas.workflows.kinetics_upload import KineticsUploadRequest
@@ -54,14 +55,8 @@ from app.schemas.workflows.transport_upload import TransportUploadRequest
 from app.services.reaction_orientation import entry_ref_sides
 from app.services.scientific_read.chemkin_serialize import (
     ChemkinOptions,
-    _assign_names,
-    _composition,
     serialize_chemkin,
     validate_chemkin_mechanism,
-)
-from app.services.scientific_read.export import (
-    SeedSelection,
-    build_export_record_set,
 )
 from app.workflows.kinetics import persist_kinetics_upload
 from app.workflows.thermo import persist_thermo_upload
@@ -177,29 +172,14 @@ def _persist_and_approve(session, built):
 
 
 def _export_chemkin(session, species_entry_refs, reaction_entry_refs):
-    rs = build_export_record_set(
-        session,
-        seed=SeedSelection(
-            species_refs=sorted(species_entry_refs),
-            reaction_refs=sorted(reaction_entry_refs),
-        ),
+    """The mechanism the CHEMKIN route assembles for these species and reactions.
+
+    Every species is seeded so that a collider that takes part in no reaction (a bath gas) is in the file.
+    """
+    body = ChemkinExportRequest(
+        seed={"species_refs": sorted(species_entry_refs), "reaction_refs": sorted(reaction_entry_refs)}
     )
-    compositions = {
-        sr.species_entry.id: _composition(sr.species.smiles, sr.species.kind)
-        for sr in rs.species_records
-    }
-    names = _assign_names(
-        rs.species_records, naming_policy="formula", compositions=compositions
-    )
-    collider_names = {
-        sr.species.id: names[sr.species_entry.id] for sr in rs.species_records
-    }
-    export = serialize_chemkin(
-        rs,
-        options=ChemkinOptions(energy_units="cal/mol"),
-        collider_names=collider_names,
-    )
-    return rs, export
+    return mechanism_export(body, session, options_type=ChemkinOptions, serialize=serialize_chemkin)
 
 
 def _reaction_counts(session, reaction_entry_refs) -> dict[str, int]:

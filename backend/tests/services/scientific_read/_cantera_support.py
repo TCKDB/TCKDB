@@ -29,6 +29,20 @@ _CANTERA_INSTALL = "conda install -c conda-forge cantera=3.2.0 (backend/environm
 GRID_T = (300.0, 800.0, 1500.0, 2200.0)
 GRID_P = (1.0e4, 101325.0, 1.0e6)
 
+#: The grid the two formats are compared on: 200 to 3000 K and 0.001 to 100 bar.
+WIDE_T = (200.0, 300.0, 500.0, 800.0, 1200.0, 1500.0, 2200.0, 3000.0)
+WIDE_P = (1.0e2, 1.0e3, 1.0e4, 101325.0, 1.0e6, 1.0e7)
+
+
+def mixtures(names: list[str]) -> list[dict[str, float]]:
+    """Two non-equimolar mixtures of every species: weights of 1 to 10, and the same weights in reverse order.
+
+    A collider efficiency other than 1 then changes the rate, and changes it differently in the two.
+    """
+    weights = [1.0 + 2.25 * ((7 * i) % 5) for i in range(len(names))]
+    return [dict(zip(names, weights, strict=True)), dict(zip(names, reversed(weights), strict=True))]
+
+
 #: Cantera reports a rate constant in kmol, m, s; a stored A in these units is that number times the factor.
 TO_KMOL_M_S = {
     ArrheniusAUnits.per_s: 1.0,
@@ -48,16 +62,6 @@ def cantera():
     return ct
 
 
-def collider_names(record_set) -> dict[int, str]:
-    """``species id -> mechanism name``, as the CHEMKIN writer is given it."""
-    from app.services.scientific_read.mechanism_plan import _assign_names, species_compositions
-
-    names = _assign_names(
-        record_set.species_records, naming_policy="formula", compositions=species_compositions(record_set)
-    )
-    return {sr.species.id: names[sr.species_entry.id] for sr in record_set.species_records}
-
-
 def export_both(species_records, reaction_records, *, include_transport=False, energy_units="cal/mol"):
     """One record set written by both serializers."""
     record_set = _record_set(species_records, reaction_records)
@@ -65,9 +69,7 @@ def export_both(species_records, reaction_records, *, include_transport=False, e
         record_set, options=CanteraOptions(energy_units=energy_units, include_transport=include_transport)
     )
     chemkin_export = serialize_chemkin(
-        record_set,
-        options=ChemkinOptions(energy_units=energy_units, include_transport=include_transport),
-        collider_names=collider_names(record_set),
+        record_set, options=ChemkinOptions(energy_units=energy_units, include_transport=include_transport)
     )
     return yaml_export, chemkin_export
 
@@ -153,7 +155,9 @@ def compare_routes(gas_yaml, gas_chemkin) -> dict:
 
     Species are matched by name and reactions by position: both files are written from one plan, in one order.
     Thermo is compared as Cp/R, H/RT and S/R per species; kinetics as the forward rate constant and the net rate
-    of progress per reaction, at an equimolar composition on the grid.
+    of progress per reaction, in two non-equimolar mixtures at every point of the wide grid. ``collider_spread``
+    is the largest relative change of a forward rate constant between the two mixtures at one temperature and
+    pressure: it is zero unless a collider efficiency other than 1 is read.
     """
     ct = cantera()
     assert gas_yaml.species_names == gas_chemkin.species_names
@@ -166,31 +170,39 @@ def compare_routes(gas_yaml, gas_chemkin) -> dict:
             theirs.duplicate,
         ), ours.equation
     worst = {"cp_R": 0.0, "h_RT": 0.0, "s_R": 0.0, "kf": 0.0, "net": 0.0, "kf_reaction": None}
+    worst["collider_spread"], worst["points"] = 0.0, 0
+    compositions = mixtures(gas_yaml.species_names)
     rate_types = []
     for i in range(gas_yaml.n_reactions):
         rate_types.append((gas_yaml.reaction(i).reaction_type, gas_chemkin.reaction(i).reaction_type))
-    for temperature in GRID_T:
-        for pressure in GRID_P:
-            for gas in (gas_yaml, gas_chemkin):
-                gas.TPX = temperature, pressure, dict.fromkeys(gas.species_names, 1.0)
-            for name in gas_yaml.species_names:
-                a, b = gas_yaml.species(name).thermo, gas_chemkin.species(name).thermo
-                if not (a.min_temp <= temperature <= a.max_temp):
-                    continue
-                rt = ct.gas_constant * temperature
-                worst["cp_R"] = max(worst["cp_R"], relative(a.cp(temperature), b.cp(temperature)))
-                worst["h_RT"] = max(worst["h_RT"], abs(a.h(temperature) - b.h(temperature)) / rt)
-                worst["s_R"] = max(worst["s_R"], abs(a.s(temperature) - b.s(temperature)) / ct.gas_constant)
-            kf_a, kf_b = gas_yaml.forward_rate_constants, gas_chemkin.forward_rate_constants
-            net_a, net_b = gas_yaml.net_rates_of_progress, gas_chemkin.net_rates_of_progress
-            fwd_a = gas_yaml.forward_rates_of_progress
-            for i in range(gas_yaml.n_reactions):
-                difference = relative(kf_a[i], kf_b[i])
-                if difference > worst["kf"]:
-                    worst["kf"], worst["kf_reaction"] = difference, gas_yaml.reaction(i).equation
-                # The net rate is a difference of two rates, so it is compared on the scale of the forward one.
-                scale = max(abs(fwd_a[i]), abs(net_a[i]), 1e-300)
-                worst["net"] = max(worst["net"], abs(net_a[i] - net_b[i]) / scale)
+    for temperature in WIDE_T:
+        for name in gas_yaml.species_names:
+            a, b = gas_yaml.species(name).thermo, gas_chemkin.species(name).thermo
+            if not (a.min_temp <= temperature <= a.max_temp):
+                continue
+            rt = ct.gas_constant * temperature
+            worst["cp_R"] = max(worst["cp_R"], relative(a.cp(temperature), b.cp(temperature)))
+            worst["h_RT"] = max(worst["h_RT"], abs(a.h(temperature) - b.h(temperature)) / rt)
+            worst["s_R"] = max(worst["s_R"], abs(a.s(temperature) - b.s(temperature)) / ct.gas_constant)
+        for pressure in WIDE_P:
+            per_mixture = []
+            for composition in compositions:
+                for gas in (gas_yaml, gas_chemkin):
+                    gas.TPX = temperature, pressure, composition
+                kf_a, kf_b = gas_yaml.forward_rate_constants, gas_chemkin.forward_rate_constants
+                net_a, net_b = gas_yaml.net_rates_of_progress, gas_chemkin.net_rates_of_progress
+                fwd_a = gas_yaml.forward_rates_of_progress
+                per_mixture.append(kf_a)
+                for i in range(gas_yaml.n_reactions):
+                    difference = relative(kf_a[i], kf_b[i])
+                    if difference > worst["kf"]:
+                        worst["kf"], worst["kf_reaction"] = difference, gas_yaml.reaction(i).equation
+                    # The net rate is a difference of two rates, so it is compared on the scale of the forward one.
+                    scale = max(abs(fwd_a[i]), abs(net_a[i]), 1e-300)
+                    worst["net"] = max(worst["net"], abs(net_a[i] - net_b[i]) / scale)
+                    worst["points"] += 1
+            for first, second in zip(*per_mixture, strict=True):
+                worst["collider_spread"] = max(worst["collider_spread"], relative(first, second))
     worst["rate_type_mismatches"] = sorted({pair for pair in rate_types if pair[0] != pair[1]})
     worst["species"] = gas_yaml.n_species
     worst["reactions"] = gas_yaml.n_reactions
@@ -289,6 +301,8 @@ __all__ = [
     "GRID_P",
     "GRID_T",
     "TO_KMOL_M_S",
+    "WIDE_P",
+    "WIDE_T",
     "_arr_entry",
     "_reaction",
     "cantera",
@@ -301,6 +315,7 @@ __all__ = [
     "load_chemkin",
     "load_yaml",
     "mechanism",
+    "mixtures",
     "plog_entry",
     "rate",
     "reaction_block",
