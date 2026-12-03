@@ -49,6 +49,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'artifact_size_mismatch': "Artifact integrity: the stated size differs from the content's; custody, not chemistry.",
     'output_log_signature_unrecognized': 'Artifact kind recognition: the file is not a recognised output log; tooling, not chemistry.',
     'reaction_family_conflict': 'A reaction-family label assigned by a tool and disagreeing with the stored one; a classification, not a position.',
+    'reaction_family_near_match': _R18,
     'record_not_found': 'Review workflow: the record does not exist.',
     'record_type_not_reviewable': 'Review workflow: the record type takes no review.',
     'record_self_approval': 'Review workflow: who may approve a record.',

@@ -22,10 +22,10 @@ from tckdb_schemas.workflows.transition_state_upload import TSReactionUpload
 # literal answer, best first, ties in alphabetical order.
 _SUGGESTIONS = [
     # one dropped or swapped letter
-    ("H_Abstracton", ["H_Abstraction", "F_Abstraction", "Li_Abstraction"]),
-    ("H abstracton", ["H_Abstraction", "F_Abstraction", "Li_Abstraction"]),
-    ("H_Abstration", ["H_Abstraction", "F_Abstraction", "Li_Abstraction"]),
-    ("Cl_Abstractin", ["Cl_Abstraction", "Li_Abstraction", "H_Abstraction"]),
+    ("H_Abstracton", ["H_Abstraction", "F_Abstraction", "Br_Abstraction"]),
+    ("H abstracton", ["H_Abstraction", "F_Abstraction", "Br_Abstraction"]),
+    ("H_Abstration", ["H_Abstraction", "F_Abstraction", "Br_Abstraction"]),
+    ("Cl_Abstractin", ["Cl_Abstraction", "Li_Abstraction", "F_Abstraction"]),
     ("H2_Los", ["H2_Loss"]),
     ("Ketonol", ["Ketoenol"]),
     ("R_Addtion_MultipleBond", ["R_Addition_MultipleBond", "Li_Addition_MultipleBond", "XY_Addition_MultipleBond"]),
@@ -40,7 +40,7 @@ _SUGGESTIONS = [
     ("Diels_alder_additon", ["Diels_alder_addition", "Diels_alder_addition_Aromatic"]),
     ("Intra_R_Add_Exocycle", ["Intra_R_Add_Exocyclic", "Intra_RH_Add_Exocyclic", "Intra_R_Add_ExoTetCyclic"]),
     # plural, extra letter, shortened word
-    ("H_Abstractions", ["H_Abstraction", "F_Abstraction", "Li_Abstraction"]),
+    ("H_Abstractions", ["H_Abstraction", "F_Abstraction", "Br_Abstraction"]),
     ("R_Addition_MultipleBonds", ["R_Addition_MultipleBond", "Li_Addition_MultipleBond", "XY_Addition_MultipleBond"]),
     ("R Addition Multiple Bonds", ["R_Addition_MultipleBond", "Li_Addition_MultipleBond", "XY_Addition_MultipleBond"]),
     ("R_Addition_MultiBond", ["R_Addition_MultipleBond", "Li_Addition_MultipleBond", "XY_Addition_MultipleBond"]),
@@ -121,7 +121,11 @@ def test_listed_names_are_close_to_each_other_so_a_listed_name_is_decided_before
     for a, b in pairs:
         assert find_canonical_reaction_family(a) == a
         assert find_canonical_reaction_family(b) == b
-    assert suggest_reaction_families("Disproportionaton") == ["Disproportionation", "Disproportionation-Y"]
+    assert suggest_reaction_families("Disproportionaton") == [
+        "Disproportionation",
+        "Disproportionation-Y",
+        "CO_Disproportionation",
+    ]
 
 
 def test_a_single_letter_slip_in_any_listed_name_suggests_that_name_first_or_among_its_siblings():
@@ -162,7 +166,7 @@ def test_a_near_miss_is_refused_with_the_supplied_name_and_the_suggestions_in_co
     assert refused.code == "reaction_family_near_match"
     assert refused.context == {
         "depositor_supplied": {"reaction_family": "H_Abstracton"},
-        "suggested_families": ["H_Abstraction", "F_Abstraction", "Li_Abstraction"],
+        "suggested_families": ["H_Abstraction", "F_Abstraction", "Br_Abstraction"],
     }
     assert "H_Abstraction" in refused.detail
     assert "reaction_family_not_listed" in refused.detail

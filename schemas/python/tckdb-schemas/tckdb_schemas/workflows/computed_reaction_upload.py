@@ -112,7 +112,7 @@ from tckdb_schemas.local_key_codes import (
     W_SPECIES_KEY_UNDECLARED,
     undeclared_key_error,
 )
-from tckdb_schemas.reaction_family import find_canonical_reaction_family
+from tckdb_schemas.reaction_family import check_reaction_family_statement
 from tckdb_schemas.rights import DepositRights
 from tckdb_schemas.shared.calculation_in import (
     CalculationIn as _BaseCalculationIn,
@@ -1649,6 +1649,14 @@ class ComputedReactionUploadRequest(SchemaBase):
     # Reaction
     reaction_family: str | None = None
     reaction_family_source_note: str | None = None
+    reaction_family_not_listed: bool = Field(
+        default=False,
+        description=(
+            "True when reaction_family is deliberately not a listed family although it is close to one; "
+            "without it, a name close to a listed family is refused with the listed name(s). "
+            "Requires reaction_family and, as for any unlisted name, reaction_family_source_note."
+        ),
+    )
     reactant_keys: list[str] = Field(min_length=1)
     product_keys: list[str] = Field(min_length=1)
 
@@ -1853,18 +1861,9 @@ class ComputedReactionUploadRequest(SchemaBase):
 
     @model_validator(mode="after")
     def validate_reaction_family(self) -> Self:
-        if self.reaction_family is None:
-            if self.reaction_family_source_note is not None:
-                raise ValueError(
-                    "reaction_family_source_note requires reaction_family."
-                )
-            return self
-        if find_canonical_reaction_family(self.reaction_family) is None:
-            if self.reaction_family_source_note is None:
-                raise ValueError(
-                    "reaction_family_source_note is required when reaction_family "
-                    "is not a supported canonical family."
-                )
+        check_reaction_family_statement(
+            self.reaction_family, self.reaction_family_source_note, self.reaction_family_not_listed
+        )
         return self
 
     @model_validator(mode="after")

@@ -992,6 +992,7 @@ def persist_kinetics_upload(
             ReactionUploadRequest(
                 reaction_family=request.reaction.reaction_family,
                 reaction_family_source_note=request.reaction.reaction_family_source_note,
+                reaction_family_not_listed=request.reaction.reaction_family_not_listed,
                 reactants=[
                     {
                         "species_entry": participant.species_entry,

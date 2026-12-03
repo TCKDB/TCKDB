@@ -82,11 +82,15 @@ def _network(family: dict) -> dict:
 
 def _network_pdep(family: dict) -> dict:
     payload = copy.deepcopy(NetworkPDepUploadRequest.model_json_schema()["examples"][0])
+    payload["species"] += [
+        {"key": "c2h4", "species_entry": {"smiles": "C=C", "charge": 0, "multiplicity": 1}},
+        {"key": "h", "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2}},
+    ]
     payload["micro_reactions"] = [
         {
             "key": "r1",
             "reactants": [{"species_key": "c2h5"}],
-            "products": [{"species_key": "c2h5"}],
+            "products": [{"species_key": "c2h4"}, {"species_key": "h"}],
             **family,
         }
     ]
@@ -292,3 +296,42 @@ def test_an_anchored_rate_declaring_the_text_the_entry_already_states_is_accepte
     assert [w["code"] for w in response.json().get("warnings", [])].count("reaction_family_not_applied") == 0
     refused = _anchored(client, corpus, _NEAR_ONLY)
     _assert_near_match_refusal(refused)
+
+
+# --- the exported bundle ----------------------------------------------------------------------------------------
+
+
+def test_an_exported_bundle_declares_a_stored_depositor_family_not_listed_so_it_can_be_imported_again(db_session):
+    from app.db.models.common import ArrheniusAUnits, KineticsDirection
+    from app.schemas.workflows.contribution_bundle import ContributionBundle
+    from app.services.contribution_bundle_export import export_kinetics_bundle
+    from tests.services.scientific_read._factories import (
+        make_chem_reaction,
+        make_kinetics,
+        make_reaction_entry,
+        make_species,
+        make_species_entry,
+        next_inchi_key,
+    )
+
+    reactant = make_species(db_session, smiles="A", inchi_key=next_inchi_key("FNR"))
+    product = make_species(db_session, smiles="B", inchi_key=next_inchi_key("FNP"))
+    entry = make_reaction_entry(
+        db_session,
+        reaction=make_chem_reaction(db_session, reactants=[reactant], products=[product]),
+        reactant_entries=[make_species_entry(db_session, reactant)],
+        product_entries=[make_species_entry(db_session, product)],
+    )
+    entry.reaction_family_raw = NEAR
+    entry.reaction_family_source_note = NOTE
+    kinetics = make_kinetics(
+        db_session, reaction_entry=entry, direction=KineticsDirection.forward, a=1.0e10, a_units=ArrheniusAUnits.per_s
+    )
+    db_session.flush()
+
+    bundle = export_kinetics_bundle(
+        db_session, kinetics_ids=[kinetics.id], title="Family", summary="Round trip.", exporter_label="tester"
+    )
+    (upload,) = ContributionBundle.model_validate(bundle.model_dump(mode="json")).records.kinetics_uploads
+    assert upload.reaction.reaction_family == NEAR
+    assert upload.reaction.reaction_family_not_listed is True

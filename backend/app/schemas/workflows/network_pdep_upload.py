@@ -48,7 +48,7 @@ from app.schemas.fragments.refs import (
     SoftwareReleaseRef,
     WorkflowToolReleaseRef,
 )
-from app.schemas.reaction_family import find_canonical_reaction_family
+from app.schemas.reaction_family import check_reaction_family_statement
 
 # Re-exported for backwards compatibility — ArtifactIn now lives in
 # app/schemas/fragments/artifact.py.
@@ -579,6 +579,14 @@ class NetworkMicroReactionIn(SchemaBase):
     key: str = Field(min_length=1)
     reaction_family: str | None = None
     reaction_family_source_note: str | None = None
+    reaction_family_not_listed: bool = Field(
+        default=False,
+        description=(
+            "True when reaction_family is deliberately not a listed family although it is close to one; "
+            "without it, a name close to a listed family is refused with the listed name(s). "
+            "Requires reaction_family and, as for any unlisted name, reaction_family_source_note."
+        ),
+    )
     reactants: list[MicroReactionParticipantUpload] = Field(min_length=1)
     products: list[MicroReactionParticipantUpload] = Field(min_length=1)
     label: str | None = None
@@ -595,18 +603,9 @@ class NetworkMicroReactionIn(SchemaBase):
 
     @model_validator(mode="after")
     def validate_reaction_family(self) -> Self:
-        if self.reaction_family is None:
-            if self.reaction_family_source_note is not None:
-                raise ValueError(
-                    "reaction_family_source_note requires reaction_family."
-                )
-            return self
-        if find_canonical_reaction_family(self.reaction_family) is None:
-            if self.reaction_family_source_note is None:
-                raise ValueError(
-                    "reaction_family_source_note is required when reaction_family "
-                    "is not a supported canonical family."
-                )
+        check_reaction_family_statement(
+            self.reaction_family, self.reaction_family_source_note, self.reaction_family_not_listed
+        )
         return self
 
 

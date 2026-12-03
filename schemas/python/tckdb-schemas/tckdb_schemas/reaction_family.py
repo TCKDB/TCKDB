@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
+
+from tckdb_schemas.coded_error import CodedValidationError
 
 CANONICAL_REACTION_FAMILIES = frozenset(
     {
@@ -180,3 +183,72 @@ def normalize_reaction_family(value: str | None) -> str | None:
             f"Unsupported reaction_family {value!r}. Use a canonical RMG kinetics family name."
         )
     return canonical
+
+
+#: A name whose normalised form matches a listed one at least this closely, and is not listed, is a near match.
+REACTION_FAMILY_NEAR_MATCH_RATIO = 0.76
+MAX_REACTION_FAMILY_SUGGESTIONS = 3
+REACTION_FAMILY_NEAR_MATCH_CODE = "reaction_family_near_match"
+
+
+def suggest_reaction_families(value: str | None) -> list[str]:
+    """Listed family names close to ``value``, best first, at most :data:`MAX_REACTION_FAMILY_SUGGESTIONS`.
+
+    Closeness is :class:`difflib.SequenceMatcher`'s ratio between the normalised forms (the form
+    :func:`find_canonical_reaction_family` matches on), so case, spaces, hyphens and underscores never
+    count. A name that is listed has no suggestions. Equal ratios are ordered alphabetically.
+    """
+    if value is None or find_canonical_reaction_family(value) is not None:
+        return []
+    key = _reaction_family_key(value)
+    matcher = SequenceMatcher(None, autojunk=False)
+    matcher.set_seq1(key)
+    best: dict[str, float] = {}
+    for candidate_key, name in _REACTION_FAMILY_BY_KEY.items():
+        matcher.set_seq2(candidate_key)
+        if (
+            matcher.real_quick_ratio() < REACTION_FAMILY_NEAR_MATCH_RATIO
+            or matcher.quick_ratio() < REACTION_FAMILY_NEAR_MATCH_RATIO
+        ):
+            continue
+        ratio = matcher.ratio()
+        if ratio >= REACTION_FAMILY_NEAR_MATCH_RATIO:
+            best[name] = max(best.get(name, 0.0), ratio)
+    ranked = sorted(best, key=lambda name: (-best[name], name))
+    return ranked[:MAX_REACTION_FAMILY_SUGGESTIONS]
+
+
+def check_reaction_family_statement(family: str | None, note: str | None, not_listed: bool) -> None:
+    """The rules a reaction block's family fields must meet.
+
+    A listed name (or one that normalises to it) is accepted whatever the other two fields say. Any
+    other name is depositor text: it needs ``note``, and when it is close to a listed name it is
+    refused unless ``not_listed`` says the depositor means a family the list does not hold.
+
+    :raises CodedValidationError: ``reaction_family_near_match``.
+    :raises ValueError: a note or declaration without a family, or depositor text without a note.
+    """
+    if family is None:
+        if note is not None:
+            raise ValueError("reaction_family_source_note requires reaction_family.")
+        if not_listed:
+            raise ValueError("reaction_family_not_listed requires reaction_family.")
+        return
+    if find_canonical_reaction_family(family) is not None:
+        return
+    if not not_listed:
+        suggestions = suggest_reaction_families(family)
+        if suggestions:
+            raise CodedValidationError(
+                REACTION_FAMILY_NEAR_MATCH_CODE,
+                "The reaction family is not in TCKDB's list of reaction families "
+                "(GET /api/v1/scientific/meta/reaction-families) but is close to: "
+                f"{', '.join(suggestions)}. Use the listed name; if a different family is meant, "
+                "set reaction_family_not_listed to true and give reaction_family_source_note.",
+                context={"depositor_supplied": {"reaction_family": family}, "suggested_families": suggestions},
+                message_prefix=False,
+            )
+    if note is None:
+        raise ValueError(
+            "reaction_family_source_note is required when reaction_family is not a supported canonical family."
+        )

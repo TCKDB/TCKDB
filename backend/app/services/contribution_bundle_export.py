@@ -1136,6 +1136,9 @@ def _reaction_family_payload(entry: ReactionEntry) -> dict[str, Any]:
     * canonical family (``reaction_family`` relation set, no raw override)
     * raw family + source note
     * neither
+
+    A raw family is stored because it is not listed, so it is exported declared as such: a name
+    close to a listed one would otherwise be refused when the bundle is imported.
     """
     family = entry.reaction_family
     raw = entry.reaction_family_raw
@@ -1146,6 +1149,7 @@ def _reaction_family_payload(entry: ReactionEntry) -> dict[str, Any]:
         return {
             "reaction_family": raw,
             "reaction_family_source_note": source_note,
+            "reaction_family_not_listed": True,
         }
     if family is not None:
         return {"reaction_family": family.name}

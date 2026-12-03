@@ -838,6 +838,7 @@ def persist_network_pdep_upload(
         reaction_upload = ReactionUploadRequest(
             reaction_family=rxn.reaction_family,
             reaction_family_source_note=rxn.reaction_family_source_note,
+            reaction_family_not_listed=rxn.reaction_family_not_listed,
             reactants=[
                 ReactionParticipantUpload(
                     species_entry_id=resolve_species_key(
