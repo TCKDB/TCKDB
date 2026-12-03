@@ -140,11 +140,11 @@ _CITING = text(
 
 @dataclass(frozen=True)
 class BasisTransition:
-    """One review row whose stored basis a recheck replaced; ``stored`` is ``None`` for a first stamp."""
+    """One review row whose stored basis a recheck replaced."""
 
     record_type: SubmissionRecordType
     record_id: int
-    stored: EvidenceBasis | None
+    stored: EvidenceBasis
     derived: EvidenceBasis
 
 
@@ -205,7 +205,7 @@ def recheck_records(
 
     The review rows are locked first. A record without a review row, or that
     no longer exists, is left alone. Statuses are not changed. Every row whose
-    stored value moved, a first stamp included, is appended to ``transitions``.
+    stored value moved is appended to ``transitions``.
 
     An approved row whose derived basis is not approvable is not stamped: it
     is appended to ``losses`` when given, and otherwise the call writes nothing

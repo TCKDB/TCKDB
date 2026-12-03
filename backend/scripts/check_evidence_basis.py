@@ -2,7 +2,7 @@
 """Compare each product record's stored evidence basis with the derived one. Read-only unless ``--stamp`` is given.
 
 ``--stamp`` derives every review row again and stores the result: run it after an identity merge, or whenever the
-comparison reports unstamped or stale rows. An approved record whose derived basis no longer allows approval is
+comparison reports stale rows. An approved record whose derived basis no longer allows approval is
 reported as ``approved_basis_lost`` and never stamped.
 
 ``--approval-preflight`` prints what the revision that adds the approval checks to ``record_review`` would do to this
@@ -50,7 +50,7 @@ def main(argv=None):
         action="store_true",
         help=(
             "Exit 1 when a stored basis differs from the derived one, an approved record that lost its basis "
-            "included. Unstamped records never fail the run."
+            "included. A record without a review row never fails the run."
         ),
     )
     parser.add_argument(
@@ -62,7 +62,7 @@ def main(argv=None):
         "--stamp",
         action="store_true",
         help=(
-            "Write: stamp every unstamped or stale review row with the derived basis, one committed batch at a time, "
+            "Write: stamp every stale review row with the derived basis, one committed batch at a time, "
             "then compare. A changed value gets a basis_change event; review statuses are not changed."
         ),
     )
