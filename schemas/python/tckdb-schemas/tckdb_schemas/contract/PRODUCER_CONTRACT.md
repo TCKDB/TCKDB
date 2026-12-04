@@ -528,7 +528,7 @@ If your chemistry is legitimate: The deposit is accepted; send it as type compos
 
 The converged optimised structures of one conformer basin are all within the torsion matching tolerance of each other; an optimised structure deposited into a basin that is only linked in a chain is told so.
 
-If your chemistry is legitimate: The deposit is accepted and the basin is kept whole; nothing is split. When a repair adds the warning after the deposit, completing a merge that was owed, its field is the bare `geometry`: the payload path of the original deposit is not stored.
+If your chemistry is legitimate: The deposit is accepted and the basin is kept whole, nothing is split; a warning a repair adds after the deposit, completing a merge that was owed, has the bare field `geometry`, because the payload path of the original deposit is not stored.
 
 <a id="k-assert-bac-total-has-required-components"></a>
 

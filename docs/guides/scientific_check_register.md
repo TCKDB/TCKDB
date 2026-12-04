@@ -1528,7 +1528,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 - `wide_basin_warning` — `backend/app/services/conformer_resolution.py::wide_basin_warning`
 
-**Escape hatch.** The deposit is accepted and the basin is kept whole; nothing is split. When a repair adds the warning after the deposit, completing a merge that was owed, its field is the bare `geometry`: the payload path of the original deposit is not stored.
+**Escape hatch.** The deposit is accepted and the basin is kept whole, nothing is split; a warning a repair adds after the deposit, completing a merge that was owed, has the bare field `geometry`, because the payload path of the original deposit is not stored.
 
 ## Output log coverage
 

@@ -628,8 +628,8 @@ def store_repaired_wide_basin_warnings(
     """Attach ``conformer_basin_wide`` after a repair completes a deferred basin merge.
 
     A deposit whose merge was owed saw two narrow basins and warned nothing. Once the merge is made, every
-    observation of the deposits that owed it, in the species entries concerned, that defines a basin and sits in a
-    basin that is not a clique gets the warning a merge made at deposit time gives, stored on its observation and on
+    observation of the deposits that owed it that defines a basin and sits in a basin that is not a clique gets the
+    warning a merge made at deposit time gives, stored on its observation and on
     the submission that created it. Call it after the group shapes are written. Returns the warnings added.
 
     The warning's field is ``geometry``: the observation does not keep the payload key of the conformer it came from,
@@ -644,12 +644,9 @@ def store_repaired_wide_basin_warnings(
             "FROM submission_record_link l "
             "JOIN submission s ON s.id = l.submission_id "
             "JOIN conformer_observation o ON o.id = l.record_id "
-            "JOIN conformer_group g ON g.id = o.conformer_group_id "
             "WHERE l.record_type = 'conformer_observation' "
             "AND l.submission_id IN (SELECT submission_id FROM submission_record_link "
             "                         WHERE record_type = 'conformer_observation' AND record_id = ANY(:ids)) "
-            "AND g.species_entry_id IN (SELECT g2.species_entry_id FROM conformer_observation o2 "
-            "                           JOIN conformer_group g2 ON g2.id = o2.conformer_group_id WHERE o2.id = ANY(:ids)) "
             "ORDER BY l.record_id, l.submission_id"
         ),
         {"ids": ids},
