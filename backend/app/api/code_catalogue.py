@@ -1761,9 +1761,10 @@ CATALOGUE: tuple[ApiCode, ...] = (
             shape=Shape.relationship,
             note=(
                 "reactant_entry_refs / product_entry_refs on the reaction lookups and the reaction and kinetics "
-                "searches. A ref's species is not among the SMILES given for its side, or the entry is on no side of "
-                "the reaction the query matches. context carries side, species_entry_ref and reason "
-                "(species_not_among_the_side or not_on_the_reaction)."
+                "searches. A ref's species is not among the SMILES given for its side, more refs are named than the "
+                "side's SMILES hold, or the entry is on no side of the reaction the query matches. context carries "
+                "side, species_entry_ref and reason (species_not_among_the_side, more_refs_than_the_side_holds or "
+                "not_on_the_reaction)."
             )),
     ApiCode("kinetics_selection_population_too_large", 422, Surface.coded_exception,
             "backend/app/services/kinetics_selection/loader.py",

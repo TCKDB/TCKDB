@@ -69,7 +69,8 @@ def _side_slots(
 ) -> list[Collection[int]]:
     """The side's species slots: the named species when the query gives the side no SMILES, else the SMILES' own.
 
-    :raises CodedValueError: ``species_entry_ref_contradicts_query``: a ref's species is not among the SMILES of its side.
+    :raises CodedValueError: ``species_entry_ref_contradicts_query``: a ref's species is not among the SMILES of its side,
+        or the refs name more entries than the side's SMILES hold.
     """
     if not slots:
         return [frozenset({s}) for s in species]
@@ -80,6 +81,14 @@ def _side_slots(
                 del remaining[i]
                 break
         else:
+            if any(species_id in slot for slot in slots):
+                raise _refuse(
+                    side,
+                    ref,
+                    "more_refs_than_the_side_holds",
+                    f"{side}_entry_refs names more species entries of a species than the {side} SMILES the query "
+                    f"gives hold. Give one {side} SMILES for each entry named, or name fewer entries.",
+                )
             raise _refuse(
                 side,
                 ref,

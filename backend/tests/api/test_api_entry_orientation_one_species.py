@@ -206,6 +206,23 @@ def test_a_ref_whose_species_is_not_among_the_smiles_of_its_side_is_refused(clie
     assert refused.json()["code"] == "species_entry_ref_contradicts_query"
 
 
+def test_more_refs_than_the_side_holds_is_refused_with_its_own_reason(client, db_session):
+    _, z, e, _ = _isomerisation(db_session)
+    body = {"reactants": [_BUTENE], "reactant_entry_refs": [z.public_ref, e.public_ref]}
+    refused = client.post(_SEARCH, json=body)
+    assert refused.status_code == 422, refused.text[:300]
+    assert refused.json()["code"] == "species_entry_ref_contradicts_query"
+    context = refused.json()["context"]
+    assert context["reason"] == "more_refs_than_the_side_holds"
+    assert (context["side"], context["species_entry_ref"]) == ("reactant", e.public_ref)
+    refused = client.get(
+        _LOOKUP,
+        params={"reactants": _BUTENE, "products": _BUTENE, "reactant_entry_refs": [z.public_ref, e.public_ref]},
+    )
+    assert refused.status_code == 422, refused.text[:300]
+    assert refused.json()["context"]["reason"] == "more_refs_than_the_side_holds"
+
+
 def test_a_ref_that_is_on_no_entry_of_the_matched_reaction_is_refused(client, db_session):
     species, z, e, entry = _isomerisation(db_session)
     unused = make_species_entry(db_session, species, stereo_label="Z2")
