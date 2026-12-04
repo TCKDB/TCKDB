@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import func, select, text
 from tckdb_schemas.fragments.refs import LevelOfTheoryRef
 
+from app.chemistry.method_names import method_identity_key
 from app.db.models.calculation import Calculation
 from app.db.models.common import CompositeSchemeKind, SubmissionRecordType
 from app.db.models.composite_scheme import CompositeScheme
@@ -36,7 +37,7 @@ from tests.services.scientific_read._factories import (
 REVISION = "b8d4f2a6c1e3"
 
 
-def _legacy_hash(method: str, basis: str) -> str:
+def _legacy_hash(method: str, basis: str, **fields) -> str:
     """The hash a level was stored with while its method key was the spelling itself."""
     payload = {
         "method": method.strip().lower(),
@@ -48,17 +49,19 @@ def _legacy_hash(method: str, basis: str) -> str:
         "solvent_model": None,
         "spin_treatment": "unknown",
     }
+    payload.update(fields)
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def _key_hash(method: str, basis: str) -> str:
-    return _level_of_theory_hash(LevelOfTheoryRef(method=method, basis=basis))
+def _key_hash(method: str, basis: str, **fields) -> str:
+    return _level_of_theory_hash(LevelOfTheoryRef(method=method, basis=basis, **fields))
 
 
-def _lot(db_session, method: str, basis: str) -> LevelOfTheory:
-    """A level stored under the hash its spelling had, which is the group's hash for the canonical spelling."""
-    lot_hash = _key_hash(method, basis) if method.strip().lower() == "mrci+davidson" else _legacy_hash(method, basis)
-    row = LevelOfTheory(method=method, basis=basis, lot_hash=lot_hash)
+def _lot(db_session, method: str, basis: str, **fields) -> LevelOfTheory:
+    """A level stored under the hash its spelling had, which is the group's hash for a spelling that is its own key."""
+    own_key = method_identity_key(method) == method.strip().lower()
+    lot_hash = _key_hash(method, basis, **fields) if own_key else _legacy_hash(method, basis, **fields)
+    row = LevelOfTheory(method=method, basis=basis, lot_hash=lot_hash, **fields)
     db_session.add(row)
     db_session.flush()
     return row
@@ -109,10 +112,8 @@ def world(db_session):
     w["old_b_calc"] = _calc(db_session, w["old_b"])
     # Group three: alone, under a legacy hash.
     w["alone"] = _lot(db_session, "MRCI(Q)", "cc-pv5z")
-    # Not spelled as the Davidson method, or already as the hash is taken over.
-    w["plain"] = _lot(db_session, "MRCI", "cc-pvtz")
+    # Not spelled as an MRCI method, or already as the hash is taken over.
     w["pople"] = _lot(db_session, "MRCI+P", "cc-pvtz")
-    w["f12"] = _lot(db_session, "MRCI-F12+Q", "cc-pvtz")
     w["fixed"] = _lot(db_session, "MRCI+Davidson", "cc-pv6z")
     db_session.flush()
     return w
@@ -200,13 +201,13 @@ def test_a_level_alone_under_a_legacy_hash_takes_the_hash(db_session, world):
 def test_a_deposit_of_any_spelling_resolves_to_the_kept_level(db_session, world):
     _run(db_session)
 
-    for spelling in SPELLINGS:
+    for spelling in sorted(s for s in SPELLINGS if method_identity_key(s) == "mrci+davidson"):
         for basis, kept in (("cc-pvtz", world["davidson"]), ("cc-pvqz", world["old_a"]), ("cc-pv5z", world["alone"])):
             assert resolve_level_of_theory_ref(db_session, LevelOfTheoryRef(method=spelling, basis=basis)).id == kept.id
 
 
-def test_levels_that_are_not_the_davidson_method_are_left_alone(db_session, world):
-    before = {name: (world[name].lot_hash, world[name].id) for name in ("plain", "pople", "f12", "fixed")}
+def test_levels_that_are_not_an_mrci_spelling_or_already_hold_their_hash_are_left_alone(db_session, world):
+    before = {name: (world[name].lot_hash, world[name].id) for name in ("pople", "fixed")}
 
     _run(db_session)
     db_session.expire_all()

@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from tckdb_schemas.fragments.refs import LevelOfTheoryRef
 
+from app.chemistry.method_names import method_identity_key
 from app.services.calculation_resolution import _level_of_theory_hash
 from tests.db._migration_chain import script_directory
 
@@ -74,7 +75,9 @@ def _key_hash(method: str, basis: str) -> str:
 
 
 def _insert_level(engine, method: str, basis: str) -> int:
-    lot_hash = _key_hash(method, basis) if method.lower() == "mrci+davidson" else _legacy_hash(method, basis)
+    """A level under the hash its spelling had; a spelling that is its own key holds the key hash."""
+    own_key = method_identity_key(method) == method.strip().lower()
+    lot_hash = _key_hash(method, basis) if own_key else _legacy_hash(method, basis)
     with engine.begin() as conn:
         return conn.execute(
             text("INSERT INTO level_of_theory (method, basis, lot_hash) VALUES (:m, :b, :h) RETURNING id"),
@@ -133,7 +136,7 @@ def test_upgrade_merges_the_spellings_and_moves_their_calculations(scratch_db):
     hashes = {row[0]: row[2].strip() for row in _levels(engine)}
     assert hashes[holder] == _key_hash("MRCI+Davidson", "cc-pvtz")
     assert hashes[alone] == _key_hash("MRCI(Q)", "cc-pvqz")
-    assert hashes[plain] == _legacy_hash("MRCI", "cc-pvtz")
+    assert hashes[plain] == _key_hash("MRCI", "cc-pvtz")  # alone in its group and already holds the hash
     assert hashes[oldest] == _legacy_hash("MRCI+Q", "cc-pvtz")  # a merged row keeps its own hash
 
 
@@ -196,6 +199,84 @@ def test_a_database_with_only_the_canonical_spelling_downgrades(scratch_db):
     engine, env = scratch_db
     _run("upgrade", PREVIOUS, env)
     _insert_level(engine, "MRCI+Davidson", "cc-pvtz")
+    _run("upgrade", REVISION, env)
+
+    _run("downgrade", PREVIOUS, env)
+
+    assert _version(engine) == PREVIOUS
+
+
+#: Spellings that are not their own key: a level stored under one of them cannot be put back by a downgrade.
+_NOT_THEIR_OWN_KEY = (
+    "MRCISD",
+    "MRCI+Q",
+    "MRCI(Q)",
+    "MRCI+Q(Davidson)",
+    "MRCISD+Q",
+    "MRCISD+Davidson",
+    "MRCISD(Q)",
+    "MRCISD+Q(Davidson)",
+    "MRCI-F12+Q",
+    "MRCI-F12(Q)",
+    "MRCI-F12+Q(Davidson)",
+    " MRCI + Q ",
+    "mrci( q )",
+    "MRCI - F12 + Davidson",
+)
+
+
+@pytest.fixture(scope="module")
+def upgraded_db():
+    from conftest import _database_url, _db_env, scratch_database_name
+
+    db_name = scratch_database_name("mrci_davidson_downgrade")
+    admin = create_engine(_database_url("postgres"), isolation_level="AUTOCOMMIT", pool_pre_ping=True)
+    with admin.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{db_name}"'))
+    engine = create_engine(_database_url(db_name), pool_pre_ping=True)
+    env = _db_env(db_name)
+    try:
+        _run("upgrade", REVISION, env)
+        yield engine, env
+    finally:
+        engine.dispose()
+        with admin.connect() as conn:
+            conn.execute(
+                text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :n"), {"n": db_name}
+            )
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{db_name}"'))
+        admin.dispose()
+
+
+@pytest.mark.parametrize("spelling", _NOT_THEIR_OWN_KEY)
+def test_downgrade_refuses_every_spelling_that_is_not_its_own_key(upgraded_db, spelling):
+    engine, env = upgraded_db
+    level = _insert_level(engine, spelling, "cc-pv-downgrade")
+    try:
+        refused = _alembic("downgrade", PREVIOUS, env)
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM level_of_theory WHERE id = :i"), {"i": level})
+
+    assert refused.returncode != 0, spelling
+    assert "cannot be downgraded" in refused.stderr and "pg_dump" in refused.stderr
+    assert _version(engine) == REVISION
+
+
+def test_the_downgrade_lists_are_the_services_copies():
+    from app.services.mrci_level_merge import CANONICAL_KEYS, SPELLINGS
+
+    module = script_directory().get_revision(REVISION).module
+    assert set(module._SPELLINGS) == set(SPELLINGS)
+    assert set(module._OWN_KEYS) == set(CANONICAL_KEYS)
+    assert {"".join(s.lower().split()) for s in _NOT_THEIR_OWN_KEY} <= set(SPELLINGS)
+
+
+def test_a_database_with_only_spellings_that_are_their_own_key_downgrades(scratch_db):
+    engine, env = scratch_db
+    _run("upgrade", PREVIOUS, env)
+    for method in ("MRCI", "MRCI+Davidson", "MRCI-F12", "MRCI-F12+Davidson"):
+        _insert_level(engine, method, "cc-pvtz")
     _run("upgrade", REVISION, env)
 
     _run("downgrade", PREVIOUS, env)

@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.192.2 - 2026-12-04
 
-- `method_identity_key` keys `mrci+q`, `mrci(q)` and `mrci+q(davidson)` to `mrci+davidson`, so a level of theory deposited under any of the four spellings is one level. `mrci`, `mrcisd`, Pople spellings and the F12 spellings keep their own keys. A level's `method` is still stored and shown as written. No model changes.
+- `method_identity_key` groups the spellings of an MRCI method: `mrcisd` keys to `mrci`; `mrci+q`, `mrci(q)`, `mrci+q(davidson)` and the same after `mrcisd` key to `mrci+davidson`; `mrci-f12+q`, `mrci-f12(q)` and `mrci-f12+q(davidson)` key to `mrci-f12+davidson`; whitespace is not significant inside these names. A level of theory deposited under any spelling of one method is one level, and the Molpro reader compares through the same key. `MRCI_DAVIDSON_SPELLINGS` and `MRCI_NAME_KEYS` are exported. The key says nothing about two programs printing the same number for one spelling. The method-family table lists `mrci-f12+davidson` and no longer lists `mrcisd`, `mrcisd+q` or `mrci-f12+q`; every name classifies as before. A level's `method` is still stored and shown as written. No model changes.
 
 ### 0.192.1 - 2026-12-04
 

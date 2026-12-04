@@ -16,7 +16,7 @@
       "2": "648712b7a306dfb985464af004fadd93e98ede3d5956309460edfeff486a0848"
     },
     "computed_transition_state": {
-      "3": "7e3bdacf0b42399ce20562093e30f4909689b3b75a05fcc913e51e9135e1030a"
+      "3": "c5d09c2f920c5896b36de2a9ebd0bcabb24fc470d6cfc74083a73eac8e555a5c"
     },
     "computed_transport": {
       "2": "3363c2db5015f6dd70ccf2f6bdf17dc15617fb7e308653fc8209f9f2264b34c3"
@@ -721,7 +721,7 @@
     {
       "name": "computed_transition_state",
       "version": 3,
-      "reason": "method identity key: the four spellings of Davidson-corrected MRCI are one method, so levels that differ only in that spelling now compare as one level; a verdict differs only for an entry whose compared levels differ solely in it"
+      "reason": "method identity key: the spellings of an MRCI method (MRCISD and MRCI, the Davidson correction written four ways, MRCI-F12, whitespace) are one method, so levels that differ only in that spelling now compare as one level; a verdict differs only for an entry whose compared levels differ solely in it"
     }
   ]
 }

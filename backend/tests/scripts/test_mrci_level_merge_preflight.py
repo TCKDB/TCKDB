@@ -112,3 +112,19 @@ def test_the_script_exits_0_when_there_is_nothing_to_merge(preflight, monkeypatc
 def test_the_script_exits_0_on_an_empty_database(preflight, monkeypatch, db_session):
     assert db_session.scalar(select(LevelOfTheory.id).where(text("method ILIKE 'mrci%'")).limit(1)) is None
     assert _main(preflight, monkeypatch, db_session) == 0
+
+
+def test_the_report_counts_the_composite_schemes_it_would_reunite_and_writes_nothing(
+    preflight, monkeypatch, db_session, capsys
+):
+    from tests.services.test_mrci_level_merge_schemes import _scheme_over_legacy_levels
+
+    _scheme_over_legacy_levels(db_session)
+    schemes = db_session.scalar(text("SELECT count(*) FROM composite_scheme"))
+
+    report = preflight.build_report(db_session)
+
+    assert report["stops"] == [] and report["schemes_reunited"] == 1
+    assert db_session.scalar(text("SELECT count(*) FROM composite_scheme")) == schemes
+    assert _main(preflight, monkeypatch, db_session) == 1
+    assert "composite schemes reunited: 1" in capsys.readouterr().out

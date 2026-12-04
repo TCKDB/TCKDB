@@ -1,38 +1,74 @@
-"""Merge the levels of theory that differ only in how the Davidson-corrected MRCI method is spelled.
+"""Merge the levels of theory that differ only in how an MRCI method is spelled.
 
 Used by the ``mrci_davidson_levels`` revision and by ``scripts/ops/mrci_level_merge_preflight.py``. The spellings below
 are a copy kept here, not read from ``tckdb_schemas.method_names``, so the groups this finds do not change when that
-table does. Every other part of a level's identity is hashed by the application's own formula
-(``calculation_resolution._level_of_theory_hash``), the one the upload path writes with.
+table does; a test holds the copy equal to the key as it stands. Every other part of a level's identity is hashed by
+the application's own formula (``calculation_resolution._level_of_theory_hash``), the one the upload path writes with.
 
-A group is the live levels of one identity once the four spellings are one method. Its *holder* is the level that holds
-the group's hash, or the oldest when none does (the oldest then takes the hash). The others are merged into it the way
+The spellings group within the level-of-theory model: ``MRCISD`` is ``MRCI``, the Davidson correction is written
+``+Q``, ``(Q)``, ``+Q(Davidson)`` or ``+Davidson``, and ``MRCI-F12`` is its own method. Whitespace is not significant.
+Grouping them says nothing about two programs printing the same number for one spelling; the program is on the
+calculation, not on the level.
+
+A group is the live levels of one identity once the spellings are one method. Its *holder* is the level that holds the
+group's hash, or the oldest when none does (the oldest then takes the hash). The others are merged into it the way
 ``scripts/ops/merge_duplicate_levels_of_theory.py`` merges: their references move to the holder, a
 ``level_of_theory_merge`` row records each, and the rows stay, so a public ref that was frozen into a release still
 resolves. A level that is alone in its group and holds another hash takes the group's hash, so a deposit of any
 spelling finds it.
 
 References moved: ``calculation.lot_id``, ``thermo`` / ``statmech`` / ``kinetics.energy_level_of_theory_id``,
-``energy_correction_scheme`` (both levels) and ``frequency_scale_factor``. A calculation, thermo, statmech or kinetics
-record that is accepted science moves under a declared repair (one ``accepted_science_repair`` row per table).
-Merges already recorded onto a merged level are re-aimed at the holder.
+``energy_correction_scheme`` (both levels), ``frequency_scale_factor`` and ``composite_scheme_term_input``. A
+calculation, thermo, statmech or kinetics record that is accepted science moves under a declared repair (one
+``accepted_science_repair`` row per table). Merges already recorded onto a merged level are re-aimed at the holder.
 
-A group is not merged, and is listed in ``problems`` by public ref, when a merged level is cited by a composite scheme
-or its binding (a reference this module does not move), when moving a scheme or scale factor would repeat one the holder
-already has, when a reference to a level comes from a table this module does not know, or when the hash the group
-needs is held by a level outside the four spellings.
+A declared composite scheme's ``definition_hash`` is taken over the ``lot_hash`` of each input level, so rehashing or
+merging a level a scheme cites makes the stored hash stale. After the groups, each such scheme is reunited with the
+scheme its re-derived hash names by the pass of ``scripts/ops/merge_duplicate_levels_of_theory.py`` (a new scheme and
+declared level where none exists, the stale declared level merged into it, the old scheme row kept). That pass refuses
+a scheme whose declared level cannot be merged (accepted science on it, other references), and the merge reports it.
+
+A group is not merged, and is listed in ``problems`` by public ref, when a merged level is cited by a composite scheme's
+geometry or binding (a reference this module does not move), when moving a scheme or scale factor would repeat one the
+holder already has, when a reference to a level comes from a table this module does not know, or when the hash the group
+needs is held by another level.
 """
 
 from __future__ import annotations
 
+import importlib.util
+import re
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import sqlalchemy as sa
+from sqlalchemy.orm import Session
 
-#: The method spellings that are one method (lower-case, trimmed).
-SPELLINGS: frozenset[str] = frozenset({"mrci+q", "mrci+davidson", "mrci(q)", "mrci+q(davidson)"})
-#: The spelling the hash is taken over.
-CANONICAL_METHOD = "mrci+davidson"
+_DAVIDSON = "mrci+davidson"
+_F12_DAVIDSON = "mrci-f12+davidson"
+
+#: Every spelling (lower-case, no whitespace) and the method the hash is taken over for it.
+_CANONICAL: dict[str, str] = {
+    "mrci": "mrci",
+    "mrcisd": "mrci",
+    "mrci+q": _DAVIDSON,
+    "mrci+davidson": _DAVIDSON,
+    "mrci(q)": _DAVIDSON,
+    "mrci+q(davidson)": _DAVIDSON,
+    "mrcisd+q": _DAVIDSON,
+    "mrcisd+davidson": _DAVIDSON,
+    "mrcisd(q)": _DAVIDSON,
+    "mrcisd+q(davidson)": _DAVIDSON,
+    "mrci-f12": "mrci-f12",
+    "mrci-f12+q": _F12_DAVIDSON,
+    "mrci-f12+davidson": _F12_DAVIDSON,
+    "mrci-f12(q)": _F12_DAVIDSON,
+    "mrci-f12+q(davidson)": _F12_DAVIDSON,
+}
+SPELLINGS: frozenset[str] = frozenset(_CANONICAL)
+#: The methods the hash is taken over.
+CANONICAL_KEYS: frozenset[str] = frozenset(_CANONICAL.values())
 
 #: ``(table, column, record type)``: the references moved. The record type is the accepted-science record type of the
 #: table when it has one.
@@ -44,8 +80,10 @@ _MOVED: tuple[tuple[str, str, str | None], ...] = (
     ("energy_correction_scheme", "level_of_theory_id", None),
     ("energy_correction_scheme", "frequency_level_of_theory_id", None),
     ("frequency_scale_factor", "level_of_theory_id", None),
+    ("composite_scheme_term_input", "level_of_theory_id", None),
 )
 _MERGE_TABLE = "level_of_theory_merge"
+_GENERIC_MERGE = Path(__file__).resolve().parents[2] / "scripts" / "ops" / "merge_duplicate_levels_of_theory.py"
 
 #: Identity columns, and the ones of them that are enums (read as text).
 _COLUMNS = (
@@ -67,7 +105,7 @@ _ENUM_COLUMNS = frozenset(
 )
 
 _REASON = (
-    "Levels of theory that spell the Davidson-corrected MRCI method differently ({revision}). {table}.{column} moves "
+    "Levels of theory that spell an MRCI method differently ({revision}). {table}.{column} moves "
     "from a merged level to the level it is merged into; the method named is the same."
 )
 _UNIQUE_VIOLATION = "23505"
@@ -91,7 +129,8 @@ class MergeReport:
     :ivar rehashed: ``"<ref> (<label>)"`` per level given its group's hash.
     :ivar moved: References moved, by ``table.column``.
     :ivar repaired: Tables whose accepted rows move under a declared repair.
-    :ivar problems: One line per group that is not merged, naming levels by public ref.
+    :ivar schemes_reunited: Declared composite schemes that cited a changed level and were reunited.
+    :ivar problems: One line per group or scheme that is not merged, naming levels by public ref.
     """
 
     examined: int = 0
@@ -99,6 +138,7 @@ class MergeReport:
     rehashed: list[str] = field(default_factory=list)
     moved: dict[str, int] = field(default_factory=dict)
     repaired: list[str] = field(default_factory=list)
+    schemes_reunited: int = 0
     problems: list[str] = field(default_factory=list)
 
     def absorb(self, part: MergeReport) -> None:
@@ -113,12 +153,16 @@ class MergeReport:
         return (
             f"{self.examined} level(s) read, {len(self.merges)} merged, {len(self.rehashed)} given their group's hash, "
             f"references moved: {moved}, tables repaired: {sorted(self.repaired) or 'none'}, "
-            f"{len(self.problems)} group(s) not merged"
+            f"{self.schemes_reunited} composite scheme(s) reunited, {len(self.problems)} problem(s)"
         )
 
 
 class _GroupNotMerged(Exception):
     """Rolls back one group's savepoint."""
+
+
+def _compact(method: str) -> str:
+    return re.sub(r"\s+", "", method.lower())
 
 
 def _label(row) -> str:
@@ -133,7 +177,7 @@ def _identity_hash(row) -> str:
     from app.services.calculation_resolution import _level_of_theory_hash
 
     fields = {column: row[column] for column in _COLUMNS if column != "method"}
-    return _level_of_theory_hash(LevelOfTheoryRef(method=CANONICAL_METHOD, **fields))
+    return _level_of_theory_hash(LevelOfTheoryRef(method=_CANONICAL[_compact(row["method"])], **fields))
 
 
 def _live_levels(bind) -> list[_Level]:
@@ -142,7 +186,7 @@ def _live_levels(bind) -> list[_Level]:
         bind.execute(
             sa.text(
                 f"SELECT id, public_ref, lot_hash, {columns} FROM level_of_theory l "
-                "WHERE lower(btrim(method)) = ANY(:spellings) "
+                "WHERE regexp_replace(lower(method), '\\s+', '', 'g') = ANY(:spellings) "
                 f"AND NOT EXISTS (SELECT 1 FROM {_MERGE_TABLE} m WHERE m.merged_lot_id = l.id) "
                 "ORDER BY created_at, id"
             ),
@@ -250,8 +294,87 @@ def _merge_group(
         part.merges.append(f"{loser.public_ref} ({loser.label}) -> {holder.public_ref} ({holder.label})")
 
 
+def _hash_holder_outside(bind, identity_hash: str, spelled: list[int]) -> tuple[str, str | None] | None:
+    """``(public ref, ref it is merged into or None)`` of the level that holds ``identity_hash`` and is not a live spelling."""
+    row = bind.execute(
+        sa.text(
+            "SELECT l.public_ref, kept.public_ref FROM level_of_theory l "
+            f"LEFT JOIN {_MERGE_TABLE} m ON m.merged_lot_id = l.id "
+            "LEFT JOIN level_of_theory kept ON kept.id = m.into_lot_id "
+            "WHERE l.lot_hash = :h AND l.id <> ALL(:ids)"
+        ),
+        {"h": identity_hash, "ids": spelled},
+    ).first()
+    return None if row is None else (row[0], row[1])
+
+
+def _generic_merge():
+    """The operator script that merges levels of theory, loaded by path (it is not a package)."""
+    name = "merge_duplicate_levels_of_theory"
+    module = sys.modules.get(name)
+    if module is None:
+        spec = importlib.util.spec_from_file_location(name, _GENERIC_MERGE)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return module
+
+
+def _reunite_schemes(bind, changed: list[int], report: MergeReport) -> None:
+    """Reunite every declared scheme that cites a level this run rehashed or merged into.
+
+    The scheme and level its re-derived hash names are got or created, and the stale declared level is merged into the
+    new one, by the pass the generic merge script uses. A scheme that cannot be reunited is listed in
+    ``report.problems`` and nothing is created for it.
+    """
+    generic = _generic_merge()
+    with Session(bind=bind, join_transaction_mode="create_savepoint") as session:
+        schema = generic.read_schema(session)
+        if ("level_of_theory_composite", "level_of_theory_id") not in schema.lot_references:
+            return
+        stale = set(
+            session.scalars(
+                sa.text(
+                    "SELECT DISTINCT c.level_of_theory_id FROM level_of_theory_composite c "
+                    "JOIN composite_scheme_term t ON t.scheme_id = c.scheme_id "
+                    "JOIN composite_scheme_term_input i ON i.term_id = t.id "
+                    "WHERE c.binding_source = 'declared' AND i.level_of_theory_id = ANY(:ids)"
+                ),
+                {"ids": changed},
+            )
+        )
+        reunited, blocked = generic.reunite_declared_schemes(session, schema, citing=changed)
+        for ref, why in blocked:
+            report.problems.append(
+                f"{ref}: a composite scheme cites a level this merge changes, and this declared level cannot be merged "
+                f"into the one the re-derived scheme names ({why})"
+            )
+        if reunited:
+            plan = generic.build_plan(session, schema)
+            plan.groups = [
+                group
+                for group in plan.groups
+                if group.holder is not None
+                and ({group.holder.row_id} | {d.row.row_id for d in group.duplicates}) & stale
+            ]
+            result = generic.commit_groups(session, plan)
+            for group, _moved in result.merged:
+                for duplicate in group.duplicates:
+                    report.merges.append(
+                        f"{duplicate.row.public_ref} ({duplicate.row.label}) -> "
+                        f"{group.holder.public_ref} ({group.holder.label})"
+                    )
+            for group, why in result.kept:
+                report.problems.append(
+                    f"{group.holder.public_ref}: a declared composite scheme level is not merged into it ({why})"
+                )
+        report.schemes_reunited = reunited
+        session.commit()
+
+
 def merge_mrci_levels(bind, *, revision: str, apply: bool) -> MergeReport:
-    """Merge the levels that spell the Davidson-corrected MRCI method differently, or report what would be.
+    """Merge the levels that spell an MRCI method differently, or report what would be.
 
     :param bind: A connection inside a transaction.
     :param revision: Named in the repair reason of accepted rows that move.
@@ -270,17 +393,19 @@ def merge_mrci_levels(bind, *, revision: str, apply: bool) -> MergeReport:
         unmoved = _unmoved_references(bind)
         spelled = sorted(level.id for level in levels)
         declared: set[str] = set()
+        changed: list[int] = []
         for identity_hash, members in groups.items():
             holder = next((m for m in members if m.lot_hash == identity_hash), members[0])
             losers = [m for m in members if m is not holder]
-            outside = bind.scalar(
-                sa.text("SELECT public_ref FROM level_of_theory WHERE lot_hash = :h AND id <> ALL(:ids)"),
-                {"h": identity_hash, "ids": spelled},
-            )
+            outside = _hash_holder_outside(bind, identity_hash, spelled)
             if outside is not None:
-                report.problems.append(
-                    f"{_refs(members)}: the hash of this level of theory is held by {outside}, which is not spelled as MRCI"
+                ref, merged_into = outside
+                held = (
+                    f"{ref}, which is already merged into {merged_into} and keeps its hash"
+                    if merged_into is not None
+                    else f"{ref}, which is not spelled as MRCI"
                 )
+                report.problems.append(f"{_refs(members)}: the hash of this level of theory is held by {held}")
                 continue
             part = MergeReport()
             try:
@@ -299,6 +424,10 @@ def merge_mrci_levels(bind, *, revision: str, apply: bool) -> MergeReport:
                 declared -= set(part.repaired)
                 continue
             report.absorb(part)
+            if part.rehashed or part.merges:
+                changed.append(holder.id)
+        if changed:
+            _reunite_schemes(bind, changed, report)
     except BaseException:
         outer.rollback()
         raise

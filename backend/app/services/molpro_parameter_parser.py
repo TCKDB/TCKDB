@@ -502,10 +502,8 @@ _MRCI_F12_RESULT = re.compile(rf"^\s*MRCI-F12/\S+ energy=\s*{_NUMBER}\s*$", re.M
 _SINGLES_CORRECTED = re.compile(
     rf"^\s*Singles corrected total energy for state\s+\d+\s+{_NUMBER}\s*$", re.MULTILINE
 )
-#: Spellings of the Davidson correction on a declared multireference CI method, longest first.
-DAVIDSON_SUFFIXES = ("+q(davidson)", "+davidson", "+q", "(q)")
-#: Spellings of the two multireference CI methods.
-_MRCI_NAMES = {"mrci": "mrci", "mrcisd": "mrci", "mrci-f12": "mrci-f12"}
+#: The method key of a Davidson-corrected multireference CI name and the form the declared-method lines below use.
+_MRCI_DAVIDSON_FORM = {"mrci+davidson": "mrci+q", "mrci-f12+davidson": "mrci-f12+q"}
 #: Declared multireference CI methods (canonical) and the printed line each one's energy is.
 _MRCI_DECLARED_LINE = {
     "mrci": {"mrci": "total", "mrci+q": "davidson"},
@@ -516,13 +514,11 @@ _MRCI_DECLARED_LINE = {
 def canonical_declared_method(method: str) -> str:
     """``mrci``, ``mrci+q``, ``mrci-f12`` or ``mrci-f12+q`` for a declared spelling of one; else the method's key.
 
-    Case and whitespace are ignored; the correction is one of ``DAVIDSON_SUFFIXES``.
+    The spellings that are one method are the ones the level-of-theory key groups
+    (``tckdb_schemas.method_names``); this function reads that key and only renames its Davidson forms.
     """
     key = method_identity_key(method)
-    name = re.sub(r"\s+", "", key)
-    suffix = next((s for s in DAVIDSON_SUFFIXES if name.endswith(s)), "")
-    base = _MRCI_NAMES.get(name[: len(name) - len(suffix)])
-    return key if base is None else base + ("+q" if suffix else "")
+    return _MRCI_DAVIDSON_FORM.get(key, key)
 
 
 def _declared_forms(declared_method: str | Iterable[str] | None) -> set[str]:
