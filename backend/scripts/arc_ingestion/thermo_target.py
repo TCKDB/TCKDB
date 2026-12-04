@@ -26,8 +26,10 @@ The forms are the ones :func:`app.chemistry.resonance.resonance_forms` enumerate
 moves an unpaired electron, an anion's charge or a cation's along an alternating bond (RDKit's
 ``ResonanceMolSupplier`` returns allyl as one structure). Of the forms reached, only those
 with the fewest formal charges count, so a zwitterionic drawing reads as the neutral molecule
-it draws. A system too large to enumerate is read by a narrower guard: a bond from a radical
-centre to an atom of a C=C double bond or an aromatic ring is not a rotor.
+it draws. A system too large to enumerate is read by a narrower guard on the molecule as written: a bond
+from a radical centre to an atom of a C=C, C=N or C=O double bond or an aromatic ring is not a rotor, and
+nothing else is reconsidered. In that fallback the answer can depend on the drawing: a capped molecule with a
+formamide group counts one rotor more drawn neutral (``NC=O``) than drawn as a zwitterion (``[NH+]=C[O-]``).
 """
 
 from __future__ import annotations
@@ -68,21 +70,25 @@ def _is_linear_centre(atom: Chem.Atom) -> bool:
     return 3.0 in orders or orders.count(2.0) >= 2
 
 
-def _is_alkene_or_aromatic(atom: Chem.Atom) -> bool:
-    """Whether the atom is aromatic or a carbon of a C=C double bond."""
+_PI_PAIRS = frozenset({("C", "C"), ("C", "N"), ("C", "O")})
+
+
+def _is_pi_atom(atom: Chem.Atom) -> bool:
+    """Whether the atom is aromatic or an atom of a C=C, C=N or C=O double bond."""
     if atom.GetIsAromatic():
         return True
-    return atom.GetSymbol() == "C" and any(
-        bond.GetBondType() == Chem.BondType.DOUBLE and bond.GetOtherAtom(atom).GetSymbol() == "C"
+    return any(
+        bond.GetBondType() == Chem.BondType.DOUBLE
+        and tuple(sorted((atom.GetSymbol(), bond.GetOtherAtom(atom).GetSymbol()))) in _PI_PAIRS
         for bond in atom.GetBonds()
     )
 
 
 def _radical_beside_pi(bond: Chem.Bond) -> bool:
-    """Whether the bond joins a radical centre to an atom of a C=C double bond or an aromatic ring."""
+    """Whether the bond joins a radical centre to an atom of a C=C, C=N or C=O double bond or an aromatic ring."""
     begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
     return any(
-        radical.GetNumRadicalElectrons() > 0 and _is_alkene_or_aromatic(other)
+        radical.GetNumRadicalElectrons() > 0 and _is_pi_atom(other)
         for radical, other in ((begin, end), (end, begin))
     )
 
@@ -117,8 +123,8 @@ def structural_rotor_count(mol: Chem.Mol) -> int:
     A bond counts when its two atoms each carry another atom and are not linear
     centres, unless it is a double bond in some resonance form of the molecule
     (allyl, pentadienyl, benzyl, a radical centre next to C=O or C=N, an enolate). A molecule with
-    too many forms to enumerate is read as written, and loses only the bonds that join a radical centre to a
-    C=C or aromatic atom.
+    too many forms to enumerate is read as written, and loses only the bonds that join a radical centre to an atom
+    of a C=C, C=N or C=O double bond or an aromatic ring.
 
     :param mol: A molecule with explicit hydrogens.
     """

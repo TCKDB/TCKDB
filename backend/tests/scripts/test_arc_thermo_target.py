@@ -145,6 +145,41 @@ def test_a_molecule_with_too_many_forms_to_enumerate_keeps_the_radical_beside_pi
     )
 
 
+@pytest.mark.parametrize(
+    ("name", "smiles", "rotors"),
+    [
+        # Six benzyl-type radicals in a row: the radical-to-ring bonds are delocalised; the five ring-to-CH2 bonds
+        # and the six CH2-to-radical bonds are rotors.
+        ("aromatic ring", "".join(["C[CH]c1ccccc1"] * 6), 11),
+        # Ten acyl-methyl radicals: every bond beside a radical centre is delocalised but the last, to a methyl.
+        ("C=O", "".join(["C(=O)[CH]"] * 10) + "C", 1),
+        ("C=N", "".join(["C(=N)[CH]"] * 10) + "C", 1),
+    ],
+)
+def test_the_capped_fallback_leaves_out_a_radical_beside_an_aromatic_ring_a_carbonyl_or_an_imine(name, smiles, rotors):
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    assert resonance_forms(mol)[1], f"{name}: the molecule must be too large to enumerate"
+    assert structural_rotor_count(mol) == rotors, name
+
+
+def test_the_capped_fallback_can_depend_on_how_the_species_is_drawn():
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    spacer = "".join(["C=C[CH]C"] * 10)
+    counts = {}
+    for drawn, group in (("neutral", "NC=O"), ("zwitterion", "[NH+]=C[O-]")):
+        mol = Chem.AddHs(Chem.MolFromSmiles(spacer + group))
+        assert resonance_forms(mol)[1]
+        counts[drawn] = structural_rotor_count(mol)
+    assert counts == {"neutral": 21, "zwitterion": 20}
+
+
 def test_the_table_writes_every_species_more_than_one_way_where_it_has_one():
     multiple = [name for name, _, written in _ROTORS if len(set(written)) > 1]
     assert len(multiple) >= 10
