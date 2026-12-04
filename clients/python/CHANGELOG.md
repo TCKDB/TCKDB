@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.239.0 - 2026-12-04
+
+- `search_reactions` takes `reactant_entry_refs` and `product_entry_refs`: species entries (`spe_...`) named as the reactants and products. `entry_orientation` of a record is then `"as_queried"` or `"opposite"` by those entries.
+- `entry_orientation` has a fourth value, `"stereo_only"`: the entry's two sides are different entries of one species (Z-but-2-ene to E-but-2-ene), which a query that names species cannot orient. `"symmetric"` is for sides that are the same species entries.
+
 ## 0.238.0 - 2026-12-04
 
 The `tckdb-schemas` window moves to `<0.193`. `rejection_codes` gains `reference_record_not_approvable`, `submission_has_no_approvable_record` and `approved_record_basis_lost`.

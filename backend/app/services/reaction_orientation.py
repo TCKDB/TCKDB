@@ -6,14 +6,14 @@ A reaction entry keeps the orientation its depositor wrote; a kinetics record's 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Hashable, Iterable
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models.common import KineticsDirection, RateOrientationBasis, ReactionRole, SideRelation
+from app.db.models.common import EntryOrientation, KineticsDirection, RateOrientationBasis, ReactionRole, SideRelation
 from app.db.models.reaction import ReactionEntry, ReactionEntryStructureParticipant
 from app.db.models.species import SpeciesEntry
 from app.schemas.entities.kinetics import KineticsRead
@@ -105,6 +105,38 @@ def relation(a: Sides, b: Sides) -> SideRelation:
     return SideRelation.unrelated
 
 
+def same_species_orientation(entry_reactants: Sequence[Hashable], entry_products: Sequence[Hashable]) -> EntryOrientation:
+    """The reading of an entry whose two sides hold the same species, given its sides as species-entry ids.
+
+    ``symmetric`` when the sides are the same species entries; ``stereo_only`` when they are different entries of the
+    species, which a query that names species cannot tell apart.
+    """
+    return EntryOrientation.symmetric if Counter(entry_reactants) == Counter(entry_products) else EntryOrientation.stereo_only
+
+
+def named_entry_orientation(
+    entry_reactants: Sequence[Hashable],
+    entry_products: Sequence[Hashable],
+    named_reactants: Sequence[Hashable],
+    named_products: Sequence[Hashable],
+) -> EntryOrientation | None:
+    """How an entry is written relative to the species entries a query names; ``None`` when they do not decide it.
+
+    Every sequence holds species-entry ids. The entry is written as queried when the named reactant entries are among
+    its reactants and the named product entries among its products, opposite when the swap fits, ``symmetric`` when
+    both fit (it holds the named entries on both sides). A side the query leaves empty constrains nothing.
+    """
+    as_written = set(named_reactants) <= set(entry_reactants) and set(named_products) <= set(entry_products)
+    swapped = set(named_reactants) <= set(entry_products) and set(named_products) <= set(entry_reactants)
+    if as_written and swapped:
+        return EntryOrientation.symmetric
+    if as_written:
+        return EntryOrientation.as_queried
+    if swapped:
+        return EntryOrientation.opposite
+    return None
+
+
 def stoichiometries(side: Iterable[Hashable]) -> tuple[int, ...]:
     """The stoichiometric coefficients of one side, sorted."""
     return tuple(sorted(Counter(side).values()))
@@ -180,10 +212,12 @@ __all__ = [
     "entry_ref_sides",
     "entry_sides",
     "kinetics_reads",
+    "named_entry_orientation",
     "orientation",
     "participant_sides",
     "rate_orientation",
     "rate_orientations",
     "relation",
+    "same_species_orientation",
     "stoichiometries",
 ]

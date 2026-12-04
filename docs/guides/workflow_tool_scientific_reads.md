@@ -426,8 +426,11 @@ Each record carries:
   `reaction_family` and `reaction_family_source_note`; depositor text, not a
   TCKDB family
 - `entry_orientation` — how the entry is written relative to the query:
-  `as_queried`, `opposite` or `symmetric` (its two sides are the same species);
-  null when the query names neither side
+  `as_queried`, `opposite`, `symmetric` (its two sides are the same species
+  entries) or `stereo_only` (its two sides are different entries of one species,
+  such as Z-but-2-ene to E-but-2-ene); null when the query names neither side.
+  `reactant_entry_refs` / `product_entry_refs` name species entries by ref and
+  orient each record at entry level
 - `reactants`, `products` — participant lists with `species_entry_id`,
   `species_entry_ref`, `smiles`, `participant_index`
 - `availability` — boolean flags + counts (kinetics, transition state,

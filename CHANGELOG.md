@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A Z to E isomerisation entry reads `stereo_only` (Unreleased)
+
+- Lookup and search no longer label an entry between two entries of one species `symmetric`. By species it reads `stereo_only`; `symmetric` stays for sides that are the same species entries.
+- `GET /api/v1/lookup/reaction`, `GET /api/v1/lookup/reaction-kinetics`, `GET` and `POST /api/v1/scientific/reactions/search` take `reactant_entry_refs` and `product_entry_refs` (species entry public refs). A query that names entries gets `as_queried` or `opposite` from them.
+- Schema: none. `EntryOrientation` gains `stereo_only`; clients that switch over `entry_orientation` or `orientation_vs_query` need the new value. `tckdb-client` 0.239.0.
+
 ## Approval needs calculations with output files (Unreleased)
 
 - **Breaking for curators.** A statmech, thermo, kinetics, transport or network solve record can be approved only when it is backed by calculations with an output log for every required role. Any other is refused with 409 `reference_record_not_approvable`; it can still be rejected or deprecated. The record is checked again inside the approving request.

@@ -199,7 +199,8 @@ class ReactionRecord(TypedDict, total=False):
     reaction_ref: Required[str]
     reaction_entry_ref: Required[str]
     equation: Required[str]
-    #: How this entry is written relative to the query: ``as_queried``, ``opposite`` or ``symmetric``; ``None``
+    #: How this entry is written relative to the query: ``as_queried``, ``opposite``, ``symmetric`` (its two sides are
+    #: the same species entries) or ``stereo_only`` (its two sides are different entries of one species); ``None``
     #: when the query names neither side.
     entry_orientation: Required[str | None]
     review: Required[JSONDict]

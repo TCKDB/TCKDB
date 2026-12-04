@@ -31,6 +31,8 @@ def reaction_search_get(
     session: Session = Depends(get_db),
     reactants: list[str] | None = Query(None),
     products: list[str] | None = Query(None),
+    reactant_entry_refs: list[str] | None = Query(None),
+    product_entry_refs: list[str] | None = Query(None),
     orientation: ReactionOrientationQuery = Query(ReactionOrientationQuery.any),
     match: ReactionMatchMode = Query(ReactionMatchMode.contains),
     family: str | None = Query(None),
@@ -51,6 +53,10 @@ def reaction_search_get(
     order. ``orientation`` (``as_queried``, ``opposite``, default ``any``) says how a returned entry may be
     written relative to the query; each record carries ``entry_orientation``. ``sort=`` is rejected (v0).
 
+    ``reactant_entry_refs`` / ``product_entry_refs`` name species entries by public ref: the reactions of their
+    species are found, and each is oriented by the named entries (``as_queried`` or ``opposite``). Named by SMILES
+    alone, an entry whose two sides are different entries of one species is ``stereo_only``.
+
     ``match=contains`` (the default) means set containment per role, so
     ``?reactants=NN`` returns every reaction with NN among its reactants and
     leaves the product side unconstrained. ``match=exact`` asks for precisely
@@ -61,6 +67,8 @@ def reaction_search_get(
         ReactionSearchRequest,
         reactants=reactants or [],
         products=products or [],
+        reactant_entry_refs=reactant_entry_refs or [],
+        product_entry_refs=product_entry_refs or [],
         orientation=orientation,
         match=match,
         family=family,

@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
 
 from app.db.models.common import EntryOrientation, ReactionOrientationQuery, RecordReviewStatus
@@ -35,6 +35,8 @@ from app.schemas.reads.scientific_common import (
     WatermarkEcho,
 )
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
+
+_PublicRef = Annotated[str, StringConstraints(max_length=_MAX_PUBLIC_REF_LENGTH)]
 
 
 class ReactionMatchMode(str, Enum):
@@ -86,6 +88,11 @@ class ReactionSearchRequest(BaseModel):
         default_factory=list,
         max_length=_MAX_PARTICIPANTS_PER_REACTION,
     )
+    #: Species entries (public refs) the reactants / products are, each beside the SMILES of the same side. A ref
+    #: finds the reactions of its species and orients each result at entry level: ``as_queried`` or ``opposite`` by
+    #: whether the named entries are among the entry's reactants and products, the way they are named.
+    reactant_entry_refs: list[_PublicRef] = Field(default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION)
+    product_entry_refs: list[_PublicRef] = Field(default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION)
     orientation: ReactionOrientationQuery = ReactionOrientationQuery.any
     match: ReactionMatchMode = ReactionMatchMode.contains
     family: str | None = Field(default=None, max_length=_MAX_FAMILY_LENGTH)

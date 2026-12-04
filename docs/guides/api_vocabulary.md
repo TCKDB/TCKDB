@@ -60,11 +60,11 @@ Three things are deliberately absent:
 
 | Kind of token | Count | Read from |
 | --- | --- | --- |
-| Status, badge and query words | 121 | 28 enums, declared in `backend/app/glossary/declarations.py` |
+| Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
 | Refusal codes a caller can receive | 432 | `backend/app/api/code_catalogue.py` |
-| **total** | **772** | |
+| **total** | **773** | |
 
 ## How a record is named
 
@@ -541,7 +541,8 @@ How the returned reaction entry is written, relative to your query. It is presen
 | --- | --- |
 | `as_queried` | The entry is written as you asked: what you gave as reactants are its reactants. |
 | `opposite` | The entry is written the other way round: **what you gave as reactants are its products.** |
-| `symmetric` | The entry's two sides hold the same species, each as often, so there is no way round to tell. |
+| `symmetric` | The entry's two sides hold the same species entries, each as often, so there is no way round to tell. |
+| `stereo_only` | The entry's two sides are the same species but different species entries (Z-but-2-ene to E-but-2-ene), so a query that names species cannot say which way round it is written. Name the species entries with `reactant_entry_refs` / `product_entry_refs` to get `as_queried` or `opposite`. |
 
 > Search `reactants=NN` and one of the results is `[NH2] + [NH2] = NN` with `entry_orientation: "opposite"`. Nothing is wrong: that entry writes NN as a **product**. What `entry_orientation` does **not** tell you is which way round the rate coefficients on a record run: a kinetics record carries its own `direction` (below), stated relative to the entry as written, and `rate_orientation` spells out the side it consumes and the side it produces.
 
