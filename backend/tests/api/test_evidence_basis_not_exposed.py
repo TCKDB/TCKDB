@@ -21,15 +21,21 @@ def _named(text: str) -> list[str]:
     return [token for token in _TOKENS if token in text]
 
 
-#: The only response models that name the basis: a record a submission approval left as it was.
-_NAMING_MODELS = ["EvidenceBasis", "SubmissionUnapprovedRecordRead"]
+#: The only response models that name the basis: the reads of a submission, shown to its depositor and to curators,
+#: on a record its approval left as it was and on its record links.
+_NAMING_MODELS = [
+    "EvidenceBasis",
+    "SubmissionLeftOutRecordRead",
+    "SubmissionRecordLinkRead",
+    "SubmissionUnapprovedRecordRead",
+]
 
 
 def _naming_models(document: dict) -> list[str]:
     return sorted(name for name, schema in document["components"]["schemas"].items() if _named(json.dumps(schema)))
 
 
-def test_the_openapi_document_and_its_golden_name_the_basis_only_on_an_approval_skip(client) -> None:
+def test_the_openapi_document_and_its_golden_name_the_basis_only_on_submission_reads(client) -> None:
     live = client.get("/openapi.json")
     assert live.status_code == 200
     for document in (live.json(), json.loads(_GOLDEN.read_text())):
