@@ -115,6 +115,14 @@ class SubmissionKeptRecordRead(BaseModel):
     record_ref: str | None = None
 
 
+class SubmissionLeftCalculationRead(BaseModel):
+    """A calculation of a superseded submission that an approval left as it was, named by public ref."""
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+    review_status: RecordReviewStatus
+
+
 class SubmissionRecordAwaitingApprovalRead(BaseModel):
     """A linked record of an approved submission that is not reviewed or under review, named by public ref."""
 
@@ -163,12 +171,16 @@ class SubmissionApproveRead(SubmissionRead):
     ``superseded_records_kept`` lists the approved records of a superseded
     submission that no record of this one replaces, when the approval skipped
     a product record: they stay approved until a curator deprecates them.
+    ``calculations_left_in_place`` lists the calculations of a superseded
+    submission whose review status does not allow ``deprecated`` (under
+    review); they keep it.
     """
 
     approved_record_count: int = 0
     skipped_record_count: int = 0
     skipped_records: list[SubmissionUnapprovedRecordRead] = Field(default_factory=list)
     superseded_records_kept: list[SubmissionKeptRecordRead] = Field(default_factory=list)
+    calculations_left_in_place: list[SubmissionLeftCalculationRead] = Field(default_factory=list)
 
 
 class SubmissionRejectRead(SubmissionRead):

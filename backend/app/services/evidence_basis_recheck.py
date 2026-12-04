@@ -24,11 +24,17 @@ review status. When the derived basis of an approved record is no longer an
 approvable one, nothing is stamped and the triggering write is refused
 (``approved_record_basis_lost``).
 
-Concurrency. The calculations, the records followed through and the review
-rows are locked ``FOR UPDATE`` before the derivation. A transaction that adds a
-row citing one of them waits for this one or is waited for, and two rechecks of
-one record run one after the other, so each derives from everything committed
-before it.
+Concurrency. The dependents are found without locking anything
+(:func:`dependents_of_calculations` takes no row lock). :func:`lock_dependents_of_calculations`
+then locks every row the walk reached (the calculations, the records followed
+through, the product records) ``FOR UPDATE`` in one order, by table name and id,
+which is the order approvals take record roots in, and walks again: a row that
+appeared meanwhile cannot have been locked in order, so the locks are released
+(a savepoint) and the whole set is locked again, from the start, with the rows
+found so far. A transaction that adds a row citing one of them waits for this
+one or is waited for, and two rechecks of one record run one after the other,
+so each derives from everything committed before it. The review rows are locked
+after the roots, by :func:`app.services.review_row_locks.lock_reviews`.
 
 ``backend/tests/invariants/test_evidence_basis_writers.py`` fails when the
 derivation reads a table, a calculation column or an artifact writer that is
@@ -90,8 +96,9 @@ COMPOSITE_INPUT: tuple[str, str, str] = ("calc_composite_input", "calculation_id
 class RecordLink:
     """Records of ``dependent_type`` read rows of the ``source_type`` record they name.
 
-    ``dependents`` selects the dependent ids and ``lock`` the rows a new
-    dependent would have to reference, both for ``:ids`` of the source type.
+    ``dependents`` selects the dependent ids and ``lock`` the ids of the rows
+    of ``lock_table`` a new dependent would have to reference, both for ``:ids``
+    of the source type.
     ``sources`` selects ``(dependent id, source id)`` for ``:ids`` of the
     dependent type. ``column`` is the ``(table, column)`` holding the reference.
     """
@@ -101,6 +108,7 @@ class RecordLink:
     column: tuple[str, str]
     dependents: str
     lock: str
+    lock_table: str
     sources: str
 
 
@@ -111,7 +119,8 @@ RECORD_LINKS: tuple[RecordLink, ...] = (
         T.network_solve,
         ("network_solve", "network_id"),
         "SELECT s.id FROM network_solve s WHERE s.network_id = ANY(:ids)",
-        "SELECT n.id FROM network n WHERE n.id = ANY(:ids) ORDER BY n.id FOR UPDATE",
+        "SELECT n.id FROM network n WHERE n.id = ANY(:ids)",
+        "network",
         "SELECT s.id, s.network_id FROM network_solve s WHERE s.id = ANY(:ids)",
     ),
     RecordLink(
@@ -119,7 +128,8 @@ RECORD_LINKS: tuple[RecordLink, ...] = (
         T.thermo,
         ("thermo", "statmech_id"),
         "SELECT t.id FROM thermo t WHERE t.statmech_id = ANY(:ids)",
-        "SELECT s.id FROM statmech s WHERE s.id = ANY(:ids) ORDER BY s.id FOR UPDATE",
+        "SELECT s.id FROM statmech s WHERE s.id = ANY(:ids)",
+        "statmech",
         "SELECT t.id, t.statmech_id FROM thermo t WHERE t.id = ANY(:ids) AND t.statmech_id IS NOT NULL",
     ),
     RecordLink(
@@ -128,13 +138,15 @@ RECORD_LINKS: tuple[RecordLink, ...] = (
         ("kinetics", "network_kinetics_id"),
         "SELECT k.id FROM kinetics k JOIN network_kinetics nk ON nk.id = k.network_kinetics_id "
         "WHERE nk.solve_id = ANY(:ids)",
-        "SELECT nk.id FROM network_kinetics nk WHERE nk.solve_id = ANY(:ids) ORDER BY nk.id FOR UPDATE",
+        "SELECT nk.id FROM network_kinetics nk WHERE nk.solve_id = ANY(:ids)",
+        "network_kinetics",
         "SELECT k.id, nk.solve_id FROM kinetics k JOIN network_kinetics nk ON nk.id = k.network_kinetics_id "
         "WHERE k.id = ANY(:ids)",
     ),
 )
 
-_LOCK_CALCULATIONS = text("SELECT c.id FROM calculation c WHERE c.id = ANY(:ids) ORDER BY c.id FOR UPDATE")
+#: How many times the walk is repeated when rows appeared between it and the locks.
+_WALK_ATTEMPTS = 3
 
 _COMPOSITES_OF = text(
     "SELECT DISTINCT i.{composite} FROM {table} i WHERE i.{input} = ANY(:ids)".format(
@@ -177,38 +189,100 @@ class BasisTransition:
     derived: EvidenceBasis
 
 
-def _follow_record_links(session: Session, found: Records, *, lock: bool) -> None:
+class DependentsChanged(RuntimeError):
+    """Rows that a recheck reads kept appearing while it tried to lock them; the request can be retried."""
+
+
+Rows = set[tuple[str, int]]
+
+
+def _follow_record_links(session: Session, found: Records, rows: Rows | None) -> None:
     for link in RECORD_LINKS:
         ids = sorted(found.get(link.source_type, ()))
         if not ids:
             continue
-        if lock:
-            session.execute(text(link.lock), {"ids": ids})
+        if rows is not None:
+            rows.update((link.lock_table, row_id) for row_id in session.scalars(text(link.lock), {"ids": ids}))
         dependents = set(session.scalars(text(link.dependents), {"ids": ids}))
         if dependents:
             found[link.dependent_type] |= dependents
 
 
-def dependents_of_calculations(session: Session, calculation_ids: Iterable[int], *, lock: bool = False) -> Records:
+def _walk(session: Session, calculation_ids: Iterable[int], rows: Rows | None) -> Records:
+    """The dependents of the calculations; with ``rows`` also every ``(table, id)`` a recheck of them must lock."""
+    found: Records = defaultdict(set)
+    ids = sorted(set(calculation_ids))
+    if not ids:
+        return found
+    composites = sorted(set(session.scalars(_COMPOSITES_OF, {"ids": ids})) - set(ids))
+    for record_type, record_id in session.execute(_CITING, {"ids": ids + composites}):
+        found[SubmissionRecordType(record_type)].add(record_id)
+    _follow_record_links(session, found, rows)
+    if rows is not None:
+        rows.update(("calculation", calculation_id) for calculation_id in ids + composites)
+        rows.update((record_type.value, record_id) for record_type, record_ids in found.items() for record_id in record_ids)
+    return found
+
+
+def dependents_of_calculations(session: Session, calculation_ids: Iterable[int]) -> Records:
     """The product records whose basis reads one of the calculations, directly or not.
 
     A fixed number of statements whatever the number of dependents: the
     composites that take a calculation as input, one union over
     :data:`CALCULATION_LINKS`, and one per :data:`RECORD_LINKS` entry reached.
-    With ``lock`` the calculations and the records followed through are locked.
+    Takes no row lock.
     """
-    found: Records = defaultdict(set)
+    return _walk(session, calculation_ids, None)
+
+
+def lock_dependents_of_calculations(session: Session, calculation_ids: Iterable[int]) -> Records:
+    """:func:`dependents_of_calculations`, with every row the walk reached locked in the one order.
+
+    The rows are locked by table name, then id, one statement per table. A
+    second walk, after the locks, finds out whether a row appeared meanwhile;
+    if so the locks are released with their savepoint and the larger set is
+    locked again from the start, so no lock is ever taken after one that sorts
+    later.
+
+    :raises DependentsChanged: the set kept growing for ``_WALK_ATTEMPTS`` walks.
+    """
     ids = sorted(set(calculation_ids))
-    if not ids:
-        return found
-    if lock:
-        session.execute(_LOCK_CALCULATIONS, {"ids": ids})
-    composites = sorted(set(session.scalars(_COMPOSITES_OF, {"ids": ids})) - set(ids))
-    if composites and lock:
-        session.execute(_LOCK_CALCULATIONS, {"ids": composites})
-    for record_type, record_id in session.execute(_CITING, {"ids": ids + composites}):
-        found[SubmissionRecordType(record_type)].add(record_id)
-    _follow_record_links(session, found, lock=lock)
+    known: Rows = set()
+    for _ in range(_WALK_ATTEMPTS):
+        savepoint = session.begin_nested()
+        try:
+            rows: Rows = set()
+            _walk(session, ids, rows)
+            wanted = rows | known
+            by_table: dict[str, list[int]] = defaultdict(list)
+            for table, row_id in wanted:
+                by_table[table].append(row_id)
+            for table in sorted(by_table):
+                session.execute(
+                    text(f"SELECT id FROM {table} WHERE id = ANY(:ids) ORDER BY id FOR UPDATE"),
+                    {"ids": sorted(by_table[table])},
+                )
+            again: Rows = set()
+            found = _walk(session, ids, again)
+            if again <= wanted:
+                savepoint.commit()
+                return found
+        except BaseException:
+            savepoint.rollback()
+            raise
+        savepoint.rollback()
+        known = wanted | again
+    raise DependentsChanged("rows the recheck reads kept changing while it locked them")
+
+
+def dependents_of_record(session: Session, record_type: SubmissionRecordType, record_id: int) -> Records:
+    """The other product records whose basis reads rows of this record."""
+    if record_type is T.calculation:
+        return dependents_of_calculations(session, [record_id])
+    found: Records = defaultdict(set)
+    found[record_type].add(record_id)
+    _follow_record_links(session, found, None)
+    del found[record_type]
     return found
 
 
@@ -263,17 +337,6 @@ def calculations_read_by(
             read |= inputs.get(calculation_id, set())
         out[origin] = read
     return out
-
-
-def dependents_of_record(session: Session, record_type: SubmissionRecordType, record_id: int) -> Records:
-    """The other product records whose basis reads rows of this record."""
-    if record_type is T.calculation:
-        return dependents_of_calculations(session, [record_id])
-    found: Records = defaultdict(set)
-    found[record_type].add(record_id)
-    _follow_record_links(session, found, lock=False)
-    del found[record_type]
-    return found
 
 
 def recheck_records(
@@ -344,7 +407,7 @@ def recheck_dependents_of_calculations(session: Session, calculation_ids: Iterab
     :returns: the review rows whose stored value was replaced by a different one.
     """
     session.flush()
-    return recheck_records(session, dependents_of_calculations(session, calculation_ids, lock=True))
+    return recheck_records(session, lock_dependents_of_calculations(session, calculation_ids))
 
 
 __all__ = [
@@ -354,10 +417,12 @@ __all__ = [
     "RECORD_LINKS",
     "BasisTransition",
     "CalculationLink",
+    "DependentsChanged",
     "RecordLink",
     "dependents_of_calculations",
     "dependents_of_record",
     "keep_rechecked_basis",
+    "lock_dependents_of_calculations",
     "recheck_dependents_of_calculations",
     "recheck_records",
 ]

@@ -418,12 +418,14 @@ def approve(
     one that no record of this one replaces only when the approval skipped no
     product record. Otherwise that record stays approved and is listed in
     ``superseded_records_kept``; a curator deprecates it by hand once the
-    replacement is complete.
+    replacement is complete. A calculation of the earlier submission that is
+    under review is left as it is and listed in ``calculations_left_in_place``.
     """
     summary = body.summary if body is not None else None
     skipped: list[dict[str, str]] = []
     approved: list = []
     kept: list[dict[str, str]] = []
+    left: list[dict[str, str]] = []
     submission = approve_submission(
         session,
         submission_id=submission_id,
@@ -432,6 +434,7 @@ def approve(
         skipped_out=skipped,
         approved_out=approved,
         kept_out=kept,
+        left_out=left,
     )
     read = SubmissionRead.model_validate(submission)
     return SubmissionApproveRead(
@@ -440,6 +443,7 @@ def approve(
         skipped_record_count=len(skipped),
         skipped_records=skipped,
         superseded_records_kept=kept,
+        calculations_left_in_place=left,
     )
 
 

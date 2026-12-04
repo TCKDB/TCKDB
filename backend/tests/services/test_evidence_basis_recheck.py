@@ -27,6 +27,7 @@ from app.services.consistency.evidence_basis import compare_evidence_basis
 from app.services.evidence_basis_recheck import (
     dependents_of_calculations,
     dependents_of_record,
+    lock_dependents_of_calculations,
     recheck_dependents_of_calculations,
     recheck_records,
 )
@@ -234,13 +235,43 @@ def test_the_dependents_lookup_runs_a_fixed_number_of_statements(db_session, dep
 
     event.listen(connection, "before_cursor_execute", record)
     try:
-        found = dependents_of_calculations(db_session, [calc.id], lock=True)
+        found = dependents_of_calculations(db_session, [calc.id])
     finally:
         event.remove(connection, "before_cursor_execute", record)
 
     assert {kind: len(ids) for kind, ids in found.items()} == {T.statmech: dependents, T.thermo: dependents}
-    # Lock the calculation, its composites, the citing rows, then lock and follow the statmech records.
-    assert len(statements) == 5
+    # The composites, the citing rows, the thermo records of the statmech records; and no lock.
+    assert len(statements) == 3
+    assert not [statement for statement in statements if "FOR UPDATE" in statement]
+
+
+@pytest.mark.parametrize("dependents", [1, 40])
+def test_the_locking_lookup_runs_a_fixed_number_of_statements(db_session, dependents) -> None:
+    entry = _entry(db_session)
+    calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
+    for _ in range(dependents):
+        statmech = make_statmech(db_session, species_entry=entry)
+        attach_statmech_source_calculation(db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.sp)
+        make_thermo_scalar(db_session, species_entry=entry, statmech_id=statmech.id)
+
+    statements: list[str] = []
+    connection = db_session.connection()
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(" ".join(statement.split()))
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        found = lock_dependents_of_calculations(db_session, [calc.id])
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+    assert {kind: len(ids) for kind, ids in found.items()} == {T.statmech: dependents, T.thermo: dependents}
+    locked = [statement.split(" FROM ", 1)[1].split()[0] for statement in statements if statement.endswith("FOR UPDATE")]
+    # One statement per table, by table name, whatever the number of dependents.
+    assert locked == ["calculation", "statmech", "thermo"]
+    # A walk with its lock-row selects, the three locks, a second walk, and the savepoint and its release.
+    assert len(statements) == 13
 
 
 # ---------------------------------------------------------------------------
@@ -581,8 +612,9 @@ def test_a_recheck_locks_the_calculation_the_statmech_followed_through_and_the_r
         for statement in statements
         if statement.endswith(("FOR UPDATE", "FOR UPDATE OF r"))
     ]
-    # The calculation and what the statmech was followed through, then the roots and the review rows of the records.
-    assert locked == ["calculation", "statmech", "statmech", "thermo", "record_review"]
+    # The calculation, the statmech and the thermo records, by table name; then the same roots again as the review rows are
+    # locked, then the review rows.
+    assert locked == ["calculation", "statmech", "thermo", "statmech", "thermo", "record_review"]
 
 
 def test_a_record_without_a_review_row_is_left_alone(db_session) -> None:

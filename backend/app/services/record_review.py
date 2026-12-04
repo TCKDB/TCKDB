@@ -733,7 +733,11 @@ class ReviewChains:
 
 
 def lock_review_chains(
-    session: Session, keys: Iterable[_RecordKey], *, through_submissions: Iterable[int] | None = None
+    session: Session,
+    keys: Iterable[_RecordKey],
+    *,
+    through_submissions: Iterable[int] | None = None,
+    also: Iterable[_RecordKey] = (),
 ) -> ReviewChains:
     """Lock the review rows an approval of ``keys`` judges or changes, before it reads them.
 
@@ -743,7 +747,8 @@ def lock_review_chains(
     carry. Two approvals on one chain therefore run one after the other. The
     rows are locked by one statement, ordered by record type and id, after the
     roots of all of them. ``through_submissions`` names the submissions whose
-    records replace others although they are not yet approved.
+    records replace others although they are not yet approved, and ``also``
+    the records the caller will change next, which are locked with the rest.
 
     :raises DomainError: when a record of ``keys`` does not exist.
     """
@@ -785,6 +790,7 @@ def lock_review_chains(
     )
     for calculations in carried.values():
         seen |= {(SubmissionRecordType.calculation, calculation_id) for calculation_id in calculations}
+    seen |= set(also)
     found = lock_record_roots(session, seen)
     for key in keys:
         if key[0].value in scientific_root_tables() and key not in found:
@@ -822,49 +828,62 @@ def _deprecate_replaced(
         )
         .order_by(RecordReview.record_type, RecordReview.record_id)
     ).all()
+    leaving = {(record_type, record_id) for record_type, record_id in standing} & through
+    calculations = set().union(*(chains.carried.get(key, set()) for key in leaving)) if leaving else set()
+    movable: set[int] = set()
+    left: dict[int, RecordReviewStatus] = {}
+    if calculations:
+        readers = dependents_of_calculations(session, calculations)
+        live = {
+            key
+            for key in approved_or_open(
+                session, ((record_type, record_id) for record_type, ids in readers.items() for record_id in ids)
+            )
+            if key not in leaving
+        }
+        held = set().union(*calculations_read_by(session, _by_type(live)).values()) if live else set()
+        statuses = dict(
+            session.execute(
+                select(RecordReview.record_id, RecordReview.status).where(
+                    RecordReview.record_type == SubmissionRecordType.calculation,
+                    RecordReview.record_id.in_(sorted(calculations - held)),
+                )
+            ).all()
+        )
+        for calculation_id, current in statuses.items():
+            if RecordReviewStatus.deprecated in _ALLOWED_TRANSITIONS.get(current, frozenset()):
+                movable.add(calculation_id)
+            elif current is not RecordReviewStatus.deprecated:
+                left[calculation_id] = current
+    left_refs = resolve_record_public_refs(
+        session, [(SubmissionRecordType.calculation, calculation_id) for calculation_id in sorted(left)]
+    )
     for record_type, record_id in standing:
+        stays = sorted(
+            left_refs[(SubmissionRecordType.calculation, calculation_id)]
+            for calculation_id in chains.carried.get((record_type, record_id), set()) & set(left)
+            if (SubmissionRecordType.calculation, calculation_id) in left_refs
+        )
         set_record_review_status(
             session,
             record_type=record_type,
             record_id=record_id,
             status=RecordReviewStatus.deprecated,
             actor=actor,
-            note="Deprecated by the approval of the record that supersedes it.",
+            note="Deprecated by the approval of the record that supersedes it."
+            + (f" Calculations left as they are, under review: {', '.join(stays)}." if stays else ""),
+            reviews_locked=True,
         )
-    leaving = {(record_type, record_id) for record_type, record_id in standing} & through
-    calculations = set().union(*(chains.carried.get(key, set()) for key in leaving)) if leaving else set()
-    if not calculations:
-        return
-    readers = dependents_of_calculations(session, calculations)
-    live = {
-        key
-        for key in approved_or_open(
-            session, ((record_type, record_id) for record_type, ids in readers.items() for record_id in ids)
+    for calculation_id in sorted(movable):
+        set_record_review_status(
+            session,
+            record_type=SubmissionRecordType.calculation,
+            record_id=calculation_id,
+            status=RecordReviewStatus.deprecated,
+            actor=actor,
+            note="Deprecated by the approval of the record that supersedes the record it backs.",
+            reviews_locked=True,
         )
-        if key not in leaving
-    }
-    held = set().union(*calculations_read_by(session, _by_type(live)).values()) if live else set()
-    movable = calculations - held
-    if not movable:
-        return
-    statuses = dict(
-        session.execute(
-            select(RecordReview.record_id, RecordReview.status).where(
-                RecordReview.record_type == SubmissionRecordType.calculation,
-                RecordReview.record_id.in_(sorted(movable)),
-            )
-        ).all()
-    )
-    for calculation_id in sorted(statuses):
-        if RecordReviewStatus.deprecated in _ALLOWED_TRANSITIONS.get(statuses[calculation_id], frozenset()):
-            set_record_review_status(
-                session,
-                record_type=SubmissionRecordType.calculation,
-                record_id=calculation_id,
-                status=RecordReviewStatus.deprecated,
-                actor=actor,
-                note="Deprecated by the approval of the record that supersedes the record it backs.",
-            )
 
 
 def approved_or_open(session: Session, keys: Iterable[_RecordKey]) -> set[_RecordKey]:
@@ -1208,6 +1227,7 @@ def set_record_review_status(
     restamp_exempt: bool = False,
     basis_rechecked: bool = False,
     chains: Optional[ReviewChains] = None,
+    reviews_locked: bool = False,
 ) -> RecordReview:
     """Curator/admin-gated transition of one record's review status.
 
@@ -1228,7 +1248,7 @@ def set_record_review_status(
     already-approved record untouched. A product record is approved only on an
     approvable evidence basis (``reference_record_not_approvable``, 409);
     ``basis_rechecked`` says the caller derived the basis of its whole batch
-    again in this transaction. An approval locks the review rows of the
+    again in this transaction, and ``reviews_locked`` that it holds the roots and review rows of its whole batch. An approval locks the review rows of the
     record's supersession chain before it judges them, and deprecates the
     approved records it replaces; ``chains`` says the caller holds those locks
     for its whole batch and deprecates afterwards. Other
@@ -1269,6 +1289,10 @@ def set_record_review_status(
     own_chains: Optional[ReviewChains] = None
     if status is RecordReviewStatus.approved and chains is None:
         own_chains = lock_review_chains(session, [(record_type, record_id)])
+    elif chains is None and not reviews_locked:
+        # Whatever the target status: the database takes the record's root when its review row is updated, so the
+        # root and the row are locked here, in the one order, before the row is touched.
+        lock_reviews(session, [(record_type, record_id)])
 
     if (
         restamp_exempt
@@ -1371,7 +1395,7 @@ def bulk_set_record_review_status(
         # receiving targets in opposite orders.
         chains = lock_review_chains(session, keys)
         # A record before another on one chain is approved first, so the later one replaces it.
-        order.sort(key=lambda index: len(chains.replaced_by(keys[index])))
+        order.sort(key=lambda index: (len(chains.predecessors(keys[index])), len(chains.replaced.get(keys[index], []))))
         already_approved = approved_among(session, keys)
         products: dict[SubmissionRecordType, set[int]] = {}
         for target in targets:
@@ -1396,6 +1420,7 @@ def bulk_set_record_review_status(
             restamp_exempt=True,
             basis_rechecked=status is RecordReviewStatus.approved,
             chains=chains,
+            reviews_locked=True,
         )
     if chains is not None:
         _deprecate_replaced(session, [key for key in keys if key not in already_approved], chains, actor)

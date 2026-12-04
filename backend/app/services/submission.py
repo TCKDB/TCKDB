@@ -633,6 +633,26 @@ def _kept_by_skipped_replacements(
     return kept, sorted(alone & standing, key=lambda key: (key[0].value, key[1]))
 
 
+def _split_calculations_that_stay(
+    session: Session, targets: list[RecordRef]
+) -> tuple[list[RecordRef], list[dict[str, str]]]:
+    """``(targets, left)``: ``targets`` without the calculations that cannot move to ``deprecated``, and those listed."""
+    calculations = [t for t in targets if t.record_type is SubmissionRecordType.calculation]
+    stuck = blocked_transitions(session, targets=calculations, status=RecordReviewStatus.deprecated)
+    if not stuck:
+        return targets, []
+    refs = resolve_record_public_refs(session, [(t.record_type, t.record_id) for t, _ in stuck])
+    left = []
+    for target, current in stuck:
+        entry = {"record_type": target.record_type.value}
+        if (target.record_type, target.record_id) in refs:
+            entry["record_ref"] = refs[(target.record_type, target.record_id)]
+        entry["review_status"] = current.value
+        left.append(entry)
+    gone = {t for t, _ in stuck}
+    return [t for t in targets if t not in gone], left
+
+
 def _without_kept(
     session: Session, targets: list[RecordRef], kept: set[tuple[SubmissionRecordType, int]]
 ) -> list[RecordRef]:
@@ -697,6 +717,7 @@ def approve_submission(
     skipped_out: list[dict[str, str]] | None = None,
     approved_out: list[RecordRef] | None = None,
     kept_out: list[dict[str, str]] | None = None,
+    left_out: list[dict[str, str]] | None = None,
 ) -> Submission:
     """Approve a submission and flip its linked records' review state.
 
@@ -724,6 +745,12 @@ def approve_submission(
     ``kept_out`` and in the event's ``details_json.superseded_records_kept``
     as ``{record_type, record_ref}``; a curator deprecates it by hand once the
     replacement is complete.
+
+    A calculation of the prior submission whose review status cannot move to
+    ``deprecated`` (it is under review) is left as it is, as the later approval
+    of a replacement leaves it; it is listed in ``left_out`` and in the event's
+    ``details_json.calculations_left_in_place`` as ``{record_type, record_ref,
+    review_status}``.
 
     A linked record that a correction has already replaced (it has an outgoing
     supersession edge) is left as it is rather than re-approved, and is listed
@@ -773,24 +800,32 @@ def approve_submission(
     # single-record path refuses to approve it again, and refusing the whole
     # submission would leave it pending forever (the edge cannot be undone).
     targets = _record_links_as_targets(submission)
-    # The roots and review rows of every chain, locked before anything is judged.
+    deprecable: list[RecordRef] = []
+    skipped_in_use: list[dict[str, str]] = []
+    old: Submission | None = None
+    if submission.supersedes_submission_id is not None:
+        old = _require_submission(session, submission.supersedes_submission_id)
+        deprecable, skipped_in_use = _split_in_use(session, old)
+    # The roots and review rows of every chain and of every record the approval will deprecate, locked together
+    # before anything is judged: a second locking step later would take rows out of order.
     lock_review_chains(
-        session, [(t.record_type, t.record_id) for t in targets], through_submissions=[submission.id]
+        session,
+        [(t.record_type, t.record_id) for t in targets],
+        through_submissions=[submission.id],
+        also=[(t.record_type, t.record_id) for t in deprecable],
     )
     approvable, skipped = split_superseded_targets(session, targets)
     linked = approvable
     approvable, unapprovable = split_unapprovable_targets(session, approvable)
     blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
-    deprecable: list[RecordRef] = []
-    skipped_in_use: list[dict[str, str]] = []
     kept_standing: list[tuple[SubmissionRecordType, int]] = []
-    if submission.supersedes_submission_id is not None:
-        old = _require_submission(session, submission.supersedes_submission_id)
-        deprecable, skipped_in_use = _split_in_use(session, old)
+    calculations_left: list[dict[str, str]] = []
+    if old is not None:
         kept, kept_standing = _kept_by_skipped_replacements(
             session, submission, linked, approvable, unapprovable, deprecable, skipped_superseded=bool(skipped)
         )
         deprecable = _without_kept(session, deprecable, kept)
+        deprecable, calculations_left = _split_calculations_that_stay(session, deprecable)
         blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
     _refuse_blocked(
         submission,
@@ -818,6 +853,8 @@ def approve_submission(
     ]
     if kept_out is not None:
         kept_out.extend(superseded_kept)
+    if left_out is not None:
+        left_out.extend(calculations_left)
 
     standing = (
         set(
@@ -885,6 +922,7 @@ def approve_submission(
                     ("skipped_in_use_records", skipped_in_use),
                     ("skipped_unapprovable_records", skipped_unapprovable),
                     ("superseded_records_kept", superseded_kept),
+                    ("calculations_left_in_place", calculations_left),
                 )
                 if value
             }
