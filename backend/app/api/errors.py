@@ -27,12 +27,12 @@ from app.services.artifact_storage import (
     ArtifactIntegrityError,
     ArtifactStorageUnavailable,
 )
+from app.services.evidence_basis_recheck import DependentsChanged
 from app.services.idempotency import (
     IDEMPOTENCY_UNIQUE_CONSTRAINT,
     IdempotencyConflict,
     InvalidIdempotencyKey,
 )
-from app.services.evidence_basis_recheck import DependentsChanged
 from app.services.record_deletion import RecordDeletionError
 from app.workflows.rehearsal import RehearsalContended
 
