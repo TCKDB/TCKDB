@@ -73,6 +73,15 @@ joins it later; a false merge is not.
 
 The canonical key of each alias is Gaussian's keyword spelling, lower-cased.
 
+Davidson-corrected MRCI
+----------------------------------
+``mrci+q``, ``mrci(q)`` and ``mrci+q(davidson)`` key to ``mrci+davidson``: Molpro prints one Davidson-corrected
+energy and keeps it in ``ENERGD``, and its manual calls that value "mrci+q (Davidson corrected)". Molpro also prints a
+Pople-corrected energy (``ENERGP``); a Pople spelling (``mrci+p``, ``mrci+q(pople)``) is not aliased, nor is
+``mrci``, ``mrcisd`` or any F12 variant. The Davidson correction itself comes in a fixed-reference and a
+relaxed-reference form (Molpro 2025 manual, "Cluster corrections for multi-state MRCI"); no spelling here names
+either, so they are one key. Checked: the Molpro 2024/2025 and ORCA 5/6 manuals. Not checked: any other program.
+
 Named composite methods
 ----------------------------------
 ``cbsqb3``, ``rocbsqb3``, ``cbs4m`` and ``cbsapno`` (Arkane's hyphen-free
@@ -244,6 +253,45 @@ NAME_ALIASES: tuple[MethodAlias, ...] = (
             "secondary: the Zipse group's teaching pages (zipse.cup.uni-muenchen.de, "
             "'Overview of Gaussian theories') write the method literally as 'G3(MP2)B3' "
             "and describe it as G3(MP2) with Becke3LYP/6-31G(d) geometries and ZPE.",
+        ),
+    ),
+    # MRCI with the Davidson correction. The canonical key is ``mrci+davidson``, the spelling the method catalogue and
+    # the method-family table already use. A Pople correction is another quantity and has no alias. No spelling says
+    # whether the Davidson correction takes a fixed or a relaxed reference, so none is split on it.
+    MethodAlias(
+        alias="mrci+q",
+        canonical="mrci+davidson",
+        programs=None,
+        citations=(
+            "Molpro 2024 and 2025 manuals, 'Variables' and the MRCI examples: ENERGD(istate) is 'Total energy for "
+            "state istate including Davidson correction (set only in CI)', and the manual's own comment on "
+            "eda=energd is 'save mrci+q (Davidson corrected) energy'.",
+            "Molpro 2025 manual, MRCI example output: '!Cluster corrected energies ... (Davidson, relaxed "
+            "reference)' beside a separate '(Pople, relaxed reference)' line; the Pople energy is ENERGP.",
+            "ORCA 5.0.4 and 6.1 manuals, multireference CI chapter: the Davidson-corrected CI energy is written "
+            "MRCI+Q (CISD+Q in the size-consistency table).",
+        ),
+    ),
+    MethodAlias(
+        alias="mrci(q)",
+        canonical="mrci+davidson",
+        programs=None,
+        citations=(
+            "The same Davidson-corrected MRCI energy as mrci+q, written with the correction in parentheses; "
+            "Molpro's ENERGD is its value (Molpro 2025 manual, 'Variables').",
+            "Molpro 2024 manual, geometry optimisation 'VARIABLE' options: ENERGD(i) 'holds last Davidson "
+            "corrected energy for state i', next to ENERGP(i) for the Pople correction.",
+        ),
+    ),
+    MethodAlias(
+        alias="mrci+q(davidson)",
+        canonical="mrci+davidson",
+        programs=None,
+        citations=(
+            "mrci+q with the correction named: Molpro 2025 manual, ENERGD 'including Davidson correction' and "
+            "the example output line '(Davidson, relaxed reference)'.",
+            "Molpro 2024 manual, geometry optimisation 'VARIABLE' options: ENERGD(i) 'holds last Davidson "
+            "corrected energy for state i', next to ENERGP(i) for the Pople correction.",
         ),
     ),
 )
