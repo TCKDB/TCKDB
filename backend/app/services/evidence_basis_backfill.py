@@ -124,6 +124,15 @@ class Stamp:
     derived: EvidenceBasis
 
 
+#: What an operator can do about a selection that stops the plan.
+BLOCKER_REMEDIES = (
+    "withdraw each release; or, for a record whose evidence basis is 'calculations' and whose cited calculations "
+    "are not approved, attach the missing output files to those calculations so its approval is kept. Output "
+    "files cannot be attached to an approved calculation, and a record at 'none' or 'partial_calculations' cannot "
+    "gain calculations while approved: for those, withdrawing the release is the only way"
+)
+
+
 @dataclass(frozen=True)
 class Withdrawal:
     """One approved review row whose basis is not approvable. ``record_ref`` is None when the record is gone."""
@@ -216,6 +225,8 @@ class BackfillPlan:
             "draft_release_selections": len(self.selections) - len(self.blockers),
             "can_apply": not self.blockers,
         }
+        if self.blockers:
+            out["published_release_selection_remedies"] = BLOCKER_REMEDIES
         if listed:
             out["withdrawals"] = [
                 {"record_type": row.record_type.value, "record_ref": row.record_ref, "evidence_basis": row.basis.value}

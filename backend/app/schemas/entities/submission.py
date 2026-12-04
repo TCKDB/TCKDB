@@ -108,8 +108,8 @@ class SubmissionUnapprovedRecordRead(BaseModel):
     superseded_record_refs: list[str] = Field(default_factory=list)
 
 
-class SubmissionLeftOutRecordRead(BaseModel):
-    """A linked record of an approved submission that is still awaiting approval, named by public ref."""
+class SubmissionRecordAwaitingApprovalRead(BaseModel):
+    """A linked record of an approved submission that is not reviewed or under review, named by public ref."""
 
     record_type: SubmissionRecordType
     record_ref: str | None = None
@@ -120,24 +120,27 @@ class SubmissionLeftOutRecordRead(BaseModel):
 class SubmissionSummaryRead(SubmissionRead):
     """A submission as the list and detail reads give it.
 
-    ``skipped_record_count`` is the number of linked statmech, thermo,
-    kinetics, transport and network solve records an approved submission left
-    awaiting approval.
+    ``records_awaiting_approval_count`` is the number of linked statmech,
+    thermo, kinetics, transport and network solve records of an approved
+    submission whose review status is ``not_reviewed`` or ``under_review``:
+    those its approval left out, and any reopened since.
     """
 
-    skipped_record_count: int = 0
+    records_awaiting_approval_count: int = 0
 
 
 class SubmissionDetailRead(SubmissionSummaryRead):
-    """One submission, with the linked records its approval left out.
+    """One submission, with its linked records that await approval.
 
-    ``skipped_records`` lists each linked statmech, thermo, kinetics, transport
-    or network solve record of an approved submission that is not approved
-    yet. Each can be approved on its own once it is backed by calculations
-    with output files for every required role.
+    ``records_awaiting_approval`` lists each linked statmech, thermo, kinetics,
+    transport or network solve record of an approved submission whose review
+    status is ``not_reviewed`` or ``under_review``, with its evidence basis.
+    One at ``calculations_with_outputs`` can be approved on its own; any other
+    must first be backed by calculations with output files for every required
+    role.
     """
 
-    skipped_records: list[SubmissionLeftOutRecordRead] = Field(default_factory=list)
+    records_awaiting_approval: list[SubmissionRecordAwaitingApprovalRead] = Field(default_factory=list)
 
 
 class SubmissionApproveRead(SubmissionRead):
@@ -146,8 +149,13 @@ class SubmissionApproveRead(SubmissionRead):
     ``skipped_records`` lists each linked statmech, thermo, kinetics, transport
     or network solve record that is not backed by calculations with output
     files for every required role; its review status is unchanged.
+    ``approved_record_count`` is the number of linked records this approval
+    moved to ``approved``. It is 0 when every record that could be approved
+    already was, such as a submission of one approved species entry and an
+    unbacked thermo record: the submission closes and nothing new is approved.
     """
 
+    approved_record_count: int = 0
     skipped_record_count: int = 0
     skipped_records: list[SubmissionUnapprovedRecordRead] = Field(default_factory=list)
 

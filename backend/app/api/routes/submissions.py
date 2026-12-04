@@ -82,11 +82,11 @@ from app.services.submission import (
     list_my_submissions,
     list_record_links,
     list_submissions_for_review,
+    product_records_awaiting_approval,
     record_link_review_states,
     reject_submission,
     resolve_submission_ref,
     supersede_submission,
-    unapproved_product_records,
 )
 
 router = APIRouter(route_class=ServerFaultRoute)
@@ -167,11 +167,12 @@ def _ai_review_summary_from_event(event, viewer: AppUser) -> SubmissionAIReviewS
 
 
 def _reads(session: Session, rows: list[Submission]) -> list[SubmissionSummaryRead]:
-    """Read models of ``rows``, each with its count of records an approval left out."""
-    left_out = unapproved_product_records(session, [row.id for row in rows])
+    """Read models of ``rows``, each with its count of product records awaiting approval."""
+    left_out = product_records_awaiting_approval(session, [row.id for row in rows])
     return [
         SubmissionSummaryRead(
-            **SubmissionRead.model_validate(row).model_dump(), skipped_record_count=len(left_out.get(row.id, []))
+            **SubmissionRead.model_validate(row).model_dump(),
+            records_awaiting_approval_count=len(left_out.get(row.id, [])),
         )
         for row in rows
     ]
@@ -308,12 +309,12 @@ def read_submission(
     """Read a single submission. Visible to its creator and curators/admins."""
     submission = get_submission(session, submission_id)
     _require_view_permission(submission, current_user)
-    left_out = unapproved_product_records(session, [submission.id]).get(submission.id, [])
+    left_out = product_records_awaiting_approval(session, [submission.id]).get(submission.id, [])
     read = SubmissionRead.model_validate(submission)
     return SubmissionDetailRead(
         **read.model_dump(),
-        skipped_record_count=len(left_out),
-        skipped_records=left_out,
+        records_awaiting_approval_count=len(left_out),
+        records_awaiting_approval=left_out,
     )
 
 
@@ -408,15 +409,21 @@ def approve(
     every other linked record is approved. When nothing the submission links
     can be approved, the approval is refused: 409
     ``submission_has_no_approvable_record``.
+
+    ``approved_record_count`` is the number of records this call moved to
+    ``approved``. A submission whose approvable records were all approved
+    already closes with 0: nothing new was approved.
     """
     summary = body.summary if body is not None else None
     skipped: list[dict[str, str]] = []
+    approved: list = []
     submission = approve_submission(
-        session, submission_id=submission_id, actor=actor, summary=summary, skipped_out=skipped
+        session, submission_id=submission_id, actor=actor, summary=summary, skipped_out=skipped, approved_out=approved
     )
     read = SubmissionRead.model_validate(submission)
     return SubmissionApproveRead(
         **read.model_dump(),
+        approved_record_count=len(approved),
         skipped_record_count=len(skipped),
         skipped_records=skipped,
     )

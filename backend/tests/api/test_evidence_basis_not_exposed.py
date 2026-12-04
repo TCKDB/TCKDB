@@ -25,7 +25,8 @@ def _named(text: str) -> list[str]:
 #: on a record its approval left as it was and on its record links.
 _NAMING_MODELS = [
     "EvidenceBasis",
-    "SubmissionLeftOutRecordRead",
+    "SubmissionDetailRead",
+    "SubmissionRecordAwaitingApprovalRead",
     "SubmissionRecordLinkRead",
     "SubmissionUnapprovedRecordRead",
 ]

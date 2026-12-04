@@ -46,7 +46,7 @@ _APPROVED_HAS_APPROVABLE_BASIS = (
 
 
 def upgrade() -> None:
-    from app.services.evidence_basis_backfill import apply_backfill, plan_backfill
+    from app.services.evidence_basis_backfill import BLOCKER_REMEDIES, apply_backfill, plan_backfill
 
     bind = op.get_bind()
     bind.execute(sa.text("LOCK TABLE record_review IN EXCLUSIVE MODE"))
@@ -55,7 +55,7 @@ def upgrade() -> None:
         if plan.blockers:
             raise RuntimeError(
                 f"{revision} stops: {len(plan.blockers)} standing selection(s) in published dataset releases are of "
-                "records whose approval this revision withdraws; withdraw each release before upgrading:\n  "
+                f"records whose approval this revision withdraws. Before upgrading, {BLOCKER_REMEDIES}:\n  "
                 + "\n  ".join(plan.blocker_lines())
             )
         apply_backfill(session, plan, revision=revision)

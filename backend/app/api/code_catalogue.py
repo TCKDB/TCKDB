@@ -2967,10 +2967,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/submission.py",
             shape=Shape.relationship,
             note=(
-                "POST /submissions/{id}/approve when the submission links "
-                "statmech, thermo, kinetics, transport or network solve "
-                "records and none of them is backed by calculations with "
-                "output files for every required role. Nothing is written. "
+                "POST /submissions/{id}/approve when nothing the submission "
+                "links can be approved: every link is a statmech, thermo, "
+                "kinetics, transport or network solve record not backed by "
+                "calculations with output files for every required role. A "
+                "linked record that is already approved counts as one that "
+                "can be, so such a submission closes instead, with "
+                "approved_record_count 0. Nothing is written on the refusal. "
                 "context carries submission_ref and blocking_records, each "
                 "with record_type, record_ref and evidence_basis."
             )),

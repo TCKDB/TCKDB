@@ -440,7 +440,11 @@ def test_upgrade_stops_on_a_standing_selection_in_a_published_release_and_change
     output = (stopped.value.stderr or "") + (stopped.value.stdout or "")
     assert (
         f"{REVISION} stops: 1 standing selection(s) in published dataset releases are of records whose approval this "
-        "revision withdraws; withdraw each release before upgrading:" in output
+        "revision withdraws. Before upgrading, withdraw each release; or, for a record whose evidence basis is "
+        "'calculations' and whose cited calculations are not approved, attach the missing output files to those "
+        "calculations so its approval is kept. Output files cannot be attached to an approved calculation, and a "
+        "record at 'none' or 'partial_calculations' cannot gain calculations while approved: for those, withdrawing "
+        "the release is the only way:" in output
     )
     assert f"release 2026.1 (rel_2026.1) selects thermo {refs['pinned']} (evidence basis none) in sel_pinned" in output
     for name in ("drafted", "retired", "replaced", "unpicked"):
@@ -497,6 +501,10 @@ def test_the_preflight_prints_the_plan_and_writes_nothing(scratch_db):
     assert report["published_release_selections"] == 1
     assert report["draft_release_selections"] == 1
     assert report["can_apply"] is False
+    assert report["published_release_selection_remedies"].startswith(
+        "withdraw each release; or, for a record whose evidence basis is 'calculations' and whose cited "
+        "calculations are not approved, attach the missing output files"
+    )
     assert report["by_record_type"]["thermo"] == {
         "review_rows": 5,
         "first_stamps": 5,

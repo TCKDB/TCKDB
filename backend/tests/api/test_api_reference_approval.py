@@ -481,7 +481,7 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "approved"
-    assert resp.json()["skipped_record_count"] == 2
+    assert (resp.json()["approved_record_count"], resp.json()["skipped_record_count"]) == (1, 2)
     assert [entry_["record_ref"] for entry_ in resp.json()["skipped_records"]] == [
         no_output.public_ref,
         no_calculation.public_ref,
@@ -492,14 +492,14 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
 
     detail = client.get(f"/api/v1/submissions/{submission.id}").json()
     assert detail["status"] == "approved"
-    assert detail["skipped_record_count"] == 2
-    assert detail["skipped_records"] == left_out
+    assert detail["records_awaiting_approval_count"] == 2
+    assert detail["records_awaiting_approval"] == left_out
     # A pending submission has had nothing left out.
     pending = client.get(f"/api/v1/submissions/{untouched.id}").json()
-    assert (pending["skipped_record_count"], pending["skipped_records"]) == (0, [])
+    assert (pending["records_awaiting_approval_count"], pending["records_awaiting_approval"]) == (0, [])
 
     for_review = client.get("/api/v1/submissions/for-review", params={"statuses": ["approved", "pending"]}).json()
-    assert {row["id"]: row["skipped_record_count"] for row in for_review if row["id"] in (submission.id, untouched.id)} == {
+    assert {row["id"]: row["records_awaiting_approval_count"] for row in for_review if row["id"] in (submission.id, untouched.id)} == {
         submission.id: 2,
         untouched.id: 0,
     }
@@ -511,7 +511,7 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
     ]
     login_as(_api_test_user)
     mine = client.get("/api/v1/submissions/mine").json()
-    assert {row["id"]: row["skipped_record_count"] for row in mine if row["id"] == submission.id} == {submission.id: 2}
+    assert {row["id"]: row["records_awaiting_approval_count"] for row in mine if row["id"] == submission.id} == {submission.id: 2}
 
     # Once its calculations have output files, a record left out is approved on its own.
     login_as(_api_curator_user)
@@ -523,8 +523,44 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
     assert patched.status_code == 200, patched.text
     assert _status(db_session, T.statmech, no_output.id) is RecordReviewStatus.approved
     detail = client.get(f"/api/v1/submissions/{submission.id}").json()
-    assert detail["skipped_record_count"] == 1
-    assert detail["skipped_records"] == left_out[1:]
+    assert detail["records_awaiting_approval_count"] == 1
+    assert detail["records_awaiting_approval"] == left_out[1:]
+
+    # A record approved and then reopened awaits approval again, at its approvable basis.
+    reopened = client.patch(f"/api/v1/record-reviews/statmech/{no_output.id}", json={"status": "under_review"})
+    assert reopened.status_code == 200, reopened.text
+    detail = client.get(f"/api/v1/submissions/{submission.id}").json()
+    assert detail["records_awaiting_approval"] == [
+        {
+            "record_type": "statmech",
+            "record_ref": no_output.public_ref,
+            "evidence_basis": "calculations_with_outputs",
+            "review_status": "under_review",
+        },
+        left_out[1],
+    ]
+
+
+def test_a_submission_whose_approvable_records_are_all_approved_closes_and_says_nothing_new_was_approved(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    actor = login_as(_api_curator_user)
+    entry = _entry(db_session)
+    thermo = make_thermo_scalar(db_session, species_entry=entry)
+    submission = _submission(db_session, _api_test_user, [(T.species_entry, entry), (T.thermo, thermo)])
+    bulk_set_record_review_status(
+        db_session, targets=[RecordRef(T.species_entry, entry.id)], status=RecordReviewStatus.approved, actor=actor
+    )
+
+    body = client.post(f"/api/v1/submissions/{submission.id}/approve")
+
+    assert body.status_code == 200, body.text
+    assert (body.json()["status"], body.json()["approved_record_count"], body.json()["skipped_record_count"]) == (
+        "approved",
+        0,
+        1,
+    )
+    assert _status(db_session, T.thermo, thermo.id) is RecordReviewStatus.not_reviewed
 
 
 # ---------------------------------------------------------------------------
@@ -930,3 +966,58 @@ def test_a_skipped_third_in_a_chain_leaves_the_first_approved_and_names_it(
 
     assert approved.status_code == 200, approved.text
     assert _statuses(db_session, first, second, third) == ["deprecated", "not_reviewed", "approved"]
+
+
+def _chain_statements(db_session, call) -> list[str]:
+    """The statements ``call`` runs that walk supersession edges, approved submissions or what they supersede."""
+    from sqlalchemy import event
+
+    seen: list[str] = []
+
+    def hook(conn, cursor, statement, *args):
+        seen.append(statement)
+
+    bind = db_session.get_bind()
+    event.listen(bind, "before_cursor_execute", hook)
+    try:
+        call()
+    finally:
+        event.remove(bind, "before_cursor_execute", hook)
+    return [
+        statement
+        for statement in seen
+        if "scientific_record_supersession" in statement
+        or "supersedes_submission_id" in statement
+        or ("submission_record_link" in statement and "submission.status" in statement)
+    ]
+
+
+@pytest.mark.parametrize("count", [2, 12])
+def test_the_walk_for_replaced_records_is_one_per_batch_not_one_per_record(
+    client, db_session, login_as, _api_curator_user, _api_test_user, count
+) -> None:
+    actor = login_as(_api_curator_user)
+    records = [_statmech(db_session, _entry(db_session), logged=True) for _ in range(count)]
+    _approve(client, _submission(db_session, _api_test_user, [(T.statmech, record) for record in records]))
+    for record in records:
+        bulk_set_record_review_status(
+            db_session,
+            targets=[RecordRef(T.statmech, record.id)],
+            status=RecordReviewStatus.under_review,
+            actor=actor,
+        )
+    db_session.flush()
+
+    walked = _chain_statements(
+        db_session,
+        lambda: bulk_set_record_review_status(
+            db_session,
+            targets=[RecordRef(T.statmech, record.id) for record in records],
+            status=RecordReviewStatus.approved,
+            actor=actor,
+        ),
+    )
+
+    # One for the edges, one for the approved submissions linking the records, one for what those supersede.
+    assert len(walked) == 3
+    assert _statuses(db_session, *records) == ["approved"] * count

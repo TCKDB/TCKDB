@@ -68,6 +68,7 @@ from app.services.record_review import (
     RecordRef,
     blocked_transitions,
     bulk_set_record_review_status,
+    lock_review_chains,
     records_replaced_through_submissions,
     split_superseded_targets,
     split_unapprovable_targets,
@@ -587,10 +588,12 @@ def _kept_by_skipped_replacements(
     approvable_keys = {(t.record_type, t.record_id) for t in approvable}
     skipped = [t for t in linked if (t.record_type, t.record_id) not in approvable_keys]
 
+    through = records_replaced_through_submissions(
+        session, [(t.record_type, t.record_id) for t in linked], submission_ids=[submission.id]
+    )
+
     def replaced(target: RecordRef) -> set[tuple[SubmissionRecordType, int]]:
-        ids = records_replaced_through_submissions(
-            session, target.record_type, target.record_id, submission_ids=[submission.id]
-        )
+        ids = through.get((target.record_type, target.record_id), [])
         return {(target.record_type, record_id) for record_id in ids}
 
     taken: set[tuple[SubmissionRecordType, int]] = set()
@@ -678,6 +681,7 @@ def approve_submission(
     actor: AppUser,
     summary: str | None = None,
     skipped_out: list[dict[str, str]] | None = None,
+    approved_out: list[RecordRef] | None = None,
 ) -> Submission:
     """Approve a submission and flip its linked records' review state.
 
@@ -707,8 +711,11 @@ def approve_submission(
     still becomes ``approved``; each such record is listed, as ``{record_type,
     record_ref, evidence_basis, reason}`` (public refs only), in the event's
     ``details_json.skipped_unapprovable_records`` and in ``skipped_out``. When
-    the submission links such records and none of them is approvable, the
-    approval is refused.
+    the submission links nothing that can be approved, the approval is
+    refused. A linked record that is already approved counts as one that can
+    be: a submission whose only such link is an approved identity record
+    closes having approved nothing new. ``approved_out`` receives the records
+    this call moved to ``approved``.
 
     :raises DomainError: If the actor lacks curator/admin role, if the
         actor is also the uploader (self-approval is disallowed), or if
@@ -742,11 +749,11 @@ def approve_submission(
     # A member that a correction has already replaced stays deprecated: the
     # single-record path refuses to approve it again, and refusing the whole
     # submission would leave it pending forever (the edge cannot be undone).
-    approvable, skipped = split_superseded_targets(
-        session, _record_links_as_targets(submission)
-    )
-    # Roots before review rows, the order a single-record approval takes them in.
-    lock_scientific_records(session, approvable)
+    targets = _record_links_as_targets(submission)
+    # Roots before review rows, the order a single-record approval takes them in; then every chain is judged locked.
+    lock_scientific_records(session, targets)
+    lock_review_chains(session, [(t.record_type, t.record_id) for t in targets])
+    approvable, skipped = split_superseded_targets(session, targets)
     linked = approvable
     approvable, unapprovable = split_unapprovable_targets(session, approvable)
     blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
@@ -777,6 +784,28 @@ def approve_submission(
     ]
     if skipped_out is not None:
         skipped_out.extend(skipped_unapprovable)
+
+    standing = (
+        set(
+            session.execute(
+                select(RecordReview.record_type, RecordReview.record_id).where(
+                    RecordReview.status == RecordReviewStatus.approved,
+                    or_(
+                        *(
+                            and_(RecordReview.record_type == t.record_type, RecordReview.record_id == t.record_id)
+                            for t in approvable
+                        )
+                    ),
+                )
+            ).all()
+        )
+        if approvable
+        else set()
+    )
+    if approved_out is not None:
+        approved_out.extend(
+            t for t in dict.fromkeys(approvable) if (t.record_type, t.record_id) not in {tuple(row) for row in standing}
+        )
 
     from_status = submission.status
     submission.status = SubmissionStatus.approved
@@ -830,13 +859,12 @@ def approve_submission(
     return submission
 
 
-def unapproved_product_records(
+def product_records_awaiting_approval(
     session: Session, submission_ids: Iterable[int]
 ) -> dict[int, list[dict[str, str]]]:
-    """The product records each approved submission links that are still awaiting approval.
+    """The product records each approved submission links that are not reviewed or under review.
 
-    Approving a submission approves every linked record that can be approved,
-    so these are the records it left out. Each is ``{record_type, record_ref,
+    Those its approval left out, and any reopened since. Each is ``{record_type, record_ref,
     evidence_basis, review_status}`` (public refs only), in link order. A
     submission that is not approved, or has none, is absent.
     """

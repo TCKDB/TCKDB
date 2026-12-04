@@ -67159,7 +67159,7 @@
         "type": "string"
       },
       "SubmissionApproveRead": {
-        "description": "An approved submission, with the linked records the approval did not approve.\n\n``skipped_records`` lists each linked statmech, thermo, kinetics, transport\nor network solve record that is not backed by calculations with output\nfiles for every required role; its review status is unchanged.",
+        "description": "An approved submission, with the linked records the approval did not approve.\n\n``skipped_records`` lists each linked statmech, thermo, kinetics, transport\nor network solve record that is not backed by calculations with output\nfiles for every required role; its review status is unchanged.\n``approved_record_count`` is the number of linked records this approval\nmoved to ``approved``. It is 0 when every record that could be approved\nalready was, such as a submission of one approved species entry and an\nunbacked thermo record: the submission closes and nothing new is approved.",
         "properties": {
           "approved_at": {
             "anyOf": [
@@ -67183,6 +67183,11 @@
               }
             ],
             "title": "Approved By"
+          },
+          "approved_record_count": {
+            "default": 0,
+            "title": "Approved Record Count",
+            "type": "integer"
           },
           "correction_due_at": {
             "anyOf": [
@@ -67530,7 +67535,7 @@
         "type": "object"
       },
       "SubmissionDetailRead": {
-        "description": "One submission, with the linked records its approval left out.\n\n``skipped_records`` lists each linked statmech, thermo, kinetics, transport\nor network solve record of an approved submission that is not approved\nyet. Each can be approved on its own once it is backed by calculations\nwith output files for every required role.",
+        "description": "One submission, with its linked records that await approval.\n\n``records_awaiting_approval`` lists each linked statmech, thermo, kinetics,\ntransport or network solve record of an approved submission whose review\nstatus is ``not_reviewed`` or ``under_review``, with its evidence basis.\nOne at ``calculations_with_outputs`` can be approved on its own; any other\nmust first be backed by calculations with output files for every required\nrole.",
         "properties": {
           "approved_at": {
             "anyOf": [
@@ -67632,6 +67637,18 @@
             "title": "Public Ref",
             "type": "string"
           },
+          "records_awaiting_approval": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionRecordAwaitingApprovalRead"
+            },
+            "title": "Records Awaiting Approval",
+            "type": "array"
+          },
+          "records_awaiting_approval_count": {
+            "default": 0,
+            "title": "Records Awaiting Approval Count",
+            "type": "integer"
+          },
           "rejected_at": {
             "anyOf": [
               {
@@ -67665,18 +67682,6 @@
               }
             ],
             "title": "Rejection Reason"
-          },
-          "skipped_record_count": {
-            "default": 0,
-            "title": "Skipped Record Count",
-            "type": "integer"
-          },
-          "skipped_records": {
-            "items": {
-              "$ref": "#/components/schemas/SubmissionLeftOutRecordRead"
-            },
-            "title": "Skipped Records",
-            "type": "array"
           },
           "source_kind": {
             "$ref": "#/components/schemas/SubmissionSourceKind"
@@ -67769,38 +67774,6 @@
         ],
         "title": "SubmissionKind",
         "type": "string"
-      },
-      "SubmissionLeftOutRecordRead": {
-        "description": "A linked record of an approved submission that is still awaiting approval, named by public ref.",
-        "properties": {
-          "evidence_basis": {
-            "$ref": "#/components/schemas/EvidenceBasis"
-          },
-          "record_ref": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Record Ref"
-          },
-          "record_type": {
-            "$ref": "#/components/schemas/SubmissionRecordType"
-          },
-          "review_status": {
-            "$ref": "#/components/schemas/RecordReviewStatus"
-          }
-        },
-        "required": [
-          "record_type",
-          "evidence_basis",
-          "review_status"
-        ],
-        "title": "SubmissionLeftOutRecordRead",
-        "type": "object"
       },
       "SubmissionMachineReviewLatestRunRead": {
         "description": "The newest machine-review run of a submission, in brief.\n\n``parsed`` is false when the stored payload could not be read; ``status`` is\nthen ``null``. ``highest_severity`` is taken over every finding in the run.",
@@ -68253,6 +68226,38 @@
         "title": "SubmissionRead",
         "type": "object"
       },
+      "SubmissionRecordAwaitingApprovalRead": {
+        "description": "A linked record of an approved submission that is not reviewed or under review, named by public ref.",
+        "properties": {
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          }
+        },
+        "required": [
+          "record_type",
+          "evidence_basis",
+          "review_status"
+        ],
+        "title": "SubmissionRecordAwaitingApprovalRead",
+        "type": "object"
+      },
       "SubmissionRecordLinkRead": {
         "description": "Read schema for a submission-to-record link row.",
         "properties": {
@@ -68656,7 +68661,7 @@
         "type": "string"
       },
       "SubmissionSummaryRead": {
-        "description": "A submission as the list and detail reads give it.\n\n``skipped_record_count`` is the number of linked statmech, thermo,\nkinetics, transport and network solve records an approved submission left\nawaiting approval.",
+        "description": "A submission as the list and detail reads give it.\n\n``records_awaiting_approval_count`` is the number of linked statmech,\nthermo, kinetics, transport and network solve records of an approved\nsubmission whose review status is ``not_reviewed`` or ``under_review``:\nthose its approval left out, and any reopened since.",
         "properties": {
           "approved_at": {
             "anyOf": [
@@ -68758,6 +68763,11 @@
             "title": "Public Ref",
             "type": "string"
           },
+          "records_awaiting_approval_count": {
+            "default": 0,
+            "title": "Records Awaiting Approval Count",
+            "type": "integer"
+          },
           "rejected_at": {
             "anyOf": [
               {
@@ -68791,11 +68801,6 @@
               }
             ],
             "title": "Rejection Reason"
-          },
-          "skipped_record_count": {
-            "default": 0,
-            "title": "Skipped Record Count",
-            "type": "integer"
           },
           "source_kind": {
             "$ref": "#/components/schemas/SubmissionSourceKind"
@@ -124482,7 +124487,7 @@
     },
     "/api/v1/submissions/{submission_id}/approve": {
       "post": {
-        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.\n\nA linked statmech, thermo, kinetics, transport or network solve record that\nis not backed by calculations with output files for every required role is\nnot approved; it is left as it is and listed in ``skipped_records``, and\nevery other linked record is approved. When nothing the submission links\ncan be approved, the approval is refused: 409\n``submission_has_no_approvable_record``.",
+        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.\n\nA linked statmech, thermo, kinetics, transport or network solve record that\nis not backed by calculations with output files for every required role is\nnot approved; it is left as it is and listed in ``skipped_records``, and\nevery other linked record is approved. When nothing the submission links\ncan be approved, the approval is refused: 409\n``submission_has_no_approvable_record``.\n\n``approved_record_count`` is the number of records this call moved to\n``approved``. A submission whose approvable records were all approved\nalready closes with 0: nothing new was approved.",
         "operationId": "approve_api_v1_submissions__submission_id__approve_post",
         "parameters": [
           {
