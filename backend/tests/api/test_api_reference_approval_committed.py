@@ -6,6 +6,7 @@ causes really happens. The shared-session ``client`` fixture cannot show it.
 
 from __future__ import annotations
 
+import base64
 import subprocess
 import threading
 import uuid
@@ -24,8 +25,17 @@ from app.api.app import create_app
 from app.api.deps import get_current_user
 from app.api.errors import RecordReviewConflict
 from app.db.models.app_user import AppUser
-from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionKind, SubmissionRecordType
+from app.db.models.common import (
+    AppUserRole,
+    KineticsCalculationRole,
+    RecordReviewStatus,
+    SubmissionKind,
+    SubmissionRecordType,
+)
+from app.db.models.kinetics import KineticsSourceCalculation
 from app.db.models.network import Network
+from app.schemas.fragments.artifact import ArtifactIn
+from app.services.artifact_persistence import persist_artifact_batch
 from app.services.evidence_basis_recheck import recheck_records
 from app.services.record_review import (
     RecordRef,
@@ -34,7 +44,7 @@ from app.services.record_review import (
     set_record_review_status,
 )
 from app.services.scientific_record_supersession import supersede_scientific_record
-from app.services.submission import create_submission, link_record
+from app.services.submission import approve_submission, create_submission, link_record
 from tests.api.test_api_reference_approval import _entry, _reaction_entry, _statmech
 from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import make_kinetics, make_thermo_scalar
@@ -328,7 +338,9 @@ def test_a_bulk_approval_and_a_single_one_on_one_chain_do_not_deadlock(chain) ->
 
 
 def _contend(engine, first, second, stalled: tuple[str, int]) -> list[str]:
-    """Run ``first`` then ``second``, each on a connection of its own, while a third holds one review row.
+    """Run ``first`` then ``second``, each on a connection of its own, while a third holds one row.
+
+    ``stalled`` is ``(record type, record id)`` for a review row, or ``("root:<table>", id)`` for a record root.
 
     Both reach the held row before it is released, so each already holds whatever its order locks earlier.
     Returns what each ended as: ``done``, a refusal's code, or the name of the error that stopped it.
@@ -350,13 +362,16 @@ def _contend(engine, first, second, stalled: tuple[str, int]) -> list[str]:
     threads = [threading.Thread(target=run, args=(index, call)) for index, call in enumerate((first, second))]
     with engine.connect() as holder:
         held = holder.begin()
-        holder.execute(
-            text(
-                "SELECT id FROM record_review WHERE record_type = CAST(:t AS submission_record_type) "
-                "AND record_id = :i FOR UPDATE"
-            ),
-            {"t": stalled[0], "i": stalled[1]},
-        )
+        if stalled[0].startswith("root:"):
+            holder.execute(text(f"SELECT id FROM {stalled[0][5:]} WHERE id = :i FOR UPDATE"), {"i": stalled[1]})
+        else:
+            holder.execute(
+                text(
+                    "SELECT id FROM record_review WHERE record_type = CAST(:t AS submission_record_type) "
+                    "AND record_id = :i FOR UPDATE"
+                ),
+                {"t": stalled[0], "i": stalled[1]},
+            )
         for thread in threads:
             thread.start()
             thread.join(timeout=0.8)
@@ -531,3 +546,175 @@ def test_two_bulk_approvals_over_two_chains_in_opposite_orders_do_not_deadlock(
     for name in ("x", "y"):
         pair = [statuses[two_chains[f"{name}_old"]], statuses[two_chains[f"{name}_new"]]]
         assert pair.count("approved") == 1, pair
+
+
+@pytest.fixture
+def approved_thermo(scratch_engine) -> dict:
+    """Committed: an approved thermo, and a curator."""
+    with Session(scratch_engine) as session:
+        tag = uuid.uuid4().hex[:10]
+        curator = AppUser(username=f"lock-curator-{tag}", role=AppUserRole.curator)
+        session.add(curator)
+        session.flush()
+        thermo = make_thermo_scalar(session, species_entry=_entry(session))
+        back_with_outputs(session, T.thermo, thermo.id)
+        set_record_review_status(
+            session, record_type=T.thermo, record_id=thermo.id, status=RecordReviewStatus.approved, actor=curator
+        )
+        session.commit()
+        return {"curator_id": curator.id, "thermo": thermo.id}
+
+
+@pytest.mark.parametrize("status", [RecordReviewStatus.deprecated, RecordReviewStatus.rejected])
+def test_a_status_change_other_than_approval_and_a_recheck_do_not_deadlock(
+    scratch_engine, approved_thermo, status
+) -> None:
+    def change(session) -> None:
+        set_record_review_status(
+            session,
+            record_type=T.thermo,
+            record_id=approved_thermo["thermo"],
+            status=status,
+            actor=session.get(AppUser, approved_thermo["curator_id"]),
+        )
+
+    def recheck(session) -> None:
+        recheck_records(session, {T.thermo: [approved_thermo["thermo"]]})
+
+    results = _contend(scratch_engine, change, recheck, ("thermo", approved_thermo["thermo"]))
+
+    assert "DeadlockDetected" not in results, results
+
+
+@pytest.fixture
+def shared_calculation(scratch_engine) -> dict:
+    """Committed: one calculation cited by a statmech and by a kinetics record, both with review rows."""
+    with Session(scratch_engine) as session:
+        tag = uuid.uuid4().hex[:10]
+        curator = AppUser(username=f"lock-curator-{tag}", role=AppUserRole.curator)
+        session.add(curator)
+        statmech = _statmech(session, _entry(session), logged=True)
+        kinetics = make_kinetics(session, reaction_entry=_reaction_entry(session))
+        back_with_outputs(session, T.kinetics, kinetics.id)
+        calculation = session.scalar(
+            text("SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :s LIMIT 1"),
+            {"s": statmech.id},
+        )
+        session.add(
+            KineticsSourceCalculation(
+                kinetics_id=kinetics.id, calculation_id=calculation, role=KineticsCalculationRole.irc
+            )
+        )
+        for record_type, record in ((T.statmech, statmech), (T.kinetics, kinetics)):
+            ensure_record_review(session, record_type=record_type, record_id=record.id)
+        session.commit()
+        return {
+            "curator_id": curator.id,
+            "statmech": statmech.id,
+            "kinetics": kinetics.id,
+            "calculation": calculation,
+        }
+
+
+@pytest.mark.parametrize("upload_first", [True, False])
+def test_an_upload_on_a_calculation_two_record_types_cite_and_their_approval_do_not_deadlock(
+    scratch_engine, shared_calculation, monkeypatch, upload_first
+) -> None:
+    monkeypatch.setattr(
+        "app.services.artifact_persistence.store_artifact",
+        lambda content, sha256: f"s3://test-bucket/{sha256[:2]}/{sha256}",
+    )
+    log = " Entering Gaussian System, Link 0=g16\n Gaussian 16:  ES64L-G16RevC.01 3-Jul-2019\n # hf/sto-3g\n"
+
+    def upload(session) -> None:
+        persist_artifact_batch(
+            session,
+            calculation_id=shared_calculation["calculation"],
+            artifacts=[
+                ArtifactIn(
+                    kind="output_log",
+                    filename="late.log",
+                    content_base64=base64.b64encode(f"{log}! {uuid.uuid4().hex}\n".encode()).decode(),
+                )
+            ],
+        )
+
+    def approve(session) -> None:
+        bulk_set_record_review_status(
+            session,
+            targets=[
+                RecordRef(T.statmech, shared_calculation["statmech"]),
+                RecordRef(T.kinetics, shared_calculation["kinetics"]),
+            ],
+            status=RecordReviewStatus.approved,
+            actor=session.get(AppUser, shared_calculation["curator_id"]),
+        )
+
+    calls = (upload, approve) if upload_first else (approve, upload)
+
+    results = _contend(scratch_engine, *calls, ("root:kinetics", shared_calculation["kinetics"]))
+
+    assert results == ["done", "done"]
+
+
+@pytest.fixture
+def correction(scratch_engine) -> dict:
+    """Committed: an approved submission holding a thermo and a kinetics, and one that replaces it with a thermo."""
+    with Session(scratch_engine) as session:
+        tag = uuid.uuid4().hex[:10]
+        curator = AppUser(username=f"lock-curator-{tag}", role=AppUserRole.curator)
+        uploader = AppUser(username=f"lock-uploader-{tag}", role=AppUserRole.user)
+        session.add_all([curator, uploader])
+        session.flush()
+        subject = _entry(session)
+        old_thermo = make_thermo_scalar(session, species_entry=subject)
+        old_kinetics = make_kinetics(session, reaction_entry=_reaction_entry(session))
+        new_thermo = make_thermo_scalar(session, species_entry=subject)
+        for record_type, record in ((T.thermo, old_thermo), (T.kinetics, old_kinetics), (T.thermo, new_thermo)):
+            back_with_outputs(session, record_type, record.id)
+
+        def deposit(records, supersedes=None):
+            submission = create_submission(
+                session,
+                created_by=uploader.id,
+                submission_kind=SubmissionKind.thermo,
+                title="correction",
+                supersedes_submission_id=supersedes,
+            )
+            session.flush()
+            for record_type, record in records:
+                ensure_record_review(session, record_type=record_type, record_id=record.id, submission_id=submission.id)
+                link_record(session, submission=submission, record_type=record_type, record_id=record.id)
+            session.flush()
+            return submission
+
+        earlier = deposit([(T.thermo, old_thermo), (T.kinetics, old_kinetics)])
+        approve_submission(session, submission_id=earlier.id, actor=curator)
+        later = deposit([(T.thermo, new_thermo)], supersedes=earlier.id)
+        session.commit()
+        return {
+            "curator_id": curator.id,
+            "later": later.id,
+            "old_kinetics": old_kinetics.id,
+            "new_thermo": new_thermo.id,
+        }
+
+
+@pytest.mark.parametrize("approval_first", [True, False])
+def test_approving_a_correction_and_a_recheck_of_the_record_it_deprecates_do_not_deadlock(
+    scratch_engine, correction, approval_first
+) -> None:
+    def approve(session) -> None:
+        approve_submission(
+            session, submission_id=correction["later"], actor=session.get(AppUser, correction["curator_id"])
+        )
+
+    def recheck(session) -> None:
+        recheck_records(session, {T.kinetics: [correction["old_kinetics"]], T.thermo: [correction["new_thermo"]]})
+
+    calls = (approve, recheck) if approval_first else (recheck, approve)
+
+    results = _contend(scratch_engine, *calls, ("root:kinetics", correction["old_kinetics"]))
+
+    assert "DeadlockDetected" not in results, results
+    assert "done" in results
