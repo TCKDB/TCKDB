@@ -39,6 +39,8 @@ from app.services.artifact_persistence import persist_artifact_batch
 from app.services.evidence_basis_recheck import recheck_records
 from app.services.record_review import (
     RecordRef,
+    ReviewPolicy,
+    apply_review_policy,
     bulk_set_record_review_status,
     ensure_record_review,
     set_record_review_status,
@@ -718,3 +720,61 @@ def test_approving_a_correction_and_a_recheck_of_the_record_it_deprecates_do_not
 
     assert "DeadlockDetected" not in results, results
     assert "done" in results
+
+
+def test_a_deposit_policy_on_an_approved_record_and_a_recheck_of_it_do_not_deadlock(
+    scratch_engine, approved_thermo
+) -> None:
+    def policy(session) -> None:
+        apply_review_policy(
+            session,
+            targets=[RecordRef(T.thermo, approved_thermo["thermo"])],
+            policy=ReviewPolicy(),
+            created_by=approved_thermo["curator_id"],
+        )
+
+    def recheck(session) -> None:
+        recheck_records(session, {T.thermo: [approved_thermo["thermo"]]})
+
+    results = _contend(scratch_engine, policy, recheck, ("thermo", approved_thermo["thermo"]))
+
+    assert results == ["done", "done"], results
+
+
+def test_the_locks_of_a_walk_that_started_over_are_released_before_it_locks_again(
+    scratch_engine, shared_calculation, monkeypatch
+) -> None:
+    from app.services import evidence_basis_recheck as module
+
+    calculation = shared_calculation["calculation"]
+    real = module._walk
+    calls: list[int] = []
+    free_before_the_retry: list[bool] = []
+
+    def growing(session, calculation_ids, rows):
+        found = real(session, calculation_ids, rows)
+        calls.append(1)
+        if rows is not None and len(calls) == 2:
+            rows.add(("statmech", shared_calculation["statmech"] + 10_000))
+        if len(calls) == 3:
+            # The second attempt has begun and has not locked anything: the first attempt's locks are gone.
+            with scratch_engine.connect() as other:
+                try:
+                    other.execute(
+                        text("SELECT id FROM calculation WHERE id = :i FOR UPDATE NOWAIT"), {"i": calculation}
+                    )
+                    free_before_the_retry.append(True)
+                except Exception:
+                    free_before_the_retry.append(False)
+                finally:
+                    other.rollback()
+        return found
+
+    monkeypatch.setattr(module, "_walk", growing)
+
+    with Session(scratch_engine) as session:
+        module.lock_dependents_of_calculations(session, [calculation])
+        session.rollback()
+
+    assert len(calls) >= 3
+    assert free_before_the_retry == [True]

@@ -231,6 +231,28 @@ def make_user_client(db_session):
     return _make
 
 
+def test_an_upload_whose_recheck_cannot_lock_a_stable_set_is_a_retryable_503(
+    client, db_session, stub_store_artifact, monkeypatch, caplog
+) -> None:
+    from app.services.evidence_basis_recheck import DependentsChanged
+
+    calc_id = _create_calc_via_conformer_upload(client)
+
+    def unsettled(session, calculation_ids):
+        raise DependentsChanged("rows the recheck reads kept changing while it locked them")
+
+    monkeypatch.setattr("app.services.artifact_persistence.recheck_dependents_of_calculations", unsettled)
+    with caplog.at_level(logging.WARNING):
+        resp = client.post(
+            artifacts_url(client, calc_id),
+            json={"artifacts": [_output_log_artifact(declare_sha=True, declare_bytes=True)]},
+        )
+
+    assert resp.status_code == 503, resp.text
+    assert resp.json()["code"] == "database_unavailable"
+    assert "recheck could not lock a stable set of rows" in caplog.text
+
+
 # ---------------------------------------------------------------------------
 # Happy path
 # ---------------------------------------------------------------------------

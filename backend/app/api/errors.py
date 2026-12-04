@@ -32,6 +32,7 @@ from app.services.idempotency import (
     IdempotencyConflict,
     InvalidIdempotencyKey,
 )
+from app.services.evidence_basis_recheck import DependentsChanged
 from app.services.record_deletion import RecordDeletionError
 from app.workflows.rehearsal import RehearsalContended
 
@@ -889,6 +890,20 @@ def _operational_error_handler(
     )
 
 
+def _dependents_changed_handler(request: Request, exc: DependentsChanged) -> JSONResponse:
+    """503 ``database_unavailable``: the rows a recheck reads kept changing while it locked them; the request can be retried.
+
+    The request wrote nothing; the body is the one a lock failure gets.
+    """
+    logger.warning("recheck could not lock a stable set of rows on %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(
+        status_code=503,
+        content=error_envelope(
+            "Database temporarily unavailable. Retry shortly.", code="database_unavailable", fallback_code="database_error"
+        ),
+    )
+
+
 def _database_error_handler(request: Request, exc: DBAPIError) -> JSONResponse:
     """500 ``database_request_failed``: the database refused, and it is not ours to retry.
 
@@ -1025,6 +1040,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NoResultFound, _no_result_found_handler)  # type: ignore[arg-type]
     app.add_exception_handler(IntegrityError, _integrity_error_handler)  # type: ignore[arg-type]
     app.add_exception_handler(OperationalError, _operational_error_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(DependentsChanged, _dependents_changed_handler)  # type: ignore[arg-type]
     app.add_exception_handler(DBAPIError, _database_error_handler)  # type: ignore[arg-type]
     app.add_exception_handler(InvalidIdempotencyKey, _invalid_idempotency_key_handler)  # type: ignore[arg-type]
     app.add_exception_handler(IdempotencyConflict, _idempotency_conflict_handler)  # type: ignore[arg-type]

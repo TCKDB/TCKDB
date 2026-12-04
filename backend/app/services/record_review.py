@@ -1714,7 +1714,12 @@ def apply_review_policy(
         note=None,
     )
     # A row that was already there is derived again: this deposit may have added to what it rests on.
-    stamp_evidence_basis(session, [review for review in reviews if review.id not in created])
+    # Updating the row takes the record's root inside the database, so both are locked first, in the one order.
+    existing = [review for review in reviews if review.id not in created]
+    stamped = [review for review in existing if review.record_type in PRODUCT_RECORD_TYPES]
+    if stamped:
+        locked = lock_reviews(session, [(review.record_type, review.record_id) for review in stamped])
+        stamp_evidence_basis(session, locked)
     if policy.submission_id is not None and policy.link_records:
         for target in targets:
             _ensure_record_link(
