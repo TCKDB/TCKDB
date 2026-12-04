@@ -273,9 +273,16 @@ echo "    pulled: $DIGEST"
 #    at risk, and this deployment's migrations refuse rather than guess when
 #    they meet data they cannot classify.
 echo "==> migrating"
+migration_failed() {
+    echo "error: migration failed; the old API is still running and the backup is at ${BACKUP}" >&2
+    echo "    live revision: $(docker run --rm --network "$DB_NETWORK" --env-file "$ENV_FILE" "${MIGRATION_ENV_ARGS[@]}" \
+        -e DB_HOST=db -e DB_PORT=5432 "$IMAGE" alembic current 2>/dev/null | tail -n 1 || true)" >&2
+    echo "    Revisions before a self-committing one may already be applied; see backend/docs/deployment/migrations.md." >&2
+    exit 1
+}
 docker run --rm --network "$DB_NETWORK" --env-file "$ENV_FILE" "${MIGRATION_ENV_ARGS[@]}" \
     -e DB_HOST=db -e DB_PORT=5432 \
-    "$IMAGE" alembic upgrade head || die "migration failed; the old API is still running and the backup is at ${BACKUP}"
+    "$IMAGE" alembic upgrade head || migration_failed
 
 # 4. Swap the API.
 echo "==> restarting API"

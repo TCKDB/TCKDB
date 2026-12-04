@@ -56,6 +56,8 @@ case "$1" in
     fi
     exit 0 ;;
   run|create)
+    [[ "$*" == *"alembic upgrade head"* && -n "${FAIL_MIGRATE:-}" ]] && exit 1
+    [[ "$*" == *"alembic current"* ]] && { echo "${ALEMBIC_CURRENT:-unknown}"; exit 0; }
     # Record the container's first network: `--name <c> ... --network <n>`.
     args=("$@"); name=""; net=""
     for ((i = 0; i < ${#args[@]}; i++)); do
