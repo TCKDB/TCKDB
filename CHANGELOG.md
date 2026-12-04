@@ -25,12 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
-## The in-tree thermo target rule reads every resonance form (Unreleased)
+## The in-tree thermo target rule reads resonance forms (Unreleased)
 
-- The rule in `backend/scripts/arc_ingestion/thermo_target.py` (the ARC builder, the SDF bundle script and the recorded-payload fill script) counts a single bond as a rotor only when no resonance form of the species makes it a double bond, using `app.chemistry.resonance.resonance_forms`. `C=C[CH]C=C` and `[CH2]C=CC=C` both give no rotor, and a radical centre next to C=O or C=N (vinoxy `[CH2]C=O`) is not rotatable. Closed-shell conjugation (butadiene, biphenyl) still counts.
-- Only the resonance forms with the fewest formal charges are read, so a species drawn with charges reads as the neutral molecule it draws (formamide is one rotor as `NC=O` or `[NH2+]=C[O-]`); ions (allyl cation, enolate) are read the same way. A molecule too large to enumerate falls back to a narrower guard on the molecule as written: a bond from a radical centre to an atom of a C=C, C=N or C=O double bond or an aromatic ring is not a rotor. There the answer can depend on the drawing (a capped molecule with a formamide group counts one rotor more drawn neutral than drawn as a zwitterion).
-- This is narrower than ARC, which scans a bond that is single in any form (both CH2 torsions of allyl); here a bond that is double in any form is not a rotor.
-- No recorded ARC payload changes (`declare_thermo_target.py --check` passes). No schema, migration or package version change.
+- The rule in `backend/scripts/arc_ingestion/thermo_target.py` (the ARC builder, the SDF bundle script and the recorded-payload fill script) counts a single bond as a rotor unless an unpaired electron or a net ionic charge is delocalised across it, using `app.chemistry.resonance.resonance_forms`. `C=C[CH]C=C` and `[CH2]C=CC=C` both give no rotor, a radical centre next to C=O or C=N (vinoxy `[CH2]C=O`) is not rotatable, and an allyl cation or an enolate is read the same way. A radical or an ion reads every resonance form with the fewest formal charges.
+- Conjugation in a neutral closed-shell molecule never removes a rotor, drawn neutral (butadiene, an amide) or with charges (a Criegee intermediate, a nitro group). It is read from one form, the one written or the neutral form when it is written with charges and one exists, so formamide is one rotor as `NC=O` or `[NH2+]=C[O-]`. The one count that moves: methyl vinyl ketone oxide `C=CC(C)=[O+][O-]` was 1 (the vinyl-C bond was double in another charge-separated form) and is now 2; acetaldehyde oxide, nitromethane, nitrobenzene and every other recorded row keep their counts.
+- A molecule too large to enumerate is read as written, with a narrower guard for a radical or an ion: a bond from a radical centre, an anion or a carbon cation to an atom of a double bond or an aromatic ring is not a rotor. There the answer can depend on the drawing (a capped radical with a formamide group counts one rotor more drawn neutral than drawn as a zwitterion).
+- This is narrower than ARC, which scans a bond that is single in any form (both CH2 torsions of allyl); here a bond that is delocalised is not a rotor.
 
 ## Approval needs calculations with output files (Unreleased)
 

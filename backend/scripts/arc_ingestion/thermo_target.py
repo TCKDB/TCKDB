@@ -10,26 +10,26 @@ a ring and no rotor                         ``single_conformer``
 ==========================================  ======================
 
 A rotor is a rotor scan of the run, or a single bond outside any ring whose
-two atoms each carry another atom and are not linear centres, and that has no
-double-bond character in any resonance form of the species. The answer is the
-same for every way the species is written: ``C=C[CH]C=C`` and ``[CH2]C=CC=C`` both
-give no rotor, and formamide gives one rotor written ``NC=O`` or ``[NH2+]=C[O-]``.
+two atoms each carry another atom and are not linear centres, and that is not
+delocalised: a bond stops being a rotor only when an unpaired electron or a net
+ionic charge is spread across it (allyl, pentadienyl, benzyl, vinoxy, an enolate,
+an allyl cation), and conjugation in a neutral closed-shell molecule never removes
+one, drawn neutral (butadiene, an amide) or with charges (a Criegee intermediate, a
+nitro group). This differs from ARC, which scans a bond that is single in *any*
+resonance form, so it scans both CH2 torsions of allyl, where a delocalised
+radical or ion has none here.
 
-This is not ARC's rule. ARC scans a bond that is single in *any* resonance form, so it
-scans both CH2 torsions of allyl; this rule leaves out a bond that is double in *any*
-form and counts none. A delocalised radical or ion has no torsional conformers to
-choose between, so its thermo is not read as a single conformer. A bond that is single
-in the written form and double only in a charge-separated form of a neutral closed-shell
-molecule (the amide C-N bond, a bond of butadiene or biphenyl) stays a rotor, as in ARC.
-
-The forms are the ones :func:`app.chemistry.resonance.resonance_forms` enumerates, which
-moves an unpaired electron, an anion's charge or a cation's along an alternating bond (RDKit's
-``ResonanceMolSupplier`` returns allyl as one structure). Of the forms reached, only those
-with the fewest formal charges count, so a zwitterionic drawing reads as the neutral molecule
-it draws. A system too large to enumerate is read by a narrower guard on the molecule as written: a bond
-from a radical centre to an atom of a double bond (C=C, C=N, C=O) or an aromatic ring is not a rotor, and
-nothing else is reconsidered. In that fallback the answer can depend on the drawing: a capped molecule with a
-formamide group counts one rotor more drawn neutral (``NC=O``) than drawn as a zwitterion (``[NH+]=C[O-]``).
+A radical or an ion reads the forms :func:`app.chemistry.resonance.resonance_forms` enumerates, which
+move an unpaired electron, an anion's charge or a cation's along an alternating bond (RDKit's
+``ResonanceMolSupplier`` returns allyl as one structure); only those with the fewest formal charges
+count. A neutral closed-shell molecule is read from one form: the one written, or the neutral form
+when it is written with charges and one exists (formamide is one rotor written ``NC=O`` or
+``[NH2+]=C[O-]``). A Criegee intermediate has no neutral form, so it is read as written.
+A system too large to enumerate is read as written, with a narrower guard for a radical or an ion: a bond
+from a radical centre, an anion or a carbon cation to an atom of a double bond (C=C, C=N, C=O) or an
+aromatic ring is not a rotor, and nothing else is reconsidered. In that fallback the answer can depend on
+the drawing: a capped radical with a formamide group counts one rotor more drawn neutral (``NC=O``) than
+drawn as a zwitterion (``[NH+]=C[O-]``).
 """
 
 from __future__ import annotations
@@ -75,12 +75,22 @@ def _is_pi_atom(atom: Chem.Atom) -> bool:
     return atom.GetIsAromatic() or any(bond.GetBondType() == Chem.BondType.DOUBLE for bond in atom.GetBonds())
 
 
-def _radical_beside_pi(bond: Chem.Bond) -> bool:
-    """Whether the bond joins a radical centre to an atom of a double bond or an aromatic ring."""
+def _is_delocalising(mol: Chem.Mol) -> bool:
+    """Whether the species carries an unpaired electron or a net charge, which resonance can spread over bonds."""
+    return Chem.GetFormalCharge(mol) != 0 or any(atom.GetNumRadicalElectrons() > 0 for atom in mol.GetAtoms())
+
+
+def _is_delocalisable_centre(atom: Chem.Atom) -> bool:
+    """A radical centre, an anion or a carbon cation: what :func:`resonance_forms` moves."""
+    charge = atom.GetFormalCharge()
+    return atom.GetNumRadicalElectrons() > 0 or charge < 0 or (charge > 0 and atom.GetSymbol() == "C")
+
+
+def _centre_beside_pi(bond: Chem.Bond) -> bool:
+    """Whether the bond joins a radical centre, anion or carbon cation to an atom of a double bond or an aromatic ring."""
     begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
     return any(
-        radical.GetNumRadicalElectrons() > 0 and _is_pi_atom(other)
-        for radical, other in ((begin, end), (end, begin))
+        _is_delocalisable_centre(centre) and _is_pi_atom(other) for centre, other in ((begin, end), (end, begin))
     )
 
 
@@ -88,45 +98,58 @@ def _formal_charge(form: Chem.Mol) -> int:
     return sum(abs(atom.GetFormalCharge()) for atom in form.GetAtoms())
 
 
-def _bonding_in_some_form(mol: Chem.Mol) -> tuple[frozenset[frozenset[int]], frozenset[int]] | None:
-    """The atom pairs joined by a double or triple bond, and the linear centres, in the resonance forms with the fewest charges.
+def _bonds_of(forms: list[Chem.Mol]) -> tuple[frozenset[frozenset[int]], frozenset[int]]:
+    """The atom pairs joined by a double or triple bond, and the linear centres, in any of ``forms``."""
+    multiple = frozenset(
+        frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))
+        for form in forms
+        for bond in form.GetBonds()
+        if bond.GetBondTypeAsDouble() >= 2.0
+    )
+    linear = frozenset(atom.GetIdx() for form in forms for atom in form.GetAtoms() if _is_linear_centre(atom))
+    return multiple, linear
 
-    ``None`` when the molecule has too many forms to enumerate.
+
+def _bonding(mol: Chem.Mol) -> tuple[frozenset[frozenset[int]], frozenset[int]] | None:
+    """The bonds that count as double and the linear centres, or ``None`` to read the molecule as written.
+
+    A radical or an ion reads every resonance form with the fewest charges. A neutral closed-shell molecule reads one
+    form: the one written when no form has fewer charges, else the first that does.
     """
+    delocalising = _is_delocalising(mol)
+    if not delocalising and _formal_charge(mol) == 0:
+        return _bonds_of([mol])
     forms, capped = resonance_forms(mol)
     if capped:
         return None
     fewest = min(_formal_charge(form) for form in forms)
     kept = [form for form in forms if _formal_charge(form) == fewest]
-    multiple = frozenset(
-        frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))
-        for form in kept
-        for bond in form.GetBonds()
-        if bond.GetBondTypeAsDouble() >= 2.0
-    )
-    linear = frozenset(atom.GetIdx() for form in kept for atom in form.GetAtoms() if _is_linear_centre(atom))
-    return multiple, linear
+    if delocalising:
+        return _bonds_of(kept)
+    return _bonds_of([mol] if _formal_charge(mol) == fewest else kept[:1])
 
 
 def structural_rotor_count(mol: Chem.Mol) -> int:
     """Rotatable single bonds outside any ring.
 
-    A bond counts when its two atoms each carry another atom and are not linear
-    centres, unless it is a double bond in some resonance form of the molecule
-    (allyl, pentadienyl, benzyl, a radical centre next to C=O or C=N, an enolate). A molecule with
-    too many forms to enumerate is read as written, and loses only the bonds that join a radical centre to an atom
-    of a double bond or an aromatic ring.
+    A bond counts when its two atoms each carry another atom and are not linear centres, and it is not
+    delocalised: an unpaired electron or a net charge spread over it makes it a double bond in some resonance form
+    (allyl, pentadienyl, benzyl, a radical centre next to C=O or C=N, an enolate). A neutral closed-shell molecule
+    has no such bond, however it is drawn. A molecule with too many forms to enumerate is read as written, and a
+    radical or ion loses only the bonds that join a radical centre, anion or carbon cation to an atom of a double
+    bond or an aromatic ring.
 
     :param mol: A molecule with explicit hydrogens.
     """
-    bonding = _bonding_in_some_form(mol)
+    bonding = _bonding(mol)
+    guard = _is_delocalising(mol)
     count = 0
     for bond in mol.GetBonds():
         if bond.IsInRing():
             continue
         begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
         if bonding is None:
-            if bond.GetBondType() != Chem.BondType.SINGLE or _radical_beside_pi(bond):
+            if bond.GetBondType() != Chem.BondType.SINGLE or (guard and _centre_beside_pi(bond)):
                 continue
             centre = _is_linear_centre
         else:

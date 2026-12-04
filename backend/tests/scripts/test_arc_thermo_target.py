@@ -126,6 +126,26 @@ def test_every_resonance_form_of_a_species_gives_the_same_count(name, rotors, wr
     assert [structural_rotor_count(form) for form in forms] == [rotors] * len(forms), name
 
 
+#: Neutral closed-shell molecules whose only drawings carry charges (no neutral form exists). Resonance never removes a
+#: rotor from a neutral closed-shell molecule, so each is counted from the form as written.
+_NEUTRAL_ZWITTERIONS = [
+    ("methyl vinyl ketone oxide, vinyl and methyl both turn", 2, "C=CC(C)=[O+][O-]"),
+    ("acetaldehyde oxide, the methyl turns", 1, "CC=[O+][O-]"),
+    ("nitromethane", 1, "C[N+](=O)[O-]"),
+    ("nitrobenzene, the ring-nitro bond turns", 1, "[O-][N+](=O)c1ccccc1"),
+    ("formamide drawn with charges", 1, "[NH2+]=C[O-]"),
+]
+
+
+@pytest.mark.parametrize("name,rotors,smiles", _NEUTRAL_ZWITTERIONS)
+def test_conjugation_in_a_neutral_closed_shell_molecule_never_removes_a_rotor(name, rotors, smiles):
+    from rdkit import Chem
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    assert Chem.GetFormalCharge(mol) == 0 and sum(a.GetNumRadicalElectrons() for a in mol.GetAtoms()) == 0
+    assert structural_rotor_count(mol) == rotors, name
+
+
 _MANY_RADICALS = "".join(["C=C[CH]C"] * 10)
 
 
@@ -165,6 +185,20 @@ def test_the_capped_fallback_leaves_out_a_radical_beside_an_aromatic_ring_a_carb
     mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
     assert resonance_forms(mol)[1], f"{name}: the molecule must be too large to enumerate"
     assert structural_rotor_count(mol) == rotors, name
+
+
+def test_the_capped_fallback_follows_the_same_split_between_ions_and_neutral_closed_shell_molecules():
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    # Ten allyl anions: a net charge, so the carbanion centre beside each C=C is delocalised and its bond is no rotor.
+    ion = Chem.AddHs(Chem.MolFromSmiles("".join(["C(C=C[CH2-])C"] * 10)))
+    # Ten allyl anions and ten ammonium groups: neutral and closed shell, so no bond is left out.
+    neutral = Chem.AddHs(Chem.MolFromSmiles("".join(["C(C=C[CH2-])(C[NH3+])"] * 10)))
+    assert resonance_forms(ion)[1] and resonance_forms(neutral)[1]
+    assert structural_rotor_count(ion) == 29
+    assert structural_rotor_count(neutral) == 49
 
 
 def test_the_capped_fallback_can_depend_on_how_the_species_is_drawn():
