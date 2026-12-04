@@ -619,3 +619,109 @@ def test_a_record_enters_the_queue_once_its_outputs_are_attached(
     after = _queue(client, submission_id=submission.id)
     assert _listed(after["subjects"]) == {("statmech", statmech.public_ref)}
     assert after["reference_tier"]["not_shown"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Stored values that no longer match the rows
+# ---------------------------------------------------------------------------
+
+
+def _stale_pair(session):
+    """``(stored top but logs gone, stored low but logs present)``: two statmech records with review rows."""
+    entry = _entry(session)
+    lost = _statmech(session, entry, logged=True)
+    gained = _statmech(session, entry)
+    for statmech in (lost, gained):
+        ensure_record_review(session, record_type=T.statmech, record_id=statmech.id)
+    session.execute(
+        text(
+            "DELETE FROM calculation_artifact WHERE calculation_id IN "
+            "(SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :id)"
+        ),
+        {"id": lost.id},
+    )
+    # Output logs written past the services, so nothing derived the basis again.
+    session.execute(
+        text(
+            "INSERT INTO calculation_artifact (calculation_id, kind, uri, sha256, bytes, filename) "
+            "SELECT calculation_id, CAST('output_log' AS artifact_kind), 's3://bucket/' || calculation_id, "
+            "lpad(to_hex(calculation_id), 64, 'a'), 10, 'job.log' "
+            "FROM statmech_source_calculation WHERE statmech_id = :id"
+        ),
+        {"id": gained.id},
+    )
+    session.expire_all()
+    stored = {
+        statmech.id: get_record_review(session, record_type=T.statmech, record_id=statmech.id).evidence_basis
+        for statmech in (lost, gained)
+    }
+    assert stored == {lost.id: EvidenceBasis.calculations_with_outputs, gained.id: EvidenceBasis.calculations}
+    return lost, gained
+
+
+def test_submission_approval_splits_on_the_derived_basis_not_the_stored_one(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    lost, gained = _stale_pair(db_session)
+    submission = _submission(db_session, _api_test_user, [(T.statmech, lost), (T.statmech, gained)])
+
+    resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == [
+        {
+            "record_type": "statmech",
+            "record_ref": lost.public_ref,
+            "evidence_basis": "calculations",
+            "reason": "evidence_basis_not_approvable",
+        }
+    ]
+    assert _status(db_session, T.statmech, lost.id) is RecordReviewStatus.not_reviewed
+    assert _status(db_session, T.statmech, gained.id) is RecordReviewStatus.approved
+
+
+def test_bulk_approval_derives_the_basis_again_before_judging_it(db_session, login_as, _api_curator_user) -> None:
+    actor = login_as(_api_curator_user)
+    lost, gained = _stale_pair(db_session)
+
+    with pytest.raises(RecordReviewConflict, match="reference_record_not_approvable") as refused:
+        with db_session.begin_nested():
+            bulk_set_record_review_status(
+                db_session, targets=[RecordRef(T.statmech, lost.id)], status=RecordReviewStatus.approved, actor=actor
+            )
+    assert refused.value.context["evidence_basis"] == "calculations"
+    assert _status(db_session, T.statmech, lost.id) is RecordReviewStatus.not_reviewed
+
+    bulk_set_record_review_status(
+        db_session, targets=[RecordRef(T.statmech, gained.id)], status=RecordReviewStatus.approved, actor=actor
+    )
+    assert _status(db_session, T.statmech, gained.id) is RecordReviewStatus.approved
+    assert get_record_review(db_session, record_type=T.statmech, record_id=gained.id).evidence_basis is (
+        EvidenceBasis.calculations_with_outputs
+    )
+
+
+def test_the_database_refuses_an_approved_product_row_without_a_basis(db_session, login_as, _api_curator_user) -> None:
+    actor = login_as(_api_curator_user)
+    entry = _entry(db_session)
+    statmech = _statmech(db_session, entry, logged=True)
+    review = ensure_record_review(db_session, record_type=T.statmech, record_id=statmech.id)
+    bulk_set_record_review_status(
+        db_session, targets=[RecordRef(T.statmech, statmech.id)], status=RecordReviewStatus.approved, actor=actor
+    )
+    assert _status(db_session, T.statmech, statmech.id) is RecordReviewStatus.approved
+
+    with pytest.raises(IntegrityError, match="ck_record_review_product_has_evidence_basis"):
+        with db_session.begin_nested():
+            db_session.execute(text("UPDATE record_review SET evidence_basis = NULL WHERE id = :id"), {"id": review.id})
+    other = _statmech(db_session, entry, logged=True)
+    with pytest.raises(IntegrityError, match="ck_record_review_product_has_evidence_basis"):
+        with db_session.begin_nested():
+            db_session.execute(
+                text(
+                    "INSERT INTO record_review (record_type, record_id, status, reviewed_by, reviewed_at) "
+                    "VALUES ('statmech', :id, 'approved', :by, now())"
+                ),
+                {"id": other.id, "by": actor.id},
+            )

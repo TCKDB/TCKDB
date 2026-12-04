@@ -26,6 +26,8 @@ CALLERS: dict[str, set[str]] = {
     "app/services/record_review.py": {"set_record_review_status"},
     "app/services/scientific_record_supersession.py": {"set_record_review_status"},
     "app/services/submission.py": {"bulk_set_record_review_status"},
+    # The benchmark corpus approves the product records its drawn approvals name, where they are backed.
+    "scripts/bench/build_corpus.py": {"set_record_review_status"},
 }
 
 #: Module -> the statuses its own statements on ``record_review`` can write. ``<caller's>`` is a status passed in.

@@ -2940,9 +2940,12 @@ CATALOGUE: tuple[ApiCode, ...] = (
             note=(
                 "A write that would leave an approved statmech, thermo, "
                 "kinetics, transport or network solve record without "
-                "calculations and output files for every required role: the "
-                "admin deletion of a calculation such a record rests on. "
-                "Nothing is written; move the record out of approved first. "
+                "calculations and output files for every required role. It "
+                "is reached when rows the record rests on were changed outside "
+                "the API (an output file row removed in the database) and a "
+                "later write derives the basis again, such as attaching an "
+                "artifact to one of its calculations. Nothing is written; "
+                "move the record out of approved first. "
                 "context carries records, each with record_type, record_ref "
                 "and the evidence_basis the record would be left with."
             )),
