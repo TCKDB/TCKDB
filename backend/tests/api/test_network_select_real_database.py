@@ -24,7 +24,7 @@ from sqlalchemy.pool import NullPool
 
 from app.api import deps as api_deps
 from app.api.app import create_app
-from app.db.models.common import NetworkEnergyTransferScope, SubmissionRecordType
+from app.db.models.common import NetworkEnergyTransferScope, NetworkSolveKind, SubmissionRecordType
 from app.db.models.common import RecordReviewStatus as S
 from app.db.models.network_pdep import NetworkSolveEnergyTransfer
 from app.services.network_selection import replay_network
@@ -83,11 +83,23 @@ def committed(scratch_engine):
         )
         session.flush()
         set_review(session, world, solve, S.approved)
+        # A reported solve has no calculations and cannot be approved: it is read where unreviewed records are.
+        reported = add_solve(
+            session,
+            world,
+            fits=[fit_spec("assoc")],
+            protocol=protocol("chemically_significant_eigenvalues"),
+            review=None,
+            kind=NetworkSolveKind.reported,
+        )
         refs = SimpleNamespace(
             network=world.ref,
             solve=solve.public_ref,
             determination=solve._dets["d_assoc"].public_ref,
             fit=solve._fits[0].public_ref,
+            reported_solve=reported.public_ref,
+            reported_determination=reported._dets["d_assoc"].public_ref,
+            reported_fit=reported._fits[0].public_ref,
             bath=world.ar.public_ref,
             hashes=sorted(world.hashes.values()),
         )
@@ -95,8 +107,10 @@ def committed(scratch_engine):
     return refs
 
 
-def question(refs):
+def question(refs, floor: str | None = "approved"):
+    """The selection request; at the approved floor the unreviewed reported solve is not a candidate."""
     return {
+        **({"min_review_status": floor} if floor else {}),
         "scope": "single_channel",
         "channel_key": "assoc",
         "observable": "product_resolved_coefficient",
@@ -178,6 +192,29 @@ def test_export_selected_answers_200_over_committed_rows_from_a_downloaded_manif
     assert body["members"][0]["representation"]["kinetics_ref"] == committed.fit
     if fmt == "chemkin":
         assert "=>" in body["files"]["chem.inp"] and "[reported" not in body["files"]["chem.inp"]
+
+
+def test_a_reported_solve_is_exported_with_its_annotation_where_unreviewed_records_are_read(
+    real_app_client, committed
+):
+    base = f"/api/v1/scientific/networks/{committed.network}/kinetics"
+    profile = {"profile": "exploratory"}
+    body = question(committed, floor=None)
+    manifest = real_app_client.post(base + "/select/manifest", params=profile, json=body)
+    assert manifest.status_code == 200, manifest.text
+    response = real_app_client.post(
+        base + "/export-selected",
+        params=profile,
+        json={
+            "manifest": manifest.json(), "node_ref": committed.reported_determination,
+            "representation_refs": [committed.reported_fit], "format": "chemkin",
+            "allow_administrative_choice": True, "include_reported": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    exported = response.json()
+    assert exported["solve_ref"] == committed.reported_solve
+    assert "=>" in exported["files"]["chem.inp"] and "[reported; literature" in exported["files"]["chem.inp"]
 
 
 def test_export_selected_refuses_a_forged_manifest_through_the_real_dependency_too(real_app_client, committed):

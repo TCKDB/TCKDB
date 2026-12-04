@@ -79,6 +79,11 @@ def _deposited(statuses: dict) -> dict:
     return {key: status for key, status in statuses.items() if key[0] is not T.calculation}
 
 
+def _backing(statuses: dict) -> list:
+    """The review status of each calculation linked to back the deposit."""
+    return [status for key, status in sorted(statuses.items()) if key[0] is T.calculation]
+
+
 def _ref(db_session, key: tuple[SubmissionRecordType, int]) -> str:
     return resolve_record_public_refs(db_session, [key])[key]
 
@@ -379,13 +384,18 @@ def test_rejection_is_refused_when_a_record_the_deposit_created_is_approved(
     # Refused before anything is written: the submission and its other record are as they were.
     db_session.expire_all()
     assert db_session.get(Submission, only["submission_id"]).status is SubmissionStatus.pending
-    assert _deposited(_statuses(db_session, only["submission_id"])) == {thermo: S.approved, entry: S.not_reviewed}
+    statuses = _statuses(db_session, only["submission_id"])
+    assert _deposited(statuses) == {thermo: S.approved, entry: S.not_reviewed}
+    assert _backing(statuses) == [None]
 
     # Reopening the record is the way through.
     reopened = client.patch(f"/api/v1/record-reviews/thermo/{only['id']}", json={"status": "under_review"})
     assert reopened.status_code == 200, reopened.text
     assert _reject(client, only["submission_id"]).status_code == 200
-    assert _deposited(_statuses(db_session, only["submission_id"])) == {thermo: S.rejected, entry: S.rejected}
+    statuses = _statuses(db_session, only["submission_id"])
+    assert _deposited(statuses) == {thermo: S.rejected, entry: S.rejected}
+    # Rejecting the deposit rejects the calculations linked to it as well.
+    assert _backing(statuses) == [S.rejected]
 
 
 # ---------------------------------------------------------------------------

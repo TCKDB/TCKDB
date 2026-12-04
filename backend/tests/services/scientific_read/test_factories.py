@@ -218,3 +218,38 @@ def test_generated_species_take_any_parity_whatever_the_counter(db_session):
         assert make_species(db_session, multiplicity=3).multiplicity == 3
     finally:
         _factories._SMILES_COUNTER = max(saved, _factories._SMILES_COUNTER)
+
+
+def test_set_review_logs_an_approved_calculation_only_when_asked(db_session):
+    from sqlalchemy import func
+
+    from app.db.models.calculation import CalculationArtifact
+    from app.db.models.common import CalculationType, RecordReviewStatus, SubmissionRecordType
+    from tests.services.scientific_read._factories import make_calculation, set_review
+
+    entry = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key("FLG")))
+
+    def logs(calculation) -> int:
+        return db_session.scalar(
+            select(func.count()).select_from(CalculationArtifact).where(
+                CalculationArtifact.calculation_id == calculation.id
+            )
+        )
+
+    logged, bare, rejected = (
+        make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id) for _ in range(3)
+    )
+    approved = RecordReviewStatus.approved
+    set_review(db_session, record_type=SubmissionRecordType.calculation, record_id=logged.id, status=approved)
+    set_review(
+        db_session,
+        record_type=SubmissionRecordType.calculation,
+        record_id=bare.id,
+        status=approved,
+        log_approved_calculation=False,
+    )
+    set_review(
+        db_session, record_type=SubmissionRecordType.calculation, record_id=rejected.id, status=RecordReviewStatus.rejected
+    )
+
+    assert (logs(logged), logs(bare), logs(rejected)) == (1, 0, 0)

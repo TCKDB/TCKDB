@@ -432,6 +432,7 @@ def set_review(
     status: RecordReviewStatus,
     reviewed_by: int | None = None,
     note: str | None = None,
+    log_approved_calculation: bool = True,
 ) -> RecordReview:
     """Set a polymorphic RecordReview row for a record.
 
@@ -440,8 +441,12 @@ def set_review(
 
     A product record gets its derived evidence basis on the row. Before it is
     approved it is backed with calculations and output logs
-    (:func:`tests.services.scientific_read._backing.back_with_outputs`), and a
-    calculation gets its output log before it is approved.
+    (:func:`tests.services.scientific_read._backing.back_with_outputs`).
+
+    ``log_approved_calculation`` attaches an output log to a calculation before
+    it is approved, because an approved calculation is frozen and a product
+    record approved after it could not be given one. Pass ``False`` for a
+    world that needs an approved calculation with no output log.
     """
     from tests.services.scientific_read._backing import back_with_outputs, log_calculations, stamped_basis
 
@@ -449,8 +454,11 @@ def set_review(
         reviewed_by = _ensure_reviewer(session)
     if status is RecordReviewStatus.approved and record_type in PRODUCT_RECORD_TYPES:
         back_with_outputs(session, record_type, record_id)
-    if status is RecordReviewStatus.approved and record_type is SubmissionRecordType.calculation:
-        # An approved calculation is frozen, so a product approved after it could not be given the log.
+    if (
+        log_approved_calculation
+        and status is RecordReviewStatus.approved
+        and record_type is SubmissionRecordType.calculation
+    ):
         log_calculations(session, [record_id])
     basis = stamped_basis(session, record_type, record_id)
 

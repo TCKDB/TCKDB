@@ -43,7 +43,9 @@ from app.db.models.common import (
     ThermoCalculationRole,
     ThermoTargetKind,
 )
+from app.db.models.calculation import Calculation
 from app.db.models.kinetics import KineticsDetermination, KineticsSourceCalculation
+from tests.services.scientific_read._backing import ADDED
 from app.db.models.statmech_declaration import StatmechModelDeclaration, StatmechModelMember, StatmechModelSource
 from app.schemas.reads.scientific_kinetics_selection import KineticsSelectionRequest
 from app.schemas.reads.scientific_statmech_selection import StatmechSelectionRequest
@@ -109,8 +111,6 @@ class Scene(SimpleNamespace):
     """What a scene hands the comparison: a runner and the labels of every ref it created."""
 
     collapse: frozenset = frozenset()  # ref prefixes this scene names by kind (see the scene that sets it)
-    #: The calculations ``back_with_outputs`` adds under an approved record carry no name; they read by kind.
-    BACKING = frozenset({"calc"})
     #: Paths of the lists the ENGINE sorts by a ref (a random string), so their order says nothing: compared as sets.
     #: Every other list is compared in order. Each is read from the sort key the engine uses (named beside it).
     ref_sorted: frozenset = frozenset()
@@ -118,6 +118,21 @@ class Scene(SimpleNamespace):
 
 def approve(session, record_type, row):
     set_review(session, record_type=record_type, record_id=row.id, status=APPROVED)
+
+
+#: What a backing calculation's label holds; such a ref is not turned into withheld evidence.
+BACKING_MARK = ":backing"
+
+
+def label_backing(session, labels: dict[str, str], *records) -> None:
+    """Name each calculation ``set_review`` added to back an approved record: ``<record label>:backing<n>``.
+
+    They stay as they were made, unreviewed: linked evidence a curated read shows (:data:`BACKING_MARK`).
+    """
+    for record_type, row in records:
+        for index, calculation_id in enumerate(ADDED.get((record_type.value, row.id), [])):
+            ref = session.get(Calculation, calculation_id).public_ref
+            labels.setdefault(ref, f"{labels[row.public_ref]}:backing{index}")
 
 
 def world_labels(world) -> dict[str, str]:
@@ -352,7 +367,8 @@ def assert_hidden_equals_absent(session, scene, captured, keep, *, tokens_expect
     """Curated over the full world == exploratory over the world without the hidden records."""
     captured.clear()
     full = scene(session, hidden=True)
-    withhold_hidden_refs(session, set(full.labels) | set(full.hidden_refs))
+    backing = {ref for ref, label in full.labels.items() if BACKING_MARK in label}
+    withhold_hidden_refs(session, (set(full.labels) - backing) | set(full.hidden_refs))
     curated_doc = run_under(CURATED, full.run)
     tokens = dict(captured)
     assert bool(tokens) == tokens_expected, tokens
@@ -604,6 +620,7 @@ def kinetics_scene(session, hidden: bool) -> Scene:
     labels.update(label_all(shared_det=shared_det, shared_obs=shared_obs))
     if fit is not None:
         labels[fit.public_ref] = "fit"
+    label_backing(session, labels, (R.kinetics, kin))
 
     def run():
         body = KineticsSelectionRequest.model_validate(KINETICS_BODY)
@@ -614,7 +631,7 @@ def kinetics_scene(session, hidden: bool) -> Scene:
         return kinetics_public.redact_manifest(selection.manifest, withhold_excluded=kinetics_public.profile_has_floor())
 
     hidden_refs = [r.public_ref for r in (calc_hidden, solve, fit, only_hidden, shared_obs) if r is not None]
-    return Scene(run=run, labels=labels, hidden_refs=hidden_refs, collapse=Scene.BACKING)
+    return Scene(run=run, labels=labels, hidden_refs=hidden_refs)
 
 
 def test_kinetics_hidden_equals_absent(db_session, captured):
@@ -882,6 +899,7 @@ def statmech_scene(session, hidden: bool) -> Scene:
         labels.update(label_all(away=away, away_obs=away_obs))
     else:
         labels[away.public_ref] = "away"  # created in both worlds but unused: kept out of the comparison
+    label_backing(session, labels, *((R.statmech, row) for row in (legacy, member, ensemble)))
     body = make(THERMAL, target__species_entry_ref=world.entry.public_ref, target__scope__conformer_group_ref=shown.public_ref)
 
     def run():
@@ -893,7 +911,6 @@ def statmech_scene(session, hidden: bool) -> Scene:
         labels=labels,
         hidden_refs=[away.public_ref, away_obs.public_ref] if hidden else [],
         ref_sorted=STATMECH_REF_SORTED,
-        collapse=Scene.BACKING,
     )
 
 
@@ -1015,6 +1032,7 @@ def hidden_entry_determination_scene(session, hidden: bool) -> Scene:
     approve(session, R.kinetics, kin)
     labels = label_all(kin=kin, rxe=rxe, determination=determination) | world_labels(world)
     labels[world.entry.public_ref] = "tse"
+    label_backing(session, labels, (R.kinetics, kin))
 
     def run():
         body = KineticsSelectionRequest.model_validate(KINETICS_BODY)
@@ -1024,7 +1042,7 @@ def hidden_entry_determination_scene(session, hidden: bool) -> Scene:
         )
         return kinetics_public.redact_manifest(selection.manifest, withhold_excluded=kinetics_public.profile_has_floor())
 
-    return Scene(run=run, labels=labels, hidden_refs=[], collapse=frozenset({"spe"}) | Scene.BACKING)
+    return Scene(run=run, labels=labels, hidden_refs=[], collapse=frozenset({"spe"}))
 
 
 def test_a_determination_hidden_only_by_its_transition_state_entry_blocks_nothing(db_session, captured):

@@ -998,3 +998,80 @@ def test_a_composite_scheme_is_served_whole_under_curated(client, db_session, lo
     exp = _get(client, f"/composite-schemes/{ref}", "exploratory")
     assert cur.status_code == 200 and cur.json()["record"] == exp.json()["record"]
     assert len(cur.json()["record"]["terms"]) == 2 and cur.json()["record"]["bound_levels_of_theory"]
+
+
+def test_a_solve_whose_only_barrier_is_on_a_hidden_entry_has_barriers_and_shows_none(
+    client, db_session, login_as, _api_curator_user
+):
+    """A network of its own: one path, through one transition-state entry, which is rejected after the solve is approved."""
+    import hashlib
+
+    from app.db.models.common import NetworkStateKind, SubmissionRecordType
+    from app.db.models.network_pdep import NetworkChannelMicroReaction
+    from tests.services.scientific_read._factories import (
+        attach_network_state_participant,
+        make_chem_reaction,
+        make_network,
+        make_network_channel,
+        make_network_solve,
+        make_network_state,
+        make_reaction_entry,
+        make_species,
+        make_species_entry,
+        make_transition_state,
+        make_transition_state_entry,
+        set_review,
+    )
+
+    session = db_session
+    reactant, product = make_species(session), make_species(session)
+    reactant_entry, product_entry = make_species_entry(session, reactant), make_species_entry(session, product)
+    reaction_entry = make_reaction_entry(
+        session,
+        reaction=make_chem_reaction(session, reactants=[reactant], products=[product]),
+        reactant_entries=[reactant_entry],
+        product_entries=[product_entry],
+    )
+    entry = make_transition_state_entry(
+        session, transition_state=make_transition_state(session, reaction_entry=reaction_entry)
+    )
+    network = make_network(session, name="one-hidden-barrier")
+    states = []
+    for tag, species_entry in (("source", reactant_entry), ("sink", product_entry)):
+        state = make_network_state(
+            session,
+            network=network,
+            kind=NetworkStateKind.well,
+            composition_hash=hashlib.sha256(f"one-hidden-barrier-{tag}".encode()).hexdigest(),
+        )
+        attach_network_state_participant(session, state=state, species_entry=species_entry)
+        states.append(state)
+    channel = make_network_channel(session, network=network, source_state=states[0], sink_state=states[1])
+    session.add(
+        NetworkChannelMicroReaction(
+            channel_id=channel.id, reaction_entry_id=reaction_entry.id, transition_state_entry_id=entry.id
+        )
+    )
+    solve = make_network_solve(session, network=network)
+    session.flush()
+    approved, rejected = RecordReviewStatus.approved, RecordReviewStatus.rejected
+    for record_type, row in (
+        (SubmissionRecordType.species_entry, reactant_entry),
+        (SubmissionRecordType.species_entry, product_entry),
+        (SubmissionRecordType.network, network),
+        (SubmissionRecordType.network_solve, solve),
+    ):
+        set_review(session, record_type=record_type, record_id=row.id, status=approved)
+    set_review(session, record_type=SubmissionRecordType.transition_state_entry, record_id=entry.id, status=rejected)
+    session.flush()
+    login_as(_api_curator_user)
+
+    exploratory = _get(client, f"/network-solves/{solve.public_ref}", "exploratory", include="all").json()["record"]
+    curated = _get(client, f"/network-solves/{solve.public_ref}", "curated", include="all")
+
+    assert exploratory["available_sections"]["has_channel_barriers"] is True
+    assert [b["transition_state_entry_ref"] for b in exploratory["channel_barriers"]] == [entry.public_ref]
+    assert curated.status_code == 200, curated.text
+    assert curated.json()["record"]["available_sections"]["has_channel_barriers"] is False
+    assert curated.json()["record"]["channel_barriers"] == []
+    assert entry.public_ref not in curated.text

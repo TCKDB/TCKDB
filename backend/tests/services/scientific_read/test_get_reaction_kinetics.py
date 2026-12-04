@@ -672,12 +672,27 @@ def test_non_ts_backed_kinetics_not_rejected_by_ts_evidence_false(db_session):
         ).records
         == []
     )
-    response = get_reaction_kinetics(db_session, reaction_entry_id=entry.id, request=KineticsReadRequest())
+    # At a review floor it meets, the record is kept: no false transition-state predicate drops it.
+    set_record_review_status(
+        db_session,
+        record_type=SubmissionRecordType.kinetics,
+        record_id=k.id,
+        status=RecordReviewStatus.under_review,
+        actor=db_session.get(AppUser, _ensure_reviewer(db_session)),
+    )
+    response = get_reaction_kinetics(
+        db_session,
+        reaction_entry_id=entry.id,
+        request=KineticsReadRequest(min_review_status=RecordReviewStatus.under_review),
+    )
 
-    assert len(response.records) == 1
+    assert [record.kinetics_ref for record in response.records] == [k.public_ref]
     record = response.records[0]
     assert record.evidence_completeness.checklist["has_transition_state_entry"] is False
     assert record.evidence_completeness.checklist["has_ts_opt_evidence"] is False
+    assert get_reaction_kinetics(db_session, reaction_entry_id=entry.id, request=KineticsReadRequest()).records == (
+        response.records
+    )
 
 
 # ---------------------------------------------------------------------------

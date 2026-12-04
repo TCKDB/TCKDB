@@ -101,6 +101,11 @@ def test_a_level_whose_only_suppliers_are_withheld_is_omitted_but_an_unlinked_le
     assert list(_by_role(_read(client, with_freq, "exploratory"))) == ["geometry", "frequency", "energy"]
     unlinked = _by_role(_read(client, opt_only, "exploratory"))
     assert unlinked["frequency"]["absent_reason"] == "not_linked" and unlinked["frequency"]["calculation_ref"] is None
+    # Under curated the same holds for a role an approved record never linked: here, no optimisation.
+    shown_freq = _calc(db_session, entry, CalculationType.freq, x)
+    no_opt = _by_role(_read(client, _statmech(db_session, entry, [(shown_freq, R.freq)]), "curated"))
+    assert (no_opt["geometry"]["calculation_ref"], no_opt["geometry"]["absent_reason"]) == (None, "not_linked")
+    assert no_opt["frequency"]["calculation_ref"] == shown_freq.public_ref
 
     # A hidden optimisation that never carried frequencies supplied no frequency level, so that level is not omitted:
     # it names the frequency job the approved record has.
