@@ -373,6 +373,7 @@ class RejectionCode(str, Enum):
     SP_ENERGY_COMPONENTS_DO_NOT_SUM = "sp_energy_components_do_not_sum"
     SP_ENERGY_COMPONENTS_REQUIRE_ENERGY = "sp_energy_components_require_energy"
     SPECIES_ENTRY_HANDLE_CONFLICT = "species_entry_handle_conflict"
+    SPECIES_ENTRY_REF_CONTRADICTS_QUERY = "species_entry_ref_contradicts_query"
     SPECIES_GEOMETRY_COMPOSITION_MISMATCH = "species_geometry_composition_mismatch"
     SPECIES_GEOMETRY_ISOTOPE_MISMATCH = "species_geometry_isotope_mismatch"
     SPECIES_HANDLE_CONFLICT = "species_handle_conflict"
@@ -755,6 +756,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.SP_ENERGY_COMPONENTS_DO_NOT_SUM,
         RejectionCode.SP_ENERGY_COMPONENTS_REQUIRE_ENERGY,
         RejectionCode.SPECIES_ENTRY_HANDLE_CONFLICT,
+        RejectionCode.SPECIES_ENTRY_REF_CONTRADICTS_QUERY,
         RejectionCode.SPECIES_GEOMETRY_COMPOSITION_MISMATCH,
         RejectionCode.SPECIES_GEOMETRY_ISOTOPE_MISMATCH,
         RejectionCode.SPECIES_HANDLE_CONFLICT,
@@ -1220,6 +1222,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.SP_ENERGY_COMPONENTS_DO_NOT_SUM: frozenset({422}),
     RejectionCode.SP_ENERGY_COMPONENTS_REQUIRE_ENERGY: frozenset({422}),
     RejectionCode.SPECIES_ENTRY_HANDLE_CONFLICT: frozenset({422}),
+    RejectionCode.SPECIES_ENTRY_REF_CONTRADICTS_QUERY: frozenset({422}),
     RejectionCode.SPECIES_GEOMETRY_COMPOSITION_MISMATCH: frozenset({422}),
     RejectionCode.SPECIES_GEOMETRY_ISOTOPE_MISMATCH: frozenset({422}),
     RejectionCode.SPECIES_HANDLE_CONFLICT: frozenset({422}),

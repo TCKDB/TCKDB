@@ -21557,11 +21557,12 @@
         "type": "object"
       },
       "EntryOrientation": {
-        "description": "How a reaction entry is written relative to the two sides a query named.\n\n``as_queried``: its reactants are the query's reactants. ``opposite``: its reactants are the query's\nproducts. ``symmetric``: its two sides are the same species, so both hold.",
+        "description": "How a reaction entry is written relative to the two sides a query named.\n\n``as_queried``: its reactants are the query's reactants. ``opposite``: its reactants are the query's\nproducts. ``symmetric``: its two sides are the same species entries, so both hold. ``same_species_different_entries``: its two sides\nare the same species but different species entries (Z-but-2-ene to E-but-2-ene), so a query that names species\ncannot say which way round it is written; a query that names species entries by ref is oriented\nas ``as_queried`` or ``opposite``.",
         "enum": [
           "as_queried",
           "opposite",
-          "symmetric"
+          "symmetric",
+          "same_species_different_entries"
         ],
         "title": "EntryOrientation",
         "type": "string"
@@ -27565,12 +27566,30 @@
             "description": "Requested pressure in bar.",
             "title": "Pressure Bar"
           },
+          "product_entry_refs": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Product Entry Refs",
+            "type": "array"
+          },
           "products": {
             "items": {
               "type": "string"
             },
             "maxItems": 32,
             "title": "Products",
+            "type": "array"
+          },
+          "reactant_entry_refs": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Reactant Entry Refs",
             "type": "array"
           },
           "reactants": {
@@ -47360,12 +47379,30 @@
             "$ref": "#/components/schemas/ReactionOrientationQuery",
             "default": "any"
           },
+          "product_entry_refs": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Product Entry Refs",
+            "type": "array"
+          },
           "products": {
             "items": {
               "type": "string"
             },
             "maxItems": 32,
             "title": "Products",
+            "type": "array"
+          },
+          "reactant_entry_refs": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Reactant Entry Refs",
             "type": "array"
           },
           "reactants": {
@@ -93997,7 +94034,7 @@
     },
     "/api/v1/lookup/reaction": {
       "get": {
-        "description": "Resolve a reaction by reactant/product chemical identities.\n\nThe reaction is matched whichever way it is written; each entry carries ``orientation_vs_query``\n(``as_queried``, ``opposite`` or ``symmetric``).\n\nContract: this endpoint resolves to ``reaction_entry`` level, not just\n``chem_reaction`` identity.  Each returned reaction_entry includes its\nresolved participant structure (species_entry IDs, SMILES, role, order)\nvia ``reaction_entry_structure_participant``. Entries are listed in the display order; their kinetics counts are\nof the records the request shows.",
+        "description": "Resolve a reaction by reactant/product chemical identities.\n\nThe reaction is matched whichever way it is written; each entry carries ``orientation_vs_query``\n(``as_queried``, ``opposite``, ``symmetric`` or ``same_species_different_entries``). Naming species entries with\n``reactant_entry_refs`` / ``product_entry_refs`` orients each entry that holds them by them; by species alone, an\nentry between two entries of one species is ``same_species_different_entries``. A ref that names no entry lists\nnothing; one that contradicts the query is refused (422 ``species_entry_ref_contradicts_query``).\n\nContract: this endpoint resolves to ``reaction_entry`` level, not just\n``chem_reaction`` identity.  Each returned reaction_entry includes its\nresolved participant structure (species_entry IDs, SMILES, role, order)\nvia ``reaction_entry_structure_participant``. Entries are listed in the display order; their kinetics counts are\nof the records the request shows.",
         "operationId": "lookup_reaction_api_v1_lookup_reaction_get",
         "parameters": [
           {
@@ -94081,6 +94118,34 @@
                 "type": "integer"
               },
               "title": "Product Multiplicities",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Species entries (public refs) that are the reactants",
+            "in": "query",
+            "name": "reactant_entry_refs",
+            "required": false,
+            "schema": {
+              "description": "Species entries (public refs) that are the reactants",
+              "items": {
+                "type": "string"
+              },
+              "title": "Reactant Entry Refs",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Species entries (public refs) that are the products",
+            "in": "query",
+            "name": "product_entry_refs",
+            "required": false,
+            "schema": {
+              "description": "Species entries (public refs) that are the products",
+              "items": {
+                "type": "string"
+              },
+              "title": "Product Entry Refs",
               "type": "array"
             }
           },
@@ -94272,6 +94337,34 @@
                 "type": "integer"
               },
               "title": "Product Multiplicities",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Species entries (public refs) that are the reactants",
+            "in": "query",
+            "name": "reactant_entry_refs",
+            "required": false,
+            "schema": {
+              "description": "Species entries (public refs) that are the reactants",
+              "items": {
+                "type": "string"
+              },
+              "title": "Reactant Entry Refs",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Species entries (public refs) that are the products",
+            "in": "query",
+            "name": "product_entry_refs",
+            "required": false,
+            "schema": {
+              "description": "Species entries (public refs) that are the products",
+              "items": {
+                "type": "string"
+              },
+              "title": "Product Entry Refs",
               "type": "array"
             }
           },
@@ -106035,6 +106128,44 @@
           },
           {
             "in": "query",
+            "name": "reactant_entry_refs",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reactant Entry Refs"
+            }
+          },
+          {
+            "in": "query",
+            "name": "product_entry_refs",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Entry Refs"
+            }
+          },
+          {
+            "in": "query",
             "name": "orientation",
             "required": false,
             "schema": {
@@ -113135,7 +113266,7 @@
     },
     "/api/v1/scientific/reactions/search": {
       "get": {
-        "description": "Discover reaction entries by reactants/products with availability + trust.\n\nRepeated ``reactants=`` and ``products=`` are accepted and preserve list\norder. ``orientation`` (``as_queried``, ``opposite``, default ``any``) says how a returned entry may be\nwritten relative to the query; each record carries ``entry_orientation``. ``sort=`` is rejected (v0).\n\n``match=contains`` (the default) means set containment per role, so\n``?reactants=NN`` returns every reaction with NN among its reactants and\nleaves the product side unconstrained. ``match=exact`` asks for precisely\none equation, both sides, counts included.",
+        "description": "Discover reaction entries by reactants/products with availability + trust.\n\nRepeated ``reactants=`` and ``products=`` are accepted and preserve list\norder. ``orientation`` (``as_queried``, ``opposite``, default ``any``) says how a returned entry may be\nwritten relative to the query; each record carries ``entry_orientation``. ``sort=`` is rejected (v0).\n\n``reactant_entry_refs`` / ``product_entry_refs`` name species entries by public ref: only the entries that hold\nthem are returned, ``orientation`` applies to those entries, and each reads ``as_queried`` or ``opposite`` by them.\nA ref whose species is not among the SMILES of its side, or that is on no side of ``reaction_ref`` /\n``reaction_entry_ref``, is refused (422 ``species_entry_ref_contradicts_query``); a ref that names no entry returns\nnothing. Named by SMILES alone, an entry whose two sides are different entries of one species is\n``same_species_different_entries``.\n\n``match=contains`` (the default) means set containment per role, so\n``?reactants=NN`` returns every reaction with NN among its reactants and\nleaves the product side unconstrained. ``match=exact`` asks for precisely\none equation, both sides, counts included.",
         "operationId": "reaction_search_get_api_v1_scientific_reactions_search_get",
         "parameters": [
           {
@@ -113174,6 +113305,44 @@
                 }
               ],
               "title": "Products"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reactant_entry_refs",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reactant Entry Refs"
+            }
+          },
+          {
+            "in": "query",
+            "name": "product_entry_refs",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Entry Refs"
             }
           },
           {
