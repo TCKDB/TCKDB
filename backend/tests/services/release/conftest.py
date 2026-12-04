@@ -20,7 +20,7 @@ from app.services.release.curation import (
 )
 from app.services.submission import link_records
 from tests.services.release._attest import deposit_and_attest
-from tests.services.scientific_read._backing import back_before_approval
+from tests.services.scientific_read._backing import BACKING_LOGS, back_before_approval, store_backing_logs
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
@@ -93,6 +93,7 @@ def thermo_candidates(db_session, species_entry, curator, attested_submission):
     second = make_thermo_scalar(
         db_session, species_entry=species_entry, h298_kj_mol=-235.9, s298_j_mol_k=280.9
     )
+    logs_before = frozenset(BACKING_LOGS)
     for row in (first, second):
         back_before_approval(db_session, SubmissionRecordType.thermo, row.id, RecordReviewStatus.approved)
         set_record_review_status(
@@ -111,6 +112,8 @@ def thermo_candidates(db_session, species_entry, curator, attested_submission):
             (SubmissionRecordType.thermo, second.id, None),
         ],
     )
+    # A release, an archive or a deposit reads every output log back from the artifact store.
+    store_backing_logs(logs_before)
     return first, second
 
 

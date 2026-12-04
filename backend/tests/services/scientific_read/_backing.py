@@ -546,11 +546,16 @@ _STORED: set[str] = set()
 ADDED: dict[tuple[str, int], list[int]] = {}
 
 
-def store_backing_logs() -> None:
-    """Put the bytes of the output logs attached so far in the artifact store, for a test that reads them back."""
+def store_backing_logs(since: frozenset[str] | None = None) -> None:
+    """Put the bytes of the output logs attached so far in the artifact store, for a test that reads them back.
+
+    With ``since``, a snapshot of :data:`BACKING_LOGS` keys, only the logs attached after it are stored.
+    """
     from app.services.artifact_storage import store_artifact
 
-    for sha256, content in BACKING_LOGS.items():
+    for sha256, content in list(BACKING_LOGS.items()):
+        if since is not None and sha256 in since:
+            continue
         if sha256 not in _STORED:
             store_artifact(content, sha256)
             _STORED.add(sha256)
