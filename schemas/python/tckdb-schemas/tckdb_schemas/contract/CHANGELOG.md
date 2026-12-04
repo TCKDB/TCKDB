@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.193.0 - 2026-12-04
+## 0.194.0 - 2026-12-05
 
 - The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`. No model changes.
+
+## 0.193.0 - 2026-12-04
+
+- The contract's refusal codes gain `species_entry_ref_contradicts_query` (422): `reactant_entry_refs` / `product_entry_refs` on the reaction lookups and the reaction and kinetics searches name a species entry whose species is not among the SMILES of its side, or that is on no side of the matched reaction. No model changes.
 
 ## 0.192.0 - 2026-12-04
 

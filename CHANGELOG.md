@@ -29,7 +29,14 @@ dataset must never require a code release.
 
 - When a bridging conformer deposit's merge is owed because an approved record points at the younger basin, the deposit sees two narrow basins and carries no `conformer_basin_wide` warning. The owner-role reassignment that completes the merge now stores that warning for every optimised structure of that deposit that now sits in the group the merge completed, when that basin is not a clique (a structure of the same deposit in another group was warned when it was deposited, or the merge never touched it, and gets nothing), on the structure and on the submission that created it, with the code, message and context a merge made at deposit time gives. Its field is the bare `geometry`: a stored structure does not keep the payload key of the conformer it came from, so a path such as `conformers['d'].geometry` cannot be rebuilt. A basin that is a clique, and a structure that defines no basin, earn none; running it again adds no second row.
 - A test pins that `POST /uploads/computed-reaction` returns and stores `conformer_basin_wide` for a species whose conformers land in a wide basin.
-- No schema or migration change. `tckdb-schemas` 0.193.0 (the producer contract note) and `tckdb-client` 0.239.0 (its window).
+- No schema or migration change. `tckdb-schemas` 0.194.0 (the producer contract note) and `tckdb-client` 0.240.0 (its window).
+
+## An entry between two entries of one species reads `same_species_different_entries` (Unreleased)
+
+- Lookup and search no longer label an entry between two entries of one species (Z-but-2-ene to E-but-2-ene) `symmetric`. By species it reads `same_species_different_entries`; `symmetric` stays for sides that are the same species entries.
+- `GET /api/v1/lookup/reaction`, `GET /api/v1/lookup/reaction-kinetics`, `GET` and `POST /api/v1/scientific/reactions/search` and `GET` and `POST /api/v1/scientific/kinetics/search` take `reactant_entry_refs` and `product_entry_refs` (species entry public refs). The search returns the entries that hold the named entries, filtered by `orientation` at entry level, and each reads `as_queried` or `opposite` by them; a named entry on both sides decides nothing, so the species are compared. A ref that names no entry gives an empty result.
+- A ref whose species is not among the SMILES of its side, more refs than the side's SMILES hold (two entries of one species against one SMILES), or a ref on no side of the matched reaction, is refused: 422 `species_entry_ref_contradicts_query` with `context.reason` `species_not_among_the_side`, `more_refs_than_the_side_holds` or `not_on_the_reaction` (`tckdb-schemas` 0.193.0).
+- Schema: none. `EntryOrientation` gains `same_species_different_entries`; clients that switch over `entry_orientation` or `orientation_vs_query` need the new value. `tckdb-client` 0.239.0.
 
 ## Approval needs calculations with output files (Unreleased)
 
