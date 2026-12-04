@@ -112,7 +112,11 @@ def test_a_query_that_names_only_the_species_of_an_entry_ref_still_finds_it_by_t
 
 def test_an_entry_ref_that_names_no_entry_returns_nothing(client, db_session):
     _isomerisation(db_session)
-    assert _search(client, reactant_entry_refs=["spe_doesnotexistdoesnotexist234567"]) == []
+    missing = "spe_doesnotexistdoesnotexist234567"
+    assert _search(client, reactant_entry_refs=[missing]) == []
+    assert _search(client, reactants=[_BUTENE], product_entry_refs=[missing]) == []
+    refused = client.get(_LOOKUP, params={"reactants": _BUTENE, "products": _BUTENE, "reactant_entry_refs": missing})
+    assert refused.status_code == 404, refused.text[:300]
 
 
 def test_an_entry_ref_of_another_entry_of_the_species_falls_back_to_the_species_reading(client, db_session):
