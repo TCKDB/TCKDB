@@ -576,8 +576,13 @@ def test_a_recheck_locks_the_calculation_the_statmech_followed_through_and_the_r
     finally:
         event.remove(connection, "before_cursor_execute", record)
 
-    locked = [statement.split(" FROM ", 1)[1].split()[0] for statement in statements if statement.endswith("FOR UPDATE")]
-    assert locked == ["calculation", "statmech", "record_review", "record_review"]
+    locked = [
+        statement.split(" FROM ", 1)[1].split()[0]
+        for statement in statements
+        if statement.endswith(("FOR UPDATE", "FOR UPDATE OF r"))
+    ]
+    # The calculation and what the statmech was followed through, then the roots and the review rows of the records.
+    assert locked == ["calculation", "statmech", "statmech", "thermo", "record_review"]
 
 
 def test_a_record_without_a_review_row_is_left_alone(db_session) -> None:
