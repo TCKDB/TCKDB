@@ -631,8 +631,9 @@ def store_repaired_wide_basin_warnings(
     observation of the deposits that owed it that defines a basin and now sits in the group the merge completed
     (the group of an observation in ``observation_ids``), when that basin is not a clique, gets the warning a merge
     made at deposit time gives, stored on its observation and on the submission that created it. A structure of the
-    same deposit in another group was warned live, or never touched by the merge, and gets nothing here. Call it
-    after the group shapes are written. Returns the warnings added.
+    same deposit in another group was warned live, or never touched by the merge, and gets nothing here; neither
+    does one that already holds this warning for its submission, whatever its field (it joined a wide basin when it was
+    deposited). Call it after the group shapes are written. Returns the warnings added.
 
     The warning's field is ``geometry``: the observation does not keep the payload key of the conformer it came from,
     so the path ``conformers['key'].geometry`` of the original deposit cannot be rebuilt.
@@ -650,9 +651,11 @@ def store_repaired_wide_basin_warnings(
             "AND o.conformer_group_id IN (SELECT conformer_group_id FROM conformer_observation WHERE id = ANY(:ids)) "
             "AND l.submission_id IN (SELECT submission_id FROM submission_record_link "
             "                         WHERE record_type = 'conformer_observation' AND record_id = ANY(:ids)) "
+            "AND NOT EXISTS (SELECT 1 FROM deposit_warning d WHERE d.record_type = 'conformer_observation' "
+            "                AND d.record_id = l.record_id AND d.submission_id = l.submission_id AND d.code = :code) "
             "ORDER BY l.record_id, l.submission_id"
         ),
-        {"ids": ids},
+        {"ids": ids, "code": W_CONFORMER_BASIN_WIDE},
     ).all()
     defining = defining_observation_ids(session, sorted({row.observation_id for row in rows}))
     added: list[UploadWarning] = []

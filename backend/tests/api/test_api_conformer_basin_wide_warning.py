@@ -340,6 +340,26 @@ def test_the_repair_does_not_warn_a_basin_it_never_touched(client) -> None:
     assert added, "the structures of the merged basin are warned"
 
 
+@pytest.mark.parametrize(
+    "degrees",
+    [[-18.0, -8.0, 10.0, 18.0], [-14.0, 10.0, 18.0, 46.0], [10.0, 18.0, 44.0, 54.0]],
+)
+def test_a_structure_of_the_bridging_deposit_is_warned_once_whether_live_or_by_the_repair(client, degrees) -> None:
+    _owed_merge_around_zero_and_thirty_six(client)
+    body, ids = _deposit_species(client, degrees)
+    assert len(ids) == len(degrees)
+
+    report = _complete_the_owed_merges(client)
+    assert report.merges_pending_completed >= 1
+    _complete_the_owed_merges(client)
+
+    rows: dict[int, list[DepositWarning]] = {}
+    for warning in _stored(client):
+        rows.setdefault(warning.record_id, []).append(warning)
+    assert sorted(rows) == ids, "every structure of the deposit is warned"
+    assert {len(found) for found in rows.values()} == {1}, {k: [w.field for w in v] for k, v in rows.items()}
+
+
 def test_a_warning_added_after_the_deposit_is_stored_once_with_plain_sql(client) -> None:
     import inspect
 
