@@ -50,11 +50,11 @@ from app.schemas.entities.submission import (
     SubmissionApproveRead,
     SubmissionApproveRequest,
     SubmissionAuditEventRead,
+    SubmissionDetailRead,
     SubmissionMachineReviewLatestRunRead,
     SubmissionMachineReviewOpenJobRead,
     SubmissionMachineReviewOverviewRead,
     SubmissionMachineReviewStateRead,
-    SubmissionDetailRead,
     SubmissionRead,
     SubmissionRecordLinkRead,
     SubmissionRejectRead,
@@ -80,12 +80,12 @@ from app.services.submission import (
     list_audit_events,
     list_my_submissions,
     list_record_links,
-    record_link_review_states,
-    unapproved_product_records,
     list_submissions_for_review,
+    record_link_review_states,
     reject_submission,
     resolve_submission_ref,
     supersede_submission,
+    unapproved_product_records,
 )
 
 router = APIRouter(route_class=ServerFaultRoute)

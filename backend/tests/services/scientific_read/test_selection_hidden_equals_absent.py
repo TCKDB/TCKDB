@@ -25,6 +25,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationDependencyRole,
     CalculationType,
@@ -43,9 +44,7 @@ from app.db.models.common import (
     ThermoCalculationRole,
     ThermoTargetKind,
 )
-from app.db.models.calculation import Calculation
 from app.db.models.kinetics import KineticsDetermination, KineticsSourceCalculation
-from tests.services.scientific_read._backing import ADDED
 from app.db.models.statmech_declaration import StatmechModelDeclaration, StatmechModelMember, StatmechModelSource
 from app.schemas.reads.scientific_kinetics_selection import KineticsSelectionRequest
 from app.schemas.reads.scientific_statmech_selection import StatmechSelectionRequest
@@ -62,6 +61,7 @@ from app.services.scientific_read.profile import (
 from app.services.statmech_selection.selection import select_statmech
 from app.services.thermo_selection import public as thermo_public
 from app.services.thermo_selection.service import select_h298
+from tests.services.scientific_read._backing import ADDED
 from tests.services.scientific_read._factories import (
     attach_dependency,
     attach_statmech_source_calculation,

@@ -13,7 +13,6 @@ from sqlalchemy import text
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, CalculationType, StatmechCalculationRole, SubmissionRecordType
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
-
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_statmech_source_calculation,
@@ -26,7 +25,7 @@ from tests.services.scientific_read._factories import (
 BACKEND = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BACKEND / "scripts"))
 
-from bench import build_corpus  # noqa: E402
+from bench import build_corpus
 
 
 def _rows():
@@ -44,8 +43,8 @@ def test_product_rows_carry_a_basis_and_are_never_written_approved() -> None:
     rows, intended = _rows()
     columns = build_corpus.REVIEW_COLUMNS
     assert columns[-1] == "evidence_basis"
-    products = [dict(zip(columns, row)) for row in rows if row[1] in build_corpus.PRODUCT_REVIEW_TYPES]
-    others = [dict(zip(columns, row)) for row in rows if row[1] not in build_corpus.PRODUCT_REVIEW_TYPES]
+    products = [dict(zip(columns, row, strict=True)) for row in rows if row[1] in build_corpus.PRODUCT_REVIEW_TYPES]
+    others = [dict(zip(columns, row, strict=True)) for row in rows if row[1] not in build_corpus.PRODUCT_REVIEW_TYPES]
 
     assert len(products) == 800
     assert {row["evidence_basis"] for row in products} == {"none"}

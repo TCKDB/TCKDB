@@ -262,7 +262,7 @@ def keep_rechecked_basis(session: Session) -> None:
         recheck_records(session, records, losses=[])
         session.info.pop(RECHECKED_KEY, None)
         session.commit()
-    except Exception:  # noqa: BLE001
+    except Exception:
         session.rollback()
         logger.exception("could not store the evidence basis derived by a refused request")
 
@@ -279,16 +279,16 @@ def recheck_dependents_of_calculations(session: Session, calculation_ids: Iterab
 
 
 __all__ = [
-    "RECHECKED_KEY",
-    "keep_rechecked_basis",
     "CALCULATION_LINKS",
     "COMPOSITE_INPUT",
+    "RECHECKED_KEY",
     "RECORD_LINKS",
     "BasisTransition",
     "CalculationLink",
     "RecordLink",
     "dependents_of_calculations",
     "dependents_of_record",
+    "keep_rechecked_basis",
     "recheck_dependents_of_calculations",
     "recheck_records",
 ]

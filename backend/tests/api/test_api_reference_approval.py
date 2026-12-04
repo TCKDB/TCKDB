@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.api.errors import RecordReviewConflict
+from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationType,
     EvidenceBasis,
@@ -22,7 +23,6 @@ from app.db.models.common import (
     SubmissionRecordType,
     SubmissionStatus,
 )
-from app.db.models.calculation import Calculation
 from app.db.models.submission import SubmissionAuditEvent
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services.artifact_persistence import persist_artifact_batch

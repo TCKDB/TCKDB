@@ -269,7 +269,11 @@ python backend/scripts/ops/reresolve_literature_titles.py --apply         # writ
 python backend/scripts/ops/reresolve_literature_titles.py --limit 50 --since 2026-10-01
 ```
 
-**`backend/scripts/check_evidence_basis.py --approval-preflight`** prints what revision `c9f3b7a1e5d2` will do to this database and writes nothing: how many review rows of statmech, thermo, kinetics, transport and network solve records get their evidence basis stamped, and how many approved rows return to `not_reviewed` because the record is not backed by calculations with an output log for every required role. `--list` names each by public ref. Run it before upgrading.
+**`backend/scripts/check_evidence_basis.py --approval-preflight`** prints what revision `c9f3b7a1e5d2` will do to this database and writes nothing: how many review rows of statmech, thermo, kinetics, transport and network solve records get their evidence basis stamped, and how many approved rows return to `not_reviewed` because the record is not backed by calculations with an output log for every required role. `--list` names each by public ref. Run it before upgrading. It also prints:
+
+- `superseding_pairs` (with `--list`): each withdrawn record that superseded another, with the superseded record's ref, review status and evidence basis. After the upgrade no approved record stands for that subject until one of the two is approved.
+- `under_review_after_an_approval_and_not_approvable`: records approved once, under review now, that are not backed. The upgrade leaves them as they are; they cannot be approved again until backed.
+- `release_selections` (with `--list`): standing selections of a withdrawn record, by release and selection ref. One in a published release stops the upgrade. One in a draft release does not, and that draft later refuses to publish with 422 `selection_no_longer_approved` until the selection is replaced or the record is approved again.
 
 ```bash
 python backend/scripts/check_evidence_basis.py --approval-preflight          # counts
@@ -279,7 +283,11 @@ python backend/scripts/check_evidence_basis.py --approval-preflight --list   # e
 What the upgrade means for an instance:
 
 - The number of approved product records drops by the number of withdrawals the preflight prints. A read at the approved floor (the curated profile, an export or a selection with `min_review_status=approved`) stops showing them.
-- The upgrade stops, changing nothing, when a withdrawn record is a standing selection of a published dataset release. Withdraw the release, then upgrade.
+- The upgrade stops, changing nothing, when a withdrawn record is a standing selection of a published dataset release. Either withdraw the release, or, when the record already cites a calculation for every required role (its evidence basis is `calculations`), attach the missing output files to those calculations so the record is backed; then upgrade. A record with basis `none` or `partial_calculations` cannot gain calculations while approved, so withdrawing the release is the only way.
+- A withdrawn record that is a candidate of a published release but not selected by it does not stop the upgrade. The release still verifies; its live-divergence report then differs in `candidate_records.ndjson` and `review_history.ndjson`.
+- A superseded record can be approved again while no record that supersedes it is approved. Where the upgrade withdraws a superseding record, re-approve the superseded one if it is backed; the supersession stays recorded, and approving the superseding record later deprecates the superseded one again.
+- The downgrade drops the two CHECKs only. It restores no approval and removes no stamp or event.
+- Approving a submission approves every linked record that can be approved and leaves unbacked product records as they are. `GET /submissions/{id}` lists them in `skipped_records`; each can be approved on its own once backed.
 - Records deposited from a mechanism file (CHEMKIN, Cantera) have no calculations and cannot be approved. Export them with `min_review_status` below `approved`.
 - A reported network solve cannot be approved. A selection or export that should hold it states a floor below `approved`.
 - After the upgrade, a change that would leave an approved record without its calculations or output logs is refused with 409 `approved_record_basis_lost`. Move the record out of `approved` first.

@@ -62,7 +62,7 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Status: 409; client-facing; arrives as: message_prefix; defined in `backend/app/services/evidence_basis.py`.
 - The body's `context` names the things involved.
 - Message: 'this change would leave an approved record without calculations and output files for every required role; move the record out of approved first.'
-- Note: A write that would leave an approved statmech, thermo, kinetics, transport or network solve record without calculations and output files for every required role: the admin deletion of a calculation such a record rests on.
+- Note: A write that would leave an approved statmech, thermo, kinetics, transport or network solve record without calculations and output files for every required role.
 
 <a id="c-arrhenius-a-units-molecularity-mismatch"></a>
 
