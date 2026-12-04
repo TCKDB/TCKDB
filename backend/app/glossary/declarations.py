@@ -811,7 +811,7 @@ _ENTRY_ORIENTATION = Vocabulary(
             means="The entry's two sides hold the same species entries, each as often, so there is no way round to tell.",
         ),
         Term(
-            token="stereo_only",
+            token="same_species_different_entries",
             means=(
                 "The entry's two sides are the same species but different species entries (Z-but-2-ene to "
                 "E-but-2-ene), so a query that names species cannot say which way round it is written. Name the "

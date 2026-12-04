@@ -1822,7 +1822,7 @@ class TCKDBClient:
         products: the reactions of their species are found, and each record's ``entry_orientation`` is
         ``"as_queried"`` or ``"opposite"`` by whether the named entries are among the entry's reactants and products
         the way they are named. Named by SMILES alone, an entry whose two sides are different entries of one species
-        (Z-but-2-ene to E-but-2-ene) has ``entry_orientation`` ``"stereo_only"``.
+        (Z-but-2-ene to E-but-2-ene) has ``entry_orientation`` ``"same_species_different_entries"``.
 
         ``match`` selects how the supplied species lists are compared with a
         stored reaction side. The server default is ``"contains"`` — set
@@ -1914,7 +1914,7 @@ class TCKDBClient:
         way round. ``entry_orientation`` on each record says how that
         entry is written relative to the query: ``"as_queried"``,
         ``"opposite"``, ``"symmetric"`` (its two sides are the same
-        species entries) or ``"stereo_only"`` (its two sides are different
+        species entries) or ``"same_species_different_entries"`` (its two sides are different
         entries of one species). With neither side given it is ``None``, and
         ``"as_queried"`` or ``"opposite"`` is refused
         (``orientation_requires_reaction_sides``). Left ``None`` here,
@@ -2924,6 +2924,8 @@ class TCKDBClient:
         *,
         reactants: list[str] | None = None,
         products: list[str] | None = None,
+        reactant_entry_refs: list[str] | None = None,
+        product_entry_refs: list[str] | None = None,
         orientation: str | None = None,
         match: str | None = None,
         family: str | None = None,
@@ -2975,6 +2977,8 @@ class TCKDBClient:
         body = {
             "reactants": reactants,
             "products": products,
+            "reactant_entry_refs": reactant_entry_refs,
+            "product_entry_refs": product_entry_refs,
             "orientation": orientation,
             "match": match,
             "family": family,

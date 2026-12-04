@@ -100,8 +100,14 @@ from app.services.reaction_orientation import (
     same_species_orientation,
 )
 from app.services.reaction_resolution import reaction_stoichiometry_hash, refuse_reversible_parameter
-from app.services.scientific_read.handles import NO_MATCH, canonical_level_of_theory_id, reconcile_species_entry_pair
+from app.services.scientific_read.handles import canonical_level_of_theory_id
 from app.services.scientific_read.lot_identity_filters import basis_matches, method_matches
+from app.services.scientific_read.named_entries import (
+    NamedEntries,
+    refuse_refs_off_the_reaction,
+    resolve_named_entries,
+    slots_with_named,
+)
 from app.services.scientific_read.profile import current_read_profile
 from app.services.scientific_read.sql_review import join_review, review_rank_expr
 from app.services.species_resolution import find_species
@@ -789,41 +795,46 @@ _ORIENTATION_OF_RELATION = {
 }
 
 
-def _named_species_entries(
-    session: Session, reactant_refs: list[str] | None, product_refs: list[str] | None
-) -> tuple[tuple[int, ...], tuple[int, ...]] | None:
-    """The species-entry ids a query names as its reactants and products; ``None`` when it names none.
+def _named_entries_of_reaction(
+    session: Session,
+    reactant_refs: list[str] | None,
+    product_refs: list[str] | None,
+    mb: _MatchBuilder,
+) -> NamedEntries | None | bool:
+    """The species entries the query names; ``False`` after a ref names no entry (the query then matches nothing)."""
+    named = resolve_named_entries(session, reactant_refs, product_refs)
+    if named is None:
+        mb.add(REACTION_IDENTITY_NONE, "a species entry ref names no species entry")
+        return False
+    return named or None
 
-    :raises NotFoundError: A ref names no species entry.
+
+def _refuse_contradicting_refs(session: Session, named: NamedEntries | None, queried: Sides, chem_rxn: ChemReaction) -> None:
+    """Refuse a named species entry whose species is not on its side of the query, or that is on no entry of the reaction.
+
+    :raises CodedValueError: ``species_entry_ref_contradicts_query``.
     """
-    if not reactant_refs and not product_refs:
-        return None
-
-    def resolve(refs: list[str] | None) -> tuple[int, ...]:
-        ids = []
-        for ref in refs or []:
-            entry_id = reconcile_species_entry_pair(session, id_value=None, ref_value=ref)
-            if entry_id is NO_MATCH or entry_id is None:
-                raise NotFoundError("SpeciesEntry not found")
-            ids.append(entry_id)
-        return tuple(ids)  # type: ignore[arg-type]
-
-    return resolve(reactant_refs), resolve(product_refs)
+    if named is None:
+        return
+    slots_with_named(named, [{i} for i in queried.consumes], [{i} for i in queried.produces])
+    refuse_refs_off_the_reaction(
+        session, named, session.scalars(select(ReactionEntry.id).where(ReactionEntry.reaction_id == chem_rxn.id)).all()
+    )
 
 
 def _orientation_vs_query(
     queried: Sides,
     species_sides: Sides,
     entry_sides: Sides,
-    named: tuple[tuple[int, ...], tuple[int, ...]] | None,
+    named: NamedEntries | None,
 ) -> EntryOrientation:
     """How an entry is written relative to the query: by the species entries it names, else by species.
 
     By species, an entry whose two sides are the same species is ``symmetric`` when they are the same species entries
-    and ``stereo_only`` when they are different entries of the species.
+    and ``same_species_different_entries`` when they are different entries of the species.
     """
     if named is not None:
-        decided = named_entry_orientation(entry_sides.consumes, entry_sides.produces, *named)
+        decided = named_entry_orientation(entry_sides.consumes, entry_sides.produces, named.reactants, named.products)
         if decided is not None:
             return decided
     side = relation(queried, species_sides)
@@ -838,14 +849,14 @@ def _reaction_entry_result(
     session: Session,
     visibility: LegacyVisibility,
     queried: Sides,
-    named: tuple[tuple[int, ...], tuple[int, ...]] | None = None,
+    named: NamedEntries | None = None,
 ) -> LookupResultItem:
     """Build a reaction_entry result item with resolved participant structure.
 
     ``kinetics_count`` counts the kinetics records the request shows. ``orientation_vs_query`` says whether the
     entry is written the way the query is, the opposite way, or has two equal sides. It compares the species entries
-    ``named`` (reactant ids, product ids) when the query names any, else the species: an entry between two entries of
-    one species (a Z to E isomerisation) then reads ``stereo_only``, and ``symmetric`` is for sides that are the same
+    ``named`` when the query names any, else the species: an entry between two entries of
+    one species (a Z to E isomerisation) then reads ``same_species_different_entries``, and ``symmetric`` is for sides that are the same
     species entries.
     ``reaction_family`` is the seeded family the entry states, what a client filters on, and
     ``reaction_family_display`` its display name; both are null for a family outside the seeded ones, whose text is
@@ -1379,9 +1390,10 @@ def lookup_reaction(
     """Resolve a reaction by reactant/product chemical identities.
 
     The reaction is matched whichever way it is written; each entry carries ``orientation_vs_query``
-    (``as_queried``, ``opposite``, ``symmetric`` or ``stereo_only``). Naming species entries with
-    ``reactant_entry_refs`` / ``product_entry_refs`` orients each entry by them; by species alone, an entry between two
-    entries of one species is ``stereo_only``.
+    (``as_queried``, ``opposite``, ``symmetric`` or ``same_species_different_entries``). Naming species entries with
+    ``reactant_entry_refs`` / ``product_entry_refs`` orients each entry that holds them by them; by species alone, an
+    entry between two entries of one species is ``same_species_different_entries``. A ref that names no entry lists
+    nothing; one that contradicts the query is refused (422 ``species_entry_ref_contradicts_query``).
 
     Contract: this endpoint resolves to ``reaction_entry`` level, not just
     ``chem_reaction`` identity.  Each returned reaction_entry includes its
@@ -1402,12 +1414,15 @@ def lookup_reaction(
     )
     mb = _MatchBuilder()
 
-    named = _named_species_entries(session, reactant_entry_refs, product_entry_refs)
+    named = _named_entries_of_reaction(session, reactant_entry_refs, product_entry_refs, mb)
+    if named is False:
+        return _respond(query_echo, mb)
     chem_rxn, results, queried = _resolve_reaction(
         reactants, products, r_charges, p_charges, r_mults, p_mults, session, mb,
     )
     if chem_rxn is None:
         return _respond(query_echo, mb)
+    _refuse_contradicting_refs(session, named, queried, chem_rxn)
 
     entries_stmt = select(ReactionEntry).where(ReactionEntry.reaction_id == chem_rxn.id)
     entries_hidden = visibility.hidden(
@@ -1518,12 +1533,15 @@ def lookup_reaction_kinetics(
     query_echo = caller_input(LookupQuery, kind="reaction_kinetics", inputs=inputs)
     mb = _MatchBuilder()
 
-    named = _named_species_entries(session, reactant_entry_refs, product_entry_refs)
+    named = _named_entries_of_reaction(session, reactant_entry_refs, product_entry_refs, mb)
+    if named is False:
+        return _respond(query_echo, mb)
     chem_rxn, results, queried = _resolve_reaction(
         reactants, products, r_charges, p_charges, r_mults, p_mults, session, mb,
     )
     if chem_rxn is None:
         return _respond(query_echo, mb)
+    _refuse_contradicting_refs(session, named, queried, chem_rxn)
 
     entries_stmt = select(ReactionEntry).where(ReactionEntry.reaction_id == chem_rxn.id)
     entries_hidden = visibility.hidden(

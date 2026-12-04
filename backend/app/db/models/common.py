@@ -908,7 +908,7 @@ class EntryOrientation(str, Enum):
     """How a reaction entry is written relative to the two sides a query named.
 
     ``as_queried``: its reactants are the query's reactants. ``opposite``: its reactants are the query's
-    products. ``symmetric``: its two sides are the same species entries, so both hold. ``stereo_only``: its two sides
+    products. ``symmetric``: its two sides are the same species entries, so both hold. ``same_species_different_entries``: its two sides
     are the same species but different species entries (Z-but-2-ene to E-but-2-ene), so a query that names species
     cannot say which way round it is written; a query that names species entries by ref is oriented
     as ``as_queried`` or ``opposite``.
@@ -917,7 +917,7 @@ class EntryOrientation(str, Enum):
     as_queried = "as_queried"
     opposite = "opposite"
     symmetric = "symmetric"
-    stereo_only = "stereo_only"
+    same_species_different_entries = "same_species_different_entries"
 
 
 class ReactionOrientationQuery(str, Enum):

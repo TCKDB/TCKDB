@@ -36,7 +36,7 @@ from app.schemas.reads.scientific_common import (
 )
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
 
-_PublicRef = Annotated[str, StringConstraints(max_length=_MAX_PUBLIC_REF_LENGTH)]
+PublicRef = Annotated[str, StringConstraints(max_length=_MAX_PUBLIC_REF_LENGTH)]
 
 
 class ReactionMatchMode(str, Enum):
@@ -88,11 +88,11 @@ class ReactionSearchRequest(BaseModel):
         default_factory=list,
         max_length=_MAX_PARTICIPANTS_PER_REACTION,
     )
-    #: Species entries (public refs) the reactants / products are, each beside the SMILES of the same side. A ref
-    #: finds the reactions of its species and orients each result at entry level: ``as_queried`` or ``opposite`` by
-    #: whether the named entries are among the entry's reactants and products, the way they are named.
-    reactant_entry_refs: list[_PublicRef] = Field(default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION)
-    product_entry_refs: list[_PublicRef] = Field(default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION)
+    #: Species entries (public refs) the reactants / products are, each beside the SMILES of the same side. Only the
+    #: entries that hold them are returned; ``orientation`` applies to those entries, and each result is
+    #: ``as_queried`` or ``opposite`` by them.
+    reactant_entry_refs: list[PublicRef] = Field(default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION)
+    product_entry_refs: list[PublicRef] = Field(default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION)
     orientation: ReactionOrientationQuery = ReactionOrientationQuery.any
     match: ReactionMatchMode = ReactionMatchMode.contains
     family: str | None = Field(default=None, max_length=_MAX_FAMILY_LENGTH)

@@ -25,11 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
-## A Z to E isomerisation entry reads `stereo_only` (Unreleased)
+## An entry between two entries of one species reads `same_species_different_entries` (Unreleased)
 
-- Lookup and search no longer label an entry between two entries of one species `symmetric`. By species it reads `stereo_only`; `symmetric` stays for sides that are the same species entries.
-- `GET /api/v1/lookup/reaction`, `GET /api/v1/lookup/reaction-kinetics`, `GET` and `POST /api/v1/scientific/reactions/search` take `reactant_entry_refs` and `product_entry_refs` (species entry public refs). A query that names entries gets `as_queried` or `opposite` from them.
-- Schema: none. `EntryOrientation` gains `stereo_only`; clients that switch over `entry_orientation` or `orientation_vs_query` need the new value. `tckdb-client` 0.239.0.
+- Lookup and search no longer label an entry between two entries of one species (Z-but-2-ene to E-but-2-ene) `symmetric`. By species it reads `same_species_different_entries`; `symmetric` stays for sides that are the same species entries.
+- `GET /api/v1/lookup/reaction`, `GET /api/v1/lookup/reaction-kinetics`, `GET` and `POST /api/v1/scientific/reactions/search` and `GET` and `POST /api/v1/scientific/kinetics/search` take `reactant_entry_refs` and `product_entry_refs` (species entry public refs). The search returns the entries that hold the named entries, filtered by `orientation` at entry level, and each reads `as_queried` or `opposite` by them; a named entry on both sides decides nothing, so the species are compared. A ref that names no entry gives an empty result.
+- A ref whose species is not among the SMILES of its side, or that is on no side of the matched reaction, is refused: 422 `species_entry_ref_contradicts_query` (`tckdb-schemas` 0.193.0).
+- Schema: none. `EntryOrientation` gains `same_species_different_entries`; clients that switch over `entry_orientation` or `orientation_vs_query` need the new value. `tckdb-client` 0.239.0.
 
 ## Approval needs calculations with output files (Unreleased)
 

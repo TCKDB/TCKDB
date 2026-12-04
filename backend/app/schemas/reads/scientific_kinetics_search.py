@@ -60,6 +60,7 @@ from app.schemas.reads.scientific_common import (
 )
 from app.schemas.reads.scientific_kinetics import KineticsRecord
 from app.schemas.reads.scientific_reactions import (
+    PublicRef,
     ReactionMatchMode,
     ReactionParticipantSummary,
 )
@@ -99,6 +100,9 @@ class KineticsSearchRequest(BaseModel):
     products: list[str] = Field(
         default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION
     )
+    #: Species entries (public refs) the reactants / products are; see ``ReactionSearchRequest``.
+    reactant_entry_refs: list[PublicRef] = Field(default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION)
+    product_entry_refs: list[PublicRef] = Field(default_factory=list, max_length=_MAX_PARTICIPANTS_PER_REACTION)
     orientation: ReactionOrientationQuery = ReactionOrientationQuery.any
     match: ReactionMatchMode = ReactionMatchMode.contains
     family: str | None = Field(default=None, max_length=_MAX_FAMILY_LENGTH)
