@@ -58,7 +58,6 @@ from app.db.models.submission import (
     SubmissionAuditEvent,
     SubmissionRecordLink,
 )
-from app.services.accepted_science import lock_scientific_records
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 from app.services.evidence_basis_recheck import dependents_of_calculations
 from app.services.identity_dependents import identity_records_in_use
@@ -750,8 +749,7 @@ def approve_submission(
     # single-record path refuses to approve it again, and refusing the whole
     # submission would leave it pending forever (the edge cannot be undone).
     targets = _record_links_as_targets(submission)
-    # Roots before review rows, the order a single-record approval takes them in; then every chain is judged locked.
-    lock_scientific_records(session, targets)
+    # The roots and review rows of every chain, locked before anything is judged.
     lock_review_chains(session, [(t.record_type, t.record_id) for t in targets])
     approvable, skipped = split_superseded_targets(session, targets)
     linked = approvable

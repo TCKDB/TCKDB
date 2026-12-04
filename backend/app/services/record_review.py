@@ -63,12 +63,13 @@ from app.db.models.common import (
 from app.db.models.record_review import RecordReview, RecordReviewEvent
 from app.db.models.scientific_record_supersession import ScientificRecordSupersession
 from app.db.models.submission import Submission, SubmissionRecordLink
-from app.services.accepted_science import lock_scientific_records, supersession_subject
+from app.services.accepted_science import scientific_root_tables, supersession_subject
 from app.services.deposit_warnings import note_deposit_targets
 from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES, derive_basis, stamp_evidence_basis
 from app.services.evidence_basis_recheck import recheck_records
 from app.services.record_models import RECORD_MODELS
 from app.services.record_refs import resolve_record_public_refs
+from app.services.review_row_locks import lock_record_roots, lock_reviews
 
 _CURATION_ROLES = frozenset({AppUserRole.curator, AppUserRole.admin})
 
@@ -601,35 +602,16 @@ class ReviewChains:
         return set(self.predecessors(key)) | {(key[0], record_id) for record_id in self.replaced.get(key, [])}
 
 
-def _lock_reviews(session: Session, keys: Iterable[_RecordKey]) -> None:
-    """Lock the review rows of ``keys`` in one stable order and read them again."""
-    grouped = _by_type(keys)
-    if not grouped:
-        return
-    session.scalars(
-        select(RecordReview)
-        .where(
-            or_(
-                *(
-                    and_(RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(ids)))
-                    for record_type, ids in grouped.items()
-                )
-            )
-        )
-        .order_by(RecordReview.record_type, RecordReview.record_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).all()
-
-
 def lock_review_chains(session: Session, keys: Iterable[_RecordKey]) -> ReviewChains:
     """Lock the review rows an approval of ``keys`` judges or changes, before it reads them.
 
     Those of the records themselves, of every record on their supersession
     chains, and of the records they replace through submissions. Two
     approvals on one chain therefore run one after the other. The rows are
-    locked by one statement, ordered by record type and id; a caller that also
-    locks record roots takes those first.
+    locked by one statement, ordered by record type and id, after the roots
+    of all of them.
+
+    :raises DomainError: when a record of ``keys`` does not exist.
     """
     keys = list(dict.fromkeys(keys))
     edge = ScientificRecordSupersession
@@ -662,7 +644,11 @@ def lock_review_chains(session: Session, keys: Iterable[_RecordKey]) -> ReviewCh
     replaced = records_replaced_through_submissions(session, keys)
     for key, ids in replaced.items():
         seen |= {(key[0], record_id) for record_id in ids}
-    _lock_reviews(session, seen)
+    found = lock_record_roots(session, seen)
+    for key in keys:
+        if key[0].value in scientific_root_tables() and key not in found:
+            raise DomainError(f"the requested {key[0].value} record does not exist")
+    lock_reviews(session, seen, roots=False)
     return ReviewChains(predecessor=predecessor, replaced=replaced)
 
 
@@ -1056,8 +1042,6 @@ def set_record_review_status(
 
     own_chains: Optional[ReviewChains] = None
     if status is RecordReviewStatus.approved and chains is None:
-        # Root first, the order ``supersede_scientific_record`` takes, then the chain's review rows.
-        lock_scientific_records(session, (RecordRef(record_type, record_id),))
         own_chains = lock_review_chains(session, [(record_type, record_id)])
 
     if (
@@ -1156,10 +1140,9 @@ def bulk_set_record_review_status(
     order = list(range(len(targets)))
     already_approved: set[_RecordKey] = set()
     if status is RecordReviewStatus.approved:
-        # Approval activates database immutability. Lock all roots in one
-        # stable order before changing review rows so concurrent bulk
-        # approvals cannot deadlock by receiving targets in opposite orders.
-        lock_scientific_records(session, targets)
+        # Approval activates database immutability. The roots and then the review rows of every record on
+        # the chains are locked in one stable order, so concurrent bulk approvals cannot deadlock by
+        # receiving targets in opposite orders.
         chains = lock_review_chains(session, keys)
         # A record before another on one chain is approved first, so the later one replaces it.
         order.sort(key=lambda index: len(chains.predecessors(keys[index])))
@@ -1171,7 +1154,7 @@ def bulk_set_record_review_status(
         # One derivation per record type for the batch; a record without a review row is derived when its row is made.
         recheck_records(session, products)
     else:
-        _lock_reviews(session, keys)
+        lock_reviews(session, keys)
 
     out: dict[int, RecordReview] = {}
     for index in order:

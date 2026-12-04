@@ -12,7 +12,6 @@ from app.api.errors import DomainError
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionRecordType
 from app.db.models.kinetics import KineticsDetermination
-from app.db.models.record_review import RecordReview
 from app.db.models.scientific_record_supersession import ScientificRecordSupersession
 from app.db.models.statmech_declaration import StatmechModelDeclaration
 from app.services.accepted_science import (
