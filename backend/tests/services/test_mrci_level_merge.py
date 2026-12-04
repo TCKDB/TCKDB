@@ -303,7 +303,7 @@ def test_a_scale_factor_the_holder_already_has_stops_the_group_and_changes_nothi
 
 
 def test_a_composite_scheme_citing_a_merged_level_stops_the_group(db_session):
-    holder = _lot(db_session, "MRCI+Davidson", "cc-pvtz")
+    _lot(db_session, "MRCI+Davidson", "cc-pvtz")
     spelled = _lot(db_session, "MRCI(Q)", "cc-pvtz")
     db_session.add(
         CompositeScheme(
