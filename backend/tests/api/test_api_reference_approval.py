@@ -315,9 +315,7 @@ def test_the_database_refuses_an_approval_written_past_the_services(db_session, 
             )
     with pytest.raises(IntegrityError, match="ck_record_review_product_has_evidence_basis"):
         with db_session.begin_nested():
-            db_session.execute(
-                text("UPDATE record_review SET evidence_basis = NULL WHERE id = :id"), {"id": review.id}
-            )
+            db_session.execute(text("UPDATE record_review SET evidence_basis = NULL WHERE id = :id"), {"id": review.id})
 
 
 # ---------------------------------------------------------------------------
@@ -326,7 +324,9 @@ def test_the_database_refuses_an_approval_written_past_the_services(db_session, 
 
 
 def _submission(session, uploader_id, records):
-    submission = create_submission(session, created_by=uploader_id, submission_kind=SubmissionKind.thermo, title="mixed")
+    submission = create_submission(
+        session, created_by=uploader_id, submission_kind=SubmissionKind.thermo, title="mixed"
+    )
     session.flush()
     for record_type, record in records:
         ensure_record_review(session, record_type=record_type, record_id=record.id, submission_id=submission.id)
@@ -461,7 +461,9 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
     submission = _submission(
         db_session, _api_test_user, [(T.species_entry, entry), (T.statmech, no_output), (T.thermo, no_calculation)]
     )
-    untouched = _submission(db_session, _api_test_user, [(T.thermo, make_thermo_scalar(db_session, species_entry=entry))])
+    untouched = _submission(
+        db_session, _api_test_user, [(T.thermo, make_thermo_scalar(db_session, species_entry=entry))]
+    )
     left_out = [
         {
             "record_type": "statmech",
@@ -499,7 +501,11 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
     assert (pending["records_awaiting_approval_count"], pending["records_awaiting_approval"]) == (0, [])
 
     for_review = client.get("/api/v1/submissions/for-review", params={"statuses": ["approved", "pending"]}).json()
-    assert {row["id"]: row["records_awaiting_approval_count"] for row in for_review if row["id"] in (submission.id, untouched.id)} == {
+    assert {
+        row["id"]: row["records_awaiting_approval_count"]
+        for row in for_review
+        if row["id"] in (submission.id, untouched.id)
+    } == {
         submission.id: 2,
         untouched.id: 0,
     }
@@ -511,7 +517,9 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
     ]
     login_as(_api_test_user)
     mine = client.get("/api/v1/submissions/mine").json()
-    assert {row["id"]: row["records_awaiting_approval_count"] for row in mine if row["id"] == submission.id} == {submission.id: 2}
+    assert {row["id"]: row["records_awaiting_approval_count"] for row in mine if row["id"] == submission.id} == {
+        submission.id: 2
+    }
 
     # Once its calculations have output files, a record left out is approved on its own.
     login_as(_api_curator_user)
@@ -588,7 +596,9 @@ def _queue(client, **params):
 
 
 def _listed(subjects) -> set[tuple[str, str]]:
-    return {(record["record_type"], record["record_public_ref"]) for subject in subjects for record in subject["records"]}
+    return {
+        (record["record_type"], record["record_public_ref"]) for subject in subjects for record in subject["records"]
+    }
 
 
 def test_the_queue_leaves_unbacked_product_records_out_counts_them_and_lists_them_apart(
@@ -904,7 +914,10 @@ def test_a_replacement_approved_later_in_bulk_deprecates_the_record_it_replaces(
     with pytest.raises(RecordReviewConflict, match="reference_record_not_approvable"):
         with db_session.begin_nested():
             bulk_set_record_review_status(
-                db_session, targets=[RecordRef(T.statmech, unbacked.id)], status=RecordReviewStatus.approved, actor=actor
+                db_session,
+                targets=[RecordRef(T.statmech, unbacked.id)],
+                status=RecordReviewStatus.approved,
+                actor=actor,
             )
     assert _statuses(db_session, kept, unbacked) == ["approved", "not_reviewed"]
 
@@ -925,7 +938,9 @@ def _chain(client, session, uploader, *, last_backed: bool):
     one = _submission(session, uploader, [(T.statmech, first)])
     _approve(client, one)
     second = _statmech(session, entry)
-    two = _superseding(session, uploader, one, [(T.statmech, second), (T.statmech, _statmech(session, _entry(session), logged=True))])
+    two = _superseding(
+        session, uploader, one, [(T.statmech, second), (T.statmech, _statmech(session, _entry(session), logged=True))]
+    )
     assert [r["superseded_record_refs"] for r in _approve(client, two)["skipped_records"]] == [[first.public_ref]]
     third = _statmech(session, entry, logged=last_backed)
     three = _superseding(
@@ -1049,7 +1064,10 @@ def test_a_record_replaced_through_a_submission_cannot_be_approved_again_while_i
     with pytest.raises(RecordReviewConflict, match="superseded_record_not_approvable"):
         with db_session.begin_nested():
             bulk_set_record_review_status(
-                db_session, targets=[RecordRef(T.statmech, replaced.id)], status=RecordReviewStatus.approved, actor=actor
+                db_session,
+                targets=[RecordRef(T.statmech, replaced.id)],
+                status=RecordReviewStatus.approved,
+                actor=actor,
             )
     assert _statuses(db_session, replaced, backed) == ["deprecated", "approved"]
 
@@ -1146,7 +1164,9 @@ def test_a_rate_in_the_other_direction_is_no_counterpart_and_the_earlier_one_is_
     login_as(_api_curator_user)
     reaction_entry = _reaction_entry(db_session)
     earlier = _backed(
-        db_session, T.kinetics, make_kinetics(db_session, reaction_entry=reaction_entry, direction=KineticsDirection.forward)
+        db_session,
+        T.kinetics,
+        make_kinetics(db_session, reaction_entry=reaction_entry, direction=KineticsDirection.forward),
     )
     unbacked = make_kinetics(db_session, reaction_entry=reaction_entry, direction=KineticsDirection.reverse)
     new = _old_and_partial_new(
@@ -1231,6 +1251,156 @@ def test_the_end_state_of_a_kept_records_calculations_does_not_depend_on_when_it
     assert _statuses(db_session, kept, unbacked) == ["deprecated", "approved"]
     # What the direct path leaves: the earlier record's calculations deprecated with it.
     assert calculation_statuses(kept) == {"deprecated"}
+
+
+def _under_review(session, record_type, record_id, actor) -> None:
+    bulk_set_record_review_status(
+        session, targets=[RecordRef(record_type, record_id)], status=RecordReviewStatus.under_review, actor=actor
+    )
+
+
+def test_a_calculation_another_live_record_reads_stays_when_its_record_is_replaced_later(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    actor = login_as(_api_curator_user)
+    kept, _, unbacked, _, new = _replaced_world(client, db_session, _api_test_user)
+    _approve(client, new)
+    shared, *rest = _source_calculations(db_session, kept)
+    other = _statmech(db_session, _entry(db_session), logged=True)
+    attach_statmech_source_calculation(
+        db_session, statmech=other, calculation=shared, role=StatmechCalculationRole.imported
+    )
+    ensure_record_review(db_session, record_type=T.statmech, record_id=other.id)
+    bulk_set_record_review_status(
+        db_session, targets=[RecordRef(T.statmech, other.id)], status=RecordReviewStatus.approved, actor=actor
+    )
+    for calc in _source_calculations(db_session, unbacked):
+        attach_artifact(db_session, calculation=calc)
+    db_session.flush()
+
+    bulk_set_record_review_status(
+        db_session, targets=[RecordRef(T.statmech, unbacked.id)], status=RecordReviewStatus.approved, actor=actor
+    )
+
+    assert _statuses(db_session, kept, unbacked, other) == ["deprecated", "approved", "approved"]
+    assert _status(db_session, T.calculation, shared.id) is RecordReviewStatus.approved
+    assert {_status(db_session, T.calculation, c.id).value for c in rest} == {"deprecated"}
+
+
+def test_a_replacement_in_a_bulk_with_a_record_that_replaces_nothing_still_deprecates_what_it_replaces(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    actor = login_as(_api_curator_user)
+    kept, _, unbacked, _, new = _replaced_world(client, db_session, _api_test_user)
+    _approve(client, new)
+    free = _statmech(db_session, _entry(db_session), logged=True)
+    for calc in _source_calculations(db_session, unbacked):
+        attach_artifact(db_session, calculation=calc)
+    db_session.flush()
+
+    bulk_set_record_review_status(
+        db_session,
+        targets=[RecordRef(T.statmech, free.id), RecordRef(T.statmech, unbacked.id)],
+        status=RecordReviewStatus.approved,
+        actor=actor,
+    )
+
+    assert _statuses(db_session, kept, unbacked, free) == ["deprecated", "approved", "approved"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_bulk_approves_a_record_before_the_one_that_supersedes_it_by_an_edge_whatever_it_replaces(
+    client, db_session, login_as, _api_curator_user, _api_test_user, reverse
+) -> None:
+    from app.services.scientific_record_supersession import supersede_scientific_record
+
+    actor = login_as(_api_curator_user)
+    entry = _entry(db_session)
+    first, second = (_statmech(db_session, entry, logged=True) for _ in range(2))
+    old = _submission(
+        db_session, _api_test_user, [*_with_calculations(db_session, first), *_with_calculations(db_session, second)]
+    )
+    _approve(client, old)
+    # A replaces both records through its submission; B replaces A by an edge.
+    a = _statmech(db_session, entry, logged=True)
+    _approve(client, _superseding(db_session, _api_test_user, old, [(T.statmech, a)]))
+    b = _statmech(db_session, entry, logged=True)
+    ensure_record_review(db_session, record_type=T.statmech, record_id=b.id)
+    bulk_set_record_review_status(
+        db_session, targets=[RecordRef(T.statmech, b.id)], status=RecordReviewStatus.approved, actor=actor
+    )
+    supersede_scientific_record(
+        db_session,
+        record_type=T.statmech,
+        superseded_record_id=a.id,
+        superseding_record_id=b.id,
+        actor=actor,
+        reason="corrected",
+    )
+    _under_review(db_session, T.statmech, b.id, actor)
+    assert _statuses(db_session, a, b) == ["deprecated", "under_review"]
+
+    targets = [RecordRef(T.statmech, a.id), RecordRef(T.statmech, b.id)]
+    bulk_set_record_review_status(
+        db_session,
+        targets=targets[::-1] if reverse else targets,
+        status=RecordReviewStatus.approved,
+        actor=actor,
+    )
+
+    assert _statuses(db_session, a, b) == ["deprecated", "approved"]
+
+
+# ---------------------------------------------------------------------------
+# A calculation that cannot be deprecated is left as it is, and named
+# ---------------------------------------------------------------------------
+
+
+def test_a_calculation_under_review_is_left_and_named_when_the_replacement_is_approved_directly(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    actor = login_as(_api_curator_user)
+    _, replaced, _, _, new = _replaced_world(client, db_session, _api_test_user)
+    held = _source_calculations(db_session, replaced)[0]
+    _under_review(db_session, T.calculation, held.id, actor)
+
+    body = _approve(client, new)
+
+    assert _status(db_session, T.statmech, replaced.id) is RecordReviewStatus.deprecated
+    assert _status(db_session, T.calculation, held.id) is RecordReviewStatus.under_review
+    assert body["calculations_left_in_place"] == [
+        {"record_type": "calculation", "record_ref": held.public_ref, "review_status": "under_review"}
+    ]
+    event = db_session.scalar(
+        select(SubmissionAuditEvent).where(
+            SubmissionAuditEvent.submission_id == new.id,
+            SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
+        )
+    )
+    assert event.details_json["calculations_left_in_place"] == body["calculations_left_in_place"]
+
+
+def test_a_calculation_under_review_is_left_and_named_when_the_replacement_is_approved_later(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    actor = login_as(_api_curator_user)
+    kept, _, unbacked, _, new = _replaced_world(client, db_session, _api_test_user)
+    _approve(client, new)
+    held = _source_calculations(db_session, kept)[0]
+    _under_review(db_session, T.calculation, held.id, actor)
+    for calc in _source_calculations(db_session, unbacked):
+        attach_artifact(db_session, calculation=calc)
+    db_session.flush()
+
+    approved = client.patch(f"/api/v1/record-reviews/statmech/{unbacked.id}", json={"status": "approved"})
+
+    assert approved.status_code == 200, approved.text
+    assert _statuses(db_session, kept, unbacked) == ["deprecated", "approved"]
+    assert _status(db_session, T.calculation, held.id) is RecordReviewStatus.under_review
+    note = db_session.scalar(
+        text("SELECT note FROM record_review WHERE record_type = 'statmech' AND record_id = :id"), {"id": kept.id}
+    )
+    assert held.public_ref in note
 
 
 # ---------------------------------------------------------------------------
