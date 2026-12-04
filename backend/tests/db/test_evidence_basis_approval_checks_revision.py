@@ -504,6 +504,7 @@ def test_the_preflight_prints_the_plan_and_writes_nothing(scratch_db):
         "approvals_withdrawn": 5,
         "approvals_withdrawn_by_basis": {"none": 5},
         "withdrawn_records_that_supersede_another": 0,
+        "under_review_after_an_approval_and_not_approvable": 0,
         "review_rows_without_a_record": 0,
         "records_without_a_review_row": 0,
     }
@@ -520,3 +521,107 @@ def test_the_preflight_prints_the_plan_and_writes_nothing(scratch_db):
         assert _events(engine, review) == [_CREATED, _APPROVED]
     assert _version(engine) == PREVIOUS
     assert _checks(engine) == []
+
+
+def _superseding_world(conn) -> dict:
+    """A backed statmech, approved then deprecated, superseded by an approved statmech with no calculations.
+
+    Also a thermo with no calculations that was approved and is back under review.
+    """
+    curator = _user(conn, "curator")
+    entry = _methanol_entry(conn)
+    old = _statmech(conn, entry, links=True, logs=True)
+    new = _statmech(conn, entry, links=False)
+    old_review = _review(conn, "statmech", old, "approved", by=curator)
+    conn.execute(
+        text("UPDATE record_review SET status = CAST('deprecated' AS record_review_status) WHERE id = :id"),
+        {"id": old_review},
+    )
+    _event(conn, old_review, "status_change", "approved", "deprecated")
+    new_review = _review(conn, "statmech", new, "approved", by=curator)
+    conn.execute(
+        text(
+            "INSERT INTO scientific_record_supersession "
+            "(record_type, superseded_record_id, superseding_record_id, reason, created_by) "
+            "VALUES (CAST('statmech' AS submission_record_type), :old, :new, 'corrected', :by)"
+        ),
+        {"old": old, "new": new, "by": curator},
+    )
+    lapsed, _ = _thermo(conn, entry)
+    lapsed_review = _review(conn, "thermo", lapsed, "approved", by=curator)
+    conn.execute(
+        text(
+            "UPDATE record_review SET status = CAST('under_review' AS record_review_status), reviewed_by = NULL, "
+            "reviewed_at = NULL WHERE id = :id"
+        ),
+        {"id": lapsed_review},
+    )
+    _event(conn, lapsed_review, "status_change", "approved", "under_review")
+    refs = dict(conn.execute(text("SELECT id, public_ref FROM statmech WHERE id = ANY(:ids)"), {"ids": [old, new]}).all())
+    return {
+        "curator": curator,
+        "old": old,
+        "old_ref": refs[old],
+        "new_ref": refs[new],
+        "old_review": old_review,
+        "new_review": new_review,
+        "lapsed_review": lapsed_review,
+    }
+
+
+def test_the_preflight_names_a_withdrawn_record_and_the_record_it_superseded_which_can_be_approved_again(scratch_db):
+    from sqlalchemy.orm import Session
+
+    from app.db.models.app_user import AppUser
+    from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+    from app.services.record_review import set_record_review_status
+
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        world = _superseding_world(conn)
+
+    ran = subprocess.run(
+        ["conda", "run", "-n", "tckdb_env", "python", "scripts/check_evidence_basis.py", "--approval-preflight", "--list"],
+        cwd=REPO_BACKEND,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert ran.returncode == 0, ran.stderr
+    report = json.loads(ran.stdout)
+    assert report["approvals_withdrawn"] == 1
+    assert report["by_record_type"]["statmech"]["withdrawn_records_that_supersede_another"] == 1
+    assert report["by_record_type"]["thermo"]["withdrawn_records_that_supersede_another"] == 0
+    assert report["superseding_pairs"] == [
+        {
+            "record_type": "statmech",
+            "withdrawn_record_ref": world["new_ref"],
+            "superseded_record_ref": world["old_ref"],
+            "superseded_review_status": "deprecated",
+            "superseded_evidence_basis": "calculations_with_outputs",
+        }
+    ]
+    # Approved once, under review now, and not approvable: counted, and left as it is.
+    assert report["by_record_type"]["thermo"]["under_review_after_an_approval_and_not_approvable"] == 1
+    assert report["by_record_type"]["statmech"]["under_review_after_an_approval_and_not_approvable"] == 0
+
+    _alembic("upgrade", REVISION, env)
+
+    assert _row(engine, world["new_review"])[:2] == ("not_reviewed", "none")
+    assert _row(engine, world["old_review"])[:2] == ("deprecated", "calculations_with_outputs")
+    assert _row(engine, world["lapsed_review"])[:2] == ("under_review", "none")
+
+    # Nothing approved supersedes the old record now, so it can be approved again; the edge stays.
+    with Session(engine) as session:
+        set_record_review_status(
+            session,
+            record_type=SubmissionRecordType.statmech,
+            record_id=world["old"],
+            status=RecordReviewStatus.approved,
+            actor=session.get(AppUser, world["curator"]),
+        )
+        session.commit()
+    assert _row(engine, world["old_review"])[:2] == ("approved", "calculations_with_outputs")
+    assert _count(engine, "scientific_record_supersession") == 1

@@ -21,6 +21,7 @@ from app.db.models.common import (
     MachineReviewJobStatus,
     MachineReviewSeverity,
     MachineReviewStatus,
+    RecordReviewStatus,
     RightsBasisKind,
     SubmissionActorKind,
     SubmissionAuditEventKind,
@@ -81,6 +82,9 @@ class SubmissionRead(TimestampedReadSchema):
     llm_precheck_model: str | None = None
     llm_precheck_at: datetime | None = None
     is_public: bool
+    #: Linked statmech, thermo, kinetics, transport and network solve records
+    #: an approved submission left awaiting approval.
+    skipped_record_count: int = 0
 
 
 class SubmissionSkippedRecordRead(BaseModel):
@@ -102,6 +106,27 @@ class SubmissionUnapprovedRecordRead(BaseModel):
     record_ref: str | None = None
     evidence_basis: EvidenceBasis
     reason: Literal["evidence_basis_not_approvable"]
+
+
+class SubmissionLeftOutRecordRead(BaseModel):
+    """A linked record of an approved submission that is still awaiting approval, named by public ref."""
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+    evidence_basis: EvidenceBasis
+    review_status: RecordReviewStatus
+
+
+class SubmissionDetailRead(SubmissionRead):
+    """One submission, with the linked records its approval left out.
+
+    ``skipped_records`` lists each linked statmech, thermo, kinetics, transport
+    or network solve record of an approved submission that is not approved
+    yet. Each can be approved on its own once it is backed by calculations
+    with output files for every required role.
+    """
+
+    skipped_records: list[SubmissionLeftOutRecordRead] = Field(default_factory=list)
 
 
 class SubmissionApproveRead(SubmissionRead):
@@ -236,6 +261,8 @@ class SubmissionRecordLinkRead(TimestampedReadSchema):
     record_type: SubmissionRecordType
     record_id: int
     role: str | None = None
+    review_status: RecordReviewStatus | None = None
+    evidence_basis: EvidenceBasis | None = None
 
 
 # ---------------------------------------------------------------------------

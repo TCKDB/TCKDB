@@ -37,6 +37,7 @@ not accounted for here.
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -47,6 +48,11 @@ from sqlalchemy.orm import Session
 from app.db.models.common import EvidenceBasis, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES, ApprovedBasisLoss, stamp_evidence_basis
+
+logger = logging.getLogger(__name__)
+
+#: ``Session.info`` key: the product records whose basis this session derived again, by record type.
+RECHECKED_KEY = "tckdb_basis_rechecked"
 
 T = SubmissionRecordType
 
@@ -216,10 +222,12 @@ def recheck_records(
     """
     session.flush()
     reviews: list[RecordReview] = []
+    rechecked = session.info.setdefault(RECHECKED_KEY, {})
     for record_type in sorted(records, key=lambda kind: kind.value):
         ids = sorted(set(records[record_type]))
         if not ids or record_type not in PRODUCT_RECORD_TYPES:
             continue
+        rechecked.setdefault(record_type, set()).update(ids)
         reviews.extend(
             session.scalars(
                 select(RecordReview)
@@ -240,6 +248,25 @@ def recheck_records(
     return changed
 
 
+def keep_rechecked_basis(session: Session) -> None:
+    """Derive, stamp and commit the basis of the records this session rechecked, after its request rolled back.
+
+    A refused approval derives the basis before refusing, and the rollback takes the corrected stamp with it.
+    This stores it again, on its own, so the stored value agrees with the rows. An approved record that would
+    lose its basis is left as it is. A failure here is logged and never replaces the refusal.
+    """
+    records = session.info.pop(RECHECKED_KEY, None)
+    if not records:
+        return
+    try:
+        recheck_records(session, records, losses=[])
+        session.info.pop(RECHECKED_KEY, None)
+        session.commit()
+    except Exception:  # noqa: BLE001
+        session.rollback()
+        logger.exception("could not store the evidence basis derived by a refused request")
+
+
 def recheck_dependents_of_calculations(session: Session, calculation_ids: Iterable[int]) -> list[RecordReview]:
     """Derive again every product record that reads one of the calculations.
 
@@ -252,6 +279,8 @@ def recheck_dependents_of_calculations(session: Session, calculation_ids: Iterab
 
 
 __all__ = [
+    "RECHECKED_KEY",
+    "keep_rechecked_basis",
     "CALCULATION_LINKS",
     "COMPOSITE_INPUT",
     "RECORD_LINKS",

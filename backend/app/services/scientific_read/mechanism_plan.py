@@ -150,13 +150,33 @@ def refuse_export_without_reaction_line(export: MechanismExport) -> None:
     )
 
 
-def refuse_export_without_species(export: MechanismExport) -> None:
+def refuse_export_without_species(
+    export: MechanismExport, *, floor: str | None = None, below_floor: Callable[[], int] | None = None
+) -> None:
     """Refuse a file that would hold no species entry, which its format cannot load.
+
+    ``below_floor`` counts the selected species whose only thermo records are below the review ``floor``; it is
+    called only on a refusal. When it counts any, the refusal says so and names ``min_review_status``.
 
     :raises CodedValueError: ``export_no_species_entry`` (422).
     """
     if export.species_entries is None or export.species_entries:
         return
+    hidden = below_floor() if floor is not None and below_floor is not None else 0
+    if hidden:
+        raise CodedValueError(
+            CODE_EXPORT_NO_SPECIES_ENTRY,
+            f"This export would hold no species: {hidden} of its {export.species} species "
+            f"{'has' if hidden == 1 else 'have'} a thermo record, but none at or above the review floor "
+            f"'{floor}'. Set min_review_status lower to include records below it.",
+            context={
+                "species": export.species,
+                "species_entries": export.species_entries,
+                "min_review_status": floor,
+                "species_with_thermo_below_floor": hidden,
+            },
+            message_prefix=False,
+        )
     raise CodedValueError(
         CODE_EXPORT_NO_SPECIES_ENTRY,
         f"This export would hold no species: none of its {export.species} species has a thermo record a species "

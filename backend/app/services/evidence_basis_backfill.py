@@ -51,7 +51,7 @@ _TABLES: dict[SubmissionRecordType, str] = {
 
 _REVIEWS = """
 SELECT r.id, r.record_id, r.status::text AS status, r.evidence_basis::text AS stored, p.public_ref,
-       p.id IS NOT NULL AS record_exists
+       p.id IS NOT NULL AS record_exists, r.first_approved_at IS NOT NULL AS was_approved
 FROM record_review r
 LEFT JOIN {table} p ON p.id = r.record_id
 WHERE r.record_type = CAST(:record_type AS submission_record_type) AND r.id > :after
@@ -75,10 +75,16 @@ _SELECTIONS = text(
     "ORDER BY d.tag, s.public_ref"
 )
 
-_SUPERSEDING = text(
-    "SELECT count(*) FROM scientific_record_supersession x "
-    "WHERE x.record_type = CAST(:record_type AS submission_record_type) AND x.superseding_record_id = ANY(:ids)"
-)
+# The records the given records superseded, each with its review status.
+_SUPERSEDING = """
+SELECT x.superseding_record_id AS withdrawn_id, x.superseded_record_id AS superseded_id, p.public_ref,
+       r.status::text AS status
+FROM scientific_record_supersession x
+LEFT JOIN {table} p ON p.id = x.superseded_record_id
+LEFT JOIN record_review r ON r.record_type = x.record_type AND r.record_id = x.superseded_record_id
+WHERE x.record_type = CAST(:record_type AS submission_record_type) AND x.superseding_record_id = ANY(:ids)
+ORDER BY x.id
+"""
 
 _STAMP = text(
     "UPDATE record_review r SET evidence_basis = CAST(v.basis AS evidence_basis_kind), basis_checked_at = :now "
@@ -142,6 +148,17 @@ class ReleaseSelectionOfWithdrawn:
     basis: EvidenceBasis
 
 
+@dataclass(frozen=True)
+class SupersedingPair:
+    """A record whose approval is withdrawn and the record it superseded, which no approved record then replaces."""
+
+    record_type: SubmissionRecordType
+    withdrawn_ref: str | None
+    superseded_ref: str | None
+    superseded_status: str | None
+    superseded_basis: EvidenceBasis | None
+
+
 @dataclass
 class BackfillPlan:
     """What :func:`apply_backfill` would write, and what stops it."""
@@ -155,8 +172,10 @@ class BackfillPlan:
     record_missing: Counter[str] = field(default_factory=Counter)
     #: Record type -> records with no review row; they are not given one.
     without_review_row: Counter[str] = field(default_factory=Counter)
-    #: Record type -> withdrawals of a record that superseded another.
-    superseding: Counter[str] = field(default_factory=Counter)
+    #: Withdrawals of a record that superseded another, with the record superseded.
+    superseding: list[SupersedingPair] = field(default_factory=list)
+    #: Record type -> rows approved once, under review now, whose basis is not approvable. They are not changed.
+    lapsed: Counter[str] = field(default_factory=Counter)
 
     @property
     def blockers(self) -> list[ReleaseSelectionOfWithdrawn]:
@@ -183,7 +202,10 @@ class BackfillPlan:
                 "changed_stamps": sum(1 for stamp in stamps if stamp.stored is not None),
                 "approvals_withdrawn": len(withdrawals),
                 "approvals_withdrawn_by_basis": dict(sorted(Counter(row.basis.value for row in withdrawals).items())),
-                "withdrawn_records_that_supersede_another": self.superseding[name],
+                "withdrawn_records_that_supersede_another": sum(
+                    1 for pair in self.superseding if pair.record_type is record_type
+                ),
+                "under_review_after_an_approval_and_not_approvable": self.lapsed[name],
                 "review_rows_without_a_record": self.record_missing[name],
                 "records_without_a_review_row": self.without_review_row[name],
             }
@@ -198,6 +220,16 @@ class BackfillPlan:
             out["withdrawals"] = [
                 {"record_type": row.record_type.value, "record_ref": row.record_ref, "evidence_basis": row.basis.value}
                 for row in self.withdrawals
+            ]
+            out["superseding_pairs"] = [
+                {
+                    "record_type": pair.record_type.value,
+                    "withdrawn_record_ref": pair.withdrawn_ref,
+                    "superseded_record_ref": pair.superseded_ref,
+                    "superseded_review_status": pair.superseded_status,
+                    "superseded_evidence_basis": pair.superseded_basis.value if pair.superseded_basis else None,
+                }
+                for pair in self.superseding
             ]
             out["release_selections"] = [
                 {
@@ -256,11 +288,28 @@ def plan_backfill(session: Session, *, batch_size: int = 1000) -> BackfillPlan:
                     plan.stamps.append(Stamp(row.id, record_type, stored, basis))
                 if row.status == "approved" and basis not in APPROVABLE_BASES:
                     withdrawn[row.record_id] = Withdrawal(row.id, record_type, row.record_id, row.public_ref, basis)
+                elif row.status == "under_review" and row.was_approved and basis not in APPROVABLE_BASES:
+                    plan.lapsed[name] += 1
         plan.withdrawals.extend(withdrawn.values())
         ids = sorted(withdrawn)
         if not ids:
             continue
-        plan.superseding[name] = session.execute(_SUPERSEDING, {"record_type": name, "ids": ids}).scalar_one()
+        superseded = session.execute(
+            text(_SUPERSEDING.format(table=table)), {"record_type": name, "ids": ids}
+        ).all()
+        superseded_bases = derive_basis(
+            session, record_type, sorted({row.superseded_id for row in superseded if row.public_ref is not None})
+        )
+        plan.superseding.extend(
+            SupersedingPair(
+                record_type,
+                withdrawn[row.withdrawn_id].record_ref,
+                row.public_ref,
+                row.status,
+                superseded_bases.get(row.superseded_id),
+            )
+            for row in superseded
+        )
         for row in session.execute(_SELECTIONS, {"record_type": name, "ids": ids}):
             record = withdrawn[row.record_id]
             plan.selections.append(

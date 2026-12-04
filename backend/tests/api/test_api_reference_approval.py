@@ -22,6 +22,7 @@ from app.db.models.common import (
     SubmissionRecordType,
     SubmissionStatus,
 )
+from app.db.models.calculation import Calculation
 from app.db.models.submission import SubmissionAuditEvent
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services.artifact_persistence import persist_artifact_batch
@@ -404,16 +405,21 @@ def test_submission_approval_with_every_record_backed_skips_nothing(
     assert event.details_json is None
 
 
-def test_submission_approval_is_409_when_no_product_record_is_approvable_and_writes_nothing(
+NOTHING_APPROVABLE = (
+    "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, thermo, "
+    "kinetics, transport or network solve records are not backed by calculations with output files for every "
+    "required role; reject the submission or leave it as it is."
+)
+
+
+def test_submission_approval_is_409_when_nothing_it_links_is_approvable_and_writes_nothing(
     client, db_session, login_as, _api_curator_user, _api_test_user
 ) -> None:
     login_as(_api_curator_user)
     entry = _entry(db_session)
     no_output = _statmech(db_session, entry)
     no_calculation = make_thermo_scalar(db_session, species_entry=entry)
-    submission = _submission(
-        db_session, _api_test_user, [(T.species_entry, entry), (T.statmech, no_output), (T.thermo, no_calculation)]
-    )
+    submission = _submission(db_session, _api_test_user, [(T.statmech, no_output), (T.thermo, no_calculation)])
     status_before = submission.status
 
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
@@ -421,11 +427,7 @@ def test_submission_approval_is_409_when_no_product_record_is_approvable_and_wri
     assert resp.status_code == 409, resp.text
     body = resp.json()
     assert body["code"] == "submission_has_no_approvable_record"
-    assert body["detail"] == (
-        "submission_has_no_approvable_record: none of this submission's statmech, thermo, kinetics, "
-        "transport or network solve records is backed by calculations with output files for every "
-        "required role, so there is nothing to approve; reject the submission or leave it as it is."
-    )
+    assert body["detail"] == NOTHING_APPROVABLE
     assert body["context"] == {
         "submission_ref": submission.public_ref,
         "blocking_records": [
@@ -436,8 +438,6 @@ def test_submission_approval_is_409_when_no_product_record_is_approvable_and_wri
     db_session.expire_all()
     assert submission.status is status_before
     assert status_before is not SubmissionStatus.approved
-    # The identity record of the submission is not approved either.
-    assert _status(db_session, T.species_entry, entry.id) is RecordReviewStatus.not_reviewed
     assert (
         db_session.scalar(
             select(SubmissionAuditEvent.id).where(
@@ -447,6 +447,82 @@ def test_submission_approval_is_409_when_no_product_record_is_approvable_and_wri
         )
         is None
     )
+
+
+def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_was_left_out(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    no_output = _statmech(db_session, entry)
+    no_calculation = make_thermo_scalar(db_session, species_entry=entry)
+    submission = _submission(
+        db_session, _api_test_user, [(T.species_entry, entry), (T.statmech, no_output), (T.thermo, no_calculation)]
+    )
+    untouched = _submission(db_session, _api_test_user, [(T.thermo, make_thermo_scalar(db_session, species_entry=entry))])
+    left_out = [
+        {
+            "record_type": "statmech",
+            "record_ref": no_output.public_ref,
+            "evidence_basis": "calculations",
+            "review_status": "not_reviewed",
+        },
+        {
+            "record_type": "thermo",
+            "record_ref": no_calculation.public_ref,
+            "evidence_basis": "none",
+            "review_status": "not_reviewed",
+        },
+    ]
+
+    resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "approved"
+    assert resp.json()["skipped_record_count"] == 2
+    assert [entry_["record_ref"] for entry_ in resp.json()["skipped_records"]] == [
+        no_output.public_ref,
+        no_calculation.public_ref,
+    ]
+    assert _status(db_session, T.species_entry, entry.id) is RecordReviewStatus.approved
+    assert _status(db_session, T.statmech, no_output.id) is RecordReviewStatus.not_reviewed
+    assert _status(db_session, T.thermo, no_calculation.id) is RecordReviewStatus.not_reviewed
+
+    detail = client.get(f"/api/v1/submissions/{submission.id}").json()
+    assert detail["status"] == "approved"
+    assert detail["skipped_record_count"] == 2
+    assert detail["skipped_records"] == left_out
+    # A pending submission has had nothing left out.
+    pending = client.get(f"/api/v1/submissions/{untouched.id}").json()
+    assert (pending["skipped_record_count"], pending["skipped_records"]) == (0, [])
+
+    for_review = client.get("/api/v1/submissions/for-review", params={"statuses": ["approved", "pending"]}).json()
+    assert {row["id"]: row["skipped_record_count"] for row in for_review if row["id"] in (submission.id, untouched.id)} == {
+        submission.id: 2,
+        untouched.id: 0,
+    }
+    links = client.get(f"/api/v1/submissions/{submission.id}/record-links").json()
+    assert [(link["record_type"], link["review_status"], link["evidence_basis"]) for link in links] == [
+        ("species_entry", "approved", None),
+        ("statmech", "not_reviewed", "calculations"),
+        ("thermo", "not_reviewed", "none"),
+    ]
+    login_as(_api_test_user)
+    mine = client.get("/api/v1/submissions/mine").json()
+    assert {row["id"]: row["skipped_record_count"] for row in mine if row["id"] == submission.id} == {submission.id: 2}
+
+    # Once its calculations have output files, a record left out is approved on its own.
+    login_as(_api_curator_user)
+    for calculation_id in db_session.scalars(
+        text("SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :id"), {"id": no_output.id}
+    ):
+        attach_artifact(db_session, calculation=db_session.get(Calculation, calculation_id))
+    patched = client.patch(f"/api/v1/record-reviews/statmech/{no_output.id}", json={"status": "approved"})
+    assert patched.status_code == 200, patched.text
+    assert _status(db_session, T.statmech, no_output.id) is RecordReviewStatus.approved
+    detail = client.get(f"/api/v1/submissions/{submission.id}").json()
+    assert detail["skipped_record_count"] == 1
+    assert detail["skipped_records"] == left_out[1:]
 
 
 # ---------------------------------------------------------------------------

@@ -54,6 +54,7 @@ from app.schemas.entities.submission import (
     SubmissionMachineReviewOpenJobRead,
     SubmissionMachineReviewOverviewRead,
     SubmissionMachineReviewStateRead,
+    SubmissionDetailRead,
     SubmissionRead,
     SubmissionRecordLinkRead,
     SubmissionRejectRead,
@@ -79,6 +80,8 @@ from app.services.submission import (
     list_audit_events,
     list_my_submissions,
     list_record_links,
+    record_link_review_states,
+    unapproved_product_records,
     list_submissions_for_review,
     reject_submission,
     resolve_submission_ref,
@@ -162,6 +165,15 @@ def _ai_review_summary_from_event(event, viewer: AppUser) -> SubmissionAIReviewS
 # ---------------------------------------------------------------------------
 
 
+def _reads(session: Session, rows: list[Submission]) -> list[SubmissionRead]:
+    """Read models of ``rows``, each with its count of records an approval left out."""
+    left_out = unapproved_product_records(session, [row.id for row in rows])
+    return [
+        SubmissionRead.model_validate(row).model_copy(update={"skipped_record_count": len(left_out.get(row.id, []))})
+        for row in rows
+    ]
+
+
 @router.get("/mine", response_model=list[SubmissionRead])
 def list_mine(
     statuses: list[SubmissionStatus] | None = Query(default=None),
@@ -174,7 +186,7 @@ def list_mine(
     rows = list_my_submissions(
         session, user_id=current_user.id, statuses=statuses, offset=offset, limit=limit
     )
-    return [SubmissionRead.model_validate(r) for r in rows]
+    return _reads(session, rows)
 
 
 @router.get("/for-review", response_model=list[SubmissionRead])
@@ -187,7 +199,7 @@ def list_for_review(
 ) -> list[SubmissionRead]:
     """List submissions awaiting curator review (curator/admin only)."""
     rows = list_submissions_for_review(session, statuses=statuses, offset=offset, limit=limit)
-    return [SubmissionRead.model_validate(r) for r in rows]
+    return _reads(session, rows)
 
 
 @router.get(
@@ -284,16 +296,22 @@ def machine_review_overview(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{submission_id}", response_model=SubmissionRead)
+@router.get("/{submission_id}", response_model=SubmissionDetailRead)
 def read_submission(
     submission_id: int,
     session: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
-) -> SubmissionRead:
+) -> SubmissionDetailRead:
     """Read a single submission. Visible to its creator and curators/admins."""
     submission = get_submission(session, submission_id)
     _require_view_permission(submission, current_user)
-    return SubmissionRead.model_validate(submission)
+    left_out = unapproved_product_records(session, [submission.id]).get(submission.id, [])
+    read = SubmissionRead.model_validate(submission)
+    return SubmissionDetailRead(
+        **read.model_dump(exclude={"skipped_record_count"}),
+        skipped_record_count=len(left_out),
+        skipped_records=left_out,
+    )
 
 
 @router.get(
@@ -349,7 +367,13 @@ def read_record_links(
     submission = get_submission(session, submission_id)
     _require_view_permission(submission, current_user)
     links = list_record_links(session, submission_id=submission_id, offset=offset, limit=limit)
-    return [SubmissionRecordLinkRead.model_validate(link) for link in links]
+    states = record_link_review_states(session, links)
+    out: list[SubmissionRecordLinkRead] = []
+    for link in links:
+        status, basis = states.get((link.record_type, link.record_id), (None, None))
+        read = SubmissionRecordLinkRead.model_validate(link)
+        out.append(read.model_copy(update={"review_status": status, "evidence_basis": basis}))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -377,9 +401,10 @@ def approve(
 
     A linked statmech, thermo, kinetics, transport or network solve record that
     is not backed by calculations with output files for every required role is
-    not approved; it is left as it is and listed in ``skipped_records``. When
-    the submission has such records and none can be approved, the approval is
-    refused: 409 ``submission_has_no_approvable_record``.
+    not approved; it is left as it is and listed in ``skipped_records``, and
+    every other linked record is approved. When nothing the submission links
+    can be approved, the approval is refused: 409
+    ``submission_has_no_approvable_record``.
     """
     summary = body.summary if body is not None else None
     skipped: list[dict[str, str]] = []
@@ -387,7 +412,11 @@ def approve(
         session, submission_id=submission_id, actor=actor, summary=summary, skipped_out=skipped
     )
     read = SubmissionRead.model_validate(submission)
-    return SubmissionApproveRead(**read.model_dump(), skipped_records=skipped)
+    return SubmissionApproveRead(
+        **read.model_dump(exclude={"skipped_record_count"}),
+        skipped_record_count=len(skipped),
+        skipped_records=skipped,
+    )
 
 
 @router.post(

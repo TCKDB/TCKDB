@@ -447,12 +447,97 @@ def ensure_record_review(
     return review
 
 
+def approved_successors(
+    session: Session, record_type: SubmissionRecordType, record_ids: Iterable[int]
+) -> dict[int, int]:
+    """Each given record that a currently approved record supersedes -> that record.
+
+    The supersession chain is followed to its end; the nearest approved record
+    on it is the one returned. A record with no approved record after it is absent.
+    """
+    edge = ScientificRecordSupersession
+    chain: dict[int, int] = {}
+    frontier = set(record_ids)
+    while frontier:
+        found = dict(
+            session.execute(
+                select(edge.superseded_record_id, edge.superseding_record_id).where(
+                    edge.record_type == record_type, edge.superseded_record_id.in_(sorted(frontier))
+                )
+            ).all()
+        )
+        chain.update(found)
+        frontier = set(found.values()) - set(chain)
+    if not chain:
+        return {}
+    approved = set(
+        session.scalars(
+            select(RecordReview.record_id).where(
+                RecordReview.record_type == record_type,
+                RecordReview.record_id.in_(sorted(set(chain.values()))),
+                RecordReview.status == RecordReviewStatus.approved,
+            )
+        )
+    )
+    out: dict[int, int] = {}
+    for record_id in record_ids:
+        cursor, seen = chain.get(record_id), {record_id}
+        while cursor is not None and cursor not in seen:
+            if cursor in approved:
+                out[record_id] = cursor
+                break
+            seen.add(cursor)
+            cursor = chain.get(cursor)
+    return out
+
+
+def _deprecate_approved_predecessors(
+    session: Session, record_type: SubmissionRecordType, record_id: int, actor: AppUser
+) -> None:
+    """Deprecate every approved record the newly approved record supersedes, directly or through a chain."""
+    edge = ScientificRecordSupersession
+    seen: set[int] = {record_id}
+    frontier = {record_id}
+    while frontier:
+        frontier = (
+            set(
+                session.scalars(
+                    select(edge.superseded_record_id).where(
+                        edge.record_type == record_type, edge.superseding_record_id.in_(sorted(frontier))
+                    )
+                )
+            )
+            - seen
+        )
+        seen |= frontier
+    predecessors = sorted(seen - {record_id})
+    if not predecessors:
+        return
+    for predecessor_id in session.scalars(
+        select(RecordReview.record_id)
+        .where(
+            RecordReview.record_type == record_type,
+            RecordReview.record_id.in_(predecessors),
+            RecordReview.status == RecordReviewStatus.approved,
+        )
+        .order_by(RecordReview.record_id)
+    ).all():
+        set_record_review_status(
+            session,
+            record_type=record_type,
+            record_id=predecessor_id,
+            status=RecordReviewStatus.deprecated,
+            actor=actor,
+            note="Deprecated by the approval of the record that supersedes it.",
+        )
+
+
 def split_superseded_targets(
     session: Session, targets: Iterable[RecordRef]
 ) -> tuple[list[RecordRef], list[dict[str, str]]]:
     """Split ``targets`` into ``(approvable, skipped)`` for a bulk approval.
 
-    ``skipped`` are the targets with an outgoing supersession edge, each as
+    ``skipped`` are the targets a currently approved record supersedes, each as
     ``{record_type, record_ref, superseded_by_ref}`` (public refs only; a ref is
     omitted for a type that has none). Submission approval leaves them as they
     are (deprecated) rather than re-approving them, which the single-record
@@ -460,17 +545,9 @@ def split_superseded_targets(
     """
     targets = list(targets)
     successors: dict[tuple[SubmissionRecordType, int], int] = {}
-    for record_type in {t.record_type for t in targets}:
+    for record_type in sorted({t.record_type for t in targets}, key=lambda kind: kind.value):
         ids = [t.record_id for t in targets if t.record_type is record_type]
-        for old_id, new_id in session.execute(
-            select(
-                ScientificRecordSupersession.superseded_record_id,
-                ScientificRecordSupersession.superseding_record_id,
-            ).where(
-                ScientificRecordSupersession.record_type == record_type,
-                ScientificRecordSupersession.superseded_record_id.in_(ids),
-            )
-        ):
+        for old_id, new_id in approved_successors(session, record_type, ids).items():
             successors[(record_type, old_id)] = new_id
     approvable: list[RecordRef] = []
     skipped: list[dict[str, str]] = []
@@ -498,22 +575,15 @@ def split_superseded_targets(
 def _refuse_superseded_approval(
     session: Session, record_type: SubmissionRecordType, record_id: int
 ) -> None:
-    """Refuse approving a record that has an outgoing supersession edge.
+    """Refuse approving a record that a currently approved record supersedes.
 
     Supersession is the correction path: the superseded record is deprecated
-    and the successor stands. Re-approving the predecessor would make it
-    curated-visible again with a notice naming a successor that may be hidden.
+    and the successor stands. While no record after it on the supersession
+    chain is approved, the record can be approved again; the edge stays.
     Only the ``approved`` target is guarded; ``under_review``, ``rejected`` and
     ``deprecated`` stay open, so a curator can still re-review or reject it.
     """
-    successor_id = session.scalar(
-        select(ScientificRecordSupersession.superseding_record_id)
-        .where(
-            ScientificRecordSupersession.record_type == record_type,
-            ScientificRecordSupersession.superseded_record_id == record_id,
-        )
-        .limit(1)
-    )
+    successor_id = approved_successors(session, record_type, [record_id]).get(record_id)
     if successor_id is None:
         return
     refs = resolve_record_public_refs(
@@ -525,9 +595,9 @@ def _refuse_superseded_approval(
     if (record_type, successor_id) in refs:
         context["superseded_by_ref"] = refs[(record_type, successor_id)]
     raise RecordReviewConflict(
-        "superseded_record_not_approvable: this record has been replaced by a "
-        "correction and cannot be approved again; approve the record that "
-        "superseded it instead.",
+        "superseded_record_not_approvable: this record has been replaced by an "
+        "approved correction and cannot be approved again while that record is "
+        "approved.",
         context=context,
     )
 
@@ -879,6 +949,8 @@ def set_record_review_status(
             actor_user_id=actor.id,
             reason=note,
         )
+    if status is RecordReviewStatus.approved and previous_status is not RecordReviewStatus.approved:
+        _deprecate_approved_predecessors(session, record_type, record_id, actor)
 
     return existing
 

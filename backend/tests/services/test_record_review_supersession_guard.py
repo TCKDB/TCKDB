@@ -392,3 +392,115 @@ def test_every_supersession_type_refuses_reapproval(db_session, record_type) -> 
     other = _curator(db_session, "guard-curator-2")
     restamped = _set(db_session, new.id, RecordReviewStatus.approved, other, record_type=record_type)
     assert restamped.status is RecordReviewStatus.approved
+
+
+# ---------------------------------------------------------------------------
+# A superseded record whose successor is no longer approved
+# ---------------------------------------------------------------------------
+
+
+def _edges(session) -> int:
+    return session.scalar(select(func.count()).select_from(ScientificRecordSupersession))
+
+
+def _status_of(session, row_id: int, record_type=NETWORK) -> RecordReviewStatus:
+    session.expire_all()
+    return session.scalar(
+        select(RecordReview.status).where(RecordReview.record_type == record_type, RecordReview.record_id == row_id)
+    )
+
+
+def test_a_superseded_record_is_approvable_again_while_no_record_superseding_it_is_approved(db_session) -> None:
+    actor = _curator(db_session)
+    old, new = _approved_pair(db_session, actor)
+    _supersede(db_session, old, new, actor)
+    _set(db_session, new.id, RecordReviewStatus.under_review, actor)
+
+    _set(db_session, old.id, RecordReviewStatus.approved, actor)
+
+    assert _status_of(db_session, old.id) is RecordReviewStatus.approved
+    assert _status_of(db_session, new.id) is RecordReviewStatus.under_review
+    # The edge stays as history.
+    assert _edges(db_session) == 1
+
+    # Approving the successor again deprecates the record it supersedes.
+    _set(db_session, new.id, RecordReviewStatus.approved, actor)
+    assert _status_of(db_session, new.id) is RecordReviewStatus.approved
+    assert _status_of(db_session, old.id) is RecordReviewStatus.deprecated
+    with pytest.raises(RecordReviewConflict, match=CODE):
+        _set(db_session, old.id, RecordReviewStatus.approved, actor)
+
+
+def test_an_approved_record_further_along_the_chain_still_refuses(db_session) -> None:
+    actor = _curator(db_session)
+    first, second = _approved_pair(db_session, actor)
+    _supersede(db_session, first, second, actor)
+    third = _network(db_session, "third")
+    ensure_record_review(db_session, record_type=NETWORK, record_id=third.id)
+    _set(db_session, third.id, RecordReviewStatus.approved, actor)
+    _supersede(db_session, second, third, actor)
+
+    with pytest.raises(RecordReviewConflict, match=CODE) as refusal:
+        _set(db_session, first.id, RecordReviewStatus.approved, actor)
+    assert refusal.value.context == {
+        "record_type": "network",
+        "record_ref": first.public_ref,
+        "superseded_by_ref": third.public_ref,
+    }
+
+    _set(db_session, third.id, RecordReviewStatus.under_review, actor)
+    _set(db_session, first.id, RecordReviewStatus.approved, actor)
+    assert _status_of(db_session, first.id) is RecordReviewStatus.approved
+
+
+def test_bulk_approval_takes_a_superseded_record_whose_successor_is_not_approved(db_session) -> None:
+    from app.services.record_review import split_superseded_targets
+
+    actor = _curator(db_session)
+    old, new = _approved_pair(db_session, actor)
+    _supersede(db_session, old, new, actor)
+    targets = [RecordRef(NETWORK, old.id)]
+    assert split_superseded_targets(db_session, targets) == (
+        [],
+        [{"record_type": "network", "record_ref": old.public_ref, "superseded_by_ref": new.public_ref}],
+    )
+
+    _set(db_session, new.id, RecordReviewStatus.under_review, actor)
+
+    assert split_superseded_targets(db_session, targets) == (targets, [])
+
+
+def test_a_reapproved_statmech_keeps_its_notice_naming_the_successor(db_session) -> None:
+    from app.services.scientific_read.supersession import fetch_supersession_notices
+
+    actor = _curator(db_session)
+    entry = make_species_entry(db_session, make_species(db_session))
+    old, new = make_statmech(db_session, species_entry=entry), make_statmech(db_session, species_entry=entry)
+    statmech = SubmissionRecordType.statmech
+    for row in (old, new):
+        ensure_record_review(db_session, record_type=statmech, record_id=row.id)
+        back_with_outputs(db_session, statmech, row.id)
+        _set(db_session, row.id, RecordReviewStatus.approved, actor, statmech)
+    supersede_scientific_record(
+        db_session,
+        record_type=statmech,
+        superseded_record_id=old.id,
+        superseding_record_id=new.id,
+        actor=actor,
+        reason="corrected",
+    )
+
+    def notice():
+        found = fetch_supersession_notices(db_session, record_type=statmech, record_ids=[old.id, new.id])
+        return {key: (value.superseded_by, value.current) for key, value in found.items()}
+
+    assert notice() == {old.id: (new.public_ref, new.public_ref)}
+
+    _set(db_session, new.id, RecordReviewStatus.under_review, actor, statmech)
+    assert notice() == {old.id: (new.public_ref, new.public_ref)}
+    _set(db_session, old.id, RecordReviewStatus.approved, actor, statmech)
+    assert notice() == {old.id: (new.public_ref, new.public_ref)}
+
+    _set(db_session, new.id, RecordReviewStatus.approved, actor, statmech)
+    assert _status_of(db_session, old.id, statmech) is RecordReviewStatus.deprecated
+    assert notice() == {old.id: (new.public_ref, new.public_ref)}

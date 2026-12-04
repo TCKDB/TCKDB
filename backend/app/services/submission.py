@@ -30,7 +30,7 @@ import logging
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Iterable, Optional
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.errors import (
@@ -42,6 +42,7 @@ from app.api.errors import (
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
+    EvidenceBasis,
     RecordReviewStatus,
     SubmissionActorKind,
     SubmissionAuditEventKind,
@@ -51,6 +52,7 @@ from app.db.models.common import (
     SubmissionSourceKind,
     SubmissionStatus,
 )
+from app.db.models.record_review import RecordReview
 from app.db.models.submission import (
     Submission,
     SubmissionAuditEvent,
@@ -67,6 +69,7 @@ from app.services.record_review import (
     bulk_set_record_review_status,
     split_superseded_targets,
     split_unapprovable_targets,
+    unapprovable_entry,
 )
 from app.services.scientific_read.handles import (
     handle_type_mismatch_error,
@@ -685,11 +688,11 @@ def approve_submission(
         "whose review status does not allow it; change the review status of each "
         "blocking record, then approve the submission.",
     )
-    if unapprovable and not any(target.record_type in PRODUCT_RECORD_TYPES for target in approvable):
+    if unapprovable and not approvable:
         raise RecordReviewConflict(
-            "submission_has_no_approvable_record: none of this submission's statmech, thermo, kinetics, "
-            "transport or network solve records is backed by calculations with output files for every "
-            "required role, so there is nothing to approve; reject the submission or leave it as it is.",
+            "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, "
+            "thermo, kinetics, transport or network solve records are not backed by calculations with output "
+            "files for every required role; reject the submission or leave it as it is.",
             context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
         )
     skipped_unapprovable = [{**entry, "reason": SKIPPED_UNAPPROVABLE_REASON} for entry in unapprovable]
@@ -746,6 +749,73 @@ def approve_submission(
         ),
     )
     return submission
+
+
+def unapproved_product_records(
+    session: Session, submission_ids: Iterable[int]
+) -> dict[int, list[dict[str, str]]]:
+    """The product records each approved submission links that are still awaiting approval.
+
+    Approving a submission approves every linked record that can be approved,
+    so these are the records it left out. Each is ``{record_type, record_ref,
+    evidence_basis, review_status}`` (public refs only), in link order. A
+    submission that is not approved, or has none, is absent.
+    """
+    ids = sorted(set(submission_ids))
+    if not ids:
+        return {}
+    rows = session.execute(
+        select(
+            SubmissionRecordLink.submission_id,
+            SubmissionRecordLink.record_type,
+            SubmissionRecordLink.record_id,
+            RecordReview.status,
+            RecordReview.evidence_basis,
+        )
+        .join(Submission, Submission.id == SubmissionRecordLink.submission_id)
+        .outerjoin(
+            RecordReview,
+            and_(
+                RecordReview.record_type == SubmissionRecordLink.record_type,
+                RecordReview.record_id == SubmissionRecordLink.record_id,
+            ),
+        )
+        .where(
+            SubmissionRecordLink.submission_id.in_(ids),
+            Submission.status == SubmissionStatus.approved,
+            SubmissionRecordLink.record_type.in_(PRODUCT_RECORD_TYPES),
+            or_(
+                RecordReview.id.is_(None),
+                RecordReview.status.in_((RecordReviewStatus.not_reviewed, RecordReviewStatus.under_review)),
+            ),
+        )
+        .order_by(SubmissionRecordLink.id)
+    ).all()
+    refs = resolve_record_public_refs(session, [(row.record_type, row.record_id) for row in rows])
+    out: dict[int, list[dict[str, str]]] = {}
+    for row in rows:
+        entry = unapprovable_entry(row.record_type, refs.get((row.record_type, row.record_id)), row.evidence_basis)
+        entry["review_status"] = (row.status or RecordReviewStatus.not_reviewed).value
+        out.setdefault(row.submission_id, []).append(entry)
+    return out
+
+
+def record_link_review_states(
+    session: Session, links: Iterable[SubmissionRecordLink]
+) -> dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]]:
+    """``(review status, evidence basis)`` of each linked record that has a review row."""
+    by_type: dict[SubmissionRecordType, set[int]] = {}
+    for link in links:
+        by_type.setdefault(link.record_type, set()).add(link.record_id)
+    out: dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]] = {}
+    for record_type, record_ids in by_type.items():
+        for row in session.execute(
+            select(RecordReview.record_id, RecordReview.status, RecordReview.evidence_basis).where(
+                RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(record_ids))
+            )
+        ):
+            out[(record_type, row.record_id)] = (row.status, row.evidence_basis)
+    return out
 
 
 def reject_submission(

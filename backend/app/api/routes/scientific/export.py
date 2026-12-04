@@ -39,12 +39,14 @@ from collections.abc import Callable
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_curator_or_admin
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.app_user import AppUser
 from app.db.models.common import RecordReviewStatus
+from app.db.models.thermo import Thermo
 from app.schemas.reads.removed_parameters import RemovedParameters
 from app.services.scientific_read import ref_guard
 from app.services.scientific_read.cantera_serialize import CanteraOptions, serialize_cantera
@@ -316,7 +318,18 @@ def mechanism_export(
     )
     result = serialize(record_set, options=options)
     refuse_export_without_reaction_line(result)
-    refuse_export_without_species(result)
+
+    def below_floor() -> int:
+        """Selected species that have a thermo record, none of it at or above the floor."""
+        without = [r.species_entry.id for r in record_set.species_records if not r.thermos]
+        if not without:
+            return 0
+        return session.scalar(
+            select(func.count(func.distinct(Thermo.species_entry_id))).where(Thermo.species_entry_id.in_(without))
+        )
+
+    floor = body.min_review_status
+    refuse_export_without_species(result, floor=floor.value if floor is not None else None, below_floor=below_floor)
     return record_set, result
 
 
