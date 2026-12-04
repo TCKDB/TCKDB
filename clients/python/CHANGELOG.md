@@ -1,8 +1,19 @@
 # Changelog
 
-## 0.238.1 - 2026-12-04
+## 0.239.2 - 2026-12-05
 
-`rejection_codes` gains `identity_record_rejected`.
+The `tckdb-schemas` window moves to `<0.196`.
+
+## 0.239.1 - 2026-12-05
+
+The `tckdb-schemas` window moves to `<0.195`. `rejection_codes` gains `identity_record_rejected`.
+
+## 0.239.0 - 2026-12-04
+
+The `tckdb-schemas` window moves to `<0.194`. `rejection_codes` gains `species_entry_ref_contradicts_query`.
+
+- `search_reactions` and `search_kinetics` take `reactant_entry_refs` and `product_entry_refs`: species entries (`spe_...`) named as the reactants and products. The matched entries are the ones that hold them, and `entry_orientation` is `"as_queried"` or `"opposite"` by them. A ref that names no entry gives no records. A ref whose species is not among the SMILES of its side, or that is on no side of the matched reaction, is refused (422 `species_entry_ref_contradicts_query`).
+- `entry_orientation` has a fourth value, `"same_species_different_entries"`: the entry's two sides are different entries of one species (Z-but-2-ene to E-but-2-ene), which a query that names species cannot orient. `"symmetric"` is for sides that are the same species entries.
 
 ## 0.238.0 - 2026-12-04
 

@@ -1,12 +1,16 @@
 # Changelog
 
-## 0.192.2 - 2026-12-04
+## 0.195.0 - 2026-12-05
 
 - `method_identity_key` groups the spellings of an MRCI method: `mrcisd` keys to `mrci`; `mrci+q`, `mrci(q)`, `mrci+q(davidson)` and the same after `mrcisd` key to `mrci+davidson`; `mrci-f12+q`, `mrci-f12(q)` and `mrci-f12+q(davidson)` key to `mrci-f12+davidson`; whitespace is not significant inside these names. A level of theory deposited under any spelling of one method is one level, and the Molpro reader compares through the same key. `MRCI_DAVIDSON_SPELLINGS` and `MRCI_NAME_KEYS` are exported. The key says nothing about two programs printing the same number for one spelling. The method-family table lists `mrci-f12+davidson` and no longer lists `mrcisd`, `mrcisd+q` or `mrci-f12+q`; every name classifies as before. A level's `method` is still stored and shown as written. No model changes.
 
-## 0.192.1 - 2026-12-04
+## 0.194.0 - 2026-12-05
 
-The refusal-code catalogue gains the 409 code `identity_record_rejected`: reopening a rejected record while an identity record it references is rejected. No model changes.
+The refusal-code catalogue gains the 409 code `identity_record_rejected`: moving a record to `under_review` or `approved` while an identity record it references is rejected. No model changes.
+
+## 0.193.0 - 2026-12-04
+
+- The contract's refusal codes gain `species_entry_ref_contradicts_query` (422): `reactant_entry_refs` / `product_entry_refs` on the reaction lookups and the reaction and kinetics searches name a species entry whose species is not among the SMILES of its side, or that is on no side of the matched reaction. No model changes.
 
 ## 0.192.0 - 2026-12-04
 
