@@ -139,6 +139,8 @@ def search_kinetics(
             ReactionSearchRequest(
                 reactants=request.reactants,
                 products=request.products,
+                reactant_entry_refs=request.reactant_entry_refs,
+                product_entry_refs=request.product_entry_refs,
                 orientation=request.orientation,
                 match=request.match,
                 family=request.family,

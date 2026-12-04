@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## An entry between two entries of one species reads `same_species_different_entries` (Unreleased)
+
+- Lookup and search no longer label an entry between two entries of one species (Z-but-2-ene to E-but-2-ene) `symmetric`. By species it reads `same_species_different_entries`; `symmetric` stays for sides that are the same species entries.
+- `GET /api/v1/lookup/reaction`, `GET /api/v1/lookup/reaction-kinetics`, `GET` and `POST /api/v1/scientific/reactions/search` and `GET` and `POST /api/v1/scientific/kinetics/search` take `reactant_entry_refs` and `product_entry_refs` (species entry public refs). The search returns the entries that hold the named entries, filtered by `orientation` at entry level, and each reads `as_queried` or `opposite` by them; a named entry on both sides decides nothing, so the species are compared. A ref that names no entry gives an empty result.
+- A ref whose species is not among the SMILES of its side, more refs than the side's SMILES hold (two entries of one species against one SMILES), or a ref on no side of the matched reaction, is refused: 422 `species_entry_ref_contradicts_query` with `context.reason` `species_not_among_the_side`, `more_refs_than_the_side_holds` or `not_on_the_reaction` (`tckdb-schemas` 0.193.0).
+- Schema: none. `EntryOrientation` gains `same_species_different_entries`; clients that switch over `entry_orientation` or `orientation_vs_query` need the new value. `tckdb-client` 0.239.0.
+
 ## Approval needs calculations with output files (Unreleased)
 
 - **Breaking for curators.** A statmech, thermo, kinetics, transport or network solve record can be approved only when it is backed by calculations with an output log for every required role. Any other is refused with 409 `reference_record_not_approvable`; it can still be rejected or deprecated. The record is checked again inside the approving request.

@@ -6,14 +6,14 @@ A reaction entry keeps the orientation its depositor wrote; a kinetics record's 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Hashable, Iterable
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models.common import KineticsDirection, RateOrientationBasis, ReactionRole, SideRelation
+from app.db.models.common import EntryOrientation, KineticsDirection, RateOrientationBasis, ReactionRole, SideRelation
 from app.db.models.reaction import ReactionEntry, ReactionEntryStructureParticipant
 from app.db.models.species import SpeciesEntry
 from app.schemas.entities.kinetics import KineticsRead
@@ -105,6 +105,48 @@ def relation(a: Sides, b: Sides) -> SideRelation:
     return SideRelation.unrelated
 
 
+def same_species_orientation(entry_reactants: Sequence[Hashable], entry_products: Sequence[Hashable]) -> EntryOrientation:
+    """The reading of an entry whose two sides hold the same species, given its sides as species-entry ids.
+
+    ``symmetric`` when the sides are the same species entries; ``same_species_different_entries`` when they are different entries of the
+    species, which a query that names species cannot tell apart.
+    """
+    return EntryOrientation.symmetric if Counter(entry_reactants) == Counter(entry_products) else EntryOrientation.same_species_different_entries
+
+
+def entry_readings(
+    entry_reactants: Sequence[Hashable],
+    entry_products: Sequence[Hashable],
+    named_reactants: Sequence[Hashable],
+    named_products: Sequence[Hashable],
+) -> tuple[bool, bool]:
+    """Whether an entry is written as the named species entries are, and whether it is written the other way round.
+
+    Every sequence holds species-entry ids, compared as counts: naming an entry twice needs it twice on its side. A
+    side the query leaves empty constrains nothing, so both readings can fit.
+    """
+    reactants, products = Counter(entry_reactants), Counter(entry_products)
+    named_r, named_p = Counter(named_reactants), Counter(named_products)
+    return named_r <= reactants and named_p <= products, named_r <= products and named_p <= reactants
+
+
+def named_entry_orientation(
+    entry_reactants: Sequence[Hashable],
+    entry_products: Sequence[Hashable],
+    named_reactants: Sequence[Hashable],
+    named_products: Sequence[Hashable],
+) -> EntryOrientation | None:
+    """How an entry is written relative to the species entries a query names; ``None`` when they do not decide it.
+
+    ``as_queried`` or ``opposite`` when exactly one reading fits. ``None`` when both fit (a named entry on both sides
+    says nothing about the way round) or neither does; the species are compared instead.
+    """
+    as_written, swapped = entry_readings(entry_reactants, entry_products, named_reactants, named_products)
+    if as_written == swapped:
+        return None
+    return EntryOrientation.as_queried if as_written else EntryOrientation.opposite
+
+
 def stoichiometries(side: Iterable[Hashable]) -> tuple[int, ...]:
     """The stoichiometric coefficients of one side, sorted."""
     return tuple(sorted(Counter(side).values()))
@@ -177,13 +219,16 @@ def rate_orientations(session: Session, rows: Iterable[Any]) -> dict[int, RateOr
 __all__ = [
     "Sides",
     "effective_sides",
+    "entry_readings",
     "entry_ref_sides",
     "entry_sides",
     "kinetics_reads",
+    "named_entry_orientation",
     "orientation",
     "participant_sides",
     "rate_orientation",
     "rate_orientations",
     "relation",
+    "same_species_orientation",
     "stoichiometries",
 ]

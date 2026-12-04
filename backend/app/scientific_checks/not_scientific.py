@@ -277,6 +277,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'reaction_family_not_applied': 'A reaction-family label that could not be applied; a tool classification, not a position.',
     'reaction_handle_conflict': _R02,
     'reactant_side_not_a_side_of_entry': _R10,
+    'species_entry_ref_contradicts_query': _R06,
     'reaction_reversible_parameter_removed': _R06,
     'record_deleted': _R21,
     'record_deletion_cited': _R21,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.193.0 - 2026-12-04
+
+- The contract's refusal codes gain `species_entry_ref_contradicts_query` (422): `reactant_entry_refs` / `product_entry_refs` on the reaction lookups and the reaction and kinetics searches name a species entry whose species is not among the SMILES of its side, or that is on no side of the matched reaction. No model changes.
+
 ## 0.192.0 - 2026-12-04
 
 The refusal-code catalogue gains three 409 codes of the review routes: `reference_record_not_approvable`, `submission_has_no_approvable_record` and `approved_record_basis_lost`. No model changes.
