@@ -92,7 +92,10 @@ def _user(session, role: AppUserRole) -> AppUser:
 
 def _deposit(session, *targets: tuple[SubmissionRecordType, int]) -> None:
     apply_review_policy(
-        session, targets=[RecordRef(kind, record_id) for kind, record_id in targets], policy=ReviewPolicy(), created_by=None
+        session,
+        targets=[RecordRef(kind, record_id) for kind, record_id in targets],
+        policy=ReviewPolicy(),
+        created_by=None,
     )
 
 
@@ -122,7 +125,9 @@ def _stale(session) -> list:
 def _calculations(session, table: str, column: str, record_column: str, record_id: int) -> list[int]:
     return list(
         session.scalars(
-            text(f"SELECT {column} FROM {table} WHERE {record_column} = :id AND {column} IS NOT NULL ORDER BY {column}"),
+            text(
+                f"SELECT {column} FROM {table} WHERE {record_column} = :id AND {column} IS NOT NULL ORDER BY {column}"
+            ),
             {"id": record_id},
         )
     )
@@ -136,7 +141,9 @@ class _Statmech:
         self.statmech = make_statmech(session, species_entry=self.entry)
         self.sp = make_calculation(session, type=CalculationType.sp, species_entry_id=self.entry.id)
         self.freq = make_calculation(session, type=CalculationType.freq, species_entry_id=self.entry.id)
-        attach_statmech_source_calculation(session, statmech=self.statmech, calculation=self.sp, role=StatmechCalculationRole.sp)
+        attach_statmech_source_calculation(
+            session, statmech=self.statmech, calculation=self.sp, role=StatmechCalculationRole.sp
+        )
         attach_statmech_source_calculation(
             session, statmech=self.statmech, calculation=self.freq, role=StatmechCalculationRole.freq
         )
@@ -171,7 +178,9 @@ def test_dependents_of_a_composite_input_are_the_records_citing_the_composite(db
     attach_statmech_source_calculation(
         db_session, statmech=statmech, calculation=composite, role=StatmechCalculationRole.composite
     )
-    (input_id,) = _calculations(db_session, "calc_composite_input", "input_calculation_id", "calculation_id", composite.id)
+    (input_id,) = _calculations(
+        db_session, "calc_composite_input", "input_calculation_id", "calculation_id", composite.id
+    )
 
     assert dict(dependents_of_calculations(db_session, [input_id])) == {T.statmech: {statmech.id}}
 
@@ -224,7 +233,9 @@ def test_the_dependents_lookup_runs_a_fixed_number_of_statements(db_session, dep
     calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
     for _ in range(dependents):
         statmech = make_statmech(db_session, species_entry=entry)
-        attach_statmech_source_calculation(db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.sp)
+        attach_statmech_source_calculation(
+            db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.sp
+        )
         make_thermo_scalar(db_session, species_entry=entry, statmech_id=statmech.id)
 
     statements: list[str] = []
@@ -251,7 +262,9 @@ def test_the_locking_lookup_runs_a_fixed_number_of_statements(db_session, depend
     calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
     for _ in range(dependents):
         statmech = make_statmech(db_session, species_entry=entry)
-        attach_statmech_source_calculation(db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.sp)
+        attach_statmech_source_calculation(
+            db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.sp
+        )
         make_thermo_scalar(db_session, species_entry=entry, statmech_id=statmech.id)
 
     statements: list[str] = []
@@ -267,11 +280,57 @@ def test_the_locking_lookup_runs_a_fixed_number_of_statements(db_session, depend
         event.remove(connection, "before_cursor_execute", record)
 
     assert {kind: len(ids) for kind, ids in found.items()} == {T.statmech: dependents, T.thermo: dependents}
-    locked = [statement.split(" FROM ", 1)[1].split()[0] for statement in statements if statement.endswith("FOR UPDATE")]
+    locked = [
+        statement.split(" FROM ", 1)[1].split()[0] for statement in statements if statement.endswith("FOR UPDATE")
+    ]
     # One statement per table, by table name, whatever the number of dependents.
     assert locked == ["calculation", "statmech", "thermo"]
     # A walk with its lock-row selects, the three locks, a second walk, and the savepoint and its release.
     assert len(statements) == 13
+
+
+def test_a_walk_that_finds_more_after_the_locks_starts_again_with_the_larger_set(db_session, monkeypatch) -> None:
+    from app.services import evidence_basis_recheck as module
+
+    entry = _entry(db_session)
+    calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
+    statmech = make_statmech(db_session, species_entry=entry)
+    attach_statmech_source_calculation(db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.sp)
+    real = module._walk
+    calls: list[set | None] = []
+
+    def growing(session, calculation_ids, rows):
+        found = real(session, calculation_ids, rows)
+        calls.append(None if rows is None else set(rows))
+        if rows is not None and len(calls) == 2:
+            rows.add(("statmech", statmech.id + 10_000))
+        return found
+
+    monkeypatch.setattr(module, "_walk", growing)
+
+    found = lock_dependents_of_calculations(db_session, [calc.id])
+
+    assert dict(found) == {T.statmech: {statmech.id}}
+    # Walk and verify, then the larger set is locked and verified again.
+    assert len(calls) == 4
+
+
+def test_a_walk_that_never_settles_is_refused_for_the_caller_to_retry(db_session, monkeypatch) -> None:
+    from app.services import evidence_basis_recheck as module
+
+    entry = _entry(db_session)
+    calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id)
+    counter = iter(range(10_000_000, 20_000_000))
+
+    def never(session, calculation_ids, rows):
+        if rows is not None:
+            rows.add(("statmech", next(counter)))
+        return {}
+
+    monkeypatch.setattr(module, "_walk", never)
+
+    with pytest.raises(module.DependentsChanged):
+        lock_dependents_of_calculations(db_session, [calc.id])
 
 
 # ---------------------------------------------------------------------------
@@ -311,7 +370,10 @@ def test_a_batch_with_an_input_deck_first_and_an_output_log_second_rechecks(db_s
 def _unreviewed_statmech(session):
     entry = _entry(session)
     statmech = make_statmech(session, species_entry=entry)
-    for kind, role in ((CalculationType.sp, StatmechCalculationRole.sp), (CalculationType.freq, StatmechCalculationRole.freq)):
+    for kind, role in (
+        (CalculationType.sp, StatmechCalculationRole.sp),
+        (CalculationType.freq, StatmechCalculationRole.freq),
+    ):
         calculation = make_calculation(session, type=kind, species_entry_id=entry.id)
         attach_statmech_source_calculation(session, statmech=statmech, calculation=calculation, role=role)
     assert get_record_review(session, record_type=T.statmech, record_id=statmech.id) is None
@@ -372,7 +434,9 @@ def test_ensuring_a_review_row_stamps_its_basis_and_writes_no_basis_event(db_ses
     statmech = _unreviewed_statmech(db_session)
 
     review = ensure_record_review(db_session, record_type=T.statmech, record_id=statmech.id)
-    (bulk,) = bulk_ensure_record_reviews(db_session, targets=[RecordRef(T.statmech, _unreviewed_statmech(db_session).id)])
+    (bulk,) = bulk_ensure_record_reviews(
+        db_session, targets=[RecordRef(T.statmech, _unreviewed_statmech(db_session).id)]
+    )
 
     assert review.evidence_basis is CALCULATIONS
     assert bulk.evidence_basis is CALCULATIONS
@@ -401,10 +465,14 @@ def test_a_log_on_a_composite_input_raises_the_record_citing_the_composite(db_se
     attach_statmech_source_calculation(
         db_session, statmech=statmech, calculation=composite, role=StatmechCalculationRole.composite
     )
-    attach_statmech_source_calculation(db_session, statmech=statmech, calculation=freq, role=StatmechCalculationRole.freq)
+    attach_statmech_source_calculation(
+        db_session, statmech=statmech, calculation=freq, role=StatmechCalculationRole.freq
+    )
     _deposit(db_session, (T.statmech, statmech.id))
     assert _stored(db_session, T.statmech, statmech.id) is CALCULATIONS
-    (input_id,) = _calculations(db_session, "calc_composite_input", "input_calculation_id", "calculation_id", composite.id)
+    (input_id,) = _calculations(
+        db_session, "calc_composite_input", "input_calculation_id", "calculation_id", composite.id
+    )
 
     persist_artifact_batch(db_session, calculation_id=input_id, artifacts=[_artifact()])
 
@@ -419,7 +487,12 @@ def test_logs_on_every_source_raise_a_solve_and_the_kinetics_inheriting_its_fit(
     transport = make_transport(db_session, species_entry=world.well_entry)
     transport_calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=world.well_entry.id)
     attach_transport_source_calculation(db_session, transport=transport, calculation=transport_calc)
-    records = [(T.network_solve, solve.id), (T.kinetics, kinetics.id), (T.kinetics, own.id), (T.transport, transport.id)]
+    records = [
+        (T.network_solve, solve.id),
+        (T.kinetics, kinetics.id),
+        (T.kinetics, own.id),
+        (T.transport, transport.id),
+    ]
     _deposit(db_session, *records)
     assert [_stored(db_session, *record) for record in records] == [CALCULATIONS] * 4
 
@@ -486,9 +559,12 @@ def test_an_approved_record_is_derived_again_and_keeps_its_status(db_session) ->
     assert review.basis_checked_at > checked_at
     checked_at = review.basis_checked_at
     assert _events(db_session, T.statmech, world.statmech.id) == events
-    assert db_session.execute(
-        text("SELECT to_jsonb(s) FROM statmech s WHERE id = :i"), {"i": world.statmech.id}
-    ).scalar_one() == row_before
+    assert (
+        db_session.execute(
+            text("SELECT to_jsonb(s) FROM statmech s WHERE id = :i"), {"i": world.statmech.id}
+        ).scalar_one()
+        == row_before
+    )
 
     # A recheck that would take the basis away is refused and writes nothing.
     db_session.execute(text("DELETE FROM calculation_artifact WHERE calculation_id = :c"), {"c": world.freq.id})
@@ -520,9 +596,7 @@ def test_an_approved_row_stored_below_the_top_basis_is_stamped_and_not_refused(d
     world = _Statmech(db_session)
     curator = _user(db_session, AppUserRole.curator)
     ensure_record_review(db_session, record_type=T.statmech, record_id=world.statmech.id)
-    db_session.execute(
-        text("ALTER TABLE record_review DROP CONSTRAINT ck_record_review_approved_has_approvable_basis")
-    )
+    db_session.execute(text("ALTER TABLE record_review DROP CONSTRAINT ck_record_review_approved_has_approvable_basis"))
     db_session.execute(
         text(
             "UPDATE record_review SET status = 'approved', evidence_basis = 'none', reviewed_by = :u, "

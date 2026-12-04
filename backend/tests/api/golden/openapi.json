@@ -67159,7 +67159,7 @@
         "type": "string"
       },
       "SubmissionApproveRead": {
-        "description": "An approved submission, with the linked records the approval did not approve.\n\n``skipped_records`` lists each linked statmech, thermo, kinetics, transport\nor network solve record that is not backed by calculations with output\nfiles for every required role; its review status is unchanged.\n``approved_record_count`` is the number of linked records this approval\nmoved to ``approved``. It is 0 when every record that could be approved\nalready was, such as a submission of one approved species entry and an\nunbacked thermo record: the submission closes and nothing new is approved.\n``superseded_records_kept`` lists the approved records of a superseded\nsubmission that no record of this one replaces, when the approval skipped\na product record: they stay approved until a curator deprecates them.",
+        "description": "An approved submission, with the linked records the approval did not approve.\n\n``skipped_records`` lists each linked statmech, thermo, kinetics, transport\nor network solve record that is not backed by calculations with output\nfiles for every required role; its review status is unchanged.\n``approved_record_count`` is the number of linked records this approval\nmoved to ``approved``. It is 0 when every record that could be approved\nalready was, such as a submission of one approved species entry and an\nunbacked thermo record: the submission closes and nothing new is approved.\n``superseded_records_kept`` lists the approved records of a superseded\nsubmission that no record of this one replaces, when the approval skipped\na product record: they stay approved until a curator deprecates them.\n``calculations_left_in_place`` lists the calculations of a superseded\nsubmission whose review status does not allow ``deprecated`` (under\nreview); they keep it.",
         "properties": {
           "approved_at": {
             "anyOf": [
@@ -67188,6 +67188,13 @@
             "default": 0,
             "title": "Approved Record Count",
             "type": "integer"
+          },
+          "calculations_left_in_place": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionLeftCalculationRead"
+            },
+            "title": "Calculations Left In Place",
+            "type": "array"
           },
           "correction_due_at": {
             "anyOf": [
@@ -67805,6 +67812,34 @@
         ],
         "title": "SubmissionKind",
         "type": "string"
+      },
+      "SubmissionLeftCalculationRead": {
+        "description": "A calculation of a superseded submission that an approval left as it was, named by public ref.",
+        "properties": {
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          }
+        },
+        "required": [
+          "record_type",
+          "review_status"
+        ],
+        "title": "SubmissionLeftCalculationRead",
+        "type": "object"
       },
       "SubmissionMachineReviewLatestRunRead": {
         "description": "The newest machine-review run of a submission, in brief.\n\n``parsed`` is false when the stored payload could not be read; ``status`` is\nthen ``null``. ``highest_severity`` is taken over every finding in the run.",
@@ -124518,7 +124553,7 @@
     },
     "/api/v1/submissions/{submission_id}/approve": {
       "post": {
-        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.\n\nA linked statmech, thermo, kinetics, transport or network solve record that\nis not backed by calculations with output files for every required role is\nnot approved; it is left as it is and listed in ``skipped_records``, and\nevery other linked record is approved. When nothing the submission links\ncan be approved, the approval is refused: 409\n``submission_has_no_approvable_record``.\n\n``approved_record_count`` is the number of records this call moved to\n``approved``. A submission whose approvable records were all approved\nalready closes with 0: nothing new was approved.\n\nA submission that supersedes another deprecates a record of the earlier\none that no record of this one replaces only when the approval skipped no\nproduct record. Otherwise that record stays approved and is listed in\n``superseded_records_kept``; a curator deprecates it by hand once the\nreplacement is complete.",
+        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.\n\nA linked statmech, thermo, kinetics, transport or network solve record that\nis not backed by calculations with output files for every required role is\nnot approved; it is left as it is and listed in ``skipped_records``, and\nevery other linked record is approved. When nothing the submission links\ncan be approved, the approval is refused: 409\n``submission_has_no_approvable_record``.\n\n``approved_record_count`` is the number of records this call moved to\n``approved``. A submission whose approvable records were all approved\nalready closes with 0: nothing new was approved.\n\nA submission that supersedes another deprecates a record of the earlier\none that no record of this one replaces only when the approval skipped no\nproduct record. Otherwise that record stays approved and is listed in\n``superseded_records_kept``; a curator deprecates it by hand once the\nreplacement is complete. A calculation of the earlier submission that is\nunder review is left as it is and listed in ``calculations_left_in_place``.",
         "operationId": "approve_api_v1_submissions__submission_id__approve_post",
         "parameters": [
           {
