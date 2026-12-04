@@ -30,7 +30,9 @@ dataset must never require a code release.
 - `POST /api/v1/uploads/networks/pdep` runs the readers of every other upload route over the output logs attached to its calculations: settings, single-point energy check, charge and multiplicity, program version, level-of-theory check, starting geometry and Hessian. Their warnings (`sp_energy_payload_log_mismatch`, `software_release_version_filled_from_artifact` and the rest) come back with the upload and are stored on the calculation.
 - A calculation whose logs are stored but not read in full carries one `output_log_not_fully_read` warning on this route too, with the same code, message and context as elsewhere. The field is `calculations['<key>'].artifacts`.
 - Arkane's own `output.py` and `arkane.log` cannot be attached to a calculation: `.py` is not an allowed filename for any artifact kind, and `arkane.log` as an output log is refused with 422 `output_log_signature_unrecognized`.
-- No schema or migration change. `tckdb-schemas` 0.193.0 (producer contract), `tckdb-client` 0.239.0 (window only).
+- A Hessian found in a network deposit's log is not stored: the route takes no input geometry for a calculation to bind it to. The warning is `hessian_not_stored_no_unique_input_geometry` with reason `route_takes_no_input_geometry`, and its message says so, where the other routes say how many input geometries the calculation has.
+- Two calculations of a computed-species or computed-reaction upload that carry the same multi-job log each earn `output_log_job_not_bound`, where the first calculation alone did before. The second calculation's settings then read `not_stated`, not `assumed_default`, because its job was never bound either.
+- No schema or migration change. `tckdb-schemas` 0.193.0 (producer contract and the new reason token), `tckdb-client` 0.239.0 (window only).
 
 ## Approval needs calculations with output files (Unreleased)
 

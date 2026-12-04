@@ -584,6 +584,7 @@ def _persist_calculation(
                     calc_in.artifacts,
                     field=f"calculations[{calc_in.key!r}].artifacts",
                     written_by=created_by,
+                    takes_input_geometry=False,
                 )
             )
 

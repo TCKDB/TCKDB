@@ -1823,6 +1823,10 @@ _HESSIAN_NOT_STORED = {
         "store_failed": "A Hessian was found in an uploaded artifact but not stored: storing it failed unexpectedly.",
     },
     "hessian_not_stored_no_unique_input_geometry": {
+        "route_takes_no_input_geometry": (
+            "A Hessian was found in an uploaded artifact but not stored: this upload route does not take an input "
+            "geometry for a calculation, so the matrix has no structure to be bound to."
+        ),
         "geometry_not_found": (
             "A Hessian was found in an uploaded artifact but not stored: the calculation's input geometry could not "
             "be found."
@@ -2354,6 +2358,7 @@ _HESSIAN_REASONS = frozenset(
         "archive_atoms_unsupported",
         "archive_composite_geometry_mismatch",
         "input_geometry_count",
+        "route_takes_no_input_geometry",
         "geometry_not_found",
         "atom_count",
         "frame",

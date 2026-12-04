@@ -2,7 +2,7 @@
 
 ## 0.193.0 - 2026-12-04
 
-No model changed. The producer contract lists `NetworkPDepUploadRequest` among the requests that reach the output-log readers (`charge_mismatch`, `multiplicity_mismatch` and the other charge and multiplicity checks): `POST /uploads/networks/pdep` reads the output logs attached to its calculations.
+No model changed. The producer contract lists `NetworkPDepUploadRequest` among the requests that reach the output-log readers (`charge_mismatch`, `multiplicity_mismatch` and the other charge and multiplicity checks): `POST /uploads/networks/pdep` reads the output logs attached to its calculations. `hessian_not_stored_no_unique_input_geometry` gains the reason `route_takes_no_input_geometry`, used there because that route takes no input geometry for a calculation.
 
 ## 0.192.0 - 2026-12-04
 

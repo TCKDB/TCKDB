@@ -30,11 +30,13 @@ def read_uploaded_calculation_artifacts(
     *,
     field: str,
     written_by: int | None = None,
+    takes_input_geometry: bool = True,
 ) -> list[UploadWarning]:
     """Run every reader over the artifacts just stored for ``calculation`` and return the warnings they earn.
 
     ``field`` locates the artifacts in the payload (``calculations['<key>'].artifacts``). Decks are read before
-    logs, because a log is read against the decks the calculation already has.
+    logs, because a log is read against the decks the calculation already has. ``takes_input_geometry`` is ``False``
+    for a route whose calculations cannot carry one (a Hessian is then refused for that reason).
     """
     warnings: list[UploadWarning] = []
     for artifact_in in inputs_first(artifacts):
@@ -44,7 +46,7 @@ def read_uploaded_calculation_artifacts(
             warnings.append(sp_warning)
         warnings.extend(try_reconcile_charge_multiplicity_from_output_upload(calculation, artifact_in))
         hessian_warning = try_extract_hessian_from_artifact_upload(
-            session, calculation, artifact_in, field=field, written_by=written_by
+            session, calculation, artifact_in, field=field, written_by=written_by, takes_input_geometry=takes_input_geometry
         )
         if hessian_warning is not None:
             warnings.append(hessian_warning)

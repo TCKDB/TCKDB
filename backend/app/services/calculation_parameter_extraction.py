@@ -461,7 +461,8 @@ def extract_and_store_calculation_parameters(
             session.flush()
             warnings.extend(conflicts)
             if unbound_log:
-                # One per log: the same log read twice in a request earns one, two different logs earn two.
+                # One per log within the list the caller passes (one calculation's): the same log read twice
+                # earns one, two different logs earn two, and the same log on another calculation earns it its own.
                 unbound = UploadWarning.from_code(
                     field="artifacts",
                     code=W_OUTPUT_LOG_JOB_NOT_BOUND,
