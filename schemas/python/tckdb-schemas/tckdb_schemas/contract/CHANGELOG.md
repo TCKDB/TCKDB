@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.193.0 - 2026-12-04
+
+- `method_identity_key` keys `mrci+q`, `mrci(q)` and `mrci+q(davidson)` to `mrci+davidson`, so a level of theory deposited under any of the four spellings is one level. `mrci`, `mrcisd`, Pople spellings and the F12 spellings keep their own keys. A level's `method` is still stored and shown as written. No model changes.
+
 ## 0.192.0 - 2026-12-04
 
 The refusal-code catalogue gains three 409 codes of the review routes: `reference_record_not_approvable`, `submission_has_no_approvable_record` and `approved_record_basis_lost`. No model changes.

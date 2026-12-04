@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## One level of theory for the spellings of Davidson-corrected MRCI (Unreleased)
+
+- **Behaviour:** `MRCI+Q`, `MRCI+Davidson`, `MRCI(Q)` and `MRCI+Q(Davidson)` are one level of theory (one `lot_hash`, one row per basis and other settings). The `method` is stored and shown as the first depositor wrote it. Plain `MRCI`, `MRCISD`, Pople spellings and the F12 spellings stay separate levels. The method catalogue entry and family of `mrci+davidson` now also answer for the other three spellings.
+- **Schema and migration:** new revision `b8d4f2a6c1e3`, on `f1a7c3e9b5d4`, no schema change. It merges the levels already stored under more than one of the spellings: the level that holds the group's hash is kept (the oldest when none does, and it takes the hash); the others stay as merged rows with their public refs, recorded in `level_of_theory_merge`; calculations, the energy level of thermo, statmech and kinetics records, energy correction schemes and frequency scale factors move to the kept level. Accepted calculations, thermo, statmech and kinetics records move under a declared repair (one `accepted_science_repair` row per table). A level alone under another spelling takes the group's hash. The upgrade stops, changing nothing and listing public refs, when a merged level is cited by a composite scheme or its binding, when a moved scheme or scale factor would repeat one the kept level has, or when the hash is held by a level that is not spelled as MRCI. The downgrade raises once a level spelled `MRCI+Q`, `MRCI(Q)` or `MRCI+Q(Davidson)` exists. No new environment variable.
+- **Operators:** `backend/scripts/ops/mrci_level_merge_preflight.py` prints what the revision would merge and exits 2 on a stop; `backend/docs/deployment/migrations.md` describes it.
+- `tckdb-schemas` 0.193.0.
+
 ## Rejected records no longer hold an identity record (Unreleased)
 
 - **Behaviour:** when a submission is rejected (or a superseded submission is deprecated), an identity record it links (species entry, reaction entry, conformer group, ...) is kept only while a record that is not rejected, or a submission that is not rejected, still uses it. A rejected record that references the identity record, and another submission's link when that submission is rejected, are no longer uses. Rejecting the second of two deposits that share a species entry now rejects the entry when the first deposit was rejected, instead of listing it in `skipped_records` for good.
