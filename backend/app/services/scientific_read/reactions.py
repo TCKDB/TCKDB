@@ -46,6 +46,7 @@ from app.schemas.reads.scientific_reactions import (
     RequestEcho,
     ScientificReactionSearchResponse,
 )
+from app.services.reaction_orientation import entry_readings, named_entry_orientation, same_species_orientation
 from app.services.scientific_read.common import (
     build_pagination,
     fetch_review_badges,
@@ -72,6 +73,12 @@ from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
 )
 from app.services.scientific_read.keyset import Paging
+from app.services.scientific_read.named_entries import (
+    NamedEntries,
+    refuse_refs_off_the_reaction,
+    resolve_named_entries,
+    slots_with_named,
+)
 from app.services.scientific_read.reaction_participants import collapse_occurrences, format_reaction_equation
 from app.services.scientific_read.species_identity import (
     ENTRY_FACET_COLUMNS,
@@ -150,7 +157,9 @@ def search_reactions(
     reaction_ref_id: int | None = reaction_pair  # type: ignore[assignment]
     reaction_entry_ref_id: int | None = reaction_entry_pair  # type: ignore[assignment]
 
-    has_participant_identifier = bool(request.reactants or request.products)
+    has_participant_identifier = bool(
+        request.reactants or request.products or request.reactant_entry_refs or request.product_entry_refs
+    )
     if (
         not has_participant_identifier
         and reaction_ref_id is None
@@ -161,7 +170,7 @@ def search_reactions(
         # a stable code so clients can branch on it.
         raise ValueError(
             "missing_reaction_search_filter: at least one of "
-            "{reactants, products, reaction_ref, reaction_entry_ref} "
+            "{reactants, products, reactant_entry_refs, product_entry_refs, reaction_ref, reaction_entry_ref} "
             "is required to scope a reaction search."
         )
 
@@ -177,6 +186,23 @@ def search_reactions(
         return _empty_response(request, includes, offset, limit)
     if request.products and len(product_species_ids) != len(request.products):
         return _empty_response(request, includes, offset, limit)
+
+    # A named species entry finds the reactions of its species, and orients each result at entry level.
+    named_entries = resolve_named_entries(session, request.reactant_entry_refs, request.product_entry_refs)
+    if named_entries is None:
+        return _empty_response(request, includes, offset, limit)
+    if named_entries:
+        reactant_species_ids, product_species_ids = slots_with_named(  # type: ignore[assignment]
+            named_entries, reactant_species_ids, product_species_ids
+        )
+        scope = [
+            *([ReactionEntry.id == reaction_entry_ref_id] if reaction_entry_ref_id is not None else []),
+            *([ReactionEntry.reaction_id == reaction_ref_id] if reaction_ref_id is not None else []),
+        ]
+        if scope:
+            refuse_refs_off_the_reaction(
+                session, named_entries, session.scalars(select(ReactionEntry.id).where(*scope)).all()
+            )
 
     if has_participant_identifier:
         # Find reaction entries whose participants match the requested set
@@ -205,6 +231,10 @@ def search_reactions(
                 ).all()
             )
             candidate_entry_ids = [eid for eid in candidate_entry_ids if eid in keep]
+        if named_entries and candidate_entry_ids:
+            candidate_entry_ids = _entries_holding_named(
+                session, candidate_entry_ids, named_entries, request.orientation
+            )
     else:
         # F6: no participant filter → build the candidate set from the
         # explicit ref filters using SQL ``WHERE`` rather than scanning
@@ -314,8 +344,10 @@ def search_reactions(
     for e in entries:
         entry_orientation_by_entry[e.id] = _entry_orientation(
             entry_species=species_by_entry[e.id],
+            entry_entries=_participant_entries(participants_by_entry[e.id]),
             reactant_species_ids=reactant_species_ids,
             product_species_ids=product_species_ids,
+            named_entries=named_entries,
             requested=request.orientation,
             match=request.match,
         )
@@ -592,8 +624,10 @@ def browse_reactions(
     for e in entries:
         entry_orientation_by_entry[e.id] = _entry_orientation(
             entry_species=species_by_entry[e.id],
+            entry_entries=_participant_entries(participants_by_entry[e.id]),
             reactant_species_ids=reactant_species_ids,
             product_species_ids=product_species_ids,
+            named_entries=None,
             requested=request.orientation,
             match=ReactionMatchMode.contains,
         )
@@ -1030,24 +1064,70 @@ def _compute_availability(
     }
 
 
+def _participant_entries(
+    participants: list[tuple[int, ReactionRole, int]],
+) -> dict[ReactionRole, list[int]]:
+    """An entry's species-entry ids by role."""
+    return {
+        role: [species_entry_id for species_entry_id, r, _ in participants if r == role]
+        for role in (ReactionRole.reactant, ReactionRole.product)
+    }
+
+
+def _entries_holding_named(
+    session: Session,
+    entry_ids: list[int],
+    named: NamedEntries,
+    requested: ReactionOrientationQuery,
+) -> list[int]:
+    """The entries written the way ``requested`` allows relative to the species entries the query names."""
+    kept: list[int] = []
+    for entry_id, participants in _load_participants(session, entry_ids).items():
+        held = _participant_entries(participants)
+        as_written, swapped = entry_readings(
+            held[ReactionRole.reactant], held[ReactionRole.product], named.reactants, named.products
+        )
+        fits = {
+            ReactionOrientationQuery.as_queried: as_written,
+            ReactionOrientationQuery.opposite: swapped,
+        }.get(requested, as_written or swapped)
+        if fits:
+            kept.append(entry_id)
+    return kept
+
+
 def _entry_orientation(
     *,
     entry_species: dict[ReactionRole, list[int]],
+    entry_entries: dict[ReactionRole, list[int]],
     reactant_species_ids: list[_Slot],
     product_species_ids: list[_Slot],
+    named_entries: NamedEntries | None,
     requested: ReactionOrientationQuery | None,
     match: ReactionMatchMode,
 ) -> EntryOrientation | None:
     """How the entry is written relative to the query; ``None`` when the query names neither side.
 
-    ``symmetric`` when the entry's two sides hold the same species, each as often. Otherwise the requested
-    orientation; for ``any``, ``as_queried`` when the query matches the entry as written *under the same*
-    ``match`` semantics the matcher used, else ``opposite``.
+    A query that names species entries is read at entry level: ``as_queried`` or ``opposite`` when exactly one way
+    round holds the named entries (counted) on the sides they are named for. When they decide nothing the species are
+    compared. An entry whose two sides hold the same species is ``symmetric`` when they are the same species entries
+    and ``same_species_different_entries`` when they are different entries of the species, which a query naming
+    species cannot tell apart. Otherwise the requested orientation; for ``any``, ``as_queried`` when the query matches
+    the entry as written *under the same* ``match`` semantics the matcher used, else ``opposite``.
     """
     if not reactant_species_ids and not product_species_ids:
         return None
+    if named_entries:
+        named = named_entry_orientation(
+            entry_entries[ReactionRole.reactant],
+            entry_entries[ReactionRole.product],
+            named_entries.reactants,
+            named_entries.products,
+        )
+        if named is not None:
+            return named
     if Counter(entry_species[ReactionRole.reactant]) == Counter(entry_species[ReactionRole.product]):
-        return EntryOrientation.symmetric
+        return same_species_orientation(entry_entries[ReactionRole.reactant], entry_entries[ReactionRole.product])
     if requested == ReactionOrientationQuery.as_queried:
         return EntryOrientation.as_queried
     if requested == ReactionOrientationQuery.opposite:
@@ -1266,6 +1346,10 @@ def _filter_echo(request: ReactionSearchRequest) -> dict[str, object]:
         echo["reactants"] = list(request.reactants)
     if request.products:
         echo["products"] = list(request.products)
+    if request.reactant_entry_refs:
+        echo["reactant_entry_refs"] = list(request.reactant_entry_refs)
+    if request.product_entry_refs:
+        echo["product_entry_refs"] = list(request.product_entry_refs)
     echo["orientation"] = request.orientation.value
     echo["match"] = request.match.value
     if request.family is not None:
