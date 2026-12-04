@@ -25,6 +25,11 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## The in-tree thermo target rule reads every resonance form (Unreleased)
+
+- The rule in `backend/scripts/arc_ingestion/thermo_target.py` (the ARC builder, the SDF bundle script and the recorded-payload fill script) counts a single bond as a rotor only when no resonance form of the species makes it a double bond, using `app.chemistry.resonance.resonance_forms`. `C=C[CH]C=C` and `[CH2]C=CC=C` both give no rotor, and a radical centre next to C=O or C=N (vinoxy `[CH2]C=O`) is not rotatable. Closed-shell conjugation (butadiene, biphenyl) still counts.
+- No recorded ARC payload changes (`declare_thermo_target.py --check` passes). No schema, migration or package version change.
+
 ## Approval needs calculations with output files (Unreleased)
 
 - **Breaking for curators.** A statmech, thermo, kinetics, transport or network solve record can be approved only when it is backed by calculations with an output log for every required role. Any other is refused with 409 `reference_record_not_approvable`; it can still be rejected or deprecated. The record is checked again inside the approving request.

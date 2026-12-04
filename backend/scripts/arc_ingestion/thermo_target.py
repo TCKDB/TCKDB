@@ -10,9 +10,16 @@ a ring and no rotor                         ``single_conformer``
 ==========================================  ======================
 
 A rotor is a rotor scan of the run, or a single bond outside any ring whose
-two atoms each carry another atom and are not linear centres. A single bond
-from a radical centre to an atom of a C=C double bond or an aromatic ring
-(allyl, benzyl) is delocalised and is not a rotor.
+two atoms each carry another atom and are not linear centres, and that has no
+double-bond character in any resonance form of the species. The answer is the
+same for every way the species is written: ``C=C[CH]C=C`` and ``[CH2]C=CC=C`` both
+give no rotor.
+
+The forms are the ones :func:`app.chemistry.resonance.resonance_forms` enumerates, which
+moves an unpaired electron, an anion's charge or a cation's along an alternating bond (RDKit's
+``ResonanceMolSupplier`` returns allyl as one structure). A charge-separated form of a
+neutral closed-shell molecule is not reached, so a conjugated closed-shell bond
+(butadiene, biphenyl) stays a rotor. A system too large to enumerate is read as written.
 """
 
 from __future__ import annotations
@@ -20,6 +27,8 @@ from __future__ import annotations
 from typing import Any
 
 from rdkit import Chem
+
+from app.chemistry.resonance import resonance_forms
 
 __all__ = [
     "BRANCH_RIGID_ACYCLIC",
@@ -51,22 +60,14 @@ def _is_linear_centre(atom: Chem.Atom) -> bool:
     return 3.0 in orders or orders.count(2.0) >= 2
 
 
-def _is_alkene_or_aromatic(atom: Chem.Atom) -> bool:
-    """Whether the atom is aromatic or a carbon of a C=C double bond."""
-    if atom.GetIsAromatic():
-        return True
-    return atom.GetSymbol() == "C" and any(
-        bond.GetBondType() == Chem.BondType.DOUBLE and bond.GetOtherAtom(atom).GetSymbol() == "C"
-        for bond in atom.GetBonds()
-    )
-
-
-def _is_delocalised(bond: Chem.Bond) -> bool:
-    """Whether the bond joins a radical centre to an atom of a C=C double bond or an aromatic ring."""
-    begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
-    return any(
-        radical.GetNumRadicalElectrons() > 0 and _is_alkene_or_aromatic(other)
-        for radical, other in ((begin, end), (end, begin))
+def _multiple_in_some_form(mol: Chem.Mol) -> frozenset[frozenset[int]]:
+    """The atom pairs joined by a double or triple bond in at least one resonance form of the molecule."""
+    forms, _capped = resonance_forms(mol)
+    return frozenset(
+        frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))
+        for form in forms
+        for bond in form.GetBonds()
+        if bond.GetBondTypeAsDouble() >= 2.0
     )
 
 
@@ -74,14 +75,16 @@ def structural_rotor_count(mol: Chem.Mol) -> int:
     """Rotatable single bonds outside any ring.
 
     A bond counts when its two atoms each carry another atom and are not linear
-    centres, unless it joins a radical centre to an atom of a C=C double bond
-    or an aromatic ring.
+    centres, unless it is a double bond in some resonance form of the molecule
+    (allyl, pentadienyl, benzyl, a radical centre next to C=O or C=N).
 
     :param mol: A molecule with explicit hydrogens.
     """
+    multiple = _multiple_in_some_form(mol)
     count = 0
     for bond in mol.GetBonds():
-        if bond.GetBondType() != Chem.BondType.SINGLE or bond.IsInRing() or _is_delocalised(bond):
+        pair = frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))
+        if bond.GetBondType() != Chem.BondType.SINGLE or bond.IsInRing() or pair in multiple:
             continue
         ends = (bond.GetBeginAtom(), bond.GetEndAtom())
         if all(atom.GetDegree() >= 2 and not _is_linear_centre(atom) for atom in ends):

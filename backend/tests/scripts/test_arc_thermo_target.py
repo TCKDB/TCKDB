@@ -64,26 +64,79 @@ def test_a_bond_to_a_linear_centre_is_not_a_rotor():
     assert structural_rotor_count(Chem.AddHs(Chem.MolFromSmiles("CC"))) == 1
 
 
+#: Every way of writing each species gives the same rotor count: ``(name, count, [smiles as written, ...])``.
+_ROTORS = [
+    ("allyl", 0, ["[CH2]C=C", "C=C[CH2]"]),
+    ("pentadienyl", 0, ["C=C[CH]C=C", "[CH2]C=CC=C", "C=CC=C[CH2]"]),
+    ("crotyl, the methyl turns", 1, ["C=C[CH]C", "[CH2]C=CC", "C[CH]C=C", "C[CH]C=C"]),
+    ("acetonyl, the methyl turns", 1, ["CC(=O)[CH2]", "[CH2]C(C)=O", "C=C(C)[O]"]),
+    ("vinoxy", 0, ["[CH2]C=O", "C=C[O]", "O=C[CH2]"]),
+    ("iminyl-methyl, C=N", 0, ["[CH2]C=N", "C=C[NH]"]),
+    ("benzyl", 0, ["[CH2]c1ccccc1", "c1ccccc1[CH2]"]),
+    ("para-vinylbenzyl, through the ring", 0, ["[CH2]c1ccc(C=C)cc1", "C=Cc1ccc([CH2])cc1"]),
+    ("meta-vinylbenzyl, not through the ring", 1, ["[CH2]c1cccc(C=C)c1", "C=Cc1cccc([CH2])c1"]),
+    ("phenoxy", 0, ["[O]c1ccccc1"]),
+    ("propargyl", 0, ["[CH2]C#C", "C#C[CH2]"]),    ("biphenyl, closed shell", 1, ["c1ccc(cc1)-c1ccccc1"]),
+    ("butadiene, closed shell", 1, ["C=CC=C"]),
+    ("propene", 1, ["CC=C"]),
+    ("toluene", 1, ["Cc1ccccc1"]),
+    ("ethane", 1, ["CC"]),
+    ("ethyl", 1, ["C[CH2]"]),
+    ("iso-propyl", 2, ["C[CH]C"]),
+    ("n-propyl", 2, ["[CH2]CC"]),
+    ("ethoxy", 1, ["CC[O]"]),
+    ("ethylperoxy", 2, ["CCO[O]"]),
+    ("acetyl, a sigma radical", 1, ["C[C]=O"]),
+    ("phenyl, a sigma radical", 0, ["[c]1ccccc1"]),
+    ("vinyl, a sigma radical", 0, ["C=[CH]"]),
+    ("buta-1,3-dien-2-yl, a vinyl-type radical beside a pi bond", 0, ["C=[C]C=C", "[CH2]C=C=C"]),
+    ("cyclopropane", 0, ["C1CC1"]),
+    ("methylcyclopropane", 1, ["CC1CC1"]),
+    ("cyclopentadienyl", 0, ["[CH]1C=CC=C1"]),
+    ("methane", 0, ["C"]),
+    ("hydroxyl", 0, ["[OH]"]),
+]
+
+
 @pytest.mark.parametrize(
     "name,smiles,rotors",
-    [
-        ("allyl", "[CH2]C=C", 0),
-        ("benzyl", "[CH2]c1ccccc1", 0),
-        ("pentadienyl", "C=C[CH]C=C", 0),
-        ("1-buten-3-yl", "C=C[CH]C", 1),
-        ("butadiene", "C=CC=C", 1),
-        ("propargyl", "[CH2]C#C", 0),
-        ("iso-propyl", "C[CH]C", 2),
-        ("n-propyl", "[CH2]CC", 2),
-        ("toluene", "Cc1ccccc1", 1),
-        ("propene", "CC=C", 1),
-        ("acetonyl", "[CH2]C(C)=O", 2),
-    ],
+    [(name, smiles, rotors) for name, rotors, written in _ROTORS for smiles in written],
 )
-def test_a_bond_from_a_radical_centre_to_a_c_c_double_bond_or_aromatic_atom_is_not_a_rotor(name, smiles, rotors):
+def test_the_rotor_count_is_the_same_for_every_way_a_species_is_written(name, smiles, rotors):
     from rdkit import Chem
 
-    assert structural_rotor_count(Chem.AddHs(Chem.MolFromSmiles(smiles))) == rotors, name
+    assert structural_rotor_count(Chem.AddHs(Chem.MolFromSmiles(smiles))) == rotors, f"{name}: {smiles}"
+
+
+@pytest.mark.parametrize("name,rotors,written", _ROTORS)
+def test_every_resonance_form_of_a_species_gives_the_same_count(name, rotors, written):
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    forms, capped = resonance_forms(Chem.AddHs(Chem.MolFromSmiles(written[0])))
+    assert not capped
+    assert [structural_rotor_count(form) for form in forms] == [rotors] * len(forms), name
+
+
+def test_the_table_writes_every_species_more_than_one_way_where_it_has_one():
+    multiple = [name for name, _, written in _ROTORS if len(set(written)) > 1]
+    assert len(multiple) >= 10
+
+
+@pytest.mark.parametrize(
+    "smiles,branch,kind",
+    [
+        ("[CH2]C=O", "no rotor and no ring", "equilibrium_ensemble"),
+        ("C=C[O]", "no rotor and no ring", "equilibrium_ensemble"),
+        ("CC(=O)[CH2]", "rotors, none used by the statmech", "single_conformer"),
+        ("C=C[CH]C=C", "no rotor and no ring", "equilibrium_ensemble"),
+        ("[CH2]C=CC=C", "no rotor and no ring", "equilibrium_ensemble"),
+        ("[CH]1C=CC=C1", "ring and no rotor", "single_conformer"),
+    ],
+)
+def test_a_species_written_as_any_resonance_form_gives_one_branch(smiles, branch, kind):
+    assert arc_thermo_target(smiles, rotors_used=0, rotor_scans=0) == (branch, kind)
 
 
 def test_every_recorded_payload_states_the_target_the_rule_gives():
