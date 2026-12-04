@@ -7,6 +7,8 @@ or approves one of the two.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from sqlalchemy import delete, select
 
@@ -394,6 +396,67 @@ def test_a_thermo_record_that_is_not_rejected_still_holds_the_entry_of_a_rejecte
     assert resp.status_code == 200, resp.text
     assert resp.json()["skipped_records"] == _skipped(db_session, [entry])
     assert _statuses(db_session, second["submission_id"])[entry] is S.approved
+
+
+def test_a_thermo_record_under_review_still_holds_the_entry(client, db_session, login_as, _api_curator_user):
+    first, second = _two_thermo_deposits(client)
+    entry = (T.species_entry, first["species_entry_id"])
+    login_as(_api_curator_user)
+    reopened = client.patch(f"/api/v1/record-reviews/thermo/{first['id']}", json={"status": "under_review"})
+    assert reopened.status_code == 200, reopened.text
+    db_session.execute(delete(SubmissionRecordLink).where(SubmissionRecordLink.submission_id == first["submission_id"]))
+    db_session.flush()
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == _skipped(db_session, [entry])
+
+
+def test_a_rejected_record_of_another_type_with_the_same_id_does_not_free_the_entry(
+    client, db_session, login_as, _api_curator_user
+):
+    """A rejected calculation that happens to share the thermo record's id is not that thermo record."""
+    first, second = _two_thermo_deposits(client)
+    entry = (T.species_entry, first["species_entry_id"])
+    db_session.add(
+        RecordReview(
+            record_type=T.calculation,
+            record_id=first["id"],
+            status=S.rejected,
+            reviewed_by=_api_curator_user,
+            reviewed_at=datetime(2026, 1, 1),
+        )
+    )
+    db_session.execute(delete(SubmissionRecordLink).where(SubmissionRecordLink.submission_id == first["submission_id"]))
+    db_session.flush()
+    login_as(_api_curator_user)
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == _skipped(db_session, [entry])
+
+
+def test_a_reaction_entry_linked_only_by_a_rejected_submission_does_not_hold_a_species_entry(
+    client, db_session, login_as, _api_curator_user
+):
+    """Species entry [H] is a participant of the reaction entry the kinetics deposit made. That deposit is rejected
+    and its reaction entry reopened, so only the rejected submission's link and its rejected kinetics record remain."""
+    kinetics = _upload(client, KINETICS, _standalone(determination=_determination("set-A")))
+    thermo = _upload(client, THERMO, _thermo_payload())
+    entry = (T.species_entry, thermo["species_entry_id"])
+    reaction_entry = db_session.scalars(select(KineticsDetermination)).one().reaction_entry_id
+    login_as(_api_curator_user)
+    assert _reject(client, kinetics["submission_id"]).status_code == 200
+    reopened = client.patch(f"/api/v1/record-reviews/reaction_entry/{reaction_entry}", json={"status": "under_review"})
+    assert reopened.status_code == 200, reopened.text
+
+    resp = _reject(client, thermo["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == []
+    assert _statuses(db_session, thermo["submission_id"])[entry] is S.rejected
 
 
 def test_a_pending_submission_that_links_the_entry_still_holds_it_when_its_thermo_is_rejected(
