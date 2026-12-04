@@ -82,9 +82,6 @@ class SubmissionRead(TimestampedReadSchema):
     llm_precheck_model: str | None = None
     llm_precheck_at: datetime | None = None
     is_public: bool
-    #: Linked statmech, thermo, kinetics, transport and network solve records
-    #: an approved submission left awaiting approval.
-    skipped_record_count: int = 0
 
 
 class SubmissionSkippedRecordRead(BaseModel):
@@ -117,7 +114,18 @@ class SubmissionLeftOutRecordRead(BaseModel):
     review_status: RecordReviewStatus
 
 
-class SubmissionDetailRead(SubmissionRead):
+class SubmissionSummaryRead(SubmissionRead):
+    """A submission as the list and detail reads give it.
+
+    ``skipped_record_count`` is the number of linked statmech, thermo,
+    kinetics, transport and network solve records an approved submission left
+    awaiting approval.
+    """
+
+    skipped_record_count: int = 0
+
+
+class SubmissionDetailRead(SubmissionSummaryRead):
     """One submission, with the linked records its approval left out.
 
     ``skipped_records`` lists each linked statmech, thermo, kinetics, transport
@@ -137,6 +145,7 @@ class SubmissionApproveRead(SubmissionRead):
     files for every required role; its review status is unchanged.
     """
 
+    skipped_record_count: int = 0
     skipped_records: list[SubmissionUnapprovedRecordRead] = Field(default_factory=list)
 
 
@@ -261,8 +270,6 @@ class SubmissionRecordLinkRead(TimestampedReadSchema):
     record_type: SubmissionRecordType
     record_id: int
     role: str | None = None
-    review_status: RecordReviewStatus | None = None
-    evidence_basis: EvidenceBasis | None = None
 
 
 # ---------------------------------------------------------------------------

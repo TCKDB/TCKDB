@@ -42,7 +42,6 @@ from app.api.errors import (
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
-    EvidenceBasis,
     RecordReviewStatus,
     SubmissionActorKind,
     SubmissionAuditEventKind,
@@ -797,24 +796,6 @@ def unapproved_product_records(
         entry = unapprovable_entry(row.record_type, refs.get((row.record_type, row.record_id)), row.evidence_basis)
         entry["review_status"] = (row.status or RecordReviewStatus.not_reviewed).value
         out.setdefault(row.submission_id, []).append(entry)
-    return out
-
-
-def record_link_review_states(
-    session: Session, links: Iterable[SubmissionRecordLink]
-) -> dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]]:
-    """``(review status, evidence basis)`` of each linked record that has a review row."""
-    by_type: dict[SubmissionRecordType, set[int]] = {}
-    for link in links:
-        by_type.setdefault(link.record_type, set()).add(link.record_id)
-    out: dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]] = {}
-    for record_type, record_ids in by_type.items():
-        for row in session.execute(
-            select(RecordReview.record_id, RecordReview.status, RecordReview.evidence_basis).where(
-                RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(record_ids))
-            )
-        ):
-            out[(record_type, row.record_id)] = (row.status, row.evidence_basis)
     return out
 
 

@@ -59,6 +59,7 @@ from app.schemas.entities.submission import (
     SubmissionRecordLinkRead,
     SubmissionRejectRead,
     SubmissionRejectRequest,
+    SubmissionSummaryRead,
     SubmissionSupersedeRequest,
 )
 from app.services.machine_review.audit_adapter import event_is_machine_review, failure_text_withheld
@@ -81,7 +82,6 @@ from app.services.submission import (
     list_my_submissions,
     list_record_links,
     list_submissions_for_review,
-    record_link_review_states,
     reject_submission,
     resolve_submission_ref,
     supersede_submission,
@@ -165,23 +165,25 @@ def _ai_review_summary_from_event(event, viewer: AppUser) -> SubmissionAIReviewS
 # ---------------------------------------------------------------------------
 
 
-def _reads(session: Session, rows: list[Submission]) -> list[SubmissionRead]:
+def _reads(session: Session, rows: list[Submission]) -> list[SubmissionSummaryRead]:
     """Read models of ``rows``, each with its count of records an approval left out."""
     left_out = unapproved_product_records(session, [row.id for row in rows])
     return [
-        SubmissionRead.model_validate(row).model_copy(update={"skipped_record_count": len(left_out.get(row.id, []))})
+        SubmissionSummaryRead(
+            **SubmissionRead.model_validate(row).model_dump(), skipped_record_count=len(left_out.get(row.id, []))
+        )
         for row in rows
     ]
 
 
-@router.get("/mine", response_model=list[SubmissionRead])
+@router.get("/mine", response_model=list[SubmissionSummaryRead])
 def list_mine(
     statuses: list[SubmissionStatus] | None = Query(default=None),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
-) -> list[SubmissionRead]:
+) -> list[SubmissionSummaryRead]:
     """List submissions created by the calling user, newest first."""
     rows = list_my_submissions(
         session, user_id=current_user.id, statuses=statuses, offset=offset, limit=limit
@@ -189,14 +191,14 @@ def list_mine(
     return _reads(session, rows)
 
 
-@router.get("/for-review", response_model=list[SubmissionRead])
+@router.get("/for-review", response_model=list[SubmissionSummaryRead])
 def list_for_review(
     statuses: list[SubmissionStatus] | None = Query(default=None),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_db),
     _curator: AppUser = Depends(require_curator_or_admin),
-) -> list[SubmissionRead]:
+) -> list[SubmissionSummaryRead]:
     """List submissions awaiting curator review (curator/admin only)."""
     rows = list_submissions_for_review(session, statuses=statuses, offset=offset, limit=limit)
     return _reads(session, rows)
@@ -308,7 +310,7 @@ def read_submission(
     left_out = unapproved_product_records(session, [submission.id]).get(submission.id, [])
     read = SubmissionRead.model_validate(submission)
     return SubmissionDetailRead(
-        **read.model_dump(exclude={"skipped_record_count"}),
+        **read.model_dump(),
         skipped_record_count=len(left_out),
         skipped_records=left_out,
     )
@@ -367,13 +369,7 @@ def read_record_links(
     submission = get_submission(session, submission_id)
     _require_view_permission(submission, current_user)
     links = list_record_links(session, submission_id=submission_id, offset=offset, limit=limit)
-    states = record_link_review_states(session, links)
-    out: list[SubmissionRecordLinkRead] = []
-    for link in links:
-        status, basis = states.get((link.record_type, link.record_id), (None, None))
-        read = SubmissionRecordLinkRead.model_validate(link)
-        out.append(read.model_copy(update={"review_status": status, "evidence_basis": basis}))
-    return out
+    return [SubmissionRecordLinkRead.model_validate(link) for link in links]
 
 
 # ---------------------------------------------------------------------------
@@ -413,7 +409,7 @@ def approve(
     )
     read = SubmissionRead.model_validate(submission)
     return SubmissionApproveRead(
-        **read.model_dump(exclude={"skipped_record_count"}),
+        **read.model_dump(),
         skipped_record_count=len(skipped),
         skipped_records=skipped,
     )

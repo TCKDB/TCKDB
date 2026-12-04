@@ -68180,11 +68180,6 @@
             ],
             "title": "Rejection Reason"
           },
-          "skipped_record_count": {
-            "default": 0,
-            "title": "Skipped Record Count",
-            "type": "integer"
-          },
           "source_kind": {
             "$ref": "#/components/schemas/SubmissionSourceKind"
           },
@@ -68266,16 +68261,6 @@
             "title": "Created At",
             "type": "string"
           },
-          "evidence_basis": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EvidenceBasis"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -68286,16 +68271,6 @@
           },
           "record_type": {
             "$ref": "#/components/schemas/SubmissionRecordType"
-          },
-          "review_status": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RecordReviewStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "role": {
             "anyOf": [
@@ -68485,11 +68460,6 @@
             ],
             "title": "Rejection Reason"
           },
-          "skipped_record_count": {
-            "default": 0,
-            "title": "Skipped Record Count",
-            "type": "integer"
-          },
           "skipped_records": {
             "items": {
               "$ref": "#/components/schemas/SubmissionSkippedRecordRead"
@@ -68664,6 +68634,221 @@
         ],
         "title": "SubmissionStatus",
         "type": "string"
+      },
+      "SubmissionSummaryRead": {
+        "description": "A submission as the list and detail reads give it.\n\n``skipped_record_count`` is the number of linked statmech, thermo,\nkinetics, transport and network solve records an approved submission left\nawaiting approval.",
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "correction_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Due At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_public": {
+            "title": "Is Public",
+            "type": "boolean"
+          },
+          "llm_precheck_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck At"
+          },
+          "llm_precheck_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPrecheckLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "llm_precheck_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Model"
+          },
+          "llm_precheck_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Summary"
+          },
+          "public_ref": {
+            "title": "Public Ref",
+            "type": "string"
+          },
+          "rejected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected At"
+          },
+          "rejected_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected By"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "skipped_record_count": {
+            "default": 0,
+            "title": "Skipped Record Count",
+            "type": "integer"
+          },
+          "source_kind": {
+            "$ref": "#/components/schemas/SubmissionSourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubmissionStatus"
+          },
+          "submission_kind": {
+            "$ref": "#/components/schemas/SubmissionKind"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "supersedes_submission_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Submission Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "upload_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Job Id"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "public_ref",
+          "created_by",
+          "submission_kind",
+          "source_kind",
+          "status",
+          "submitted_at",
+          "is_public"
+        ],
+        "title": "SubmissionSummaryRead",
+        "type": "object"
       },
       "SubmissionSupersedeRequest": {
         "additionalProperties": false,
@@ -123832,7 +124017,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SubmissionRead"
+                    "$ref": "#/components/schemas/SubmissionSummaryRead"
                   },
                   "title": "Response List For Review Api V1 Submissions For Review Get",
                   "type": "array"
@@ -124084,7 +124269,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SubmissionRead"
+                    "$ref": "#/components/schemas/SubmissionSummaryRead"
                   },
                   "title": "Response List Mine Api V1 Submissions Mine Get",
                   "type": "array"

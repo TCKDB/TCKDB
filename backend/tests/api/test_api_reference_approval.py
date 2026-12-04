@@ -502,10 +502,9 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
         untouched.id: 0,
     }
     links = client.get(f"/api/v1/submissions/{submission.id}/record-links").json()
-    assert [(link["record_type"], link["review_status"], link["evidence_basis"]) for link in links] == [
-        ("species_entry", "approved", None),
-        ("statmech", "not_reviewed", "calculations"),
-        ("thermo", "not_reviewed", "none"),
+    assert [(link["record_type"], sorted(link)) for link in links] == [
+        (kind, ["created_at", "id", "record_id", "record_type", "role", "submission_id"])
+        for kind in ("species_entry", "statmech", "thermo")
     ]
     login_as(_api_test_user)
     mine = client.get("/api/v1/submissions/mine").json()
