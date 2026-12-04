@@ -27,7 +27,7 @@ moves an unpaired electron, an anion's charge or a cation's along an alternating
 ``ResonanceMolSupplier`` returns allyl as one structure). Of the forms reached, only those
 with the fewest formal charges count, so a zwitterionic drawing reads as the neutral molecule
 it draws. A system too large to enumerate is read by a narrower guard on the molecule as written: a bond
-from a radical centre to an atom of a C=C, C=N or C=O double bond or an aromatic ring is not a rotor, and
+from a radical centre to an atom of a double bond (C=C, C=N, C=O) or an aromatic ring is not a rotor, and
 nothing else is reconsidered. In that fallback the answer can depend on the drawing: a capped molecule with a
 formamide group counts one rotor more drawn neutral (``NC=O``) than drawn as a zwitterion (``[NH+]=C[O-]``).
 """
@@ -70,22 +70,13 @@ def _is_linear_centre(atom: Chem.Atom) -> bool:
     return 3.0 in orders or orders.count(2.0) >= 2
 
 
-_PI_PAIRS = frozenset({("C", "C"), ("C", "N"), ("C", "O")})
-
-
 def _is_pi_atom(atom: Chem.Atom) -> bool:
-    """Whether the atom is aromatic or an atom of a C=C, C=N or C=O double bond."""
-    if atom.GetIsAromatic():
-        return True
-    return any(
-        bond.GetBondType() == Chem.BondType.DOUBLE
-        and tuple(sorted((atom.GetSymbol(), bond.GetOtherAtom(atom).GetSymbol()))) in _PI_PAIRS
-        for bond in atom.GetBonds()
-    )
+    """Whether the atom is aromatic or an atom of a double bond."""
+    return atom.GetIsAromatic() or any(bond.GetBondType() == Chem.BondType.DOUBLE for bond in atom.GetBonds())
 
 
 def _radical_beside_pi(bond: Chem.Bond) -> bool:
-    """Whether the bond joins a radical centre to an atom of a C=C, C=N or C=O double bond or an aromatic ring."""
+    """Whether the bond joins a radical centre to an atom of a double bond or an aromatic ring."""
     begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
     return any(
         radical.GetNumRadicalElectrons() > 0 and _is_pi_atom(other)
@@ -124,7 +115,7 @@ def structural_rotor_count(mol: Chem.Mol) -> int:
     centres, unless it is a double bond in some resonance form of the molecule
     (allyl, pentadienyl, benzyl, a radical centre next to C=O or C=N, an enolate). A molecule with
     too many forms to enumerate is read as written, and loses only the bonds that join a radical centre to an atom
-    of a C=C, C=N or C=O double bond or an aromatic ring.
+    of a double bond or an aromatic ring.
 
     :param mol: A molecule with explicit hydrogens.
     """

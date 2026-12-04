@@ -154,6 +154,7 @@ def test_a_molecule_with_too_many_forms_to_enumerate_keeps_the_radical_beside_pi
         # Ten acyl-methyl radicals: every bond beside a radical centre is delocalised but the last, to a methyl.
         ("C=O", "".join(["C(=O)[CH]"] * 10) + "C", 1),
         ("C=N", "".join(["C(=N)[CH]"] * 10) + "C", 1),
+        ("C=S", "".join(["C(=S)[CH]"] * 10) + "C", 1),
     ],
 )
 def test_the_capped_fallback_leaves_out_a_radical_beside_an_aromatic_ring_a_carbonyl_or_an_imine(name, smiles, rotors):
