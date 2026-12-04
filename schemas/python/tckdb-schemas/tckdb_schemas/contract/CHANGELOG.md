@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.193.0 - 2026-12-04
+## 0.192.1 - 2026-12-04
 
 - `method_identity_key` keys `mrci+q`, `mrci(q)` and `mrci+q(davidson)` to `mrci+davidson`, so a level of theory deposited under any of the four spellings is one level. `mrci`, `mrcisd`, Pople spellings and the F12 spellings keep their own keys. A level's `method` is still stored and shown as written. No model changes.
 
