@@ -88,6 +88,8 @@ EXPECTED: dict[str, int] = {
 #: export are at 2 because no export picks a record: the native manifest says ``records`` instead of
 #: ``collapse`` / ``selection_policy``, and the ML species record carries ``thermos``, a list, where it carried the one
 #: thermo it had picked. Both are at 3: a reaction record carries no ``reversible``; each kinetics record states its own.
+#: The dataset release is at 2: a record states the seeded reaction family apart from the depositor's text, and a network's
+#: ``surface_key``.
 EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "computed_calculation"): 2,
     ("rubrics", "computed_kinetics"): 2,
@@ -98,6 +100,8 @@ EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "computed_transition_state"): 3,
     ("document_formats", "tckdb.export"): 3,
     ("document_formats", "tckdb.ml"): 3,
+    ("document_formats", "tckdb.dataset_release"): 2,
+    ("release_manifest_renderers", "tckdb.dataset_release"): 2,
 }
 
 
