@@ -113,10 +113,9 @@ def scientific_release_manifest(
     _claim_release_backing(release)
     try:
         payload = get_release_manifest(session, release_handle)
-    except ManifestNotFrozenError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ReleaseManifestStateConflict as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (ManifestNotFrozenError, ReleaseManifestStateConflict) as exc:
+        status = 404 if isinstance(exc, ManifestNotFrozenError) else 409
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
     return apply_internal_ids_visibility(payload)
 
 
