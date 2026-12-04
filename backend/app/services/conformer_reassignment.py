@@ -99,6 +99,7 @@ from app.services.conformer_resolution import (
     TORSION_BASIN_SCHEME_VERSION,
     compute_fingerprint_for_observation,
     lock_basin_resolution,
+    store_repaired_wide_basin_warnings,
 )
 from app.services.public_refs import make_opaque_ref
 
@@ -459,6 +460,19 @@ def _reassign_entry(
             # Only members the recompute could not place remain: the old representative no longer describes them.
             clear_representative(session, g.id)
         reset_review(session, g.id, report, repairs_revision=repairs.revision)
+
+    # The deposits whose merge was owed are warned only now: their basin is whole for the first time.
+    store_repaired_wide_basin_warnings(
+        session,
+        session.scalars(
+            text(
+                "SELECT conformer_observation_id FROM conformer_group_merge_pending "
+                "WHERE species_entry_id = :e AND kept_conformer_group_id IS NOT NULL AND completed_at IS NULL"
+            ),
+            {"e": entry_id},
+        ),
+        match_params,
+    )
 
     completed = session.execute(
         text(

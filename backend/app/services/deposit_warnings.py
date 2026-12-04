@@ -471,6 +471,30 @@ def store_deposit_warnings(
         retire_hessian_not_stored_where_stored(session, calculation_ids, written_by=writer)
 
 
+def insert_record_warning(
+    session: Session,
+    *,
+    submission_id: int | None,
+    record_type: RT,
+    record_id: int,
+    warning: UploadWarning,
+    written_by: int | None,
+) -> bool:
+    """Add ``warning`` to a record after its deposit, for a finding made later (a repair completing a deposit's work).
+
+    Returns whether a row was added: an identical warning already stored for the submission and record adds nothing.
+    """
+    row = _row(submission_id, _Target(record_type, record_id), warning, written_by)
+    added = session.execute(
+        pg_insert(DepositWarning)
+        .values(row)
+        .on_conflict_do_nothing(constraint="uq_deposit_warning_identity")
+        .returning(DepositWarning.id)
+    ).scalar()
+    session.flush()
+    return added is not None
+
+
 def _store_deposit_warnings(
     session: Session,
     submission_id: int | None,

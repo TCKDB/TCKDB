@@ -14,6 +14,7 @@ from tckdb_schemas.deposit_warning_messages import render_message
 from app.db.models.common import SubmissionRecordType
 from app.db.models.deposit_warning import DepositWarning
 from app.db.models.species import ConformerGroup, ConformerObservation
+from app.db.models.submission import SubmissionRecordLink
 from app.services import conformer_resolution
 from tests.services.test_conformer_basin_linkage import _BUTANE, butane
 
@@ -130,6 +131,93 @@ def test_a_single_point_filed_into_a_wide_basin_earns_nothing(client) -> None:
     assert body["conformer_group_id"] == wide.id, "the single point is filed into the wide basin"
 
 
+def _deferred_bridge(client) -> tuple[int, int]:
+    """A bridging deposit whose merge is owed because an approved record points at the younger basin.
+
+    Returns ``(bridge observation id, submission id of that deposit)``.
+    """
+    from tests.services.test_conformer_reassignment import _approve
+
+    session = client._db_session
+    a, _ = _post(client, 0.0)
+    c, _ = _post(client, 36.0)
+    _approve(session, SubmissionRecordType.conformer_observation, c["id"])
+    body, found = _post(client, 18.0)
+    assert found == [], "the merge is deferred, so the deposit sees two narrow basins"
+    session.expire_all()
+    assert session.get(ConformerObservation, c["id"]).conformer_group_id != session.get(
+        ConformerObservation, body["id"]
+    ).conformer_group_id
+    submission_id = session.scalar(
+        select(SubmissionRecordLink.submission_id).where(
+            SubmissionRecordLink.record_type == SubmissionRecordType.conformer_observation,
+            SubmissionRecordLink.record_id == body["id"],
+        )
+    )
+    assert submission_id is not None
+    return body["id"], submission_id
+
+
+def _complete_the_owed_merges(client):
+    from app.services.conformer_basin_store import entries_with_pending_merges
+    from app.services.conformer_reassignment import reassign_conformer_groups
+
+    session = client._db_session
+    report = reassign_conformer_groups(
+        session, repair_revision="test-wide-basin", species_entry_ids=entries_with_pending_merges(session)
+    )
+    session.expire_all()
+    return report
+
+
+def test_the_repair_that_completes_a_deferred_merge_into_a_wide_basin_warns_the_bridging_observation(client) -> None:
+    bridge, submission_id = _deferred_bridge(client)
+    assert _stored(client) == []
+
+    report = _complete_the_owed_merges(client)
+    assert report.merges_pending_completed == 1
+
+    (stored,) = _stored(client)
+    assert (stored.record_type, stored.record_id) == (SubmissionRecordType.conformer_observation, bridge)
+    assert stored.submission_id == submission_id
+    assert stored.field == "geometry"
+    # The same four values, and the same sentence, a merge made at deposit time gives.
+    assert set(stored.context) == {"span_deg", "tolerance_heavy_deg", "tolerance_terminal_h_deg", "optimised_structures"}
+    assert stored.context["optimised_structures"] == 3
+    assert stored.context["tolerance_heavy_deg"] == 20.0 and stored.context["tolerance_terminal_h_deg"] == 30.0
+    assert stored.context["span_deg"] == pytest.approx(36.0, abs=1.0)
+    assert stored.message == render_message(CODE, stored.context)
+    assert stored.written_by_user_id is not None
+
+    # A second run finds nothing owed and adds nothing.
+    _complete_the_owed_merges(client)
+    assert len(_stored(client)) == 1
+
+
+def test_the_repair_warns_only_a_defining_deposit_in_a_basin_that_is_not_a_clique(client) -> None:
+    from app.chemistry.basin_matching import BasinMatchParams
+    from app.services.conformer_resolution import store_repaired_wide_basin_warnings
+
+    params = BasinMatchParams.from_scheme_params(conformer_resolution.TORSION_BASIN_PARAMS)
+    session = client._db_session
+    narrow_a, _ = _post(client, 0.0)
+    narrow_b, _ = _post(client, 12.0)
+    assert store_repaired_wide_basin_warnings(session, [narrow_a["id"], narrow_b["id"]], params) == []
+    assert _stored(client) == []
+
+    wide, _ = _post(client, 36.0)
+    _post(client, 18.0)
+    single_point, _ = _post(client, 18.0, "sp")
+    before = len(_stored(client))
+    assert before >= 1, "the basin is wide now"
+    assert store_repaired_wide_basin_warnings(session, [single_point["id"]], params) == [], "defines nothing"
+    assert len(_stored(client)) == before
+    # An optimised structure of the wide basin that was never warned is warned now, once.
+    assert len(store_repaired_wide_basin_warnings(session, [narrow_a["id"]], params)) == 1
+    assert store_repaired_wide_basin_warnings(session, [narrow_a["id"]], params) == []
+    assert len(_stored(client)) == before + 1
+
+
 def _species_conformer(key: str, degrees: float) -> dict:
     return {
         "key": key,
@@ -174,6 +262,49 @@ def test_a_bundle_does_not_warn_structures_of_an_earlier_deposit(client) -> None
     assert [w["field"] for w in response.json()["warnings"] if w["code"] == CODE] == ["conformers['b'].geometry"]
     (stored,) = _stored(client)
     assert stored.record_id not in earlier
+
+
+_COMPUTED_REACTION = "/api/v1/uploads/computed-reaction"
+
+
+def _reaction_with_butane_conformers(order: str) -> dict:
+    from tests.workflows.test_computed_reaction_upload import _minimal_payload, _species_block
+
+    degrees = {"a": 0.0, "b": 18.0, "c": 36.0}
+    payload = _minimal_payload()
+    butane_block = _species_block("butane", _BUTANE, 0, 1, _xyz(butane("a", 0.0)), include_sp=False)
+    butane_block["conformers"] = []
+    for key in order:
+        block = _species_block(key, _BUTANE, 0, 1, _xyz(butane(key, degrees[key])), include_sp=False)
+        conformer = block["conformers"][0]
+        conformer["key"] = f"butane-{key}"
+        conformer["geometry"]["key"] = f"butane-{key}-geom"
+        conformer["calculation"]["key"] = f"butane-{key}-opt"
+        butane_block["conformers"].append(conformer)
+    butane_block["calculations"] = []
+    payload["species"].append(butane_block)
+    return payload
+
+
+@pytest.mark.parametrize("order", ["abc", "cba"])
+def test_the_computed_reaction_route_warns_every_optimised_conformer_of_a_wide_basin_and_stores_it(client, order) -> None:
+    response = client.post(_COMPUTED_REACTION, json=_reaction_with_butane_conformers(order))
+    assert response.status_code in (200, 201), response.text[:800]
+    found = [w for w in response.json()["warnings"] if w["code"] == CODE]
+    assert sorted(w["field"] for w in found) == sorted(
+        f"species['butane'].conformers['butane-{k}'].geometry" for k in "abc"
+    )
+    assert {w["context"]["optimised_structures"] for w in found} == {3}
+
+    stored = _stored(client)
+    assert len(stored) == 3
+    assert {w.record_type for w in stored} == {SubmissionRecordType.conformer_observation}
+    butane_observations = client._db_session.scalars(
+        select(ConformerObservation.id)
+        .join(ConformerGroup, ConformerGroup.id == ConformerObservation.conformer_group_id)
+        .where(ConformerGroup.basin_is_clique.is_(False))
+    ).all()
+    assert sorted(w.record_id for w in stored) == sorted(butane_observations)
 
 
 def _ethylperoxy_xyz(degrees: float) -> str:

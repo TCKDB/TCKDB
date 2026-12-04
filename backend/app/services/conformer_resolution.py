@@ -85,7 +85,7 @@ from app.services.conformer_basin_store import (
     refresh_group_shape,
     stored_group_shape,
 )
-from app.services.deposit_warnings import note_warning_subject
+from app.services.deposit_warnings import insert_record_warning, note_warning_subject
 from app.services.record_review import RecordRef
 
 logger = logging.getLogger(__name__)
@@ -599,17 +599,7 @@ def collect_wide_basin_warnings(
             text("SELECT conformer_group_id FROM conformer_observation WHERE id = :o"), {"o": observation.id}
         ).scalar()
         if group_id not in shapes:
-            stored = stored_group_shape(session, group_id)
-            shapes[group_id] = (
-                None
-                if stored is None or stored.clique is None or stored.span is None
-                else BasinShape(
-                    medoid_key=stored.rep or observation.id,
-                    is_clique=stored.clique,
-                    span_deg=float(stored.span),
-                    distance_sums={int(k): float(v) for k, v in (stored.sums or {}).items()},
-                )
-            )
+            shapes[group_id] = _stored_basin_shape(session, group_id, fallback_key=observation.id)
         warning = wide_basin_warning(
             shapes[group_id], BasinMatchParams.from_scheme_params(placement.params), defining=True, field=field
         )
@@ -617,6 +607,70 @@ def collect_wide_basin_warnings(
             note_warning_subject(session, warning, SubmissionRecordType.conformer_observation, observation.id)
             warnings.append(warning)
     return warnings
+
+
+def _stored_basin_shape(session: Session, group_id: int, *, fallback_key: int) -> BasinShape | None:
+    """The shape stored on a conformer group; ``None`` when it has none (no optimised structure, or never computed)."""
+    stored = stored_group_shape(session, group_id)
+    if stored is None or stored.clique is None or stored.span is None:
+        return None
+    return BasinShape(
+        medoid_key=stored.rep or fallback_key,
+        is_clique=stored.clique,
+        span_deg=float(stored.span),
+        distance_sums={int(k): float(v) for k, v in (stored.sums or {}).items()},
+    )
+
+
+def store_repaired_wide_basin_warnings(
+    session: Session, observation_ids: Iterable[int], params: BasinMatchParams
+) -> list[UploadWarning]:
+    """Attach ``conformer_basin_wide`` to the observations whose deferred basin merge a repair has just completed.
+
+    A deposit whose merge was owed saw two narrow basins and warned nothing. Once the merge is made, each of those
+    deposits that defines a basin and sits in a basin that is not a clique gets the warning a merge made at deposit
+    time gives, stored on its observation and on the submission that created it. Call it after the group shapes are
+    written. Returns the warnings added.
+    """
+    ids = sorted(set(observation_ids))
+    defining = defining_observation_ids(session, ids) if ids else set()
+    added: list[UploadWarning] = []
+    for observation_id in ids:
+        if observation_id not in defining:
+            continue
+        group_id = session.execute(
+            text("SELECT conformer_group_id FROM conformer_observation WHERE id = :o"), {"o": observation_id}
+        ).scalar()
+        warning = wide_basin_warning(
+            _stored_basin_shape(session, group_id, fallback_key=observation_id),
+            params,
+            defining=True,
+            field="geometry",
+        )
+        if warning is None:
+            continue
+        submission_id, depositor = (
+            session.execute(
+                text(
+                    "SELECT l.submission_id, s.created_by FROM submission_record_link l "
+                    "JOIN submission s ON s.id = l.submission_id "
+                    "WHERE l.record_type = 'conformer_observation' AND l.record_id = :o "
+                    "ORDER BY l.submission_id LIMIT 1"
+                ),
+                {"o": observation_id},
+            ).first()
+            or (None, None)
+        )
+        if insert_record_warning(
+            session,
+            submission_id=submission_id,
+            record_type=SubmissionRecordType.conformer_observation,
+            record_id=observation_id,
+            warning=warning,
+            written_by=depositor,
+        ):
+            added.append(warning)
+    return added
 
 
 def wide_basin_warning(

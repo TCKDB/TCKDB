@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A deferred conformer merge into a wide basin is warned when it completes (Unreleased)
+
+- When a bridging conformer deposit's merge is owed because an approved record points at the younger basin, the deposit sees two narrow basins and carries no `conformer_basin_wide` warning. The owner-role reassignment that completes the merge now stores that warning on the bridging observation and on the submission that created it, with the code, message and context a merge made at deposit time gives. A basin that is a clique, and a structure that defines no basin, earn none; running it again adds no second row.
+- A test pins that `POST /uploads/computed-reaction` returns and stores `conformer_basin_wide` for a species whose conformers land in a wide basin.
+- No schema, migration or package version change.
+
 ## Approval needs calculations with output files (Unreleased)
 
 - **Breaking for curators.** A statmech, thermo, kinetics, transport or network solve record can be approved only when it is backed by calculations with an output log for every required role. Any other is refused with 409 `reference_record_not_approvable`; it can still be rejected or deprecated. The record is checked again inside the approving request.
