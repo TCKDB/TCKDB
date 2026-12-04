@@ -1003,6 +1003,51 @@ def _refuse_superseded_approval(
     )
 
 
+def _refuse_reopening_on_rejected_identity(
+    session: Session, record_type: SubmissionRecordType, record_id: int
+) -> None:
+    """Refuse reopening a rejected record while an identity record it references is rejected.
+
+    A record under review on a rejected identity record would be active on a record that is not. The identity
+    records are reopened first, each on its own; neither this transition nor an approval reaches them.
+    """
+    from app.services.identity_dependents import identity_records_held_by
+
+    held = identity_records_held_by(session, record_type=record_type, record_id=record_id)
+    if not held:
+        return
+    rejected = {
+        (row.record_type, row.record_id)
+        for row in session.execute(
+            select(RecordReview.record_type, RecordReview.record_id).where(
+                RecordReview.status == RecordReviewStatus.rejected,
+                or_(*(and_(RecordReview.record_type == t, RecordReview.record_id == i) for t, i in held)),
+            )
+        )
+    }
+    if not rejected:
+        return
+    key = (record_type, record_id)
+    refs = resolve_record_public_refs(session, [key, *rejected])
+    identities = sorted(
+        (
+            {"record_type": t.value, **({"record_ref": refs[(t, i)]} if (t, i) in refs else {})}
+            for t, i in rejected
+        ),
+        key=lambda item: (item["record_type"], item.get("record_ref", "")),
+    )
+    context: dict = {"record_type": record_type.value}
+    if key in refs:
+        context["record_ref"] = refs[key]
+    context["identity_records"] = identities
+    names = ", ".join(f"{item['record_type']} {item.get('record_ref', '')}".strip() for item in identities)
+    raise RecordReviewConflict(
+        "identity_record_rejected: this record cannot be reopened while the identity records it rests on are "
+        f"rejected; reopen them first: {names}.",
+        context=context,
+    )
+
+
 def unapprovable_entry(
     record_type: SubmissionRecordType, record_ref: Optional[str], basis: Optional[EvidenceBasis]
 ) -> dict[str, str]:
@@ -1309,6 +1354,9 @@ def set_record_review_status(
         from_status=existing.status,
         to_status=status,
     )
+
+    if previous_status is RecordReviewStatus.rejected and status is RecordReviewStatus.under_review:
+        _refuse_reopening_on_rejected_identity(session, record_type, record_id)
 
     if status is RecordReviewStatus.approved:
         _refuse_self_approval(

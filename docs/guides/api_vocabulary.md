@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 121 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 432 | `backend/app/api/code_catalogue.py` |
-| **total** | **772** | |
+| Refusal codes a caller can receive | 433 | `backend/app/api/code_catalogue.py` |
+| **total** | **773** | |
 
 ## How a record is named
 
@@ -778,7 +778,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `unknown_transition_state_entry_ref` | a thing |
 | `unknown_transport_ref` | a thing |
 
-### HTTP 409 (43 codes)
+### HTTP 409 (44 codes)
 
 | Code | Names |
 | --- | --- |
@@ -795,6 +795,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `energy_correction_scheme_workflow_tool_release_already_set` | a thing |
 | `energy_transfer_scope_columns_disagree` | a relationship — read `context` |
 | `idempotency_conflict` | a relationship — read `context` |
+| `identity_record_rejected` | a relationship — read `context` |
 | `last_admin_demotion` | a thing |
 | `machine_review_disabled` | a thing |
 | `machine_review_job_conflict` | a relationship — read `context` |
