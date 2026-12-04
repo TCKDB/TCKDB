@@ -42,6 +42,7 @@ from app.api.errors import (
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
+    EvidenceBasis,
     RecordReviewStatus,
     SubmissionActorKind,
     SubmissionAuditEventKind,
@@ -59,6 +60,7 @@ from app.db.models.submission import (
 )
 from app.services.accepted_science import lock_scientific_records
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
+from app.services.evidence_basis_recheck import dependents_of_calculations
 from app.services.identity_dependents import identity_records_in_use
 from app.services.public_refs import PREFIXES
 from app.services.record_refs import resolve_record_public_refs
@@ -66,6 +68,7 @@ from app.services.record_review import (
     RecordRef,
     blocked_transitions,
     bulk_set_record_review_status,
+    records_replaced_through_submissions,
     split_superseded_targets,
     split_unapprovable_targets,
     unapprovable_entry,
@@ -566,6 +569,71 @@ def _split_in_use(
     return movable, skipped
 
 
+def _kept_by_skipped_replacements(
+    session: Session,
+    submission: Submission,
+    linked: list[RecordRef],
+    approvable: list[RecordRef],
+    unapprovable: list[dict],
+) -> set[tuple[SubmissionRecordType, int]]:
+    """The records of superseded submissions that a skipped record of ``submission`` would have replaced.
+
+    A record is replaced only by an approved record, so these keep their review
+    status. A record that another, approvable record of the submission also
+    replaces is not kept. Each entry of ``unapprovable`` gains
+    ``superseded_record_refs``: the public refs of the approved records it
+    leaves in place.
+    """
+    approvable_keys = {(t.record_type, t.record_id) for t in approvable}
+    skipped = [t for t in linked if (t.record_type, t.record_id) not in approvable_keys]
+
+    def replaced(target: RecordRef) -> set[tuple[SubmissionRecordType, int]]:
+        ids = records_replaced_through_submissions(
+            session, target.record_type, target.record_id, submission_ids=[submission.id]
+        )
+        return {(target.record_type, record_id) for record_id in ids}
+
+    taken: set[tuple[SubmissionRecordType, int]] = set()
+    for target in approvable:
+        taken |= replaced(target)
+    kept: set[tuple[SubmissionRecordType, int]] = set()
+    for target, entry in zip(skipped, unapprovable, strict=True):
+        own = replaced(target) - taken
+        kept |= own
+        approved = [
+            key
+            for key in sorted(own, key=lambda item: item[1])
+            if session.scalar(
+                select(RecordReview.status).where(
+                    RecordReview.record_type == key[0], RecordReview.record_id == key[1]
+                )
+            )
+            is RecordReviewStatus.approved
+        ]
+        refs = resolve_record_public_refs(session, approved)
+        entry["superseded_record_refs"] = [refs[key] for key in approved if key in refs]
+    return kept
+
+
+def _without_kept(
+    session: Session, targets: list[RecordRef], kept: set[tuple[SubmissionRecordType, int]]
+) -> list[RecordRef]:
+    """``targets`` without the kept records and without the calculations a kept record's basis reads."""
+    if not kept:
+        return targets
+    out: list[RecordRef] = []
+    for target in targets:
+        key = (target.record_type, target.record_id)
+        if key in kept:
+            continue
+        if target.record_type is SubmissionRecordType.calculation:
+            dependents = dependents_of_calculations(session, [target.record_id])
+            if any((record_type, record_id) in kept for record_type, ids in dependents.items() for record_id in ids):
+                continue
+        out.append(target)
+    return out
+
+
 def _blocking_records(
     session: Session, targets: list[RecordRef], status: RecordReviewStatus
 ) -> list[dict[str, str]]:
@@ -623,6 +691,13 @@ def approve_submission(
     that something outside it uses is not deprecated; it is listed in the
     event's ``details_json.skipped_in_use_records``.
 
+    A record of the prior submission (or of one before it) is replaced only by
+    an approved record of the same type and subject. While its replacement is
+    left out as unbacked, it and the calculations its basis reads keep their
+    review status, and the replacement's skipped entry names the approved
+    records left in place in ``superseded_record_refs``. Approving the
+    replacement later deprecates them.
+
     A linked record that a correction has already replaced (it has an outgoing
     supersession edge) is left as it is rather than re-approved, and is listed
     by public ref in the ``curator_approved`` event's ``details_json``.
@@ -672,6 +747,7 @@ def approve_submission(
     )
     # Roots before review rows, the order a single-record approval takes them in.
     lock_scientific_records(session, approvable)
+    linked = approvable
     approvable, unapprovable = split_unapprovable_targets(session, approvable)
     blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
     deprecable: list[RecordRef] = []
@@ -679,6 +755,8 @@ def approve_submission(
     if submission.supersedes_submission_id is not None:
         old = _require_submission(session, submission.supersedes_submission_id)
         deprecable, skipped_in_use = _split_in_use(session, old)
+        kept = _kept_by_skipped_replacements(session, submission, linked, approvable, unapprovable)
+        deprecable = _without_kept(session, deprecable, kept)
         blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
     _refuse_blocked(
         submission,
@@ -694,7 +772,9 @@ def approve_submission(
             "files for every required role; reject the submission or leave it as it is.",
             context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
         )
-    skipped_unapprovable = [{**entry, "reason": SKIPPED_UNAPPROVABLE_REASON} for entry in unapprovable]
+    skipped_unapprovable = [
+        {"superseded_record_refs": [], **entry, "reason": SKIPPED_UNAPPROVABLE_REASON} for entry in unapprovable
+    ]
     if skipped_out is not None:
         skipped_out.extend(skipped_unapprovable)
 
@@ -796,6 +876,24 @@ def unapproved_product_records(
         entry = unapprovable_entry(row.record_type, refs.get((row.record_type, row.record_id)), row.evidence_basis)
         entry["review_status"] = (row.status or RecordReviewStatus.not_reviewed).value
         out.setdefault(row.submission_id, []).append(entry)
+    return out
+
+
+def record_link_review_states(
+    session: Session, links: Iterable[SubmissionRecordLink]
+) -> dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]]:
+    """``(review status, evidence basis)`` of each linked record that has a review row."""
+    by_type: dict[SubmissionRecordType, set[int]] = {}
+    for link in links:
+        by_type.setdefault(link.record_type, set()).add(link.record_id)
+    out: dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]] = {}
+    for record_type, record_ids in by_type.items():
+        for row in session.execute(
+            select(RecordReview.record_id, RecordReview.status, RecordReview.evidence_basis).where(
+                RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(record_ids))
+            )
+        ):
+            out[(record_type, row.record_id)] = (row.status, row.evidence_basis)
     return out
 
 

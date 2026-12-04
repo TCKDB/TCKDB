@@ -58,11 +58,12 @@ from app.db.models.common import (
     RecordReviewEventKind,
     RecordReviewStatus,
     SubmissionRecordType,
+    SubmissionStatus,
 )
 from app.db.models.record_review import RecordReview, RecordReviewEvent
 from app.db.models.scientific_record_supersession import ScientificRecordSupersession
 from app.db.models.submission import Submission, SubmissionRecordLink
-from app.services.accepted_science import lock_scientific_records
+from app.services.accepted_science import lock_scientific_records, supersession_subject
 from app.services.deposit_warnings import note_deposit_targets
 from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES, derive_basis, stamp_evidence_basis
 from app.services.evidence_basis_recheck import recheck_records
@@ -491,10 +492,74 @@ def approved_successors(
     return out
 
 
+def records_replaced_through_submissions(
+    session: Session,
+    record_type: SubmissionRecordType,
+    record_id: int,
+    *,
+    submission_ids: Iterable[int] | None = None,
+) -> list[int]:
+    """The records a product record replaces because a submission linking it supersedes theirs.
+
+    They are the records of the same type and subject linked to a submission
+    that one of ``submission_ids`` supersedes, directly or through a chain.
+    ``submission_ids`` defaults to the approved submissions linking the record.
+    Empty for a record type that carries no evidence basis. Sorted by id.
+    """
+    if record_type not in PRODUCT_RECORD_TYPES:
+        return []
+    link = SubmissionRecordLink
+    if submission_ids is None:
+        submission_ids = session.scalars(
+            select(link.submission_id)
+            .join(Submission, Submission.id == link.submission_id)
+            .where(
+                link.record_type == record_type,
+                link.record_id == record_id,
+                Submission.status == SubmissionStatus.approved,
+            )
+        ).all()
+    seen: set[int] = set(submission_ids)
+    frontier = set(seen)
+    superseded: set[int] = set()
+    while frontier:
+        frontier = {
+            old
+            for old in session.scalars(
+                select(Submission.supersedes_submission_id).where(Submission.id.in_(sorted(frontier)))
+            )
+            if old is not None and old not in seen
+        }
+        seen |= frontier
+        superseded |= frontier
+    if not superseded:
+        return []
+    candidates = sorted(
+        set(
+            session.scalars(
+                select(link.record_id).where(
+                    link.submission_id.in_(sorted(superseded)),
+                    link.record_type == record_type,
+                    link.record_id != record_id,
+                )
+            )
+        )
+    )
+    if not candidates:
+        return []
+    rows = lock_scientific_records(session, [RecordRef(record_type, i) for i in [record_id, *candidates]])
+    subject = supersession_subject(rows[(record_type, record_id)], record_type)
+    return [i for i in candidates if supersession_subject(rows[(record_type, i)], record_type) == subject]
+
+
 def _deprecate_approved_predecessors(
     session: Session, record_type: SubmissionRecordType, record_id: int, actor: AppUser
 ) -> None:
-    """Deprecate every approved record the newly approved record supersedes, directly or through a chain."""
+    """Deprecate every approved record the newly approved record replaces.
+
+    Those it supersedes, directly or through a chain, and those of
+    :func:`records_replaced_through_submissions`.
+    """
     edge = ScientificRecordSupersession
     seen: set[int] = {record_id}
     frontier = {record_id}
@@ -510,7 +575,9 @@ def _deprecate_approved_predecessors(
             - seen
         )
         seen |= frontier
-    predecessors = sorted(seen - {record_id})
+    predecessors = sorted(
+        (seen - {record_id}) | set(records_replaced_through_submissions(session, record_type, record_id))
+    )
     if not predecessors:
         return
     for predecessor_id in session.scalars(

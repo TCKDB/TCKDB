@@ -354,12 +354,14 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
             "record_ref": no_output.public_ref,
             "evidence_basis": "calculations",
             "reason": "evidence_basis_not_approvable",
+            "superseded_record_refs": [],
         },
         {
             "record_type": "thermo",
             "record_ref": no_calculation.public_ref,
             "evidence_basis": "none",
             "reason": "evidence_basis_not_approvable",
+            "superseded_record_refs": [],
         },
     ]
 
@@ -502,9 +504,10 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
         untouched.id: 0,
     }
     links = client.get(f"/api/v1/submissions/{submission.id}/record-links").json()
-    assert [(link["record_type"], sorted(link)) for link in links] == [
-        (kind, ["created_at", "id", "record_id", "record_type", "role", "submission_id"])
-        for kind in ("species_entry", "statmech", "thermo")
+    assert [(link["record_type"], link["review_status"], link["evidence_basis"]) for link in links] == [
+        ("species_entry", "approved", None),
+        ("statmech", "not_reviewed", "calculations"),
+        ("thermo", "not_reviewed", "none"),
     ]
     login_as(_api_test_user)
     mine = client.get("/api/v1/submissions/mine").json()
@@ -674,6 +677,7 @@ def test_submission_approval_splits_on_the_derived_basis_not_the_stored_one(
             "record_ref": lost.public_ref,
             "evidence_basis": "calculations",
             "reason": "evidence_basis_not_approvable",
+            "superseded_record_refs": [],
         }
     ]
     assert _status(db_session, T.statmech, lost.id) is RecordReviewStatus.not_reviewed
@@ -724,3 +728,205 @@ def test_the_database_refuses_an_approved_product_row_without_a_basis(db_session
                 ),
                 {"id": other.id, "by": actor.id},
             )
+
+
+# ---------------------------------------------------------------------------
+# A replacement that is not approved replaces nothing
+# ---------------------------------------------------------------------------
+
+
+def _superseding(session, uploader_id, old, records):
+    submission = create_submission(
+        session,
+        created_by=uploader_id,
+        submission_kind=SubmissionKind.thermo,
+        title="correction",
+        supersedes_submission_id=old.id,
+    )
+    session.flush()
+    for record_type, record in records:
+        ensure_record_review(session, record_type=record_type, record_id=record.id, submission_id=submission.id)
+        link_record(session, submission=submission, record_type=record_type, record_id=record.id)
+    session.flush()
+    return submission
+
+
+def _source_calculations(session, statmech) -> list[Calculation]:
+    return list(
+        session.scalars(
+            select(Calculation)
+            .where(
+                Calculation.id.in_(
+                    select(text("calculation_id"))
+                    .select_from(text("statmech_source_calculation"))
+                    .where(text("statmech_id = :id"))
+                )
+            )
+            .params(id=statmech.id)
+            .order_by(Calculation.id)
+        )
+    )
+
+
+def _with_calculations(session, statmech):
+    return [(T.statmech, statmech), *((T.calculation, calc) for calc in _source_calculations(session, statmech))]
+
+
+def _approve(client, submission) -> dict:
+    resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def _statuses(session, *statmechs) -> list[str]:
+    return [_status(session, T.statmech, statmech.id).value for statmech in statmechs]
+
+
+def _replaced_world(client, session, uploader):
+    """An approved submission of two backed statmech records, and its approved correction.
+
+    The correction replaces the first with an unbacked record and the second with a backed one.
+    """
+    kept_entry, replaced_entry = _entry(session), _entry(session)
+    kept = _statmech(session, kept_entry, logged=True)
+    replaced = _statmech(session, replaced_entry, logged=True)
+    old = _submission(session, uploader, [*_with_calculations(session, kept), *_with_calculations(session, replaced)])
+    assert _approve(client, old)["skipped_records"] == []
+    unbacked = _statmech(session, kept_entry)
+    backed = _statmech(session, replaced_entry, logged=True)
+    new = _superseding(session, uploader, old, [(T.statmech, unbacked), (T.statmech, backed)])
+    return kept, replaced, unbacked, backed, new
+
+
+def test_a_skipped_replacement_leaves_the_record_it_would_replace_approved(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    kept, replaced, unbacked, backed, new = _replaced_world(client, db_session, _api_test_user)
+
+    body = _approve(client, new)
+
+    skipped = [
+        {
+            "record_type": "statmech",
+            "record_ref": unbacked.public_ref,
+            "evidence_basis": "calculations",
+            "reason": "evidence_basis_not_approvable",
+            "superseded_record_refs": [kept.public_ref],
+        }
+    ]
+    assert body["skipped_records"] == skipped
+    assert _statuses(db_session, kept, replaced, unbacked, backed) == [
+        "approved",
+        "deprecated",
+        "not_reviewed",
+        "approved",
+    ]
+    # The calculations a kept record rests on are kept with it.
+    assert {_status(db_session, T.calculation, c.id).value for c in _source_calculations(db_session, kept)} == {
+        "approved"
+    }
+    assert {_status(db_session, T.calculation, c.id).value for c in _source_calculations(db_session, replaced)} == {
+        "deprecated"
+    }
+    event = db_session.scalar(
+        select(SubmissionAuditEvent).where(
+            SubmissionAuditEvent.submission_id == new.id,
+            SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
+        )
+    )
+    assert event.details_json == {"skipped_unapprovable_records": skipped}
+
+
+def test_a_replacement_approved_later_by_patch_deprecates_the_record_it_replaces(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    kept, _, unbacked, _, new = _replaced_world(client, db_session, _api_test_user)
+    _approve(client, new)
+
+    refused = client.patch(f"/api/v1/record-reviews/statmech/{unbacked.id}", json={"status": "approved"})
+    assert refused.status_code == 409, refused.text
+    assert _statuses(db_session, kept, unbacked) == ["approved", "not_reviewed"]
+
+    for calc in _source_calculations(db_session, unbacked):
+        attach_artifact(db_session, calculation=calc)
+    db_session.flush()
+    approved = client.patch(f"/api/v1/record-reviews/statmech/{unbacked.id}", json={"status": "approved"})
+
+    assert approved.status_code == 200, approved.text
+    assert _statuses(db_session, kept, unbacked) == ["deprecated", "approved"]
+
+
+def test_a_replacement_approved_later_in_bulk_deprecates_the_record_it_replaces(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    actor = login_as(_api_curator_user)
+    kept, _, unbacked, _, new = _replaced_world(client, db_session, _api_test_user)
+    _approve(client, new)
+
+    with pytest.raises(RecordReviewConflict, match="reference_record_not_approvable"):
+        with db_session.begin_nested():
+            bulk_set_record_review_status(
+                db_session, targets=[RecordRef(T.statmech, unbacked.id)], status=RecordReviewStatus.approved, actor=actor
+            )
+    assert _statuses(db_session, kept, unbacked) == ["approved", "not_reviewed"]
+
+    for calc in _source_calculations(db_session, unbacked):
+        attach_artifact(db_session, calculation=calc)
+    db_session.flush()
+    bulk_set_record_review_status(
+        db_session, targets=[RecordRef(T.statmech, unbacked.id)], status=RecordReviewStatus.approved, actor=actor
+    )
+
+    assert _statuses(db_session, kept, unbacked) == ["deprecated", "approved"]
+
+
+def _chain(client, session, uploader, *, last_backed: bool):
+    """Three submissions, each superseding the one before, on one subject: backed, unbacked, then ``last_backed``."""
+    entry = _entry(session)
+    first = _statmech(session, entry, logged=True)
+    one = _submission(session, uploader, [(T.statmech, first)])
+    _approve(client, one)
+    second = _statmech(session, entry)
+    two = _superseding(session, uploader, one, [(T.statmech, second), (T.statmech, _statmech(session, _entry(session), logged=True))])
+    assert [r["superseded_record_refs"] for r in _approve(client, two)["skipped_records"]] == [[first.public_ref]]
+    third = _statmech(session, entry, logged=last_backed)
+    three = _superseding(
+        session, uploader, two, [(T.statmech, third), (T.statmech, _statmech(session, _entry(session), logged=True))]
+    )
+    return first, second, third, three
+
+
+def test_an_approved_third_in_a_chain_deprecates_the_first_through_a_skipped_second(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    first, second, third, three = _chain(client, db_session, _api_test_user, last_backed=True)
+    assert _statuses(db_session, first, second) == ["approved", "not_reviewed"]
+
+    assert _approve(client, three)["skipped_records"] == []
+
+    assert _statuses(db_session, first, second, third) == ["deprecated", "deprecated", "approved"]
+
+
+def test_a_skipped_third_in_a_chain_leaves_the_first_approved_and_names_it(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    first, second, third, three = _chain(client, db_session, _api_test_user, last_backed=False)
+
+    body = _approve(client, three)
+
+    assert [(r["record_ref"], r["superseded_record_refs"]) for r in body["skipped_records"]] == [
+        (third.public_ref, [first.public_ref])
+    ]
+    assert _statuses(db_session, first, second, third) == ["approved", "not_reviewed", "not_reviewed"]
+
+    for calc in _source_calculations(db_session, third):
+        attach_artifact(db_session, calculation=calc)
+    db_session.flush()
+    approved = client.patch(f"/api/v1/record-reviews/statmech/{third.id}", json={"status": "approved"})
+
+    assert approved.status_code == 200, approved.text
+    assert _statuses(db_session, first, second, third) == ["deprecated", "not_reviewed", "approved"]

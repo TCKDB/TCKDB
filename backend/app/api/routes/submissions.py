@@ -82,6 +82,7 @@ from app.services.submission import (
     list_my_submissions,
     list_record_links,
     list_submissions_for_review,
+    record_link_review_states,
     reject_submission,
     resolve_submission_ref,
     supersede_submission,
@@ -369,7 +370,13 @@ def read_record_links(
     submission = get_submission(session, submission_id)
     _require_view_permission(submission, current_user)
     links = list_record_links(session, submission_id=submission_id, offset=offset, limit=limit)
-    return [SubmissionRecordLinkRead.model_validate(link) for link in links]
+    states = record_link_review_states(session, links)
+    out: list[SubmissionRecordLinkRead] = []
+    for link in links:
+        status, basis = states.get((link.record_type, link.record_id), (None, None))
+        read = SubmissionRecordLinkRead.model_validate(link)
+        out.append(read.model_copy(update={"review_status": status, "evidence_basis": basis}))
+    return out
 
 
 # ---------------------------------------------------------------------------

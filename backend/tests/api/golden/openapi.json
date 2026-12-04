@@ -68261,6 +68261,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "evidence_basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -68271,6 +68281,16 @@
           },
           "record_type": {
             "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "review_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordReviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "role": {
             "anyOf": [
@@ -68874,7 +68894,7 @@
         "x-tckdb-example-requires": "two submissions of the caller's own: the one whose public ref is in the path, and a newer one created declaring that it supersedes it, whose public ref (public_ref on a submission read) replaces this one"
       },
       "SubmissionUnapprovedRecordRead": {
-        "description": "A linked record an approval left as it was, named by public ref.\n\n``evidence_basis`` says how far deposited calculations back the record;\nonly ``calculations_with_outputs`` can be approved.",
+        "description": "A linked record an approval left as it was, named by public ref.\n\n``evidence_basis`` says how far deposited calculations back the record;\nonly ``calculations_with_outputs`` can be approved.\n``superseded_record_refs`` names the approved records of a superseded\nsubmission this record would have replaced. They stay approved until it is.",
         "properties": {
           "evidence_basis": {
             "$ref": "#/components/schemas/EvidenceBasis"
@@ -68897,6 +68917,13 @@
           },
           "record_type": {
             "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "superseded_record_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Superseded Record Refs",
+            "type": "array"
           }
         },
         "required": [

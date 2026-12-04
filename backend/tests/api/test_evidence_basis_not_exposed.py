@@ -22,10 +22,11 @@ def _named(text: str) -> list[str]:
 
 
 #: The only response models that name the basis: the reads of a submission, shown to its depositor and to curators,
-#: on a record its approval left as it was.
+#: on a record its approval left as it was and on its record links.
 _NAMING_MODELS = [
     "EvidenceBasis",
     "SubmissionLeftOutRecordRead",
+    "SubmissionRecordLinkRead",
     "SubmissionUnapprovedRecordRead",
 ]
 

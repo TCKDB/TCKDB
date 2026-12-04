@@ -97,12 +97,15 @@ class SubmissionUnapprovedRecordRead(BaseModel):
 
     ``evidence_basis`` says how far deposited calculations back the record;
     only ``calculations_with_outputs`` can be approved.
+    ``superseded_record_refs`` names the approved records of a superseded
+    submission this record would have replaced. They stay approved until it is.
     """
 
     record_type: SubmissionRecordType
     record_ref: str | None = None
     evidence_basis: EvidenceBasis
     reason: Literal["evidence_basis_not_approvable"]
+    superseded_record_refs: list[str] = Field(default_factory=list)
 
 
 class SubmissionLeftOutRecordRead(BaseModel):
@@ -270,6 +273,8 @@ class SubmissionRecordLinkRead(TimestampedReadSchema):
     record_type: SubmissionRecordType
     record_id: int
     role: str | None = None
+    review_status: RecordReviewStatus | None = None
+    evidence_basis: EvidenceBasis | None = None
 
 
 # ---------------------------------------------------------------------------
