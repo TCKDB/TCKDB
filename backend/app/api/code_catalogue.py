@@ -2981,9 +2981,12 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/record_review.py",
             shape=Shape.relationship,
             note=(
-                "Re-approving a record that has an outgoing supersession edge. "
-                "Supersession is the correction path, so the predecessor stays "
-                "deprecated; approve its successor instead. Only the approved "
+                "Re-approving a record that a currently approved record "
+                "replaces: through a supersession edge, or because a "
+                "submission that supersedes its submission links an approved "
+                "record of the same type and subject. Supersession is the "
+                "correction path, so the replaced record stays deprecated; "
+                "approve its replacement instead. Only the approved "
                 "target is refused: under_review, rejected and deprecated stay "
                 "open. context carries record_type and the public refs "
                 "(record_ref, superseded_by_ref where the type has one). Seen "
