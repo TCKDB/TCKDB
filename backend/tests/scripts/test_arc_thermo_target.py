@@ -146,6 +146,25 @@ def test_conjugation_in_a_neutral_closed_shell_molecule_never_removes_a_rotor(na
     assert structural_rotor_count(mol) == rotors, name
 
 
+#: A radical or an ion far from a zwitterion's conjugation does not change what the zwitterion's own charges do:
+#: ``(name, smiles, rotors)``; the count is the one the molecule gives without the radical or the ion.
+_REMOTE_CARRIERS = [
+    ("Criegee intermediate, remote radical", "[CH2]CCCC=CC=[O+][O-]", 5),
+    ("Criegee intermediate, remote ammonium", "C[N+](C)(C)CCC=CC=[O+][O-]", 7),
+    ("vinyl nitrone, remote radical", "[CH2]CCC=CC=[N+]([O-])C", 5),
+    ("vinyl nitrone, remote ammonium", "C[N+](C)(C)CC=CC=[N+]([O-])C", 7),
+    ("azomethine ylide, remote radical", "[CH2]CCC=CC=[N+](C)[CH-]C", 7),
+    ("azomethine ylide, remote ammonium", "C[N+](C)(C)CC=CC=[N+](C)[CH-]C", 9),
+]
+
+
+@pytest.mark.parametrize("name,smiles,rotors", _REMOTE_CARRIERS)
+def test_a_remote_radical_or_ion_does_not_remove_a_rotor_from_the_zwitterion_it_sits_beside(name, smiles, rotors):
+    from rdkit import Chem
+
+    assert structural_rotor_count(Chem.AddHs(Chem.MolFromSmiles(smiles))) == rotors, name
+
+
 _MANY_RADICALS = "".join(["C=C[CH]C"] * 10)
 
 
@@ -196,8 +215,15 @@ def test_the_capped_fallback_follows_the_same_split_between_ions_and_neutral_clo
     ion = Chem.AddHs(Chem.MolFromSmiles("".join(["C(C=C[CH2-])C"] * 10)))
     # Ten allyl anions and ten ammonium groups: neutral and closed shell, so no bond is left out.
     neutral = Chem.AddHs(Chem.MolFromSmiles("".join(["C(C=C[CH2-])(C[NH3+])"] * 10)))
-    assert resonance_forms(ion)[1] and resonance_forms(neutral)[1]
+    # Ten allyl cations: the carbocation centre beside each C=C is delocalised, as the carbanion's is.
+    cation = Chem.AddHs(Chem.MolFromSmiles("".join(["C(C=C[CH2+])C"] * 10)))
+    assert resonance_forms(ion)[1] and resonance_forms(neutral)[1] and resonance_forms(cation)[1]
     assert structural_rotor_count(ion) == 29
+    assert structural_rotor_count(cation) == 29
+    # Ten allyl radicals and an azomethine ylide: the ylide's own carbanion beside N+ is not the radicals' to delocalise.
+    ylide = Chem.AddHs(Chem.MolFromSmiles("".join(["C=C[CH]C"] * 10) + "C=[N+](C)[CH-]C"))
+    assert resonance_forms(ylide)[1]
+    assert structural_rotor_count(ylide) == 23
     assert structural_rotor_count(neutral) == 49
 
 

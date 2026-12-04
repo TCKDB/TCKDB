@@ -22,13 +22,16 @@ radical or ion has none here.
 A radical or an ion reads the forms :func:`app.chemistry.resonance.resonance_forms` enumerates, which
 move an unpaired electron, an anion's charge or a cation's along an alternating bond (RDKit's
 ``ResonanceMolSupplier`` returns allyl as one structure); only those with the fewest formal charges
-count. A neutral closed-shell molecule is read from one form: the one written, or the neutral form
+count, and a zwitterion's own anion-cation pairs stay where one form puts them, so only the unpaired electron
+and the net charge move. A neutral closed-shell molecule is read from one form: the one written, or the neutral form
 when it is written with charges and one exists (formamide is one rotor written ``NC=O`` or
-``[NH2+]=C[O-]``). A Criegee intermediate has no neutral form, so it is read as written.
+``[NH2+]=C[O-]``). A Criegee intermediate has no neutral form, so it is read as written, and a remote radical or
+ion beside it changes nothing. The form is the one written when it has the fewest charges, unless another pairs
+its charges without a carbon (a nitro group's N-O) and the written one pairs a carbanion.
 A system too large to enumerate is read as written, with a narrower guard for a radical or an ion: a bond
-from a radical centre, an anion or a carbon cation to an atom of a double bond (C=C, C=N, C=O) or an
-aromatic ring is not a rotor, and nothing else is reconsidered. In that fallback the answer can depend on
-the drawing: a capped radical with a formamide group counts one rotor more drawn neutral (``NC=O``) than
+from a radical centre, an anion or a carbon cation (not one of a zwitterion's own pair) to an atom of a double
+bond (C=C, C=N, C=O) or an aromatic ring is not a rotor, and nothing else is reconsidered. In that fallback the
+answer can depend on the drawing: a capped radical with a formamide group counts one rotor more drawn neutral (``NC=O``) than
 drawn as a zwitterion (``[NH+]=C[O-]``).
 """
 
@@ -80,22 +83,55 @@ def _is_delocalising(mol: Chem.Mol) -> bool:
     return Chem.GetFormalCharge(mol) != 0 or any(atom.GetNumRadicalElectrons() > 0 for atom in mol.GetAtoms())
 
 
-def _is_delocalisable_centre(atom: Chem.Atom) -> bool:
-    """A radical centre, an anion or a carbon cation: what :func:`resonance_forms` moves."""
+def _zwitterion_atoms(form: Chem.Mol) -> frozenset[int]:
+    """The atoms of the form's own charge separation: each anion with a bonded cation that no other anion has."""
+    taken: set[int] = set()
+    paired: set[int] = set()
+    for atom in form.GetAtoms():
+        if atom.GetFormalCharge() >= 0:
+            continue
+        for other in atom.GetNeighbors():
+            if other.GetFormalCharge() > 0 and other.GetIdx() not in taken:
+                taken.add(other.GetIdx())
+                paired.update((atom.GetIdx(), other.GetIdx()))
+                break
+    return frozenset(paired)
+
+
+def _is_delocalisable_centre(atom: Chem.Atom, own: frozenset[int]) -> bool:
+    """A radical centre, an anion or a carbon cation outside the molecule's own charge separation."""
+    if atom.GetNumRadicalElectrons() > 0:
+        return True
+    if atom.GetIdx() in own:
+        return False
     charge = atom.GetFormalCharge()
-    return atom.GetNumRadicalElectrons() > 0 or charge < 0 or (charge > 0 and atom.GetSymbol() == "C")
+    return charge < 0 or (charge > 0 and atom.GetSymbol() == "C")
 
 
-def _centre_beside_pi(bond: Chem.Bond) -> bool:
+def _centre_beside_pi(bond: Chem.Bond, own: frozenset[int]) -> bool:
     """Whether the bond joins a radical centre, anion or carbon cation to an atom of a double bond or an aromatic ring."""
     begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
     return any(
-        _is_delocalisable_centre(centre) and _is_pi_atom(other) for centre, other in ((begin, end), (end, begin))
+        _is_delocalisable_centre(centre, own) and _is_pi_atom(other) for centre, other in ((begin, end), (end, begin))
     )
 
 
 def _formal_charge(form: Chem.Mol) -> int:
     return sum(abs(atom.GetFormalCharge()) for atom in form.GetAtoms())
+
+
+def _representative(mol: Chem.Mol, kept: list[Chem.Mol], fewest: int) -> Chem.Mol:
+    """The form a zwitterion's own charge separation is read from: the one written when it has the fewest charges.
+
+    A form whose charge pairs avoid carbon (the O-N of a nitro group, the O-O of a Criegee intermediate) is preferred
+    to one that pairs a carbanion with a cation, which the same molecule also draws.
+    """
+    candidates = ([mol] if _formal_charge(mol) == fewest else []) + kept
+    for form in candidates:
+        pairs = _zwitterion_atoms(form)
+        if pairs and all(form.GetAtomWithIdx(i).GetSymbol() != "C" for i in pairs):
+            return form
+    return candidates[0]
 
 
 def _bonds_of(forms: list[Chem.Mol]) -> tuple[frozenset[frozenset[int]], frozenset[int]]:
@@ -113,8 +149,10 @@ def _bonds_of(forms: list[Chem.Mol]) -> tuple[frozenset[frozenset[int]], frozens
 def _bonding(mol: Chem.Mol) -> tuple[frozenset[frozenset[int]], frozenset[int]] | None:
     """The bonds that count as double and the linear centres, or ``None`` to read the molecule as written.
 
-    A radical or an ion reads every resonance form with the fewest charges. A neutral closed-shell molecule reads one
-    form: the one written when no form has fewer charges, else the first that does.
+    A radical or an ion reads the resonance forms with the fewest charges that leave the charges of its own charge
+    separation (a zwitterion's pairs) where one form puts them, so only the unpaired electron and the net charge move.
+    A neutral closed-shell molecule reads one form: the one written when no form has fewer charges, else the first
+    that does.
     """
     delocalising = _is_delocalising(mol)
     if not delocalising and _formal_charge(mol) == 0:
@@ -124,9 +162,13 @@ def _bonding(mol: Chem.Mol) -> tuple[frozenset[frozenset[int]], frozenset[int]] 
         return None
     fewest = min(_formal_charge(form) for form in forms)
     kept = [form for form in forms if _formal_charge(form) == fewest]
-    if delocalising:
-        return _bonds_of(kept)
-    return _bonds_of([mol] if _formal_charge(mol) == fewest else kept[:1])
+    chosen = _representative(mol, kept, fewest)
+    if not delocalising:
+        return _bonds_of([chosen])
+    own = _zwitterion_atoms(chosen)
+    fixed = [(i, chosen.GetAtomWithIdx(i).GetFormalCharge()) for i in own]
+    moved = [form for form in kept if all(form.GetAtomWithIdx(i).GetFormalCharge() == q for i, q in fixed)]
+    return _bonds_of(moved)
 
 
 def structural_rotor_count(mol: Chem.Mol) -> int:
@@ -143,13 +185,14 @@ def structural_rotor_count(mol: Chem.Mol) -> int:
     """
     bonding = _bonding(mol)
     guard = _is_delocalising(mol)
+    own = _zwitterion_atoms(mol)
     count = 0
     for bond in mol.GetBonds():
         if bond.IsInRing():
             continue
         begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
         if bonding is None:
-            if bond.GetBondType() != Chem.BondType.SINGLE or (guard and _centre_beside_pi(bond)):
+            if bond.GetBondType() != Chem.BondType.SINGLE or (guard and _centre_beside_pi(bond, own)):
                 continue
             centre = _is_linear_centre
         else:
