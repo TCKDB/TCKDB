@@ -113768,7 +113768,7 @@
     },
     "/api/v1/scientific/releases/{release_handle}/manifest": {
       "get": {
-        "description": "The frozen manifest, plus a live re-verification of every checksum.\n\n:raises HTTPException: 404 when the release is unknown or has no frozen\n    manifest (a draft release is not citable).",
+        "description": "The frozen manifest, plus a live re-verification of every checksum.\n\n:raises HTTPException: 404 when the release is unknown or has no frozen\n    manifest (a draft release is not citable); 409 ``unknown_manifest_schema``\n    when it was frozen under a manifest format this build cannot render.",
         "operationId": "scientific_release_manifest_api_v1_scientific_releases__release_handle__manifest_get",
         "parameters": [
           {
