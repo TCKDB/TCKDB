@@ -64,6 +64,7 @@ class Statmech(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
         BigInteger,
         ForeignKey("species_entry.id", deferrable=True, initially="IMMEDIATE"),
         nullable=True,
+        index=True,
     )
     transition_state_entry_id: Mapped[Optional[int]] = mapped_column(
         BigInteger,

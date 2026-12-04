@@ -25,6 +25,11 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Rejected records no longer hold an identity record (Unreleased)
+
+- **Behaviour:** when a submission is rejected (or a superseded submission is deprecated), an identity record it links (species entry, reaction entry, conformer group, ...) is kept only while a record that is not rejected, or a submission that is not rejected, still uses it. A rejected record that references the identity record, and another submission's link when that submission is rejected, are no longer uses. Rejecting the second of two deposits that share a species entry now rejects the entry when the first deposit was rejected, instead of listing it in `skipped_records` for good.
+- **Schema and migration:** new revision `f1a7c3e9b5d4`, on `c9f3b7a1e5d2`: indexes `ix_thermo_species_entry_id`, `ix_statmech_species_entry_id`, `ix_transport_species_entry_id`, `ix_kinetics_reaction_entry_id` and `ix_reaction_entry_structure_participant_species_entry_id`, the columns the lookup filters. The downgrade drops them. No data change, no new environment variable.
+
 ## Approval needs calculations with output files (Unreleased)
 
 - **Breaking for curators.** A statmech, thermo, kinetics, transport or network solve record can be approved only when it is backed by calculations with an output log for every required role. Any other is refused with 409 `reference_record_not_approvable`; it can still be rejected or deprecated. The record is checked again inside the approving request.

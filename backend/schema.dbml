@@ -2654,6 +2654,7 @@ Table kinetics {
     literature_id [name: 'ix_kinetics_literature_id']
     network_kinetics_id [name: 'ix_kinetics_network_kinetics_id']
     public_ref [unique, name: 'ix_kinetics_public_ref']
+    reaction_entry_id [name: 'ix_kinetics_reaction_entry_id']
   }
 
   checks {
@@ -3768,6 +3769,7 @@ Table reaction_entry_structure_participant {
   created_by bigint [ref: > app_user.id]
 
   indexes {
+    species_entry_id [name: 'ix_reaction_entry_structure_participant_species_entry_id']
     (id, role) [unique, name: 'uq_reaction_entry_structure_participant_id']
     (reaction_entry_id, role, participant_index) [unique, name: 'uq_reaction_entry_structure_participant_reaction_entry_id']
   }
@@ -4324,6 +4326,7 @@ Table statmech {
     energy_level_of_theory_id [name: 'ix_statmech_energy_level_of_theory_id']
     literature_id [name: 'ix_statmech_literature_id']
     public_ref [unique, name: 'ix_statmech_public_ref']
+    species_entry_id [name: 'ix_statmech_species_entry_id']
     transition_state_entry_id [name: 'ix_statmech_transition_state_entry_id']
   }
 
@@ -4759,6 +4762,7 @@ Table thermo {
     energy_level_of_theory_id [name: 'ix_thermo_energy_level_of_theory_id']
     literature_id [name: 'ix_thermo_literature_id']
     public_ref [unique, name: 'ix_thermo_public_ref']
+    species_entry_id [name: 'ix_thermo_species_entry_id']
     statmech_id [name: 'ix_thermo_statmech_id']
     target_conformer_group_id [name: 'ix_thermo_target_conformer_group_id']
   }
@@ -5034,6 +5038,7 @@ Table transport {
   indexes {
     literature_id [name: 'ix_transport_literature_id']
     public_ref [unique, name: 'ix_transport_public_ref']
+    species_entry_id [name: 'ix_transport_species_entry_id']
     (id, species_entry_id) [unique, name: 'uq_transport_scope_species']
   }
 
