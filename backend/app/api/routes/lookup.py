@@ -800,7 +800,7 @@ def _named_entries_of_reaction(
     reactant_refs: list[str] | None,
     product_refs: list[str] | None,
     mb: _MatchBuilder,
-) -> NamedEntries | None | bool:
+) -> NamedEntries | bool | None:
     """The species entries the query names; ``False`` after a ref names no entry (the query then matches nothing)."""
     named = resolve_named_entries(session, reactant_refs, product_refs)
     if named is None:
