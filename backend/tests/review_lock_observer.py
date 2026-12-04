@@ -31,6 +31,7 @@ ENFORCED: list[str] = ["/backend/app/"]
 EXEMPT: tuple[str, ...] = ("/backend/app/services/evidence_basis_backfill.py",)
 _SETTING = "tckdb.test_locked_reviews"
 _UPDATE = re.compile(r"\bUPDATE\s+(?:ONLY\s+)?(?:\"?\w+\"?\.)?\"?record_review\"?(?![\w\"])", re.IGNORECASE)
+_VERSIONS = "SELECT id, ctid::text FROM record_review"
 _INSTALLED = False
 
 
@@ -49,17 +50,23 @@ def _aside(conn, sql: str, params=None) -> list:
 
 
 def _origin() -> str | None:
-    """``file:line`` of the innermost frame under an enforced path, or ``None`` when the statement is not held to the rule."""
+    """``file:line`` and the calling functions of the innermost frame under an enforced path, or ``None``.
+
+    ``None`` means the statement is not held to the rule: no frame is under an enforced path, or one is exempt.
+    """
     found = None
+    callers: list[str] = []
     frame = sys._getframe(2)
     while frame is not None:
         name = frame.f_code.co_filename
         if any(path in name for path in EXEMPT):
             return None
-        if found is None and "/sqlalchemy/" not in name and any(path in name for path in ENFORCED):
-            found = f"{name.rsplit('/backend/', 1)[-1]}:{frame.f_lineno}"
+        if "/sqlalchemy/" not in name and any(path in name for path in ENFORCED):
+            if found is None:
+                found = f"{name.rsplit('/backend/', 1)[-1]}:{frame.f_lineno}"
+            callers.append(frame.f_code.co_name)
         frame = frame.f_back
-    return found
+    return f"{found} (via {' < '.join(callers[:6])})" if found else None
 
 
 def _is_helper_lock(statement: str) -> bool:
@@ -71,7 +78,7 @@ def _is_helper_lock(statement: str) -> bool:
 
 def _before(conn, cursor, statement, parameters, context, executemany) -> None:
     if _UPDATE.search(statement) and _origin() is not None:
-        context._review_lock_before = dict(_aside(conn, "SELECT id, ctid::text FROM record_review"))
+        context._review_lock_before = dict(_aside(conn, _VERSIONS))
 
 
 def _after(conn, cursor, statement, parameters, context, executemany) -> None:
@@ -87,7 +94,8 @@ def _after(conn, cursor, statement, parameters, context, executemany) -> None:
     if before is None:
         return
     context._review_lock_before = None
-    after = dict(_aside(conn, "SELECT id, ctid::text FROM record_review"))
+    # A version another transaction committed meanwhile is visible too; one this transaction wrote is still in progress.
+    after = dict(_aside(conn, _VERSIONS + " WHERE pg_xact_status(xmin::text::xid8) = 'in progress'"))
     changed = sorted(row_id for row_id, version in after.items() if before.get(row_id) != version)
     if not changed:
         return

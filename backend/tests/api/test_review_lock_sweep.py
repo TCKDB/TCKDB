@@ -2,8 +2,8 @@
 
 The world is committed to a scratch database: a statmech and a kinetics record citing one calculation, a thermo
 chain with a supersession edge, a submission and one that supersedes another. Each locker runs on a connection of
-its own. A pause after every statement that takes a row lock lets the other locker take its next lock before the
-first takes its second, so two lockers that meet in different orders deadlock every time instead of by chance.
+its own. The first locker is held after its first lock and again just before its first write while the second runs
+up to a lock the first holds, so two lockers that meet in different orders deadlock every time instead of by chance.
 
 A new locker is one entry in :data:`LOCKERS`.
 """
@@ -52,7 +52,6 @@ from tests.services.scientific_read._factories import make_kinetics, make_thermo
 
 T = SubmissionRecordType
 APPROVED = RecordReviewStatus.approved
-PAUSE = 0.1
 
 
 # ---------------------------------------------------------------------------
@@ -284,16 +283,43 @@ PAIRS = [*itertools.permutations(LOCKERS, 2), *((name, name) for name in LOCKERS
 _REFUSALS = (RecordReviewConflict, DomainError, RecordDeletionError)
 
 
-def _run(engine, world, names: tuple[str, ...]) -> list[str]:
-    """Run the named lockers together, each on a connection of its own; return how each ended."""
+def _takes_a_lock_or_writes(statement: str) -> bool:
+    return "FOR UPDATE" in statement.upper() or _writes(statement)
+
+
+def _writes(statement: str) -> bool:
+    return statement.lstrip()[:12].upper().startswith(("UPDATE", "INSERT", "DELETE"))
+
+
+#: Where the first locker is held while the second one starts: after its first statement that locks or writes, or just
+#: before its first write, so that it holds every lock it takes before writing.
+PAUSES = ("after_first_lock", "before_first_write")
+#: How long the second locker is given to reach a lock the first one holds.
+_WAIT_FOR_LOCK = 0.5
+
+
+def _run(engine, world, names: tuple[str, ...], pause: str | None = None) -> list[str]:
+    """Run the named lockers, each on a connection of its own; return how each ended.
+
+    With ``pause``, the first locker is stopped where it names, the second starts and is given
+    :data:`_WAIT_FOR_LOCK` seconds to meet a lock the first holds (it is read from ``pg_stat_activity``), and then the
+    first goes on. Two lockers that take their locks in different orders deadlock on every run, not by chance.
+    """
     results: dict[int, str] = {}
-    barrier = threading.Barrier(len(names))
+    first_ident: list[int] = []
+    held = threading.Event()
+    go = threading.Event()
+    pids: dict[int, int] = {}
+    finished = [threading.Event() for _ in names]
+    counted = [0]
 
     def run(index: int, name: str) -> None:
         try:
             with Session(engine) as session:
                 session.execute(text("SET LOCAL lock_timeout = '30s'"))
-                barrier.wait(timeout=20)
+                pids[index] = session.scalar(text("SELECT pg_backend_pid()"))
+                if index == 0:
+                    first_ident.append(threading.get_ident())
                 LOCKERS[name](session, world)
                 session.commit()
             results[index] = "done"
@@ -301,25 +327,57 @@ def _run(engine, world, names: tuple[str, ...]) -> list[str]:
             results[index] = f"refused: {str(exc).split(':')[0]}"
         except Exception as exc:  # the name of the failure is the result
             results[index] = type(getattr(exc, "orig", exc)).__name__ + f": {exc}"[:300]
+        finally:
+            finished[index].set()
+            if index == 0:
+                held.set()
 
-    def pause(conn, cursor, statement, parameters, context, executemany) -> None:
-        head = statement.lstrip()[:30].upper()
-        if "FOR UPDATE" in statement.upper() or head.startswith(("UPDATE", "INSERT", "DELETE")):
-            time.sleep(PAUSE)
+    def hold_before_write(conn, cursor, statement, parameters, context, executemany) -> None:
+        if first_ident and threading.get_ident() == first_ident[0] and _writes(statement) and not held.is_set():
+            held.set()
+            go.wait(timeout=20)
 
-    # Before a write, so that the other locker can take its lock first; after a lock, so that it can take its next.
-    event.listen(engine, "before_cursor_execute", pause)
-    event.listen(engine, "after_cursor_execute", pause)
+    def hold_after_lock(conn, cursor, statement, parameters, context, executemany) -> None:
+        if first_ident and threading.get_ident() == first_ident[0] and _takes_a_lock_or_writes(statement):
+            counted[0] += 1
+            if counted[0] == 1 and not held.is_set():
+                held.set()
+                go.wait(timeout=20)
+
+    if pause == "before_first_write":
+        event.listen(engine, "before_cursor_execute", hold_before_write)
+    elif pause == "after_first_lock":
+        event.listen(engine, "after_cursor_execute", hold_after_lock)
     try:
         threads = [threading.Thread(target=run, args=(i, name)) for i, name in enumerate(names)]
-        for thread in threads:
-            thread.start()
+        threads[0].start()
+        if pause is None:
+            for thread in threads[1:]:
+                thread.start()
+        else:
+            held.wait(timeout=20)
+            for thread in threads[1:]:
+                thread.start()
+            with engine.connect() as monitor:
+                monitor.execution_options(isolation_level="AUTOCOMMIT")
+                deadline = time.monotonic() + _WAIT_FOR_LOCK
+                while time.monotonic() < deadline and not all(done.is_set() for done in finished[1:]):
+                    waiting = monitor.scalar(
+                        text("SELECT bool_or(wait_event_type = 'Lock') FROM pg_stat_activity WHERE pid = ANY(:p)"),
+                        {"p": [pids[i] for i in range(1, len(names)) if i in pids]},
+                    )
+                    if waiting:
+                        break
+                    time.sleep(0.02)
+            go.set()
         for thread in threads:
             thread.join(timeout=120)
         assert not any(thread.is_alive() for thread in threads)
     finally:
-        event.remove(engine, "before_cursor_execute", pause)
-        event.remove(engine, "after_cursor_execute", pause)
+        go.set()
+        for hook, name in ((hold_before_write, "before_cursor_execute"), (hold_after_lock, "after_cursor_execute")):
+            if event.contains(engine, name, hook):
+                event.remove(engine, name, hook)
     return [results[i] for i in range(len(names))]
 
 
@@ -331,11 +389,12 @@ def test_each_locker_does_its_work_alone_on_the_world(scratch_engine, name) -> N
     assert _run(scratch_engine, world, (name,)) == ["done"]
 
 
+@pytest.mark.parametrize("pause", PAUSES)
 @pytest.mark.parametrize("first,second", PAIRS, ids=[f"{a}-then-{b}" for a, b in PAIRS])
-def test_two_lockers_of_review_rows_do_not_deadlock(scratch_engine, first, second) -> None:  # noqa: F811
+def test_two_lockers_of_review_rows_do_not_deadlock(scratch_engine, first, second, pause) -> None:  # noqa: F811
     world = build_world(scratch_engine)
 
-    results = _run(scratch_engine, world, (first, second))
+    results = _run(scratch_engine, world, (first, second), pause)
 
     failures = [result for result in results if result != "done" and not result.startswith("refused")]
     assert not failures, results
