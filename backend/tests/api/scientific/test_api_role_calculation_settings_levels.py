@@ -16,6 +16,7 @@ from app.db.models.common import (
 )
 from app.db.models.thermo import ThermoSourceCalculation
 from tests.api.test_api_composite_program_run import _composite, _deposit_conformer, _thermo_payload
+from tests.services.scientific_read._backing import withhold_added_if_product
 from tests.services.scientific_read._factories import (
     attach_freq_result,
     attach_statmech_source_calculation,
@@ -47,12 +48,14 @@ def _calc(db_session, entry, ctype, lot, *, status=None):
     return calc
 
 
-def _statmech(db_session, entry, links):
+def _statmech(db_session, entry, links, *, approve=True):
+    """A statmech with these links. Approving it adds the energy and frequency jobs it lacks, each with its log."""
     sm = make_statmech(db_session, species_entry=entry)
     for calc, role in links:
         attach_statmech_source_calculation(db_session, statmech=sm, calculation=calc, role=role)
-    # Approve last: an approved statmech is immutable, so its links must exist first.
-    set_review(db_session, record_type=SubmissionRecordType.statmech, record_id=sm.id, status=RecordReviewStatus.approved)
+    if approve:
+        # Approve last: an approved statmech is immutable, so its links must exist first.
+        set_review(db_session, record_type=SubmissionRecordType.statmech, record_id=sm.id, status=RecordReviewStatus.approved)
     return sm
 
 
@@ -90,20 +93,27 @@ def test_a_level_whose_only_suppliers_are_withheld_is_omitted_but_an_unlinked_le
     opt = _calc(db_session, entry, CalculationType.opt, x)
     freq = _calc(db_session, entry, CalculationType.freq, x, status=RecordReviewStatus.rejected)
     with_freq = _statmech(db_session, entry, [(opt, R.opt), (freq, R.freq)])
-    opt_only = _statmech(db_session, entry, [(opt, R.opt)])
+    # A statmech with no frequency job cannot be approved, so it is read where a record of any status is shown.
+    opt_only = _statmech(db_session, entry, [(opt, R.opt)], approve=False)
 
     hidden = _by_role(_read(client, with_freq, "curated"))
     assert list(hidden) == ["geometry", "energy"]
     assert list(_by_role(_read(client, with_freq, "exploratory"))) == ["geometry", "frequency", "energy"]
-    unlinked = _by_role(_read(client, opt_only, "curated"))
+    unlinked = _by_role(_read(client, opt_only, "exploratory"))
     assert unlinked["frequency"]["absent_reason"] == "not_linked" and unlinked["frequency"]["calculation_ref"] is None
+    # Under curated the same holds for a role an approved record never linked: here, no optimisation.
+    shown_freq = _calc(db_session, entry, CalculationType.freq, x)
+    no_opt = _by_role(_read(client, _statmech(db_session, entry, [(shown_freq, R.freq)]), "curated"))
+    assert (no_opt["geometry"]["calculation_ref"], no_opt["geometry"]["absent_reason"]) == (None, "not_linked")
+    assert no_opt["frequency"]["calculation_ref"] == shown_freq.public_ref
 
-    # A hidden optimisation that never carried frequencies supplied no frequency level, so that level is not omitted.
+    # A hidden optimisation that never carried frequencies supplied no frequency level, so that level is not omitted:
+    # it names the frequency job the approved record has.
     hidden_opt = _calc(db_session, entry, CalculationType.opt, x, status=RecordReviewStatus.rejected)
     only_hidden = _statmech(db_session, entry, [(hidden_opt, R.opt)])
     roles = _by_role(_read(client, only_hidden, "curated"))
     assert "geometry" not in roles
-    assert (roles["frequency"]["calculation_ref"], roles["frequency"]["absent_reason"]) == (None, "not_linked")
+    assert roles["frequency"]["calculation_ref"] is not None and roles["frequency"]["calculation_ref"] != hidden_opt.public_ref
 
 
 def test_frequency_comes_from_an_opt_only_when_that_opt_carries_frequencies(client, db_session):
@@ -112,8 +122,8 @@ def test_frequency_comes_from_an_opt_only_when_that_opt_carries_frequencies(clie
     carrying = _calc(db_session, entry, CalculationType.opt, x)
     attach_freq_result(db_session, calculation=carrying, frequencies_cm1=[100.0, 200.0])
     plain = _calc(db_session, entry, CalculationType.opt, x)
-    with_freq = _statmech(db_session, entry, [(carrying, R.opt)])
-    without = _statmech(db_session, entry, [(plain, R.opt)])
+    with_freq = _statmech(db_session, entry, [(carrying, R.opt)], approve=False)
+    without = _statmech(db_session, entry, [(plain, R.opt)], approve=False)
 
     assert _by_role(_read(client, with_freq, "exploratory"))["frequency"]["calculation_ref"] == carrying.public_ref
     none = _by_role(_read(client, without, "exploratory"))["frequency"]
@@ -147,6 +157,7 @@ def test_thermo_follows_the_same_suppliers_under_curated(client, db_session):
         db_session.add(ThermoSourceCalculation(thermo_id=thermo.id, calculation_id=calc.id, role=ThermoCalculationRole.opt))
     db_session.flush()
     set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=RecordReviewStatus.approved)
+    withhold_added_if_product(db_session, SubmissionRecordType.thermo, thermo.id)
 
     r = client.get(
         f"/api/v1/scientific/species-entries/{entry.id}/thermo",

@@ -63,9 +63,11 @@ def entry_of(body, name):
 
 
 def test_a_model_kind_filter_uses_the_stored_treatment(client, db_session):
-    scene = build(db_session)
+    # The treatment is stored before approval: an approved record is not edited.
+    scene = build(db_session, host_status=None)
     scene.host.statmech_treatment = StatmechTreatmentKind.rrho
     db_session.flush()
+    set_review(db_session, record_type=SubmissionRecordType.statmech, record_id=scene.host.id, status=S.approved)
     kept = post(client, scene, {"filters": {"model_kind": "rrho"}}).json()
     assert [c["kind"] for c in kept["candidates"]] == ["declared_model"] and kept["filters"]["removed"] == 0
     removed = post(client, scene, {"filters": {"model_kind": "rrao"}}).json()

@@ -31,6 +31,7 @@ from tests.api.test_api_kinetics_declarations import (
 )
 from tests.api.test_api_provenance_warnings import _thermo_payload
 from tests.api.test_api_record_reviews import _hydrogen_conformer_payload
+from tests.services.scientific_read._backing import back_submission
 
 THERMO = "/api/v1/uploads/thermo"
 KINETICS = "/api/v1/uploads/kinetics"
@@ -73,6 +74,16 @@ def _statuses(db_session, submission_id: int) -> dict[tuple[SubmissionRecordType
     return out
 
 
+def _deposited(statuses: dict) -> dict:
+    """The statuses without the calculations a test added to back the deposit."""
+    return {key: status for key, status in statuses.items() if key[0] is not T.calculation}
+
+
+def _backing(statuses: dict) -> list:
+    """The review status of each calculation linked to back the deposit."""
+    return [status for key, status in sorted(statuses.items()) if key[0] is T.calculation]
+
+
 def _ref(db_session, key: tuple[SubmissionRecordType, int]) -> str:
     return resolve_record_public_refs(db_session, [key])[key]
 
@@ -92,6 +103,8 @@ def _reject(client, submission_id: int):
 
 
 def _approve(client, submission_id: int):
+    """Approve a deposit whose product records have the calculations and output logs approval needs."""
+    back_submission(client._db_session, submission_id)
     return client.post(f"/api/v1/submissions/{submission_id}/approve")
 
 
@@ -348,6 +361,7 @@ def test_rejection_is_refused_when_a_record_the_deposit_created_is_approved(
     thermo = (T.thermo, only["id"])
     entry = (T.species_entry, only["species_entry_id"])
     login_as(_api_curator_user)
+    back_submission(db_session, only["submission_id"], link_calculations=True)
     patched = client.patch(f"/api/v1/record-reviews/thermo/{only['id']}", json={"status": "approved"})
     assert patched.status_code == 200, patched.text
 
@@ -370,13 +384,18 @@ def test_rejection_is_refused_when_a_record_the_deposit_created_is_approved(
     # Refused before anything is written: the submission and its other record are as they were.
     db_session.expire_all()
     assert db_session.get(Submission, only["submission_id"]).status is SubmissionStatus.pending
-    assert _statuses(db_session, only["submission_id"]) == {thermo: S.approved, entry: S.not_reviewed}
+    statuses = _statuses(db_session, only["submission_id"])
+    assert _deposited(statuses) == {thermo: S.approved, entry: S.not_reviewed}
+    assert _backing(statuses) == [None]
 
     # Reopening the record is the way through.
     reopened = client.patch(f"/api/v1/record-reviews/thermo/{only['id']}", json={"status": "under_review"})
     assert reopened.status_code == 200, reopened.text
     assert _reject(client, only["submission_id"]).status_code == 200
-    assert _statuses(db_session, only["submission_id"]) == {thermo: S.rejected, entry: S.rejected}
+    statuses = _statuses(db_session, only["submission_id"])
+    assert _deposited(statuses) == {thermo: S.rejected, entry: S.rejected}
+    # Rejecting the deposit rejects the calculations linked to it as well.
+    assert _backing(statuses) == [S.rejected]
 
 
 # ---------------------------------------------------------------------------
@@ -426,6 +445,20 @@ def test_approving_a_deposit_that_reuses_a_rejected_species_entry_is_refused(
         (T.thermo, second["id"]): S.not_reviewed,
         entry: S.rejected,
     }
+
+
+def test_a_blocking_record_is_named_before_the_absence_of_an_approvable_record(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    """The deposit has no calculations, so nothing in it could be approved either; the blocking record comes first."""
+    first, second = _thermo_deposit_on_a_rejected_entry(client, login_as, _api_curator_user, _api_test_user)
+
+    refused = client.post(f"/api/v1/submissions/{second['submission_id']}/approve")
+
+    assert refused.status_code == 409, refused.text
+    body = refused.json()
+    assert body["code"] == "submission_approval_blocked"
+    assert [record["record_type"] for record in body["context"]["blocking_records"]] == ["species_entry"]
 
 
 def test_a_reopened_species_entry_lets_the_deposit_that_reuses_it_be_approved(

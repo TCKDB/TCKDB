@@ -17,6 +17,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionRecordType
 from app.db.models.kinetics import KineticsBathGas
 from app.services.record_review import ensure_record_review, set_record_review_status
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_chem_reaction,
     make_kinetics,
@@ -51,6 +52,7 @@ def _approve(session, kinetics) -> None:
     session.add(actor)
     session.flush()
     ensure_record_review(session, record_type=SubmissionRecordType.kinetics, record_id=kinetics.id)
+    back_before_approval(session, SubmissionRecordType.kinetics, kinetics.id, RecordReviewStatus.approved)
     set_record_review_status(
         session,
         record_type=SubmissionRecordType.kinetics,

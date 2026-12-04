@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.api.errors import NotFoundError
+from app.api.errors import NotFoundError, RecordReviewConflict
+from app.db.models.app_user import AppUser
 from app.db.models.common import (
     CalculationDependencyRole,
     CalculationType,
@@ -22,11 +23,13 @@ from app.db.models.kinetics import (
     KineticsTunnelingApplication,
 )
 from app.schemas.reads.scientific_kinetics import KineticsReadRequest
+from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_read.kinetics import get_reaction_kinetics
 from app.services.scientific_read.transition_states import (
     _build_entry_evidence_summary,
 )
 from tests.services.scientific_read._factories import (
+    _ensure_reviewer,
     attach_artifact,
     attach_dependency,
     make_calculation,
@@ -641,31 +644,55 @@ def test_kinetics_levels_geometry_null_when_no_dependency_edge_recorded(db_sessi
 
 
 def test_non_ts_backed_kinetics_not_rejected_by_ts_evidence_false(db_session):
-    """Non-TS-backed kinetics with all TS predicates false is still returned
-    by min_review_status=approved when it has direct review approval."""
+    """Non-TS-backed kinetics with all TS predicates false is still returned.
+
+    It has no calculations, so it cannot be approved and is read at its own review status.
+    """
     entry = _setup_entry(db_session)
     k = make_kinetics(
         db_session,
         reaction_entry=entry,
         scientific_origin=ScientificOriginKind.experimental,
     )
-    set_review(
+    ensure_record_review(db_session, record_type=SubmissionRecordType.kinetics, record_id=k.id)
+    with pytest.raises(RecordReviewConflict, match="^reference_record_not_approvable: "):
+        set_record_review_status(
+            db_session,
+            record_type=SubmissionRecordType.kinetics,
+            record_id=k.id,
+            status=RecordReviewStatus.approved,
+            actor=db_session.get(AppUser, _ensure_reviewer(db_session)),
+        )
+
+    assert (
+        get_reaction_kinetics(
+            db_session,
+            reaction_entry_id=entry.id,
+            request=KineticsReadRequest(min_review_status=RecordReviewStatus.approved),
+        ).records
+        == []
+    )
+    # At a review floor it meets, the record is kept: no false transition-state predicate drops it.
+    set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.kinetics,
         record_id=k.id,
-        status=RecordReviewStatus.approved,
+        status=RecordReviewStatus.under_review,
+        actor=db_session.get(AppUser, _ensure_reviewer(db_session)),
     )
-
     response = get_reaction_kinetics(
         db_session,
         reaction_entry_id=entry.id,
-        request=KineticsReadRequest(min_review_status=RecordReviewStatus.approved),
+        request=KineticsReadRequest(min_review_status=RecordReviewStatus.under_review),
     )
 
-    assert len(response.records) == 1
+    assert [record.kinetics_ref for record in response.records] == [k.public_ref]
     record = response.records[0]
     assert record.evidence_completeness.checklist["has_transition_state_entry"] is False
     assert record.evidence_completeness.checklist["has_ts_opt_evidence"] is False
+    assert get_reaction_kinetics(db_session, reaction_entry_id=entry.id, request=KineticsReadRequest()).records == (
+        response.records
+    )
 
 
 # ---------------------------------------------------------------------------

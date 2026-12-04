@@ -31,6 +31,8 @@ from app.db.models.common import (
     SubmissionRecordType,
     ThermoCalculationRole,
 )
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES
+from tests.services.scientific_read._backing import withhold_added
 from tests.services.scientific_read._factories import (
     attach_network_solve_source_calculation,
     attach_network_species,
@@ -68,6 +70,9 @@ WITHHELD = pytest.mark.parametrize("status", [RecordReviewStatus.rejected, Recor
 
 def _review(db_session, kind, row, status=APPROVED):
     set_review(db_session, record_type=kind, record_id=row.id, status=status)
+    if status is APPROVED and kind in PRODUCT_RECORD_TYPES:
+        # The calculations added for the approval are rejected afterwards: the world's own are the evidence read.
+        withhold_added(db_session, kind, row.id)
 
 
 def _get(client, path, profile, **params):
@@ -292,7 +297,8 @@ def test_network_source_calculation_counts_leave_out_a_withheld_calculation(clie
         "source_calculation_count"
     ] == 0
     exp = _get(client, f"/networks/{net.public_ref}", "exploratory")["record"]
-    assert exp["evidence_summary"]["source_calculation_count"] == 1
+    # Every status is read: the withheld calculation and the rejected well frequency job that backed the approval.
+    assert exp["evidence_summary"]["source_calculation_count"] == 2
 
 
 # ---------------------------------------------------------------------------
@@ -383,6 +389,10 @@ def _thermo_world(db_session, *, sp_status=None):
     opt = make_calculation(db_session, type=T.opt, species_entry_id=entry.id, lot_id=make_lot(db_session, method="thopt").id)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=sp, role=ThermoCalculationRole.sp)
     attach_thermo_source_calculation(db_session, thermo=thermo, calculation=opt, role=ThermoCalculationRole.opt)
+    # The frequency job completes the roles approval needs, so no calculation is added for it.
+    freq = make_calculation(db_session, type=T.freq, species_entry_id=entry.id, lot_id=opt.lot_id)
+    attach_thermo_source_calculation(db_session, thermo=thermo, calculation=freq, role=ThermoCalculationRole.freq)
+    _review(db_session, SubmissionRecordType.calculation, freq)
     _review(db_session, SubmissionRecordType.calculation, opt)
     if sp_status is not None:
         _review(db_session, SubmissionRecordType.calculation, sp, sp_status)

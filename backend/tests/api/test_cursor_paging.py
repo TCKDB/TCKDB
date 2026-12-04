@@ -27,6 +27,7 @@ from app.db.models.common import RecordReviewStatus
 from app.services.record_review import set_record_review_status
 from app.services.scientific_read import keyset
 from tests.api.test_browse_order_echo import CASES, Seeded, review
+from tests.services.scientific_read._backing import back_before_approval
 
 API = "/api/v1/scientific"
 
@@ -138,11 +139,13 @@ def _curator(db_session, _api_curator_user):
 def set_review(db_session, *, record_type, record_id, status) -> None:
     """Move a record to ``status`` through the curation service (a review row is never rewritten in place)."""
     try:
+        back_before_approval(db_session, record_type, record_id, status)
         set_record_review_status(
             db_session, record_type=record_type, record_id=record_id, status=status, actor=_ACTOR["user"]
         )
     except DomainError:
         # under_review cannot go straight to deprecated: approve first, as a curator would.
+        back_before_approval(db_session, record_type, record_id, RecordReviewStatus.approved)
         set_record_review_status(
             db_session,
             record_type=record_type,
@@ -150,6 +153,7 @@ def set_review(db_session, *, record_type, record_id, status) -> None:
             status=RecordReviewStatus.approved,
             actor=_ACTOR["user"],
         )
+        back_before_approval(db_session, record_type, record_id, status)
         set_record_review_status(
             db_session, record_type=record_type, record_id=record_id, status=status, actor=_ACTOR["user"]
         )

@@ -21621,6 +21621,17 @@
         "title": "EnvironmentKind",
         "type": "string"
       },
+      "EvidenceBasis": {
+        "description": "How far deposited calculations back one product record.\n\nDerived by the server from the record's calculation links and stored on\nits ``record_review`` row. Declared weakest first.\n\n``none``\n    No qualifying calculation is cited.\n``partial_calculations``\n    Some calculations are cited, but a required role is not met.\n``calculations``\n    Every required role is met; at least one counted calculation has no\n    output log.\n``calculations_with_outputs``\n    Every required role is met and every counted calculation has an\n    output log.",
+        "enum": [
+          "none",
+          "partial_calculations",
+          "calculations",
+          "calculations_with_outputs"
+        ],
+        "title": "EvidenceBasis",
+        "type": "string"
+      },
       "EvidenceCompletenessBreakdown": {
         "additionalProperties": true,
         "description": "L1 — score plus auditable per-predicate checklist.\n\nThe outer shape is stable across endpoints; the ``checklist`` keys are\nendpoint-specific. Use ``model_config(extra=\"allow\")`` so each endpoint\ncan attach its own checklist keys without redefining the model.",
@@ -50647,7 +50658,7 @@
       },
       "ReviewQueuePageRead": {
         "additionalProperties": false,
-        "description": "One page of the subject-grouped review queue.\n\n``offset``/``limit`` count SUBJECTS. ``subject_total`` and\n``record_total`` are computed over every row matching the filter, not\njust this page -- both are honest counts, never estimates, because\nbuilding this page required reading every matching row to know where\nthe subject boundaries fall. See :func:`app.services.review_queue.\nlist_review_queue`.",
+        "description": "One page of the subject-grouped review queue.\n\nWith ``include_reference=true`` the records the queue leaves out are\nlisted under ``reference_subjects``, paged by the same ``offset`` and\n``limit`` and never mixed into ``subjects``; they can be rejected or\ndeprecated, not approved.\n\n``offset``/``limit`` count SUBJECTS. ``subject_total`` and\n``record_total`` are computed over every row matching the filter, not\njust this page -- both are honest counts, never estimates, because\nbuilding this page required reading every matching row to know where\nthe subject boundaries fall. See :func:`app.services.review_queue.\nlist_review_queue`.",
         "properties": {
           "limit": {
             "title": "Limit",
@@ -50660,6 +50671,34 @@
           "record_total": {
             "title": "Record Total",
             "type": "integer"
+          },
+          "reference_subject_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Subject Total"
+          },
+          "reference_subjects": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReviewQueueSubjectRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Subjects"
+          },
+          "reference_tier": {
+            "$ref": "#/components/schemas/ReviewQueueReferenceTierRead"
           },
           "subject_total": {
             "title": "Subject Total",
@@ -50678,7 +50717,8 @@
           "subject_total",
           "record_total",
           "offset",
-          "limit"
+          "limit",
+          "reference_tier"
         ],
         "title": "ReviewQueuePageRead",
         "type": "object"
@@ -50996,6 +51036,33 @@
           "machine_findings"
         ],
         "title": "ReviewQueueRecordRead",
+        "type": "object"
+      },
+      "ReviewQueueReferenceTierRead": {
+        "additionalProperties": false,
+        "description": "The records matching the filter that the queue does not list.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role\ncannot be approved, so ``subjects`` leaves it out. ``not_shown`` counts\nthose records; ``include_with`` is the query that lists them.",
+        "properties": {
+          "counted": {
+            "const": "records",
+            "default": "records",
+            "title": "Counted",
+            "type": "string"
+          },
+          "include_with": {
+            "const": "include_reference=true",
+            "default": "include_reference=true",
+            "title": "Include With",
+            "type": "string"
+          },
+          "not_shown": {
+            "title": "Not Shown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "not_shown"
+        ],
+        "title": "ReviewQueueReferenceTierRead",
         "type": "object"
       },
       "ReviewQueueSubjectChemistry": {
@@ -67091,6 +67158,247 @@
         "title": "SubmissionActorKind",
         "type": "string"
       },
+      "SubmissionApproveRead": {
+        "description": "An approved submission, with the linked records the approval did not approve.\n\n``skipped_records`` lists each linked statmech, thermo, kinetics, transport\nor network solve record that is not backed by calculations with output\nfiles for every required role; its review status is unchanged.\n``approved_record_count`` is the number of linked records this approval\nmoved to ``approved``. It is 0 when every record that could be approved\nalready was, such as a submission of one approved species entry and an\nunbacked thermo record: the submission closes and nothing new is approved.\n``superseded_records_kept`` lists the approved records of a superseded\nsubmission that no record of this one replaces, when the approval skipped\na product record: they stay approved until a curator deprecates them.\n``calculations_left_in_place`` lists the calculations of a superseded\nsubmission whose review status does not allow ``deprecated`` (under\nreview); they keep it.",
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "approved_record_count": {
+            "default": 0,
+            "title": "Approved Record Count",
+            "type": "integer"
+          },
+          "calculations_left_in_place": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionLeftCalculationRead"
+            },
+            "title": "Calculations Left In Place",
+            "type": "array"
+          },
+          "correction_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Due At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_public": {
+            "title": "Is Public",
+            "type": "boolean"
+          },
+          "llm_precheck_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck At"
+          },
+          "llm_precheck_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPrecheckLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "llm_precheck_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Model"
+          },
+          "llm_precheck_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Summary"
+          },
+          "public_ref": {
+            "title": "Public Ref",
+            "type": "string"
+          },
+          "rejected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected At"
+          },
+          "rejected_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected By"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "skipped_record_count": {
+            "default": 0,
+            "title": "Skipped Record Count",
+            "type": "integer"
+          },
+          "skipped_records": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionUnapprovedRecordRead"
+            },
+            "title": "Skipped Records",
+            "type": "array"
+          },
+          "source_kind": {
+            "$ref": "#/components/schemas/SubmissionSourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubmissionStatus"
+          },
+          "submission_kind": {
+            "$ref": "#/components/schemas/SubmissionKind"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "superseded_records_kept": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionKeptRecordRead"
+            },
+            "title": "Superseded Records Kept",
+            "type": "array"
+          },
+          "supersedes_submission_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Submission Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "upload_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Job Id"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "public_ref",
+          "created_by",
+          "submission_kind",
+          "source_kind",
+          "status",
+          "submitted_at",
+          "is_public"
+        ],
+        "title": "SubmissionApproveRead",
+        "type": "object"
+      },
       "SubmissionApproveRequest": {
         "additionalProperties": false,
         "description": "Payload for a curator approving a submission.",
@@ -67240,6 +67548,252 @@
         "title": "SubmissionAuditEventRead",
         "type": "object"
       },
+      "SubmissionDetailRead": {
+        "description": "One submission, with its linked records that await approval.\n\n``records_awaiting_approval`` lists each linked statmech, thermo, kinetics,\ntransport or network solve record of an approved submission whose review\nstatus is ``not_reviewed`` or ``under_review``, with its evidence basis.\nOne at ``calculations_with_outputs`` can be approved on its own; any other\nmust first be backed by calculations with output files for every required\nrole.",
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "correction_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Due At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_public": {
+            "title": "Is Public",
+            "type": "boolean"
+          },
+          "llm_precheck_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck At"
+          },
+          "llm_precheck_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPrecheckLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "llm_precheck_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Model"
+          },
+          "llm_precheck_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Summary"
+          },
+          "public_ref": {
+            "title": "Public Ref",
+            "type": "string"
+          },
+          "records_awaiting_approval": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionRecordAwaitingApprovalRead"
+            },
+            "title": "Records Awaiting Approval",
+            "type": "array"
+          },
+          "records_awaiting_approval_count": {
+            "default": 0,
+            "title": "Records Awaiting Approval Count",
+            "type": "integer"
+          },
+          "rejected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected At"
+          },
+          "rejected_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected By"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "source_kind": {
+            "$ref": "#/components/schemas/SubmissionSourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubmissionStatus"
+          },
+          "submission_kind": {
+            "$ref": "#/components/schemas/SubmissionKind"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "supersedes_submission_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Submission Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "upload_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Job Id"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "public_ref",
+          "created_by",
+          "submission_kind",
+          "source_kind",
+          "status",
+          "submitted_at",
+          "is_public"
+        ],
+        "title": "SubmissionDetailRead",
+        "type": "object"
+      },
+      "SubmissionKeptRecordRead": {
+        "description": "An approved record of a superseded submission that an approval left in place, named by public ref.",
+        "properties": {
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          }
+        },
+        "required": [
+          "record_type"
+        ],
+        "title": "SubmissionKeptRecordRead",
+        "type": "object"
+      },
       "SubmissionKind": {
         "description": "Family/category of a submission (thermo, reaction, network, …).\n\nThis is the submission-layer classification of the contribution itself\n— it is *not* provenance-tool identity; see ``workflow_tool`` /\n``workflow_tool_release`` for that.\n\nMost values overlap with :class:`UploadJobKind` so the same token may be\npersisted in both places. The overlap is not total: ``computed_species``\nand ``statmech`` are direct-upload kinds that have no async-job counterpart\n(they are not enqueueable via ``/jobs/*``), and ``other`` covers\nsubmissions that do not map onto any upload pipeline. Adding a value here\nthat is also an async kind should keep the two enums aligned.",
         "enum": [
@@ -67258,6 +67812,34 @@
         ],
         "title": "SubmissionKind",
         "type": "string"
+      },
+      "SubmissionLeftCalculationRead": {
+        "description": "A calculation of a superseded submission that an approval left as it was, named by public ref.",
+        "properties": {
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          }
+        },
+        "required": [
+          "record_type",
+          "review_status"
+        ],
+        "title": "SubmissionLeftCalculationRead",
+        "type": "object"
       },
       "SubmissionMachineReviewLatestRunRead": {
         "description": "The newest machine-review run of a submission, in brief.\n\n``parsed`` is false when the stored payload could not be read; ``status`` is\nthen ``null``. ``highest_severity`` is taken over every finding in the run.",
@@ -67710,6 +68292,38 @@
         "title": "SubmissionRead",
         "type": "object"
       },
+      "SubmissionRecordAwaitingApprovalRead": {
+        "description": "A linked record of an approved submission that is not reviewed or under review, named by public ref.",
+        "properties": {
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          }
+        },
+        "required": [
+          "record_type",
+          "evidence_basis",
+          "review_status"
+        ],
+        "title": "SubmissionRecordAwaitingApprovalRead",
+        "type": "object"
+      },
       "SubmissionRecordLinkRead": {
         "description": "Read schema for a submission-to-record link row.",
         "properties": {
@@ -67717,6 +68331,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "evidence_basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "title": "Id",
@@ -67728,6 +68352,16 @@
           },
           "record_type": {
             "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "review_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordReviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "role": {
             "anyOf": [
@@ -68092,6 +68726,221 @@
         "title": "SubmissionStatus",
         "type": "string"
       },
+      "SubmissionSummaryRead": {
+        "description": "A submission as the list and detail reads give it.\n\n``records_awaiting_approval_count`` is the number of linked statmech,\nthermo, kinetics, transport and network solve records of an approved\nsubmission whose review status is ``not_reviewed`` or ``under_review``:\nthose its approval left out, and any reopened since.",
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "correction_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Due At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_public": {
+            "title": "Is Public",
+            "type": "boolean"
+          },
+          "llm_precheck_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck At"
+          },
+          "llm_precheck_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPrecheckLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "llm_precheck_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Model"
+          },
+          "llm_precheck_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Precheck Summary"
+          },
+          "public_ref": {
+            "title": "Public Ref",
+            "type": "string"
+          },
+          "records_awaiting_approval_count": {
+            "default": 0,
+            "title": "Records Awaiting Approval Count",
+            "type": "integer"
+          },
+          "rejected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected At"
+          },
+          "rejected_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected By"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "source_kind": {
+            "$ref": "#/components/schemas/SubmissionSourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubmissionStatus"
+          },
+          "submission_kind": {
+            "$ref": "#/components/schemas/SubmissionKind"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "supersedes_submission_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Submission Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "upload_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Job Id"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "public_ref",
+          "created_by",
+          "submission_kind",
+          "source_kind",
+          "status",
+          "submitted_at",
+          "is_public"
+        ],
+        "title": "SubmissionSummaryRead",
+        "type": "object"
+      },
       "SubmissionSupersedeRequest": {
         "additionalProperties": false,
         "description": "Payload for marking a submission as superseded by a newer one.\n\nNames the replacing submission by its public ref (``public_ref`` on\n:class:`SubmissionRead`), never by row id; the server resolves it. The\nreplacing submission must have been created declaring the old one as\nthe submission it supersedes; the service enforces that link rather\nthan creating it here.",
@@ -68114,6 +68963,47 @@
         "title": "SubmissionSupersedeRequest",
         "type": "object",
         "x-tckdb-example-requires": "two submissions of the caller's own: the one whose public ref is in the path, and a newer one created declaring that it supersedes it, whose public ref (public_ref on a submission read) replaces this one"
+      },
+      "SubmissionUnapprovedRecordRead": {
+        "description": "A linked record an approval left as it was, named by public ref.\n\n``evidence_basis`` says how far deposited calculations back the record;\nonly ``calculations_with_outputs`` can be approved.\n``superseded_record_refs`` names the approved records of a superseded\nsubmission this record would have replaced. They stay approved until it is.",
+        "properties": {
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "reason": {
+            "const": "evidence_basis_not_approvable",
+            "title": "Reason",
+            "type": "string"
+          },
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "superseded_record_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Superseded Record Refs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "record_type",
+          "evidence_basis",
+          "reason"
+        ],
+        "title": "SubmissionUnapprovedRecordRead",
+        "type": "object"
       },
       "SubmissionWarnings": {
         "additionalProperties": false,
@@ -96230,7 +97120,7 @@
     },
     "/api/v1/record-reviews/queue": {
       "get": {
-        "description": "The review queue grouped by subject: one block per record a curator\njudges as one unit, every review row nested under it.\n\n``skip``/``limit`` (``pagination``) count SUBJECTS, not records -- a\npage never splits one subject's records across a boundary. See\n:func:`app.services.review_queue.list_review_queue` for how subjects\nare resolved and why this costs what it costs.",
+        "description": "The review queue grouped by subject: one block per record a curator\njudges as one unit, every review row nested under it.\n\n``skip``/``limit`` (``pagination``) count SUBJECTS, not records -- a\npage never splits one subject's records across a boundary. See\n:func:`app.services.review_queue.list_review_queue` for how subjects\nare resolved and why this costs what it costs.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role\ncannot be approved. It is not listed; ``reference_tier.not_shown`` counts\nsuch records, and ``include_reference=true`` lists them apart, under\n``reference_subjects``.",
         "operationId": "list_review_queue_page_api_v1_record_reviews_queue_get",
         "parameters": [
           {
@@ -96279,6 +97169,18 @@
                 }
               ],
               "title": "Submission Id"
+            }
+          },
+          {
+            "description": "Also list, under ``reference_subjects``, the records the queue leaves out because they cannot be approved.",
+            "in": "query",
+            "name": "include_reference",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also list, under ``reference_subjects``, the records the queue leaves out because they cannot be approved.",
+              "title": "Include Reference",
+              "type": "boolean"
             }
           },
           {
@@ -123213,7 +124115,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SubmissionRead"
+                    "$ref": "#/components/schemas/SubmissionSummaryRead"
                   },
                   "title": "Response List For Review Api V1 Submissions For Review Get",
                   "type": "array"
@@ -123465,7 +124367,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SubmissionRead"
+                    "$ref": "#/components/schemas/SubmissionSummaryRead"
                   },
                   "title": "Response List Mine Api V1 Submissions Mine Get",
                   "type": "array"
@@ -123543,7 +124445,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SubmissionRead"
+                  "$ref": "#/components/schemas/SubmissionDetailRead"
                 }
               }
             },
@@ -123651,7 +124553,7 @@
     },
     "/api/v1/submissions/{submission_id}/approve": {
       "post": {
-        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.",
+        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.\n\nA linked statmech, thermo, kinetics, transport or network solve record that\nis not backed by calculations with output files for every required role is\nnot approved; it is left as it is and listed in ``skipped_records``, and\nevery other linked record is approved. When nothing the submission links\ncan be approved, the approval is refused: 409\n``submission_has_no_approvable_record``.\n\n``approved_record_count`` is the number of records this call moved to\n``approved``. A submission whose approvable records were all approved\nalready closes with 0: nothing new was approved.\n\nA submission that supersedes another deprecates a record of the earlier\none that no record of this one replaces only when the approval skipped no\nproduct record. Otherwise that record stays approved and is listed in\n``superseded_records_kept``; a curator deprecates it by hand once the\nreplacement is complete. A calculation of the earlier submission that is\nunder review is left as it is and listed in ``calculations_left_in_place``.",
         "operationId": "approve_api_v1_submissions__submission_id__approve_post",
         "parameters": [
           {
@@ -123750,7 +124652,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SubmissionRead"
+                  "$ref": "#/components/schemas/SubmissionApproveRead"
                 }
               }
             },

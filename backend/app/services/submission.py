@@ -30,7 +30,7 @@ import logging
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Iterable, Optional
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.errors import (
@@ -42,6 +42,7 @@ from app.api.errors import (
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
+    EvidenceBasis,
     RecordReviewStatus,
     SubmissionActorKind,
     SubmissionAuditEventKind,
@@ -51,19 +52,27 @@ from app.db.models.common import (
     SubmissionSourceKind,
     SubmissionStatus,
 )
+from app.db.models.record_review import RecordReview
 from app.db.models.submission import (
     Submission,
     SubmissionAuditEvent,
     SubmissionRecordLink,
 )
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES
+from app.services.evidence_basis_recheck import calculations_read_by
 from app.services.identity_dependents import identity_records_in_use
 from app.services.public_refs import PREFIXES
 from app.services.record_refs import resolve_record_public_refs
 from app.services.record_review import (
     RecordRef,
+    approved_among,
     blocked_transitions,
     bulk_set_record_review_status,
+    lock_review_chains,
+    records_replaced_through_submissions,
     split_superseded_targets,
+    split_unapprovable_targets,
+    unapprovable_entry,
 )
 from app.services.scientific_read.handles import (
     handle_type_mismatch_error,
@@ -532,6 +541,9 @@ def _record_links_as_targets(
 #: Why a transition that follows a submission left a linked record as it was.
 SKIPPED_IN_USE_REASON = "in_use_by_other_records"
 
+#: Why a submission approval left a linked product record as it was.
+SKIPPED_UNAPPROVABLE_REASON = "evidence_basis_not_approvable"
+
 
 def _split_in_use(
     session: Session, submission: Submission
@@ -556,6 +568,107 @@ def _split_in_use(
         skipped.append(entry)
     skipped.sort(key=lambda item: (item["record_type"], item.get("record_ref", "")))
     return movable, skipped
+
+
+def _kept_by_skipped_replacements(
+    session: Session,
+    submission: Submission,
+    linked: list[RecordRef],
+    approvable: list[RecordRef],
+    unapprovable: list[dict],
+    deprecable: list[RecordRef],
+    *,
+    skipped_superseded: bool = False,
+) -> tuple[set[tuple[SubmissionRecordType, int]], list[tuple[SubmissionRecordType, int]]]:
+    """The records of superseded submissions that this approval leaves as they are, and which of them stand approved.
+
+    A record is replaced only by an approved record of the same type and
+    subject. Kept are the records that only a skipped record of ``submission``
+    would have replaced, and, when the approval skipped any product record
+    (``unapprovable``, or ``skipped_superseded`` for one a later record already
+    replaces), the product records of the superseded submission (``deprecable``)
+    that no record of ``submission`` replaces at all. A record that another,
+    approvable record of the submission also replaces is not kept. Each entry
+    of ``unapprovable`` gains ``superseded_record_refs``: the public refs of the
+    approved records it leaves in place.
+
+    :returns: ``(kept, standing)``; ``standing`` are the kept records with no
+        counterpart in ``submission`` that are approved, sorted.
+    """
+    approvable_keys = {(t.record_type, t.record_id) for t in approvable}
+    skipped = [t for t in linked if (t.record_type, t.record_id) not in approvable_keys]
+
+    through = records_replaced_through_submissions(
+        session, [(t.record_type, t.record_id) for t in linked], submission_ids=[submission.id]
+    )
+
+    def replaced(target: RecordRef) -> set[tuple[SubmissionRecordType, int]]:
+        ids = through.get((target.record_type, target.record_id), [])
+        return {(target.record_type, record_id) for record_id in ids}
+
+    taken: set[tuple[SubmissionRecordType, int]] = set()
+    for target in approvable:
+        taken |= replaced(target)
+    own_by_entry: list[set[tuple[SubmissionRecordType, int]]] = []
+    kept: set[tuple[SubmissionRecordType, int]] = set()
+    for target in skipped:
+        own = replaced(target) - taken
+        own_by_entry.append(own)
+        kept |= own
+    alone: set[tuple[SubmissionRecordType, int]] = set()
+    if unapprovable or skipped_superseded:
+        covered = taken.union(*(replaced(target) for target in skipped)) if skipped else taken
+        alone = {
+            (t.record_type, t.record_id)
+            for t in deprecable
+            if t.record_type in PRODUCT_RECORD_TYPES and (t.record_type, t.record_id) not in covered
+        }
+        kept |= alone
+    standing = approved_among(session, kept)
+    refs = resolve_record_public_refs(session, sorted(standing, key=lambda key: (key[0].value, key[1])))
+    for own, entry in zip(own_by_entry, unapprovable, strict=True):
+        entry["superseded_record_refs"] = [
+            refs[key] for key in sorted(own & standing, key=lambda item: item[1]) if key in refs
+        ]
+    return kept, sorted(alone & standing, key=lambda key: (key[0].value, key[1]))
+
+
+def _split_calculations_that_stay(
+    session: Session, targets: list[RecordRef]
+) -> tuple[list[RecordRef], list[dict[str, str]]]:
+    """``(targets, left)``: ``targets`` without the calculations that cannot move to ``deprecated``, and those listed."""
+    calculations = [t for t in targets if t.record_type is SubmissionRecordType.calculation]
+    stuck = blocked_transitions(session, targets=calculations, status=RecordReviewStatus.deprecated)
+    if not stuck:
+        return targets, []
+    refs = resolve_record_public_refs(session, [(t.record_type, t.record_id) for t, _ in stuck])
+    left = []
+    for target, current in stuck:
+        entry = {"record_type": target.record_type.value}
+        if (target.record_type, target.record_id) in refs:
+            entry["record_ref"] = refs[(target.record_type, target.record_id)]
+        entry["review_status"] = current.value
+        left.append(entry)
+    gone = {t for t, _ in stuck}
+    return [t for t in targets if t not in gone], left
+
+
+def _without_kept(
+    session: Session, targets: list[RecordRef], kept: set[tuple[SubmissionRecordType, int]]
+) -> list[RecordRef]:
+    """``targets`` without the kept records and without the calculations a kept record's basis reads."""
+    if not kept:
+        return targets
+    by_type: dict[SubmissionRecordType, set[int]] = {}
+    for record_type, record_id in kept:
+        by_type.setdefault(record_type, set()).add(record_id)
+    held = set().union(*calculations_read_by(session, by_type).values())
+    return [
+        target
+        for target in targets
+        if (target.record_type, target.record_id) not in kept
+        and not (target.record_type is SubmissionRecordType.calculation and target.record_id in held)
+    ]
 
 
 def _blocking_records(
@@ -601,6 +714,10 @@ def approve_submission(
     submission_id: int,
     actor: AppUser,
     summary: str | None = None,
+    skipped_out: list[dict[str, str]] | None = None,
+    approved_out: list[RecordRef] | None = None,
+    kept_out: list[dict[str, str]] | None = None,
+    left_out: list[dict[str, str]] | None = None,
 ) -> Submission:
     """Approve a submission and flip its linked records' review state.
 
@@ -614,16 +731,50 @@ def approve_submission(
     that something outside it uses is not deprecated; it is listed in the
     event's ``details_json.skipped_in_use_records``.
 
+    A record of the prior submission (or of one before it) is replaced only by
+    an approved record of the same type and subject. While its replacement is
+    left out as unbacked, it and the calculations its basis reads keep their
+    review status, and the replacement's skipped entry names the approved
+    records left in place in ``superseded_record_refs``. Approving the
+    replacement later deprecates them, and the calculations their basis reads
+    with them.
+
+    A record of the prior submission that no record of this one replaces (no
+    record of its type and subject) is deprecated only when the approval
+    skipped no product record. Otherwise it stays approved and is listed in
+    ``kept_out`` and in the event's ``details_json.superseded_records_kept``
+    as ``{record_type, record_ref}``; a curator deprecates it by hand once the
+    replacement is complete.
+
+    A calculation of the prior submission whose review status cannot move to
+    ``deprecated`` (it is under review) is left as it is, as the later approval
+    of a replacement leaves it; it is listed in ``left_out`` and in the event's
+    ``details_json.calculations_left_in_place`` as ``{record_type, record_ref,
+    review_status}``.
+
     A linked record that a correction has already replaced (it has an outgoing
     supersession edge) is left as it is rather than re-approved, and is listed
     by public ref in the ``curator_approved`` event's ``details_json``.
+
+    A linked statmech, thermo, kinetics, transport or network solve record
+    whose evidence basis is not approvable is left as it is too. The submission
+    still becomes ``approved``; each such record is listed, as ``{record_type,
+    record_ref, evidence_basis, reason}`` (public refs only), in the event's
+    ``details_json.skipped_unapprovable_records`` and in ``skipped_out``. When
+    the submission links nothing that can be approved, the approval is
+    refused. A linked record that is already approved counts as one that can
+    be: a submission whose only such link is an approved identity record
+    closes having approved nothing new. ``approved_out`` receives the records
+    this call moved to ``approved``.
 
     :raises DomainError: If the actor lacks curator/admin role, if the
         actor is also the uploader (self-approval is disallowed), or if
         the submission is not in an approvable state.
     :raises RecordReviewConflict: ``submission_approval_blocked`` when a linked
         record cannot move to ``approved``, or a record of the superseded
-        submission cannot move to ``deprecated``. Nothing is written.
+        submission cannot move to ``deprecated``;
+        ``submission_has_no_approvable_record`` when no linked product record
+        has an approvable evidence basis. Nothing is written.
     """
     _require_curator(actor)
     submission = _require_submission(session, submission_id)
@@ -648,15 +799,33 @@ def approve_submission(
     # A member that a correction has already replaced stays deprecated: the
     # single-record path refuses to approve it again, and refusing the whole
     # submission would leave it pending forever (the edge cannot be undone).
-    approvable, skipped = split_superseded_targets(
-        session, _record_links_as_targets(submission)
-    )
-    blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
+    targets = _record_links_as_targets(submission)
     deprecable: list[RecordRef] = []
     skipped_in_use: list[dict[str, str]] = []
+    old: Submission | None = None
     if submission.supersedes_submission_id is not None:
         old = _require_submission(session, submission.supersedes_submission_id)
         deprecable, skipped_in_use = _split_in_use(session, old)
+    # The roots and review rows of every chain and of every record the approval will deprecate, locked together
+    # before anything is judged: a second locking step later would take rows out of order.
+    lock_review_chains(
+        session,
+        [(t.record_type, t.record_id) for t in targets],
+        through_submissions=[submission.id],
+        also=[(t.record_type, t.record_id) for t in deprecable],
+    )
+    approvable, skipped = split_superseded_targets(session, targets)
+    linked = approvable
+    approvable, unapprovable = split_unapprovable_targets(session, approvable)
+    blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
+    kept_standing: list[tuple[SubmissionRecordType, int]] = []
+    calculations_left: list[dict[str, str]] = []
+    if old is not None:
+        kept, kept_standing = _kept_by_skipped_replacements(
+            session, submission, linked, approvable, unapprovable, deprecable, skipped_superseded=bool(skipped)
+        )
+        deprecable = _without_kept(session, deprecable, kept)
+        deprecable, calculations_left = _split_calculations_that_stay(session, deprecable)
         blocking += _blocking_records(session, deprecable, RecordReviewStatus.deprecated)
     _refuse_blocked(
         submission,
@@ -665,6 +834,49 @@ def approve_submission(
         "whose review status does not allow it; change the review status of each "
         "blocking record, then approve the submission.",
     )
+    if unapprovable and not approvable:
+        raise RecordReviewConflict(
+            "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, "
+            "thermo, kinetics, transport or network solve records are not backed by calculations with output "
+            "files for every required role; reject the submission or leave it as it is.",
+            context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
+        )
+    skipped_unapprovable = [
+        {"superseded_record_refs": [], **entry, "reason": SKIPPED_UNAPPROVABLE_REASON} for entry in unapprovable
+    ]
+    if skipped_out is not None:
+        skipped_out.extend(skipped_unapprovable)
+    kept_refs = resolve_record_public_refs(session, kept_standing)
+    superseded_kept = [
+        {"record_type": key[0].value, **({"record_ref": kept_refs[key]} if key in kept_refs else {})}
+        for key in kept_standing
+    ]
+    if kept_out is not None:
+        kept_out.extend(superseded_kept)
+    if left_out is not None:
+        left_out.extend(calculations_left)
+
+    standing = (
+        set(
+            session.execute(
+                select(RecordReview.record_type, RecordReview.record_id).where(
+                    RecordReview.status == RecordReviewStatus.approved,
+                    or_(
+                        *(
+                            and_(RecordReview.record_type == t.record_type, RecordReview.record_id == t.record_id)
+                            for t in approvable
+                        )
+                    ),
+                )
+            ).all()
+        )
+        if approvable
+        else set()
+    )
+    if approved_out is not None:
+        approved_out.extend(
+            t for t in dict.fromkeys(approvable) if (t.record_type, t.record_id) not in {tuple(row) for row in standing}
+        )
 
     from_status = submission.status
     submission.status = SubmissionStatus.approved
@@ -708,6 +920,9 @@ def approve_submission(
                 for key, value in (
                     ("skipped_superseded_records", skipped),
                     ("skipped_in_use_records", skipped_in_use),
+                    ("skipped_unapprovable_records", skipped_unapprovable),
+                    ("superseded_records_kept", superseded_kept),
+                    ("calculations_left_in_place", calculations_left),
                 )
                 if value
             }
@@ -715,6 +930,72 @@ def approve_submission(
         ),
     )
     return submission
+
+
+def product_records_awaiting_approval(
+    session: Session, submission_ids: Iterable[int]
+) -> dict[int, list[dict[str, str]]]:
+    """The product records each approved submission links that are not reviewed or under review.
+
+    Those its approval left out, and any reopened since. Each is ``{record_type, record_ref,
+    evidence_basis, review_status}`` (public refs only), in link order. A
+    submission that is not approved, or has none, is absent.
+    """
+    ids = sorted(set(submission_ids))
+    if not ids:
+        return {}
+    rows = session.execute(
+        select(
+            SubmissionRecordLink.submission_id,
+            SubmissionRecordLink.record_type,
+            SubmissionRecordLink.record_id,
+            RecordReview.status,
+            RecordReview.evidence_basis,
+        )
+        .join(Submission, Submission.id == SubmissionRecordLink.submission_id)
+        .outerjoin(
+            RecordReview,
+            and_(
+                RecordReview.record_type == SubmissionRecordLink.record_type,
+                RecordReview.record_id == SubmissionRecordLink.record_id,
+            ),
+        )
+        .where(
+            SubmissionRecordLink.submission_id.in_(ids),
+            Submission.status == SubmissionStatus.approved,
+            SubmissionRecordLink.record_type.in_(PRODUCT_RECORD_TYPES),
+            or_(
+                RecordReview.id.is_(None),
+                RecordReview.status.in_((RecordReviewStatus.not_reviewed, RecordReviewStatus.under_review)),
+            ),
+        )
+        .order_by(SubmissionRecordLink.id)
+    ).all()
+    refs = resolve_record_public_refs(session, [(row.record_type, row.record_id) for row in rows])
+    out: dict[int, list[dict[str, str]]] = {}
+    for row in rows:
+        entry = unapprovable_entry(row.record_type, refs.get((row.record_type, row.record_id)), row.evidence_basis)
+        entry["review_status"] = (row.status or RecordReviewStatus.not_reviewed).value
+        out.setdefault(row.submission_id, []).append(entry)
+    return out
+
+
+def record_link_review_states(
+    session: Session, links: Iterable[SubmissionRecordLink]
+) -> dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]]:
+    """``(review status, evidence basis)`` of each linked record that has a review row."""
+    by_type: dict[SubmissionRecordType, set[int]] = {}
+    for link in links:
+        by_type.setdefault(link.record_type, set()).add(link.record_id)
+    out: dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]] = {}
+    for record_type, record_ids in by_type.items():
+        for row in session.execute(
+            select(RecordReview.record_id, RecordReview.status, RecordReview.evidence_basis).where(
+                RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(record_ids))
+            )
+        ):
+            out[(record_type, row.record_id)] = (row.status, row.evidence_basis)
+    return out
 
 
 def reject_submission(

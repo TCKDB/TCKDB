@@ -24,14 +24,16 @@ from sqlalchemy.pool import NullPool
 
 from app.api import deps as api_deps
 from app.api.app import create_app
-from app.db.models.common import NetworkSolveKind, SubmissionRecordType
+from app.db.models.common import NetworkEnergyTransferScope, NetworkSolveKind, SubmissionRecordType
 from app.db.models.common import RecordReviewStatus as S
+from app.db.models.network_pdep import NetworkSolveEnergyTransfer
 from app.services.network_selection import replay_network
 from app.services.record_review import ensure_record_review, set_record_review_status
 from tests import conftest
 from tests.conftest import scratch_database_name
 from tests.services.network_selection._protocol import protocol
-from tests.services.network_selection._world import add_solve, build_world, fit_spec
+from tests.services.network_selection._world import add_solve, build_world, fit_spec, set_review
+from tests.services.scientific_read._backing import back_before_approval
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,16 +63,33 @@ def committed(scratch_engine):
     with Session(scratch_engine) as session:
         world = build_world(session)
         ensure_record_review(session, record_type=SubmissionRecordType.network, record_id=world.network.id)
+        back_before_approval(session, SubmissionRecordType.network, world.network.id, S.approved)
         set_record_review_status(
             session, record_type=SubmissionRecordType.network, record_id=world.network.id, status=S.approved, actor=world.actor
         )
-        # A reported solve: a computed one must commit its state energies, which this test has no reason to build.
+        # A computed solve: only one backed by calculations with output logs can be approved.
         solve = add_solve(
             session,
             world,
             fits=[fit_spec("assoc")],
             protocol=protocol("chemically_significant_eigenvalues"),
-            review=S.approved,
+            review=None,
+        )
+        # A computed solve on a network with a well commits its collisional energy transfer.
+        session.add(
+            NetworkSolveEnergyTransfer(
+                solve_id=solve.id, scope=NetworkEnergyTransferScope.network_wide, model="exponential_down", alpha0_cm_inv=250.0
+            )
+        )
+        session.flush()
+        set_review(session, world, solve, S.approved)
+        # A reported solve has no calculations and cannot be approved: it is read where unreviewed records are.
+        reported = add_solve(
+            session,
+            world,
+            fits=[fit_spec("assoc")],
+            protocol=protocol("chemically_significant_eigenvalues"),
+            review=None,
             kind=NetworkSolveKind.reported,
         )
         refs = SimpleNamespace(
@@ -78,6 +97,9 @@ def committed(scratch_engine):
             solve=solve.public_ref,
             determination=solve._dets["d_assoc"].public_ref,
             fit=solve._fits[0].public_ref,
+            reported_solve=reported.public_ref,
+            reported_determination=reported._dets["d_assoc"].public_ref,
+            reported_fit=reported._fits[0].public_ref,
             bath=world.ar.public_ref,
             hashes=sorted(world.hashes.values()),
         )
@@ -85,8 +107,10 @@ def committed(scratch_engine):
     return refs
 
 
-def question(refs):
+def question(refs, floor: str | None = "approved"):
+    """The selection request; at the approved floor the unreviewed reported solve is not a candidate."""
     return {
+        **({"min_review_status": floor} if floor else {}),
         "scope": "single_channel",
         "channel_key": "assoc",
         "observable": "product_resolved_coefficient",
@@ -160,7 +184,6 @@ def test_export_selected_answers_200_over_committed_rows_from_a_downloaded_manif
         json={
             "manifest": manifest, "node_ref": committed.determination,
             "representation_refs": [committed.fit], "format": fmt,
-            "include_reported": True,  # the committed solve is a reported one
         },
     )
     assert response.status_code == 200, response.text
@@ -168,7 +191,30 @@ def test_export_selected_answers_200_over_committed_rows_from_a_downloaded_manif
     assert body["solve_ref"] == committed.solve and body["selection_basis"] == "sole_eligible_candidate"
     assert body["members"][0]["representation"]["kinetics_ref"] == committed.fit
     if fmt == "chemkin":
-        assert "=>" in body["files"]["chem.inp"] and "[reported; literature" in body["files"]["chem.inp"]
+        assert "=>" in body["files"]["chem.inp"] and "[reported" not in body["files"]["chem.inp"]
+
+
+def test_a_reported_solve_is_exported_with_its_annotation_where_unreviewed_records_are_read(
+    real_app_client, committed
+):
+    base = f"/api/v1/scientific/networks/{committed.network}/kinetics"
+    profile = {"profile": "exploratory"}
+    body = question(committed, floor=None)
+    manifest = real_app_client.post(base + "/select/manifest", params=profile, json=body)
+    assert manifest.status_code == 200, manifest.text
+    response = real_app_client.post(
+        base + "/export-selected",
+        params=profile,
+        json={
+            "manifest": manifest.json(), "node_ref": committed.reported_determination,
+            "representation_refs": [committed.reported_fit], "format": "chemkin",
+            "allow_administrative_choice": True, "include_reported": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    exported = response.json()
+    assert exported["solve_ref"] == committed.reported_solve
+    assert "=>" in exported["files"]["chem.inp"] and "[reported; literature" in exported["files"]["chem.inp"]
 
 
 def test_export_selected_refuses_a_forged_manifest_through_the_real_dependency_too(real_app_client, committed):

@@ -75,6 +75,7 @@ def seeded(db_session, world):
         solve_target=target(world, validity=None, outputs=[]),
         bath=[(world.ar, 0.5), (world.he, 0.5)],
         kind=NetworkSolveKind.reported,
+        review=S.under_review,  # a reported solve has no calculations, so it cannot be approved
     )
     # Stored declarations this server cannot read.
     s4 = add_solve(db_session, world, fits=[fit_spec("assoc", det=None)], review=None)
@@ -98,7 +99,8 @@ def test_the_inventory_counts_what_each_solve_states_and_leaves_unstated(db_sess
 
     assert d("network_solves") == 5 and d("network_kinetics_fits") == 8 and d("determinations") == 4
     assert (d("solves_by_kind", "computed"), d("solves_by_kind", "reported")) == (4, 1)
-    assert d("solves_by_review_status", "not_reviewed") == 1 and d("solves_by_review_status", "approved") == 4
+    assert d("solves_by_review_status", "not_reviewed") == 1 and d("solves_by_review_status", "approved") == 3
+    assert d("solves_by_review_status", "under_review") == 1  # the reported solve
 
     # target
     assert (d("target", "declaration", "absent"), d("target", "declaration", "valid"), d("target", "declaration", "unreadable")) == (1, 3, 1)

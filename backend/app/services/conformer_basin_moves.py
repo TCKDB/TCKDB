@@ -30,6 +30,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.services.review_row_locks import lock_review_rows
+
 #: Columns a reassignment of observations may change (and so the columns its repair declares). The fingerprint and
 #: the species-canonical mapped coordinates are derived from the geometry and the scheme, so they are regenerated
 #: with the scheme link; no scientific value moves.
@@ -189,13 +191,8 @@ def reset_review(session: Session, group_id: int, report: ReassignmentReport, *,
     because a person is asking; this is the system withdrawing a review of a group that is no longer the group
     that was reviewed.
     """
-    row = session.execute(
-        text(
-            "SELECT id, status::text AS status FROM record_review "
-            "WHERE record_type = CAST('conformer_group' AS submission_record_type) AND record_id = :id FOR UPDATE"
-        ),
-        {"id": group_id},
-    ).first()
+    rows = lock_review_rows(session, [("conformer_group", group_id)])
+    row = rows[0] if rows else None
     if row is None or row.status == "not_reviewed":
         return
     reason = (

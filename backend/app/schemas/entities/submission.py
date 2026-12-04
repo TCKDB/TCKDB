@@ -17,9 +17,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.models.common import (
+    EvidenceBasis,
     MachineReviewJobStatus,
     MachineReviewSeverity,
     MachineReviewStatus,
+    RecordReviewStatus,
     RightsBasisKind,
     SubmissionActorKind,
     SubmissionAuditEventKind,
@@ -88,6 +90,97 @@ class SubmissionSkippedRecordRead(BaseModel):
     record_type: SubmissionRecordType
     record_ref: str | None = None
     reason: Literal["in_use_by_other_records"]
+
+
+class SubmissionUnapprovedRecordRead(BaseModel):
+    """A linked record an approval left as it was, named by public ref.
+
+    ``evidence_basis`` says how far deposited calculations back the record;
+    only ``calculations_with_outputs`` can be approved.
+    ``superseded_record_refs`` names the approved records of a superseded
+    submission this record would have replaced. They stay approved until it is.
+    """
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+    evidence_basis: EvidenceBasis
+    reason: Literal["evidence_basis_not_approvable"]
+    superseded_record_refs: list[str] = Field(default_factory=list)
+
+
+class SubmissionKeptRecordRead(BaseModel):
+    """An approved record of a superseded submission that an approval left in place, named by public ref."""
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+
+
+class SubmissionLeftCalculationRead(BaseModel):
+    """A calculation of a superseded submission that an approval left as it was, named by public ref."""
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+    review_status: RecordReviewStatus
+
+
+class SubmissionRecordAwaitingApprovalRead(BaseModel):
+    """A linked record of an approved submission that is not reviewed or under review, named by public ref."""
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+    evidence_basis: EvidenceBasis
+    review_status: RecordReviewStatus
+
+
+class SubmissionSummaryRead(SubmissionRead):
+    """A submission as the list and detail reads give it.
+
+    ``records_awaiting_approval_count`` is the number of linked statmech,
+    thermo, kinetics, transport and network solve records of an approved
+    submission whose review status is ``not_reviewed`` or ``under_review``:
+    those its approval left out, and any reopened since.
+    """
+
+    records_awaiting_approval_count: int = 0
+
+
+class SubmissionDetailRead(SubmissionSummaryRead):
+    """One submission, with its linked records that await approval.
+
+    ``records_awaiting_approval`` lists each linked statmech, thermo, kinetics,
+    transport or network solve record of an approved submission whose review
+    status is ``not_reviewed`` or ``under_review``, with its evidence basis.
+    One at ``calculations_with_outputs`` can be approved on its own; any other
+    must first be backed by calculations with output files for every required
+    role.
+    """
+
+    records_awaiting_approval: list[SubmissionRecordAwaitingApprovalRead] = Field(default_factory=list)
+
+
+class SubmissionApproveRead(SubmissionRead):
+    """An approved submission, with the linked records the approval did not approve.
+
+    ``skipped_records`` lists each linked statmech, thermo, kinetics, transport
+    or network solve record that is not backed by calculations with output
+    files for every required role; its review status is unchanged.
+    ``approved_record_count`` is the number of linked records this approval
+    moved to ``approved``. It is 0 when every record that could be approved
+    already was, such as a submission of one approved species entry and an
+    unbacked thermo record: the submission closes and nothing new is approved.
+    ``superseded_records_kept`` lists the approved records of a superseded
+    submission that no record of this one replaces, when the approval skipped
+    a product record: they stay approved until a curator deprecates them.
+    ``calculations_left_in_place`` lists the calculations of a superseded
+    submission whose review status does not allow ``deprecated`` (under
+    review); they keep it.
+    """
+
+    approved_record_count: int = 0
+    skipped_record_count: int = 0
+    skipped_records: list[SubmissionUnapprovedRecordRead] = Field(default_factory=list)
+    superseded_records_kept: list[SubmissionKeptRecordRead] = Field(default_factory=list)
+    calculations_left_in_place: list[SubmissionLeftCalculationRead] = Field(default_factory=list)
 
 
 class SubmissionRejectRead(SubmissionRead):
@@ -211,6 +304,8 @@ class SubmissionRecordLinkRead(TimestampedReadSchema):
     record_type: SubmissionRecordType
     record_id: int
     role: str | None = None
+    review_status: RecordReviewStatus | None = None
+    evidence_basis: EvidenceBasis | None = None
 
 
 # ---------------------------------------------------------------------------

@@ -27,6 +27,7 @@ from tests.api.scientific.test_search_filters_hidden_linked_records_curated impo
 )
 from tests.services.network_selection._world import add_solve, build_world, fit_spec
 from tests.services.network_selection._world import set_review as set_solve_review
+from tests.services.scientific_read._backing import back_before_approval, withhold_added_if_product
 from tests.services.scientific_read._factories import (
     attach_dependency,
     attach_network_solve_source_calculation,
@@ -180,6 +181,8 @@ def _network_world(db_session, link_status):
             )
             _set(db_session, T.calculation, calc.id, status)
         set_solve_review(db_session, world, solve, S.approved)
+        # The calculations added for the approval are rejected afterwards: the solve's own are the evidence searched.
+        withhold_added_if_product(db_session, T.network_solve, solve.id)
         return solve
 
     mixed = solve_with([(shown_release, S.approved), (orca_release, link_status)])
@@ -192,6 +195,7 @@ def _approve_network(db_session, world):
     from app.services.record_review import ensure_record_review, set_record_review_status
 
     ensure_record_review(db_session, record_type=T.network, record_id=world.network.id)
+    back_before_approval(db_session, T.network, world.network.id, S.approved)
     set_record_review_status(
         db_session, record_type=T.network, record_id=world.network.id, status=S.approved, actor=world.actor
     )

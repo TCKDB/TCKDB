@@ -5,18 +5,19 @@ Reads every product record in batches, derives its basis and compares it with
 review: a difference is a fact about the stored stamp, not about the science.
 
 :func:`restamp_evidence_basis` is the repair: it stamps the rows the comparison
-reports as ``not_yet_stamped`` or ``stale``, through the same recheck a write
-path runs.
+reports as ``stale``, through the same recheck a write path runs.
 
 Three outcomes besides agreement, kept apart because they call for different
 work:
 
 ``no_review_row``
     The record has no ``record_review`` row, so there is nowhere to stamp.
-``not_yet_stamped``
-    The review row exists and its basis is NULL.
 ``stale``
     A basis is stored and the derived one differs.
+``approved_basis_lost``
+    The record is approved and the derived basis is not one a record can be
+    approved on. The repair does not stamp such a row; a curator moves the
+    record out of ``approved`` first.
 """
 
 from __future__ import annotations
@@ -29,12 +30,12 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db.models.common import EvidenceBasis, SubmissionRecordType
-from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_basis
+from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES, ApprovedBasisLoss, derive_basis
 from app.services.evidence_basis_recheck import BasisTransition, recheck_records
 
 NO_REVIEW_ROW = "no_review_row"
-NOT_YET_STAMPED = "not_yet_stamped"
 STALE = "stale"
+APPROVED_BASIS_LOST = "approved_basis_lost"
 
 _TABLES: dict[SubmissionRecordType, str] = {
     SubmissionRecordType.statmech: "statmech",
@@ -45,7 +46,8 @@ _TABLES: dict[SubmissionRecordType, str] = {
 }
 
 _BATCH_SQL = """
-SELECT p.id AS id, r.id IS NOT NULL AS has_review, r.evidence_basis::text AS stored
+SELECT p.id AS id, r.id IS NOT NULL AS has_review, r.evidence_basis::text AS stored,
+       COALESCE(r.status = 'approved', false) AS approved
 FROM {table} p
 LEFT JOIN record_review r
   ON r.record_type = CAST(:record_type AS submission_record_type) AND r.record_id = p.id
@@ -82,8 +84,8 @@ class BasisReport:
             "checked": self.checked,
             "agreeing": self.agreeing,
             NO_REVIEW_ROW: len(self.of_state(NO_REVIEW_ROW)),
-            NOT_YET_STAMPED: len(self.of_state(NOT_YET_STAMPED)),
             STALE: len(self.of_state(STALE)),
+            APPROVED_BASIS_LOST: len(self.of_state(APPROVED_BASIS_LOST)),
         }
 
 
@@ -133,46 +135,44 @@ def compare_evidence_basis(
                     if stored is now:
                         report.agreeing += 1
                         continue
-                    if not row.has_review:
+                    if row.approved and now not in APPROVABLE_BASES:
+                        state = APPROVED_BASIS_LOST
+                    elif not row.has_review:
                         state = NO_REVIEW_ROW
-                    elif stored is None:
-                        state = NOT_YET_STAMPED
                     else:
                         state = STALE
                     report.differences.append(BasisDifference(record_type, row.id, state, stored, now))
     return report
 
 
-#: How a first stamp's missing old value is written in a ``from->to`` key.
-UNSTAMPED = "unstamped"
-
-
 @dataclass
 class RestampReport:
     """Outcome of one repair run."""
 
-    #: Record type -> ``from->to`` -> number of review rows moved; ``from`` is ``unstamped`` for a first stamp.
+    #: Record type -> ``from->to`` -> number of review rows moved.
     transitions: dict[str, Counter[str]] = field(default_factory=dict)
     #: Record type -> review rows derived, moved or not.
     rechecked: Counter[str] = field(default_factory=Counter)
     #: Record type -> records with no review row, left alone.
     no_review_row: Counter[str] = field(default_factory=Counter)
+    #: Record type -> approved review rows whose derived basis is not approvable, left alone.
+    approved_basis_lost: Counter[str] = field(default_factory=Counter)
 
     def add(self, transition: BasisTransition) -> None:
-        stored = transition.stored.value if transition.stored is not None else UNSTAMPED
         by_type = self.transitions.setdefault(transition.record_type.value, Counter())
-        by_type[f"{stored}->{transition.derived.value}"] += 1
+        by_type[f"{transition.stored.value}->{transition.derived.value}"] += 1
 
     def as_dict(self) -> dict:
-        types = sorted(set(self.rechecked) | set(self.no_review_row) | set(self.transitions))
-        first = f"{UNSTAMPED}->"
+        types = sorted(
+            set(self.rechecked) | set(self.no_review_row) | set(self.transitions) | set(self.approved_basis_lost)
+        )
         return {
             "by_record_type": {
                 name: {
                     "rechecked": self.rechecked[name],
-                    "stamped": sum(n for key, n in self.transitions.get(name, {}).items() if key.startswith(first)),
-                    "changed": sum(n for key, n in self.transitions.get(name, {}).items() if not key.startswith(first)),
+                    "changed": sum(self.transitions.get(name, {}).values()),
                     NO_REVIEW_ROW: self.no_review_row[name],
+                    APPROVED_BASIS_LOST: self.approved_basis_lost[name],
                 }
                 for name in types
             },
@@ -191,8 +191,10 @@ def restamp_evidence_basis(
 
     One batch of at most ``batch_size`` records is locked and stamped at a
     time; ``after_batch`` runs after each (a commit, to release its locks). A
-    NULL value is stamped with no event; a different stored value is replaced
-    and gets its ``basis_change`` event. Review statuses are not changed.
+    stored value that differs from the derived one is replaced and gets its
+    ``basis_change`` event. Review statuses are not changed. An
+    approved row whose derived basis is not approvable is counted and left as
+    it is.
 
     :raises ValueError: a requested type carries no evidence basis, or ``batch_size`` is below 1.
     """
@@ -203,7 +205,9 @@ def restamp_evidence_basis(
             report.rechecked[record_type.value] += len(reviewed)
             report.no_review_row[record_type.value] += len(rows) - len(reviewed)
             transitions: list[BasisTransition] = []
-            recheck_records(session, {record_type: reviewed}, transitions=transitions)
+            losses: list[ApprovedBasisLoss] = []
+            recheck_records(session, {record_type: reviewed}, transitions=transitions, losses=losses)
+            report.approved_basis_lost[record_type.value] += len(losses)
             for transition in transitions:
                 report.add(transition)
             if after_batch is not None:

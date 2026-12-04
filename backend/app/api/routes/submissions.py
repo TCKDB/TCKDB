@@ -47,8 +47,10 @@ from app.schemas.entities.submission import (
     RightsAttestationRead,
     SubmissionAIReviewFindingCounts,
     SubmissionAIReviewSummaryRead,
+    SubmissionApproveRead,
     SubmissionApproveRequest,
     SubmissionAuditEventRead,
+    SubmissionDetailRead,
     SubmissionMachineReviewLatestRunRead,
     SubmissionMachineReviewOpenJobRead,
     SubmissionMachineReviewOverviewRead,
@@ -57,6 +59,7 @@ from app.schemas.entities.submission import (
     SubmissionRecordLinkRead,
     SubmissionRejectRead,
     SubmissionRejectRequest,
+    SubmissionSummaryRead,
     SubmissionSupersedeRequest,
 )
 from app.services.machine_review.audit_adapter import event_is_machine_review, failure_text_withheld
@@ -79,6 +82,8 @@ from app.services.submission import (
     list_my_submissions,
     list_record_links,
     list_submissions_for_review,
+    product_records_awaiting_approval,
+    record_link_review_states,
     reject_submission,
     resolve_submission_ref,
     supersede_submission,
@@ -161,32 +166,44 @@ def _ai_review_summary_from_event(event, viewer: AppUser) -> SubmissionAIReviewS
 # ---------------------------------------------------------------------------
 
 
-@router.get("/mine", response_model=list[SubmissionRead])
+def _reads(session: Session, rows: list[Submission]) -> list[SubmissionSummaryRead]:
+    """Read models of ``rows``, each with its count of product records awaiting approval."""
+    left_out = product_records_awaiting_approval(session, [row.id for row in rows])
+    return [
+        SubmissionSummaryRead(
+            **SubmissionRead.model_validate(row).model_dump(),
+            records_awaiting_approval_count=len(left_out.get(row.id, [])),
+        )
+        for row in rows
+    ]
+
+
+@router.get("/mine", response_model=list[SubmissionSummaryRead])
 def list_mine(
     statuses: list[SubmissionStatus] | None = Query(default=None),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
-) -> list[SubmissionRead]:
+) -> list[SubmissionSummaryRead]:
     """List submissions created by the calling user, newest first."""
     rows = list_my_submissions(
         session, user_id=current_user.id, statuses=statuses, offset=offset, limit=limit
     )
-    return [SubmissionRead.model_validate(r) for r in rows]
+    return _reads(session, rows)
 
 
-@router.get("/for-review", response_model=list[SubmissionRead])
+@router.get("/for-review", response_model=list[SubmissionSummaryRead])
 def list_for_review(
     statuses: list[SubmissionStatus] | None = Query(default=None),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_db),
     _curator: AppUser = Depends(require_curator_or_admin),
-) -> list[SubmissionRead]:
+) -> list[SubmissionSummaryRead]:
     """List submissions awaiting curator review (curator/admin only)."""
     rows = list_submissions_for_review(session, statuses=statuses, offset=offset, limit=limit)
-    return [SubmissionRead.model_validate(r) for r in rows]
+    return _reads(session, rows)
 
 
 @router.get(
@@ -283,16 +300,22 @@ def machine_review_overview(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{submission_id}", response_model=SubmissionRead)
+@router.get("/{submission_id}", response_model=SubmissionDetailRead)
 def read_submission(
     submission_id: int,
     session: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
-) -> SubmissionRead:
+) -> SubmissionDetailRead:
     """Read a single submission. Visible to its creator and curators/admins."""
     submission = get_submission(session, submission_id)
     _require_view_permission(submission, current_user)
-    return SubmissionRead.model_validate(submission)
+    left_out = product_records_awaiting_approval(session, [submission.id]).get(submission.id, [])
+    read = SubmissionRead.model_validate(submission)
+    return SubmissionDetailRead(
+        **read.model_dump(),
+        records_awaiting_approval_count=len(left_out),
+        records_awaiting_approval=left_out,
+    )
 
 
 @router.get(
@@ -348,7 +371,13 @@ def read_record_links(
     submission = get_submission(session, submission_id)
     _require_view_permission(submission, current_user)
     links = list_record_links(session, submission_id=submission_id, offset=offset, limit=limit)
-    return [SubmissionRecordLinkRead.model_validate(link) for link in links]
+    states = record_link_review_states(session, links)
+    out: list[SubmissionRecordLinkRead] = []
+    for link in links:
+        status, basis = states.get((link.record_type, link.record_id), (None, None))
+        read = SubmissionRecordLinkRead.model_validate(link)
+        out.append(read.model_copy(update={"review_status": status, "evidence_basis": basis}))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -358,7 +387,7 @@ def read_record_links(
 
 @router.post(
     "/{submission_id}/approve",
-    response_model=SubmissionRead,
+    response_model=SubmissionApproveRead,
     dependencies=[Depends(require_supported_tckdb_client)],
 )
 def approve(
@@ -366,19 +395,56 @@ def approve(
     body: SubmissionApproveRequest | None = None,
     session: Session = Depends(get_write_db, scope="function"),
     actor: AppUser = Depends(require_curator_or_admin),
-) -> SubmissionRead:
+) -> SubmissionApproveRead:
     """Approve a submission. Curator/admin only; uploader cannot self-approve.
 
     When a linked record cannot move to ``approved``, or a record of the
     submission this one supersedes cannot move to ``deprecated``, the approval
     is refused: 409 ``submission_approval_blocked``, with the blocking records
     in ``context``.
+
+    A linked statmech, thermo, kinetics, transport or network solve record that
+    is not backed by calculations with output files for every required role is
+    not approved; it is left as it is and listed in ``skipped_records``, and
+    every other linked record is approved. When nothing the submission links
+    can be approved, the approval is refused: 409
+    ``submission_has_no_approvable_record``.
+
+    ``approved_record_count`` is the number of records this call moved to
+    ``approved``. A submission whose approvable records were all approved
+    already closes with 0: nothing new was approved.
+
+    A submission that supersedes another deprecates a record of the earlier
+    one that no record of this one replaces only when the approval skipped no
+    product record. Otherwise that record stays approved and is listed in
+    ``superseded_records_kept``; a curator deprecates it by hand once the
+    replacement is complete. A calculation of the earlier submission that is
+    under review is left as it is and listed in ``calculations_left_in_place``.
     """
     summary = body.summary if body is not None else None
+    skipped: list[dict[str, str]] = []
+    approved: list = []
+    kept: list[dict[str, str]] = []
+    left: list[dict[str, str]] = []
     submission = approve_submission(
-        session, submission_id=submission_id, actor=actor, summary=summary
+        session,
+        submission_id=submission_id,
+        actor=actor,
+        summary=summary,
+        skipped_out=skipped,
+        approved_out=approved,
+        kept_out=kept,
+        left_out=left,
     )
-    return SubmissionRead.model_validate(submission)
+    read = SubmissionRead.model_validate(submission)
+    return SubmissionApproveRead(
+        **read.model_dump(),
+        approved_record_count=len(approved),
+        skipped_record_count=len(skipped),
+        skipped_records=skipped,
+        superseded_records_kept=kept,
+        calculations_left_in_place=left,
+    )
 
 
 @router.post(

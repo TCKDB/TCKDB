@@ -20,6 +20,7 @@ from app.db.models.record_review import RecordReview
 from app.db.models.scientific_record_supersession import ScientificRecordSupersession
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_record_supersession import supersede_scientific_record
+from tests.services.scientific_read._backing import back_before_approval
 
 
 def _curator(session) -> AppUser:
@@ -42,6 +43,7 @@ def _approve(session, row: Network, actor: AppUser) -> RecordReview:
         record_type=SubmissionRecordType.network,
         record_id=row.id,
     )
+    back_before_approval(session, SubmissionRecordType.network, row.id, RecordReviewStatus.approved)
     return set_record_review_status(
         session,
         record_type=SubmissionRecordType.network,
@@ -241,6 +243,7 @@ def _statmech_pair(db_session, *, scope_old=None, scope_new=None, same_entry=Tru
             kwargs = {"conformer_group_id": groups[group].id} if group else {}
             _declaration(db_session, host, StatmechModelScopeKind(kind), **kwargs)
         ensure_record_review(db_session, record_type=SubmissionRecordType.statmech, record_id=host.id)
+        back_before_approval(db_session, SubmissionRecordType.statmech, host.id, RecordReviewStatus.approved)
         set_record_review_status(
             db_session, record_type=SubmissionRecordType.statmech, record_id=host.id, status=RecordReviewStatus.approved, actor=actor
         )
@@ -300,6 +303,7 @@ def test_two_transition_state_records_of_different_entries_are_not_the_same_subj
         db_session.add(host)
         db_session.flush()
         ensure_record_review(db_session, record_type=SubmissionRecordType.statmech, record_id=host.id)
+        back_before_approval(db_session, SubmissionRecordType.statmech, host.id, RecordReviewStatus.approved)
         set_record_review_status(
             db_session, record_type=SubmissionRecordType.statmech, record_id=host.id, status=RecordReviewStatus.approved, actor=actor
         )
@@ -325,6 +329,7 @@ def _ts_statmech_pair(db_session, *, same_determination: bool):
         db_session.flush()
         _declaration(db_session, host, StatmechModelScopeKind.ts_determination, structure_determination_id=determination.id)
         ensure_record_review(db_session, record_type=SubmissionRecordType.statmech, record_id=host.id)
+        back_before_approval(db_session, SubmissionRecordType.statmech, host.id, RecordReviewStatus.approved)
         set_record_review_status(
             db_session, record_type=SubmissionRecordType.statmech, record_id=host.id, status=RecordReviewStatus.approved, actor=actor
         )

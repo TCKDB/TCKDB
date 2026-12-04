@@ -11,6 +11,7 @@ from app.db.models.common import (
 from app.db.models.statmech import Statmech
 from app.services.record_review import set_record_review_status
 from app.services.submission import link_records
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_chem_reaction,
     make_reaction_entry,
@@ -50,6 +51,7 @@ def make_ts_statmech(session, ts_entry, *, external_symmetry: int = 1) -> Statme
 def approve_and_license(session, curator, submission, rows) -> None:
     """Approve each statmech row and link it to an attested deposit."""
     for row in rows:
+        back_before_approval(session, SubmissionRecordType.statmech, row.id, RecordReviewStatus.approved)
         set_record_review_status(
             session,
             record_type=SubmissionRecordType.statmech,

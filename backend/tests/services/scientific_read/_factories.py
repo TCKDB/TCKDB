@@ -123,6 +123,7 @@ from app.db.models.thermo import (
 from app.db.models.transition_state import TransitionState, TransitionStateEntry
 from app.db.models.transport import Transport, TransportSourceCalculation
 from app.db.models.workflow import WorkflowTool, WorkflowToolRelease
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 from app.services.species_resolution import null_safe_equals
 
 _INCHI_COUNTER = 0
@@ -431,22 +432,46 @@ def set_review(
     status: RecordReviewStatus,
     reviewed_by: int | None = None,
     note: str | None = None,
+    log_approved_calculation: bool = True,
 ) -> RecordReview:
     """Set a polymorphic RecordReview row for a record.
 
     Terminal statuses (``approved``, ``rejected``, ``deprecated``) require
     a ``reviewed_by`` user — one is created on the fly if not supplied.
+
+    A product record gets its derived evidence basis on the row. Before it is
+    approved it is backed with calculations and output logs
+    (:func:`tests.services.scientific_read._backing.back_with_outputs`).
+
+    ``log_approved_calculation`` attaches an output log to a calculation before
+    it is approved, because an approved calculation is frozen and a product
+    record approved after it could not be given one. Pass ``False`` for a
+    world that needs an approved calculation with no output log.
     """
+    from tests.services.scientific_read._backing import back_with_outputs, log_calculations, stamped_basis
+
     if status in _TERMINAL_STATUSES and reviewed_by is None:
         reviewed_by = _ensure_reviewer(session)
+    if status is RecordReviewStatus.approved and record_type in PRODUCT_RECORD_TYPES:
+        back_with_outputs(session, record_type, record_id)
+    if (
+        log_approved_calculation
+        and status is RecordReviewStatus.approved
+        and record_type is SubmissionRecordType.calculation
+    ):
+        log_calculations(session, [record_id])
+    basis = stamped_basis(session, record_type, record_id)
 
+    now = datetime.now(timezone.utc)
     review = RecordReview(
         record_type=record_type,
         record_id=record_id,
         status=status,
-        reviewed_at=datetime.now(timezone.utc),
+        reviewed_at=now,
         reviewed_by=reviewed_by,
         note=note,
+        evidence_basis=basis,
+        basis_checked_at=now if basis is not None else None,
     )
     session.add(review)
     session.flush()

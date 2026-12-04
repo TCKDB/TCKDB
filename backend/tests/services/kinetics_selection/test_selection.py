@@ -269,13 +269,49 @@ def test_the_energy_levels_are_the_records_own_declared_and_linked_calculations_
     scan = scan_population(db_session, reaction_entry_id=world.entry.id, request=REQUEST)
     candidates = {c.kinetics_ref: c for c in load_population(db_session, scan).candidates.values()}
     levels = candidates[mine.public_ref].energy_levels
-    assert [(lv["source"], lv["role"], lv["method"], lv["basis"]) for lv in levels] == [
+    # The engine's order: the declared level first, then the record's links by role.
+    assert [(lv["source"], lv["role"]) for lv in levels] == [
+        ("protocol_declared", "electronic_energy"),
+        ("source_link", "product_energy"),
+        ("source_link", "product_energy"),
+        ("source_link", "reactant_energy"),
+        ("source_link", "reactant_energy"),
+        ("source_link", "ts_energy"),
+        ("source_link", "ts_energy"),
+    ]
+    by_role = [lv["calculation_ref"] for lv in levels if lv["role"] == "ts_energy"]
+    assert by_role == sorted(by_role)
+    # Two links in one role are ordered by calculation ref, which is random.
+    assert sorted(((lv["source"], lv["role"], lv["method"], lv["basis"]) for lv in levels), key=str) == [
         ("protocol_declared", "electronic_energy", "XYG3", "6-311+G(3df,2p)"),  # only the electronic-energy purpose
+        # The record's own energy links for each side of the reaction and its saddle point, which approval needs.
+        ("source_link", "product_energy", None, None),
+        ("source_link", "product_energy", None, None),
+        ("source_link", "reactant_energy", None, None),
+        ("source_link", "reactant_energy", None, None),
         ("source_link", "ts_energy", "B3LYP", "def2tzvp"),  # energy roles only: the freq link is not an energy
+        ("source_link", "ts_energy", None, None),
     ]
     assert all(lv["calculation_ref"].startswith("calc_") for lv in levels)
     # The sibling's own link is read for the sibling and never for this record.
-    assert [(lv["source"], lv["method"]) for lv in candidates[sibling.public_ref].energy_levels] == [("source_link", "B3LYP")]
+    assert [lv["role"] for lv in candidates[sibling.public_ref].energy_levels] == [
+        "product_energy",
+        "product_energy",
+        "reactant_energy",
+        "reactant_energy",
+        "ts_energy",
+        "ts_energy",
+    ]
+    assert sorted(
+        ((lv["source"], lv["role"], lv["method"]) for lv in candidates[sibling.public_ref].energy_levels), key=str
+    ) == [
+        ("source_link", "product_energy", None),
+        ("source_link", "product_energy", None),
+        ("source_link", "reactant_energy", None),
+        ("source_link", "reactant_energy", None),
+        ("source_link", "ts_energy", "B3LYP"),
+        ("source_link", "ts_energy", None),
+    ]
     assert candidates[sibling.public_ref].energy_levels != levels
 
 

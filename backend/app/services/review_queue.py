@@ -121,7 +121,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError
@@ -141,6 +141,7 @@ from app.db.models.reaction import (
 from app.db.models.record_review import RecordReview
 from app.db.models.species import Species, SpeciesEntry
 from app.db.models.transition_state import TransitionStateEntry
+from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES
 from app.services.record_containers import RecordContainer, resolve_record_containers
 from app.services.record_refs import resolve_record_public_refs
 from app.services.scientific_read.common import molecular_formula_expr
@@ -277,6 +278,20 @@ class ReviewQueueResult:
     #: back so the route can build ``RecordReviewRead`` without re-resolving.
     refs: dict[tuple[SubmissionRecordType, int], str]
     containers: dict[tuple[SubmissionRecordType, int], RecordContainer]
+    #: Records matching the filter that this listing leaves out because of
+    #: their evidence basis; 0 when the listing is of those records.
+    reference_record_total: int = 0
+
+
+def reference_row_filter():
+    """SQL: the review row is of a product record whose evidence basis is not an approvable one."""
+    return and_(
+        RecordReview.record_type.in_(sorted(PRODUCT_RECORD_TYPES, key=lambda kind: kind.value)),
+        or_(
+            RecordReview.evidence_basis.is_(None),
+            RecordReview.evidence_basis.not_in(sorted(APPROVABLE_BASES, key=lambda basis: basis.value)),
+        ),
+    )
 
 
 def _subject_key_for(
@@ -464,8 +479,14 @@ def list_review_queue(
     offset: int,
     record_type: Optional[SubmissionRecordType] = None,
     submission_id: Optional[int] = None,
+    reference: bool = False,
 ) -> ReviewQueueResult:
     """Page the review queue by subject.
+
+    A statmech, thermo, kinetics, transport or network solve record whose
+    evidence basis is not an approvable one cannot be approved, so it is left
+    out and counted in ``reference_record_total``. ``reference=True`` lists
+    those records, and only those, the same way.
 
     ``limit``/``offset`` count SUBJECTS, never records -- a caller asking
     for subjects 0-9 gets every record under all ten, however many that is.
@@ -486,16 +507,25 @@ def list_review_queue(
     walk -- a keyset cursor on the subject's newest ``(created_at, id)``
     rather than a plain integer offset -- which is not built here.
     """
-    stmt = select(RecordReview).order_by(
-        RecordReview.created_at.desc(), RecordReview.id.desc()
-    )
+    filters = []
     if status is not None:
-        stmt = stmt.where(RecordReview.status == status)
+        filters.append(RecordReview.status == status)
     if record_type is not None:
-        stmt = stmt.where(RecordReview.record_type == record_type)
+        filters.append(RecordReview.record_type == record_type)
     if submission_id is not None:
-        stmt = stmt.where(RecordReview.submission_id == submission_id)
+        filters.append(RecordReview.submission_id == submission_id)
+    is_reference = reference_row_filter()
+    stmt = (
+        select(RecordReview)
+        .where(*filters, is_reference if reference else not_(is_reference))
+        .order_by(RecordReview.created_at.desc(), RecordReview.id.desc())
+    )
     all_rows = list(session.scalars(stmt).all())
+    reference_record_total = (
+        0
+        if reference
+        else session.scalar(select(func.count()).select_from(RecordReview).where(*filters, is_reference))
+    )
 
     if len(all_rows) > _ROW_RESOLUTION_CAP:
         # Reusing composed_search_candidate_limit_exceeded's CODE (the
@@ -617,6 +647,7 @@ def list_review_queue(
         record_total=record_total,
         refs=page_refs,
         containers=page_containers,
+        reference_record_total=reference_record_total,
     )
 
 
@@ -628,4 +659,5 @@ __all__ = [
     "SubjectChemistry",
     "SubjectKey",
     "list_review_queue",
+    "reference_row_filter",
 ]

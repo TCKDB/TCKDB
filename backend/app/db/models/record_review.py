@@ -94,7 +94,7 @@ class RecordReview(Base, TimestampMixin, CreatedByMixin):
     evidence_basis: Mapped[Optional[EvidenceBasis]] = mapped_column(
         SAEnum(EvidenceBasis, name="evidence_basis_kind"),
         nullable=True,
-        doc="Server-derived calculation backing of a product record; NULL when not stamped.",
+        doc="Server-derived calculation backing of a product record; NULL for every other record type.",
     )
     basis_checked_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=False),
@@ -147,6 +147,15 @@ class RecordReview(Base, TimestampMixin, CreatedByMixin):
         CheckConstraint(
             "status <> 'approved' OR first_approved_at IS NOT NULL",
             name="record_review_approved_has_first_approval",
+        ),
+        CheckConstraint(
+            "record_type NOT IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve') "
+            "OR evidence_basis IS NOT NULL",
+            name="product_has_evidence_basis",
+        ),
+        CheckConstraint(
+            "status <> 'approved' OR evidence_basis IS NULL OR evidence_basis = 'calculations_with_outputs'",
+            name="approved_has_approvable_basis",
         ),
     )
 

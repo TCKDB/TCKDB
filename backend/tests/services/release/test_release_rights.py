@@ -45,6 +45,7 @@ from app.services.rights import (
 )
 from app.services.submission import create_submission, link_records
 from tests.services.release._attest import attest_thermo, deposit_and_attest
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import make_thermo_scalar
 
 
@@ -60,6 +61,7 @@ def _approved_thermo(db_session, species_entry, curator, *, h298=-201.4):
     row = make_thermo_scalar(
         db_session, species_entry=species_entry, h298_kj_mol=h298, s298_j_mol_k=260.2
     )
+    back_before_approval(db_session, SubmissionRecordType.thermo, row.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,

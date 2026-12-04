@@ -82,6 +82,7 @@ from app.db.models.statmech import Statmech
 from app.services.record_review import set_record_review_status
 from tests.id_leak import id_in_text
 from tests.services.release._attest import deposit_and_attest
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_chem_reaction,
     make_lot,
@@ -184,6 +185,7 @@ def draft_release(curator):
 
 
 def _approve(db_session, curator_id, *, record_type, record_id) -> None:
+    back_before_approval(db_session, record_type, record_id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=record_type,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import Field
 
@@ -285,8 +286,27 @@ class ReviewQueueSubjectRead(SchemaBase):
     records: list[ReviewQueueRecordRead]
 
 
+class ReviewQueueReferenceTierRead(SchemaBase):
+    """The records matching the filter that the queue does not list.
+
+    A statmech, thermo, kinetics, transport or network solve record that is
+    not backed by calculations with output files for every required role
+    cannot be approved, so ``subjects`` leaves it out. ``not_shown`` counts
+    those records; ``include_with`` is the query that lists them.
+    """
+
+    not_shown: int
+    include_with: Literal["include_reference=true"] = "include_reference=true"
+    counted: Literal["records"] = "records"
+
+
 class ReviewQueuePageRead(SchemaBase):
     """One page of the subject-grouped review queue.
+
+    With ``include_reference=true`` the records the queue leaves out are
+    listed under ``reference_subjects``, paged by the same ``offset`` and
+    ``limit`` and never mixed into ``subjects``; they can be rejected or
+    deprecated, not approved.
 
     ``offset``/``limit`` count SUBJECTS. ``subject_total`` and
     ``record_total`` are computed over every row matching the filter, not
@@ -301,3 +321,6 @@ class ReviewQueuePageRead(SchemaBase):
     record_total: int
     offset: int
     limit: int
+    reference_tier: ReviewQueueReferenceTierRead
+    reference_subjects: list[ReviewQueueSubjectRead] | None = None
+    reference_subject_total: int | None = None

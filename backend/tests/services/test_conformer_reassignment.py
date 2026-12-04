@@ -38,6 +38,7 @@ from app.services.conformer_reassignment import reassign_conformer_groups
 from app.services.conformer_resolution import TORSION_BASIN_PARAMS, compute_fingerprint_for_observation
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.statmech_declaration_resolution import declaration_content_hash, recompute_content_hash
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     attach_geometry_atoms,
     attach_output_geometry,
@@ -73,6 +74,7 @@ def _curator(session) -> AppUser:
 
 def _approve(session, record_type: SubmissionRecordType, record_id: int) -> None:
     ensure_record_review(session, record_type=record_type, record_id=record_id)
+    back_before_approval(session, record_type, record_id, RecordReviewStatus.approved)
     set_record_review_status(
         session, record_type=record_type, record_id=record_id, status=RecordReviewStatus.approved,
         actor=_curator(session),
@@ -252,6 +254,7 @@ def test_a_merged_basin_is_split_and_dependents_follow_the_evidence(db_session) 
     no_evidence = _target_thermo(session, entry, group, [])
     session.add(ConformerSelection(conformer_group_id=group.id, selection_kind="lowest_energy"))
     ensure_record_review(session, record_type=SubmissionRecordType.conformer_group, record_id=group.id)
+    back_before_approval(session, SubmissionRecordType.conformer_group, group.id, RecordReviewStatus.approved)
     set_record_review_status(
         session, record_type=SubmissionRecordType.conformer_group, record_id=group.id,
         status=RecordReviewStatus.approved, actor=_curator(session),

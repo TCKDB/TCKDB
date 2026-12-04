@@ -37,6 +37,7 @@ from app.services.deposit_warnings import content_hash
 from app.services.record_deletion import OVERLAY_ROWS, OWNED_ROWS
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.submission import create_submission, link_record
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_dependency,
@@ -85,6 +86,7 @@ def _curator(session: Session) -> AppUser:
 
 def _approve(session: Session, record_type: SubmissionRecordType, record_id: int) -> None:
     ensure_record_review(session, record_type=record_type, record_id=record_id)
+    back_before_approval(session, record_type, record_id, RecordReviewStatus.approved)
     set_record_review_status(
         session, record_type=record_type, record_id=record_id, status=RecordReviewStatus.approved, actor=_curator(session)
     )
@@ -230,7 +232,8 @@ def test_admin_deletes_an_approved_kinetics_record_and_nothing_references_it(
     assert body["deleted_by"] == "testadmin"
     assert body["reason"] == "duplicate of an earlier deposit"
     assert body["removed_rows"]["kinetics"] == 1
-    assert body["removed_rows"]["kinetics_source_calculation"] == 1
+    # Its own link, and the four energy and frequency jobs the approval needed.
+    assert body["removed_rows"]["kinetics_source_calculation"] == 5
     assert body["removed_rows"]["record_review"] == 1
     assert body["removed_rows"]["record_review_event"] >= 1
     assert body["removed_rows"]["deposit_warning"] == 1

@@ -19,6 +19,7 @@ from app.db.models.geometry import GeometryAtom
 from app.db.models.network import Network
 from app.db.models.network_pdep import NetworkState
 from app.services.record_review import ensure_record_review, set_record_review_status
+from tests.services.scientific_read._backing import back_if_product
 from tests.services.scientific_read._factories import (
     attach_geometry_atoms,
     attach_input_geometry,
@@ -38,6 +39,7 @@ def _actor(session) -> AppUser:
 
 
 def _approve(session, record_type, record_id, actor) -> None:
+    back_if_product(session, record_type, record_id)
     ensure_record_review(session, record_type=record_type, record_id=record_id)
     review = set_record_review_status(
         session,

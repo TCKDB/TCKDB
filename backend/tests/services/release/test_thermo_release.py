@@ -9,6 +9,7 @@ from app.workflows.thermo import persist_thermo_upload
 from tests.schemas.test_thermo_creation_strictness import IDENTITY
 from tests.services.release._attest import attest_thermo
 from tests.services.release.test_release_manifest import _publish_with_selection
+from tests.services.scientific_read._backing import back_before_approval
 
 EQUILIBRIUM = {"kind": "equilibrium_ensemble"}
 
@@ -20,6 +21,7 @@ def test_release_freezes_null_phase_and_reference_pressure_and_zero_kelvin_again
               "enthalpy_formation_0k_kj_mol": 0,
               "enthalpy_formation_0k_uncertainty_kj_mol": 0.125}
     row = persist_thermo_upload(db_session, ThermoUploadRequest(species_entry=IDENTITY, thermodynamic_target=EQUILIBRIUM, **values))
+    back_before_approval(db_session, SubmissionRecordType.thermo, row.id, RecordReviewStatus.approved)
     set_record_review_status(db_session, record_type=SubmissionRecordType.thermo,
                              record_id=row.id, status=RecordReviewStatus.approved,
                              actor=curator, note="custody fixture")

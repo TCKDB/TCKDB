@@ -32,6 +32,7 @@ from app.services.release.manifest import (
     verify_release,
 )
 from tests.services.release._attest import attest_thermo
+from tests.services.scientific_read._backing import back_before_approval
 
 
 def _publish_with_selection(session, release, curator, thermo, species_entry):
@@ -648,6 +649,7 @@ def test_a_withdrawn_selection_still_resolves_in_the_ledger(
     kept = make_thermo_scalar(
         db_session, species_entry=kept_entry, h298_kj_mol=-84.0, s298_j_mol_k=229.6
     )
+    back_before_approval(db_session, SubmissionRecordType.thermo, kept.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
@@ -766,6 +768,7 @@ def test_artifact_lines_carry_chemical_identity_and_level_of_theory(
         )
     )
     db_session.flush()
+    back_before_approval(db_session, SubmissionRecordType.thermo, thermo.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
@@ -1014,11 +1017,14 @@ def test_network_structure_rows_name_their_channel_and_state(
     from app.services.record_review import set_record_review_status
     from app.services.release.records import serialize_records
     from tests.services.scientific_read._factories import (
+        attach_network_state_participant,
         make_network,
         make_network_channel,
         make_network_kinetics,
         make_network_solve,
         make_network_state,
+        make_species,
+        make_species_entry,
     )
 
     network = make_network(db_session)
@@ -1036,6 +1042,11 @@ def test_network_structure_rows_name_their_channel_and_state(
         composition_hash="b" * 64,
         label="well B",
     )
+    # Each well is one species: a state energy is sourced by its participant's calculation.
+    for state in (state_a, state_b):
+        attach_network_state_participant(
+            db_session, state=state, species_entry=make_species_entry(db_session, make_species(db_session))
+        )
     channel = make_network_channel(
         db_session,
         network=network,
@@ -1065,6 +1076,7 @@ def test_network_structure_rows_name_their_channel_and_state(
         )
     )
     db_session.flush()
+    back_before_approval(db_session, SubmissionRecordType.network_solve, solve.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.network_solve,
@@ -1087,9 +1099,10 @@ def test_network_structure_rows_name_their_channel_and_state(
     assert kinetics_row["solve_ref"] == solve.public_ref
     assert "solve_id" not in kinetics_row
 
-    energy = payload["network_solve_state_energy"][0]
-    assert energy["state_composition_hash"] == state_a.composition_hash
-    assert "state_id" not in energy
+    energies = sorted(payload["network_solve_state_energy"], key=lambda row: row["state_composition_hash"])
+    assert [row["state_composition_hash"] for row in energies] == [state_a.composition_hash, state_b.composition_hash]
+    assert energies[0]["energy_kj_mol"] == -1.5
+    assert all("state_id" not in row for row in energies)
 
 
 def test_a_released_solve_ships_each_participants_source_with_refs_only(db_session, curator) -> None:
@@ -1151,6 +1164,7 @@ def test_a_released_solve_ships_each_participants_source_with_refs_only(db_sessi
         )
     )
     db_session.flush()
+    back_before_approval(db_session, SubmissionRecordType.network_solve, solve.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.network_solve,

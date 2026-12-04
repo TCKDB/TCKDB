@@ -415,24 +415,42 @@ def test_solve_counts_flags_and_blocks_agree_with_what_is_served(client, db_sess
     assert cur["evidence_summary"]["source_calculation_count"] < exp["evidence_summary"]["source_calculation_count"]
     assert cur["available_sections"]["has_channel_barriers"] is True
 
-    assert len(exp["channel_barriers"]) == 2 and len(cur["channel_barriers"]) == 1
-    assert cur["channel_barriers"][0]["source_calculation_ref"] is None, "the visible barrier's hidden source is masked"
-    assert any(b["source_calculation_ref"] == hidden_calc for b in exp["channel_barriers"])
-    assert cur["channel_barriers"][0]["transition_state_entry_ref"] == world.visible["tse_v2"].public_ref
+    # An approved solve states a barrier for every path of its network that names a transition state, each sourced by
+    # an energy job of that entry: five here, two of them on the visible entry.
+    visible_entry, hidden_entry = world.visible["tse_v2"].public_ref, world.hidden["tse_h"].public_ref
+    assert sorted(b["transition_state_entry_ref"] for b in exp["channel_barriers"]) == sorted(
+        [visible_entry] * 2 + [hidden_entry] * 3
+    )
+    assert [b["transition_state_entry_ref"] for b in cur["channel_barriers"]] == [visible_entry] * 2
+    assert all(b["source_calculation_ref"] is None for b in cur["channel_barriers"]), (
+        "the visible barrier's hidden source is masked"
+    )
+    hidden_sources = [
+        b["source_calculation_ref"] for b in exp["channel_barriers"] if b["transition_state_entry_ref"] == visible_entry
+    ]
+    assert len(hidden_sources) == 2 and all(hidden_sources)
+    for ref in hidden_sources:
+        assert client.get(f"/api/v1/scientific/calculations/{ref}", params={"profile": "curated"}).status_code == 404
+        assert ref not in _get(client, f"/network-solves/{solve}", "curated", include="all").text
 
-    assert sum(len(e["sources"]) for e in exp["state_energies"]) == 10
+    assert sum(len(e["sources"]) for e in exp["state_energies"]) == 13
     assert sum(len(e["sources"]) for e in cur["state_energies"]) == 3
     single = [e for e in exp["state_energies"] if e["source_calculation_ref"] == hidden_calc]
     assert single, "the world builds no older single-slot state energy"
     assert all(e["source_calculation_ref"] is None for e in cur["state_energies"])
     assert hidden_calc not in _get(client, f"/network-solves/{solve}", "curated", include="all").text
 
-    # A solve whose only barrier is on the hidden entry has barriers, and shows none.
-    only_hidden_barrier = world.visible["nsolve_v_hidden_sources"].public_ref
-    cur_b = _get(client, f"/network-solves/{only_hidden_barrier}", "curated", include="all").json()["record"]
-    exp_b = _get(client, f"/network-solves/{only_hidden_barrier}", "exploratory", include="all").json()["record"]
-    assert exp_b["available_sections"]["has_channel_barriers"] is True and len(exp_b["channel_barriers"]) == 1
-    assert cur_b["available_sections"]["has_channel_barriers"] is False and cur_b["channel_barriers"] == []
+    # A second approved solve of the network: its barriers on the hidden entry are not shown, and the flag and the
+    # block agree on the two that are.
+    second = world.visible["nsolve_v_hidden_sources"].public_ref
+    cur_b = _get(client, f"/network-solves/{second}", "curated", include="all").json()["record"]
+    exp_b = _get(client, f"/network-solves/{second}", "exploratory", include="all").json()["record"]
+    assert exp_b["available_sections"]["has_channel_barriers"] is True
+    assert sorted(b["transition_state_entry_ref"] for b in exp_b["channel_barriers"]) == sorted(
+        [visible_entry] * 2 + [hidden_entry] * 3
+    )
+    assert cur_b["available_sections"]["has_channel_barriers"] is True
+    assert [b["transition_state_entry_ref"] for b in cur_b["channel_barriers"]] == [visible_entry] * 2
 
     # Two participants, the second one's source (E: its zero-point calculation, F: its calculation) hidden: the source
     # goes and the state says its sources are incomplete, in the same breath.
@@ -445,14 +463,14 @@ def test_solve_counts_flags_and_blocks_agree_with_what_is_served(client, db_sess
         assert len(exp_e["sources"]) == 2 and exp_e["partial_sources"] is False, tag
         assert len(cur_e["sources"]) == 1 and cur_e["partial_sources"] is True, tag
 
-    # The legacy single slot, hidden: G (two participants) and H (a slot owned by no participant). The default profile
-    # serves one source and ``partial_sources: true``; curated serves neither, and never ``partial_sources: true`` beside
-    # an empty ``sources`` (a shape the default profile cannot produce).
-    for tag in ("g-state", "h-state"):
+    # The older single slot, hidden, beside a source per participant, each hidden too: G (two participants) and H (a
+    # slot owned by no participant). The default profile serves every source; curated serves none, and never
+    # ``partial_sources: true`` beside an empty ``sources`` (a shape the default profile cannot produce).
+    for tag, participants in (("g-state", 2), ("h-state", 1)):
         digest = hashlib.sha256(tag.encode()).hexdigest()
         exp_g = next(e for e in exp["state_energies"] if e["state_composition_hash"] == digest)
         cur_g = next(e for e in cur["state_energies"] if e["state_composition_hash"] == digest)
-        assert len(exp_g["sources"]) == 1 and exp_g["partial_sources"] is True, tag
+        assert len(exp_g["sources"]) == participants and exp_g["partial_sources"] is False, tag
         assert exp_g["source_calculation_ref"] is not None, tag
         assert cur_g["sources"] == [] and cur_g["partial_sources"] is False, tag
         assert cur_g["source_calculation_ref"] is None, tag
@@ -980,3 +998,80 @@ def test_a_composite_scheme_is_served_whole_under_curated(client, db_session, lo
     exp = _get(client, f"/composite-schemes/{ref}", "exploratory")
     assert cur.status_code == 200 and cur.json()["record"] == exp.json()["record"]
     assert len(cur.json()["record"]["terms"]) == 2 and cur.json()["record"]["bound_levels_of_theory"]
+
+
+def test_a_solve_whose_only_barrier_is_on_a_hidden_entry_has_barriers_and_shows_none(
+    client, db_session, login_as, _api_curator_user
+):
+    """A network of its own: one path, through one transition-state entry, which is rejected after the solve is approved."""
+    import hashlib
+
+    from app.db.models.common import NetworkStateKind, SubmissionRecordType
+    from app.db.models.network_pdep import NetworkChannelMicroReaction
+    from tests.services.scientific_read._factories import (
+        attach_network_state_participant,
+        make_chem_reaction,
+        make_network,
+        make_network_channel,
+        make_network_solve,
+        make_network_state,
+        make_reaction_entry,
+        make_species,
+        make_species_entry,
+        make_transition_state,
+        make_transition_state_entry,
+        set_review,
+    )
+
+    session = db_session
+    reactant, product = make_species(session), make_species(session)
+    reactant_entry, product_entry = make_species_entry(session, reactant), make_species_entry(session, product)
+    reaction_entry = make_reaction_entry(
+        session,
+        reaction=make_chem_reaction(session, reactants=[reactant], products=[product]),
+        reactant_entries=[reactant_entry],
+        product_entries=[product_entry],
+    )
+    entry = make_transition_state_entry(
+        session, transition_state=make_transition_state(session, reaction_entry=reaction_entry)
+    )
+    network = make_network(session, name="one-hidden-barrier")
+    states = []
+    for tag, species_entry in (("source", reactant_entry), ("sink", product_entry)):
+        state = make_network_state(
+            session,
+            network=network,
+            kind=NetworkStateKind.well,
+            composition_hash=hashlib.sha256(f"one-hidden-barrier-{tag}".encode()).hexdigest(),
+        )
+        attach_network_state_participant(session, state=state, species_entry=species_entry)
+        states.append(state)
+    channel = make_network_channel(session, network=network, source_state=states[0], sink_state=states[1])
+    session.add(
+        NetworkChannelMicroReaction(
+            channel_id=channel.id, reaction_entry_id=reaction_entry.id, transition_state_entry_id=entry.id
+        )
+    )
+    solve = make_network_solve(session, network=network)
+    session.flush()
+    approved, rejected = RecordReviewStatus.approved, RecordReviewStatus.rejected
+    for record_type, row in (
+        (SubmissionRecordType.species_entry, reactant_entry),
+        (SubmissionRecordType.species_entry, product_entry),
+        (SubmissionRecordType.network, network),
+        (SubmissionRecordType.network_solve, solve),
+    ):
+        set_review(session, record_type=record_type, record_id=row.id, status=approved)
+    set_review(session, record_type=SubmissionRecordType.transition_state_entry, record_id=entry.id, status=rejected)
+    session.flush()
+    login_as(_api_curator_user)
+
+    exploratory = _get(client, f"/network-solves/{solve.public_ref}", "exploratory", include="all").json()["record"]
+    curated = _get(client, f"/network-solves/{solve.public_ref}", "curated", include="all")
+
+    assert exploratory["available_sections"]["has_channel_barriers"] is True
+    assert [b["transition_state_entry_ref"] for b in exploratory["channel_barriers"]] == [entry.public_ref]
+    assert curated.status_code == 200, curated.text
+    assert curated.json()["record"]["available_sections"]["has_channel_barriers"] is False
+    assert curated.json()["record"]["channel_barriers"] == []
+    assert entry.public_ref not in curated.text

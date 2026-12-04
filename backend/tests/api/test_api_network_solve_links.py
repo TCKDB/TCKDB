@@ -39,6 +39,7 @@ from app.db.models.species import SpeciesEntry
 from app.db.models.transport import Transport
 from app.services.network_solve_links import persist_solve_transport_links
 from app.services.record_review import ensure_record_review, set_record_review_status
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import make_kinetics
 from tests.workflows.test_network_pdep_upload import _full_payload, _parallel_path_payload, _reported_payload
 
@@ -266,6 +267,7 @@ def test_a_link_cannot_be_added_under_an_approved_solve(client, db_session) -> N
     db_session.add(actor)
     db_session.flush()
     ensure_record_review(db_session, record_type=SubmissionRecordType.network_solve, record_id=solve.id)
+    back_before_approval(db_session, SubmissionRecordType.network_solve, solve.id, RecordReviewStatus.approved)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.network_solve,
@@ -639,6 +641,7 @@ def _move(db_session, record_type: SubmissionRecordType, record_id: int, *status
         db_session.flush()
     ensure_record_review(db_session, record_type=record_type, record_id=record_id)
     for status in statuses:
+        back_before_approval(db_session, record_type, record_id, status)
         set_record_review_status(db_session, record_type=record_type, record_id=record_id, status=status, actor=actor)
     db_session.flush()
 

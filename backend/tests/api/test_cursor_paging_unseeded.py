@@ -32,6 +32,7 @@ from tests.api.test_cursor_paging import (
     keyset,
     with_params,
 )
+from tests.services.scientific_read._backing import back_before_approval
 
 
 def walk_url(client, url: str, key: str, limit: int, **params):
@@ -224,6 +225,7 @@ def test_a_release_ledger_pages_by_cursor(client, db_session, login_as, _api_cur
     def select_one(index: int) -> str:
         entry = make_species_entry(db_session, species=make_species(db_session, smiles="C" * (index + 1)))
         thermo = make_thermo_scalar(db_session, species_entry=entry, h298_kj_mol=-10.0 * index, s298_j_mol_k=200.0)
+        back_before_approval(db_session, SubmissionRecordType.thermo, thermo.id, RecordReviewStatus.approved)
         set_record_review_status(
             db_session,
             record_type=SubmissionRecordType.thermo,

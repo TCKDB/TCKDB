@@ -376,6 +376,124 @@ def _zipf_species_popularity(rng: random.Random, count: int) -> list[int]:
     return cumulative
 
 
+#: Record types whose review row carries an evidence basis.
+PRODUCT_REVIEW_TYPES = frozenset({"statmech", "thermo", "kinetics", "transport", "network_solve"})
+
+REVIEW_COLUMNS = [
+    "id", "record_type", "record_id", "status", "reviewed_by", "reviewed_at", "created_at", "evidence_basis",
+]
+
+
+def plan_review_rows(
+    rng: random.Random,
+    reviewable: list[tuple[str, list[int]]],
+    *,
+    budget: int,
+    curator_ids: list[int],
+    base_time: datetime,
+) -> tuple[list[tuple], dict[str, list[tuple[int, int]]]]:
+    """Review rows in :data:`REVIEW_COLUMNS` order, and the product approvals the mix drew.
+
+    ``record_review`` is UNIQUE(record_type, record_id), so each record gets at most one row. A terminal
+    status names a reviewer and a review time. A product row is written with basis ``none`` and never as
+    ``approved``: a drawn approval is written ``not_reviewed`` and returned as ``{record_type: [(record id,
+    reviewer)]}`` for :func:`stamp_product_reviews` to decide.
+    """
+    rows: list[tuple] = []
+    intended: dict[str, list[tuple[int, int]]] = {}
+    review_id = 0
+    per_type = budget // len(reviewable)
+    for record_type, ids in reviewable:
+        product = record_type in PRODUCT_REVIEW_TYPES
+        for record_id in rng.sample(ids, min(per_type, len(ids))):
+            review_id += 1
+            status = _weighted_choice(rng, REVIEW_MIX)
+            terminal = status in ("approved", "rejected", "deprecated")
+            reviewer = rng.choice(curator_ids) if terminal else None
+            reviewed_at = base_time + timedelta(seconds=review_id) if terminal else None
+            if product and status == "approved":
+                intended.setdefault(record_type, []).append((record_id, reviewer))
+                status, reviewer, reviewed_at = "not_reviewed", None, None
+            rows.append(
+                (review_id, record_type, record_id, status, reviewer, reviewed_at, base_time, "none" if product else None)
+            )
+    return rows, intended
+
+
+def stamp_product_reviews(session, intended: dict[str, list[tuple[int, int]]]) -> dict[str, dict]:
+    """Stamp every product review row with its derived basis and approve the drawn approvals that are backed.
+
+    Uses the application's own derivation and status function, so the stored basis is what the rows support
+    and an approval is one the application would make.
+
+    :returns: per record type, the approvals drawn, made, and left out for want of backing.
+    """
+    from sqlalchemy import text
+
+    from app.db.models.app_user import AppUser
+    from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+    from app.services.evidence_basis_recheck import recheck_records
+    from app.services.record_review import set_record_review_status
+
+    report: dict[str, dict] = {}
+    for name in sorted(PRODUCT_REVIEW_TYPES):
+        record_type = SubmissionRecordType(name)
+        record_ids = list(
+            session.scalars(
+                text(
+                    "SELECT record_id FROM record_review "
+                    "WHERE record_type = CAST(:t AS submission_record_type) ORDER BY record_id"
+                ),
+                {"t": name},
+            )
+        )
+        for start in range(0, len(record_ids), 1000):
+            recheck_records(session, {record_type: record_ids[start : start + 1000]})
+        drawn = dict(intended.get(name, []))
+        backed = list(
+            session.scalars(
+                text(
+                    "SELECT record_id FROM record_review WHERE record_type = CAST(:t AS submission_record_type) "
+                    "AND record_id = ANY(:ids) AND evidence_basis = 'calculations_with_outputs' ORDER BY record_id"
+                ),
+                {"t": name, "ids": sorted(drawn)},
+            )
+        )
+        for record_id in backed:
+            set_record_review_status(
+                session,
+                record_type=record_type,
+                record_id=record_id,
+                status=RecordReviewStatus.approved,
+                actor=session.get(AppUser, drawn[record_id]),
+            )
+        report[name] = {
+            "approvals_drawn": len(drawn),
+            "approvals_made": len(backed),
+            "approvals_left_out_not_backed": len(drawn) - len(backed),
+        }
+    return report
+
+
+def _stamp_product_reviews_in(db_name: str, intended: dict[str, list[tuple[int, int]]]) -> dict[str, dict]:
+    """:func:`stamp_product_reviews` on a session of its own over ``db_name``, committed."""
+    sys.path.insert(0, str(REPO_ROOT))
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    env = _env()
+    engine = create_engine(
+        f"postgresql+psycopg://{env['DB_USER']}:{env['DB_PASSWORD']}@{env['DB_HOST']}:{env['DB_PORT']}/{db_name}"
+    )
+    try:
+        with Session(engine) as session:
+            report = stamp_product_reviews(session, intended)
+            session.commit()
+    finally:
+        engine.dispose()
+    return report
+
+
 def build_corpus(db_name: str, plan: CorpusPlan, *, verbose: bool = True) -> dict:
     """Populate ``db_name`` and return the corpus manifest."""
     import bisect
@@ -1071,43 +1189,13 @@ def build_corpus(db_name: str, plan: CorpusPlan, *, verbose: bool = True) -> dic
             ("kinetics", list(range(1, plan.kinetics + 1))),
             ("transport", list(range(1, plan.transport + 1))),
         ]
-        # record_review has a UNIQUE(record_type, record_id) constraint, so
-        # each (type, id) pair may appear at most once.
-        review_rows: list[tuple] = []
-        review_id = 0
-        budget = plan.record_review
-        per_type = budget // len(reviewable)
-        for record_type, ids in reviewable:
-            chosen = rng.sample(ids, min(per_type, len(ids)))
-            for record_id in chosen:
-                review_id += 1
-                status = _weighted_choice(rng, REVIEW_MIX)
-                # ck_record_review_record_review_terminal_requires_reviewer:
-                # approved / rejected / deprecated must name both a reviewer
-                # and a review timestamp. under_review and not_reviewed carry
-                # neither, which is what "nobody has signed this off" means.
-                terminal = status in ("approved", "rejected", "deprecated")
-                review_rows.append(
-                    (
-                        review_id,
-                        record_type,
-                        record_id,
-                        status,
-                        rng.choice(curator_ids) if terminal else None,
-                        base_time + timedelta(seconds=review_id) if terminal else None,
-                        base_time,
-                    )
-                )
-        counts["record_review"] = _copy(
-            conn,
-            "record_review",
-            [
-                "id", "record_type", "record_id", "status", "reviewed_by",
-                "reviewed_at", "created_at",
-            ],
-            review_rows,
+        review_rows, intended_approvals = plan_review_rows(
+            rng, reviewable, budget=plan.record_review, curator_ids=curator_ids, base_time=base_time
         )
+        counts["record_review"] = _copy(conn, "record_review", REVIEW_COLUMNS, review_rows)
         conn.commit()
+        product_approvals = _stamp_product_reviews_in(db_name, intended_approvals)
+        log(f"product approvals: {product_approvals}")
 
         # -- sequence fixup ---------------------------------------------------
         log("resetting sequences and analyzing")
@@ -1155,6 +1243,7 @@ def build_corpus(db_name: str, plan: CorpusPlan, *, verbose: bool = True) -> dic
         "row_counts": counts,
         "measured_row_counts": measured,
         "measured_shortfalls": shortfalls,
+        "product_approvals": product_approvals,
         "production_inventory": PRODUCTION_INVENTORY,
         "production_ratios_per_species": {
             table: round(count / _PRODUCTION_SPECIES, 4)

@@ -56,6 +56,7 @@ from tests.api.test_api_submission_reject_shared_records import (
 )
 from tests.api.test_api_upload_computed_species import _hydrogen_bundle_payload
 from tests.api.test_api_uploads import _reaction_payload, _transition_state_payload
+from tests.services.scientific_read._backing import back_before_approval
 
 T = SubmissionRecordType
 S = RecordReviewStatus
@@ -397,6 +398,7 @@ def test_approval_ignores_a_superseded_member_that_is_rejected(
         networks.append(row)
     old, new, fresh = networks
     for row in (old, new):
+        back_before_approval(db_session, T.network, row.id, S.approved)
         set_record_review_status(
             db_session, record_type=T.network, record_id=row.id, status=S.approved, actor=actor
         )
@@ -409,6 +411,7 @@ def test_approval_ignores_a_superseded_member_that_is_rejected(
         reason="corrected topology",
     )
     for status in (S.under_review, S.rejected):
+        back_before_approval(db_session, T.network, old.id, status)
         set_record_review_status(db_session, record_type=T.network, record_id=old.id, status=status, actor=actor)
     uploader = db_session.get(AppUser, _api_test_user)
     sub = create_submission(db_session, created_by=uploader.id, submission_kind=SubmissionKind.thermo, title="mixed")

@@ -2934,13 +2934,59 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "PATCH /record-reviews on record_type=artifact: an artifact "
                 "is contribution evidence and never has a review row."
             )),
+    ApiCode("approved_record_basis_lost", 409, Surface.message_prefix,
+            "backend/app/services/evidence_basis.py",
+            shape=Shape.relationship,
+            note=(
+                "A write that would leave an approved statmech, thermo, "
+                "kinetics, transport or network solve record without "
+                "calculations and output files for every required role. It "
+                "is reached when rows the record rests on were changed outside "
+                "the API (an output file row removed in the database) and a "
+                "later write derives the basis again, such as attaching an "
+                "artifact to one of its calculations. Nothing is written; "
+                "move the record out of approved first. "
+                "context carries records, each with record_type, record_ref "
+                "and the evidence_basis the record would be left with."
+            )),
+    ApiCode("reference_record_not_approvable", 409, Surface.message_prefix,
+            "backend/app/services/record_review.py",
+            shape=Shape.relationship,
+            note=(
+                "PATCH /record-reviews moving a statmech, thermo, kinetics, "
+                "transport or network solve record to approved when it is "
+                "not backed by calculations with output files for every "
+                "required role. The basis is derived again inside the "
+                "request. under_review, rejected and deprecated stay open. "
+                "context carries record_type, record_ref and evidence_basis "
+                "(none, partial_calculations or calculations). POST "
+                "/submissions/{id}/approve does not return it: it leaves "
+                "such a record as it is and lists it in skipped_records."
+            )),
+    ApiCode("submission_has_no_approvable_record", 409, Surface.message_prefix,
+            "backend/app/services/submission.py",
+            shape=Shape.relationship,
+            note=(
+                "POST /submissions/{id}/approve when nothing the submission "
+                "links can be approved: every link is a statmech, thermo, "
+                "kinetics, transport or network solve record not backed by "
+                "calculations with output files for every required role. A "
+                "linked record that is already approved counts as one that "
+                "can be, so such a submission closes instead, with "
+                "approved_record_count 0. Nothing is written on the refusal. "
+                "context carries submission_ref and blocking_records, each "
+                "with record_type, record_ref and evidence_basis."
+            )),
     ApiCode("superseded_record_not_approvable", 409, Surface.message_prefix,
             "backend/app/services/record_review.py",
             shape=Shape.relationship,
             note=(
-                "Re-approving a record that has an outgoing supersession edge. "
-                "Supersession is the correction path, so the predecessor stays "
-                "deprecated; approve its successor instead. Only the approved "
+                "Re-approving a record that a currently approved record "
+                "replaces: through a supersession edge, or because a "
+                "submission that supersedes its submission links an approved "
+                "record of the same type and subject. Supersession is the "
+                "correction path, so the replaced record stays deprecated; "
+                "approve its replacement instead. Only the approved "
                 "target is refused: under_review, rejected and deprecated stay "
                 "open. context carries record_type and the public refs "
                 "(record_ref, superseded_by_ref where the type has one). Seen "

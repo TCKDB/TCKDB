@@ -47,7 +47,6 @@ from tckdb_chemkin.payloads import ImportConfig, build_all_payloads
 from tckdb_chemkin.transport import parse_transport_file
 
 from app.api.routes.scientific.export import ChemkinExportRequest, mechanism_export
-from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.db.models.reaction import ReactionEntry
 from app.schemas.workflows.kinetics_upload import KineticsUploadRequest
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
@@ -62,7 +61,6 @@ from app.workflows.kinetics import persist_kinetics_upload
 from app.workflows.thermo import persist_thermo_upload
 from app.workflows.transport import persist_transport_upload
 from tests.integration.test_chemkin_round_trip import kinetics_payload_as_deposited
-from tests.services.scientific_read._factories import set_review
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -132,40 +130,23 @@ def _import_payloads(case: _Case = AMMONIA):
     return mech, resolved, normalized, built
 
 
-def _persist_and_approve(session, built):
+def _persist(session, built):
+    """Deposit the model. Its records cite no calculations, so none is approved; the export asks for any status."""
     species_entry_refs: set[str] = set()
     reaction_entry_refs: set[str] = set()
 
     for payload in built.thermo:
         req = ThermoUploadRequest(**payload)
         row = persist_thermo_upload(session, req, review_policy=None)
-        set_review(
-            session,
-            record_type=SubmissionRecordType.thermo,
-            record_id=row.id,
-            status=RecordReviewStatus.approved,
-        )
         species_entry_refs.add(row.species_entry.public_ref)
 
     for payload in built.transport:
         req = TransportUploadRequest(**payload)
         row = persist_transport_upload(session, req, review_policy=None)
-        set_review(
-            session,
-            record_type=SubmissionRecordType.transport,
-            record_id=row.id,
-            status=RecordReviewStatus.approved,
-        )
 
     for payload in built.kinetics:
         req = KineticsUploadRequest(**kinetics_payload_as_deposited(payload))
         row = persist_kinetics_upload(session, req, review_policy=None)
-        set_review(
-            session,
-            record_type=SubmissionRecordType.kinetics,
-            record_id=row.id,
-            status=RecordReviewStatus.approved,
-        )
         reaction_entry_refs.add(row.reaction_entry.public_ref)
 
     return species_entry_refs, reaction_entry_refs
@@ -177,7 +158,8 @@ def _export_chemkin(session, species_entry_refs, reaction_entry_refs):
     Every species is seeded so that a collider that takes part in no reaction (a bath gas) is in the file.
     """
     body = ChemkinExportRequest(
-        seed={"species_refs": sorted(species_entry_refs), "reaction_refs": sorted(reaction_entry_refs)}
+        seed={"species_refs": sorted(species_entry_refs), "reaction_refs": sorted(reaction_entry_refs)},
+        min_review_status=None,
     )
     return mechanism_export(body, session, options_type=ChemkinOptions, serialize=serialize_chemkin)
 
@@ -219,7 +201,7 @@ def _run_round_trip(db_session, case: _Case) -> dict:
     if case.name in _RUNS:
         return _RUNS[case.name]
     mech_in, resolved_in, normalized_in, built = _import_payloads(case)
-    species_refs, reaction_refs = _persist_and_approve(db_session, built)
+    species_refs, reaction_refs = _persist(db_session, built)
     _rs, export = _export_chemkin(db_session, species_refs, reaction_refs)
     reaction_counts = _reaction_counts(db_session, reaction_refs)
 

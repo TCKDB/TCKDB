@@ -17,6 +17,7 @@ from app.db.models.common import RecordReviewStatus as S
 from app.services.network_selection.manifest import manifest_digest
 from tests.services.network_selection._protocol import protocol
 from tests.services.network_selection._world import add_solve, build_world, fit_spec, set_review, target
+from tests.services.scientific_read._backing import back_before_approval
 
 A_, B_ = "chemically_significant_eigenvalues", "modified_strong_collision"
 PRODUCT = "product_resolved_coefficient"
@@ -462,6 +463,7 @@ def _approve_network(session, world) -> None:
     from app.services.record_review import ensure_record_review, set_record_review_status
 
     ensure_record_review(session, record_type=SubmissionRecordType.network, record_id=world.network.id)
+    back_before_approval(session, SubmissionRecordType.network, world.network.id, S.approved)
     set_record_review_status(
         session, record_type=SubmissionRecordType.network, record_id=world.network.id, status=S.approved, actor=world.actor
     )
@@ -495,7 +497,15 @@ def test_a_computed_solve_is_labelled_computed_and_a_reported_one_is_disclosed(c
 def _reported_world(db_session, world):
     from app.db.models.common import NetworkSolveKind
 
-    solve = add_solve(db_session, world, fits=[fit_spec("assoc")], protocol=protocol(A_), kind=NetworkSolveKind.reported)
+    # A reported solve cannot be approved, so it is read where a record under review is shown.
+    solve = add_solve(
+        db_session,
+        world,
+        fits=[fit_spec("assoc")],
+        protocol=protocol(A_),
+        kind=NetworkSolveKind.reported,
+        review=S.under_review,
+    )
     return solve, solve._dets["d_assoc"].public_ref, solve._fits[0].public_ref
 
 
@@ -514,6 +524,20 @@ def test_a_reported_solve_reaches_chemkin_only_when_asked_for_and_then_with_its_
     assert "not derived by TCKDB" in text and any("transcribed" in a for a in out["assumptions"])
     native = export(client, world, manifest, det, [fit]).json()  # native carries the kind, so it is not gated
     assert native["members"][0]["solve_kind"] == "reported" and native["members"][0]["literature_ref"] == literature
+
+
+def test_a_reported_solve_cannot_be_approved_and_the_curated_selection_does_not_hold_it(client, db_session, world):
+    from app.db.models.common import SubmissionRecordType
+    from app.services.record_review import RecordReviewConflict, set_record_review_status
+
+    solve, _, _ = _reported_world(db_session, world)
+    assert manifest_of(client, world)["outcome"] == "sole_eligible_candidate"
+    with pytest.raises(RecordReviewConflict, match="^reference_record_not_approvable: "):
+        set_record_review_status(
+            db_session, record_type=SubmissionRecordType.network_solve, record_id=solve.id, status=S.approved, actor=world.actor
+        )
+    _approve_network(db_session, world)
+    assert manifest_of(client, world, profile="curated")["outcome"] == "no_applicable_candidate"
 
 
 def test_the_read_profile_check_is_what_refuses_a_manifest_made_under_another_profile(client, db_session, world):

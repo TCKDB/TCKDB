@@ -34,6 +34,7 @@ from app.db.models.statmech import StatmechSourceCalculation
 from app.db.models.thermo import ThermoSourceCalculation
 from app.services import software_release_version_fill as fill
 from app.services.reproducibility_rubric import evaluate_and_append_reproducibility
+from tests.services.scientific_read._backing import store_backing_logs
 from tests.services.scientific_read._factories import (
     attach_artifact,
     make_calculation,
@@ -248,6 +249,15 @@ def test_consequences_are_listed_before_anything_moves(db_session, playground):
     entry = calc.species_entry
     thermo = make_thermo_scalar(db_session, species_entry=entry)
     db_session.add(ThermoSourceCalculation(thermo_id=thermo.id, calculation_id=calc.id, role=ThermoCalculationRole.sp))
+    # An approved thermo cites a logged calculation; the log states no version.
+    store = _Store()
+    attach_artifact(
+        db_session,
+        calculation=calc,
+        kind=ArtifactKind.output_log,
+        sha256=store.put(b"single point output\n"),
+        filename="sp.out",
+    )
     _approve(db_session, SubmissionRecordType.thermo, thermo.id)
     statmech = make_statmech(db_session, species_entry=entry)
     db_session.add(
@@ -255,10 +265,10 @@ def test_consequences_are_listed_before_anything_moves(db_session, playground):
     )
     db_session.flush()
     own = evaluate_and_append_reproducibility(
-        db_session, record_type=SubmissionRecordType.calculation, record_id=calc.id, artifact_loader=_Store()
+        db_session, record_type=SubmissionRecordType.calculation, record_id=calc.id, artifact_loader=store
     )
 
-    plan = fill.plan_attestation(db_session, orca_null, _attestation(owner), load_bytes=_Store())
+    plan = fill.plan_attestation(db_session, orca_null, _attestation(owner), load_bytes=store)
 
     [outcome] = [o for o in plan.outcomes if o.calculation_ref == calc.public_ref]
     assert own.public_ref in outcome.stale_assessment_refs
@@ -474,6 +484,7 @@ def test_archive_round_trip_survives_a_later_re_point(db_session, playground):
     )
 
     archive = io.BytesIO()
+    store_backing_logs()  # the archive reads every output log back from the artifact store
     write_archive(db_session, archive)
     _empty_archive_tables(db_session)
     restore_archive(db_session, io.BytesIO(archive.getvalue()))

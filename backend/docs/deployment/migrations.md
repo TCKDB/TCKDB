@@ -252,7 +252,7 @@ Public refs currently fit `String(40)`. The longest observed prefix (`nsolve`, 6
 
 ## Operator scripts
 
-Both scripts read the same `DB_*` environment variables as the API, dry-run by default, and refuse `--apply` on a database whose name is not `tckdb_test*` unless `--i-know-this-is-deployed` is also passed. Take a `pg_dump` first.
+The two `ops` scripts read the same `DB_*` environment variables as the API, dry-run by default, and refuse `--apply` on a database whose name is not `tckdb_test*` unless `--i-know-this-is-deployed` is also passed. Take a `pg_dump` first.
 
 **`backend/scripts/ops/backfill_assumed_tau.py`** judges `calc_freq_result` rows whose `imaginary_mode_tau_cm1` is NULL, the way the upload path does: from the calculation's recorded parameters, then from the assumed Hessian method for its software and level of theory. It writes only `imaginary_mode_tau_cm1` and `imaginary_mode_tau_basis`, is idempotent, and prints counts only.
 
@@ -268,6 +268,29 @@ python backend/scripts/ops/reresolve_literature_titles.py                 # dry 
 python backend/scripts/ops/reresolve_literature_titles.py --apply         # write the upgrades
 python backend/scripts/ops/reresolve_literature_titles.py --limit 50 --since 2026-10-01
 ```
+
+**`backend/scripts/check_evidence_basis.py --approval-preflight`** prints what revision `c9f3b7a1e5d2` will do to this database and writes nothing: how many review rows of statmech, thermo, kinetics, transport and network solve records get their evidence basis stamped, and how many approved rows return to `not_reviewed` because the record is not backed by calculations with an output log for every required role. `--list` names each by public ref. Run it before upgrading. It also prints:
+
+- `superseding_pairs` (with `--list`): each withdrawn record that superseded another, with the superseded record's ref, review status and evidence basis. After the upgrade no approved record stands for that subject until one of the two is approved.
+- `under_review_after_an_approval_and_not_approvable`: records approved once, under review now, that are not backed. The upgrade leaves them as they are; they cannot be approved again until backed.
+- `release_selections` (with `--list`): standing selections of a withdrawn record, by release and selection ref. One in a published release stops the upgrade; each is listed with `cited_calculations` and `approved_calculations`, the number of calculations its basis reads and how many of them are approved, which says whether attaching output files can apply. One in a draft release does not, and that draft later refuses to publish with 422 `selection_no_longer_approved` until the selection is replaced or the record is approved again.
+
+```bash
+python backend/scripts/check_evidence_basis.py --approval-preflight          # counts
+python backend/scripts/check_evidence_basis.py --approval-preflight --list   # every withdrawal by public ref
+```
+
+What the upgrade means for an instance:
+
+- The number of approved product records drops by the number of withdrawals the preflight prints. A read at the approved floor (the curated profile, an export or a selection with `min_review_status=approved`) stops showing them.
+- The upgrade stops, changing nothing, when a withdrawn record is a standing selection of a published dataset release. Either withdraw the release, or attach the missing output files so the record is backed, then upgrade. Attaching works only when the record's evidence basis is `calculations` (it cites a calculation for every required role) and those calculations are not themselves approved: an output file cannot be added to an approved calculation, the insert is refused, and the upgrade still stops. For such a record, and for one with basis `none` or `partial_calculations`, which cannot gain calculations while approved, withdrawing the release is the only way. The revision's stop message and the preflight (`published_release_selection_remedies`) say the same, and name for each record how many of its cited calculations are approved.
+- A withdrawn record that is a candidate of a published release but not selected by it does not stop the upgrade. The release still verifies; its live-divergence report then differs in `candidate_records.ndjson` and `review_history.ndjson`.
+- A superseded record can be approved again while no record that supersedes it is approved. Where the upgrade withdraws a superseding record, re-approve the superseded one if it is backed; the supersession stays recorded, and approving the superseding record later deprecates the superseded one again.
+- The downgrade drops the two CHECKs only. It restores no approval and removes no stamp or event.
+- Approving a submission approves every linked record that can be approved and leaves unbacked product records as they are. When the submission supersedes another and skipped a product record, the earlier submission's records that no record of the new one replaces stay approved and the approve response lists them in `superseded_records_kept`; deprecate them by hand once the replacement is complete. A calculation of the earlier submission that is under review is left as it is and listed in `calculations_left_in_place`. `GET /submissions/{id}` lists them in `records_awaiting_approval`; each can be approved on its own once backed. A submission whose approvable records were all approved already closes with `approved_record_count` 0.
+- Records deposited from a mechanism file (CHEMKIN, Cantera) have no calculations and cannot be approved. Export them with `min_review_status` below `approved`.
+- A reported network solve cannot be approved. A selection or export that should hold it states a floor below `approved`.
+- After the upgrade, a change that would leave an approved record without its calculations or output logs is refused with 409 `approved_record_basis_lost`. Move the record out of `approved` first.
 
 ---
 

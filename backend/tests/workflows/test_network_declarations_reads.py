@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionRecordType
 from app.db.models.network_pdep import NetworkKinetics, NetworkSolve
 from app.services.record_review import ensure_record_review, set_record_review_status
+from tests.services.scientific_read._backing import back_before_approval
 from tests.workflows.test_network_declarations import _declared_payload, _persist
 from tests.workflows.test_network_pdep_upload import _full_payload
 
@@ -26,6 +27,7 @@ def _approve(session, solve: NetworkSolve, username: str) -> None:
     session.add(actor)
     session.flush()
     ensure_record_review(session, record_type=SubmissionRecordType.network_solve, record_id=solve.id)
+    back_before_approval(session, SubmissionRecordType.network_solve, solve.id, RecordReviewStatus.approved)
     set_record_review_status(
         session,
         record_type=SubmissionRecordType.network_solve,

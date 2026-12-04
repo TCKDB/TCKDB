@@ -2,7 +2,12 @@
 """Compare each product record's stored evidence basis with the derived one. Read-only unless ``--stamp`` is given.
 
 ``--stamp`` derives every review row again and stores the result: run it after an identity merge, or whenever the
-comparison reports unstamped or stale rows.
+comparison reports stale rows. An approved record whose derived basis no longer allows approval is
+reported as ``approved_basis_lost`` and never stamped.
+
+``--approval-preflight`` prints what the revision that adds the approval checks to ``record_review`` would do to this
+database: review rows stamped, approvals withdrawn, and the dataset release selections that stop it. Read-only; exits 1
+when the revision would stop. With ``--list`` every withdrawal and selection is named by public ref.
 """
 from __future__ import annotations
 
@@ -14,7 +19,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.db.models.common import SubmissionRecordType
-from app.services.consistency.evidence_basis import STALE, compare_evidence_basis, restamp_evidence_basis
+from app.services.consistency.evidence_basis import (
+    APPROVED_BASIS_LOST,
+    STALE,
+    compare_evidence_basis,
+    restamp_evidence_basis,
+)
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 
 
@@ -38,19 +48,38 @@ def main(argv=None):
     parser.add_argument(
         "--fail-on-stale",
         action="store_true",
-        help="Exit 1 when a stored basis differs from the derived one. Unstamped records never fail the run.",
+        help=(
+            "Exit 1 when a stored basis differs from the derived one, an approved record that lost its basis "
+            "included. A record without a review row never fails the run."
+        ),
+    )
+    parser.add_argument(
+        "--approval-preflight",
+        action="store_true",
+        help="Read-only: print what the approval-check revision would stamp and withdraw; exit 1 if it would stop.",
     )
     parser.add_argument(
         "--stamp",
         action="store_true",
         help=(
-            "Write: stamp every unstamped or stale review row with the derived basis, one committed batch at a time, "
+            "Write: stamp every stale review row with the derived basis, one committed batch at a time, "
             "then compare. A changed value gets a basis_change event; review statuses are not changed."
         ),
     )
     args = parser.parse_args(argv)
+    if args.approval_preflight and (args.stamp or args.record_type):
+        parser.error("--approval-preflight reads every product type and takes neither --stamp nor --record-type")
     record_types = [SubmissionRecordType(value) for value in args.record_type] if args.record_type else None
     from app.api.deps import SessionLocal
+
+    if args.approval_preflight:
+        from app.services.evidence_basis_backfill import plan_backfill
+
+        with SessionLocal() as session:
+            plan = plan_backfill(session, batch_size=args.batch_size)
+            session.rollback()
+        print(json.dumps(plan.summary(listed=args.list), sort_keys=True))
+        return 0 if not plan.blockers else 1
 
     stamped = None
     with SessionLocal() as session:
@@ -75,7 +104,7 @@ def main(argv=None):
             for difference in report.differences
         ]
     print(json.dumps(output, sort_keys=True))
-    return 1 if args.fail_on_stale and report.of_state(STALE) else 0
+    return 1 if args.fail_on_stale and (report.of_state(STALE) or report.of_state(APPROVED_BASIS_LOST)) else 0
 
 
 if __name__ == "__main__":

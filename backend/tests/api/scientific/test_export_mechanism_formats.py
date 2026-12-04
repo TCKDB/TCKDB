@@ -549,3 +549,81 @@ def test_an_ion_is_written_with_its_charge(client, db_session, curator, fmt):
         cards = files["therm.dat"].splitlines()
         assert next(line for line in cards if line.startswith("H1 "))[24:44] == "H   1E  -1          "
         assert next(line for line in cards if line.startswith("H1O1 "))[24:44] == "O   1H   1E   1     "
+
+
+# ---------------------------------------------------------------------------
+# Records below the review floor
+# ---------------------------------------------------------------------------
+
+
+def _unapproved_world(db_session):
+    """``CC -> CCO`` in the H_Abstraction family; its two thermo records and its rate are not approved."""
+    entries = []
+    for smiles in ("CC", "CCO"):
+        entry = make_species_entry(db_session, make_species(db_session, smiles=smiles, inchi_key=next_inchi_key("RF")))
+        row = make_thermo_scalar(db_session, species_entry=entry)
+        row.phase, row.reference_pressure_bar = "gas", 1.01325
+        attach_thermo_nasa(db_session, thermo=row)
+        entries.append(entry)
+    reaction = make_reaction_entry(
+        db_session,
+        reaction=make_chem_reaction(
+            db_session, reactants=[entries[0].species], products=[entries[1].species]
+        ),
+        reactant_entries=entries[:1],
+        product_entries=entries[1:],
+    )
+    reaction.reaction_family_id = db_session.scalar(
+        text("SELECT id FROM reaction_family WHERE name = 'H_Abstraction'")
+    )
+    make_kinetics(db_session, reaction_entry=reaction, direction="forward", a=1.0e12, a_units=ArrheniusAUnits.per_s)
+    db_session.flush()
+    return entries, reaction
+
+
+_SEEDS = {
+    "reaction_refs": lambda entries, reaction: {"reaction_refs": [reaction.public_ref]},
+    "species_refs": lambda entries, reaction: {"species_refs": [entry.public_ref for entry in entries]},
+    "reaction_family": lambda entries, reaction: {"reaction_family": "H_Abstraction"},
+    "all_reactions": lambda entries, reaction: {"all_reactions": True},
+}
+
+
+@FORMATS
+@pytest.mark.parametrize("seed", sorted(_SEEDS))
+def test_an_export_emptied_by_the_review_floor_says_so_and_names_the_parameter(client, db_session, curator, fmt, seed):
+    entries, reaction = _unapproved_world(db_session)
+    body = {"seed": _SEEDS[seed](entries, reaction)}
+
+    refused = client.post(f"{EXPORT}/{fmt}", json=body)
+
+    assert refused.status_code == 422, refused.text
+    payload = refused.json()
+    assert payload["code"] == "export_no_species_entry"
+    assert payload["detail"] == (
+        "This export would hold no species: 2 of its 2 species have a thermo record, but none at or above the "
+        "review floor 'approved'. Set min_review_status lower to include records below it."
+    )
+    assert payload["context"] == {
+        "species": 2,
+        "species_entries": 0,
+        "min_review_status": "approved",
+        "species_with_thermo_below_floor": 2,
+    }
+
+    lowered = client.post(f"{EXPORT}/{fmt}", json={**body, "min_review_status": "not_reviewed"})
+    assert lowered.status_code == 200, lowered.text
+
+
+@FORMATS
+def test_an_export_with_no_thermo_at_any_floor_does_not_blame_the_floor(client, db_session, curator, fmt):
+    entry, _ = _rate(
+        db_session, [_species(db_session, "CC", thermo=False)], [_species(db_session, "CCO", thermo=False)]
+    )
+
+    refused = client.post(f"{EXPORT}/{fmt}", json={"seed": {"reaction_refs": [entry.public_ref]}})
+
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == "export_no_species_entry"
+    assert "min_review_status" not in refused.json()["detail"]
+    assert refused.json()["context"] == {"species": 2, "species_entries": 0}

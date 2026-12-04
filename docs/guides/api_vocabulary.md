@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 121 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 429 | `backend/app/api/code_catalogue.py` |
-| **total** | **769** | |
+| Refusal codes a caller can receive | 432 | `backend/app/api/code_catalogue.py` |
+| **total** | **772** | |
 
 ## How a record is named
 
@@ -778,10 +778,11 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `unknown_transition_state_entry_ref` | a thing |
 | `unknown_transport_ref` | a thing |
 
-### HTTP 409 (40 codes)
+### HTTP 409 (43 codes)
 
 | Code | Names |
 | --- | --- |
+| `approved_record_basis_lost` | a relationship — read `context` |
 | `atom_map_element_not_conserved` | a relationship — read `context` |
 | `atom_map_not_a_bijection` | a relationship — read `context` |
 | `calculation_dependency_cycle` | a relationship — read `context` |
@@ -808,6 +809,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `record_deletion_in_published_release` | a relationship — read `context` |
 | `record_immutable` | a thing |
 | `reference_conflict` | a relationship — read `context` |
+| `reference_record_not_approvable` | a relationship — read `context` |
 | `release_not_draft` | a thing |
 | `release_not_published` | a thing |
 | `release_tag_taken` | a thing |
@@ -817,6 +819,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `state_conflict` | a relationship — read `context` |
 | `statmech_subject_not_exactly_one` | a thing |
 | `submission_approval_blocked` | a relationship — read `context` |
+| `submission_has_no_approvable_record` | a relationship — read `context` |
 | `submission_rejection_blocked` | a relationship — read `context` |
 | `superseded_record_not_approvable` | a relationship — read `context` |
 | `unique_conflict` | a relationship — read `context` |

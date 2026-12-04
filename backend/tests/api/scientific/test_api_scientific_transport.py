@@ -25,6 +25,7 @@ from app.services.reproducibility_assessment import (
 from app.services.reproducibility_rubric import (
     evaluate_and_append_reproducibility,
 )
+from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_geometry_validation,
@@ -807,9 +808,11 @@ def test_search_deterministic_ordering_review_then_created(client, db_session):
         record_id=tr_a.id,
         status=RecordReviewStatus.approved,
     )
-    body = client.get(_search_url(has_source_calculations="false")).json()
+    # An approved record has source calculations, so the later record is given some too and both match the filter.
+    back_with_outputs(db_session, SubmissionRecordType.transport, tr_b.id)
+    body = client.get(_search_url(has_source_calculations="true")).json()
     refs = [r["transport"]["transport_ref"] for r in body["records"]]
-    assert refs[0] == tr_a.public_ref
+    assert refs == [tr_a.public_ref, tr_b.public_ref]
 
 
 def test_search_client_sort_rejected(client, db_session):

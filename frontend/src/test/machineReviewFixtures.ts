@@ -249,6 +249,8 @@ export function recordLink(over: Json = {}): Json {
         record_type: "kinetics",
         record_id: KINETICS_RECORD_ID,
         role: null,
+        review_status: "not_reviewed",
+        evidence_basis: "none",
         ...over,
     }
 }

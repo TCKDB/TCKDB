@@ -43,6 +43,12 @@ _ROOT_MODELS: dict[SubmissionRecordType, type[Any]] = {
 }
 
 
+def scientific_root_tables() -> dict[str, str]:
+    """Record type name -> the table holding the roots whose review row the database guards."""
+
+    return {record_type.value: model.__table__.name for record_type, model in _ROOT_MODELS.items()}
+
+
 def is_accepted_science_type(record_type: SubmissionRecordType) -> bool:
     """Return whether v1 immutability covers ``record_type``."""
 

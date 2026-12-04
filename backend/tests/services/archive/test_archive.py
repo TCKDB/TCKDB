@@ -41,6 +41,7 @@ from app.services.archive.registry import (
     validate_registry,
 )
 from app.services.calculation_resolution import resolve_execution_environment_manifest
+from tests.services.scientific_read._backing import BACKING_LOGS, review_basis
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_geometry_atoms,
@@ -285,6 +286,7 @@ def test_archive_round_trip_preserves_rows_and_artifact_bytes(db_session, monkey
         reviewed_at=datetime(2025, 3, 4, 5, 6, 7),
         first_approved_at=old_first_approved_at,
         created_by=actor.id,
+        **review_basis(db_session, SubmissionRecordType.thermo, thermo.id),
     )
     new_review = RecordReview(
         record_type=SubmissionRecordType.thermo,
@@ -294,6 +296,7 @@ def test_archive_round_trip_preserves_rows_and_artifact_bytes(db_session, monkey
         reviewed_at=new_first_approved_at,
         first_approved_at=new_first_approved_at,
         created_by=actor.id,
+        **review_basis(db_session, SubmissionRecordType.thermo, replacement_thermo.id),
     )
     db_session.add_all([old_review, new_review])
     db_session.flush()
@@ -361,7 +364,7 @@ def test_archive_round_trip_preserves_rows_and_artifact_bytes(db_session, monkey
     monkeypatch.setattr(
         archive_core,
         "load_artifact_bytes",
-        lambda sha256, *, expected_bytes=None: artifact_content,
+        lambda sha256, *, expected_bytes=None: BACKING_LOGS.get(sha256, artifact_content),
     )
     first = io.BytesIO()
     second = io.BytesIO()
@@ -371,13 +374,16 @@ def test_archive_round_trip_preserves_rows_and_artifact_bytes(db_session, monkey
     assert archive_bytes == second.getvalue()
     assert manifest["format"] == {"name": "tckdb.archive", "version": 1}
     assert manifest["rows"]["count"] > 0
-    assert manifest["blobs"] == [
-        {
-            "path": f"blobs/{artifact_sha}",
-            "sha256": artifact_sha,
-            "bytes": len(artifact_content),
-        }
-    ]
+    # The deposited artifact, and the output logs the two reviewed thermo records are backed by.
+    backing = db_session.scalars(
+        text("SELECT sha256 FROM calculation_artifact WHERE sha256 <> :sha"), {"sha": artifact_sha}
+    ).all()
+    assert len(backing) == 4
+    assert manifest["blobs"] == sorted(
+        [{"path": f"blobs/{artifact_sha}", "sha256": artifact_sha, "bytes": len(artifact_content)}]
+        + [{"path": f"blobs/{sha}", "sha256": sha, "bytes": len(BACKING_LOGS[sha])} for sha in backing],
+        key=lambda blob: blob["path"],
+    )
 
     restored_objects: dict[str, bytes] = {}
 
@@ -390,8 +396,8 @@ def test_archive_round_trip_preserves_rows_and_artifact_bytes(db_session, monkey
     report = restore_archive(db_session, io.BytesIO(archive_bytes))
 
     assert report.rows_restored == manifest["rows"]["count"]
-    assert report.blobs_restored == 1
-    assert restored_objects == {artifact_sha: artifact_content}
+    assert report.blobs_restored == 5
+    assert restored_objects == {artifact_sha: artifact_content, **{sha: BACKING_LOGS[sha] for sha in backing}}
     assert db_session.scalar(select(func.count()).select_from(ApiKey)) == 0
 
     restored_actor = db_session.get(AppUser, original["actor_id"])

@@ -395,7 +395,13 @@ def test_a_reported_solve_needs_no_computed_inputs_to_be_assessed(db_session, wo
     """No state energies, barriers or transition-state evidence are fabricated or demanded of a literature solve."""
     from app.db.models.common import NetworkSolveKind
 
-    solve = add_solve(db_session, world, fits=[fit_spec("assoc")], kind=NetworkSolveKind.reported)
+    solve = add_solve(
+        db_session,
+        world,
+        fits=[fit_spec("assoc")],
+        kind=NetworkSolveKind.reported,
+        review=RecordReviewStatus.under_review,
+    )
     a = only(assess(db_session, channel_request(world)))
     assert a.physically_eligible and a.solve_ref == solve.public_ref
     assert solve.state_energies == [] and solve.channel_barriers == [] and solve.source_calculations == []

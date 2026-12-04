@@ -41,6 +41,7 @@ from tests.api.test_api_admin_record_deletion import (
 from tests.api.test_api_kinetics_declarations import _standalone
 from tests.api.test_api_provenance_warnings import _thermo_payload
 from tests.api.test_api_transport_upload import _transport_payload
+from tests.services.scientific_read._backing import back_submission
 from tests.services.scientific_read._factories import (
     attach_input_geometry,
     attach_sp_result,
@@ -477,9 +478,11 @@ def test_a_deleted_records_submission_still_reads_lists_the_rest_and_can_be_deci
     assert client.get(f"/api/v1/submissions/{submission_id}/audit-events").status_code == 200
 
     # What is left can be approved: the curator approves it and every remaining link moves to approved.
+    back_submission(db_session, submission_id)  # approval needs every product record backed by logged calculations
     login_as(_api_curator_user)
     approved = client.post(f"/api/v1/submissions/{submission_id}/approve")
     assert approved.status_code == 200, approved.json()
+    assert approved.json()["skipped_records"] == []
     statuses = set(db_session.scalars(text("SELECT status::text FROM record_review WHERE record_type <> 'artifact'")))
     assert statuses == {RecordReviewStatus.approved.value}
     assert submission_ref

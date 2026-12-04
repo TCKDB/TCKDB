@@ -32,11 +32,16 @@ group) are refused only to their sole depositor, judged on the review row's
 uploaders. Every other record is refused to its depositor, judged on its own
 ``created_by`` and the review row's (linked uploaders only when both are NULL).
 Other transitions a creator can perform if they have the curator/admin role.
+
+Evidence basis guard: a statmech, thermo, kinetics, transport or network solve
+record moves to ``approved`` only when its evidence basis, derived again inside
+the transaction, is ``calculations_with_outputs``
+(``reference_record_not_approvable``, 409). Every other status stays open to it.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
@@ -49,18 +54,26 @@ from app.db.models.app_user import AppUser
 from app.db.models.calculation import CalculationArtifact
 from app.db.models.common import (
     AppUserRole,
+    EvidenceBasis,
     RecordReviewEventKind,
     RecordReviewStatus,
     SubmissionRecordType,
+    SubmissionStatus,
 )
 from app.db.models.record_review import RecordReview, RecordReviewEvent
 from app.db.models.scientific_record_supersession import ScientificRecordSupersession
 from app.db.models.submission import Submission, SubmissionRecordLink
-from app.services.accepted_science import lock_scientific_records
+from app.services.accepted_science import scientific_root_tables, supersession_subject
 from app.services.deposit_warnings import note_deposit_targets
-from app.services.evidence_basis import stamp_evidence_basis
+from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES, derive_basis, stamp_evidence_basis
+from app.services.evidence_basis_recheck import (
+    calculations_read_by,
+    dependents_of_calculations,
+    recheck_records,
+)
 from app.services.record_models import RECORD_MODELS
 from app.services.record_refs import resolve_record_public_refs
+from app.services.review_row_locks import lock_record_roots, lock_reviews
 
 _CURATION_ROLES = frozenset({AppUserRole.curator, AppUserRole.admin})
 
@@ -273,8 +286,13 @@ def _insert_or_adopt_review(
     submission_id: Optional[int],
     created_by: Optional[int],
     note: Optional[str],
+    evidence_basis: Optional[EvidenceBasis] = None,
 ) -> tuple[RecordReview, bool]:
     """Create the review row for one record, or adopt a concurrent one.
+
+    A product record's row is inserted with its evidence basis: ``evidence_basis``
+    when the caller derived it, otherwise derived here (``none`` when the record
+    does not exist).
 
     Returns ``(review, created)``. ``created`` is ``False`` when another
     transaction got there first — the caller must then *not* append a
@@ -327,6 +345,11 @@ def _insert_or_adopt_review(
         "created_by": created_by,
         "note": note,
     }
+    if record_type in PRODUCT_RECORD_TYPES:
+        if evidence_basis is None:
+            evidence_basis = derive_basis(session, record_type, [record_id]).get(record_id, EvidenceBasis.none)
+        values["evidence_basis"] = evidence_basis
+        values["basis_checked_at"] = _now_naive_utc()
     # ``session.execute`` autoflushes, so anything the caller has pending —
     # the upload's scientific rows — is INSERTed before this statement and is
     # never entangled with it.
@@ -364,12 +387,13 @@ def ensure_record_review(
     submission_id: Optional[int] = None,
     created_by: Optional[int] = None,
     note: Optional[str] = None,
-    stamp: bool = True,
+    evidence_basis: Optional[EvidenceBasis] = None,
 ) -> RecordReview:
     """Idempotently ensure a review row exists for ``(record_type, record_id)``.
 
-    A row created here for a product record gets its evidence basis stamped;
-    ``stamp=False`` is for a caller that stamps its whole batch itself.
+    A row created here for a product record carries its evidence basis from
+    the insert on; ``evidence_basis`` is for a caller that derived its whole
+    batch itself.
 
     First call inserts. Subsequent calls return the existing row unchanged
     — this helper does not mutate ``status`` once written. Use
@@ -410,6 +434,7 @@ def ensure_record_review(
         submission_id=submission_id,
         created_by=created_by,
         note=note,
+        evidence_basis=evidence_basis,
     )
     if not created:
         # Someone else created it; ``record_review_event`` is append-only
@@ -425,9 +450,476 @@ def ensure_record_review(
         actor_user_id=created_by,
         reason=note,
     )
-    if stamp:
-        stamp_evidence_basis(session, [review])
     return review
+
+
+def approved_successors(
+    session: Session, record_type: SubmissionRecordType, record_ids: Iterable[int]
+) -> dict[int, int]:
+    """Each given record that a currently approved record supersedes -> that record.
+
+    The supersession chain is followed to its end; the nearest approved record
+    on it is the one returned. A record with no approved record after it is absent.
+    """
+    edge = ScientificRecordSupersession
+    chain: dict[int, int] = {}
+    frontier = set(record_ids)
+    while frontier:
+        found = dict(
+            session.execute(
+                select(edge.superseded_record_id, edge.superseding_record_id).where(
+                    edge.record_type == record_type, edge.superseded_record_id.in_(sorted(frontier))
+                )
+            ).all()
+        )
+        chain.update(found)
+        frontier = set(found.values()) - set(chain)
+    if not chain:
+        return {}
+    approved = set(
+        session.scalars(
+            select(RecordReview.record_id).where(
+                RecordReview.record_type == record_type,
+                RecordReview.record_id.in_(sorted(set(chain.values()))),
+                RecordReview.status == RecordReviewStatus.approved,
+            )
+        )
+    )
+    out: dict[int, int] = {}
+    for record_id in record_ids:
+        cursor, seen = chain.get(record_id), {record_id}
+        while cursor is not None and cursor not in seen:
+            if cursor in approved:
+                out[record_id] = cursor
+                break
+            seen.add(cursor)
+            cursor = chain.get(cursor)
+    return out
+
+
+def records_replaced_through_submissions(
+    session: Session,
+    keys: Iterable[_RecordKey],
+    *,
+    submission_ids: Iterable[int] | None = None,
+) -> dict[_RecordKey, list[int]]:
+    """Per product record, the records it replaces because a submission linking it supersedes theirs.
+
+    They are the records of the same type and subject linked to a submission
+    that one of the record's submissions supersedes, directly or through a
+    chain. A record's submissions are ``submission_ids`` when given, else the
+    approved submissions linking it. A record that replaces none, or whose
+    type carries no evidence basis, is absent. Ids are sorted. The number of
+    statements does not grow with the number of records.
+    """
+    products = _by_type(key for key in keys if key[0] in PRODUCT_RECORD_TYPES)
+    if not products:
+        return {}
+    link = SubmissionRecordLink
+    starts: dict[_RecordKey, set[int]] = {}
+    if submission_ids is None:
+        for record_type, record_id, submission_id in session.execute(
+            select(link.record_type, link.record_id, link.submission_id)
+            .join(Submission, Submission.id == link.submission_id)
+            .where(
+                Submission.status == SubmissionStatus.approved,
+                or_(*(and_(link.record_type == t, link.record_id.in_(sorted(ids))) for t, ids in products.items())),
+            )
+        ):
+            starts.setdefault((record_type, record_id), set()).add(submission_id)
+    else:
+        given = set(submission_ids)
+        starts = {(t, i): set(given) for t, ids in products.items() for i in ids}
+    parent: dict[int, int | None] = {}
+    frontier = set().union(*starts.values()) if starts else set()
+    while frontier:
+        found = dict(
+            session.execute(
+                select(Submission.id, Submission.supersedes_submission_id).where(Submission.id.in_(sorted(frontier)))
+            ).all()
+        )
+        parent.update(found)
+        frontier = {old for old in found.values() if old is not None and old not in parent}
+
+    def superseded(submission_id: int) -> set[int]:
+        out: set[int] = set()
+        cursor = parent.get(submission_id)
+        while cursor is not None and cursor not in out:
+            out.add(cursor)
+            cursor = parent.get(cursor)
+        return out
+
+    earlier = {key: set().union(*(superseded(i) for i in ids)) for key, ids in starts.items()}
+    every = set().union(*earlier.values()) if earlier else set()
+    if not every:
+        return {}
+    linked: dict[SubmissionRecordType, dict[int, set[int]]] = {}
+    for submission_id, record_type, record_id in session.execute(
+        select(link.submission_id, link.record_type, link.record_id).where(
+            link.submission_id.in_(sorted(every)), link.record_type.in_(sorted(products, key=lambda t: t.value))
+        )
+    ):
+        linked.setdefault(record_type, {}).setdefault(record_id, set()).add(submission_id)
+    out: dict[_RecordKey, list[int]] = {}
+    for record_type, candidates in linked.items():
+        model = RECORD_MODELS[record_type]
+        rows = session.scalars(select(model).where(model.id.in_(sorted(set(candidates) | products[record_type])))).all()
+        subjects = {row.id: supersession_subject(row, record_type) for row in rows}
+        for record_id in products[record_type]:
+            key = (record_type, record_id)
+            replaced = sorted(
+                other
+                for other, submissions in candidates.items()
+                if other != record_id
+                and submissions & earlier.get(key, set())
+                and other in subjects
+                and subjects[other] == subjects.get(record_id)
+            )
+            if replaced:
+                out[key] = replaced
+    return out
+
+
+def records_replacing_through_submissions(
+    session: Session, keys: Iterable[_RecordKey]
+) -> dict[_RecordKey, list[int]]:
+    """Per product record, the records that replace it because an approved submission supersedes one linking it.
+
+    They are the records of the same type and subject linked to an approved
+    submission that supersedes, directly or through a chain, a submission
+    linking the record, whatever the status of either. A record that nothing
+    replaces, or whose type carries no evidence basis, is absent. Ids are
+    sorted. The number of statements does not grow with the number of records.
+    """
+    products = _by_type(key for key in keys if key[0] in PRODUCT_RECORD_TYPES)
+    if not products:
+        return {}
+    link = SubmissionRecordLink
+    starts: dict[_RecordKey, set[int]] = {}
+    for record_type, record_id, submission_id in session.execute(
+        select(link.record_type, link.record_id, link.submission_id).where(
+            or_(*(and_(link.record_type == t, link.record_id.in_(sorted(ids))) for t, ids in products.items()))
+        )
+    ):
+        starts.setdefault((record_type, record_id), set()).add(submission_id)
+    if not starts:
+        return {}
+    children: dict[int, set[int]] = {}
+    approved: set[int] = set()
+    seen = set().union(*starts.values())
+    frontier = set(seen)
+    while frontier:
+        found = session.execute(
+            select(Submission.id, Submission.supersedes_submission_id, Submission.status).where(
+                Submission.supersedes_submission_id.in_(sorted(frontier))
+            )
+        ).all()
+        frontier = set()
+        for submission_id, parent_id, status in found:
+            children.setdefault(parent_id, set()).add(submission_id)
+            if status is SubmissionStatus.approved:
+                approved.add(submission_id)
+            if submission_id not in seen:
+                seen.add(submission_id)
+                frontier.add(submission_id)
+
+    def later(submission_id: int) -> set[int]:
+        out: set[int] = set()
+        pending = [submission_id]
+        while pending:
+            for child in children.get(pending.pop(), ()):
+                if child not in out:
+                    out.add(child)
+                    pending.append(child)
+        return out
+
+    eligible = {key: set().union(*(later(i) for i in ids)) & approved for key, ids in starts.items()}
+    every = set().union(*eligible.values())
+    if not every:
+        return {}
+    linked: dict[SubmissionRecordType, dict[int, set[int]]] = {}
+    for submission_id, record_type, record_id in session.execute(
+        select(link.submission_id, link.record_type, link.record_id).where(
+            link.submission_id.in_(sorted(every)), link.record_type.in_(sorted(products, key=lambda t: t.value))
+        )
+    ):
+        linked.setdefault(record_type, {}).setdefault(record_id, set()).add(submission_id)
+    out: dict[_RecordKey, list[int]] = {}
+    for record_type, candidates in linked.items():
+        model = RECORD_MODELS[record_type]
+        rows = session.scalars(select(model).where(model.id.in_(sorted(set(candidates) | products[record_type])))).all()
+        subjects = {row.id: supersession_subject(row, record_type) for row in rows}
+        for record_id in products[record_type]:
+            key = (record_type, record_id)
+            replacing = sorted(
+                other
+                for other, submissions in candidates.items()
+                if other != record_id
+                and submissions & eligible.get(key, set())
+                and other in subjects
+                and subjects[other] == subjects.get(record_id)
+            )
+            if replacing:
+                out[key] = replacing
+    return out
+
+
+def calculations_carried_by(session: Session, keys: Iterable[_RecordKey]) -> dict[_RecordKey, set[int]]:
+    """Per product record, the calculations its basis reads that a submission linking the record also links.
+
+    A record that carries none is absent. The number of statements does not
+    grow with the number of records.
+    """
+    products = _by_type(key for key in keys if key[0] in PRODUCT_RECORD_TYPES)
+    if not products:
+        return {}
+    read = calculations_read_by(session, products)
+    every = set().union(*read.values())
+    if not every:
+        return {}
+    link = SubmissionRecordLink
+    submissions: dict[_RecordKey, set[int]] = {}
+    for record_type, record_id, submission_id in session.execute(
+        select(link.record_type, link.record_id, link.submission_id).where(
+            or_(*(and_(link.record_type == t, link.record_id.in_(sorted(ids))) for t, ids in products.items()))
+        )
+    ):
+        submissions.setdefault((record_type, record_id), set()).add(submission_id)
+    linked: dict[int, set[int]] = {}
+    for calculation_id, submission_id in session.execute(
+        select(link.record_id, link.submission_id).where(
+            link.record_type == SubmissionRecordType.calculation, link.record_id.in_(sorted(every))
+        )
+    ):
+        linked.setdefault(calculation_id, set()).add(submission_id)
+    out = {
+        key: {c for c in calculations if linked.get(c, set()) & submissions.get(key, set())}
+        for key, calculations in read.items()
+    }
+    return {key: calculations for key, calculations in out.items() if calculations}
+
+
+@dataclass(frozen=True)
+class ReviewChains:
+    """What a set of records stands next to: supersession edges and the records each replaces through submissions.
+
+    ``replacing`` holds, per record, the records of the same type and subject that an approved superseding
+    submission links. ``carried`` holds, per record a record replaces through submissions, the calculations of
+    its earlier submissions that its basis reads.
+    """
+
+    predecessor: dict[_RecordKey, _RecordKey]
+    replaced: dict[_RecordKey, list[int]]
+    replacing: dict[_RecordKey, list[int]] = field(default_factory=dict)
+    carried: dict[_RecordKey, set[int]] = field(default_factory=dict)
+
+    @property
+    def superseded(self) -> set[_RecordKey]:
+        """The records with a supersession edge to a later record."""
+        return set(self.predecessor.values())
+
+    def predecessors(self, key: _RecordKey) -> list[_RecordKey]:
+        """Every record before ``key`` on its supersession chain, nearest first."""
+        out: list[_RecordKey] = []
+        cursor = self.predecessor.get(key)
+        while cursor is not None and cursor not in out and cursor != key:
+            out.append(cursor)
+            cursor = self.predecessor.get(cursor)
+        return out
+
+    def replaced_by(self, key: _RecordKey) -> set[_RecordKey]:
+        """The records an approval of ``key`` replaces."""
+        return set(self.predecessors(key)) | {(key[0], record_id) for record_id in self.replaced.get(key, [])}
+
+
+def lock_review_chains(
+    session: Session,
+    keys: Iterable[_RecordKey],
+    *,
+    through_submissions: Iterable[int] | None = None,
+    also: Iterable[_RecordKey] = (),
+) -> ReviewChains:
+    """Lock the review rows an approval of ``keys`` judges or changes, before it reads them.
+
+    Those of the records themselves, of every record on their supersession
+    chains, of the records they replace through submissions, of the records
+    that replace them that way, and of the calculations the replaced records
+    carry. Two approvals on one chain therefore run one after the other. The
+    rows are locked by one statement, ordered by record type and id, after the
+    roots of all of them. ``through_submissions`` names the submissions whose
+    records replace others although they are not yet approved, and ``also``
+    the records the caller will change next, which are locked with the rest.
+
+    :raises DomainError: when a record of ``keys`` does not exist.
+    """
+    keys = list(dict.fromkeys(keys))
+    edge = ScientificRecordSupersession
+    predecessor: dict[_RecordKey, _RecordKey] = {}
+    seen: set[_RecordKey] = set(keys)
+    frontier = set(keys)
+    while frontier:
+        rows = session.execute(
+            select(edge.record_type, edge.superseded_record_id, edge.superseding_record_id).where(
+                or_(
+                    *(
+                        and_(
+                            edge.record_type == record_type,
+                            or_(
+                                edge.superseded_record_id.in_(sorted(ids)),
+                                edge.superseding_record_id.in_(sorted(ids)),
+                            ),
+                        )
+                        for record_type, ids in _by_type(frontier).items()
+                    )
+                )
+            )
+        ).all()
+        found: set[_RecordKey] = set()
+        for record_type, old_id, new_id in rows:
+            predecessor[(record_type, new_id)] = (record_type, old_id)
+            found |= {(record_type, old_id), (record_type, new_id)}
+        frontier = found - seen
+        seen |= frontier
+    replaced = records_replaced_through_submissions(session, keys, submission_ids=through_submissions)
+    replacing = records_replacing_through_submissions(session, keys)
+    for found_ids in (replaced, replacing):
+        for key, ids in found_ids.items():
+            seen |= {(key[0], record_id) for record_id in ids}
+    carried = calculations_carried_by(
+        session, {(key[0], record_id) for key, ids in replaced.items() for record_id in ids}
+    )
+    for calculations in carried.values():
+        seen |= {(SubmissionRecordType.calculation, calculation_id) for calculation_id in calculations}
+    seen |= set(also)
+    found = lock_record_roots(session, seen)
+    for key in keys:
+        if key[0].value in scientific_root_tables() and key not in found:
+            raise DomainError(f"the requested {key[0].value} record does not exist")
+    lock_reviews(session, seen, roots=False)
+    return ReviewChains(predecessor=predecessor, replaced=replaced, replacing=replacing, carried=carried)
+
+
+def _deprecate_replaced(
+    session: Session, approved: Iterable[_RecordKey], chains: ReviewChains, actor: AppUser
+) -> None:
+    """Deprecate every approved record that one of the newly ``approved`` records replaces.
+
+    A record replaced through a submission takes with it the calculations of that submission that its basis
+    reads, unless another record that is not deprecated reads them too, as a submission approval does.
+    """
+    candidates: set[_RecordKey] = set()
+    through: set[_RecordKey] = set()
+    for key in approved:
+        candidates |= chains.replaced_by(key)
+        through |= {(key[0], record_id) for record_id in chains.replaced.get(key, [])}
+    grouped = _by_type(candidates)
+    if not grouped:
+        return
+    standing = session.execute(
+        select(RecordReview.record_type, RecordReview.record_id)
+        .where(
+            RecordReview.status == RecordReviewStatus.approved,
+            or_(
+                *(
+                    and_(RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(ids)))
+                    for record_type, ids in grouped.items()
+                )
+            ),
+        )
+        .order_by(RecordReview.record_type, RecordReview.record_id)
+    ).all()
+    leaving = {(record_type, record_id) for record_type, record_id in standing} & through
+    calculations = set().union(*(chains.carried.get(key, set()) for key in leaving)) if leaving else set()
+    movable: set[int] = set()
+    left: dict[int, RecordReviewStatus] = {}
+    if calculations:
+        readers = dependents_of_calculations(session, calculations)
+        live = {
+            key
+            for key in approved_or_open(
+                session, ((record_type, record_id) for record_type, ids in readers.items() for record_id in ids)
+            )
+            if key not in leaving
+        }
+        held = set().union(*calculations_read_by(session, _by_type(live)).values()) if live else set()
+        statuses = dict(
+            session.execute(
+                select(RecordReview.record_id, RecordReview.status).where(
+                    RecordReview.record_type == SubmissionRecordType.calculation,
+                    RecordReview.record_id.in_(sorted(calculations - held)),
+                )
+            ).all()
+        )
+        for calculation_id, current in statuses.items():
+            if RecordReviewStatus.deprecated in _ALLOWED_TRANSITIONS.get(current, frozenset()):
+                movable.add(calculation_id)
+            elif current is not RecordReviewStatus.deprecated:
+                left[calculation_id] = current
+    left_refs = resolve_record_public_refs(
+        session, [(SubmissionRecordType.calculation, calculation_id) for calculation_id in sorted(left)]
+    )
+    for record_type, record_id in standing:
+        stays = sorted(
+            left_refs[(SubmissionRecordType.calculation, calculation_id)]
+            for calculation_id in chains.carried.get((record_type, record_id), set()) & set(left)
+            if (SubmissionRecordType.calculation, calculation_id) in left_refs
+        )
+        set_record_review_status(
+            session,
+            record_type=record_type,
+            record_id=record_id,
+            status=RecordReviewStatus.deprecated,
+            actor=actor,
+            note="Deprecated by the approval of the record that supersedes it."
+            + (f" Calculations left as they are, under review: {', '.join(stays)}." if stays else ""),
+            reviews_locked=True,
+        )
+    for calculation_id in sorted(movable):
+        set_record_review_status(
+            session,
+            record_type=SubmissionRecordType.calculation,
+            record_id=calculation_id,
+            status=RecordReviewStatus.deprecated,
+            actor=actor,
+            note="Deprecated by the approval of the record that supersedes the record it backs.",
+            reviews_locked=True,
+        )
+
+
+def approved_or_open(session: Session, keys: Iterable[_RecordKey]) -> set[_RecordKey]:
+    """The keys whose review status is neither ``deprecated`` nor ``rejected``, a record with no row among them."""
+    keys = set(keys)
+    grouped = _by_type(keys)
+    if not grouped:
+        return set()
+    closed = {
+        (record_type, record_id)
+        for record_type, record_id in session.execute(
+            select(RecordReview.record_type, RecordReview.record_id).where(
+                RecordReview.status.in_((RecordReviewStatus.deprecated, RecordReviewStatus.rejected)),
+                or_(
+                    *(
+                        and_(RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(ids)))
+                        for record_type, ids in grouped.items()
+                    )
+                ),
+            )
+        )
+    }
+    return keys - closed
+
+
+def approved_replacements(session: Session, keys: Iterable[_RecordKey]) -> dict[_RecordKey, int]:
+    """Each given product record that a currently approved record replaces through submissions -> the newest such record."""
+    replacing = records_replacing_through_submissions(session, keys)
+    if not replacing:
+        return {}
+    standing = approved_among(session, ((key[0], record_id) for key, ids in replacing.items() for record_id in ids))
+    return {
+        key: max(record_id for record_id in ids if (key[0], record_id) in standing)
+        for key, ids in replacing.items()
+        if any((key[0], record_id) in standing for record_id in ids)
+    }
 
 
 def split_superseded_targets(
@@ -435,7 +927,8 @@ def split_superseded_targets(
 ) -> tuple[list[RecordRef], list[dict[str, str]]]:
     """Split ``targets`` into ``(approvable, skipped)`` for a bulk approval.
 
-    ``skipped`` are the targets with an outgoing supersession edge, each as
+    ``skipped`` are the targets a currently approved record supersedes, by an
+    edge or because a submission replaces their submission, each as
     ``{record_type, record_ref, superseded_by_ref}`` (public refs only; a ref is
     omitted for a type that has none). Submission approval leaves them as they
     are (deprecated) rather than re-approving them, which the single-record
@@ -443,18 +936,12 @@ def split_superseded_targets(
     """
     targets = list(targets)
     successors: dict[tuple[SubmissionRecordType, int], int] = {}
-    for record_type in {t.record_type for t in targets}:
+    for record_type in sorted({t.record_type for t in targets}, key=lambda kind: kind.value):
         ids = [t.record_id for t in targets if t.record_type is record_type]
-        for old_id, new_id in session.execute(
-            select(
-                ScientificRecordSupersession.superseded_record_id,
-                ScientificRecordSupersession.superseding_record_id,
-            ).where(
-                ScientificRecordSupersession.record_type == record_type,
-                ScientificRecordSupersession.superseded_record_id.in_(ids),
-            )
-        ):
+        for old_id, new_id in approved_successors(session, record_type, ids).items():
             successors[(record_type, old_id)] = new_id
+    for key, new_id in approved_replacements(session, [(t.record_type, t.record_id) for t in targets]).items():
+        successors.setdefault(key, new_id)
     approvable: list[RecordRef] = []
     skipped: list[dict[str, str]] = []
     if not successors:
@@ -479,24 +966,25 @@ def split_superseded_targets(
 
 
 def _refuse_superseded_approval(
-    session: Session, record_type: SubmissionRecordType, record_id: int
+    session: Session, record_type: SubmissionRecordType, record_id: int, chains: ReviewChains
 ) -> None:
-    """Refuse approving a record that has an outgoing supersession edge.
+    """Refuse approving a record that a currently approved record replaces.
 
-    Supersession is the correction path: the superseded record is deprecated
-    and the successor stands. Re-approving the predecessor would make it
-    curated-visible again with a notice naming a successor that may be hidden.
+    A record replaces another by a supersession edge, or because a submission
+    that supersedes the other's submission links it for the same subject.
+    Supersession is the correction path: the replaced record is deprecated and
+    the replacement stands. While no such record is approved, the record can
+    be approved again; an edge stays.
     Only the ``approved`` target is guarded; ``under_review``, ``rejected`` and
     ``deprecated`` stay open, so a curator can still re-review or reject it.
     """
-    successor_id = session.scalar(
-        select(ScientificRecordSupersession.superseding_record_id)
-        .where(
-            ScientificRecordSupersession.record_type == record_type,
-            ScientificRecordSupersession.superseded_record_id == record_id,
-        )
-        .limit(1)
-    )
+    key = (record_type, record_id)
+    successor_id = None
+    if key in chains.superseded:
+        successor_id = approved_successors(session, record_type, [record_id]).get(record_id)
+    if successor_id is None and chains.replacing.get(key):
+        standing = approved_among(session, [(record_type, other) for other in chains.replacing[key]])
+        successor_id = max((other for other in chains.replacing[key] if (record_type, other) in standing), default=None)
     if successor_id is None:
         return
     refs = resolve_record_public_refs(
@@ -508,11 +996,85 @@ def _refuse_superseded_approval(
     if (record_type, successor_id) in refs:
         context["superseded_by_ref"] = refs[(record_type, successor_id)]
     raise RecordReviewConflict(
-        "superseded_record_not_approvable: this record has been replaced by a "
-        "correction and cannot be approved again; approve the record that "
-        "superseded it instead.",
+        "superseded_record_not_approvable: this record has been replaced by an "
+        "approved correction and cannot be approved again while that record is "
+        "approved.",
         context=context,
     )
+
+
+def unapprovable_entry(
+    record_type: SubmissionRecordType, record_ref: Optional[str], basis: Optional[EvidenceBasis]
+) -> dict[str, str]:
+    """``{record_type, record_ref, evidence_basis}`` of a record its basis keeps from approval; public ref only."""
+    entry = {"record_type": record_type.value}
+    if record_ref is not None:
+        entry["record_ref"] = record_ref
+    entry["evidence_basis"] = (basis or EvidenceBasis.none).value
+    return entry
+
+
+def _refuse_unapprovable_basis(session: Session, review: RecordReview, *, rechecked: bool) -> None:
+    """Refuse approving a product record whose evidence basis is not approvable.
+
+    The basis is derived again first, and a stored value that differs is
+    replaced with its ``basis_change`` event, unless the caller did so for its
+    whole batch (``rechecked``). The stored value is judged either way.
+    """
+    if review.record_type not in PRODUCT_RECORD_TYPES:
+        return
+    if not rechecked:
+        recheck_records(session, {review.record_type: [review.record_id]})
+    if review.evidence_basis in APPROVABLE_BASES:
+        return
+    key = (review.record_type, review.record_id)
+    raise RecordReviewConflict(
+        "reference_record_not_approvable: only a record backed by calculations with output files for every "
+        "required role can be approved; this record can still be rejected or deprecated.",
+        context=unapprovable_entry(
+            review.record_type, resolve_record_public_refs(session, [key]).get(key), review.evidence_basis
+        ),
+    )
+
+
+def split_unapprovable_targets(
+    session: Session, targets: Iterable[RecordRef]
+) -> tuple[list[RecordRef], list[dict[str, str]]]:
+    """Split ``targets`` into ``(approvable, skipped)`` by evidence basis, for a submission approval.
+
+    The basis of every product target is derived again; a review row whose
+    stored value differs is stamped with its ``basis_change`` event.
+    ``skipped`` are the product targets whose basis is not approvable, each as
+    ``{record_type, record_ref, evidence_basis}`` (public refs only). A target
+    of any other record type is approvable. Order is preserved.
+    """
+    targets = list(targets)
+    products: dict[SubmissionRecordType, set[int]] = {}
+    for target in targets:
+        if target.record_type in PRODUCT_RECORD_TYPES:
+            products.setdefault(target.record_type, set()).add(target.record_id)
+    if not products:
+        return targets, []
+    recheck_records(session, products)
+    bases: dict[_RecordKey, EvidenceBasis] = {}
+    for record_type, ids in products.items():
+        for record_id, basis in derive_basis(session, record_type, ids).items():
+            bases[(record_type, record_id)] = basis
+    refused = [
+        (t.record_type, t.record_id)
+        for t in targets
+        if t.record_type in PRODUCT_RECORD_TYPES and bases.get((t.record_type, t.record_id)) not in APPROVABLE_BASES
+    ]
+    refs = resolve_record_public_refs(session, refused)
+    approvable: list[RecordRef] = []
+    skipped: list[dict[str, str]] = []
+    for target in targets:
+        key = (target.record_type, target.record_id)
+        if key in refused:
+            skipped.append(unapprovable_entry(key[0], refs.get(key), bases.get(key)))
+        else:
+            approvable.append(target)
+    return approvable, skipped
 
 
 #: Identities several accounts deposit against: refused to their sole depositor only.
@@ -663,6 +1225,9 @@ def set_record_review_status(
     submission_id: Optional[int] = None,
     note: Optional[str] = None,
     restamp_exempt: bool = False,
+    basis_rechecked: bool = False,
+    chains: Optional[ReviewChains] = None,
+    reviews_locked: bool = False,
 ) -> RecordReview:
     """Curator/admin-gated transition of one record's review status.
 
@@ -680,7 +1245,13 @@ def set_record_review_status(
     type is judged on its own ``created_by`` and the review row's, falling
     back to linked uploaders only when both are NULL, and refused to any
     depositor. ``restamp_exempt`` (the bulk submission path) returns an
-    already-approved record untouched. Other
+    already-approved record untouched. A product record is approved only on an
+    approvable evidence basis (``reference_record_not_approvable``, 409);
+    ``basis_rechecked`` says the caller derived the basis of its whole batch
+    again in this transaction, and ``reviews_locked`` that it holds the roots and review rows of its whole batch. An approval locks the review rows of the
+    record's supersession chain before it judges them, and deprecates the
+    approved records it replaces; ``chains`` says the caller holds those locks
+    for its whole batch and deprecates afterwards. Other
     transitions are allowed for the creator if they meet the role check --
     self-deprecation and self-reopening are different trust problems than
     self-approval and are not blocked here.
@@ -714,7 +1285,14 @@ def set_record_review_status(
                 to_status=RecordReviewStatus.not_reviewed,
                 actor_user_id=None,
             )
-            stamp_evidence_basis(session, [existing])
+
+    own_chains: Optional[ReviewChains] = None
+    if status is RecordReviewStatus.approved and chains is None:
+        own_chains = lock_review_chains(session, [(record_type, record_id)])
+    elif chains is None and not reviews_locked:
+        # Whatever the target status: the database takes the record's root when its review row is updated, so the
+        # root and the row are locked here, in the one order, before the row is touched.
+        lock_reviews(session, [(record_type, record_id)])
 
     if (
         restamp_exempt
@@ -739,10 +1317,8 @@ def set_record_review_status(
             record_id=record_id,
             actor=actor,
         )
-        lock_scientific_records(session, (RecordRef(record_type, record_id),))
-        # After the root lock, which ``supersede_scientific_record`` also takes,
-        # so a concurrent supersession and approval serialize.
-        _refuse_superseded_approval(session, record_type, record_id)
+        _refuse_superseded_approval(session, record_type, record_id, chains or own_chains)
+        _refuse_unapprovable_basis(session, existing, rechecked=basis_rechecked)
 
     existing.status = status
     if submission_id is not None:
@@ -784,6 +1360,8 @@ def set_record_review_status(
             actor_user_id=actor.id,
             reason=note,
         )
+    if own_chains is not None and previous_status is not RecordReviewStatus.approved:
+        _deprecate_replaced(session, [(record_type, record_id)], own_chains, actor)
 
     return existing
 
@@ -803,30 +1381,71 @@ def bulk_set_record_review_status(
     ``approved`` / ``rejected`` / ``deprecated`` in one go. The whole
     batch shares the same actor and timestamp; if any single transition
     is disallowed, the call raises before mutating later targets and
-    the caller's outer transaction rolls back.
+    the caller's outer transaction rolls back. A product target whose
+    evidence basis is not approvable refuses an approval the same way.
     """
     targets = list(targets)
+    keys = [(target.record_type, target.record_id) for target in targets]
+    chains: Optional[ReviewChains] = None
+    order = list(range(len(targets)))
+    already_approved: set[_RecordKey] = set()
     if status is RecordReviewStatus.approved:
-        # Approval activates database immutability. Lock all roots in one
-        # stable order before changing review rows so concurrent bulk
-        # approvals cannot deadlock by receiving targets in opposite orders.
-        lock_scientific_records(session, targets)
+        # Approval activates database immutability. The roots and then the review rows of every record on
+        # the chains are locked in one stable order, so concurrent bulk approvals cannot deadlock by
+        # receiving targets in opposite orders.
+        chains = lock_review_chains(session, keys)
+        # A record before another on one chain is approved first, so the later one replaces it.
+        order.sort(key=lambda index: (len(chains.predecessors(keys[index])), len(chains.replaced.get(keys[index], []))))
+        already_approved = approved_among(session, keys)
+        products: dict[SubmissionRecordType, set[int]] = {}
+        for target in targets:
+            if target.record_type in PRODUCT_RECORD_TYPES:
+                products.setdefault(target.record_type, set()).add(target.record_id)
+        # One derivation per record type for the batch; a record without a review row is derived when its row is made.
+        recheck_records(session, products)
+    else:
+        lock_reviews(session, keys)
 
-    out: list[RecordReview] = []
-    for target in targets:
-        out.append(
-            set_record_review_status(
-                session,
-                record_type=target.record_type,
-                record_id=target.record_id,
-                status=status,
-                actor=actor,
-                submission_id=submission_id,
-                note=note,
-                restamp_exempt=True,
+    out: dict[int, RecordReview] = {}
+    for index in order:
+        target = targets[index]
+        out[index] = set_record_review_status(
+            session,
+            record_type=target.record_type,
+            record_id=target.record_id,
+            status=status,
+            actor=actor,
+            submission_id=submission_id,
+            note=note,
+            restamp_exempt=True,
+            basis_rechecked=status is RecordReviewStatus.approved,
+            chains=chains,
+            reviews_locked=True,
+        )
+    if chains is not None:
+        _deprecate_replaced(session, [key for key in keys if key not in already_approved], chains, actor)
+    return [out[index] for index in range(len(targets))]
+
+
+def approved_among(session: Session, keys: Iterable[_RecordKey]) -> set[_RecordKey]:
+    """The keys whose review row is approved."""
+    grouped = _by_type(keys)
+    if not grouped:
+        return set()
+    return {
+        (record_type, record_id)
+        for record_type, record_id in session.execute(
+            select(RecordReview.record_type, RecordReview.record_id).where(
+                RecordReview.status == RecordReviewStatus.approved,
+                or_(
+                    *(
+                        and_(RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(ids)))
+                        for record_type, ids in grouped.items()
+                    )
+                ),
             )
         )
-    return out
+    }
 
 
 def blocked_transitions(
@@ -850,6 +1469,58 @@ def blocked_transitions(
     return blocked
 
 
+def _ensure_reviews(
+    session: Session,
+    *,
+    targets: Iterable[RecordRef],
+    status: RecordReviewStatus,
+    submission_id: Optional[int],
+    created_by: Optional[int],
+    note: Optional[str],
+) -> tuple[list[RecordReview], set[int]]:
+    """Ensure a review row per target; returns the rows and the ids of those this call created.
+
+    The basis of the product targets without a row is derived first, one statement per record type.
+    """
+    if status in _TERMINAL_STATUSES:
+        raise DomainError(
+            "ensure_record_review cannot create rows in a terminal status; "
+            "use set_record_review_status for approved/rejected/deprecated."
+        )
+    targets = list(targets)
+    existing = get_reviews_for_records(session, targets=targets)
+    missing: dict[SubmissionRecordType, set[int]] = {}
+    for target in targets:
+        if target.record_type in PRODUCT_RECORD_TYPES and (target.record_type, target.record_id) not in existing:
+            missing.setdefault(target.record_type, set()).add(target.record_id)
+    bases: dict[_RecordKey, EvidenceBasis] = {}
+    for record_type, ids in missing.items():
+        derived = derive_basis(session, record_type, ids)
+        for record_id in ids:
+            bases[(record_type, record_id)] = derived.get(record_id, EvidenceBasis.none)
+    out: list[RecordReview] = []
+    created: set[int] = set()
+    for target in targets:
+        key = (target.record_type, target.record_id)
+        review = existing.get(key)
+        if review is None:
+            review = ensure_record_review(
+                session,
+                record_type=target.record_type,
+                record_id=target.record_id,
+                status=status,
+                submission_id=submission_id,
+                created_by=created_by,
+                note=note,
+                evidence_basis=bases.get(key),
+            )
+            existing[key] = review
+            if key in bases:
+                created.add(review.id)
+        out.append(review)
+    return out, created
+
+
 def bulk_ensure_record_reviews(
     session: Session,
     *,
@@ -858,30 +1529,15 @@ def bulk_ensure_record_reviews(
     submission_id: Optional[int] = None,
     created_by: Optional[int] = None,
     note: Optional[str] = None,
-    stamp: bool = True,
 ) -> list[RecordReview]:
     """Idempotently ensure review rows exist for many records.
 
-    Rows without an evidence basis are stamped in one batch afterwards, unless
-    ``stamp=False`` (a caller that stamps the returned rows itself).
+    A row created for a product record carries its evidence basis.
     """
-    out: list[RecordReview] = []
-    for target in targets:
-        out.append(
-            ensure_record_review(
-                session,
-                record_type=target.record_type,
-                record_id=target.record_id,
-                status=status,
-                submission_id=submission_id,
-                created_by=created_by,
-                note=note,
-                stamp=False,
-            )
-        )
-    if stamp:
-        stamp_evidence_basis(session, [review for review in out if review.evidence_basis is None])
-    return out
+    reviews, _ = _ensure_reviews(
+        session, targets=targets, status=status, submission_id=submission_id, created_by=created_by, note=note
+    )
+    return reviews
 
 
 def get_reviews_for_records(
@@ -1038,8 +1694,9 @@ def apply_review_policy(
     given ``record_review`` rows, since an artifact is contribution evidence,
     not a reviewable scientific result.
 
-    Product records among the targets get their evidence basis stamped on
-    the review row (:func:`app.services.evidence_basis.stamp_evidence_basis`).
+    Product records among the targets get their evidence basis on the review
+    row: at the insert for a new row, by
+    :func:`app.services.evidence_basis.stamp_evidence_basis` for one that exists.
     """
     if policy is None:
         return []
@@ -1047,16 +1704,22 @@ def apply_review_policy(
     if policy.submission_id is not None:
         # The deposit's warnings are stored against these records by the route or worker that finishes the request.
         note_deposit_targets(session, policy.submission_id, targets)
-    reviews = bulk_ensure_record_reviews(
+    # A derivation failure fails the deposit, like a failed review row.
+    reviews, created = _ensure_reviews(
         session,
         targets=targets,
         status=policy.status,
         submission_id=policy.submission_id,
         created_by=created_by,
-        stamp=False,
+        note=None,
     )
-    # A derivation failure fails the deposit, like a failed review row.
-    stamp_evidence_basis(session, reviews)
+    # A row that was already there is derived again: this deposit may have added to what it rests on.
+    # Updating the row takes the record's root inside the database, so both are locked first, in the one order.
+    existing = [review for review in reviews if review.id not in created]
+    stamped = [review for review in existing if review.record_type in PRODUCT_RECORD_TYPES]
+    if stamped:
+        locked = lock_reviews(session, [(review.record_type, review.record_id) for review in stamped])
+        stamp_evidence_basis(session, locked)
     if policy.submission_id is not None and policy.link_records:
         for target in targets:
             _ensure_record_link(
@@ -1094,4 +1757,6 @@ __all__ = [
     "list_record_review_events",
     "list_record_reviews",
     "set_record_review_status",
+    "split_unapprovable_targets",
+    "unapprovable_entry",
 ]

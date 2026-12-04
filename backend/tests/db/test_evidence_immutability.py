@@ -51,6 +51,7 @@ from app.db.models.network_pdep import (
 )
 from app.db.models.transition_state import TransitionStateValidationEvidence
 from app.services.record_review import ensure_record_review, set_record_review_status
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_calculation,
     make_chem_reaction,
@@ -95,6 +96,7 @@ def _curator(session, username: str) -> AppUser:
 def _approve(session, *, record_type: SubmissionRecordType, record_id: int, actor: AppUser) -> None:
     assert record_type in _ROOTS
     ensure_record_review(session, record_type=record_type, record_id=record_id)
+    back_before_approval(session, record_type, record_id, RecordReviewStatus.approved)
     review = set_record_review_status(
         session,
         record_type=record_type,

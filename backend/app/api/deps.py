@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.config import settings
+from app.api.errors import RecordReviewConflict
 from app.db.models.app_user import AppUser
 from app.db.models.calculation import Calculation
 from app.db.models.common import AppUserRole
@@ -299,6 +300,11 @@ def get_write_db() -> Iterator[Session]:
         session.commit()
     except Exception as exc:
         session.rollback()
+        if isinstance(exc, RecordReviewConflict):
+            # A refused review change keeps the evidence basis it derived before refusing.
+            from app.services.evidence_basis_recheck import keep_rechecked_basis
+
+            keep_rechecked_basis(session)
         # Imported lazily: ``app.services.upload_submission`` reaches back
         # into this module for ``SessionLocal``, and a module-level import
         # would close that loop.

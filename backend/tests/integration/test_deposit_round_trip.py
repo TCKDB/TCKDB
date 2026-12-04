@@ -49,6 +49,7 @@ from app.services.release.curation import add_selection, publish_release
 from app.services.release.manifest import freeze_manifest, load_manifest, verify_release
 from tests import conftest  # the root harness, not this directory's conftest
 from tests.conftest import scratch_database_name
+from tests.services.scientific_read._backing import store_backing_logs
 from tests.services.scientific_read._factories import (
     attach_freq_result,
     attach_hessian,
@@ -303,6 +304,7 @@ def test_deposit_round_trip_reproduces_expected_outputs_byte_for_byte(
     registry_root = tmp_path / "registry_root"
     shutil.copytree(GENERATOR_FIXTURE_ROOT, registry_root, ignore=shutil.ignore_patterns("__pycache__"))
     _publish(db_session, draft_release, curator, thermo_candidates[0], species_entry)
+    store_backing_logs()  # the archive reads every output log back from the artifact store
     allowlist = sorted(db_session.scalars(select(AppUser.username)))
 
     deposit_dir = tmp_path / "deposit"

@@ -40,6 +40,7 @@ from app.schemas.entities.record_review import (
     ReviewQueueReactionEquation,
     ReviewQueueReactionParticipantRead,
     ReviewQueueRecordRead,
+    ReviewQueueReferenceTierRead,
     ReviewQueueSubjectChemistry,
     ReviewQueueSubjectRead,
 )
@@ -62,7 +63,7 @@ from app.services.record_review import (
     refused_self_approval,
     set_record_review_status,
 )
-from app.services.review_queue import list_review_queue
+from app.services.review_queue import ReviewQueueResult, list_review_queue
 
 router = APIRouter(route_class=ServerFaultRoute)
 
@@ -165,31 +166,10 @@ def list_reviews(
     return _read_many(session, rows)
 
 
-@router.get("/queue", response_model=ReviewQueuePageRead)
-def list_review_queue_page(
-    status: RecordReviewStatus | None = Query(default=None),
-    record_type: SubmissionRecordType | None = Query(default=None),
-    submission_id: int | None = Query(default=None),
-    pagination: PaginationParams = Depends(),
-    session: Session = Depends(get_db),
-    actor: AppUser = Depends(require_curator_or_admin),
-) -> ReviewQueuePageRead:
-    """The review queue grouped by subject: one block per record a curator
-    judges as one unit, every review row nested under it.
-
-    ``skip``/``limit`` (``pagination``) count SUBJECTS, not records -- a
-    page never splits one subject's records across a boundary. See
-    :func:`app.services.review_queue.list_review_queue` for how subjects
-    are resolved and why this costs what it costs.
-    """
-    result = list_review_queue(
-        session,
-        status=status,
-        limit=pagination.limit,
-        offset=pagination.skip,
-        record_type=record_type,
-        submission_id=submission_id,
-    )
+def _queue_subjects(
+    session: Session, actor: AppUser, result: ReviewQueueResult, *, approvable: bool
+) -> list[ReviewQueueSubjectRead]:
+    """Map one listing's subjects. ``approvable`` is false for records their evidence basis keeps from approval."""
     refused = refused_self_approval(
         session,
         actor=actor,
@@ -211,7 +191,7 @@ def list_review_queue_page(
         session,
         [(row.record_type, row.record_id) for subject in result.subjects for row in subject.rows],
     )
-    subjects = [
+    return [
         ReviewQueueSubjectRead(
             subject_type=subject.subject_type,
             subject_ref=subject.subject_ref,
@@ -271,7 +251,7 @@ def list_review_queue_page(
                         "actor_may_approve": (
                             None
                             if row.status in _NO_APPROVE_FLAG
-                            else not refused[(row.record_type, row.record_id)]
+                            else approvable and not refused[(row.record_type, row.record_id)]
                         ),
                         "machine_findings": _machine_findings_read(
                             machine_findings[(row.record_type, row.record_id)]
@@ -283,12 +263,59 @@ def list_review_queue_page(
         )
         for subject in result.subjects
     ]
+
+
+@router.get("/queue", response_model=ReviewQueuePageRead)
+def list_review_queue_page(
+    status: RecordReviewStatus | None = Query(default=None),
+    record_type: SubmissionRecordType | None = Query(default=None),
+    submission_id: int | None = Query(default=None),
+    include_reference: bool = Query(
+        default=False,
+        description=(
+            "Also list, under ``reference_subjects``, the records the queue leaves out because "
+            "they cannot be approved."
+        ),
+    ),
+    pagination: PaginationParams = Depends(),
+    session: Session = Depends(get_db),
+    actor: AppUser = Depends(require_curator_or_admin),
+) -> ReviewQueuePageRead:
+    """The review queue grouped by subject: one block per record a curator
+    judges as one unit, every review row nested under it.
+
+    ``skip``/``limit`` (``pagination``) count SUBJECTS, not records -- a
+    page never splits one subject's records across a boundary. See
+    :func:`app.services.review_queue.list_review_queue` for how subjects
+    are resolved and why this costs what it costs.
+
+    A statmech, thermo, kinetics, transport or network solve record that is
+    not backed by calculations with output files for every required role
+    cannot be approved. It is not listed; ``reference_tier.not_shown`` counts
+    such records, and ``include_reference=true`` lists them apart, under
+    ``reference_subjects``.
+    """
+    filters = {"status": status, "record_type": record_type, "submission_id": submission_id}
+    result = list_review_queue(session, limit=pagination.limit, offset=pagination.skip, **filters)
+    reference_subjects = None
+    reference_subject_total = None
+    if include_reference:
+        reference = list_review_queue(
+            session, limit=pagination.limit, offset=pagination.skip, reference=True, **filters
+        )
+        reference_subjects = _queue_subjects(session, actor, reference, approvable=False)
+        reference_subject_total = reference.subject_total
     return ReviewQueuePageRead(
-        subjects=subjects,
+        subjects=_queue_subjects(session, actor, result, approvable=True),
         subject_total=result.subject_total,
         record_total=result.record_total,
         offset=pagination.skip,
         limit=pagination.limit,
+        reference_tier=ReviewQueueReferenceTierRead(
+            not_shown=0 if include_reference else result.reference_record_total
+        ),
+        reference_subjects=reference_subjects,
+        reference_subject_total=reference_subject_total,
     )
 
 

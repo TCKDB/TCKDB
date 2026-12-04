@@ -53,12 +53,19 @@ The value is stamped at deposit and derived again by
 :mod:`app.services.evidence_basis_recheck` whenever a row this module reads
 changes under an existing record. A stored value replaced by a different one
 leaves a ``basis_change`` review event; the review status is never touched.
+
+Approval
+--------
+Only a record whose basis is in :data:`APPROVABLE_BASES` can be approved, and
+an approved record keeps such a basis: a derivation that would take it away is
+refused (``approved_record_basis_lost``) and nothing is written.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
 
@@ -71,16 +78,20 @@ from app.db.models.common import (
     EnergyCorrectionConvention,
     EvidenceBasis,
     RecordReviewEventKind,
+    RecordReviewStatus,
     SubmissionRecordType,
 )
 from app.db.models.record_review import RecordReview, RecordReviewEvent
 from app.services.energy_source_types import STATIONARY_POINT_ENERGY_TYPES
 from app.services.monatomic import single_atom_element
 from app.services.network_energy_sources import accepted_energy_source_types
+from app.services.record_refs import resolve_record_public_refs
 
 __all__ = [
+    "APPROVABLE_BASES",
     "BASIS_ARTIFACT_KINDS",
     "PRODUCT_RECORD_TYPES",
+    "ApprovedBasisLoss",
     "derive_basis",
     "stamp_evidence_basis",
     "stronger_basis",
@@ -92,6 +103,9 @@ _RANK: dict[EvidenceBasis, int] = {
     EvidenceBasis.calculations: 2,
     EvidenceBasis.calculations_with_outputs: 3,
 }
+
+#: The bases a product record can be approved on.
+APPROVABLE_BASES: frozenset[EvidenceBasis] = frozenset({EvidenceBasis.calculations_with_outputs})
 
 
 #: The artifact kinds a derivation reads; an artifact of any other kind changes no basis.
@@ -534,15 +548,53 @@ def derive_basis(
     return deriver(session, wanted)
 
 
-def stamp_evidence_basis(session: Session, reviews: Iterable[RecordReview]) -> list[RecordReview]:
+@dataclass(frozen=True)
+class ApprovedBasisLoss:
+    """An approved review row whose derived basis is no longer approvable; nothing was written to it."""
+
+    review: RecordReview
+    derived: EvidenceBasis
+
+
+def _refuse_basis_loss(session: Session, losses: list[ApprovedBasisLoss]) -> None:
+    # ``app.api.errors`` imports services that import this module.
+    from app.api.errors import RecordReviewConflict
+
+    keys = [(loss.review.record_type, loss.review.record_id) for loss in losses]
+    refs = resolve_record_public_refs(session, keys)
+    records = []
+    for loss, key in zip(losses, keys, strict=True):
+        entry = {"record_type": key[0].value}
+        if key in refs:
+            entry["record_ref"] = refs[key]
+        entry["evidence_basis"] = loss.derived.value
+        records.append(entry)
+    raise RecordReviewConflict(
+        "approved_record_basis_lost: this change would leave an approved record without calculations and "
+        "output files for every required role; move the record out of approved first.",
+        context={"records": records},
+    )
+
+
+def stamp_evidence_basis(
+    session: Session,
+    reviews: Iterable[RecordReview],
+    *,
+    losses: list[ApprovedBasisLoss] | None = None,
+) -> list[RecordReview]:
     """Write the derived basis onto the review rows of product records.
 
     The only writer of ``record_review.evidence_basis``. ``basis_checked_at``
     moves on every derivation, whether or not the value changed. A stored
     value replaced by a different one appends a ``basis_change`` event with
-    both values; a first stamp appends none. The status is not read or written.
+    both values; a first stamp appends none. The status is not written.
+
+    An ``approved`` row that holds an approvable basis and whose derived basis
+    is not approvable is left exactly as it is. Given ``losses`` it is appended
+    there; otherwise the call writes nothing at all and raises.
 
     :returns: the review rows whose stored value was replaced by a different one.
+    :raises RecordReviewConflict: ``approved_record_basis_lost`` (409).
     """
     by_type: dict[SubmissionRecordType, list[RecordReview]] = defaultdict(list)
     for review in reviews:
@@ -554,23 +606,38 @@ def stamp_evidence_basis(session: Session, reviews: Iterable[RecordReview]) -> l
     # Pending link rows must be visible to the statements below.
     session.flush()
     now = datetime.now(timezone.utc).replace(tzinfo=None)
+    stamps: list[tuple[RecordReview, EvidenceBasis]] = []
+    lost: list[ApprovedBasisLoss] = []
     for record_type, rows in by_type.items():
         derived = derive_basis(session, record_type, (row.record_id for row in rows))
         for row in rows:
             basis = derived.get(row.record_id)
             if basis is None:
                 continue
-            stored = row.evidence_basis
-            if stored is not None and stored is not basis:
-                session.add(
-                    RecordReviewEvent(
-                        record_review_id=row.id,
-                        event_kind=RecordReviewEventKind.basis_change,
-                        details_json={"from_basis": stored.value, "to_basis": basis.value},
-                    )
+            if (
+                row.status is RecordReviewStatus.approved
+                and row.evidence_basis in APPROVABLE_BASES
+                and basis not in APPROVABLE_BASES
+            ):
+                lost.append(ApprovedBasisLoss(row, basis))
+                continue
+            stamps.append((row, basis))
+    if lost:
+        if losses is None:
+            _refuse_basis_loss(session, lost)
+        losses.extend(lost)
+    for row, basis in stamps:
+        stored = row.evidence_basis
+        if stored is not None and stored is not basis:
+            session.add(
+                RecordReviewEvent(
+                    record_review_id=row.id,
+                    event_kind=RecordReviewEventKind.basis_change,
+                    details_json={"from_basis": stored.value, "to_basis": basis.value},
                 )
-                changed.append(row)
-            row.evidence_basis = basis
-            row.basis_checked_at = now
+            )
+            changed.append(row)
+        row.evidence_basis = basis
+        row.basis_checked_at = now
     session.flush()
     return changed

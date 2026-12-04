@@ -35,6 +35,7 @@ from app.db.models.transport import Transport
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_read.supersession import fetch_supersession_notices
 from app.services.scientific_record_supersession import supersede_scientific_record
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_chem_reaction,
     make_kinetics,
@@ -66,6 +67,7 @@ def _curator(db_session) -> AppUser:
 
 def _approve(db_session, *, record_type: SubmissionRecordType, record_id: int, actor):
     ensure_record_review(db_session, record_type=record_type, record_id=record_id)
+    back_before_approval(db_session, record_type, record_id, RecordReviewStatus.approved)
     return set_record_review_status(
         db_session,
         record_type=record_type,
@@ -406,6 +408,8 @@ def test_resolving_a_page_of_chains_costs_a_fixed_number_of_queries(
     superseded = _statmech_page(db_session, count=page_size, actor=actor)
     db_session.flush()
 
+    record_ids = [row.id for row in superseded]  # read before counting: loading a row is not the resolver's cost
+
     statements: list[str] = []
 
     def record(conn, cursor, statement, parameters, context, executemany):
@@ -416,7 +420,7 @@ def test_resolving_a_page_of_chains_costs_a_fixed_number_of_queries(
         notices = fetch_supersession_notices(
             db_session,
             record_type=SubmissionRecordType.statmech,
-            record_ids=[row.id for row in superseded],
+            record_ids=record_ids,
         )
     finally:
         event.remove(db_session.get_bind(), "before_cursor_execute", record)

@@ -205,6 +205,7 @@ EXPECTED_EXPLORATORY_SIGHTINGS: dict[str, set[str]] = {
     "nkin_h3": {f"{BASE}/network-kinetics/search"},
     "kin_h_new": {f"{BASE}/analytics/kinetics", f"{BASE}/kinetics/search"},
     "calc_h_p2": {f"{BASE}/network-solves/{{network_solve_ref_or_id}}"},
+    "calc_hsp": {f"{BASE}/network-solves/{{network_solve_ref_or_id}}"},
     "sm_h2": {f"{BASE}/frequency-scale-factors/{{frequency_scale_factor_ref_or_id}}"},
     # A hidden solve's PLOG fit (the only one of its kind), and the hidden calculations of a level of theory,
     # a composite-scheme binding and a literature record that nothing visible uses.
@@ -263,8 +264,8 @@ ML_ENERGY_ROWS = (
     "records it lists are under EXPORTED_RECORDS"
 )
 PROFILE_ENTRIES = (
-    "an energy profile is listed per transition-state ENTRY, a record of the read, so the record floor decides which entries "
-    "it lists; the calculations behind a point are evidence (badged, and withheld only when rejected or deprecated)"
+    "an energy profile is listed per transition-state ENTRY and per kinetics record citing an energy, records of the read, "
+    "so the record floor decides which it lists; the calculations behind a point are evidence (badged, and withheld only when rejected or deprecated)"
 )
 COMPARED_RECORDS = (
     "a relative-energy request compares conformer GROUPS, which are records, so the record floor decides the compared set; "
@@ -282,7 +283,7 @@ KEEPS_THE_RECORD_FLOOR: dict[tuple[str, str], tuple[set[str], str]] = {
     ("GET", "/api/v1/scientific/export/ml/species.ndjson"): ({'calc', 'thm'}, ML_ENERGY_ROWS),
     ("GET", "/api/v1/scientific/export/ndjson"): ({'kin', 'thm', 'trn'}, EXPORTED_RECORDS),
     ("GET", "/api/v1/scientific/frequency-scale-factors/search"): ({'sm', 'tse'}, DERIVED),
-    ("GET", "/api/v1/scientific/reaction-entries/{reaction_entry_ref}/energy-profile"): ({'tse'}, PROFILE_ENTRIES),
+    ("GET", "/api/v1/scientific/reaction-entries/{reaction_entry_ref}/energy-profile"): ({'kin', 'tse'}, PROFILE_ENTRIES),
     ("GET", "/api/v1/scientific/level-of-theories/browse"): ({'calc'}, DERIVED),
     ("GET", "/api/v1/scientific/level-of-theories/search"): ({'calc'}, DERIVED),
     ("GET", "/api/v1/scientific/networks/browse"): ({'nsolve'}, SERVICE_FLOOR),

@@ -16,6 +16,7 @@ from app.services.record_review import set_record_review_status
 from app.services.release.artifacts import render_artifacts
 from app.services.release.curation import add_selection
 from app.services.submission import link_records
+from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
 
 
@@ -37,6 +38,7 @@ def test_release_lines_follow_ids_not_public_refs(db_session, draft_release, cur
     for smiles, h298 in (("CCO", -234.5), ("CC", -84.0)):
         entry = make_species_entry(db_session, species=make_species(db_session, smiles=smiles))
         thermo = make_thermo_scalar(db_session, species_entry=entry, h298_kj_mol=h298, s298_j_mol_k=280.0)
+        back_before_approval(db_session, SubmissionRecordType.thermo, thermo.id, RecordReviewStatus.approved)
         set_record_review_status(
             db_session,
             record_type=SubmissionRecordType.thermo,

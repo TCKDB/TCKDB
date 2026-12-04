@@ -20,6 +20,7 @@ from app.db.models.common import (
     SubmissionRecordType,
 )
 from app.db.models.kinetics import KineticsSourceCalculation
+from tests.services.scientific_read._backing import withhold_added_if_product
 from tests.services.scientific_read._factories import (
     make_calculation,
     make_chem_reaction,
@@ -60,6 +61,7 @@ def _kinetics_with_one_source(db_session, *, source_status):
         (SubmissionRecordType.kinetics, kin),
     ):
         set_review(db_session, record_type=kind, record_id=row.id, status=APPROVED)
+        withhold_added_if_product(db_session, kind, row.id)
     return rxe, kin, calc
 
 
