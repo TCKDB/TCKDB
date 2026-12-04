@@ -76,7 +76,8 @@ _ROTORS = [
     ("para-vinylbenzyl, through the ring", 0, ["[CH2]c1ccc(C=C)cc1", "C=Cc1ccc([CH2])cc1"]),
     ("meta-vinylbenzyl, not through the ring", 1, ["[CH2]c1cccc(C=C)c1", "C=Cc1cccc([CH2])c1"]),
     ("phenoxy", 0, ["[O]c1ccccc1"]),
-    ("propargyl", 0, ["[CH2]C#C", "C#C[CH2]"]),    ("biphenyl, closed shell", 1, ["c1ccc(cc1)-c1ccccc1"]),
+    ("propargyl", 0, ["[CH2]C#C", "C#C[CH2]"]),
+    ("biphenyl, closed shell", 1, ["c1ccc(cc1)-c1ccccc1"]),
     ("butadiene, closed shell", 1, ["C=CC=C"]),
     ("propene", 1, ["CC=C"]),
     ("toluene", 1, ["Cc1ccccc1"]),
@@ -93,6 +94,12 @@ _ROTORS = [
     ("cyclopropane", 0, ["C1CC1"]),
     ("methylcyclopropane", 1, ["CC1CC1"]),
     ("cyclopentadienyl", 0, ["[CH]1C=CC=C1"]),
+    ("formamide, a neutral molecule drawn with charges", 1, ["NC=O", "[NH2+]=C[O-]"]),
+    ("allyl cation", 0, ["C=C[CH2+]"]),
+    ("enolate", 0, ["C=C[O-]", "[CH2-]C=O"]),
+    ("acetate, the methyl turns", 1, ["CC(=O)[O-]"]),
+    ("methoxymethyl cation, the methyl turns", 1, ["CO[CH2+]", "C[O+]=C"]),
+    ("nitromethyl radical", 0, ["[CH2][N+](=O)[O-]", "C=[N+]([O])[O-]"]),
     ("methane", 0, ["C"]),
     ("hydroxyl", 0, ["[OH]"]),
 ]
@@ -117,6 +124,25 @@ def test_every_resonance_form_of_a_species_gives_the_same_count(name, rotors, wr
     forms, capped = resonance_forms(Chem.AddHs(Chem.MolFromSmiles(written[0])))
     assert not capped
     assert [structural_rotor_count(form) for form in forms] == [rotors] * len(forms), name
+
+
+_MANY_RADICALS = "".join(["C=C[CH]C"] * 10)
+
+
+def test_a_molecule_with_too_many_forms_to_enumerate_keeps_the_radical_beside_pi_guard():
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(_MANY_RADICALS))
+    assert resonance_forms(mol)[1], "the molecule must be too large to enumerate for this test to mean anything"
+    # Ten allyl-type radicals: each bond from a radical centre to its C=C is delocalised; the bond from the radical
+    # to the spacer and the spacer to the next C=C are rotors, the last spacer being a methyl.
+    assert structural_rotor_count(mol) == 2 * 10 - 1
+    assert arc_thermo_target(_MANY_RADICALS, rotors_used=0, rotor_scans=0) == (
+        "rotors, none used by the statmech",
+        "single_conformer",
+    )
 
 
 def test_the_table_writes_every_species_more_than_one_way_where_it_has_one():

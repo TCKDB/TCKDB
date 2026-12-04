@@ -13,13 +13,21 @@ A rotor is a rotor scan of the run, or a single bond outside any ring whose
 two atoms each carry another atom and are not linear centres, and that has no
 double-bond character in any resonance form of the species. The answer is the
 same for every way the species is written: ``C=C[CH]C=C`` and ``[CH2]C=CC=C`` both
-give no rotor.
+give no rotor, and formamide gives one rotor written ``NC=O`` or ``[NH2+]=C[O-]``.
+
+This is not ARC's rule. ARC scans a bond that is single in *any* resonance form, so it
+scans both CH2 torsions of allyl; this rule leaves out a bond that is double in *any*
+form and counts none. A delocalised radical or ion has no torsional conformers to
+choose between, so its thermo is not read as a single conformer. A bond that is single
+in the written form and double only in a charge-separated form of a neutral closed-shell
+molecule (the amide C-N bond, a bond of butadiene or biphenyl) stays a rotor, as in ARC.
 
 The forms are the ones :func:`app.chemistry.resonance.resonance_forms` enumerates, which
 moves an unpaired electron, an anion's charge or a cation's along an alternating bond (RDKit's
-``ResonanceMolSupplier`` returns allyl as one structure). A charge-separated form of a
-neutral closed-shell molecule is not reached, so a conjugated closed-shell bond
-(butadiene, biphenyl) stays a rotor. A system too large to enumerate is read as written.
+``ResonanceMolSupplier`` returns allyl as one structure). Of the forms reached, only those
+with the fewest formal charges count, so a zwitterionic drawing reads as the neutral molecule
+it draws. A system too large to enumerate is read by a narrower guard: a bond from a radical
+centre to an atom of a C=C double bond or an aromatic ring is not a rotor.
 """
 
 from __future__ import annotations
@@ -60,15 +68,47 @@ def _is_linear_centre(atom: Chem.Atom) -> bool:
     return 3.0 in orders or orders.count(2.0) >= 2
 
 
-def _multiple_in_some_form(mol: Chem.Mol) -> frozenset[frozenset[int]]:
-    """The atom pairs joined by a double or triple bond in at least one resonance form of the molecule."""
-    forms, _capped = resonance_forms(mol)
-    return frozenset(
+def _is_alkene_or_aromatic(atom: Chem.Atom) -> bool:
+    """Whether the atom is aromatic or a carbon of a C=C double bond."""
+    if atom.GetIsAromatic():
+        return True
+    return atom.GetSymbol() == "C" and any(
+        bond.GetBondType() == Chem.BondType.DOUBLE and bond.GetOtherAtom(atom).GetSymbol() == "C"
+        for bond in atom.GetBonds()
+    )
+
+
+def _radical_beside_pi(bond: Chem.Bond) -> bool:
+    """Whether the bond joins a radical centre to an atom of a C=C double bond or an aromatic ring."""
+    begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
+    return any(
+        radical.GetNumRadicalElectrons() > 0 and _is_alkene_or_aromatic(other)
+        for radical, other in ((begin, end), (end, begin))
+    )
+
+
+def _formal_charge(form: Chem.Mol) -> int:
+    return sum(abs(atom.GetFormalCharge()) for atom in form.GetAtoms())
+
+
+def _bonding_in_some_form(mol: Chem.Mol) -> tuple[frozenset[frozenset[int]], frozenset[int]] | None:
+    """The atom pairs joined by a double or triple bond, and the linear centres, in the resonance forms with the fewest charges.
+
+    ``None`` when the molecule has too many forms to enumerate.
+    """
+    forms, capped = resonance_forms(mol)
+    if capped:
+        return None
+    fewest = min(_formal_charge(form) for form in forms)
+    kept = [form for form in forms if _formal_charge(form) == fewest]
+    multiple = frozenset(
         frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))
-        for form in forms
+        for form in kept
         for bond in form.GetBonds()
         if bond.GetBondTypeAsDouble() >= 2.0
     )
+    linear = frozenset(atom.GetIdx() for form in kept for atom in form.GetAtoms() if _is_linear_centre(atom))
+    return multiple, linear
 
 
 def structural_rotor_count(mol: Chem.Mol) -> int:
@@ -76,18 +116,31 @@ def structural_rotor_count(mol: Chem.Mol) -> int:
 
     A bond counts when its two atoms each carry another atom and are not linear
     centres, unless it is a double bond in some resonance form of the molecule
-    (allyl, pentadienyl, benzyl, a radical centre next to C=O or C=N).
+    (allyl, pentadienyl, benzyl, a radical centre next to C=O or C=N, an enolate). A molecule with
+    too many forms to enumerate is read as written, and loses only the bonds that join a radical centre to a
+    C=C or aromatic atom.
 
     :param mol: A molecule with explicit hydrogens.
     """
-    multiple = _multiple_in_some_form(mol)
+    bonding = _bonding_in_some_form(mol)
     count = 0
     for bond in mol.GetBonds():
-        pair = frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))
-        if bond.GetBondType() != Chem.BondType.SINGLE or bond.IsInRing() or pair in multiple:
+        if bond.IsInRing():
             continue
-        ends = (bond.GetBeginAtom(), bond.GetEndAtom())
-        if all(atom.GetDegree() >= 2 and not _is_linear_centre(atom) for atom in ends):
+        begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
+        if bonding is None:
+            if bond.GetBondType() != Chem.BondType.SINGLE or _radical_beside_pi(bond):
+                continue
+            centre = _is_linear_centre
+        else:
+            multiple, linear = bonding
+            if frozenset((begin.GetIdx(), end.GetIdx())) in multiple:
+                continue
+
+            def centre(atom: Chem.Atom, linear: frozenset[int] = linear) -> bool:
+                return atom.GetIdx() in linear
+
+        if all(atom.GetDegree() >= 2 and not centre(atom) for atom in (begin, end)):
             count += 1
     return count
 
