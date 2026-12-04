@@ -1273,7 +1273,12 @@ def test_keeping_records_costs_the_same_number_of_statements_for_two_and_for_twe
     client, db_session, login_as, _api_curator_user, _api_test_user, subjects
 ) -> None:
     from app.services.record_review import split_unapprovable_targets
-    from app.services.submission import _kept_by_skipped_replacements, _record_links_as_targets, _split_in_use, _without_kept
+    from app.services.submission import (
+        _kept_by_skipped_replacements,
+        _record_links_as_targets,
+        _split_in_use,
+        _without_kept,
+    )
 
     login_as(_api_curator_user)
     counts = []
@@ -1285,7 +1290,9 @@ def test_keeping_records_costs_the_same_number_of_statements_for_two_and_for_twe
         db_session.flush()
         kept: dict = {}
 
-        def keep(new=new, linked=linked, approvable=approvable, unapprovable=unapprovable, deprecable=deprecable):
+        def keep(
+            new=new, linked=linked, approvable=approvable, unapprovable=unapprovable, deprecable=deprecable, kept=kept
+        ):
             kept["set"], kept["alone"] = _kept_by_skipped_replacements(
                 db_session, new, linked, approvable, unapprovable, deprecable
             )
