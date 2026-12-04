@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Release records state the seeded family, the depositor's text and the surface key (Unreleased)
+
+- **Dataset release format 2.** In a release record, the reaction of a subject carries `reaction_family`, the seeded family the reaction entry resolved to (`null` when it names none), and `depositor_supplied`, `{reaction_family, reaction_family_source_note}`, the family text the depositor typed when that is not the seeded name (`null` otherwise). The raw depositor text is no longer written under `reaction_family`. The `subject` block of a network record carries `surface_key`.
+- A release frozen under format 1 is refused by `verify_release` and any re-render with `unknown_manifest_schema`; its stored bytes still hash to the digests recorded at publication, and `live_divergence` reports its record artifacts as differing from the live corpus. Cut the release again to publish format 2.
+- No schema or migration change, no package version change.
+
 ## Approval needs calculations with output files (Unreleased)
 
 - **Breaking for curators.** A statmech, thermo, kinetics, transport or network solve record can be approved only when it is backed by calculations with an output log for every required role. Any other is refused with 409 `reference_record_not_approvable`; it can still be rejected or deprecated. The record is checked again inside the approving request.
