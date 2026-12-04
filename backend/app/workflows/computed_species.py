@@ -60,6 +60,7 @@ from app.services.artifact_persistence import (
     validate_and_decode_all_artifacts,
 )
 from app.services.atomic_electronic_warnings import collect_bundle_atomic_warnings
+from app.services.calculation_artifact_reading import read_uploaded_calculation_artifacts
 from app.services.calculation_levels import (
     W_STATMECH_ENERGY_LEVEL_AMBIGUOUS,
     W_STATMECH_ENERGY_LEVEL_CONTRADICTION,
@@ -83,10 +84,6 @@ from app.services.calculation_ownership import (
     W_THERMO_SOURCE_CALCULATION_OWNER_MISMATCH,
     assert_calculation_owned_by,
 )
-from app.services.calculation_parameter_extraction import (
-    inputs_first,
-    try_extract_parameters_from_artifact_upload,
-)
 from app.services.calculation_resolution import (
     _DEPENDENCY_ROLE_FOR_TYPE,
     _INVERTED_DEPENDENCY_ROLE_FOR_TYPE,
@@ -102,9 +99,6 @@ from app.services.calculation_resolution import (
     resolve_workflow_tool_release_ref,
 )
 from app.services.calculation_scan_resolution import persist_calculation_scan
-from app.services.charge_multiplicity_extraction import (
-    try_reconcile_charge_multiplicity_from_output_upload,
-)
 from app.services.composite_input_resolution import finalize_composite_inputs
 from app.services.composite_result_resolution import collect_named_composite_deposit_warnings
 from app.services.conformer_resolution import (
@@ -128,16 +122,9 @@ from app.services.energy_correction_resolution import (
 )
 from app.services.geometry_resolution import resolve_geometry_payload
 from app.services.geometry_validation import run_and_persist_geometry_validation
-from app.services.hessian_extraction import (
-    try_extract_hessian_from_artifact_upload,
-)
-from app.services.input_geometry_extraction import (
-    try_extract_input_geometry_from_artifact_upload,
-)
 from app.services.literature_resolution import resolve_or_create_literature
 from app.services.local_key_resolution import resolve_calculation_key
 from app.services.monatomic import statmech_subject_is_polyatomic
-from app.services.output_log_coverage import try_output_log_coverage_warning
 from app.services.provenance_warnings import (
     collect_provenance_warnings,
     collect_statmech_content_warnings,
@@ -149,12 +136,6 @@ from app.services.record_review import (
 )
 from app.services.scan_coordinate_conformance import collect_scan_coordinate_warnings
 from app.services.scf_stability_sources import link_scf_stability_sources
-from app.services.software_banner_extraction import (
-    try_reconcile_software_from_output_uploads,
-)
-from app.services.sp_energy_extraction import (
-    try_reconcile_sp_energy_from_output_upload,
-)
 from app.services.species_resolution import resolve_species_entry
 from app.services.statmech_declaration_resolution import persist_statmech_model_declaration
 from app.services.statmech_resolution import (
@@ -812,62 +793,17 @@ def persist_computed_species_upload(
                     created_by=created_by,
                 )
                 bundle_stored_shas.extend(r.sha256 for r in rows if r.sha256)
-                # Opportunistic per-artifact extraction, both best-effort —
-                # never abort the bundle. Input artifacts yield parameter
-                # rows; output logs reconcile the single-point energy
-                # against the tool's reported value (fill/mismatch), the
-                # same as the standalone artifacts route.
+                # Every reader is best-effort and never aborts the bundle.
                 with attribute_warnings(session, upload_warnings, record=(SubmissionRecordType.calculation, calc_row.id)):
-                    for art_in in inputs_first(calc_in.artifacts):
-                        try_extract_parameters_from_artifact_upload(
-                            session, calc_row, art_in, warnings=upload_warnings
-                        )
-                        sp_warning = try_reconcile_sp_energy_from_output_upload(
-                            session, calc_row, art_in
-                        )
-                        if sp_warning is not None:
-                            upload_warnings.append(sp_warning)
-                        # Output logs also state the charge and spin
-                        # multiplicity the run actually used; a contradiction
-                        # with the declared identity is flagged for review.
-                        upload_warnings.extend(
-                            try_reconcile_charge_multiplicity_from_output_upload(
-                                calc_row, art_in
-                            )
-                        )
-                        # Input geometries for this calc were attached in an
-                        # earlier pass, so the Hessian can bind to them here.
-                        hessian_warning = try_extract_hessian_from_artifact_upload(
+                    upload_warnings.extend(
+                        read_uploaded_calculation_artifacts(
                             session,
                             calc_row,
-                            art_in,
+                            calc_in.artifacts,
                             field=f"calculations[{calc_in.key!r}].artifacts",
                             written_by=created_by,
                         )
-                        if hessian_warning is not None:
-                            upload_warnings.append(hessian_warning)
-                        # Fill-when-absent-or-degenerate: an opt calc's own
-                        # input deck / log yields its true starting geometry
-                        # when none is on file yet, or the one on file only
-                        # duplicates the output.
-                        try_extract_input_geometry_from_artifact_upload(
-                            session, calc_row, art_in
-                        )
-                    # Output logs also carry the program's version banner; a
-                    # version the declared release lacked re-points the
-                    # calculation. Once per calculation, so every log
-                    # is compared with the declared release.
-                    software_warning = try_reconcile_software_from_output_uploads(
-                        session, calc_row, calc_in.artifacts
                     )
-                    if software_warning is not None:
-                        upload_warnings.append(software_warning)
-                    # One warning per calculation for what its output logs left unread.
-                    coverage_warning = try_output_log_coverage_warning(
-                        session, calc_row, calc_in.artifacts, field=f"calculations[{calc_in.key!r}].artifacts"
-                    )
-                    if coverage_warning is not None:
-                        upload_warnings.append(coverage_warning)
 
         # An assembled composite's inputs are written, and its total checked,
         # now that every calculation exists, every ``depends_on`` edge is wired

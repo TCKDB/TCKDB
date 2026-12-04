@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.193.0 - 2026-12-04
+
+No model changed. The producer contract lists `NetworkPDepUploadRequest` among the requests that reach the output-log readers (`charge_mismatch`, `multiplicity_mismatch` and the other charge and multiplicity checks): `POST /uploads/networks/pdep` reads the output logs attached to its calculations.
+
 ## 0.192.0 - 2026-12-04
 
 The refusal-code catalogue gains three 409 codes of the review routes: `reference_record_not_approvable`, `submission_has_no_approvable_record` and `approved_record_basis_lost`. No model changes.

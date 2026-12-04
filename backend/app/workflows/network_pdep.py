@@ -78,6 +78,7 @@ from app.schemas.workflows.reaction_upload import (
 )
 from app.services.artifact_persistence import persist_artifact
 from app.services.calc_isotopes import assert_isotopes
+from app.services.calculation_artifact_reading import read_uploaded_calculation_artifacts
 from app.services.calculation_geometry_composition import (
     assert_calculation_geometry_composition,
 )
@@ -97,7 +98,7 @@ from app.services.conformer_resolution import (
     resolve_conformer_group,
     settle_conformer_basin,
 )
-from app.services.deposit_warnings import note_anchor, note_calculation_keys
+from app.services.deposit_warnings import attribute_warnings, note_anchor, note_calculation_keys
 from app.services.geometry_resolution import resolve_geometry_payload
 from app.services.literature_resolution import resolve_or_create_literature
 from app.services.local_key_resolution import (
@@ -499,6 +500,7 @@ def _persist_calculation(
     geometry_key_map: dict[str, int],
     created_by: int | None = None,
     as_primary: bool = False,
+    warnings: list[UploadWarning],
 ) -> Calculation:
     """Persist one bundle-local calculation through the shared calculation seam.
 
@@ -506,7 +508,8 @@ def _persist_calculation(
     persistence through ``resolve_and_persist_calculation_with_results`` so
     bundle uploads inherit all shared-seam behavior. Bundle-specific
     orchestration (``geometry_key`` → ``geometry_id`` lookup and the
-    ``CalculationOutputGeometry`` link with role=final) stays here.
+    ``CalculationOutputGeometry`` link with role=final) stays here. The warnings
+    the readers of the stored artifacts earn are appended to ``warnings``.
     """
 
     effective_geometry_id = geometry_id
@@ -571,6 +574,18 @@ def _persist_calculation(
             artifact_in=artifact_in,
             created_by=created_by,
         )
+
+    if calc_in.artifacts:
+        with attribute_warnings(session, warnings, record=(SubmissionRecordType.calculation, calculation.id)):
+            warnings.extend(
+                read_uploaded_calculation_artifacts(
+                    session,
+                    calculation,
+                    calc_in.artifacts,
+                    field=f"calculations[{calc_in.key!r}].artifacts",
+                    written_by=created_by,
+                )
+            )
 
     session.flush()
     return calculation
@@ -675,6 +690,7 @@ def persist_network_pdep_upload(
                 geometry_id=geometry.id,
                 geometry_key_map=geometry_key_to_id,
                 created_by=created_by,
+                warnings=warning_sink,
                 as_primary=True,
             )
             calculation_key_to_id[conf.calculation.key] = calculation.id
@@ -749,6 +765,7 @@ def persist_network_pdep_upload(
                 species_entry_id=species_entry.id,
                 geometry_key_map=geometry_key_to_id,
                 created_by=created_by,
+                warnings=warning_sink,
             )
             calculation_key_to_id[calc_in.key] = calculation.id
             calculation_key_to_calc[calc_in.key] = calculation
@@ -948,6 +965,7 @@ def persist_network_pdep_upload(
             geometry_id=ts_geometry.id,
             geometry_key_map=geometry_key_to_id,
             created_by=created_by,
+            warnings=warning_sink,
             as_primary=True,
         )
         calculation_key_to_id[ts_in.calculation.key] = ts_calc.id
@@ -964,6 +982,7 @@ def persist_network_pdep_upload(
                 transition_state_entry_id=ts_entry.id,
                 geometry_key_map=geometry_key_to_id,
                 created_by=created_by,
+                warnings=warning_sink,
             )
             calculation_key_to_id[calc_in.key] = calc.id
             calculation_key_to_calc[calc_in.key] = calc
