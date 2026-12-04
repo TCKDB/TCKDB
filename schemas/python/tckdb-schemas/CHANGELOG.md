@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.193.0 - 2026-12-04
+
+- The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`. No model changes.
+
 ## 0.192.0 - 2026-12-04
 
 The refusal-code catalogue gains three 409 codes of the review routes: `reference_record_not_approvable`, `submission_has_no_approvable_record` and `approved_record_basis_lost`. No model changes.

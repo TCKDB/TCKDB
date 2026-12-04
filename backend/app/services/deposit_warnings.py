@@ -60,7 +60,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from tckdb_schemas.deposit_warning_messages import field_keys
@@ -483,15 +483,23 @@ def insert_record_warning(
     """Add ``warning`` to a record after its deposit, for a finding made later (a repair completing a deposit's work).
 
     Returns whether a row was added: an identical warning already stored for the submission and record adds nothing.
+    Plain SQL, not the ORM: the repair that calls it runs inside Alembic revisions.
     """
     row = _row(submission_id, _Target(record_type, record_id), warning, written_by)
     added = session.execute(
-        pg_insert(DepositWarning)
-        .values(row)
-        .on_conflict_do_nothing(constraint="uq_deposit_warning_identity")
-        .returning(DepositWarning.id)
+        text(
+            "INSERT INTO deposit_warning (submission_id, record_type, record_id, code, register_entry, field, message, "
+            "context, content_hash, written_by_user_id, check_version) "
+            "VALUES (:submission_id, CAST(:record_type AS submission_record_type), :record_id, :code, :register_entry, "
+            ":field, :message, CAST(:context AS jsonb), :content_hash, :written_by_user_id, :check_version) "
+            "ON CONFLICT ON CONSTRAINT uq_deposit_warning_identity DO NOTHING RETURNING id"
+        ),
+        {
+            **row,
+            "record_type": row["record_type"].value if row["record_type"] is not None else None,
+            "context": None if row["context"] is None else json.dumps(row["context"]),
+        },
     ).scalar()
-    session.flush()
     return added is not None
 
 

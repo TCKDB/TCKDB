@@ -232,6 +232,79 @@ def _species_conformer(key: str, degrees: float) -> dict:
     }
 
 
+def test_the_repair_warns_every_defining_observation_of_the_bridging_deposit_that_ends_in_the_wide_basin(client) -> None:
+    from tests.services.test_conformer_reassignment import _approve
+
+    session = client._db_session
+    a, _ = _post(client, 0.0)
+    c, _ = _post(client, 36.0)
+    _approve(session, SubmissionRecordType.conformer_observation, c["id"])
+    payload = {
+        "species_entry": dict(_ENTRY),
+        "conformers": [_species_conformer("p", 10.0), _species_conformer("q", 18.0)],
+    }
+    response = client.post(_COMPUTED_SPECIES, json=payload)
+    assert response.status_code in (200, 201), response.text[:800]
+    assert [w for w in response.json()["warnings"] if w["code"] == CODE] == [], "the merge is deferred"
+    deposit = set(
+        session.scalars(
+            select(SubmissionRecordLink.record_id)
+            .where(SubmissionRecordLink.record_type == SubmissionRecordType.conformer_observation)
+            .where(SubmissionRecordLink.record_id.not_in([a["id"], c["id"]]))
+        )
+    )
+    assert len(deposit) == 2
+
+    report = _complete_the_owed_merges(client)
+    assert report.merges_pending_completed >= 1
+
+    stored = _stored(client)
+    assert {w.record_id for w in stored} == deposit, "the 10 degree structure is warned as well as the 18 degree one"
+    assert {w.field for w in stored} == {"geometry"}
+    assert len({w.submission_id for w in stored}) == 1 and None not in {w.submission_id for w in stored}
+    assert {w.context["optimised_structures"] for w in stored} == {4}
+    assert a["id"] not in {w.record_id for w in stored} and c["id"] not in {w.record_id for w in stored}
+
+    _complete_the_owed_merges(client)
+    assert len(_stored(client)) == 2
+
+
+def test_a_warning_added_after_the_deposit_is_stored_once_with_plain_sql(client) -> None:
+    import inspect
+
+    from app.chemistry.basin_matching import BasinMatchParams
+    from app.services import deposit_warnings
+    from app.services.conformer_resolution import wide_basin_warning
+
+    source = inspect.getsource(deposit_warnings.insert_record_warning)
+    assert "DepositWarning" not in source and "pg_insert" not in source, "the repair runs inside Alembic revisions"
+
+    session = client._db_session
+    _post(client, 0.0)
+    _post(client, 36.0)
+    _post(client, 18.0)
+    group = session.scalars(select(ConformerGroup).where(ConformerGroup.basin_is_clique.is_(False))).one()
+    observation = session.scalars(
+        select(ConformerObservation).where(ConformerObservation.conformer_group_id == group.id)
+    ).first()
+    stored_before = len(_stored(client))
+    params = BasinMatchParams.from_scheme_params(conformer_resolution.TORSION_BASIN_PARAMS)
+    shape = conformer_resolution._stored_basin_shape(session, group.id, fallback_key=observation.id)
+    warning = wide_basin_warning(shape, params, defining=True, field="geometry")
+    assert warning is not None
+    args = {
+        "submission_id": None,
+        "record_type": SubmissionRecordType.conformer_observation,
+        "record_id": observation.id,
+        "warning": warning,
+        "written_by": None,
+    }
+    first = deposit_warnings.insert_record_warning(session, **args)
+    again = deposit_warnings.insert_record_warning(session, **args)
+    assert (first, again) == (True, False)
+    assert len(_stored(client)) == stored_before + 1
+
+
 @pytest.mark.parametrize("order", ["abc", "acb", "bac", "cba"])
 def test_the_computed_species_route_warns_every_optimised_conformer_of_a_wide_basin_in_any_order(client, order) -> None:
     degrees = {"a": 0.0, "b": 18.0, "c": 36.0}
@@ -286,7 +359,7 @@ def _reaction_with_butane_conformers(order: str) -> dict:
     return payload
 
 
-@pytest.mark.parametrize("order", ["abc", "cba"])
+@pytest.mark.parametrize("order", ["abc", "acb", "bac", "cab", "cba"])
 def test_the_computed_reaction_route_warns_every_optimised_conformer_of_a_wide_basin_and_stores_it(client, order) -> None:
     response = client.post(_COMPUTED_REACTION, json=_reaction_with_butane_conformers(order))
     assert response.status_code in (200, 201), response.text[:800]

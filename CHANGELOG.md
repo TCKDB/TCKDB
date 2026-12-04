@@ -27,9 +27,9 @@ dataset must never require a code release.
 
 ## A deferred conformer merge into a wide basin is warned when it completes (Unreleased)
 
-- When a bridging conformer deposit's merge is owed because an approved record points at the younger basin, the deposit sees two narrow basins and carries no `conformer_basin_wide` warning. The owner-role reassignment that completes the merge now stores that warning on the bridging observation and on the submission that created it, with the code, message and context a merge made at deposit time gives. A basin that is a clique, and a structure that defines no basin, earn none; running it again adds no second row.
+- When a bridging conformer deposit's merge is owed because an approved record points at the younger basin, the deposit sees two narrow basins and carries no `conformer_basin_wide` warning. The owner-role reassignment that completes the merge now stores that warning for every optimised structure of that deposit that ends in a basin that is not a clique, on the structure and on the submission that created it, with the code, message and context a merge made at deposit time gives. Its field is the bare `geometry`: a stored structure does not keep the payload key of the conformer it came from, so a path such as `conformers['d'].geometry` cannot be rebuilt. A basin that is a clique, and a structure that defines no basin, earn none; running it again adds no second row.
 - A test pins that `POST /uploads/computed-reaction` returns and stores `conformer_basin_wide` for a species whose conformers land in a wide basin.
-- No schema, migration or package version change.
+- No schema or migration change. `tckdb-schemas` 0.193.0 (the producer contract note) and `tckdb-client` 0.239.0 (its window).
 
 ## Approval needs calculations with output files (Unreleased)
 
