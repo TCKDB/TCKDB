@@ -781,13 +781,66 @@ def test_reopening_a_record_whose_entry_is_not_rejected_is_allowed(client, db_se
     assert reopened.status_code == 200, reopened.text
 
 
-def test_only_a_reopening_is_refused_on_a_rejected_entry(client, db_session, login_as, _api_curator_user):
-    """Deprecating the rejected record is not a reopening; the refusal is for ``rejected`` to ``under_review``."""
+def test_deprecating_is_still_allowed_on_a_rejected_entry(client, db_session, login_as, _api_curator_user):
+    """Deprecating the rejected record activates nothing; the refusal is for ``under_review`` and ``approved``."""
     first, second, entry = _both_thermo_deposits_rejected(client, db_session, login_as, _api_curator_user)
 
     deprecated = client.patch(f"/api/v1/record-reviews/thermo/{first['id']}", json={"status": "deprecated"})
 
     assert deprecated.status_code == 200, deprecated.text
+
+
+def _patch_status(client, record_type: str, record_id: int, status: str):
+    return client.patch(f"/api/v1/record-reviews/{record_type}/{record_id}", json={"status": status})
+
+
+def test_reopening_through_deprecated_is_refused_on_a_rejected_entry(client, db_session, login_as, _api_curator_user):
+    first, second, entry = _both_thermo_deposits_rejected(client, db_session, login_as, _api_curator_user)
+
+    assert _patch_status(client, "thermo", first["id"], "deprecated").status_code == 200
+    refused = _patch_status(client, "thermo", first["id"], "under_review")
+
+    assert refused.status_code == 409, refused.text
+    body = refused.json()
+    assert body["code"] == REOPEN_REFUSED
+    assert body["context"]["identity_records"] == [
+        {"record_type": "species_entry", "record_ref": _ref(db_session, entry)}
+    ]
+    assert _review_status(client, "thermo", first["id"]) == "deprecated"
+    assert _review_status(client, "species_entry", entry[1]) == "rejected"
+
+
+def test_approving_through_deprecated_is_refused_on_a_rejected_entry(client, db_session, login_as, _api_curator_user):
+    first, second, entry = _both_thermo_deposits_rejected(client, db_session, login_as, _api_curator_user)
+    back_submission(db_session, first["submission_id"], link_calculations=True)
+
+    assert _patch_status(client, "thermo", first["id"], "deprecated").status_code == 200
+    refused = _patch_status(client, "thermo", first["id"], "approved")
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == REOPEN_REFUSED
+    assert _review_status(client, "thermo", first["id"]) == "deprecated"
+    assert _review_status(client, "species_entry", entry[1]) == "rejected"
+
+
+def test_approving_a_record_on_a_rejected_entry_is_refused_from_any_status(
+    client, db_session, login_as, _api_curator_user
+):
+    """The guard is on the target status, so ``under_review`` to ``approved`` is refused as well."""
+    first, second, entry = _both_thermo_deposits_rejected(client, db_session, login_as, _api_curator_user)
+    back_submission(db_session, first["submission_id"], link_calculations=True)
+    # Put the thermo record under review without the guard's help: its entry is rejected, so set the row directly.
+    review = db_session.scalars(
+        select(RecordReview).where(RecordReview.record_type == T.thermo, RecordReview.record_id == first["id"])
+    ).one()
+    review.status = S.under_review
+    db_session.flush()
+
+    refused = _patch_status(client, "thermo", first["id"], "approved")
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == REOPEN_REFUSED
+    assert _review_status(client, "thermo", first["id"]) == "under_review"
 
 
 def test_every_rejected_identity_record_is_named(client, db_session, login_as, _api_curator_user):

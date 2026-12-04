@@ -2953,9 +2953,10 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/record_review.py",
             shape=Shape.relationship,
             note=(
-                "PATCH /record-reviews moving a rejected record to "
-                "under_review while an identity record it references (a "
-                "species entry, conformer group, reaction entry, ...) is "
+                "PATCH /record-reviews moving a record to under_review "
+                "or approved, from any status, while an identity record it "
+                "references (a species entry, conformer group, reaction "
+                "entry, ...) is "
                 "rejected. Nothing is written; reopen those identity records "
                 "first, each on its own, since neither a reopening nor an "
                 "approval reaches them. context carries record_type, "

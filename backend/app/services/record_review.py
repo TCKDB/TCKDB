@@ -33,6 +33,9 @@ uploaders. Every other record is refused to its depositor, judged on its own
 ``created_by`` and the review row's (linked uploaders only when both are NULL).
 Other transitions a creator can perform if they have the curator/admin role.
 
+Rejected-identity guard: a record moves to ``under_review`` or ``approved``, from any status, only while no
+identity record it holds is rejected (``identity_record_rejected``, 409); ``deprecated`` stays open.
+
 Evidence basis guard: a statmech, thermo, kinetics, transport or network solve
 record moves to ``approved`` only when its evidence basis, derived again inside
 the transaction, is ``calculations_with_outputs``
@@ -93,6 +96,8 @@ _TERMINAL_STATUSES = frozenset(
         RecordReviewStatus.deprecated,
     }
 )
+
+_ACTIVE_STATUSES = frozenset({RecordReviewStatus.under_review, RecordReviewStatus.approved})
 
 _ALLOWED_TRANSITIONS: dict[RecordReviewStatus, frozenset[RecordReviewStatus]] = {
     RecordReviewStatus.not_reviewed: frozenset(
@@ -1003,13 +1008,14 @@ def _refuse_superseded_approval(
     )
 
 
-def _refuse_reopening_on_rejected_identity(
+def _refuse_activating_on_rejected_identity(
     session: Session, record_type: SubmissionRecordType, record_id: int
 ) -> None:
-    """Refuse reopening a rejected record while an identity record it references is rejected.
+    """Refuse moving a record to ``under_review`` or ``approved`` while an identity record it holds is rejected.
 
-    A record under review on a rejected identity record would be active on a record that is not. The identity
-    records are reopened first, each on its own; neither this transition nor an approval reaches them.
+    The previous status does not matter, so ``deprecated`` is no way round it. A record that is active on a
+    rejected identity record would stand on a record that does not. The identity records are reopened first,
+    each on its own; neither this transition nor an approval reaches them.
     """
     from app.services.identity_dependents import identity_records_held_by
 
@@ -1042,8 +1048,8 @@ def _refuse_reopening_on_rejected_identity(
     context["identity_records"] = identities
     names = ", ".join(f"{item['record_type']} {item.get('record_ref', '')}".strip() for item in identities)
     raise RecordReviewConflict(
-        "identity_record_rejected: this record cannot be reopened while the identity records it rests on are "
-        f"rejected; reopen them first: {names}.",
+        "identity_record_rejected: this record cannot be reopened or approved while the identity records it "
+        f"rests on are rejected; reopen them first: {names}.",
         context=context,
     )
 
@@ -1355,8 +1361,8 @@ def set_record_review_status(
         to_status=status,
     )
 
-    if previous_status is RecordReviewStatus.rejected and status is RecordReviewStatus.under_review:
-        _refuse_reopening_on_rejected_identity(session, record_type, record_id)
+    if previous_status is not status and status in _ACTIVE_STATUSES:
+        _refuse_activating_on_rejected_identity(session, record_type, record_id)
 
     if status is RecordReviewStatus.approved:
         _refuse_self_approval(
