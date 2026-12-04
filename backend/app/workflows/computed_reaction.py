@@ -369,7 +369,11 @@ def _persist_calculation_unattributed(
     # to this calc's now-resolved input geometry.
     for artifact_in in calc_in.artifacts:
         hessian_warning = try_extract_hessian_from_artifact_upload(
-            session, calculation, artifact_in, field=f"calculations[{calc_in.key!r}].artifacts"
+            session,
+            calculation,
+            artifact_in,
+            field=f"calculations[{calc_in.key!r}].artifacts",
+            written_by=created_by,
         )
         if hessian_warning is not None and sp_energy_warnings is not None:
             sp_energy_warnings.append(hessian_warning)

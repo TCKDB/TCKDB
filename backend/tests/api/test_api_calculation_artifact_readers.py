@@ -215,6 +215,34 @@ def test_network_deposit_tells_the_hessian_reader_who_is_depositing(client, hess
     assert hessian_calls and {call["written_by"] for call in hessian_calls} == {_api_test_user}
 
 
+def test_computed_reaction_tells_the_hessian_reader_who_is_depositing(client, monkeypatch, _api_test_user) -> None:
+    import app.workflows.computed_reaction as workflow
+    from tests.workflows.test_computed_reaction_upload import _payload_with_aec_carriers
+
+    calls: list[dict] = []
+    real = workflow.try_extract_hessian_from_artifact_upload
+
+    def spy(session, calculation, artifact_in, **kwargs):
+        calls.append(kwargs)
+        return real(session, calculation, artifact_in, **kwargs)
+
+    monkeypatch.setattr(workflow, "try_extract_hessian_from_artifact_upload", spy)
+    payload = _payload_with_aec_carriers()
+    payload["species"][2]["calculations"] = [
+        {
+            "key": "freq-a",
+            "type": "freq",
+            "geometry_key": "ch4-geom",
+            "software_release": G16,
+            "level_of_theory": LEVEL,
+            "artifacts": [_file("output_log", "freq.log", LINK1)],
+        }
+    ]
+    resp = client.post("/api/v1/uploads/computed-reaction", json=payload)
+    assert resp.status_code == 201, resp.text
+    assert calls and {call.get("written_by") for call in calls} == {_api_test_user}
+
+
 # ---------------------------------------------------------------------------
 # a Hessian the network route cannot bind says so, in words the depositor can act on
 # ---------------------------------------------------------------------------
