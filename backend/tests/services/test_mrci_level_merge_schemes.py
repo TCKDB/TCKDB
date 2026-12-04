@@ -46,6 +46,30 @@ SCHEME = {
 }
 
 
+CCSDT_SCHEME = {
+    "kind": "extrapolation",
+    "terms": [
+        {
+            "key": "ref",
+            "operation": "value",
+            "energy_component": "reference",
+            "inputs": [{"slot": "value", "level_of_theory": {"method": "CCSD(T)", "basis": "cc-pVQZ"}}],
+        },
+        {
+            "key": "corr",
+            "operation": "extrapolation",
+            "energy_component": "correlation",
+            "formula": "inverse_power",
+            "exponent": 3,
+            "inputs": [
+                {"slot": "cardinal", "cardinal_number": 3, "level_of_theory": {"method": "CCSD(T)", "basis": "cc-pVTZ"}},
+                {"slot": "cardinal", "cardinal_number": 4, "level_of_theory": {"method": "CCSD(T)", "basis": "cc-pVQZ"}},
+            ],
+        },
+    ],
+}
+
+
 def _deposit(session) -> LevelOfTheory:
     return resolve_level_of_theory_ref(session, LevelOfTheoryRef(composite_scheme=SCHEME))
 
@@ -184,6 +208,32 @@ def test_a_scheme_with_no_level_that_changes_is_left_alone(db_session):
     assert (report.rehashed, report.merges, report.problems, report.schemes_reunited) == ([], [], [], 0)
     assert _live_declared_levels(db_session) == [_lot_free.id]
     assert db_session.get(CompositeScheme, scheme.id).definition_hash == stored
+
+
+def test_a_stale_scheme_the_merge_did_not_cause_is_left_alone(db_session):
+    """A scheme over levels the merge does not touch is not the merge's to repair, stale or not."""
+    stale = resolve_level_of_theory_ref(db_session, LevelOfTheoryRef(composite_scheme=CCSDT_SCHEME))
+    stale_scheme = db_session.get(LevelOfTheoryComposite, stale.id).scheme
+    changed_elsewhere = db_session.scalars(
+        select(LevelOfTheory).where(LevelOfTheory.method == "CCSD(T)", LevelOfTheory.basis == "cc-pVTZ")
+    ).one()
+    changed_elsewhere.lot_hash = _legacy_hash("CCSD(T)", "cc-pVTZ", spin_treatment="restricted")
+    db_session.flush()
+    stored = stale_scheme.definition_hash
+    assert stored_scheme_definition_hash(db_session, stale_scheme) != stored.strip()
+    declared, scheme, _ = _scheme_over_legacy_levels(db_session)
+
+    report = _run(db_session)
+    db_session.expire_all()
+
+    assert report.problems == []
+    assert report.schemes_reunited == 1
+    assert db_session.get(CompositeScheme, stale_scheme.id).definition_hash == stored
+    assert stale.id in _live_declared_levels(db_session)
+    assert declared.id not in _live_declared_levels(db_session)
+    assert db_session.scalar(
+        select(LevelOfTheoryMerge.into_lot_id).where(LevelOfTheoryMerge.merged_lot_id == stale.id)
+    ) is None
 
 
 def test_a_second_run_reunites_nothing(db_session):

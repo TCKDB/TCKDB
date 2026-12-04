@@ -158,8 +158,11 @@ _MRCI_CITATIONS = (
 
 
 _MRCISD_CITATIONS = (
+    "ORCA 6.1 manual, 3.19.15 Keywords, Table 3.52 (simple input keywords for the MRCI module): 'MRCI' 'Initiates "
+    "a multireference configuration interaction calculation with single and double excitations', so the "
+    "singles-and-doubles name MRCISD names the same method.",
     "Molpro 2025 manual, 'Coupled cluster and CI methods' keyword list: 'mrci' is 'multi-reference CI with "
-    "internally contracted doubles', so the singles-and-doubles name MRCISD names the same method.",
+    "internally contracted doubles'.",
     "TCKDB's Molpro reader compares a declared MRCISD as MRCI, so the level of theory and the reader use one "
     "spelling list.",
 )
