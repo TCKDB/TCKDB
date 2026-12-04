@@ -32,6 +32,7 @@ from app.db.models.common import (
     SubmissionRecordType,
 )
 from app.db.models.kinetics import KineticsSourceCalculation
+from app.db.models.statmech import StatmechSourceCalculation
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services.artifact_persistence import persist_artifact_batch
 from app.services.evidence_basis_recheck import recheck_records
@@ -51,7 +52,7 @@ from tests.services.scientific_read._factories import make_kinetics, make_thermo
 
 T = SubmissionRecordType
 APPROVED = RecordReviewStatus.approved
-PAUSE = 0.12
+PAUSE = 0.1
 
 
 # ---------------------------------------------------------------------------
@@ -101,7 +102,9 @@ def build_world(engine) -> dict:
         s1 = _statmech(session, entry, logged=True)
         _review(session, T.statmech, s1)
         calculation = session.scalar(
-            text("SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :s ORDER BY calculation_id LIMIT 1"),
+            text(
+                "SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :s ORDER BY calculation_id LIMIT 1"
+            ),
             {"s": s1.id},
         )
         reaction_entry = _reaction_entry(session)
@@ -116,11 +119,20 @@ def build_world(engine) -> dict:
         session.flush()
         s2 = _statmech(session, _entry(session), logged=True)
         _review(session, T.statmech, s2)
+        # The same calculation is also cited by a second statmech, which a submission approves with k1.
+        session.add(
+            StatmechSourceCalculation(
+                statmech_id=s2.id, calculation_id=calculation, role=StatmechCalculationRole.imported
+            )
+        )
+        session.flush()
         set_record_review_status(session, record_type=T.statmech, record_id=s1.id, status=APPROVED, actor=curator)
 
         # A thermo chain: an edge from the deprecated old record to the new one, which is under review.
         chain_entry = _entry(session)
-        old, new = (_backed(session, T.thermo, make_thermo_scalar(session, species_entry=chain_entry)) for _ in range(2))
+        old, new = (
+            _backed(session, T.thermo, make_thermo_scalar(session, species_entry=chain_entry)) for _ in range(2)
+        )
         for thermo in (new, old):
             set_record_review_status(session, record_type=T.thermo, record_id=thermo.id, status=APPROVED, actor=curator)
         supersede_scientific_record(
@@ -131,7 +143,9 @@ def build_world(engine) -> dict:
             actor=curator,
             reason="corrected fit",
         )
-        set_record_review_status(session, record_type=T.thermo, record_id=new.id, status=RecordReviewStatus.under_review, actor=curator)
+        set_record_review_status(
+            session, record_type=T.thermo, record_id=new.id, status=RecordReviewStatus.under_review, actor=curator
+        )
 
         # A submission, approved, holding a thermo and a kinetics; and a correction of it holding only a thermo.
         subject = _entry(session)
@@ -175,19 +189,29 @@ def _actor(session, world, key: str = "curator") -> AppUser:
 
 
 def single_approve(session, world) -> None:
-    set_record_review_status(session, record_type=T.kinetics, record_id=world["k1"], status=APPROVED, actor=_actor(session, world))
+    set_record_review_status(
+        session, record_type=T.kinetics, record_id=world["k1"], status=APPROVED, actor=_actor(session, world)
+    )
 
 
 def single_deprecate(session, world) -> None:
     set_record_review_status(
-        session, record_type=T.statmech, record_id=world["s1"], status=RecordReviewStatus.deprecated, actor=_actor(session, world)
+        session,
+        record_type=T.statmech,
+        record_id=world["s1"],
+        status=RecordReviewStatus.deprecated,
+        actor=_actor(session, world),
     )
 
 
 def bulk_approve(session, world) -> None:
     bulk_set_record_review_status(
         session,
-        targets=[RecordRef(T.thermo, world["thermo_new"]), RecordRef(T.kinetics, world["k1"])],
+        targets=[
+            RecordRef(T.thermo, world["thermo_new"]),
+            RecordRef(T.kinetics, world["k1"]),
+            RecordRef(T.statmech, world["s2"]),
+        ],
         status=APPROVED,
         actor=_actor(session, world),
     )
@@ -207,7 +231,7 @@ def recheck(session, world) -> None:
         {
             T.kinetics: [world["k1"], world["ko"]],
             T.thermo: [world["xn"], world["thermo_new"], world["thermo_old"]],
-            T.statmech: [world["s1"]],
+            T.statmech: [world["s1"], world["s2"]],
         },
     )
 
@@ -283,6 +307,8 @@ def _run(engine, world, names: tuple[str, ...]) -> list[str]:
         if "FOR UPDATE" in statement.upper() or head.startswith(("UPDATE", "INSERT", "DELETE")):
             time.sleep(PAUSE)
 
+    # Before a write, so that the other locker can take its lock first; after a lock, so that it can take its next.
+    event.listen(engine, "before_cursor_execute", pause)
     event.listen(engine, "after_cursor_execute", pause)
     try:
         threads = [threading.Thread(target=run, args=(i, name)) for i, name in enumerate(names)]
@@ -292,6 +318,7 @@ def _run(engine, world, names: tuple[str, ...]) -> list[str]:
             thread.join(timeout=120)
         assert not any(thread.is_alive() for thread in threads)
     finally:
+        event.remove(engine, "before_cursor_execute", pause)
         event.remove(engine, "after_cursor_execute", pause)
     return [results[i] for i in range(len(names))]
 
