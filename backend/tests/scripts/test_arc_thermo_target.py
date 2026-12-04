@@ -133,7 +133,16 @@ _NEUTRAL_ZWITTERIONS = [
     ("acetaldehyde oxide, the methyl turns", 1, "CC=[O+][O-]"),
     ("nitromethane", 1, "C[N+](=O)[O-]"),
     ("nitrobenzene, the ring-nitro bond turns", 1, "[O-][N+](=O)c1ccccc1"),
+    ("trimethylamine oxide, the three methyls turn", 3, "C[N+](C)(C)[O-]"),
+    ("glycine zwitterion", 2, "[NH3+]CC(=O)[O-]"),
     ("formamide drawn with charges", 1, "[NH2+]=C[O-]"),
+    # An ylide or 1,3-dipole bond, a cation bonded to an anion, is not a rotor.
+    ("azomethine ylide, the N-CH2- bond is not a rotor", 1, "C=[N+](C)[CH2-]"),
+    ("ethyl azomethine ylide, the N-C- bond is not a rotor", 4, "CC[CH-][N+](C)=CC"),
+    ("carbonyl ylide", 2, "CC=[O+][CH-]C"),
+    ("pyridinium methylide", 0, "[CH2-][n+]1ccccc1"),
+    ("diazoacetone", 2, "CC(=O)[CH-][N+]#N"),
+    ("vinyl nitrone, the vinyl-C bond turns", 2, "C=CC=[N+]([O-])C"),
 ]
 
 
@@ -153,8 +162,8 @@ _REMOTE_CARRIERS = [
     ("Criegee intermediate, remote ammonium", "C[N+](C)(C)CCC=CC=[O+][O-]", 7),
     ("vinyl nitrone, remote radical", "[CH2]CCC=CC=[N+]([O-])C", 5),
     ("vinyl nitrone, remote ammonium", "C[N+](C)(C)CC=CC=[N+]([O-])C", 7),
-    ("azomethine ylide, remote radical", "[CH2]CCC=CC=[N+](C)[CH-]C", 7),
-    ("azomethine ylide, remote ammonium", "C[N+](C)(C)CC=CC=[N+](C)[CH-]C", 9),
+    ("azomethine ylide, remote radical", "[CH2]CCC=CC=[N+](C)[CH-]C", 6),
+    ("azomethine ylide, remote ammonium", "C[N+](C)(C)CC=CC=[N+](C)[CH-]C", 8),
 ]
 
 
@@ -220,10 +229,10 @@ def test_the_capped_fallback_follows_the_same_split_between_ions_and_neutral_clo
     assert resonance_forms(ion)[1] and resonance_forms(neutral)[1] and resonance_forms(cation)[1]
     assert structural_rotor_count(ion) == 29
     assert structural_rotor_count(cation) == 29
-    # Ten allyl radicals and an azomethine ylide: the ylide's own carbanion beside N+ is not the radicals' to delocalise.
+    # Ten allyl radicals and an azomethine ylide: the ylide's own carbanion beside N+ is not the radicals' to delocalise, and its N+-C- bond is no rotor.
     ylide = Chem.AddHs(Chem.MolFromSmiles("".join(["C=C[CH]C"] * 10) + "C=[N+](C)[CH-]C"))
     assert resonance_forms(ylide)[1]
-    assert structural_rotor_count(ylide) == 23
+    assert structural_rotor_count(ylide) == 22
     assert structural_rotor_count(neutral) == 49
 
 

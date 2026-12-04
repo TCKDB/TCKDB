@@ -11,13 +11,16 @@ a ring and no rotor                         ``single_conformer``
 
 A rotor is a rotor scan of the run, or a single bond outside any ring whose
 two atoms each carry another atom and are not linear centres, and that is not
-delocalised: a bond stops being a rotor only when an unpaired electron or a net
-ionic charge is spread across it (allyl, pentadienyl, benzyl, vinoxy, an enolate,
-an allyl cation), and conjugation in a neutral closed-shell molecule never removes
-one, drawn neutral (butadiene, an amide) or with charges (a Criegee intermediate, a
-nitro group). This differs from ARC, which scans a bond that is single in *any*
-resonance form, so it scans both CH2 torsions of allyl, where a delocalised
-radical or ion has none here.
+delocalised. A bond is delocalised when an unpaired electron or a net ionic
+charge is spread across it (allyl, pentadienyl, benzyl, vinoxy, an enolate, an
+allyl cation), or when it is an ylide or 1,3-dipole bond, a cation bonded to an
+anion in a form with the fewest charges (the N-CH2 of an azomethine ylide, the
+N-O of a nitro group). Nothing else removes a rotor: conjugation in a neutral
+closed-shell molecule leaves one, drawn neutral (butadiene, an amide) or with
+charges (the vinyl-C bond of a Criegee intermediate). This differs from ARC,
+which scans a bond that is single in *any* resonance form, so it scans both CH2
+torsions of allyl, where a delocalised radical or ion has none here, and the
+N-CH2 bond of an ylide, which this rule leaves out.
 
 A radical or an ion reads the forms :func:`app.chemistry.resonance.resonance_forms` enumerates, which
 move an unpaired electron, an anion's charge or a cation's along an alternating bond (RDKit's
@@ -120,6 +123,21 @@ def _formal_charge(form: Chem.Mol) -> int:
     return sum(abs(atom.GetFormalCharge()) for atom in form.GetAtoms())
 
 
+def _is_ylide_bond(bond: Chem.Bond) -> bool:
+    """Whether the bond joins a cation to an anion."""
+    return bond.GetBeginAtom().GetFormalCharge() * bond.GetEndAtom().GetFormalCharge() < 0
+
+
+def _ylide_bonds(forms: list[Chem.Mol]) -> frozenset[frozenset[int]]:
+    """The atom pairs bonded with a cation on one end and an anion on the other in any of ``forms``."""
+    return frozenset(
+        frozenset((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))
+        for form in forms
+        for bond in form.GetBonds()
+        if _is_ylide_bond(bond)
+    )
+
+
 def _representative(mol: Chem.Mol, kept: list[Chem.Mol], fewest: int) -> Chem.Mol:
     """The form a zwitterion's own charge separation is read from: the one written when it has the fewest charges.
 
@@ -164,11 +182,13 @@ def _bonding(mol: Chem.Mol) -> tuple[frozenset[frozenset[int]], frozenset[int]] 
     kept = [form for form in forms if _formal_charge(form) == fewest]
     chosen = _representative(mol, kept, fewest)
     if not delocalising:
-        return _bonds_of([chosen])
+        multiple, linear = _bonds_of([chosen])
+        return multiple | _ylide_bonds(kept), linear
     own = _zwitterion_atoms(chosen)
     fixed = [(i, chosen.GetAtomWithIdx(i).GetFormalCharge()) for i in own]
     moved = [form for form in kept if all(form.GetAtomWithIdx(i).GetFormalCharge() == q for i, q in fixed)]
-    return _bonds_of(moved)
+    multiple, linear = _bonds_of(moved)
+    return multiple | _ylide_bonds(moved), linear
 
 
 def structural_rotor_count(mol: Chem.Mol) -> int:
@@ -193,6 +213,8 @@ def structural_rotor_count(mol: Chem.Mol) -> int:
         begin, end = bond.GetBeginAtom(), bond.GetEndAtom()
         if bonding is None:
             if bond.GetBondType() != Chem.BondType.SINGLE or (guard and _centre_beside_pi(bond, own)):
+                continue
+            if _is_ylide_bond(bond):
                 continue
             centre = _is_linear_centre
         else:
