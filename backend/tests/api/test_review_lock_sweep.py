@@ -1,0 +1,315 @@
+"""No two lockers of review rows deadlock: every pair of them, in both orders, over one shared world.
+
+The world is committed to a scratch database: a statmech and a kinetics record citing one calculation, a thermo
+chain with a supersession edge, a submission and one that supersedes another. Each locker runs on a connection of
+its own. A pause after every statement that takes a row lock lets the other locker take its next lock before the
+first takes its second, so two lockers that meet in different orders deadlock every time instead of by chance.
+
+A new locker is one entry in :data:`LOCKERS`.
+"""
+
+from __future__ import annotations
+
+import base64
+import itertools
+import threading
+import time
+import uuid
+from collections.abc import Callable
+
+import pytest
+from sqlalchemy import event, text
+from sqlalchemy.orm import Session
+
+from app.api.errors import DomainError, RecordReviewConflict
+from app.db.models.app_user import AppUser
+from app.db.models.common import (
+    AppUserRole,
+    KineticsCalculationRole,
+    RecordReviewStatus,
+    StatmechCalculationRole,
+    SubmissionKind,
+    SubmissionRecordType,
+)
+from app.db.models.kinetics import KineticsSourceCalculation
+from app.schemas.fragments.artifact import ArtifactIn
+from app.services.artifact_persistence import persist_artifact_batch
+from app.services.evidence_basis_recheck import recheck_records
+from app.services.record_deletion import RecordDeletionError, delete_scientific_record
+from app.services.record_review import (
+    RecordRef,
+    bulk_set_record_review_status,
+    ensure_record_review,
+    set_record_review_status,
+)
+from app.services.scientific_record_supersession import supersede_scientific_record
+from app.services.submission import approve_submission, create_submission, link_record
+from tests.api.test_api_reference_approval import _entry, _reaction_entry, _statmech
+from tests.api.test_api_reference_approval_committed import scratch_engine  # noqa: F401 (the module's fixture)
+from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._factories import make_kinetics, make_thermo_scalar
+
+T = SubmissionRecordType
+APPROVED = RecordReviewStatus.approved
+PAUSE = 0.12
+
+
+# ---------------------------------------------------------------------------
+# the world
+# ---------------------------------------------------------------------------
+
+
+def _review(session, record_type, record) -> None:
+    ensure_record_review(session, record_type=record_type, record_id=record.id)
+
+
+def _backed(session, record_type, record):
+    back_with_outputs(session, record_type, record.id)
+    _review(session, record_type, record)
+    return record
+
+
+def _submission(session, uploader: int, records, *, supersedes: int | None = None):
+    submission = create_submission(
+        session,
+        created_by=uploader,
+        submission_kind=SubmissionKind.thermo,
+        title="sweep",
+        supersedes_submission_id=supersedes,
+    )
+    session.flush()
+    for record_type, record in records:
+        ensure_record_review(session, record_type=record_type, record_id=record.id, submission_id=submission.id)
+        link_record(session, submission=submission, record_type=record_type, record_id=record.id)
+    session.flush()
+    return submission
+
+
+def build_world(engine) -> dict:
+    """Commit the world and return its ids."""
+    with Session(engine) as session:
+        tag = uuid.uuid4().hex[:10]
+        curator = AppUser(username=f"sweep-curator-{tag}", role=AppUserRole.curator)
+        admin = AppUser(username=f"sweep-admin-{tag}", role=AppUserRole.admin)
+        uploader = AppUser(username=f"sweep-uploader-{tag}", role=AppUserRole.user)
+        session.add_all([curator, admin, uploader])
+        session.flush()
+        world: dict = {"curator": curator.id, "admin": admin.id}
+
+        # One calculation cited by a statmech and by two kinetics records.
+        entry = _entry(session)
+        s1 = _statmech(session, entry, logged=True)
+        _review(session, T.statmech, s1)
+        calculation = session.scalar(
+            text("SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :s ORDER BY calculation_id LIMIT 1"),
+            {"s": s1.id},
+        )
+        reaction_entry = _reaction_entry(session)
+        k1 = _backed(session, T.kinetics, make_kinetics(session, reaction_entry=reaction_entry))
+        kd = _backed(session, T.kinetics, make_kinetics(session, reaction_entry=_reaction_entry(session)))
+        for kinetics in (k1, kd):
+            session.add(
+                KineticsSourceCalculation(
+                    kinetics_id=kinetics.id, calculation_id=calculation, role=KineticsCalculationRole.irc
+                )
+            )
+        session.flush()
+        s2 = _statmech(session, _entry(session), logged=True)
+        _review(session, T.statmech, s2)
+        set_record_review_status(session, record_type=T.statmech, record_id=s1.id, status=APPROVED, actor=curator)
+
+        # A thermo chain: an edge from the deprecated old record to the new one, which is under review.
+        chain_entry = _entry(session)
+        old, new = (_backed(session, T.thermo, make_thermo_scalar(session, species_entry=chain_entry)) for _ in range(2))
+        for thermo in (new, old):
+            set_record_review_status(session, record_type=T.thermo, record_id=thermo.id, status=APPROVED, actor=curator)
+        supersede_scientific_record(
+            session,
+            record_type=T.thermo,
+            superseded_record_id=old.id,
+            superseding_record_id=new.id,
+            actor=curator,
+            reason="corrected fit",
+        )
+        set_record_review_status(session, record_type=T.thermo, record_id=new.id, status=RecordReviewStatus.under_review, actor=curator)
+
+        # A submission, approved, holding a thermo and a kinetics; and a correction of it holding only a thermo.
+        subject = _entry(session)
+        xo = _backed(session, T.thermo, make_thermo_scalar(session, species_entry=subject))
+        ko = _backed(session, T.kinetics, make_kinetics(session, reaction_entry=_reaction_entry(session)))
+        earlier = _submission(session, uploader.id, [(T.thermo, xo), (T.kinetics, ko)])
+        approve_submission(session, submission_id=earlier.id, actor=curator)
+        xn = _backed(session, T.thermo, make_thermo_scalar(session, species_entry=subject))
+        correction = _submission(session, uploader.id, [(T.thermo, xn)], supersedes=earlier.id)
+
+        # A plain pending submission over records that also meet the others.
+        pending = _submission(session, uploader.id, [(T.statmech, s2), (T.kinetics, k1)])
+        session.commit()
+        world.update(
+            {
+                "s1": s1.id,
+                "s2": s2.id,
+                "k1": k1.id,
+                "kd": kd.id,
+                "kd_ref": kd.public_ref,
+                "calculation": calculation,
+                "thermo_old": old.id,
+                "thermo_new": new.id,
+                "xo": xo.id,
+                "xn": xn.id,
+                "ko": ko.id,
+                "pending": pending.id,
+                "correction": correction.id,
+            }
+        )
+    return world
+
+
+# ---------------------------------------------------------------------------
+# the lockers
+# ---------------------------------------------------------------------------
+
+
+def _actor(session, world, key: str = "curator") -> AppUser:
+    return session.get(AppUser, world[key])
+
+
+def single_approve(session, world) -> None:
+    set_record_review_status(session, record_type=T.kinetics, record_id=world["k1"], status=APPROVED, actor=_actor(session, world))
+
+
+def single_deprecate(session, world) -> None:
+    set_record_review_status(
+        session, record_type=T.statmech, record_id=world["s1"], status=RecordReviewStatus.deprecated, actor=_actor(session, world)
+    )
+
+
+def bulk_approve(session, world) -> None:
+    bulk_set_record_review_status(
+        session,
+        targets=[RecordRef(T.thermo, world["thermo_new"]), RecordRef(T.kinetics, world["k1"])],
+        status=APPROVED,
+        actor=_actor(session, world),
+    )
+
+
+def submission_approve(session, world) -> None:
+    approve_submission(session, submission_id=world["pending"], actor=_actor(session, world))
+
+
+def superseding_submission_approve(session, world) -> None:
+    approve_submission(session, submission_id=world["correction"], actor=_actor(session, world))
+
+
+def recheck(session, world) -> None:
+    recheck_records(
+        session,
+        {
+            T.kinetics: [world["k1"], world["ko"]],
+            T.thermo: [world["xn"], world["thermo_new"], world["thermo_old"]],
+            T.statmech: [world["s1"]],
+        },
+    )
+
+
+_LOG = " Entering Gaussian System, Link 0=g16\n Gaussian 16:  ES64L-G16RevC.01 3-Jul-2019\n # hf/sto-3g\n"
+
+
+@pytest.fixture(autouse=True)
+def _stub_store(monkeypatch):
+    monkeypatch.setattr(
+        "app.services.artifact_persistence.store_artifact",
+        lambda content, sha256: f"s3://test-bucket/{sha256[:2]}/{sha256}",
+    )
+
+
+def artifact_upload(session, world) -> None:
+    content = base64.b64encode(f"{_LOG}! {uuid.uuid4().hex}\n".encode()).decode()
+    persist_artifact_batch(
+        session,
+        calculation_id=world["calculation"],
+        artifacts=[ArtifactIn(kind="output_log", filename="late.log", content_base64=content)],
+    )
+
+
+def record_deletion(session, world) -> None:
+    delete_scientific_record(
+        session,
+        record_type=T.kinetics,
+        public_ref=world["kd_ref"],
+        reason="sweep",
+        actor=_actor(session, world, "admin"),
+    )
+
+
+#: Every code path that locks review rows. A new one is one line here.
+LOCKERS: dict[str, Callable] = {
+    "single_approve": single_approve,
+    "single_deprecate": single_deprecate,
+    "bulk_approve": bulk_approve,
+    "submission_approve": submission_approve,
+    "superseding_submission_approve": superseding_submission_approve,
+    "recheck": recheck,
+    "artifact_upload": artifact_upload,
+    "record_deletion": record_deletion,
+}
+
+#: Pairs of lockers in both orders, and each locker against itself.
+PAIRS = [*itertools.permutations(LOCKERS, 2), *((name, name) for name in LOCKERS)]
+#: A refusal is an answer, not a failure: the second locker finds the first one's work.
+_REFUSALS = (RecordReviewConflict, DomainError, RecordDeletionError)
+
+
+def _run(engine, world, names: tuple[str, ...]) -> list[str]:
+    """Run the named lockers together, each on a connection of its own; return how each ended."""
+    results: dict[int, str] = {}
+    barrier = threading.Barrier(len(names))
+
+    def run(index: int, name: str) -> None:
+        try:
+            with Session(engine) as session:
+                session.execute(text("SET LOCAL lock_timeout = '30s'"))
+                barrier.wait(timeout=20)
+                LOCKERS[name](session, world)
+                session.commit()
+            results[index] = "done"
+        except _REFUSALS as exc:
+            results[index] = f"refused: {str(exc).split(':')[0]}"
+        except Exception as exc:  # the name of the failure is the result
+            results[index] = type(getattr(exc, "orig", exc)).__name__ + f": {exc}"[:300]
+
+    def pause(conn, cursor, statement, parameters, context, executemany) -> None:
+        head = statement.lstrip()[:30].upper()
+        if "FOR UPDATE" in statement.upper() or head.startswith(("UPDATE", "INSERT", "DELETE")):
+            time.sleep(PAUSE)
+
+    event.listen(engine, "after_cursor_execute", pause)
+    try:
+        threads = [threading.Thread(target=run, args=(i, name)) for i, name in enumerate(names)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=120)
+        assert not any(thread.is_alive() for thread in threads)
+    finally:
+        event.remove(engine, "after_cursor_execute", pause)
+    return [results[i] for i in range(len(names))]
+
+
+@pytest.mark.parametrize("name", list(LOCKERS))
+def test_each_locker_does_its_work_alone_on_the_world(scratch_engine, name) -> None:  # noqa: F811
+    """The sweep is not vacuous: the world gives every locker something to do."""
+    world = build_world(scratch_engine)
+
+    assert _run(scratch_engine, world, (name,)) == ["done"]
+
+
+@pytest.mark.parametrize("first,second", PAIRS, ids=[f"{a}-then-{b}" for a, b in PAIRS])
+def test_two_lockers_of_review_rows_do_not_deadlock(scratch_engine, first, second) -> None:  # noqa: F811
+    world = build_world(scratch_engine)
+
+    results = _run(scratch_engine, world, (first, second))
+
+    failures = [result for result in results if result != "done" and not result.startswith("refused")]
+    assert not failures, results
+    assert "done" in results, results
