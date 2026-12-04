@@ -1,6 +1,6 @@
 """A release of thermo records alone has the same record bytes under dataset-release format 2 as under format 1.
 
-The new keys of format 2 sit in the identity block of a reaction or a network subject, so only a release with one of
+The new keys of format 2 sit in the identity block of a reaction, transition-state or network subject, so only a release with one of
 those subjects changes its record artifacts. For a thermo-only release the live record artifacts still hash to what
 was published, whichever format tag its manifest carries.
 """

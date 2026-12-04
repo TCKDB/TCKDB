@@ -361,3 +361,54 @@ def test_the_archive_command_reports_the_refusal_and_exits_non_zero(db_session, 
     error = capsys.readouterr().err
     assert error.startswith("error: ") and repr(tag) in error and "version 1" in error
     assert db_session.scalar(text("SELECT count(*) FROM release_manifest")) == 0
+
+
+def test_a_format_one_release_after_a_readable_one_is_still_refused_before_anything_is_written(
+    db_session, released, policy, curator, tmp_path, monkeypatch
+) -> None:
+    from app.db.models.dataset_release import ReleaseSelection
+    from app.services.release.curation import create_release
+
+    first = released["release"]
+    first_tag = first.tag
+    second = create_release(
+        db_session,
+        tag="2026.08.0",
+        title="A second release",
+        curation_policy=policy,
+        data_license=first.data_license,
+        code_license=first.code_license,
+        citation_text="TCKDB curated dataset release 2026.08.0.",
+        contact=first.contact,
+        changelog_entry="Second release.",
+        created_by=curator.id,
+    )
+    chosen = db_session.scalars(
+        select(ReleaseSelection).where(ReleaseSelection.dataset_release_id == first.id).order_by(ReleaseSelection.id)
+    ).first()
+    add_selection(
+        db_session,
+        release=second,
+        record_type=chosen.record_type,
+        record_id=chosen.record_id,
+        subject_type=chosen.subject_type,
+        subject_id=chosen.subject_id,
+        rationale="Kept for the second release.",
+        selected_by=curator.id,
+    )
+    publish_release(db_session, second)
+    freeze_manifest(db_session, second, created_by=curator.id)
+    refreeze_as_format_one(db_session, second)
+    path = tmp_path / "two-releases.archive.tar"
+    write_archive(db_session, path)
+    _empty_archive_tables(db_session)
+    stored: list[str] = []
+    monkeypatch.setattr("app.services.archive.core.store_artifact", lambda content, sha: stored.append(sha) or sha)
+
+    with pytest.raises(ArchiveCompatibilityError) as refused:
+        restore_archive(db_session, path)
+
+    assert repr("2026.08.0") in str(refused.value) and "version 1" in str(refused.value)
+    assert repr(first_tag) not in str(refused.value)
+    assert stored == []
+    assert db_session.scalar(text("SELECT count(*) FROM release_manifest")) == 0
