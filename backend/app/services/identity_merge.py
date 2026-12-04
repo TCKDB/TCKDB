@@ -60,6 +60,7 @@ from app.schemas.fragments.geometry import GeometryPayload
 from app.services.conformer_basin_moves import REASSIGNMENT_REPAIR_COLUMNS
 from app.services.conformer_reassignment import reassign_conformer_groups
 from app.services.public_refs import PREFIXES, make_content_ref
+from app.services.review_row_locks import lock_review_rows
 
 logger = logging.getLogger(__name__)
 
@@ -1186,14 +1187,12 @@ class _Merger:
 
         Only the survivor's own review changes. A merged-away row's reviews stay on it untouched.
         """
+        locked = {
+            row.record_id: row
+            for row in lock_review_rows(self.s, [("species_entry", entry_id) for entry_id in survivors])
+        }
         for entry_id in sorted(survivors):
-            row = self.s.execute(
-                text(
-                    "SELECT id, status::text AS status FROM record_review "
-                    "WHERE record_type = CAST('species_entry' AS submission_record_type) AND record_id = :i FOR UPDATE"
-                ),
-                {"i": entry_id},
-            ).first()
+            row = locked.get(entry_id)
             if row is None or row.status == "not_reviewed":
                 continue
             self.s.execute(

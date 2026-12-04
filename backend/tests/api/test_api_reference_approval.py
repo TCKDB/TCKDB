@@ -1021,3 +1021,285 @@ def test_the_walk_for_replaced_records_is_one_per_batch_not_one_per_record(
     # One for the edges, one for the approved submissions linking the records, one for what those supersede.
     assert len(walked) == 3
     assert _statuses(db_session, *records) == ["approved"] * count
+
+
+# ---------------------------------------------------------------------------
+# A record replaced through a submission cannot be approved beside its replacement
+# ---------------------------------------------------------------------------
+
+
+def test_a_record_replaced_through_a_submission_cannot_be_approved_again_while_its_replacement_is(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    actor = login_as(_api_curator_user)
+    _, replaced, _, backed, new = _replaced_world(client, db_session, _api_test_user)
+    _approve(client, new)
+    assert _statuses(db_session, replaced, backed) == ["deprecated", "approved"]
+
+    refused = client.patch(f"/api/v1/record-reviews/statmech/{replaced.id}", json={"status": "approved"})
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "superseded_record_not_approvable"
+    assert refused.json()["context"] == {
+        "record_type": "statmech",
+        "record_ref": replaced.public_ref,
+        "superseded_by_ref": backed.public_ref,
+    }
+    with pytest.raises(RecordReviewConflict, match="superseded_record_not_approvable"):
+        with db_session.begin_nested():
+            bulk_set_record_review_status(
+                db_session, targets=[RecordRef(T.statmech, replaced.id)], status=RecordReviewStatus.approved, actor=actor
+            )
+    assert _statuses(db_session, replaced, backed) == ["deprecated", "approved"]
+
+    # With the replacement out of approved, the earlier record can stand again.
+    reopened = client.patch(f"/api/v1/record-reviews/statmech/{backed.id}", json={"status": "under_review"})
+    assert reopened.status_code == 200, reopened.text
+    again = client.patch(f"/api/v1/record-reviews/statmech/{replaced.id}", json={"status": "approved"})
+    assert again.status_code == 200, again.text
+    assert _statuses(db_session, replaced, backed) == ["approved", "under_review"]
+
+
+def test_approving_the_superseded_submission_after_its_replacement_leaves_the_replacement_standing(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    first = _statmech(db_session, entry, logged=True)
+    old = _submission(db_session, _api_test_user, [(T.statmech, first)])
+    second = _statmech(db_session, entry, logged=True)
+    new = _superseding(db_session, _api_test_user, old, [(T.statmech, second)])
+    assert _approve(client, new)["approved_record_count"] == 1
+
+    body = _approve(client, old)
+
+    assert (body["status"], body["approved_record_count"], body["skipped_records"]) == ("approved", 0, [])
+    assert _statuses(db_session, first, second) == ["deprecated", "approved"]
+    event = db_session.scalar(
+        select(SubmissionAuditEvent).where(
+            SubmissionAuditEvent.submission_id == old.id,
+            SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
+        )
+    )
+    assert event.details_json == {
+        "skipped_superseded_records": [
+            {"record_type": "statmech", "record_ref": first.public_ref, "superseded_by_ref": second.public_ref}
+        ]
+    }
+
+
+# ---------------------------------------------------------------------------
+# An earlier record with no counterpart in a partly approved replacement
+# ---------------------------------------------------------------------------
+
+
+def _backed(session, record_type, record):
+    back_with_outputs(session, record_type, record.id)
+    return record
+
+
+def _old_and_partial_new(client, session, uploader, old_record, new_records):
+    """An approved submission of ``old_record``, and a correction of it holding ``new_records``."""
+    old = _submission(session, uploader, [old_record])
+    assert _approve(client, old)["skipped_records"] == []
+    return _superseding(session, uploader, old, new_records)
+
+
+def test_a_thermo_on_another_entry_of_the_species_is_no_counterpart_and_the_earlier_one_is_kept(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    species = make_species(db_session)
+    ground = make_species_entry(db_session, species)
+    excited = make_species_entry(db_session, species, electronic_state_label="A")
+    assert ground.id != excited.id
+    earlier = _backed(db_session, T.thermo, make_thermo_scalar(db_session, species_entry=ground))
+    unbacked = make_thermo_scalar(db_session, species_entry=excited)
+    new = _old_and_partial_new(
+        client, db_session, _api_test_user, (T.thermo, earlier), [(T.species_entry, excited), (T.thermo, unbacked)]
+    )
+
+    body = _approve(client, new)
+
+    assert [(r["record_ref"], r["superseded_record_refs"]) for r in body["skipped_records"]] == [
+        (unbacked.public_ref, [])
+    ]
+    assert body["superseded_records_kept"] == [{"record_type": "thermo", "record_ref": earlier.public_ref}]
+    assert _status(db_session, T.thermo, earlier.id) is RecordReviewStatus.approved
+    event = db_session.scalar(
+        select(SubmissionAuditEvent).where(
+            SubmissionAuditEvent.submission_id == new.id,
+            SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
+        )
+    )
+    assert event.details_json["superseded_records_kept"] == [
+        {"record_type": "thermo", "record_ref": earlier.public_ref}
+    ]
+
+
+def test_a_rate_in_the_other_direction_is_no_counterpart_and_the_earlier_one_is_kept(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    from app.db.models.common import KineticsDirection
+
+    login_as(_api_curator_user)
+    reaction_entry = _reaction_entry(db_session)
+    earlier = _backed(
+        db_session, T.kinetics, make_kinetics(db_session, reaction_entry=reaction_entry, direction=KineticsDirection.forward)
+    )
+    unbacked = make_kinetics(db_session, reaction_entry=reaction_entry, direction=KineticsDirection.reverse)
+    new = _old_and_partial_new(
+        client,
+        db_session,
+        _api_test_user,
+        (T.kinetics, earlier),
+        [(T.reaction_entry, reaction_entry), (T.kinetics, unbacked)],
+    )
+
+    body = _approve(client, new)
+
+    assert [(r["record_ref"], r["superseded_record_refs"]) for r in body["skipped_records"]] == [
+        (unbacked.public_ref, [])
+    ]
+    assert body["superseded_records_kept"] == [{"record_type": "kinetics", "record_ref": earlier.public_ref}]
+    assert _status(db_session, T.kinetics, earlier.id) is RecordReviewStatus.approved
+
+
+def test_a_transport_with_no_counterpart_is_kept_when_the_replacement_holds_only_an_unbacked_thermo(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    earlier = _backed(db_session, T.transport, make_transport(db_session, species_entry=entry))
+    unbacked = make_thermo_scalar(db_session, species_entry=entry)
+    new = _old_and_partial_new(
+        client, db_session, _api_test_user, (T.transport, earlier), [(T.species_entry, entry), (T.thermo, unbacked)]
+    )
+
+    body = _approve(client, new)
+
+    assert body["superseded_records_kept"] == [{"record_type": "transport", "record_ref": earlier.public_ref}]
+    assert _status(db_session, T.transport, earlier.id) is RecordReviewStatus.approved
+    assert _status(db_session, T.thermo, unbacked.id) is RecordReviewStatus.not_reviewed
+
+
+def test_a_record_with_no_counterpart_is_deprecated_when_the_replacement_skipped_nothing(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    entry = _entry(db_session)
+    earlier = _backed(db_session, T.transport, make_transport(db_session, species_entry=entry))
+    replacement = _statmech(db_session, entry, logged=True)
+    new = _old_and_partial_new(client, db_session, _api_test_user, (T.transport, earlier), [(T.statmech, replacement)])
+
+    body = _approve(client, new)
+
+    assert (body["skipped_records"], body["superseded_records_kept"]) == ([], [])
+    assert _status(db_session, T.transport, earlier.id) is RecordReviewStatus.deprecated
+
+
+# ---------------------------------------------------------------------------
+# The calculations of a kept record follow it when its replacement is approved later
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["patch", "bulk"])
+def test_the_end_state_of_a_kept_records_calculations_does_not_depend_on_when_its_replacement_is_approved(
+    client, db_session, login_as, _api_curator_user, _api_test_user, path
+) -> None:
+    actor = login_as(_api_curator_user)
+    kept, replaced, unbacked, _, new = _replaced_world(client, db_session, _api_test_user)
+    _approve(client, new)
+
+    def calculation_statuses(statmech) -> set[str]:
+        return {_status(db_session, T.calculation, c.id).value for c in _source_calculations(db_session, statmech)}
+
+    assert (calculation_statuses(kept), calculation_statuses(replaced)) == ({"approved"}, {"deprecated"})
+    for calc in _source_calculations(db_session, unbacked):
+        attach_artifact(db_session, calculation=calc)
+    db_session.flush()
+
+    if path == "patch":
+        approved = client.patch(f"/api/v1/record-reviews/statmech/{unbacked.id}", json={"status": "approved"})
+        assert approved.status_code == 200, approved.text
+    else:
+        bulk_set_record_review_status(
+            db_session, targets=[RecordRef(T.statmech, unbacked.id)], status=RecordReviewStatus.approved, actor=actor
+        )
+
+    assert _statuses(db_session, kept, unbacked) == ["deprecated", "approved"]
+    # What the direct path leaves: the earlier record's calculations deprecated with it.
+    assert calculation_statuses(kept) == {"deprecated"}
+
+
+# ---------------------------------------------------------------------------
+# The cost of keeping records does not grow with their number
+# ---------------------------------------------------------------------------
+
+
+def _all_statements(db_session, call) -> int:
+    from sqlalchemy import event
+
+    seen: list[str] = []
+
+    def hook(conn, cursor, statement, *args):
+        seen.append(statement)
+
+    bind = db_session.get_bind()
+    event.listen(bind, "before_cursor_execute", hook)
+    try:
+        call()
+    finally:
+        event.remove(bind, "before_cursor_execute", hook)
+    return len(seen)
+
+
+def _kept_world(client, session, uploader, count: int, *, subjects: int):
+    """``count`` approved statmech records over ``subjects`` entries, and a correction with one unbacked record each."""
+    entries = [_entry(session) for _ in range(subjects)]
+    earlier = [_statmech(session, entries[index % subjects], logged=True) for index in range(count)]
+    links = [link for record in earlier for link in _with_calculations(session, record)]
+    old = _submission(session, uploader, links)
+    assert _approve(client, old)["skipped_records"] == []
+    unbacked = [_statmech(session, entry) for entry in entries]
+    extra = _statmech(session, _entry(session), logged=True)
+    new = _superseding(session, uploader, old, [*((T.statmech, record) for record in unbacked), (T.statmech, extra)])
+    return earlier, unbacked, old, new
+
+
+@pytest.mark.parametrize("subjects", [1, 2])
+def test_keeping_records_costs_the_same_number_of_statements_for_two_and_for_twelve(
+    client, db_session, login_as, _api_curator_user, _api_test_user, subjects
+) -> None:
+    from app.services.record_review import split_unapprovable_targets
+    from app.services.submission import _kept_by_skipped_replacements, _record_links_as_targets, _split_in_use, _without_kept
+
+    login_as(_api_curator_user)
+    counts = []
+    for count in (2, 12):
+        earlier, unbacked, old, new = _kept_world(client, db_session, _api_test_user, count, subjects=subjects)
+        linked = _record_links_as_targets(new)
+        approvable, unapprovable = split_unapprovable_targets(db_session, linked)
+        deprecable, _ = _split_in_use(db_session, old)
+        db_session.flush()
+        kept: dict = {}
+
+        def keep(new=new, linked=linked, approvable=approvable, unapprovable=unapprovable, deprecable=deprecable):
+            kept["set"], kept["alone"] = _kept_by_skipped_replacements(
+                db_session, new, linked, approvable, unapprovable, deprecable
+            )
+            kept["rest"] = _without_kept(db_session, deprecable, kept["set"])
+
+        counts.append(_all_statements(db_session, keep))
+        assert kept["set"] == {(T.statmech, record.id) for record in earlier}
+        assert (kept["rest"], kept["alone"]) == ([], [])
+        assert sorted(ref for entry in unapprovable for ref in entry["superseded_record_refs"]) == sorted(
+            record.public_ref for record in earlier
+        )
+
+        body = _approve(client, new)
+        assert _statuses(db_session, *earlier) == ["approved"] * count
+        assert len(body["skipped_records"]) == subjects
+
+    assert counts[0] == counts[1]
+    assert counts[0] <= 14

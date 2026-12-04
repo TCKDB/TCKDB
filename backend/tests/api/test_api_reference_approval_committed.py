@@ -26,6 +26,7 @@ from app.api.errors import RecordReviewConflict
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, RecordReviewStatus, SubmissionKind, SubmissionRecordType
 from app.db.models.network import Network
+from app.services.evidence_basis_recheck import recheck_records
 from app.services.record_review import (
     RecordRef,
     bulk_set_record_review_status,
@@ -34,7 +35,9 @@ from app.services.record_review import (
 )
 from app.services.scientific_record_supersession import supersede_scientific_record
 from app.services.submission import create_submission, link_record
-from tests.api.test_api_reference_approval import _entry, _statmech
+from tests.api.test_api_reference_approval import _entry, _reaction_entry, _statmech
+from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._factories import make_kinetics, make_thermo_scalar
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 T = SubmissionRecordType
@@ -317,3 +320,214 @@ def test_a_bulk_approval_and_a_single_one_on_one_chain_do_not_deadlock(chain) ->
 
     assert outcome == {"result": "superseded_record_not_approvable"}
     assert _chain_statuses(chain) == {"old": "deprecated", "new": "approved"}
+
+
+# ---------------------------------------------------------------------------
+# One lock order for review rows: an approval against a recheck, and two bulk approvals
+# ---------------------------------------------------------------------------
+
+
+def _contend(engine, first, second, stalled: tuple[str, int]) -> list[str]:
+    """Run ``first`` then ``second``, each on a connection of its own, while a third holds one review row.
+
+    Both reach the held row before it is released, so each already holds whatever its order locks earlier.
+    Returns what each ended as: ``done``, a refusal's code, or the name of the error that stopped it.
+    """
+    results: dict[int, str] = {}
+
+    def run(index: int, call) -> None:
+        try:
+            with Session(engine) as session:
+                session.execute(text("SET LOCAL lock_timeout = '20s'"))
+                call(session)
+                session.commit()
+            results[index] = "done"
+        except RecordReviewConflict as exc:
+            results[index] = str(exc).split(":")[0]
+        except Exception as exc:
+            results[index] = type(getattr(exc, "orig", exc)).__name__
+
+    threads = [threading.Thread(target=run, args=(index, call)) for index, call in enumerate((first, second))]
+    with engine.connect() as holder:
+        held = holder.begin()
+        holder.execute(
+            text(
+                "SELECT id FROM record_review WHERE record_type = CAST(:t AS submission_record_type) "
+                "AND record_id = :i FOR UPDATE"
+            ),
+            {"t": stalled[0], "i": stalled[1]},
+        )
+        for thread in threads:
+            thread.start()
+            thread.join(timeout=0.8)
+        assert all(thread.is_alive() for thread in threads)
+        held.rollback()
+    for thread in threads:
+        thread.join(timeout=40)
+    assert not any(thread.is_alive() for thread in threads)
+    return [results[0], results[1]]
+
+
+@pytest.fixture
+def cross_type(scratch_engine) -> dict:
+    """Committed: a backed statmech and a backed kinetics, both with review rows, and a curator."""
+    with Session(scratch_engine) as session:
+        tag = uuid.uuid4().hex[:10]
+        curator = AppUser(username=f"lock-curator-{tag}", role=AppUserRole.curator)
+        session.add(curator)
+        statmech = _statmech(session, _entry(session), logged=True)
+        kinetics = make_kinetics(session, reaction_entry=_reaction_entry(session))
+        back_with_outputs(session, T.kinetics, kinetics.id)
+        # Review rows made in the order that separates the two former lock orders.
+        for record_type, record in ((T.statmech, statmech), (T.kinetics, kinetics)):
+            ensure_record_review(session, record_type=record_type, record_id=record.id)
+        session.commit()
+        return {"curator_id": curator.id, "statmech": statmech.id, "kinetics": kinetics.id}
+
+
+@pytest.mark.parametrize("stalled", ["statmech", "kinetics"])
+@pytest.mark.parametrize("approval_first", [True, False])
+def test_an_approval_and_a_recheck_of_two_record_types_do_not_deadlock(
+    scratch_engine, cross_type, stalled, approval_first
+) -> None:
+    def approve(session) -> None:
+        bulk_set_record_review_status(
+            session,
+            targets=[RecordRef(T.statmech, cross_type["statmech"]), RecordRef(T.kinetics, cross_type["kinetics"])],
+            status=RecordReviewStatus.approved,
+            actor=session.get(AppUser, cross_type["curator_id"]),
+        )
+
+    def recheck(session) -> None:
+        recheck_records(session, {T.statmech: [cross_type["statmech"]], T.kinetics: [cross_type["kinetics"]]})
+
+    calls = (approve, recheck) if approval_first else (recheck, approve)
+
+    assert _contend(scratch_engine, *calls, (stalled, cross_type[stalled])) == ["done", "done"]
+
+
+@pytest.fixture
+def same_type(scratch_engine) -> dict:
+    """Committed: a thermo chain whose review rows were made in the opposite order to the records."""
+    with Session(scratch_engine) as session:
+        tag = uuid.uuid4().hex[:10]
+        curator = AppUser(username=f"lock-curator-{tag}", role=AppUserRole.curator)
+        session.add(curator)
+        session.flush()
+        entry = _entry(session)
+        old, new = (make_thermo_scalar(session, species_entry=entry) for _ in range(2))
+        for thermo in (new, old):
+            back_with_outputs(session, T.thermo, thermo.id)
+            set_record_review_status(
+                session, record_type=T.thermo, record_id=thermo.id, status=RecordReviewStatus.approved, actor=curator
+            )
+        supersede_scientific_record(
+            session,
+            record_type=T.thermo,
+            superseded_record_id=old.id,
+            superseding_record_id=new.id,
+            actor=curator,
+            reason="corrected fit",
+        )
+        set_record_review_status(
+            session, record_type=T.thermo, record_id=new.id, status=RecordReviewStatus.under_review, actor=curator
+        )
+        session.commit()
+        rows = dict(
+            session.execute(
+                text("SELECT record_id, id FROM record_review WHERE record_type = 'thermo' AND record_id = ANY(:ids)"),
+                {"ids": [old.id, new.id]},
+            ).all()
+        )
+        assert old.id < new.id and rows[old.id] > rows[new.id]
+        return {"curator_id": curator.id, "old": old.id, "new": new.id}
+
+
+@pytest.mark.parametrize("stalled", ["old", "new"])
+@pytest.mark.parametrize("approval_first", [True, False])
+def test_an_approval_on_a_chain_and_a_recheck_of_it_do_not_deadlock(
+    scratch_engine, same_type, stalled, approval_first
+) -> None:
+    def approve(session) -> None:
+        set_record_review_status(
+            session,
+            record_type=T.thermo,
+            record_id=same_type["new"],
+            status=RecordReviewStatus.approved,
+            actor=session.get(AppUser, same_type["curator_id"]),
+        )
+
+    def recheck(session) -> None:
+        recheck_records(session, {T.thermo: [same_type["old"], same_type["new"]]})
+
+    calls = (approve, recheck) if approval_first else (recheck, approve)
+
+    assert _contend(scratch_engine, *calls, ("thermo", same_type[stalled])) == ["done", "done"]
+
+
+@pytest.fixture
+def two_chains(scratch_engine) -> dict:
+    """Committed: two network chains, each with its old record deprecated and its successor under review."""
+    state: dict = {}
+    with Session(scratch_engine) as session:
+        tag = uuid.uuid4().hex[:10]
+        curator = AppUser(username=f"lock-curator-{tag}", role=AppUserRole.curator)
+        session.add(curator)
+        session.flush()
+        state["curator_id"] = curator.id
+        for name in ("x", "y"):
+            old, new = Network(name=f"{name}-old-{tag}"), Network(name=f"{name}-new-{tag}")
+            session.add_all([old, new])
+            session.flush()
+            for row in (old, new):
+                set_record_review_status(
+                    session, record_type=NETWORK, record_id=row.id, status=RecordReviewStatus.approved, actor=curator
+                )
+            supersede_scientific_record(
+                session,
+                record_type=NETWORK,
+                superseded_record_id=old.id,
+                superseding_record_id=new.id,
+                actor=curator,
+                reason="corrected topology",
+            )
+            set_record_review_status(
+                session, record_type=NETWORK, record_id=new.id, status=RecordReviewStatus.under_review, actor=curator
+            )
+            state[f"{name}_old"], state[f"{name}_new"] = old.id, new.id
+        session.commit()
+    return state
+
+
+@pytest.mark.parametrize("stalled", ["x_old", "x_new", "y_old", "y_new"])
+def test_two_bulk_approvals_over_two_chains_in_opposite_orders_do_not_deadlock(
+    scratch_engine, two_chains, stalled
+) -> None:
+    def bulk(*names):
+        def call(session) -> None:
+            bulk_set_record_review_status(
+                session,
+                targets=[RecordRef(NETWORK, two_chains[name]) for name in names],
+                status=RecordReviewStatus.approved,
+                actor=session.get(AppUser, two_chains["curator_id"]),
+            )
+
+        return call
+
+    # Disjoint targets, so the record roots do not serialize the two calls; only the review rows meet.
+    results = _contend(scratch_engine, bulk("x_old", "y_old"), bulk("y_new", "x_new"), ("network", two_chains[stalled]))
+
+    assert set(results) <= {"done", "superseded_record_not_approvable"}
+    with Session(scratch_engine) as session:
+        statuses = dict(
+            session.execute(
+                text(
+                    "SELECT record_id, status::text FROM record_review "
+                    "WHERE record_type = 'network' AND record_id = ANY(:ids)"
+                ),
+                {"ids": [two_chains[name] for name in ("x_old", "x_new", "y_old", "y_new")]},
+            ).all()
+        )
+    for name in ("x", "y"):
+        pair = [statuses[two_chains[f"{name}_old"]], statuses[two_chains[f"{name}_new"]]]
+        assert pair.count("approved") == 1, pair

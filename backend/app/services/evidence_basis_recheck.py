@@ -48,6 +48,7 @@ from sqlalchemy.orm import Session
 from app.db.models.common import EvidenceBasis, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES, ApprovedBasisLoss, stamp_evidence_basis
+from app.services.review_row_locks import lock_reviews
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,8 @@ class RecordLink:
 
     ``dependents`` selects the dependent ids and ``lock`` the rows a new
     dependent would have to reference, both for ``:ids`` of the source type.
-    ``column`` is the ``(table, column)`` holding the reference.
+    ``sources`` selects ``(dependent id, source id)`` for ``:ids`` of the
+    dependent type. ``column`` is the ``(table, column)`` holding the reference.
     """
 
     source_type: SubmissionRecordType
@@ -99,6 +101,7 @@ class RecordLink:
     column: tuple[str, str]
     dependents: str
     lock: str
+    sources: str
 
 
 #: In an order that reaches every dependent in one pass: a source type is never a later link's dependent.
@@ -109,6 +112,7 @@ RECORD_LINKS: tuple[RecordLink, ...] = (
         ("network_solve", "network_id"),
         "SELECT s.id FROM network_solve s WHERE s.network_id = ANY(:ids)",
         "SELECT n.id FROM network n WHERE n.id = ANY(:ids) ORDER BY n.id FOR UPDATE",
+        "SELECT s.id, s.network_id FROM network_solve s WHERE s.id = ANY(:ids)",
     ),
     RecordLink(
         T.statmech,
@@ -116,6 +120,7 @@ RECORD_LINKS: tuple[RecordLink, ...] = (
         ("thermo", "statmech_id"),
         "SELECT t.id FROM thermo t WHERE t.statmech_id = ANY(:ids)",
         "SELECT s.id FROM statmech s WHERE s.id = ANY(:ids) ORDER BY s.id FOR UPDATE",
+        "SELECT t.id, t.statmech_id FROM thermo t WHERE t.id = ANY(:ids) AND t.statmech_id IS NOT NULL",
     ),
     RecordLink(
         T.network_solve,
@@ -124,6 +129,8 @@ RECORD_LINKS: tuple[RecordLink, ...] = (
         "SELECT k.id FROM kinetics k JOIN network_kinetics nk ON nk.id = k.network_kinetics_id "
         "WHERE nk.solve_id = ANY(:ids)",
         "SELECT nk.id FROM network_kinetics nk WHERE nk.solve_id = ANY(:ids) ORDER BY nk.id FOR UPDATE",
+        "SELECT k.id, nk.solve_id FROM kinetics k JOIN network_kinetics nk ON nk.id = k.network_kinetics_id "
+        "WHERE k.id = ANY(:ids)",
     ),
 )
 
@@ -140,6 +147,22 @@ _CITING = text(
         f"SELECT '{link.record_type.value}' AS record_type, l.{link.record_column} AS id "
         f"FROM {link.table} l WHERE l.{link.calculation_column} = ANY(:ids)"
         for link in CALCULATION_LINKS
+    )
+)
+
+
+_CITED = text(
+    " UNION ".join(
+        f"SELECT '{link.record_type.value}' AS record_type, l.{link.record_column} AS id, "
+        f"l.{link.calculation_column} AS calculation_id FROM {link.table} l "
+        f"WHERE l.{link.record_column} = ANY(:{link.record_type.value}) AND l.{link.calculation_column} IS NOT NULL"
+        for link in CALCULATION_LINKS
+    )
+)
+
+_INPUTS_OF = text(
+    "SELECT i.{composite}, i.{input} FROM {table} i WHERE i.{composite} = ANY(:ids)".format(
+        table=COMPOSITE_INPUT[0], composite=COMPOSITE_INPUT[1], input=COMPOSITE_INPUT[2]
     )
 )
 
@@ -189,6 +212,59 @@ def dependents_of_calculations(session: Session, calculation_ids: Iterable[int],
     return found
 
 
+def calculations_read_by(
+    session: Session, records: Mapping[SubmissionRecordType, Iterable[int]]
+) -> dict[tuple[SubmissionRecordType, int], set[int]]:
+    """Per product record, the calculations its basis reads, directly or not.
+
+    The inverse of :func:`dependents_of_calculations`: the calculations the
+    record cites, those cited by the records it reads rows of, and the inputs
+    of any composite among them. A fixed number of statements whatever the
+    number of records. A record that reads none is present with an empty set.
+    """
+    reach: dict[tuple[SubmissionRecordType, int], set[tuple[SubmissionRecordType, int]]] = {
+        (record_type, record_id): {(record_type, record_id)}
+        for record_type, ids in records.items()
+        for record_id in set(ids)
+    }
+    if not reach:
+        return {}
+    for link in reversed(RECORD_LINKS):
+        ids = sorted({key[1] for reached in reach.values() for key in reached if key[0] is link.dependent_type})
+        if not ids:
+            continue
+        sources: dict[int, set[int]] = defaultdict(set)
+        for dependent_id, source_id in session.execute(text(link.sources), {"ids": ids}):
+            sources[dependent_id].add(source_id)
+        for reached in reach.values():
+            for key in [key for key in reached if key[0] is link.dependent_type]:
+                reached |= {(link.source_type, source_id) for source_id in sources.get(key[1], ())}
+    by_type: dict[str, list[int]] = {link.record_type.value: [] for link in CALCULATION_LINKS}
+    for reached in reach.values():
+        for record_type, record_id in reached:
+            if record_type.value in by_type:
+                by_type[record_type.value].append(record_id)
+    cited: dict[tuple[str, int], set[int]] = defaultdict(set)
+    for record_type, record_id, calculation_id in session.execute(
+        _CITED, {name: sorted(set(ids)) for name, ids in by_type.items()}
+    ):
+        cited[(record_type, record_id)].add(calculation_id)
+    every = sorted({calculation_id for ids in cited.values() for calculation_id in ids})
+    inputs: dict[int, set[int]] = defaultdict(set)
+    if every:
+        for composite_id, input_id in session.execute(_INPUTS_OF, {"ids": every}):
+            inputs[composite_id].add(input_id)
+    out: dict[tuple[SubmissionRecordType, int], set[int]] = {}
+    for origin, reached in reach.items():
+        read: set[int] = set()
+        for record_type, record_id in reached:
+            read |= cited.get((record_type.value, record_id), set())
+        for calculation_id in list(read):
+            read |= inputs.get(calculation_id, set())
+        out[origin] = read
+    return out
+
+
 def dependents_of_record(session: Session, record_type: SubmissionRecordType, record_id: int) -> Records:
     """The other product records whose basis reads rows of this record."""
     if record_type is T.calculation:
@@ -221,22 +297,15 @@ def recheck_records(
     :raises RecordReviewConflict: see above.
     """
     session.flush()
-    reviews: list[RecordReview] = []
     rechecked = session.info.setdefault(RECHECKED_KEY, {})
+    keys: list[tuple[SubmissionRecordType, int]] = []
     for record_type in sorted(records, key=lambda kind: kind.value):
         ids = sorted(set(records[record_type]))
         if not ids or record_type not in PRODUCT_RECORD_TYPES:
             continue
         rechecked.setdefault(record_type, set()).update(ids)
-        reviews.extend(
-            session.scalars(
-                select(RecordReview)
-                .where(RecordReview.record_type == record_type, RecordReview.record_id.in_(ids))
-                .order_by(RecordReview.id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        )
+        keys.extend((record_type, record_id) for record_id in ids)
+    reviews = lock_reviews(session, keys)
     before = {review.id: review.evidence_basis for review in reviews}
     changed = stamp_evidence_basis(session, reviews, losses=losses)
     if transitions is not None:

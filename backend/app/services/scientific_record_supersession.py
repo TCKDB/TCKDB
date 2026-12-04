@@ -21,6 +21,7 @@ from app.services.accepted_science import (
     supersession_subject,
 )
 from app.services.record_review import set_record_review_status
+from app.services.review_row_locks import lock_reviews
 
 _CURATION_ROLES = frozenset({AppUserRole.curator, AppUserRole.admin})
 
@@ -145,16 +146,8 @@ def supersede_scientific_record(
     if cursor == superseded_record_id:
         raise DomainError("Scientific supersession cannot create a cycle")
 
-    reviews = list(
-        session.scalars(
-            select(RecordReview)
-            .where(
-                RecordReview.record_type == record_type,
-                RecordReview.record_id.in_((superseded_record_id, superseding_record_id)),
-            )
-            .order_by(RecordReview.record_id)
-            .with_for_update()
-        ).all()
+    reviews = lock_reviews(
+        session, [(record_type, superseded_record_id), (record_type, superseding_record_id)]
     )
     review_by_id = {review.record_id: review for review in reviews}
     old_review = review_by_id.get(superseded_record_id)
