@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.api import deps as api_deps
 from app.api.app import create_app
 from app.api.deps import get_current_user
+from app.api.routes import uploads
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole
 from tests.api.test_api_network_reads import _pdep_payload
@@ -70,7 +71,7 @@ def depositors(scratch_engine) -> Iterator[list[int]]:
         api_deps.bind_ambient_session_factory(previous)
 
 
-def _post(engine, user_id: int, name: str, barrier: threading.Barrier):
+def _post(engine, user_id: int, name: str):
     app = create_app()
 
     def caller() -> AppUser:
@@ -79,7 +80,6 @@ def _post(engine, user_id: int, name: str, barrier: threading.Barrier):
 
     app.dependency_overrides[get_current_user] = caller
     with TestClient(app) as client:
-        barrier.wait(timeout=30)
         return client.post(URL, json=_pdep_payload(name=name))
 
 
@@ -88,42 +88,41 @@ def _count(engine, sql: str, **params) -> int:
         return session.scalar(text(sql), params)
 
 
-def test_two_concurrent_deposits_of_one_surface_each_store_a_network_with_the_same_key(scratch_engine, depositors) -> None:
+def test_two_concurrent_deposits_of_one_surface_each_store_a_network_with_the_same_key(
+    scratch_engine, depositors, monkeypatch
+) -> None:
+    # Both requests are inside their own open transaction, with the submission written, when each waits here; the
+    # workflow that resolves the species and writes the network starts only once both have arrived.
     barrier = threading.Barrier(2)
+    arrived: list[int] = []
+    real = uploads.persist_network_pdep_upload
+
+    def gated(*args, **kwargs):
+        arrived.append(threading.get_ident())
+        barrier.wait(timeout=30)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(uploads, "persist_network_pdep_upload", gated)
+
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [
-            pool.submit(_post, scratch_engine, user_id, f"surface-race-{i}", barrier) for i, user_id in enumerate(depositors)
-        ]
+        futures = [pool.submit(_post, scratch_engine, user_id, f"surface-race-{i}") for i, user_id in enumerate(depositors)]
         responses = [future.result(timeout=120) for future in futures]
 
-    # Each deposit is a deposit: both are stored, or a loser is told to retry; none is a server error.
-    statuses = sorted(response.status_code for response in responses)
-    assert all(status in (201, 409) for status in statuses), [r.text[:300] for r in responses]
-    created = [r for r in responses if r.status_code == 201]
-    assert created, [r.text[:300] for r in responses]
-
-    # Whatever a refused deposit says, it names no database id.
-    for response in responses:
-        if response.status_code != 201:
-            body = response.json()
-            assert "code" in body and "id" not in text_of(body)
+    assert len(set(arrived)) == 2, "both requests reached the workflow at the same moment"
+    assert [r.status_code for r in responses] == [201, 201], [r.text[:300] for r in responses]
 
     with Session(scratch_engine) as session:
         keys = session.execute(
             text("SELECT name, surface_key FROM network WHERE name LIKE 'surface-race-%' ORDER BY name")
         ).all()
-    assert len(keys) == len(created)
+    assert [name for name, _key in keys] == ["surface-race-0", "surface-race-1"]
     assert {key for _name, key in keys} == {SURFACE}
 
     # The identity rows are one each, whichever deposit wrote them first.
     assert _count(scratch_engine, "SELECT count(*) FROM species") == SPECIES
     assert _count(scratch_engine, "SELECT count(*) FROM species_entry") == SPECIES
 
-    # Each stored network has its own states, and every state surface sums to the one key.
-    for response in created:
+    # Each stored network has its own states.
+    for response in responses:
         network_id = response.json()["id"]
         assert _count(scratch_engine, "SELECT count(*) FROM network_state WHERE network_id = :n", n=network_id) >= 2
-
-
-def text_of(body: dict) -> str:
-    return " ".join(str(value) for value in body.values())

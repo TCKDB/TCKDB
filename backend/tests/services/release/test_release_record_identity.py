@@ -17,7 +17,7 @@ from sqlalchemy import select, text
 
 from app.db.models.common import NetworkStateKind, RecordReviewStatus, SubmissionRecordType
 from app.db.models.reaction import ReactionFamily
-from app.services.archive import restore_archive, write_archive
+from app.services.archive import ArchiveCompatibilityError, restore_archive, write_archive
 from app.services.document_formats import DATASET_RELEASE, FORMATS
 from app.services.record_review import set_record_review_status
 from app.services.release.artifacts import render_artifacts
@@ -35,6 +35,7 @@ from app.services.release.records import subject_identities
 from app.services.submission import link_records
 from app.versioning import UnknownVersion
 from tests.services.archive.test_archive import _empty_archive_tables
+from tests.services.release._format_one import refreeze_as_format_one
 from tests.services.release._ts_statmech import approve_and_license, make_ts_statmech
 from tests.services.scientific_read._backing import back_before_approval, store_backing_logs
 from tests.services.scientific_read._factories import (
@@ -115,6 +116,24 @@ def test_depositor_text_that_repeats_the_seeded_name_is_not_stated_twice(db_sess
         reaction_family_source_note=NOTE,
     )
     assert _family_of(db_session, entry) == {"reaction_family": seeded_family, "depositor_supplied": None}
+
+
+@pytest.mark.parametrize("variant", [str.swapcase, str.upper, lambda name: name + " ", lambda name: " " + name])
+def test_depositor_text_is_dropped_only_when_it_is_the_seeded_name_exactly(db_session, seeded_family, variant) -> None:
+    family = db_session.scalars(select(ReactionFamily).where(ReactionFamily.name == seeded_family)).one()
+    raw = variant(seeded_family)
+    assert raw != seeded_family
+    entry = _reaction_entry(
+        db_session,
+        ("CCCCCC", "C=CCCCC"),
+        reaction_family_id=family.id,
+        reaction_family_raw=raw,
+        reaction_family_source_note=NOTE,
+    )
+    assert _family_of(db_session, entry) == {
+        "reaction_family": seeded_family,
+        "depositor_supplied": {"reaction_family": raw, "reaction_family_source_note": NOTE},
+    }
 
 
 def test_a_networks_identity_carries_its_surface_key(db_session) -> None:
@@ -289,3 +308,56 @@ def test_records_written_before_the_new_keys_read_as_diverged_from_the_live_corp
     report = live_divergence(db_session, release)
     assert report.diverged
     assert any(d.startswith("selected_records.ndjson: live content differs") for d in report.differences)
+
+
+# ---------------------------------------------------------------------------
+# An archive that holds a release this build cannot render
+# ---------------------------------------------------------------------------
+
+
+def _archive_of_a_format_one_release(db_session, released, tmp_path):
+    refreeze_as_format_one(db_session, released["release"])
+    path = tmp_path / "format-one.archive.tar"
+    write_archive(db_session, path)
+    _empty_archive_tables(db_session)
+    return path
+
+
+def test_restoring_an_archive_with_a_format_one_release_is_refused_before_anything_is_written(
+    db_session, released, tmp_path, monkeypatch
+) -> None:
+    tag = released["release"].tag
+    path = _archive_of_a_format_one_release(db_session, released, tmp_path)
+    stored: list[str] = []
+    monkeypatch.setattr("app.services.archive.core.store_artifact", lambda content, sha: stored.append(sha) or sha)
+
+    with pytest.raises(ArchiveCompatibilityError) as refused:
+        restore_archive(db_session, path)
+
+    message = str(refused.value)
+    assert repr(tag) in message and DATASET_RELEASE in message and "version 1" in message
+    assert "unknown_manifest_schema" in message
+    assert stored == [], "no blob is written for a refused restore"
+    for table in ("release_manifest", "release_artifact", "species", "calculation_artifact"):
+        assert db_session.scalar(text(f"SELECT count(*) FROM {table}")) == 0, table
+
+
+def test_the_archive_command_reports_the_refusal_and_exits_non_zero(db_session, released, tmp_path, monkeypatch, capsys) -> None:
+    from contextlib import contextmanager
+
+    from scripts import tckdb_archive
+
+    tag = released["release"].tag
+    path = _archive_of_a_format_one_release(db_session, released, tmp_path)
+
+    class _Factory:
+        @contextmanager
+        def begin(self):
+            yield db_session
+
+    monkeypatch.setattr(tckdb_archive, "SessionLocal", _Factory())
+
+    assert tckdb_archive.main(["restore", str(path)]) == 1
+    error = capsys.readouterr().err
+    assert error.startswith("error: ") and repr(tag) in error and "version 1" in error
+    assert db_session.scalar(text("SELECT count(*) FROM release_manifest")) == 0
