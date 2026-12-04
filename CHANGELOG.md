@@ -28,6 +28,8 @@ dataset must never require a code release.
 ## The in-tree thermo target rule reads every resonance form (Unreleased)
 
 - The rule in `backend/scripts/arc_ingestion/thermo_target.py` (the ARC builder, the SDF bundle script and the recorded-payload fill script) counts a single bond as a rotor only when no resonance form of the species makes it a double bond, using `app.chemistry.resonance.resonance_forms`. `C=C[CH]C=C` and `[CH2]C=CC=C` both give no rotor, and a radical centre next to C=O or C=N (vinoxy `[CH2]C=O`) is not rotatable. Closed-shell conjugation (butadiene, biphenyl) still counts.
+- Only the resonance forms with the fewest formal charges are read, so a species drawn with charges reads as the neutral molecule it draws (formamide is one rotor as `NC=O` or `[NH2+]=C[O-]`); ions (allyl cation, enolate) are read the same way. A molecule too large to enumerate falls back to the earlier guard: a bond from a radical centre to a C=C or aromatic atom is not a rotor.
+- This is narrower than ARC, which scans a bond that is single in any form (both CH2 torsions of allyl); here a bond that is double in any form is not a rotor.
 - No recorded ARC payload changes (`declare_thermo_target.py --check` passes). No schema, migration or package version change.
 
 ## Approval needs calculations with output files (Unreleased)
