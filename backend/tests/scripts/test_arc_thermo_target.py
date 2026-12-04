@@ -143,6 +143,7 @@ _NEUTRAL_ZWITTERIONS = [
     ("pyridinium methylide", 0, "[CH2-][n+]1ccccc1"),
     ("diazoacetone", 2, "CC(=O)[CH-][N+]#N"),
     ("vinyl nitrone, the vinyl-C bond turns", 2, "C=CC=[N+]([O-])C"),
+    ("dinitrogen tetroxide, two cations bonded are not an ylide bond", 1, "[O-][N+](=O)[N+](=O)[O-]"),
 ]
 
 
