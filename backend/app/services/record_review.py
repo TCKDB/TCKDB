@@ -41,7 +41,7 @@ the transaction, is ``calculations_with_outputs``
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
@@ -66,7 +66,11 @@ from app.db.models.submission import Submission, SubmissionRecordLink
 from app.services.accepted_science import scientific_root_tables, supersession_subject
 from app.services.deposit_warnings import note_deposit_targets
 from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES, derive_basis, stamp_evidence_basis
-from app.services.evidence_basis_recheck import recheck_records
+from app.services.evidence_basis_recheck import (
+    calculations_read_by,
+    dependents_of_calculations,
+    recheck_records,
+)
 from app.services.record_models import RECORD_MODELS
 from app.services.record_refs import resolve_record_public_refs
 from app.services.review_row_locks import lock_record_roots, lock_reviews
@@ -576,12 +580,138 @@ def records_replaced_through_submissions(
     return out
 
 
+def records_replacing_through_submissions(
+    session: Session, keys: Iterable[_RecordKey]
+) -> dict[_RecordKey, list[int]]:
+    """Per product record, the records that replace it because an approved submission supersedes one linking it.
+
+    They are the records of the same type and subject linked to an approved
+    submission that supersedes, directly or through a chain, a submission
+    linking the record, whatever the status of either. A record that nothing
+    replaces, or whose type carries no evidence basis, is absent. Ids are
+    sorted. The number of statements does not grow with the number of records.
+    """
+    products = _by_type(key for key in keys if key[0] in PRODUCT_RECORD_TYPES)
+    if not products:
+        return {}
+    link = SubmissionRecordLink
+    starts: dict[_RecordKey, set[int]] = {}
+    for record_type, record_id, submission_id in session.execute(
+        select(link.record_type, link.record_id, link.submission_id).where(
+            or_(*(and_(link.record_type == t, link.record_id.in_(sorted(ids))) for t, ids in products.items()))
+        )
+    ):
+        starts.setdefault((record_type, record_id), set()).add(submission_id)
+    if not starts:
+        return {}
+    children: dict[int, set[int]] = {}
+    approved: set[int] = set()
+    seen = set().union(*starts.values())
+    frontier = set(seen)
+    while frontier:
+        found = session.execute(
+            select(Submission.id, Submission.supersedes_submission_id, Submission.status).where(
+                Submission.supersedes_submission_id.in_(sorted(frontier))
+            )
+        ).all()
+        frontier = set()
+        for submission_id, parent_id, status in found:
+            children.setdefault(parent_id, set()).add(submission_id)
+            if status is SubmissionStatus.approved:
+                approved.add(submission_id)
+            if submission_id not in seen:
+                seen.add(submission_id)
+                frontier.add(submission_id)
+
+    def later(submission_id: int) -> set[int]:
+        out: set[int] = set()
+        pending = [submission_id]
+        while pending:
+            for child in children.get(pending.pop(), ()):
+                if child not in out:
+                    out.add(child)
+                    pending.append(child)
+        return out
+
+    eligible = {key: set().union(*(later(i) for i in ids)) & approved for key, ids in starts.items()}
+    every = set().union(*eligible.values())
+    if not every:
+        return {}
+    linked: dict[SubmissionRecordType, dict[int, set[int]]] = {}
+    for submission_id, record_type, record_id in session.execute(
+        select(link.submission_id, link.record_type, link.record_id).where(
+            link.submission_id.in_(sorted(every)), link.record_type.in_(sorted(products, key=lambda t: t.value))
+        )
+    ):
+        linked.setdefault(record_type, {}).setdefault(record_id, set()).add(submission_id)
+    out: dict[_RecordKey, list[int]] = {}
+    for record_type, candidates in linked.items():
+        model = RECORD_MODELS[record_type]
+        rows = session.scalars(select(model).where(model.id.in_(sorted(set(candidates) | products[record_type])))).all()
+        subjects = {row.id: supersession_subject(row, record_type) for row in rows}
+        for record_id in products[record_type]:
+            key = (record_type, record_id)
+            replacing = sorted(
+                other
+                for other, submissions in candidates.items()
+                if other != record_id
+                and submissions & eligible.get(key, set())
+                and other in subjects
+                and subjects[other] == subjects.get(record_id)
+            )
+            if replacing:
+                out[key] = replacing
+    return out
+
+
+def calculations_carried_by(session: Session, keys: Iterable[_RecordKey]) -> dict[_RecordKey, set[int]]:
+    """Per product record, the calculations its basis reads that a submission linking the record also links.
+
+    A record that carries none is absent. The number of statements does not
+    grow with the number of records.
+    """
+    products = _by_type(key for key in keys if key[0] in PRODUCT_RECORD_TYPES)
+    if not products:
+        return {}
+    read = calculations_read_by(session, products)
+    every = set().union(*read.values())
+    if not every:
+        return {}
+    link = SubmissionRecordLink
+    submissions: dict[_RecordKey, set[int]] = {}
+    for record_type, record_id, submission_id in session.execute(
+        select(link.record_type, link.record_id, link.submission_id).where(
+            or_(*(and_(link.record_type == t, link.record_id.in_(sorted(ids))) for t, ids in products.items()))
+        )
+    ):
+        submissions.setdefault((record_type, record_id), set()).add(submission_id)
+    linked: dict[int, set[int]] = {}
+    for calculation_id, submission_id in session.execute(
+        select(link.record_id, link.submission_id).where(
+            link.record_type == SubmissionRecordType.calculation, link.record_id.in_(sorted(every))
+        )
+    ):
+        linked.setdefault(calculation_id, set()).add(submission_id)
+    out = {
+        key: {c for c in calculations if linked.get(c, set()) & submissions.get(key, set())}
+        for key, calculations in read.items()
+    }
+    return {key: calculations for key, calculations in out.items() if calculations}
+
+
 @dataclass(frozen=True)
 class ReviewChains:
-    """What a set of records stands next to: supersession edges and the records each replaces through submissions."""
+    """What a set of records stands next to: supersession edges and the records each replaces through submissions.
+
+    ``replacing`` holds, per record, the records of the same type and subject that an approved superseding
+    submission links. ``carried`` holds, per record a record replaces through submissions, the calculations of
+    its earlier submissions that its basis reads.
+    """
 
     predecessor: dict[_RecordKey, _RecordKey]
     replaced: dict[_RecordKey, list[int]]
+    replacing: dict[_RecordKey, list[int]] = field(default_factory=dict)
+    carried: dict[_RecordKey, set[int]] = field(default_factory=dict)
 
     @property
     def superseded(self) -> set[_RecordKey]:
@@ -602,14 +732,18 @@ class ReviewChains:
         return set(self.predecessors(key)) | {(key[0], record_id) for record_id in self.replaced.get(key, [])}
 
 
-def lock_review_chains(session: Session, keys: Iterable[_RecordKey]) -> ReviewChains:
+def lock_review_chains(
+    session: Session, keys: Iterable[_RecordKey], *, through_submissions: Iterable[int] | None = None
+) -> ReviewChains:
     """Lock the review rows an approval of ``keys`` judges or changes, before it reads them.
 
     Those of the records themselves, of every record on their supersession
-    chains, and of the records they replace through submissions. Two
-    approvals on one chain therefore run one after the other. The rows are
-    locked by one statement, ordered by record type and id, after the roots
-    of all of them.
+    chains, of the records they replace through submissions, of the records
+    that replace them that way, and of the calculations the replaced records
+    carry. Two approvals on one chain therefore run one after the other. The
+    rows are locked by one statement, ordered by record type and id, after the
+    roots of all of them. ``through_submissions`` names the submissions whose
+    records replace others although they are not yet approved.
 
     :raises DomainError: when a record of ``keys`` does not exist.
     """
@@ -641,24 +775,37 @@ def lock_review_chains(session: Session, keys: Iterable[_RecordKey]) -> ReviewCh
             found |= {(record_type, old_id), (record_type, new_id)}
         frontier = found - seen
         seen |= frontier
-    replaced = records_replaced_through_submissions(session, keys)
-    for key, ids in replaced.items():
-        seen |= {(key[0], record_id) for record_id in ids}
+    replaced = records_replaced_through_submissions(session, keys, submission_ids=through_submissions)
+    replacing = records_replacing_through_submissions(session, keys)
+    for found_ids in (replaced, replacing):
+        for key, ids in found_ids.items():
+            seen |= {(key[0], record_id) for record_id in ids}
+    carried = calculations_carried_by(
+        session, {(key[0], record_id) for key, ids in replaced.items() for record_id in ids}
+    )
+    for calculations in carried.values():
+        seen |= {(SubmissionRecordType.calculation, calculation_id) for calculation_id in calculations}
     found = lock_record_roots(session, seen)
     for key in keys:
         if key[0].value in scientific_root_tables() and key not in found:
             raise DomainError(f"the requested {key[0].value} record does not exist")
     lock_reviews(session, seen, roots=False)
-    return ReviewChains(predecessor=predecessor, replaced=replaced)
+    return ReviewChains(predecessor=predecessor, replaced=replaced, replacing=replacing, carried=carried)
 
 
 def _deprecate_replaced(
     session: Session, approved: Iterable[_RecordKey], chains: ReviewChains, actor: AppUser
 ) -> None:
-    """Deprecate every approved record that one of the newly ``approved`` records replaces."""
+    """Deprecate every approved record that one of the newly ``approved`` records replaces.
+
+    A record replaced through a submission takes with it the calculations of that submission that its basis
+    reads, unless another record that is not deprecated reads them too, as a submission approval does.
+    """
     candidates: set[_RecordKey] = set()
+    through: set[_RecordKey] = set()
     for key in approved:
         candidates |= chains.replaced_by(key)
+        through |= {(key[0], record_id) for record_id in chains.replaced.get(key, [])}
     grouped = _by_type(candidates)
     if not grouped:
         return
@@ -684,6 +831,76 @@ def _deprecate_replaced(
             actor=actor,
             note="Deprecated by the approval of the record that supersedes it.",
         )
+    leaving = {(record_type, record_id) for record_type, record_id in standing} & through
+    calculations = set().union(*(chains.carried.get(key, set()) for key in leaving)) if leaving else set()
+    if not calculations:
+        return
+    readers = dependents_of_calculations(session, calculations)
+    live = {
+        key
+        for key in approved_or_open(
+            session, ((record_type, record_id) for record_type, ids in readers.items() for record_id in ids)
+        )
+        if key not in leaving
+    }
+    held = set().union(*calculations_read_by(session, _by_type(live)).values()) if live else set()
+    movable = calculations - held
+    if not movable:
+        return
+    statuses = dict(
+        session.execute(
+            select(RecordReview.record_id, RecordReview.status).where(
+                RecordReview.record_type == SubmissionRecordType.calculation,
+                RecordReview.record_id.in_(sorted(movable)),
+            )
+        ).all()
+    )
+    for calculation_id in sorted(statuses):
+        if RecordReviewStatus.deprecated in _ALLOWED_TRANSITIONS.get(statuses[calculation_id], frozenset()):
+            set_record_review_status(
+                session,
+                record_type=SubmissionRecordType.calculation,
+                record_id=calculation_id,
+                status=RecordReviewStatus.deprecated,
+                actor=actor,
+                note="Deprecated by the approval of the record that supersedes the record it backs.",
+            )
+
+
+def approved_or_open(session: Session, keys: Iterable[_RecordKey]) -> set[_RecordKey]:
+    """The keys whose review status is neither ``deprecated`` nor ``rejected``, a record with no row among them."""
+    keys = set(keys)
+    grouped = _by_type(keys)
+    if not grouped:
+        return set()
+    closed = {
+        (record_type, record_id)
+        for record_type, record_id in session.execute(
+            select(RecordReview.record_type, RecordReview.record_id).where(
+                RecordReview.status.in_((RecordReviewStatus.deprecated, RecordReviewStatus.rejected)),
+                or_(
+                    *(
+                        and_(RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(ids)))
+                        for record_type, ids in grouped.items()
+                    )
+                ),
+            )
+        )
+    }
+    return keys - closed
+
+
+def approved_replacements(session: Session, keys: Iterable[_RecordKey]) -> dict[_RecordKey, int]:
+    """Each given product record that a currently approved record replaces through submissions -> the newest such record."""
+    replacing = records_replacing_through_submissions(session, keys)
+    if not replacing:
+        return {}
+    standing = approved_among(session, ((key[0], record_id) for key, ids in replacing.items() for record_id in ids))
+    return {
+        key: max(record_id for record_id in ids if (key[0], record_id) in standing)
+        for key, ids in replacing.items()
+        if any((key[0], record_id) in standing for record_id in ids)
+    }
 
 
 def split_superseded_targets(
@@ -691,7 +908,8 @@ def split_superseded_targets(
 ) -> tuple[list[RecordRef], list[dict[str, str]]]:
     """Split ``targets`` into ``(approvable, skipped)`` for a bulk approval.
 
-    ``skipped`` are the targets a currently approved record supersedes, each as
+    ``skipped`` are the targets a currently approved record supersedes, by an
+    edge or because a submission replaces their submission, each as
     ``{record_type, record_ref, superseded_by_ref}`` (public refs only; a ref is
     omitted for a type that has none). Submission approval leaves them as they
     are (deprecated) rather than re-approving them, which the single-record
@@ -703,6 +921,8 @@ def split_superseded_targets(
         ids = [t.record_id for t in targets if t.record_type is record_type]
         for old_id, new_id in approved_successors(session, record_type, ids).items():
             successors[(record_type, old_id)] = new_id
+    for key, new_id in approved_replacements(session, [(t.record_type, t.record_id) for t in targets]).items():
+        successors.setdefault(key, new_id)
     approvable: list[RecordRef] = []
     skipped: list[dict[str, str]] = []
     if not successors:
@@ -729,17 +949,23 @@ def split_superseded_targets(
 def _refuse_superseded_approval(
     session: Session, record_type: SubmissionRecordType, record_id: int, chains: ReviewChains
 ) -> None:
-    """Refuse approving a record that a currently approved record supersedes.
+    """Refuse approving a record that a currently approved record replaces.
 
-    Supersession is the correction path: the superseded record is deprecated
-    and the successor stands. While no record after it on the supersession
-    chain is approved, the record can be approved again; the edge stays.
+    A record replaces another by a supersession edge, or because a submission
+    that supersedes the other's submission links it for the same subject.
+    Supersession is the correction path: the replaced record is deprecated and
+    the replacement stands. While no such record is approved, the record can
+    be approved again; an edge stays.
     Only the ``approved`` target is guarded; ``under_review``, ``rejected`` and
     ``deprecated`` stay open, so a curator can still re-review or reject it.
     """
-    if (record_type, record_id) not in chains.superseded:
-        return
-    successor_id = approved_successors(session, record_type, [record_id]).get(record_id)
+    key = (record_type, record_id)
+    successor_id = None
+    if key in chains.superseded:
+        successor_id = approved_successors(session, record_type, [record_id]).get(record_id)
+    if successor_id is None and chains.replacing.get(key):
+        standing = approved_among(session, [(record_type, other) for other in chains.replacing[key]])
+        successor_id = max((other for other in chains.replacing[key] if (record_type, other) in standing), default=None)
     if successor_id is None:
         return
     refs = resolve_record_public_refs(
@@ -1145,8 +1371,8 @@ def bulk_set_record_review_status(
         # receiving targets in opposite orders.
         chains = lock_review_chains(session, keys)
         # A record before another on one chain is approved first, so the later one replaces it.
-        order.sort(key=lambda index: len(chains.predecessors(keys[index])))
-        already_approved = _approved_among(session, keys)
+        order.sort(key=lambda index: len(chains.replaced_by(keys[index])))
+        already_approved = approved_among(session, keys)
         products: dict[SubmissionRecordType, set[int]] = {}
         for target in targets:
             if target.record_type in PRODUCT_RECORD_TYPES:
@@ -1176,7 +1402,7 @@ def bulk_set_record_review_status(
     return [out[index] for index in range(len(targets))]
 
 
-def _approved_among(session: Session, keys: Iterable[_RecordKey]) -> set[_RecordKey]:
+def approved_among(session: Session, keys: Iterable[_RecordKey]) -> set[_RecordKey]:
     """The keys whose review row is approved."""
     grouped = _by_type(keys)
     if not grouped:

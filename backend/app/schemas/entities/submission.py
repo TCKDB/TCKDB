@@ -108,6 +108,13 @@ class SubmissionUnapprovedRecordRead(BaseModel):
     superseded_record_refs: list[str] = Field(default_factory=list)
 
 
+class SubmissionKeptRecordRead(BaseModel):
+    """An approved record of a superseded submission that an approval left in place, named by public ref."""
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+
+
 class SubmissionRecordAwaitingApprovalRead(BaseModel):
     """A linked record of an approved submission that is not reviewed or under review, named by public ref."""
 
@@ -153,11 +160,15 @@ class SubmissionApproveRead(SubmissionRead):
     moved to ``approved``. It is 0 when every record that could be approved
     already was, such as a submission of one approved species entry and an
     unbacked thermo record: the submission closes and nothing new is approved.
+    ``superseded_records_kept`` lists the approved records of a superseded
+    submission that no record of this one replaces, when the approval skipped
+    a product record: they stay approved until a curator deprecates them.
     """
 
     approved_record_count: int = 0
     skipped_record_count: int = 0
     skipped_records: list[SubmissionUnapprovedRecordRead] = Field(default_factory=list)
+    superseded_records_kept: list[SubmissionKeptRecordRead] = Field(default_factory=list)
 
 
 class SubmissionRejectRead(SubmissionRead):

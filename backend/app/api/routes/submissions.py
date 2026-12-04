@@ -413,12 +413,25 @@ def approve(
     ``approved_record_count`` is the number of records this call moved to
     ``approved``. A submission whose approvable records were all approved
     already closes with 0: nothing new was approved.
+
+    A submission that supersedes another deprecates a record of the earlier
+    one that no record of this one replaces only when the approval skipped no
+    product record. Otherwise that record stays approved and is listed in
+    ``superseded_records_kept``; a curator deprecates it by hand once the
+    replacement is complete.
     """
     summary = body.summary if body is not None else None
     skipped: list[dict[str, str]] = []
     approved: list = []
+    kept: list[dict[str, str]] = []
     submission = approve_submission(
-        session, submission_id=submission_id, actor=actor, summary=summary, skipped_out=skipped, approved_out=approved
+        session,
+        submission_id=submission_id,
+        actor=actor,
+        summary=summary,
+        skipped_out=skipped,
+        approved_out=approved,
+        kept_out=kept,
     )
     read = SubmissionRead.model_validate(submission)
     return SubmissionApproveRead(
@@ -426,6 +439,7 @@ def approve(
         approved_record_count=len(approved),
         skipped_record_count=len(skipped),
         skipped_records=skipped,
+        superseded_records_kept=kept,
     )
 
 

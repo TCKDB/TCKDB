@@ -1018,8 +1018,9 @@ def test_the_walk_for_replaced_records_is_one_per_batch_not_one_per_record(
         ),
     )
 
-    # One for the edges, one for the approved submissions linking the records, one for what those supersede.
-    assert len(walked) == 3
+    # One for the edges, one for the approved submissions linking the records, one for what those supersede,
+    # one for the submissions that supersede the records' own.
+    assert len(walked) == 4
     assert _statuses(db_session, *records) == ["approved"] * count
 
 
