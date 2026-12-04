@@ -628,9 +628,11 @@ def store_repaired_wide_basin_warnings(
     """Attach ``conformer_basin_wide`` after a repair completes a deferred basin merge.
 
     A deposit whose merge was owed saw two narrow basins and warned nothing. Once the merge is made, every
-    observation of the deposits that owed it that defines a basin and sits in a basin that is not a clique gets the
-    warning a merge made at deposit time gives, stored on its observation and on
-    the submission that created it. Call it after the group shapes are written. Returns the warnings added.
+    observation of the deposits that owed it that defines a basin and now sits in the group the merge completed
+    (the group of an observation in ``observation_ids``), when that basin is not a clique, gets the warning a merge
+    made at deposit time gives, stored on its observation and on the submission that created it. A structure of the
+    same deposit in another group was warned live, or never touched by the merge, and gets nothing here. Call it
+    after the group shapes are written. Returns the warnings added.
 
     The warning's field is ``geometry``: the observation does not keep the payload key of the conformer it came from,
     so the path ``conformers['key'].geometry`` of the original deposit cannot be rebuilt.
@@ -645,6 +647,7 @@ def store_repaired_wide_basin_warnings(
             "JOIN submission s ON s.id = l.submission_id "
             "JOIN conformer_observation o ON o.id = l.record_id "
             "WHERE l.record_type = 'conformer_observation' "
+            "AND o.conformer_group_id IN (SELECT conformer_group_id FROM conformer_observation WHERE id = ANY(:ids)) "
             "AND l.submission_id IN (SELECT submission_id FROM submission_record_link "
             "                         WHERE record_type = 'conformer_observation' AND record_id = ANY(:ids)) "
             "ORDER BY l.record_id, l.submission_id"

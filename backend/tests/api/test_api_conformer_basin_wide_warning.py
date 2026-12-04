@@ -269,6 +269,77 @@ def test_the_repair_warns_every_defining_observation_of_the_bridging_deposit_tha
     assert len(_stored(client)) == 2
 
 
+def _deposit_species(client, degrees: list[float]) -> tuple[dict, list[int]]:
+    """One computed-species deposit of conformers at ``degrees``; returns the response body and the observation ids."""
+    session = client._db_session
+    before = set(
+        session.scalars(
+            select(SubmissionRecordLink.record_id).where(
+                SubmissionRecordLink.record_type == SubmissionRecordType.conformer_observation
+            )
+        )
+    )
+    payload = {
+        "species_entry": dict(_ENTRY),
+        "conformers": [_species_conformer(f"k{int(d)}", d) for d in degrees],
+    }
+    response = client.post(_COMPUTED_SPECIES, json=payload)
+    assert response.status_code in (200, 201), response.text[:800]
+    after = set(
+        session.scalars(
+            select(SubmissionRecordLink.record_id).where(
+                SubmissionRecordLink.record_type == SubmissionRecordType.conformer_observation
+            )
+        )
+    )
+    return response.json(), sorted(after - before)
+
+
+def _owed_merge_around_zero_and_thirty_six(client) -> None:
+    from tests.services.test_conformer_reassignment import _approve
+
+    _post(client, 0.0)
+    c, _ = _post(client, 36.0)
+    _approve(client._db_session, SubmissionRecordType.conformer_observation, c["id"])
+
+
+def test_the_repair_adds_nothing_to_a_basin_already_warned_live_in_the_same_deposit(client) -> None:
+    _owed_merge_around_zero_and_thirty_six(client)
+    body, ids = _deposit_species(client, [10.0, 18.0, 110.0, 128.0, 146.0])
+    live = [w for w in body["warnings"] if w["code"] == CODE]
+    assert live and all(w["field"].startswith("conformers[") for w in live)
+    live_rows = {(w.record_id, w.field) for w in _stored(client)}
+    assert len(live_rows) == len(live)
+
+    report = _complete_the_owed_merges(client)
+    assert report.merges_pending_completed >= 1
+
+    rows = [(w.record_id, w.field) for w in _stored(client)]
+    assert len(rows) == len(set(rows)) and set(rows) >= live_rows
+    repaired = {record_id for record_id, field in rows if field == "geometry"}
+    live_ids = {record_id for record_id, _ in live_rows}
+    assert repaired and repaired.isdisjoint(live_ids), "a basin already warned at deposit time is not warned again"
+    assert repaired <= set(ids)
+
+
+def test_the_repair_does_not_warn_a_basin_it_never_touched(client) -> None:
+    _owed_merge_around_zero_and_thirty_six(client)
+    _, first = _deposit_species(client, [10.0, 18.0, 110.0])
+    second_body, second = _deposit_species(client, [128.0, 146.0])
+    assert [w for w in second_body["warnings"] if w["code"] == CODE], "the 110 basin is wide live"
+    untouched = first[-1]
+    assert untouched not in {w.record_id for w in _stored(client)}
+    before = {(w.record_id, w.field) for w in _stored(client)}
+
+    _complete_the_owed_merges(client)
+
+    after = {(w.record_id, w.field) for w in _stored(client)}
+    assert untouched not in {record_id for record_id, _ in after}, "the 110 structure's basin was not part of the merge"
+    added = after - before
+    assert {record_id for record_id, _ in added} <= set(first[:2])
+    assert added, "the structures of the merged basin are warned"
+
+
 def test_a_warning_added_after_the_deposit_is_stored_once_with_plain_sql(client) -> None:
     import inspect
 
