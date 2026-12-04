@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.common import EvidenceBasis, SubmissionRecordType
 from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES, derive_basis
+from app.services.evidence_basis_recheck import calculations_read_by
 
 #: ``details_json.cause`` of the status event a withdrawal writes.
 WITHDRAWAL_CAUSE = "evidence_basis_not_approvable"
@@ -155,6 +156,16 @@ class ReleaseSelectionOfWithdrawn:
     record_type: SubmissionRecordType
     record_ref: str | None
     basis: EvidenceBasis
+    #: The calculations the record's basis reads, and how many of them are approved.
+    cited_calculations: int = 0
+    approved_calculations: int = 0
+
+    @property
+    def calculations_note(self) -> str:
+        """Whether the cited calculations are approved: output files can be attached only to calculations that are not."""
+        if not self.cited_calculations:
+            return "cites no calculation"
+        return f"{self.approved_calculations} of {self.cited_calculations} cited calculations approved"
 
 
 @dataclass(frozen=True)
@@ -194,7 +205,8 @@ class BackfillPlan:
     def blocker_lines(self) -> list[str]:
         return [
             f"release {blocker.release_tag} ({blocker.release_ref}) selects {blocker.record_type.value} "
-            f"{blocker.record_ref} (evidence basis {blocker.basis.value}) in {blocker.selection_ref}"
+            f"{blocker.record_ref} (evidence basis {blocker.basis.value}; {blocker.calculations_note}) "
+            f"in {blocker.selection_ref}"
             for blocker in self.blockers
         ]
 
@@ -251,6 +263,8 @@ class BackfillPlan:
                     "record_type": selection.record_type.value,
                     "record_ref": selection.record_ref,
                     "evidence_basis": selection.basis.value,
+                    "cited_calculations": selection.cited_calculations,
+                    "approved_calculations": selection.approved_calculations,
                 }
                 for selection in self.selections
             ]
@@ -321,7 +335,9 @@ def plan_backfill(session: Session, *, batch_size: int = 1000) -> BackfillPlan:
             )
             for row in superseded
         )
-        for row in session.execute(_SELECTIONS, {"record_type": name, "ids": ids}):
+        selected = list(session.execute(_SELECTIONS, {"record_type": name, "ids": ids}))
+        cited = _cited_calculations(session, record_type, {row.record_id for row in selected})
+        for row in selected:
             record = withdrawn[row.record_id]
             plan.selections.append(
                 ReleaseSelectionOfWithdrawn(
@@ -332,9 +348,35 @@ def plan_backfill(session: Session, *, batch_size: int = 1000) -> BackfillPlan:
                     record_type=record_type,
                     record_ref=record.record_ref,
                     basis=record.basis,
+                    cited_calculations=cited[row.record_id][0],
+                    approved_calculations=cited[row.record_id][1],
                 )
             )
     return plan
+
+
+_CALCULATION_STATUSES = text(
+    "SELECT record_id FROM record_review "
+    "WHERE record_type = CAST('calculation' AS submission_record_type) AND record_id = ANY(:ids) "
+    "AND status = 'approved'"
+)
+
+
+def _cited_calculations(
+    session: Session, record_type: SubmissionRecordType, record_ids: set[int]
+) -> dict[int, tuple[int, int]]:
+    """Per record, ``(calculations its basis reads, how many of them are approved)``; two statements besides the walk."""
+    if not record_ids:
+        return {}
+    read = calculations_read_by(session, {record_type: record_ids})
+    every = sorted({calculation_id for ids in read.values() for calculation_id in ids})
+    approved = (
+        {row.record_id for row in session.execute(_CALCULATION_STATUSES, {"ids": every})} if every else set()
+    )
+    return {
+        record_id: (len(read.get((record_type, record_id), set())), len(read.get((record_type, record_id), set()) & approved))
+        for record_id in record_ids
+    }
 
 
 def _chunks(items: list, size: int = 5000) -> Iterator[list]:

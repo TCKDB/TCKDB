@@ -446,7 +446,10 @@ def test_upgrade_stops_on_a_standing_selection_in_a_published_release_and_change
         "record at 'none' or 'partial_calculations' cannot gain calculations while approved: for those, withdrawing "
         "the release is the only way:" in output
     )
-    assert f"release 2026.1 (rel_2026.1) selects thermo {refs['pinned']} (evidence basis none) in sel_pinned" in output
+    assert (
+        f"release 2026.1 (rel_2026.1) selects thermo {refs['pinned']} (evidence basis none; cites no calculation) "
+        "in sel_pinned" in output
+    )
     for name in ("drafted", "retired", "replaced", "unpicked"):
         assert refs[name] not in output
     assert _version(engine) == PREVIOUS
@@ -455,6 +458,81 @@ def test_upgrade_stops_on_a_standing_selection_in_a_published_release_and_change
         assert _row(engine, review) == ("approved", None, world["curator"], True, True)
         assert _events(engine, review) == [_CREATED, _APPROVED]
     assert _row(engine, world["backed_review"]) == ("approved", None, world["curator"], True, True)
+
+
+def _calculation_world(conn) -> dict:
+    """Three approved records in a published release: one citing two calculations none of which is approved, one
+    citing two of which one is, and one citing none. The two statmech records have no output files."""
+    curator = _user(conn, "curator")
+    entry = _methanol_entry(conn)
+    policy = _policy(conn)
+    published = _release(conn, "2026.1", "published", policy)
+    out: dict = {"curator": curator}
+    for name in ("open", "held"):
+        statmech = _statmech(conn, entry, links=True)
+        out[name] = conn.scalar(text("SELECT public_ref FROM statmech WHERE id = :id"), {"id": statmech})
+        _review(conn, "statmech", statmech, "approved", by=curator)
+        _select(conn, published, policy, ("statmech", statmech), entry, curator, f"sel_{name}")
+        if name == "held":
+            first = conn.scalar(
+                text("SELECT min(calculation_id) FROM statmech_source_calculation WHERE statmech_id = :id"),
+                {"id": statmech},
+            )
+            _review(conn, "calculation", first, "approved", by=curator)
+    thermo, out["bare"] = _thermo(conn, entry)
+    _review(conn, "thermo", thermo, "approved", by=curator)
+    _select(conn, published, policy, ("thermo", thermo), entry, curator, "sel_bare")
+    return out
+
+
+_CALCULATION_LINES = (
+    "release 2026.1 (rel_2026.1) selects statmech {open} (evidence basis calculations; "
+    "0 of 2 cited calculations approved) in sel_open",
+    "release 2026.1 (rel_2026.1) selects statmech {held} (evidence basis calculations; "
+    "1 of 2 cited calculations approved) in sel_held",
+    "release 2026.1 (rel_2026.1) selects thermo {bare} (evidence basis none; cites no calculation) in sel_bare",
+)
+
+
+def test_the_stop_message_names_whether_each_records_cited_calculations_are_approved(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        world = _calculation_world(conn)
+
+    with pytest.raises(subprocess.CalledProcessError) as stopped:
+        _alembic("upgrade", REVISION, env)
+
+    output = (stopped.value.stderr or "") + (stopped.value.stdout or "")
+    assert f"{REVISION} stops: 3 standing selection(s)" in output
+    for line in _CALCULATION_LINES:
+        assert line.format(**world) in output
+
+
+def test_the_preflight_list_names_whether_each_records_cited_calculations_are_approved(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        world = _calculation_world(conn)
+
+    ran = subprocess.run(
+        ["conda", "run", "-n", "tckdb_env", "python", "scripts/check_evidence_basis.py", "--approval-preflight", "--list"],
+        cwd=REPO_BACKEND,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert ran.returncode == 1, ran.stderr
+    selections = {row["record_ref"]: row for row in json.loads(ran.stdout)["release_selections"]}
+    assert {
+        ref: (row["evidence_basis"], row["cited_calculations"], row["approved_calculations"])
+        for ref, row in selections.items()
+    } == {
+        world["open"]: ("calculations", 2, 0),
+        world["held"]: ("calculations", 2, 1),
+        world["bare"]: ("none", 0, 0),
+    }
 
 
 def test_upgrade_withdraws_records_selected_only_in_draft_or_withdrawn_releases_or_no_longer_standing(scratch_db):
