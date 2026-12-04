@@ -8,7 +8,7 @@ or approves one of the two.
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.db.models.common import (
     RecordReviewStatus,
@@ -319,6 +319,96 @@ def test_rejecting_a_deposit_leaves_a_conformer_group_it_reused(
     if not first_is_approved:
         assert _approve(client, first["submission_id"]).status_code == 200
         assert set(_statuses(db_session, first["submission_id"]).values()) == {S.approved}
+
+
+# ---------------------------------------------------------------------------
+# A rejected record, or a rejected submission, does not hold an identity record
+# ---------------------------------------------------------------------------
+
+
+def test_rejecting_the_second_of_two_deposits_rejects_the_entry_the_first_no_longer_holds(
+    client, db_session, login_as, _api_curator_user
+):
+    first, second = _two_thermo_deposits(client)
+    entry = (T.species_entry, first["species_entry_id"])
+    login_as(_api_curator_user)
+    assert _reject(client, first["submission_id"]).json()["skipped_records"] == _skipped(db_session, [entry])
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == []
+    assert _statuses(db_session, second["submission_id"]) == {
+        (T.thermo, second["id"]): S.rejected,
+        entry: S.rejected,
+    }
+
+
+def test_rejecting_the_second_of_two_deposits_rejects_the_reaction_entry_the_first_no_longer_holds(
+    client, db_session, login_as, _api_curator_user
+):
+    first, second, reaction_entry_id = _two_kinetics_deposits_on_one_reaction_entry(client, db_session)
+    shared = _linked(db_session, first["submission_id"]) & _linked(db_session, second["submission_id"])
+    assert (T.reaction_entry, reaction_entry_id) in shared
+    login_as(_api_curator_user)
+    held = _reject(client, first["submission_id"]).json()["skipped_records"]
+    assert _ref(db_session, (T.reaction_entry, reaction_entry_id)) in {item["record_ref"] for item in held}
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == []
+    assert set(_statuses(db_session, second["submission_id"]).values()) == {S.rejected}
+
+
+def test_a_rejected_record_that_no_submission_links_does_not_hold_the_entry(
+    client, db_session, login_as, _api_curator_user
+):
+    first, second = _two_thermo_deposits(client)
+    entry = (T.species_entry, first["species_entry_id"])
+    login_as(_api_curator_user)
+    rejected = client.patch(f"/api/v1/record-reviews/thermo/{first['id']}", json={"status": "rejected"})
+    assert rejected.status_code == 200, rejected.text
+    db_session.execute(delete(SubmissionRecordLink).where(SubmissionRecordLink.submission_id == first["submission_id"]))
+    db_session.flush()
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == []
+    assert _statuses(db_session, second["submission_id"])[entry] is S.rejected
+
+
+def test_a_thermo_record_that_is_not_rejected_still_holds_the_entry_of_a_rejected_deposit(
+    client, db_session, login_as, _api_curator_user
+):
+    """Only the rejected record stops counting: the first deposit's thermo is
+    approved, so the entry stays with it even though the second deposit is rejected."""
+    first, second = _two_thermo_deposits(client)
+    entry = (T.species_entry, first["species_entry_id"])
+    login_as(_api_curator_user)
+    assert _approve(client, first["submission_id"]).status_code == 200
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == _skipped(db_session, [entry])
+    assert _statuses(db_session, second["submission_id"])[entry] is S.approved
+
+
+def test_a_pending_submission_that_links_the_entry_still_holds_it_when_its_thermo_is_rejected(
+    client, db_session, login_as, _api_curator_user
+):
+    first, second = _two_thermo_deposits(client)
+    entry = (T.species_entry, first["species_entry_id"])
+    login_as(_api_curator_user)
+    rejected = client.patch(f"/api/v1/record-reviews/thermo/{first['id']}", json={"status": "rejected"})
+    assert rejected.status_code == 200, rejected.text
+
+    resp = _reject(client, second["submission_id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["skipped_records"] == _skipped(db_session, [entry])
 
 
 # ---------------------------------------------------------------------------
