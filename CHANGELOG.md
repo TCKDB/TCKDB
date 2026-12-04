@@ -32,7 +32,14 @@ dataset must never require a code release.
 - Arkane's own `output.py` and `arkane.log` cannot be attached to a calculation: `.py` is not an allowed filename for any artifact kind, and `arkane.log` as an output log is refused with 422 `output_log_signature_unrecognized`.
 - A Hessian found in a network deposit's log is not stored: the route takes no input geometry for a calculation to bind it to. The warning is `hessian_not_stored_no_unique_input_geometry` with reason `route_takes_no_input_geometry`, and its message says so, where the other routes say how many input geometries the calculation has.
 - Two calculations of a computed-species or computed-reaction upload that carry the same multi-job log each earn `output_log_job_not_bound`, where the first calculation alone did before. The second calculation's settings then read `not_stated`, not `assumed_default`, because its job was never bound either.
-- No schema or migration change. `tckdb-schemas` 0.193.0 (producer contract and the new reason token), `tckdb-client` 0.239.0 (window only).
+- No schema or migration change. `tckdb-schemas` 0.194.0 (producer contract and the new reason token), `tckdb-client` 0.240.0 (window only).
+
+## An entry between two entries of one species reads `same_species_different_entries` (Unreleased)
+
+- Lookup and search no longer label an entry between two entries of one species (Z-but-2-ene to E-but-2-ene) `symmetric`. By species it reads `same_species_different_entries`; `symmetric` stays for sides that are the same species entries.
+- `GET /api/v1/lookup/reaction`, `GET /api/v1/lookup/reaction-kinetics`, `GET` and `POST /api/v1/scientific/reactions/search` and `GET` and `POST /api/v1/scientific/kinetics/search` take `reactant_entry_refs` and `product_entry_refs` (species entry public refs). The search returns the entries that hold the named entries, filtered by `orientation` at entry level, and each reads `as_queried` or `opposite` by them; a named entry on both sides decides nothing, so the species are compared. A ref that names no entry gives an empty result.
+- A ref whose species is not among the SMILES of its side, more refs than the side's SMILES hold (two entries of one species against one SMILES), or a ref on no side of the matched reaction, is refused: 422 `species_entry_ref_contradicts_query` with `context.reason` `species_not_among_the_side`, `more_refs_than_the_side_holds` or `not_on_the_reaction` (`tckdb-schemas` 0.193.0).
+- Schema: none. `EntryOrientation` gains `same_species_different_entries`; clients that switch over `entry_orientation` or `orientation_vs_query` need the new value. `tckdb-client` 0.239.0.
 
 ## Approval needs calculations with output files (Unreleased)
 
