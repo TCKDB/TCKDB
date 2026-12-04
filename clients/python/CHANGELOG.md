@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.238.1 - 2026-12-04
+
+`rejection_codes` gains `identity_record_rejected`.
+
 ## 0.238.0 - 2026-12-04
 
 The `tckdb-schemas` window moves to `<0.193`. `rejection_codes` gains `reference_record_not_approvable`, `submission_has_no_approvable_record` and `approved_record_basis_lost`.

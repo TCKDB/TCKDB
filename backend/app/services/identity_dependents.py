@@ -14,8 +14,11 @@ that something outside the submission still uses.
 * a row that references the record and whose owning record this submission does
   not link (a thermo record of the entry, a reaction entry the species
   participates in, a kinetics record naming it as bath gas, ...), unless the
-  owning record is rejected. An owning identity record that no submission links
-  counts only if it is used outside the submission in turn.
+  owning record is rejected. What holds the record is the owner's own review
+  status: an owner that is not rejected holds it, whichever submissions link
+  the owner, a rejected one among them. An owning identity record that no
+  submission links at all counts only if it is used outside the submission in
+  turn.
 
 :data:`IDENTITY_REFERENCES` lists every referencing foreign-key column with the
 record that owns the referencing row. :data:`IDENTITY_ATTRIBUTE_COLUMNS` lists
@@ -251,17 +254,16 @@ def _is_rejected(record_type: SubmissionRecordType, record_id: ColumnElement[int
 
 
 def _linked_by_any_submission(record_type: SubmissionRecordType, record_id: ColumnElement[int]) -> ColumnElement[bool]:
-    """Whether a submission that is not rejected links the record."""
+    """Whether any submission links the record, whatever the submission's status.
+
+    The record's own review status decides whether it holds what it references (see ``_uses``); a link only
+    separates a deposited record from one a route created without linking it.
+    """
     link = SubmissionRecordLink.__table__.alias()
-    submission = Submission.__table__.alias()
     return exists(
         select(literal(1))
-        .select_from(link.join(submission, submission.c.id == link.c.submission_id))
-        .where(
-            link.c.record_type == record_type,
-            link.c.record_id == record_id,
-            submission.c.status != SubmissionStatus.rejected,
-        )
+        .select_from(link)
+        .where(link.c.record_type == record_type, link.c.record_id == record_id)
     )
 
 
@@ -300,6 +302,23 @@ def _uses(
         pointer = Base.metadata.tables[table_name].alias()
         uses.append((pointer, pointer.c[id_column], [pointer.c[type_column] == record_type]))
     return uses
+
+
+def identity_records_held_by(session: Session, *, record_type: SubmissionRecordType, record_id: int) -> set[_RecordKey]:
+    """The identity records the record references, each as ``(record type, id)``.
+
+    The inverse of :data:`IDENTITY_REFERENCES`: every referencing column whose owner is this record, followed to the
+    identity record it names. Only identity records the owner itself references; the lookup does not descend.
+    """
+    held: set[_RecordKey] = set()
+    for identity_type, references in IDENTITY_REFERENCES.items():
+        for reference in references:
+            if reference.owner_type is not record_type:
+                continue
+            source, owner_id, referencing = _owner(reference)
+            statement = select(referencing).select_from(source).where(owner_id == record_id, referencing.is_not(None))
+            held.update((identity_type, value) for (value,) in session.execute(statement.distinct()))
+    return held
 
 
 def identity_records_in_use(
@@ -366,5 +385,6 @@ __all__ = [
     "TYPED_POINTER_ANNOTATIONS",
     "TYPED_POINTER_USES",
     "IdentityReference",
+    "identity_records_held_by",
     "identity_records_in_use",
 ]

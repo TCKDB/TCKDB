@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.192.1 - 2026-12-04
+## 0.192.2 - 2026-12-04
 
 - `method_identity_key` keys `mrci+q`, `mrci(q)` and `mrci+q(davidson)` to `mrci+davidson`, so a level of theory deposited under any of the four spellings is one level. `mrci`, `mrcisd`, Pople spellings and the F12 spellings keep their own keys. A level's `method` is still stored and shown as written. No model changes.
+
+## 0.192.1 - 2026-12-04
+
+The refusal-code catalogue gains the 409 code `identity_record_rejected`: reopening a rejected record while an identity record it references is rejected. No model changes.
 
 ## 0.192.0 - 2026-12-04
 
