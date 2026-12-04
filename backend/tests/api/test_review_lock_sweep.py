@@ -291,9 +291,10 @@ def _writes(statement: str) -> bool:
     return statement.lstrip()[:12].upper().startswith(("UPDATE", "INSERT", "DELETE"))
 
 
-#: Where the first locker is held while the second one starts: after its first statement that locks or writes, or just
-#: before its first write, so that it holds every lock it takes before writing.
-PAUSES = ("after_first_lock", "before_first_write")
+#: Where the first locker is held while the second one starts: after its first statement that locks or writes, just
+#: before it locks review rows (it holds the roots it needs and no row), or just before its first write (it holds every
+#: lock it takes before writing).
+PAUSES = ("after_first_lock", "before_review_rows", "before_first_write")
 #: How long the second locker is given to reach a lock the first one holds.
 _WAIT_FOR_LOCK = 0.5
 
@@ -344,8 +345,20 @@ def _run(engine, world, names: tuple[str, ...], pause: str | None = None) -> lis
                 held.set()
                 go.wait(timeout=20)
 
+    def hold_before_review_rows(conn, cursor, statement, parameters, context, executemany) -> None:
+        if (
+            first_ident
+            and threading.get_ident() == first_ident[0]
+            and "FOR UPDATE OF r" in statement
+            and not held.is_set()
+        ):
+            held.set()
+            go.wait(timeout=20)
+
     if pause == "before_first_write":
         event.listen(engine, "before_cursor_execute", hold_before_write)
+    elif pause == "before_review_rows":
+        event.listen(engine, "before_cursor_execute", hold_before_review_rows)
     elif pause == "after_first_lock":
         event.listen(engine, "after_cursor_execute", hold_after_lock)
     try:
@@ -375,7 +388,11 @@ def _run(engine, world, names: tuple[str, ...], pause: str | None = None) -> lis
         assert not any(thread.is_alive() for thread in threads)
     finally:
         go.set()
-        for hook, name in ((hold_before_write, "before_cursor_execute"), (hold_after_lock, "after_cursor_execute")):
+        for hook, name in (
+            (hold_before_write, "before_cursor_execute"),
+            (hold_before_review_rows, "before_cursor_execute"),
+            (hold_after_lock, "after_cursor_execute"),
+        ):
             if event.contains(engine, name, hook):
                 event.remove(engine, name, hook)
     return [results[i] for i in range(len(names))]
