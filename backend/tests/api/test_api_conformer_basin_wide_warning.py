@@ -401,6 +401,40 @@ def test_a_structure_warned_live_states_the_merged_basins_numbers_after_the_repa
     assert {w.id for w in _current(client)} == before, "a second run changes nothing"
 
 
+def test_a_basin_that_grows_again_after_a_restatement_keeps_one_live_row_per_structure(client) -> None:
+    from app.chemistry.basin_matching import BasinMatchParams
+
+    session = client._db_session
+    params = BasinMatchParams.from_scheme_params(conformer_resolution.TORSION_BASIN_PARAMS)
+    _owed_merge_around_zero_and_thirty_six(client)
+    _, ids = _deposit_species(client, [10.0, 18.0])
+    _complete_the_owed_merges(client)
+
+    group_id = session.scalars(select(ConformerObservation.conformer_group_id).where(ConformerObservation.id == ids[0])).one()
+    for degrees in (-6.0, 44.0):
+        _post(client, degrees)
+        members = list(
+            session.scalars(
+                select(ConformerObservation.id).where(ConformerObservation.conformer_group_id == group_id)
+            )
+        )
+        conformer_resolution.store_repaired_wide_basin_warnings(session, members, params)
+        session.expire_all()
+
+    members = sorted(
+        session.scalars(select(ConformerObservation.id).where(ConformerObservation.conformer_group_id == group_id))
+    )
+    assert len(members) == 6, "the basin grew twice after the restatement"
+    live: dict[int, list[DepositWarning]] = {}
+    for warning in _current(client):
+        live.setdefault(warning.record_id, []).append(warning)
+    assert set(ids) <= set(live) <= set(members)
+    assert {len(rows) for rows in live.values()} == {1}, {k: [w.id for w in v] for k, v in live.items()}
+    stated = {(w.context["optimised_structures"], w.context["span_deg"]) for rows in live.values() for w in rows}
+    assert len(stated) == 1, "every structure states the same numbers"
+    assert next(iter(stated))[0] == 6
+
+
 def test_a_structure_linked_to_two_submissions_is_judged_per_submission(client) -> None:
     from sqlalchemy import text
     from tckdb_schemas.upload_warning import UploadWarning
