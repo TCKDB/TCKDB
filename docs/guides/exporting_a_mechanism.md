@@ -68,6 +68,20 @@ every file of the export, with a gap, when:
 - its thermo is not gas phase at a reference pressure of 1 atm (1.01325 bar);
 - its thermo has no fit the format holds, or the fit is incomplete.
 
+A thermo record is left out before the one-record-per-species choice, with a
+`thermo` gap that names it (`thermo_ref`) and gives a `reason_code`, when it
+is not the equilibrium-ensemble thermo of an ideal gas with an enthalpy of
+formation from the elements. The choice is then among the records left:
+
+- `thermo_single_conformer_not_exported`: its target is `single_conformer`;
+- `thermo_target_not_stated`: it states no target;
+- `thermo_enthalpy_reference_not_stated`: it states no enthalpy reference.
+
+A record with two of these reasons gives the first in the order above, and
+its `detail` states each. A species whose records are all left out is a
+species with no thermo record. A request that names a left-out record in
+`thermo_refs` is not refused for it; the record is a gap like any other.
+
 A reaction is left out, with a `kinetics` gap, when:
 
 - a participant or a third-body collider has no species entry in the file;
