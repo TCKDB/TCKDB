@@ -236,6 +236,10 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 - The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`, unless it restates the deposit's own warning, whose field it keeps. No model changes.
 
+### 0.195.0 - 2026-12-05
+
+- `method_identity_key` groups the spellings of an MRCI method: `mrcisd` keys to `mrci`; `mrci+q`, `mrci(q)`, `mrci+q(davidson)` and the same after `mrcisd` key to `mrci+davidson`; `mrci-f12+q`, `mrci-f12(q)` and `mrci-f12+q(davidson)` key to `mrci-f12+davidson`; whitespace is not significant inside these names. A level of theory deposited under any spelling of one method is one level, and the Molpro reader compares through the same key. `MRCI_DAVIDSON_SPELLINGS` and `MRCI_NAME_KEYS` are exported. The key says nothing about two programs printing the same number for one spelling. The method-family table lists `mrci-f12+davidson` and no longer lists `mrcisd`, `mrcisd+q` or `mrci-f12+q`; every name classifies as before. A level's `method` is still stored and shown as written. No model changes.
+
 ### 0.194.0 - 2026-12-05
 
 The refusal-code catalogue gains the 409 code `identity_record_rejected`: moving a record to `under_review` or `approved` while an identity record it references is rejected. No model changes.
@@ -247,10 +251,6 @@ The refusal-code catalogue gains the 409 code `identity_record_rejected`: moving
 ### 0.192.0 - 2026-12-04
 
 The refusal-code catalogue gains three 409 codes of the review routes: `reference_record_not_approvable`, `submission_has_no_approvable_record` and `approved_record_basis_lost`. No model changes.
-
-### 0.191.0 - 2026-12-03
-
-- The contract's refusal codes lose `record_deletion_not_approved` (409): `POST /admin/record-deletions` deletes a record that was never approved.
 
 ## Every producer route
 

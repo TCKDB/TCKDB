@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tckdb_schemas.method_names import (
+    MRCI_NAME_KEYS,
     NAME_ALIASES,
     SUFFIX_ALIASES,
     SUFFIX_RULES,
@@ -10,4 +11,4 @@ from tckdb_schemas.method_names import (
     method_identity_key,
 )
 
-__all__ = ["NAME_ALIASES", "SUFFIX_ALIASES", "SUFFIX_RULES", "MethodAlias", "method_identity_key"]
+__all__ = ["MRCI_NAME_KEYS", "NAME_ALIASES", "SUFFIX_ALIASES", "SUFFIX_RULES", "MethodAlias", "method_identity_key"]
