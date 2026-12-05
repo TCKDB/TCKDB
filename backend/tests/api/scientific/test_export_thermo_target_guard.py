@@ -36,6 +36,7 @@ SINGLE = "thermo_single_conformer_not_exported"
 NO_TARGET = "thermo_target_not_stated"
 NO_REFERENCE = "thermo_enthalpy_reference_not_stated"
 
+APPROVED = RecordReviewStatus.approved
 ENSEMBLE = ThermoTargetKind.equilibrium_ensemble
 CONFORMER = ThermoTargetKind.single_conformer
 
@@ -55,11 +56,13 @@ def _entry(db_session, smiles: str):
     return make_species_entry(db_session, make_species(db_session, smiles=smiles, inchi_key=next_inchi_key("TG")))
 
 
-def _thermo(db_session, entry, *, target=ENSEMBLE, reference: bool = True):
-    """An approved gas, 1 atm thermo record with a NASA-7 block.
+def _thermo(
+    db_session, entry, *, target=ENSEMBLE, reference: bool = True, status: RecordReviewStatus | None = APPROVED
+):
+    """A gas, 1 atm thermo record with a NASA-7 block, approved unless ``status`` says otherwise.
 
     ``target`` is the declared target (``None`` states none); ``reference=False`` is a record that states no
-    enthalpy and no enthalpy reference.
+    enthalpy and no enthalpy reference; ``status=None`` leaves the record with no review row, below the floor.
     """
     row = make_thermo_scalar(db_session, species_entry=entry)
     group = make_conformer_group(db_session, entry, label="c") if target is CONFORMER else None
@@ -71,9 +74,8 @@ def _thermo(db_session, entry, *, target=ENSEMBLE, reference: bool = True):
         row.enthalpy_reference_kind = None
     db_session.flush()
     attach_thermo_nasa(db_session, thermo=row)
-    set_review(
-        db_session, record_type=SubmissionRecordType.thermo, record_id=row.id, status=RecordReviewStatus.approved
-    )
+    if status is not None:
+        set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=row.id, status=status)
     return row
 
 
@@ -238,11 +240,12 @@ def test_both_missing_reports_target_code_first(client, db_session, curator, fmt
     assert gap["detail"] == f"{_messages()[NO_TARGET]}; {_messages()[NO_REFERENCE]}"
 
 
-@FORMATS
-def test_all_species_left_out_refuses_without_naming_the_review_floor(client, db_session, curator, fmt):
+def _refusal_world(db_session, first: list[dict], second: list[dict]):
+    """``CC -> C=C`` with the thermo records each side's dicts describe (``_thermo`` keywords), and no other species."""
     a, b = _entry(db_session, "CC"), _entry(db_session, "C=C")
-    for entry in (a, b):
-        _thermo(db_session, entry, target=CONFORMER)
+    for entry, records in ((a, first), (b, second)):
+        for record in records:
+            _thermo(db_session, entry, **record)
     reaction = make_reaction_entry(
         db_session,
         reaction=make_chem_reaction(db_session, reactants=[a.species], products=[b.species]),
@@ -256,15 +259,73 @@ def test_all_species_left_out_refuses_without_naming_the_review_floor(client, db
     set_review(
         db_session, record_type=SubmissionRecordType.kinetics, record_id=row.id, status=RecordReviewStatus.approved
     )
+    return reaction
 
+
+def _refusal(client, fmt: str, reaction) -> dict:
     response = client.post(f"{EXPORT}/{fmt}", json={"seed": {"reaction_refs": [reaction.public_ref]}})
-
     assert response.status_code == 422, response.text
     payload = response.json()
     assert payload["code"] == "export_no_species_entry"
+    return payload
+
+
+@FORMATS
+def test_all_species_left_out_refuses_without_naming_the_review_floor(client, db_session, curator, fmt):
+    reaction = _refusal_world(db_session, [{"target": CONFORMER}], [{"target": CONFORMER}])
+
+    payload = _refusal(client, fmt, reaction)
+
     assert "review floor" not in payload["detail"]
     assert "species_with_thermo_below_floor" not in payload["context"]
     assert payload["context"]["species_with_thermo_not_exportable"] == 2
+
+
+@FORMATS
+def test_below_floor_left_out_record_does_not_ask_for_a_lower_floor(client, db_session, curator, fmt):
+    """Lowering the floor would add a record the guard drops, so the refusal must not suggest it."""
+    below = {"target": CONFORMER, "status": None}
+    reaction = _refusal_world(db_session, [below], [below])
+
+    payload = _refusal(client, fmt, reaction)
+
+    assert "review floor" not in payload["detail"]
+    assert "min_review_status" not in payload["detail"]
+    assert "species_with_thermo_below_floor" not in payload["context"]
+    assert "species_with_thermo_not_exportable" not in payload["context"]
+
+
+@FORMATS
+def test_floor_and_left_out_species_are_both_named(client, db_session, curator, fmt):
+    """One species is emptied by the guard, the other has an ensemble record only below the floor."""
+    reaction = _refusal_world(db_session, [{"target": CONFORMER}], [{"target": ENSEMBLE, "status": None}])
+
+    payload = _refusal(client, fmt, reaction)
+
+    assert "review floor" in payload["detail"]
+    assert payload["context"]["species_with_thermo_below_floor"] == 1
+    assert payload["context"]["species_with_thermo_not_exportable"] == 1
+
+
+@FORMATS
+def test_left_out_species_with_an_ensemble_record_below_the_floor_asks_for_a_lower_floor(
+    client, db_session, curator, fmt
+):
+    """A guarded record above the floor and an eligible one below it: lowering the floor fixes the export."""
+    both = [{"target": CONFORMER}, {"target": ENSEMBLE, "status": None}]
+    reaction = _refusal_world(db_session, both, both)
+
+    payload = _refusal(client, fmt, reaction)
+
+    assert "Set min_review_status lower" in payload["detail"]
+    assert payload["context"]["species_with_thermo_below_floor"] == 2
+    assert "species_with_thermo_not_exportable" not in payload["context"]
+
+    lowered = client.post(
+        f"{EXPORT}/{fmt}",
+        json={"seed": {"reaction_refs": [reaction.public_ref]}, "min_review_status": "not_reviewed"},
+    )
+    assert lowered.status_code == 200, lowered.text
 
 
 def test_formats_report_identical_thermo_gaps(client, db_session, curator):

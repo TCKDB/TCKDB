@@ -96,11 +96,12 @@ def test_the_filter_keeps_display_order_and_lists_each_left_out_record():
         ("thermo", "spe_1", "thm_n", CODE_THERMO_TARGET_NOT_STATED),
         ("thermo", "spe_2", "thm_o", CODE_THERMO_SINGLE_CONFORMER_NOT_EXPORTED),
     ]
-    assert all(g.detail == "; ".join(THERMO_OMISSION_MESSAGES[c] for c in _all_codes(g)) for g in record_set.gaps)
-
-
-def _all_codes(gap):
-    return [code for code in THERMO_OMISSION_MESSAGES if THERMO_OMISSION_MESSAGES[code] in gap.detail]
+    msg = THERMO_OMISSION_MESSAGES
+    assert [g.detail for g in record_set.gaps] == [
+        msg[CODE_THERMO_SINGLE_CONFORMER_NOT_EXPORTED],
+        f"{msg[CODE_THERMO_TARGET_NOT_STATED]}; {msg[CODE_THERMO_ENTHALPY_REFERENCE_NOT_STATED]}",
+        msg[CODE_THERMO_SINGLE_CONFORMER_NOT_EXPORTED],
+    ]
 
 
 def test_a_gap_states_its_code_and_record_only_when_it_has_them():

@@ -182,20 +182,22 @@ def refuse_export_without_species(
     *,
     floor: str | None = None,
     below_floor: Callable[[], int] | None = None,
-    not_exportable: int = 0,
+    not_exportable: Callable[[], int] | None = None,
 ) -> None:
     """Refuse a file that would hold no species entry, which its format cannot load.
 
     ``below_floor`` counts the selected species whose only thermo records are below the review ``floor``; it is
     called only on a refusal. When it counts any, the refusal says so and names ``min_review_status``.
     ``not_exportable`` counts the species whose thermo records were all left out as not describing the equilibrium
-    ensemble with a stated enthalpy reference; the refusal then says so.
+    ensemble with a stated enthalpy reference, and that no lower floor would give a record; like ``below_floor`` it is
+    called only on a refusal, and the refusal then says so.
 
     :raises CodedValueError: ``export_no_species_entry`` (422).
     """
     if export.species_entries is None or export.species_entries:
         return
     hidden = below_floor() if floor is not None and below_floor is not None else 0
+    left_out = not_exportable() if not_exportable is not None else 0
     if hidden:
         detail = (
             f"This export would hold no species: {hidden} of its {export.species} species "
@@ -208,25 +210,25 @@ def refuse_export_without_species(
             "min_review_status": floor,
             "species_with_thermo_below_floor": hidden,
         }
-        if not_exportable:
+        if left_out:
             detail += (
-                f" {not_exportable} more {'has' if not_exportable == 1 else 'have'} thermo records that do not "
+                f" {left_out} more {'has' if left_out == 1 else 'have'} thermo records that do not "
                 "state the equilibrium ensemble with an enthalpy reference of formation from the elements."
             )
-            context["species_with_thermo_not_exportable"] = not_exportable
+            context["species_with_thermo_not_exportable"] = left_out
         raise CodedValueError(CODE_EXPORT_NO_SPECIES_ENTRY, detail, context=context, message_prefix=False)
     detail = (
         f"This export would hold no species: none of its {export.species} species has a thermo record a species "
         "entry can be written from, and a mechanism file with no species does not load."
     )
     context: dict = {"species": export.species, "species_entries": export.species_entries}
-    if not_exportable:
+    if left_out:
         detail += (
-            f" {not_exportable} of them {'has' if not_exportable == 1 else 'have'} thermo records that do not state "
+            f" {left_out} of them {'has' if left_out == 1 else 'have'} thermo records that do not state "
             "the equilibrium ensemble with an enthalpy reference of formation from the elements; the gaps list "
             "each."
         )
-        context["species_with_thermo_not_exportable"] = not_exportable
+        context["species_with_thermo_not_exportable"] = left_out
     raise CodedValueError(CODE_EXPORT_NO_SPECIES_ENTRY, detail, context=context, message_prefix=False)
 
 

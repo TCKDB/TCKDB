@@ -318,6 +318,8 @@ def _build_unlisted_world(session) -> SweepWorld:
     thm_v = make_thermo_scalar(session, species_entry=sa, statmech_id=sm_v.id)
     # A gas, 1 atm NASA-7 fit: the one species entry a Cantera export of this world holds.
     thm_v.phase, thm_v.reference_pressure_bar = "gas", 1.01325
+    # It states the equilibrium ensemble, so the mechanism exports of this world write it.
+    thm_v.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
     attach_thermo_nasa(session, thermo=thm_v)
     thm_v2 = make_thermo_scalar(session, species_entry=sa, statmech_id=sm_h.id, h298_kj_mol=-20.0)
     thm_h = make_thermo_scalar(session, species_entry=sa, h298_kj_mol=-30.0)
