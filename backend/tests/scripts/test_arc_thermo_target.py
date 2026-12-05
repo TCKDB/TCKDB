@@ -64,26 +64,219 @@ def test_a_bond_to_a_linear_centre_is_not_a_rotor():
     assert structural_rotor_count(Chem.AddHs(Chem.MolFromSmiles("CC"))) == 1
 
 
+#: Every way of writing each species gives the same rotor count: ``(name, count, [smiles as written, ...])``.
+_ROTORS = [
+    ("allyl", 0, ["[CH2]C=C", "C=C[CH2]"]),
+    ("pentadienyl", 0, ["C=C[CH]C=C", "[CH2]C=CC=C", "C=CC=C[CH2]"]),
+    ("crotyl, the methyl turns", 1, ["C=C[CH]C", "[CH2]C=CC", "C[CH]C=C", "C[CH]C=C"]),
+    ("acetonyl, the methyl turns", 1, ["CC(=O)[CH2]", "[CH2]C(C)=O", "C=C(C)[O]"]),
+    ("vinoxy", 0, ["[CH2]C=O", "C=C[O]", "O=C[CH2]"]),
+    ("iminyl-methyl, C=N", 0, ["[CH2]C=N", "C=C[NH]"]),
+    ("benzyl", 0, ["[CH2]c1ccccc1", "c1ccccc1[CH2]"]),
+    ("para-vinylbenzyl, through the ring", 0, ["[CH2]c1ccc(C=C)cc1", "C=Cc1ccc([CH2])cc1"]),
+    ("meta-vinylbenzyl, not through the ring", 1, ["[CH2]c1cccc(C=C)c1", "C=Cc1cccc([CH2])c1"]),
+    ("phenoxy", 0, ["[O]c1ccccc1"]),
+    ("propargyl", 0, ["[CH2]C#C", "C#C[CH2]"]),
+    ("biphenyl, closed shell", 1, ["c1ccc(cc1)-c1ccccc1"]),
+    ("butadiene, closed shell", 1, ["C=CC=C"]),
+    ("propene", 1, ["CC=C"]),
+    ("toluene", 1, ["Cc1ccccc1"]),
+    ("ethane", 1, ["CC"]),
+    ("ethyl", 1, ["C[CH2]"]),
+    ("iso-propyl", 2, ["C[CH]C"]),
+    ("n-propyl", 2, ["[CH2]CC"]),
+    ("ethoxy", 1, ["CC[O]"]),
+    ("ethylperoxy", 2, ["CCO[O]"]),
+    ("acetyl, a sigma radical", 1, ["C[C]=O"]),
+    ("phenyl, a sigma radical", 0, ["[c]1ccccc1"]),
+    ("vinyl, a sigma radical", 0, ["C=[CH]"]),
+    ("buta-1,3-dien-2-yl, a vinyl-type radical beside a pi bond", 0, ["C=[C]C=C", "[CH2]C=C=C"]),
+    ("cyclopropane", 0, ["C1CC1"]),
+    ("methylcyclopropane", 1, ["CC1CC1"]),
+    ("cyclopentadienyl", 0, ["[CH]1C=CC=C1"]),
+    ("formamide, a neutral molecule drawn with charges", 1, ["NC=O", "[NH2+]=C[O-]"]),
+    ("allyl cation", 0, ["C=C[CH2+]"]),
+    ("enolate", 0, ["C=C[O-]", "[CH2-]C=O"]),
+    ("acetate, the methyl turns", 1, ["CC(=O)[O-]"]),
+    ("methoxymethyl cation, the methyl turns", 1, ["CO[CH2+]", "C[O+]=C"]),
+    ("nitromethyl radical", 0, ["[CH2][N+](=O)[O-]", "C=[N+]([O])[O-]"]),
+    ("methane", 0, ["C"]),
+    ("hydroxyl", 0, ["[OH]"]),
+]
+
+
 @pytest.mark.parametrize(
     "name,smiles,rotors",
-    [
-        ("allyl", "[CH2]C=C", 0),
-        ("benzyl", "[CH2]c1ccccc1", 0),
-        ("pentadienyl", "C=C[CH]C=C", 0),
-        ("1-buten-3-yl", "C=C[CH]C", 1),
-        ("butadiene", "C=CC=C", 1),
-        ("propargyl", "[CH2]C#C", 0),
-        ("iso-propyl", "C[CH]C", 2),
-        ("n-propyl", "[CH2]CC", 2),
-        ("toluene", "Cc1ccccc1", 1),
-        ("propene", "CC=C", 1),
-        ("acetonyl", "[CH2]C(C)=O", 2),
-    ],
+    [(name, smiles, rotors) for name, rotors, written in _ROTORS for smiles in written],
 )
-def test_a_bond_from_a_radical_centre_to_a_c_c_double_bond_or_aromatic_atom_is_not_a_rotor(name, smiles, rotors):
+def test_the_rotor_count_is_the_same_for_every_way_a_species_is_written(name, smiles, rotors):
+    from rdkit import Chem
+
+    assert structural_rotor_count(Chem.AddHs(Chem.MolFromSmiles(smiles))) == rotors, f"{name}: {smiles}"
+
+
+@pytest.mark.parametrize("name,rotors,written", _ROTORS)
+def test_every_resonance_form_of_a_species_gives_the_same_count(name, rotors, written):
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    forms, capped = resonance_forms(Chem.AddHs(Chem.MolFromSmiles(written[0])))
+    assert not capped
+    assert [structural_rotor_count(form) for form in forms] == [rotors] * len(forms), name
+
+
+#: Neutral closed-shell molecules whose only drawings carry charges (no neutral form exists). Resonance never removes a
+#: rotor from a neutral closed-shell molecule, so each is counted from the form as written.
+_NEUTRAL_ZWITTERIONS = [
+    ("methyl vinyl ketone oxide, vinyl and methyl both turn", 2, "C=CC(C)=[O+][O-]"),
+    ("acetaldehyde oxide, the methyl turns", 1, "CC=[O+][O-]"),
+    ("nitromethane", 1, "C[N+](=O)[O-]"),
+    ("nitrobenzene, the ring-nitro bond turns", 1, "[O-][N+](=O)c1ccccc1"),
+    ("trimethylamine oxide, the three methyls turn", 3, "C[N+](C)(C)[O-]"),
+    ("glycine zwitterion", 2, "[NH3+]CC(=O)[O-]"),
+    ("formamide drawn with charges", 1, "[NH2+]=C[O-]"),
+    # An ylide or 1,3-dipole bond, a cation bonded to an anion, is not a rotor.
+    ("azomethine ylide, the N-CH2- bond is not a rotor", 1, "C=[N+](C)[CH2-]"),
+    ("ethyl azomethine ylide, the N-C- bond is not a rotor", 4, "CC[CH-][N+](C)=CC"),
+    ("carbonyl ylide", 2, "CC=[O+][CH-]C"),
+    ("pyridinium methylide", 0, "[CH2-][n+]1ccccc1"),
+    ("diazoacetone", 2, "CC(=O)[CH-][N+]#N"),
+    ("vinyl nitrone, the vinyl-C bond turns", 2, "C=CC=[N+]([O-])C"),
+    ("dinitrogen tetroxide, two cations bonded are not an ylide bond", 1, "[O-][N+](=O)[N+](=O)[O-]"),
+    ("vinylogous azomethine ylide, the N-C bonds", 2, "C=[N+](C)C=C[CH2-]"),
+    ("ethyl vinylogous azomethine ylide", 4, "CC=[N+](C)C=C[CH-]C"),
+    # A phosphorus or sulfur ylide loses its P-C or S-C bond, as it does drawn with P=C or S=C (a convention).
+    ("phosphonium methylide, charged", 3, "C[P+](C)(C)[CH2-]"),
+    ("phosphorane, drawn P=C", 3, "CP(C)(C)=C"),
+    ("sulfonium methylide, charged", 2, "C[S+](C)[CH2-]"),
+    ("sulfurane, drawn S=C", 2, "CS(C)=C"),
+]
+
+
+@pytest.mark.parametrize("name,rotors,smiles", _NEUTRAL_ZWITTERIONS)
+def test_conjugation_in_a_neutral_closed_shell_molecule_never_removes_a_rotor(name, rotors, smiles):
+    from rdkit import Chem
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    assert Chem.GetFormalCharge(mol) == 0 and sum(a.GetNumRadicalElectrons() for a in mol.GetAtoms()) == 0
+    assert structural_rotor_count(mol) == rotors, name
+
+
+#: A radical or an ion far from a zwitterion's conjugation does not change what the zwitterion's own charges do:
+#: ``(name, smiles, rotors)``; the count is the one the molecule gives without the radical or the ion.
+_REMOTE_CARRIERS = [
+    ("Criegee intermediate, remote radical", "[CH2]CCCC=CC=[O+][O-]", 5),
+    ("Criegee intermediate, remote ammonium", "C[N+](C)(C)CCC=CC=[O+][O-]", 7),
+    ("vinyl nitrone, remote radical", "[CH2]CCC=CC=[N+]([O-])C", 5),
+    ("vinyl nitrone, remote ammonium", "C[N+](C)(C)CC=CC=[N+]([O-])C", 7),
+    ("vinyl Criegee radical drawn with a carbanion", "[CH2]C=C[CH-][O+]=O", 0),
+    ("azomethine ylide, remote radical", "[CH2]CCC=CC=[N+](C)[CH-]C", 6),
+    ("azomethine ylide, remote ammonium", "C[N+](C)(C)CC=CC=[N+](C)[CH-]C", 8),
+]
+
+
+@pytest.mark.parametrize("name,smiles,rotors", _REMOTE_CARRIERS)
+def test_a_remote_radical_or_ion_does_not_remove_a_rotor_from_the_zwitterion_it_sits_beside(name, smiles, rotors):
     from rdkit import Chem
 
     assert structural_rotor_count(Chem.AddHs(Chem.MolFromSmiles(smiles))) == rotors, name
+
+
+_MANY_RADICALS = "".join(["C=C[CH]C"] * 10)
+
+
+def test_a_molecule_with_too_many_forms_to_enumerate_keeps_the_radical_beside_pi_guard():
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(_MANY_RADICALS))
+    assert resonance_forms(mol)[1], "the molecule must be too large to enumerate for this test to mean anything"
+    # Ten allyl-type radicals: each bond from a radical centre to its C=C is delocalised; the bond from the radical
+    # to the spacer and the spacer to the next C=C are rotors, the last spacer being a methyl.
+    assert structural_rotor_count(mol) == 2 * 10 - 1
+    assert arc_thermo_target(_MANY_RADICALS, rotors_used=0, rotor_scans=0) == (
+        "rotors, none used by the statmech",
+        "single_conformer",
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "smiles", "rotors"),
+    [
+        # Six benzyl-type radicals in a row: the radical-to-ring bonds are delocalised; the five ring-to-CH2 bonds
+        # and the six CH2-to-radical bonds are rotors.
+        ("aromatic ring", "".join(["C[CH]c1ccccc1"] * 6), 11),
+        # Ten acyl-methyl radicals: every bond beside a radical centre is delocalised but the last, to a methyl.
+        ("C=O", "".join(["C(=O)[CH]"] * 10) + "C", 1),
+        ("C=N", "".join(["C(=N)[CH]"] * 10) + "C", 1),
+        ("C=S", "".join(["C(=S)[CH]"] * 10) + "C", 1),
+    ],
+)
+def test_the_capped_fallback_leaves_out_a_radical_beside_an_aromatic_ring_a_carbonyl_or_an_imine(name, smiles, rotors):
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    assert resonance_forms(mol)[1], f"{name}: the molecule must be too large to enumerate"
+    assert structural_rotor_count(mol) == rotors, name
+
+
+def test_the_capped_fallback_follows_the_same_split_between_ions_and_neutral_closed_shell_molecules():
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    # Ten allyl anions: a net charge, so the carbanion centre beside each C=C is delocalised and its bond is no rotor.
+    ion = Chem.AddHs(Chem.MolFromSmiles("".join(["C(C=C[CH2-])C"] * 10)))
+    # Ten allyl anions and ten ammonium groups: neutral and closed shell, so no bond is left out.
+    neutral = Chem.AddHs(Chem.MolFromSmiles("".join(["C(C=C[CH2-])(C[NH3+])"] * 10)))
+    # Ten allyl cations: the carbocation centre beside each C=C is delocalised, as the carbanion's is.
+    cation = Chem.AddHs(Chem.MolFromSmiles("".join(["C(C=C[CH2+])C"] * 10)))
+    assert resonance_forms(ion)[1] and resonance_forms(neutral)[1] and resonance_forms(cation)[1]
+    assert structural_rotor_count(ion) == 29
+    assert structural_rotor_count(cation) == 29
+    # Ten allyl radicals and an azomethine ylide: the ylide's own carbanion beside N+ is not the radicals' to delocalise, and its N+-C- bond is no rotor.
+    ylide = Chem.AddHs(Chem.MolFromSmiles("".join(["C=C[CH]C"] * 10) + "C=[N+](C)[CH-]C"))
+    assert resonance_forms(ylide)[1]
+    assert structural_rotor_count(ylide) == 22
+    assert structural_rotor_count(neutral) == 49
+
+
+def test_the_capped_fallback_can_depend_on_how_the_species_is_drawn():
+    from rdkit import Chem
+
+    from app.chemistry.resonance import resonance_forms
+
+    spacer = "".join(["C=C[CH]C"] * 10)
+    counts = {}
+    for drawn, group in (("neutral", "NC=O"), ("zwitterion", "[NH+]=C[O-]")):
+        mol = Chem.AddHs(Chem.MolFromSmiles(spacer + group))
+        assert resonance_forms(mol)[1]
+        counts[drawn] = structural_rotor_count(mol)
+    assert counts == {"neutral": 21, "zwitterion": 20}
+
+
+def test_the_table_writes_every_species_more_than_one_way_where_it_has_one():
+    multiple = [name for name, _, written in _ROTORS if len(set(written)) > 1]
+    assert len(multiple) >= 10
+
+
+@pytest.mark.parametrize(
+    "smiles,branch,kind",
+    [
+        ("[CH2]C=O", "no rotor and no ring", "equilibrium_ensemble"),
+        ("C=C[O]", "no rotor and no ring", "equilibrium_ensemble"),
+        ("CC(=O)[CH2]", "rotors, none used by the statmech", "single_conformer"),
+        ("C=C[CH]C=C", "no rotor and no ring", "equilibrium_ensemble"),
+        ("[CH2]C=CC=C", "no rotor and no ring", "equilibrium_ensemble"),
+        ("[CH]1C=CC=C1", "ring and no rotor", "single_conformer"),
+    ],
+)
+def test_a_species_written_as_any_resonance_form_gives_one_branch(smiles, branch, kind):
+    assert arc_thermo_target(smiles, rotors_used=0, rotor_scans=0) == (branch, kind)
 
 
 def test_every_recorded_payload_states_the_target_the_rule_gives():
