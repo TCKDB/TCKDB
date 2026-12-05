@@ -73,6 +73,25 @@ joins it later; a false merge is not.
 
 The canonical key of each alias is Gaussian's keyword spelling, lower-cased.
 
+Multireference CI
+----------------------------------
+``mrci+q``, ``mrci(q)``, ``mrci+q(davidson)`` and the same three written after ``mrcisd`` key to ``mrci+davidson``;
+``mrcisd`` keys to ``mrci``; ``mrci-f12+q``, ``mrci-f12(q)`` and ``mrci-f12+q(davidson)`` key to
+``mrci-f12+davidson``. Whitespace is not significant inside these names (``MRCI + Q``). Molpro prints one
+Davidson-corrected energy and keeps it in ``ENERGD``, and its manual calls that value "mrci+q (Davidson corrected)";
+its MRCI-F12 takes the same options. Molpro also prints a Pople-corrected energy (``ENERGP``); a Pople spelling
+(``mrci+p``, ``mrci+q(pople)``) is not aliased. The Davidson correction itself comes in a fixed-reference and a
+relaxed-reference form (Molpro 2025 manual, "Cluster corrections for multi-state MRCI"); no spelling here names
+either, so they are one key. Checked: the Molpro 2024/2025 and ORCA 5/6 manuals. Not checked: any other program.
+
+The key groups spellings within the level-of-theory model; it does not claim that two programs' MRCI+Q is the same
+number. ORCA's is an uncontracted selected MRCI with a configurable Davidson variant and Molpro's is internally
+contracted, so the same level can carry different energies in different programs. The program is a property of the
+calculation, never of the level.
+
+The Molpro reader (``molpro_parameter_parser.canonical_declared_method``) reads this key, so what it compares as one
+declared method and what the level hashes as one method is one list (:func:`_mrci_aliases`).
+
 Named composite methods
 ----------------------------------
 ``cbsqb3``, ``rocbsqb3``, ``cbs4m`` and ``cbsapno`` (Arkane's hyphen-free
@@ -117,8 +136,58 @@ class MethodAlias:
     citations: tuple[str, ...]
 
 
+#: Spellings of the Davidson correction on a multireference CI name, as written after the base name.
+MRCI_DAVIDSON_SPELLINGS: tuple[str, ...] = ("+q", "(q)", "+q(davidson)", "+davidson")
+#: Base names of the multireference CI methods and the base each is keyed as. ``MRCISD`` is MRCI: the method
+#: is singles-and-doubles CI over a multireference.
+_MRCI_BASES: tuple[tuple[str, str], ...] = (("mrci", "mrci"), ("mrcisd", "mrci"), ("mrci-f12", "mrci-f12"))
+_MRCI_CITATIONS = (
+    "Molpro 2024 and 2025 manuals, 'Variables' and the MRCI examples: ENERGD(istate) is 'Total energy for state "
+    "istate including Davidson correction (set only in CI)', and the manual's own comment on eda=energd is 'save "
+    "mrci+q (Davidson corrected) energy'.",
+    "Molpro 2025 manual, MRCI example output: '!Cluster corrected energies ... (Davidson, relaxed reference)' "
+    "beside a separate '(Pople, relaxed reference)' line; the Pople energy is ENERGP.",
+    "Molpro 2025 manual, 'Explicitly correlated MRCI-F12': appending -F12 to the MRCI command is the only "
+    "change, 'all other options work as described before'; Shiozaki, Knizia, Werner, J. Chem. Phys. 134, 034113 "
+    "(2011), doi:10.1063/1.3528720.",
+    "ORCA 5.0.4 and 6.1 manuals, multireference CI chapter: the Davidson-corrected CI energy is written MRCI+Q. "
+    "Grouping the spellings is a statement about the level-of-theory name, not about the number: the two "
+    "programs' MRCI differ in their contraction, so the same level can carry different energies in different "
+    "programs, and the program is on the calculation.",
+)
+
+
+_MRCISD_CITATIONS = (
+    "ORCA 6.1 manual, 3.19.15 Keywords, Table 3.52 (simple input keywords for the MRCI module): 'MRCI' 'Initiates "
+    "a multireference configuration interaction calculation with single and double excitations', so the "
+    "singles-and-doubles name MRCISD names the same method.",
+    "Molpro 2025 manual, 'Coupled cluster and CI methods' keyword list: 'mrci' is 'multi-reference CI with "
+    "internally contracted doubles'.",
+    "TCKDB's Molpro reader compares a declared MRCISD as MRCI, so the level of theory and the reader use one "
+    "spelling list.",
+)
+
+
+def _mrci_aliases() -> tuple[MethodAlias, ...]:
+    """Every spelling of a multireference CI name that is not already its own key.
+
+    One list builds the key, the SQL twin and the Molpro reader's comparison, so none of them can name a
+    spelling the others do not. A Pople correction is another quantity and has no alias. No spelling says whether
+    the Davidson correction takes a fixed or a relaxed reference, so none is split on it.
+    """
+    out: list[MethodAlias] = []
+    for base, keyed_base in _MRCI_BASES:
+        if base != keyed_base:
+            out.append(MethodAlias(alias=base, canonical=keyed_base, programs=None, citations=_MRCISD_CITATIONS))
+        for suffix in MRCI_DAVIDSON_SPELLINGS:
+            alias, canonical = base + suffix, keyed_base + "+davidson"
+            if alias != canonical:
+                out.append(MethodAlias(alias=alias, canonical=canonical, programs=None, citations=_MRCI_CITATIONS))
+    return tuple(out)
+
+
 #: Whole-name aliases, matched after strip and lower-case.
-NAME_ALIASES: tuple[MethodAlias, ...] = (
+_CURATED_ALIASES: tuple[MethodAlias, ...] = (
     MethodAlias(
         alias="wb97x-d",
         canonical="wb97xd",
@@ -248,6 +317,8 @@ NAME_ALIASES: tuple[MethodAlias, ...] = (
     ),
 )
 
+NAME_ALIASES: tuple[MethodAlias, ...] = (*_CURATED_ALIASES, *_mrci_aliases())
+
 #: Trailing ``-<alias>`` spellings of Grimme's D3 dispersion with Becke-Johnson
 #: damping, folded into a method name. Matched after strip and lower-case.
 SUFFIX_ALIASES: tuple[MethodAlias, ...] = (
@@ -276,6 +347,14 @@ SUFFIX_ALIASES: tuple[MethodAlias, ...] = (
 
 _NAME_MAP = {a.alias: a.canonical for a in NAME_ALIASES}
 
+#: The names whitespace is not significant in: every spelling of a multireference CI name and every key it maps to.
+#: ``MRCI + Q`` and ``MRCI+Q`` are one name; a longer name that only starts with ``mrci`` keeps its spaces.
+MRCI_NAME_KEYS: frozenset[str] = frozenset(
+    {a.alias for a in NAME_ALIASES if a.alias.startswith("mrci")}
+    | {a.canonical for a in NAME_ALIASES if a.canonical.startswith("mrci")}
+    | {name for pair in _MRCI_BASES for name in pair}
+)
+
 #: One ``(pattern, replacement)`` per suffix alias, read by the Python key and
 #: by its SQL twin, so they cannot list different suffixes. A pattern needs a
 #: non-empty stem before the hyphen. ``.`` matches a newline in Postgres, so
@@ -284,6 +363,7 @@ _NAME_MAP = {a.alias: a.canonical for a in NAME_ALIASES}
 SUFFIX_RULES: tuple[tuple[str, str], ...] = tuple(
     ("^(.+)-" + re.escape(a.alias) + "$", "\\1-" + a.canonical) for a in SUFFIX_ALIASES
 )
+_WHITESPACE = re.compile(r"\s+")
 _SUFFIX_COMPILED = tuple((re.compile(p, re.DOTALL), r) for p, r in SUFFIX_RULES)
 
 
@@ -300,10 +380,13 @@ def method_identity_key(name: str) -> str:
     """
 
     key = name.strip().lower()
+    compact = _WHITESPACE.sub("", key)
+    if compact in MRCI_NAME_KEYS:
+        key = compact
     if key in _NAME_MAP:
         return _NAME_MAP[key]
     for pattern, replacement in _SUFFIX_COMPILED:
         key = pattern.sub(replacement, key)
     return key
 
-__all__ = ["NAME_ALIASES", "SUFFIX_ALIASES", "SUFFIX_RULES", "MethodAlias", "method_identity_key"]
+__all__ = ["MRCI_DAVIDSON_SPELLINGS", "MRCI_NAME_KEYS", "NAME_ALIASES", "SUFFIX_ALIASES", "SUFFIX_RULES", "MethodAlias", "method_identity_key"]

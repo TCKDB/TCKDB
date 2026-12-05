@@ -225,6 +225,13 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         "the species-identity step of a schema revision: it re-points entries and their rows to a survivor, which no "
         "route does. Run check_evidence_basis.py --stamp after it",
     ),
+    "app/services/mrci_level_merge.py": (
+        DATA_STEP,
+        frozenset({DYNAMIC}),
+        "the MRCI-levels step of a schema revision: it re-points the level-of-theory columns of calculations, thermo, "
+        "statmech, kinetics, correction schemes and scale factors to the kept level. The derivation reads none of "
+        "those columns, so no stored basis can change",
+    ),
     "app/services/reaction_identity_migration.py": (
         RECHECK,
         frozenset({"reaction_entry"}),

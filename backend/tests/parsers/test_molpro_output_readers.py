@@ -655,7 +655,9 @@ def test_a_method_of_another_family_keeps_its_own_key() -> None:
 
 
 def test_the_davidson_suffix_table_has_no_other_row() -> None:
-    assert sorted(molpro.DAVIDSON_SUFFIXES) == ["(q)", "+davidson", "+q", "+q(davidson)"]
+    from tckdb_schemas.method_names import MRCI_DAVIDSON_SPELLINGS
+
+    assert sorted(MRCI_DAVIDSON_SPELLINGS) == ["(q)", "+davidson", "+q", "+q(davidson)"]
 
 
 # ---------------------------------------------------------------------------
