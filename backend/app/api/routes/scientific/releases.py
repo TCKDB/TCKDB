@@ -32,7 +32,7 @@ from app.schemas.reads.scientific_release import (
     ScientificReleaseManifestResponse,
     ScientificReleaseSelectionsResponse,
 )
-from app.services.release.manifest import load_manifest
+from app.services.release.manifest import ReleaseManifestStateConflict, load_manifest
 from app.services.scientific_read.internal_ids import apply_internal_ids_visibility
 from app.services.scientific_read.profile import (
     current_read_profile,
@@ -106,14 +106,16 @@ def scientific_release_manifest(
     """The frozen manifest, plus a live re-verification of every checksum.
 
     :raises HTTPException: 404 when the release is unknown or has no frozen
-        manifest (a draft release is not citable).
+        manifest (a draft release is not citable); 409 ``unknown_manifest_schema``
+        when it was frozen under a manifest format this build cannot render.
     """
     release = _release(session, release_handle)
     _claim_release_backing(release)
     try:
         payload = get_release_manifest(session, release_handle)
-    except ManifestNotFrozenError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ManifestNotFrozenError, ReleaseManifestStateConflict) as exc:
+        status = 404 if isinstance(exc, ManifestNotFrozenError) else 409
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
     return apply_internal_ids_visibility(payload)
 
 

@@ -33,6 +33,7 @@ if str(BACKEND_ROOT) not in sys.path:
 from app.api.deps import SessionLocal  # noqa: E402
 from app.services.deposit import DepositError, checksum_lines, verify_deposit, write_deposit  # noqa: E402
 from app.services.deposit.build import MANIFEST_NAME  # noqa: E402
+from app.services.release.manifest import ReleaseStateError  # noqa: E402
 
 EXIT_VERIFICATION_FAILED = 7
 
@@ -140,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
     except DepositError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return exc.exit_code
+    except ReleaseStateError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

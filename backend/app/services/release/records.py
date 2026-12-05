@@ -812,9 +812,10 @@ def subject_identities(
                 "network_ref": row.public_ref,
                 "name": row.name,
                 "description": row.description,
+                "surface_key": row.surface_key,
             }
             for row in session.execute(
-                select(net.c.id, net.c.public_ref, net.c.name, net.c.description).where(
+                select(net.c.id, net.c.public_ref, net.c.name, net.c.description, net.c.surface_key).where(
                     net.c.id.in_(ids)
                 )
             )
@@ -831,6 +832,17 @@ def subject_identities(
     }
 
 
+def _depositor_family(row: Any) -> dict[str, Any] | None:
+    """The family text the depositor typed, as the scientific reads state it; ``None`` when it adds nothing.
+
+    Text equal to the seeded family the entry resolved to is the same statement, not a second one.
+    """
+    raw = row.reaction_family_raw
+    if raw is None or raw == row.reaction_family_name:
+        return None
+    return {"reaction_family": raw, "reaction_family_source_note": row.reaction_family_source_note}
+
+
 def _reaction_entry_identities(
     session: Session, ids: list[int]
 ) -> dict[int, dict[str, Any]]:
@@ -839,14 +851,21 @@ def _reaction_entry_identities(
         return {}
     entry = _table("reaction_entry")
     reaction = _table("chem_reaction")
+    family = _table("reaction_family")
     rows = session.execute(
         select(
             entry.c.id,
             entry.c.public_ref,
             reaction.c.public_ref.label("reaction_ref"),
             entry.c.reaction_family_raw,
+            entry.c.reaction_family_source_note,
+            family.c.name.label("reaction_family_name"),
         )
-        .select_from(entry.join(reaction, entry.c.reaction_id == reaction.c.id))
+        .select_from(
+            entry.join(reaction, entry.c.reaction_id == reaction.c.id).outerjoin(
+                family, entry.c.reaction_family_id == family.c.id
+            )
+        )
         .where(entry.c.id.in_(ids))
     ).all()
 
@@ -877,7 +896,8 @@ def _reaction_entry_identities(
         row.id: {
             "reaction_entry_ref": row.public_ref,
             "reaction_ref": row.reaction_ref,
-            "reaction_family": row.reaction_family_raw,
+            "reaction_family": row.reaction_family_name,
+            "depositor_supplied": _depositor_family(row),
             **by_entry.get(row.id, {"reactants": [], "products": []}),
         }
         for row in rows

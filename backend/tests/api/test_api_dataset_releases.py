@@ -132,7 +132,7 @@ def test_cite_and_reproduce_a_release_end_to_end(
 
     manifest = body["manifest"]
     document = manifest["document"]
-    assert manifest["manifest_format"] == {"name": "tckdb.dataset_release", "version": 1}
+    assert manifest["manifest_format"] == {"name": "tckdb.dataset_release", "version": 2}
     assert manifest["profile"] == "curated"
 
     # Version binding — what a reproducer needs to know.

@@ -437,7 +437,7 @@ def test_manifest_document_is_rebuildable_from_its_snapshot_columns(
     rebuilt = render_manifest_document(snapshot_from_manifest(manifest))
     assert rebuilt == dict(manifest.document_json)
     # The rights block is part of the document and of the snapshot.
-    assert (manifest.manifest_format_name, manifest.manifest_format_version) == ("tckdb.dataset_release", 1)
+    assert (manifest.manifest_format_name, manifest.manifest_format_version) == ("tckdb.dataset_release", 2)
     assert rebuilt["rights"] == manifest.rights_summary_json
     assert rebuilt["rights"]["data_license"] == "CC-BY-4.0"
     assert rebuilt["rights"]["attestation_count"] == 1
