@@ -236,6 +236,10 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 - The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`, unless it restates the deposit's own warning, whose field it keeps. No model changes.
 
+### 0.196.0 - 2026-12-05
+
+No model changed. The producer contract lists `NetworkPDepUploadRequest` among the requests that reach the output-log readers (`charge_mismatch`, `multiplicity_mismatch` and the other charge and multiplicity checks): `POST /uploads/networks/pdep` reads the output logs attached to its calculations. `hessian_not_stored_no_unique_input_geometry` gains the reason `route_takes_no_input_geometry`, used there because that route takes no input geometry for a calculation.
+
 ### 0.195.0 - 2026-12-05
 
 - `method_identity_key` groups the spellings of an MRCI method: `mrcisd` keys to `mrci`; `mrci+q`, `mrci(q)`, `mrci+q(davidson)` and the same after `mrcisd` key to `mrci+davidson`; `mrci-f12+q`, `mrci-f12(q)` and `mrci-f12+q(davidson)` key to `mrci-f12+davidson`; whitespace is not significant inside these names. A level of theory deposited under any spelling of one method is one level, and the Molpro reader compares through the same key. `MRCI_DAVIDSON_SPELLINGS` and `MRCI_NAME_KEYS` are exported. The key says nothing about two programs printing the same number for one spelling. The method-family table lists `mrci-f12+davidson` and no longer lists `mrcisd`, `mrcisd+q` or `mrci-f12+q`; every name classifies as before. A level's `method` is still stored and shown as written. No model changes.
@@ -247,10 +251,6 @@ The refusal-code catalogue gains the 409 code `identity_record_rejected`: moving
 ### 0.193.0 - 2026-12-04
 
 - The contract's refusal codes gain `species_entry_ref_contradicts_query` (422): `reactant_entry_refs` / `product_entry_refs` on the reaction lookups and the reaction and kinetics searches name a species entry whose species is not among the SMILES of its side, or that is on no side of the matched reaction. No model changes.
-
-### 0.192.0 - 2026-12-04
-
-The refusal-code catalogue gains three 409 codes of the review routes: `reference_record_not_approvable`, `submission_has_no_approvable_record` and `approved_record_basis_lost`. No model changes.
 
 ## Every producer route
 
@@ -472,7 +472,7 @@ If your chemistry is legitimate: The deposit is accepted; deposit a single point
 
 ### `reconcile_charge_multiplicity`
 
-`app.services.charge_multiplicity_reconciliation:reconcile_charge_multiplicity`. warn; codes `charge_mismatch` (advisory check flag, not a refusal code), `multiplicity_mismatch` (advisory check flag, not a refusal code), `term_symbol_mismatch` (advisory check flag, not a refusal code), `electronic_state_contradicts_method` (advisory check flag, not a refusal code), `term_symbol_contradicts_multiplicity` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+`app.services.charge_multiplicity_reconciliation:reconcile_charge_multiplicity`. warn; codes `charge_mismatch` (advisory check flag, not a refusal code), `multiplicity_mismatch` (advisory check flag, not a refusal code), `term_symbol_mismatch` (advisory check flag, not a refusal code), `electronic_state_contradicts_method` (advisory check flag, not a refusal code), `term_symbol_contradicts_multiplicity` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 The charge, spin multiplicity, electronic state and term symbol a depositor declares agree with the calculation's log and with each other.
 
@@ -482,7 +482,7 @@ If your chemistry is legitimate: None; a value the log does not state is treated
 
 ### `reconcile_composite_energy`
 
-`app.services.composite_energy_reconciliation:reconcile_composite_energy`. warn; codes `sp_energy_payload_log_mismatch` (advisory check flag, not a refusal code), `composite_energy_log_mismatch` (advisory check flag, not a refusal code), `composite_log_method_mismatch` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+`app.services.composite_energy_reconciliation:reconcile_composite_energy`. warn; codes `sp_energy_payload_log_mismatch` (advisory check flag, not a refusal code), `composite_energy_log_mismatch` (advisory check flag, not a refusal code), `composite_log_method_mismatch` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 The electronic, E0 and zero-point energies a tool states agree with the output log attached to the same calculation, and the log is the composite method the level of theory names.
 
@@ -580,7 +580,7 @@ If your chemistry is legitimate: Correct whichever statement is wrong, or omit t
 
 ### `output_log_coverage_warning`
 
-`app.services.output_log_coverage:output_log_coverage_warning`. warn; codes `output_log_not_fully_read` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+`app.services.output_log_coverage:output_log_coverage_warning`. warn; codes `output_log_not_fully_read` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 Each part TCKDB reads from a complete output log of a fully supported program, and that applies to the calculation, was read from at least one of the calculation's output logs or has a warning of its own saying what happened to it: a setting from a log is stored, a single-point energy, a charge or multiplicity, a version and a method or basis of the declared program were read, the starting geometry of an optimisation without one of its own was read from a log, a frequency job has a stored Hessian; a calculation with a part neither read nor warned about carries one current warning naming the programs and the parts.
 
@@ -590,7 +590,7 @@ If your chemistry is legitimate: The deposit is accepted and the file is stored;
 
 ### `declared_parameter_warnings`
 
-`app.services.parameter_reconciliation:declared_parameter_warnings`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+`app.services.parameter_reconciliation:declared_parameter_warnings`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 What a depositor typed about a calculation's settings and level of theory agrees with the uploaded input deck and output log, the deck agrees with the log, a later log agrees with an earlier one, and a setting a log reports agrees with the value requested.
 
@@ -600,7 +600,7 @@ If your chemistry is legitimate: The deposit is accepted; correct the typed valu
 
 ### `level_of_theory_qualifier_warnings`
 
-`app.services.parameter_reconciliation:level_of_theory_qualifier_warnings`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+`app.services.parameter_reconciliation:level_of_theory_qualifier_warnings`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 Same check as [`declared_parameter_warnings`](#k-declared-parameter-warnings).
 
@@ -608,7 +608,7 @@ Same check as [`declared_parameter_warnings`](#k-declared-parameter-warnings).
 
 ### `level_of_theory_warnings`
 
-`app.services.parameter_reconciliation:level_of_theory_warnings`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+`app.services.parameter_reconciliation:level_of_theory_warnings`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 Same check as [`declared_parameter_warnings`](#k-declared-parameter-warnings).
 
@@ -616,7 +616,7 @@ Same check as [`declared_parameter_warnings`](#k-declared-parameter-warnings).
 
 ### `merge_artifact_observations`
 
-`app.services.parameter_reconciliation:merge_artifact_observations`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+`app.services.parameter_reconciliation:merge_artifact_observations`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 Same check as [`declared_parameter_warnings`](#k-declared-parameter-warnings).
 
@@ -624,7 +624,7 @@ Same check as [`declared_parameter_warnings`](#k-declared-parameter-warnings).
 
 ### `reported_setting_warnings`
 
-`app.services.parameter_reconciliation:reported_setting_warnings`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+`app.services.parameter_reconciliation:reported_setting_warnings`. warn; codes `parameter_disagrees_with_artifact` (advisory check flag, not a refusal code), `input_deck_disagrees_with_output_log` (advisory check flag, not a refusal code), `output_log_disagrees_with_earlier_output_log` (advisory check flag, not a refusal code), `reported_setting_differs_from_requested` (advisory check flag, not a refusal code), `level_of_theory_disagrees_with_artifact` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 Same check as [`declared_parameter_warnings`](#k-declared-parameter-warnings).
 
@@ -739,7 +739,7 @@ If your chemistry is legitimate: None; the link is stored as stated.
 
 ### `reconcile_sp_energy`
 
-`app.services.sp_energy_reconciliation:reconcile_sp_energy`. warn; codes `sp_energy_payload_log_mismatch` (advisory check flag, not a refusal code), `composite_energy_log_mismatch` (advisory check flag, not a refusal code), `composite_log_method_mismatch` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+`app.services.sp_energy_reconciliation:reconcile_sp_energy`. warn; codes `sp_energy_payload_log_mismatch` (advisory check flag, not a refusal code), `composite_energy_log_mismatch` (advisory check flag, not a refusal code), `composite_log_method_mismatch` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 Same check as [`reconcile_composite_energy`](#k-reconcile-composite-energy).
 
@@ -3243,6 +3243,8 @@ Nested models (96; fields and rules in the [model reference](#model-reference)):
 - [`assert_role_consistency`](#k-assert-role-consistency) (block)
 - [`collect_composite_link_warnings`](#k-collect-composite-link-warnings) (warn)
 - [`assert_owned_by`](#k-assert-owned-by) (block)
+- [`reconcile_charge_multiplicity`](#k-reconcile-charge-multiplicity) (warn)
+- [`reconcile_composite_energy`](#k-reconcile-composite-energy) (warn)
 - [`_finalize_one`](#k-finalize-one) (block)
 - [`_unverifiable_warning`](#k-unverifiable-warning) (warn)
 - [`collect_named_composite_deposit_warnings`](#k-collect-named-composite-deposit-warnings) (warn)
@@ -3262,6 +3264,12 @@ Nested models (96; fields and rules in the [model reference](#model-reference)):
 - **`app.services.network_solve_links:persist_solve_channel_treatments`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_channel_treatment_inconsistent`): Two channel paths of a solve that are the same elementary reaction through the same transition state (or both barrierless) state the same rate treatment and cite the same high-pressure-limit rate.
 - **`app.services.network_solve_links:persist_solve_transport_links`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_solve_transport_species_mismatch`, `network_solve_transport_no_lennard_jones`, `network_solve_transport_species_outside_solve`): A transport record a solve cites for a species is a record of that species entry, holds a Lennard-Jones sigma and epsilon, and the species is a participant of a state of the network or a bath gas of the solve.
 - **`app.services.network_surface:state_surface`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_state_surface_mismatch`, `network_state_surface_undetermined`): Every state of a network has the same atoms, the same total charge and the same count of each labelled isotope, and a state holding a pseudo species or no atoms is refused (stoichiometry is counted and a free electron is charge only; the stored key counts an isotope as its element, so an isotopologue network shares the key of the unlabelled one; the states of one network are also compared isotope by isotope; spin multiplicity and electronic state are not compared; only state participants are counted).
+- [`output_log_coverage_warning`](#k-output-log-coverage-warning) (warn)
+- [`declared_parameter_warnings`](#k-declared-parameter-warnings) (warn)
+- [`level_of_theory_qualifier_warnings`](#k-level-of-theory-qualifier-warnings) (warn)
+- [`level_of_theory_warnings`](#k-level-of-theory-warnings) (warn)
+- [`merge_artifact_observations`](#k-merge-artifact-observations) (warn)
+- [`reported_setting_warnings`](#k-reported-setting-warnings) (warn)
 - **`app.services.provenance_warnings:collect_network_solve_completeness_warnings`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `network_solve_energy_grid_not_stated`, `network_solve_lennard_jones_not_linked`, `network_solve_resolution_not_stated`, `network_channel_barrierless_treatment_not_stated`): A computed solve states its energy grid (a grain size or a grain count), the transport record behind the Lennard-Jones parameters of each well and bath gas, whether its master equation was resolved in E or in E and J, and the treatment of each barrierless path; a solve that leaves one out is told so (a reported solve is not asked, and a missing maximum energy is not reported).
 - [`_warn_absent`](#k-warn-absent) (warn)
 - [`_warn_incomplete`](#k-warn-incomplete) (warn)
@@ -3271,6 +3279,7 @@ Nested models (96; fields and rules in the [model reference](#model-reference)):
 - [`validate_reaction_elemental_balance`](#k-validate-reaction-elemental-balance) (block)
 - [`validate_transition_state_composition`](#k-validate-transition-state-composition) (block)
 - [`validate_ts_evidence_participant_composition`](#k-validate-ts-evidence-participant-composition) (block)
+- [`reconcile_sp_energy`](#k-reconcile-sp-energy) (warn)
 - [`assert_declared_kind_matches_stored`](#k-assert-declared-kind-matches-stored) (block)
 - [`assert_geometry_composition_matches_identity`](#k-assert-geometry-composition-matches-identity) (block)
 - [`assert_geometry_isotopes_match_identity`](#k-assert-geometry-isotopes-match-identity) (block)

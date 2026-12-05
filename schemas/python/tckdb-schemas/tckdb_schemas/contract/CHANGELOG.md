@@ -4,6 +4,10 @@
 
 - The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`, unless it restates the deposit's own warning, whose field it keeps. No model changes.
 
+## 0.196.0 - 2026-12-05
+
+No model changed. The producer contract lists `NetworkPDepUploadRequest` among the requests that reach the output-log readers (`charge_mismatch`, `multiplicity_mismatch` and the other charge and multiplicity checks): `POST /uploads/networks/pdep` reads the output logs attached to its calculations. `hessian_not_stored_no_unique_input_geometry` gains the reason `route_takes_no_input_geometry`, used there because that route takes no input geometry for a calculation.
+
 ## 0.195.0 - 2026-12-05
 
 - `method_identity_key` groups the spellings of an MRCI method: `mrcisd` keys to `mrci`; `mrci+q`, `mrci(q)`, `mrci+q(davidson)` and the same after `mrcisd` key to `mrci+davidson`; `mrci-f12+q`, `mrci-f12(q)` and `mrci-f12+q(davidson)` key to `mrci-f12+davidson`; whitespace is not significant inside these names. A level of theory deposited under any spelling of one method is one level, and the Molpro reader compares through the same key. `MRCI_DAVIDSON_SPELLINGS` and `MRCI_NAME_KEYS` are exported. The key says nothing about two programs printing the same number for one spelling. The method-family table lists `mrci-f12+davidson` and no longer lists `mrcisd`, `mrcisd+q` or `mrci-f12+q`; every name classifies as before. A level's `method` is still stored and shown as written. No model changes.

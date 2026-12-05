@@ -496,16 +496,25 @@ def _post_logs(client, calc_id: int, *logs: bytes) -> list[dict]:
 
 
 @pytest.mark.usefixtures("stub_store_artifact")
-def test_a_log_stored_by_a_route_that_reads_none_does_not_vouch_for_a_later_one(client) -> None:
-    from app.db.models.calculation import CalculationArtifact
-    from tests.api.test_api_network_reads import _pdep_payload
+def test_a_log_stored_without_being_read_does_not_vouch_for_a_later_one(client) -> None:
+    import hashlib
 
-    payload = _pdep_payload()
-    payload["species"][0]["calculations"][0]["artifacts"] = [_log(QCHEM_LOG, "network.out")]
-    resp = client.post("/api/v1/uploads/networks/pdep", json=payload)
-    assert resp.status_code == 201, resp.text
-    assert CODE not in {w["code"] for w in resp.json()["warnings"]}
-    (calc_id,) = client._db_session.scalars(select(CalculationArtifact.calculation_id)).all()
+    from app.db.models.calculation import CalculationArtifact
+    from app.db.models.common import ArtifactKind
+
+    calc_id = _create(client, "sp", "Q-Chem")
+    client._db_session.add(
+        CalculationArtifact(
+            calculation_id=calc_id,
+            kind=ArtifactKind.output_log,
+            uri="s3://test-bucket/earlier",
+            sha256=hashlib.sha256(QCHEM_LOG).hexdigest(),
+            bytes=len(QCHEM_LOG),
+            filename="network.out",
+        )
+    )
+    client._db_session.flush()
+    assert _current(client, calc_id) == []
 
     (warning,) = _attach(client, calc_id, QCHEM_LOG + b"\n")
     assert warning["context"] == {"program": "qchem", "not_read": sorted([*EVERYTHING, "single_point_energy"])}

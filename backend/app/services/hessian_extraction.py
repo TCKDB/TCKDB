@@ -172,6 +172,7 @@ def try_extract_hessian_from_artifact_upload(
     *,
     field: str = _FIELD,
     written_by: int | None = None,
+    takes_input_geometry: bool = True,
 ) -> UploadWarning | None:
     """Extract and store a Cartesian Hessian from an uploaded artifact.
 
@@ -180,6 +181,9 @@ def try_extract_hessian_from_artifact_upload(
     object-storage round-trip is needed. Returns an :class:`UploadWarning`
     when a Hessian was found but not stored (see the module docstring), else
     ``None``; it never raises.
+
+    ``takes_input_geometry`` is ``False`` on a route whose calculations cannot carry an input geometry: a Hessian
+    it cannot bind is then refused with a reason that says so, not one the depositor could act on.
 
     ``kind`` is compared by value across the ``tckdb_schemas`` / ORM enum
     boundary (both are ``(str, Enum)`` with identical members), matching the
@@ -207,7 +211,7 @@ def try_extract_hessian_from_artifact_upload(
 
     outcome = isolated_best_effort(
         session,
-        lambda: _extract_and_store(session, calculation, artifact_in, field, written_by),
+        lambda: _extract_and_store(session, calculation, artifact_in, field, written_by, takes_input_geometry),
         what=f"hessian extraction for artifact '{artifact_in.filename}'",
     )
     if outcome is None or outcome.warning is not None:
@@ -224,6 +228,7 @@ def _extract_and_store(
     artifact_in: ArtifactIn,
     field: str = _FIELD,
     written_by: int | None = None,
+    takes_input_geometry: bool = True,
 ) -> _Outcome:
     # Fill-when-absent: never overwrite an existing Hessian.
     if calculation.hessian is not None:
@@ -262,7 +267,7 @@ def _extract_and_store(
         return _Outcome()
 
     geometry_id, refusal = _resolve_input_geometry_id(
-        session, calculation, parsed, artifact_in.filename, field
+        session, calculation, parsed, artifact_in.filename, field, takes_input_geometry
     )
     if geometry_id is None:
         return _Outcome(refusal)
@@ -283,6 +288,7 @@ def _resolve_input_geometry_id(
     parsed: ParsedHessian,
     filename: str,
     field: str = _FIELD,
+    takes_input_geometry: bool = True,
 ) -> tuple[int | None, UploadWarning | None]:
     """Return ``(geometry_id, None)`` to bind, or ``(None, warning)`` if binding is unsafe.
 
@@ -305,6 +311,10 @@ def _resolve_input_geometry_id(
             "geometries (need exactly one to bind unambiguously)",
             len(input_geometry_ids),
         )
+        if not takes_input_geometry:
+            return None, _not_stored(
+                W_HESSIAN_NOT_STORED_NO_UNIQUE_INPUT_GEOMETRY, filename, "route_takes_no_input_geometry", field
+            )
         return None, _not_stored(
             W_HESSIAN_NOT_STORED_NO_UNIQUE_INPUT_GEOMETRY,
             filename,
