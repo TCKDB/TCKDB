@@ -288,3 +288,47 @@ def test_network_deposit_flags_a_log_that_states_another_multiplicity(client) ->
     (row,) = session.scalars(select(DepositWarning).where(DepositWarning.code == "multiplicity_mismatch")).all()
     assert row.record_type is SubmissionRecordType.calculation
     assert row.record_id == _calculation_of(session, "triplet.out")
+
+
+# ---------------------------------------------------------------------------
+# a warning of the parameter reader says which calculation it is about, on the routes that carry many
+# ---------------------------------------------------------------------------
+
+_OTHER_LEVEL_DECK = "%mem=2GB\n# opt b3lyp/6-31g\n\nwater opt\n\n0 1\nO 0.0 0.0 0.2\nH 0.0 0.8 -0.4\nH 0.0 -0.8 -0.4\n\n"
+_LEVEL_CODE = "level_of_theory_disagrees_with_artifact"
+
+
+def test_computed_species_places_a_level_disagreement_under_its_calculation(client) -> None:
+    body = client.post(
+        _COMPUTED_SPECIES, json=_species_bundle(primary_artifacts=[_file("input", "other.gjf", _OTHER_LEVEL_DECK)])
+    )
+    assert body.status_code == 201, body.text
+    fields = {w["field"] for w in _codes(body.json(), _LEVEL_CODE)}
+    assert fields == {"calculations['opt0'].level_of_theory"}
+
+
+def test_computed_reaction_places_a_level_disagreement_under_its_calculation(client) -> None:
+    from tests.workflows.test_computed_reaction_upload import _payload_with_aec_carriers
+
+    payload = _payload_with_aec_carriers()
+    payload["species"][2]["calculations"] = [
+        {
+            "key": "opt-a",
+            "type": "opt",
+            "geometry_key": "ch4-geom",
+            "software_release": G16,
+            "level_of_theory": LEVEL,
+            "artifacts": [_file("input", "other.gjf", _OTHER_LEVEL_DECK)],
+        }
+    ]
+    resp = client.post("/api/v1/uploads/computed-reaction", json=payload)
+    assert resp.status_code == 201, resp.text
+    fields = {w["field"] for w in _codes(resp.json(), _LEVEL_CODE)}
+    assert fields == {"calculations['opt-a'].level_of_theory"}
+
+
+def test_network_places_a_level_disagreement_under_its_calculation(client) -> None:
+    payload = _payload()
+    _calculation(payload, "N2H4_opt")["artifacts"] = [_file("input", "other.gjf", _OTHER_LEVEL_DECK)]
+    fields = {w["field"] for w in _codes(_deposit(client, payload), _LEVEL_CODE)}
+    assert fields == {"calculations['N2H4_opt'].level_of_theory"}

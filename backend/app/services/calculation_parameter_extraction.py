@@ -340,7 +340,6 @@ def extract_and_store_calculation_parameters(
     parser: ParserStamp | None = None,
     warnings: list[UploadWarning] | None = None,
     artifact_kind: ArtifactKind = ArtifactKind.input,
-    field: str = "artifacts",
 ) -> list[CalculationParameter]:
     """Parse calculation input text and persist normalized parameters.
 
@@ -465,7 +464,7 @@ def extract_and_store_calculation_parameters(
                 # One per log within the list the caller passes (one calculation's): the same log read twice
                 # earns one, two different logs earn two, and the same log on another calculation earns it its own.
                 unbound = UploadWarning.from_code(
-                    field=field,
+                    field="artifacts",
                     code=W_OUTPUT_LOG_JOB_NOT_BOUND,
                     context={
                         "software": software,
@@ -700,8 +699,8 @@ def try_extract_parameters_from_artifact_upload(
     :param warnings: Optional list to append a depositor-facing warning to
         when this artifact corrects the calculation's software identity
         (see :func:`extract_and_store_calculation_parameters`).
-    :param field: Where an unbound-log warning points: the calculation's payload path on the bundle routes, so the
-        copies for different calculations can be told apart.
+    :param field: The calculation's artifacts path on a bundle route (``calculations['<key>'].artifacts``). Every
+        warning this call adds is then located under that calculation, so a client can tell which one it is about.
     """
 
     # ``artifact_in`` is a Pydantic model whose ``kind`` field is typed
@@ -827,7 +826,7 @@ def _extract_safe(
     def _run() -> list[CalculationParameter] | None:
         try:
             return extract_and_store_calculation_parameters(
-                session, calculation, text, warnings=warnings, artifact_kind=artifact_kind, field=field
+                session, calculation, text, warnings=warnings, artifact_kind=artifact_kind
             )
         except ParameterExtractionError as exc:
             # A parse-layer refusal is expected and unremarkable — an
@@ -838,6 +837,24 @@ def _extract_safe(
             )
             return None
 
-    return isolated_best_effort(
-        session, _run, what=f"calculation_parameter extraction ({source})"
-    )
+    start = len(warnings) if warnings is not None else 0
+    try:
+        return isolated_best_effort(
+            session, _run, what=f"calculation_parameter extraction ({source})"
+        )
+    finally:
+        if warnings is not None:
+            _locate_under_calculation(warnings, start, field)
+
+
+def _locate_under_calculation(warnings: list[UploadWarning], start: int, artifacts_field: str) -> None:
+    """Prefix the field of ``warnings[start:]`` with the calculation's payload path.
+
+    ``artifacts_field`` is ``calculations['<key>'].artifacts`` on a bundle route and the bare ``artifacts`` on the
+    standalone artifacts route, which leaves the warnings as they were.
+    """
+    prefix = artifacts_field.removesuffix("artifacts")
+    if not prefix:
+        return
+    for index in range(start, len(warnings)):
+        warnings[index] = warnings[index].model_copy(update={"field": prefix + warnings[index].field})
