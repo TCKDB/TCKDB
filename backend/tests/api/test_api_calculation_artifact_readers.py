@@ -257,6 +257,7 @@ def test_a_network_hessian_is_refused_because_the_route_takes_no_input_geometry(
     refusals = _codes(body, "hessian_not_stored_no_unique_input_geometry")
     assert refusals
     for warning in refusals:
+        assert warning["field"] == "calculations['N2H4_freq'].artifacts"
         assert warning["context"]["reason"] == "route_takes_no_input_geometry"
         assert warning["message"] == render_message(warning["code"], warning["context"])
         assert "does not take an input geometry" in warning["message"]

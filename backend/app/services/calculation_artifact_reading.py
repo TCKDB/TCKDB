@@ -40,7 +40,9 @@ def read_uploaded_calculation_artifacts(
     """
     warnings: list[UploadWarning] = []
     for artifact_in in inputs_first(artifacts):
-        try_extract_parameters_from_artifact_upload(session, calculation, artifact_in, warnings=warnings)
+        try_extract_parameters_from_artifact_upload(
+            session, calculation, artifact_in, warnings=warnings, field=field
+        )
         sp_warning = try_reconcile_sp_energy_from_output_upload(session, calculation, artifact_in)
         if sp_warning is not None:
             warnings.append(sp_warning)

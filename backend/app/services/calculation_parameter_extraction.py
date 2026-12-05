@@ -340,6 +340,7 @@ def extract_and_store_calculation_parameters(
     parser: ParserStamp | None = None,
     warnings: list[UploadWarning] | None = None,
     artifact_kind: ArtifactKind = ArtifactKind.input,
+    field: str = "artifacts",
 ) -> list[CalculationParameter]:
     """Parse calculation input text and persist normalized parameters.
 
@@ -464,7 +465,7 @@ def extract_and_store_calculation_parameters(
                 # One per log within the list the caller passes (one calculation's): the same log read twice
                 # earns one, two different logs earn two, and the same log on another calculation earns it its own.
                 unbound = UploadWarning.from_code(
-                    field="artifacts",
+                    field=field,
                     code=W_OUTPUT_LOG_JOB_NOT_BOUND,
                     context={
                         "software": software,
@@ -683,6 +684,7 @@ def try_extract_parameters_from_artifact_upload(
     artifact_in: ArtifactIn,
     *,
     warnings: list[UploadWarning] | None = None,
+    field: str = "artifacts",
 ) -> list[CalculationParameter] | None:
     """Opportunistic upload-side hook: extract from an ArtifactIn (an input deck or an output log).
 
@@ -698,6 +700,8 @@ def try_extract_parameters_from_artifact_upload(
     :param warnings: Optional list to append a depositor-facing warning to
         when this artifact corrects the calculation's software identity
         (see :func:`extract_and_store_calculation_parameters`).
+    :param field: Where an unbound-log warning points: the calculation's payload path on the bundle routes, so the
+        copies for different calculations can be told apart.
     """
 
     # ``artifact_in`` is a Pydantic model whose ``kind`` field is typed
@@ -723,7 +727,7 @@ def try_extract_parameters_from_artifact_upload(
     remember_artifact_bytes(session, content)
     text = _decode_text(content)
     return _extract_safe(
-        session, calculation, text, source=artifact_in.filename, warnings=warnings, artifact_kind=kind
+        session, calculation, text, source=artifact_in.filename, warnings=warnings, artifact_kind=kind, field=field
     )
 
 
@@ -799,6 +803,7 @@ def _extract_safe(
     source: str,
     warnings: list[UploadWarning] | None = None,
     artifact_kind: ArtifactKind = ArtifactKind.input,
+    field: str = "artifacts",
 ) -> list[CalculationParameter] | None:
     """Run extraction as a genuinely best-effort operation.
 
@@ -822,7 +827,7 @@ def _extract_safe(
     def _run() -> list[CalculationParameter] | None:
         try:
             return extract_and_store_calculation_parameters(
-                session, calculation, text, warnings=warnings, artifact_kind=artifact_kind
+                session, calculation, text, warnings=warnings, artifact_kind=artifact_kind, field=field
             )
         except ParameterExtractionError as exc:
             # A parse-layer refusal is expected and unremarkable — an

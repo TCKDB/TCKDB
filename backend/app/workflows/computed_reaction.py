@@ -299,18 +299,18 @@ def _persist_calculation_unattributed(
     # The parameter reader deduplicates against the list it is given, so it gets this calculation's own: a log read
     # on a second calculation earns that calculation its own warning, as on every other route.
     read_warnings: list[UploadWarning] | None = [] if sp_energy_warnings is not None else None
-    passed_on = 0
     for artifact_in in inputs_first(calc_in.artifacts):
         # Opportunistic per-artifact extraction, both best-effort — never
         # abort the bundle. Input artifacts yield parameter rows; output
         # logs reconcile the single-point energy against the tool's
         # reported value (fill/mismatch), the same as the artifacts route.
         try_extract_parameters_from_artifact_upload(
-            session, calculation, artifact_in, warnings=read_warnings
+            session,
+            calculation,
+            artifact_in,
+            warnings=read_warnings,
+            field=f"calculations[{calc_in.key!r}].artifacts",
         )
-        if read_warnings is not None and sp_energy_warnings is not None:
-            sp_energy_warnings.extend(read_warnings[passed_on:])
-            passed_on = len(read_warnings)
         sp_warning = try_reconcile_sp_energy_from_output_upload(
             session, calculation, artifact_in
         )
@@ -326,6 +326,9 @@ def _persist_calculation_unattributed(
                     calculation, artifact_in
                 )
             )
+
+    if read_warnings is not None and sp_energy_warnings is not None:
+        sp_energy_warnings.extend(read_warnings)
 
     # Output logs also carry the program's version banner; a version the
     # declared release lacked re-points the calculation. Once per

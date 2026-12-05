@@ -47,6 +47,11 @@ def _codes(body: dict) -> list[str]:
     return [w["code"] for w in body["warnings"] if w["code"] == CODE]
 
 
+def _fields(body: dict) -> list[str]:
+    """Where each copy points: the calculation's own artifacts, so the copies can be told apart."""
+    return sorted(w["field"] for w in body["warnings"] if w["code"] == CODE)
+
+
 @pytest.mark.usefixtures("stub_store_artifact")
 def test_computed_species_tells_each_calculation_its_job_was_not_bound(client) -> None:
     resp = client.post(
@@ -73,6 +78,7 @@ def test_computed_species_tells_each_calculation_its_job_was_not_bound(client) -
     )
     assert resp.status_code == 201, resp.text
     assert _codes(resp.json()) == [CODE, CODE]
+    assert _fields(resp.json()) == [f"calculations['{key}'].artifacts" for key in KEYS]
     _per_calculation(client)
 
 
@@ -86,3 +92,39 @@ def test_computed_reaction_tells_each_calculation_its_job_was_not_bound(client) 
     assert resp.status_code == 201, resp.text
     assert _codes(resp.json()) == [CODE, CODE]
     _per_calculation(client)
+    assert _fields(resp.json()) == [f"calculations['{key}'].artifacts" for key in KEYS]
+
+
+@pytest.mark.usefixtures("stub_store_artifact")
+def test_computed_reaction_keeps_a_calculations_warnings_together_when_it_has_two_artifacts(client) -> None:
+    """A deck and a log on one calculation: every warning stored is placed on that calculation."""
+    from tests.workflows.test_computed_reaction_upload import _payload_with_aec_carriers
+
+    other = {"kind": "output_log", "filename": "link1-again.log", "content_base64": _log()["content_base64"]}
+    deck = {
+        "kind": "input",
+        "filename": "job2.gjf",
+        "content_base64": base64.b64encode(
+            b"%mem=2GB\n# sp wb97xd/def2svp geom=allcheck guess=read int=finegrid scf=verytight\n\nwater\n\n0 1\n"
+        ).decode("ascii"),
+    }
+    payload = _payload_with_aec_carriers()
+    first = _sp("sp-a", geometry_key="ch4-geom")
+    first["artifacts"] = [deck, _log(), other]
+    payload["species"][2]["calculations"] = [first]
+    resp = client.post("/api/v1/uploads/computed-reaction", json=payload)
+    assert resp.status_code == 201, resp.text
+
+    warnings = list(client._db_session.scalars(select(DepositWarning).where(DepositWarning.code.is_not(None))).all())
+    assert warnings
+    assert all(w.record_type is not None and w.record_id is not None for w in warnings), [w.code for w in warnings]
+    calc = client._db_session.get(Calculation, _calculation_id(client, "link1.log"))
+    assert [s.state for s in build_effective_settings(client._db_session, calc)]
+
+
+def _calculation_id(client, filename: str) -> int:
+    from app.db.models.calculation import CalculationArtifact
+
+    return client._db_session.scalars(
+        select(CalculationArtifact.calculation_id).where(CalculationArtifact.filename == filename)
+    ).one()
