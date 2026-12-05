@@ -14,6 +14,7 @@ from tckdb_schemas.chemistry import (
     BRANCH_RING,
     BRANCH_ROTORS_UNUSED,
     BRANCH_SCAN_USED,
+    ROTOR_TREATMENTS,
     RotorFacts,
     structural_rotor_count,
     thermo_target_from_structure,
@@ -32,8 +33,6 @@ __all__ = [
     "structural_rotor_count",
 ]
 
-ROTOR_TREATMENTS = frozenset({"hindered_rotor", "free_rotor"})
-
 
 class Undecided(ValueError):
     """A species payload does not carry enough to state a target."""
@@ -43,7 +42,7 @@ def arc_thermo_target(smiles: str, *, rotors_used: int, rotor_scans: int) -> tup
     """The branch a species falls in and the target kind it gives.
 
     :param smiles: The species' SMILES.
-    :param rotors_used: Rotors the statmech treats as hindered or free rotors.
+    :param rotors_used: Rotors the statmech treats as a rotor (``ROTOR_TREATMENTS``).
     :param rotor_scans: Rotor scans the run holds for the species.
     :returns: ``(branch, kind)``; ``kind`` is ``equilibrium_ensemble`` or ``single_conformer``.
     :raises ValueError: The SMILES does not parse.
@@ -76,8 +75,8 @@ def conformer_key(species: dict[str, Any]) -> str:
 def species_thermo_target(species: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """The branch and the ``thermodynamic_target`` of one species block of an upload payload.
 
-    Rotors the statmech uses are its ``torsions`` treated as hindered or free
-    rotors; rotor scans are the species' ``scan`` calculations.
+    Rotors the statmech uses are its ``torsions`` treated as a rotor
+    (``ROTOR_TREATMENTS``); rotor scans are the species' ``scan`` calculations.
 
     :returns: ``(branch, target)``; a ``single_conformer`` target names its conformer.
     :raises ValueError: The SMILES does not parse, or no conformer can be named (:class:`Undecided`).

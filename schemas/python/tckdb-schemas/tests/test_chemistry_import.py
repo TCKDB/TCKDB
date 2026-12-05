@@ -5,7 +5,6 @@ from __future__ import annotations
 import pathlib
 import subprocess
 import sys
-import tomllib
 
 import pytest
 
@@ -58,6 +57,7 @@ def test_the_chemistry_subpackage_imports_in_a_clean_interpreter() -> None:
 
 
 def test_the_chem_extra_requires_rdkit_and_the_base_does_not() -> None:
+    tomllib = pytest.importorskip("tomllib")  # Python 3.11 and later
     project = tomllib.loads((PACKAGE_DIR / "pyproject.toml").read_text())["project"]
     assert not [d for d in project["dependencies"] if d.lower().startswith("rdkit")]
     assert [d for d in project["optional-dependencies"]["chem"] if d.lower().startswith("rdkit")]

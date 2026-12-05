@@ -110,7 +110,7 @@ pip install "tckdb-schemas[chem]"
 from tckdb_schemas.chemistry import RotorFacts, thermo_target_from_structure
 
 target = thermo_target_from_structure("CCCC", rotor_facts=RotorFacts(rotors_used=3, rotor_scans=3))
-target.kind, target.source  # ("equilibrium_ensemble", "arc_facts")
+target.kind, target.source  # ("equilibrium_ensemble", "producer_facts")
 ```
 
 ## Boundary

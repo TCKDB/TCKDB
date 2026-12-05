@@ -407,6 +407,18 @@ def test_a_torsion_the_statmech_treats_as_a_rotor_gives_the_equilibrium_ensemble
     assert species_thermo_target(species)[1] == {"kind": "single_conformer", "conformer_key": "s_conf"}
 
 
+def test_a_torsion_treated_by_density_of_states_is_a_rotor_the_statmech_used():
+    torsions = [{"torsion_index": i, "treatment_kind": "hindered_rotor_dos"} for i in (1, 2, 3)]
+    species = _species("CCCC", statmech={"torsions": torsions})
+    assert species_thermo_target(species) == ("rotor scan used by the statmech", {"kind": "equilibrium_ensemble"})
+
+
+def test_a_rigid_top_or_a_torsion_with_no_treatment_is_not_a_rotor_the_statmech_used():
+    for torsion in ({"torsion_index": 1, "treatment_kind": "rigid_top"}, {"torsion_index": 1}):
+        species = _species("CC", statmech={"torsions": [torsion]})
+        assert species_thermo_target(species)[1] == {"kind": "single_conformer", "conformer_key": "s_conf"}
+
+
 def test_a_species_with_no_smiles_or_no_nameable_conformer_is_refused():
     with pytest.raises(ValueError, match="does not parse"):
         species_thermo_target(_species(""))
@@ -425,6 +437,7 @@ def test_the_backend_runs_the_package_rule_and_keeps_no_copy_of_it():
     from scripts.arc_ingestion import thermo_target as script
 
     assert script.structural_rotor_count is rotors.structural_rotor_count
+    assert script.ROTOR_TREATMENTS is thermo_target.ROTOR_TREATMENTS
     assert script.BRANCH_SCAN_USED is thermo_target.BRANCH_SCAN_USED
     assert script.BRANCH_ROTORS_UNUSED is thermo_target.BRANCH_ROTORS_UNUSED
     assert script.BRANCH_RIGID_ACYCLIC is thermo_target.BRANCH_RIGID_ACYCLIC
