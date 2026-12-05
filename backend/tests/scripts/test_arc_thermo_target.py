@@ -414,3 +414,28 @@ def test_a_species_with_no_smiles_or_no_nameable_conformer_is_refused():
         species_thermo_target({**_species("CC"), "conformers": [{"key": "a"}, {"key": "b"}]})
     with pytest.raises(Undecided, match="0 conformers"):
         species_thermo_target({**_species("CC"), "conformers": []})
+
+
+def test_the_backend_runs_the_package_rule_and_keeps_no_copy_of_it():
+    """The server, the scripts and an adapter run one rule: the names here are the package's own objects."""
+    from tckdb_schemas.chemistry import resonance as shared_resonance
+    from tckdb_schemas.chemistry import rotors, thermo_target
+
+    from app.chemistry import resonance as backend_resonance
+    from scripts.arc_ingestion import thermo_target as script
+
+    assert script.structural_rotor_count is rotors.structural_rotor_count
+    assert script.BRANCH_SCAN_USED is thermo_target.BRANCH_SCAN_USED
+    assert script.BRANCH_ROTORS_UNUSED is thermo_target.BRANCH_ROTORS_UNUSED
+    assert script.BRANCH_RIGID_ACYCLIC is thermo_target.BRANCH_RIGID_ACYCLIC
+    assert script.BRANCH_RING is thermo_target.BRANCH_RING
+    assert backend_resonance.resonance_forms is shared_resonance.resonance_forms
+    assert backend_resonance.kekulized is shared_resonance.kekulized
+
+
+def test_the_script_takes_its_target_from_the_package_rule():
+    from tckdb_schemas.chemistry import RotorFacts, thermo_target_from_structure
+
+    for smiles, used, scans in (("CCCC", 3, 3), ("CC", 0, 1), ("C", 0, 0), ("C1CC1", 0, 0), ("C=CC=C", 0, 0)):
+        decided = thermo_target_from_structure(smiles, rotor_facts=RotorFacts(used, scans))
+        assert arc_thermo_target(smiles, rotors_used=used, rotor_scans=scans) == (decided.branch, decided.kind)

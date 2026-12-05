@@ -124,6 +124,7 @@ from rdkit.Chem.EnumerateStereoisomers import (
     EnumerateStereoisomers,
     StereoEnumerationOptions,
 )
+from tckdb_schemas.chemistry.constitution import constitution_mol
 
 from app.api.error_contract import CodedValueError
 from app.db.models.common import StereoResolution
@@ -176,7 +177,7 @@ R_ALLENE_DEPENDENT = "allene_dependent"
 R_AXIAL_MARKS = "axial_marks"
 R_CUMULENE_MARKS = "cumulene_marks"
 R_SYMMETRY = "symmetry"
-#: Too many resonance forms to find the partial double bonds (:data:`app.chemistry.resonance.MAX_FORMS`).
+#: Too many resonance forms to find the partial double bonds (:data:`tckdb_schemas.chemistry.resonance.MAX_FORMS`).
 R_RESONANCE_CAPPED = "resonance_capped"
 
 #: Above this many potential elements the stereoisomer enumeration is skipped:
@@ -352,29 +353,6 @@ class ResolvedStereo:
     @property
     def is_incomplete(self) -> bool:
         return self.resolution in (StereoResolution.partial, StereoResolution.unresolved)
-
-
-_REMOVE_HS = Chem.RemoveHsParameters()
-_REMOVE_HS.removeDefiningBondStereo = True
-
-
-def constitution_mol(marked: Chem.Mol) -> Chem.Mol:
-    """The stereo-blind molecule: all stereo removed, hydrogens stripped again.
-
-    RDKit keeps a hydrogen explicit while it defines a double-bond mark
-    (``[H]/N=N\\\\[H]``); once the mark is gone that hydrogen is ordinary, so
-    ``[H]/N=N\\\\[H]`` and ``N=N`` have one constitution. An isotopic hydrogen
-    stays explicit (it is part of what the molecule is).
-
-    :param marked: Molecule, isotopes cleared for a species key
-        (:func:`app.chemistry.species.strip_isotopes`) or kept for an entry.
-    """
-
-    constitution = Chem.Mol(marked)
-    Chem.RemoveStereochemistry(constitution)
-    constitution = Chem.RemoveHs(constitution, _REMOVE_HS)
-    Chem.SanitizeMol(constitution)
-    return constitution
 
 
 def _cumulated_bonds(
@@ -812,36 +790,6 @@ def frame_from_mol(marked: Chem.Mol) -> StereoFrame:
         elements=tuple(found),
         marked_index=marked_index,
     )
-
-
-def canonical_atom_order(mol: Chem.Mol) -> list[int]:
-    """``mol``'s atom indices in the tie-broken canonical order of its stereo-free constitution, dropped hydrogens last.
-
-    A molecule renumbered by it (:func:`renumbered`) is the same object whatever atom order it was written in.
-    """
-
-    tagged = Chem.Mol(mol)
-    for atom in tagged.GetAtoms():
-        atom.SetIntProp("_order_idx", atom.GetIdx())
-    constitution = constitution_mol(tagged)
-    ranks = list(Chem.CanonicalRankAtoms(constitution, breakTies=True, includeChirality=False))
-    kept = [constitution.GetAtomWithIdx(i).GetIntProp("_order_idx") for i in sorted(range(len(ranks)), key=ranks.__getitem__)]
-    position = {atom: i for i, atom in enumerate(kept)}
-
-    def after(index: int) -> tuple[int, int]:
-        bound = [position[n.GetIdx()] for n in mol.GetAtomWithIdx(index).GetNeighbors() if n.GetIdx() in position]
-        return (min(bound, default=len(kept)), index)
-
-    return kept + sorted((i for i in range(mol.GetNumAtoms()) if i not in position), key=after)
-
-
-def renumbered(mol: Chem.Mol, order: list[int]) -> Chem.Mol:
-    """``mol`` with atom ``order[i]`` as atom ``i``, its molecule properties kept."""
-
-    out = Chem.RenumberAtoms(mol, order)
-    for key in mol.GetPropNames(includePrivate=True):
-        out.SetProp(key, mol.GetProp(key))
-    return out
 
 
 # ---------------------------------------------------------------------------
