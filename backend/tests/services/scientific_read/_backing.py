@@ -28,7 +28,7 @@ from app.db.models.common import (
     ThermoCalculationRole,
     TransportCalculationRole,
 )
-from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_basis
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_basis, derive_evidence
 from app.services.network_energy_sources import accepted_energy_source_types
 
 TOP = EvidenceBasis.calculations_with_outputs
@@ -556,6 +556,15 @@ def stamped_basis(session: Session, record_type: SubmissionRecordType, record_id
     return derive_basis(session, record_type, [record_id]).get(record_id, EvidenceBasis.none)
 
 
+def stamped_gaps(session: Session, record_type: SubmissionRecordType, record_id: int) -> list[str] | None:
+    """The gap list a review row of the record holds: derived for a product record, none for any other."""
+    if record_type not in PRODUCT_RECORD_TYPES:
+        return None
+    session.flush()
+    found = derive_evidence(session, record_type, [record_id]).get(record_id)
+    return [gap.value for gap in found.gaps] if found else []
+
+
 def review_basis(
     session: Session, record_type: SubmissionRecordType, record_id: int, *, backed: bool = True
 ) -> dict:
@@ -568,7 +577,11 @@ def review_basis(
         return {}
     if backed:
         back_with_outputs(session, record_type, record_id)
-    return {"evidence_basis": stamped_basis(session, record_type, record_id), "basis_checked_at": datetime.now()}
+    return {
+        "evidence_basis": stamped_basis(session, record_type, record_id),
+        "evidence_gaps": stamped_gaps(session, record_type, record_id),
+        "basis_checked_at": datetime.now(),
+    }
 
 
 def back_before_approval(session: Session, record_type: SubmissionRecordType, record_id: int, status) -> None:

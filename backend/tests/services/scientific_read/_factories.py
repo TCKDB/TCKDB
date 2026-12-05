@@ -449,7 +449,12 @@ def set_review(
     record approved after it could not be given one. Pass ``False`` for a
     world that needs an approved calculation with no output log.
     """
-    from tests.services.scientific_read._backing import back_with_outputs, log_calculations, stamped_basis
+    from tests.services.scientific_read._backing import (
+        back_with_outputs,
+        log_calculations,
+        stamped_basis,
+        stamped_gaps,
+    )
 
     if status in _TERMINAL_STATUSES and reviewed_by is None:
         reviewed_by = _ensure_reviewer(session)
@@ -472,6 +477,7 @@ def set_review(
         reviewed_by=reviewed_by,
         note=note,
         evidence_basis=basis,
+        evidence_gaps=stamped_gaps(session, record_type, record_id),
         basis_checked_at=now if basis is not None else None,
     )
     session.add(review)

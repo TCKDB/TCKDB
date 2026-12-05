@@ -2133,6 +2133,23 @@ class EvidenceBasis(str, Enum):
     calculations_with_outputs = "calculations_with_outputs"
 
 
+class EvidenceGap(str, Enum):
+    """A field a product record leaves unstated that approval needs.
+
+    Derived by the server from the record's stored columns and stored on its
+    ``record_review`` row beside the evidence basis. A record with a gap is not
+    approved until the field is stated.
+
+    ``thermo_target_not_stated``
+        A thermo record states no thermodynamic target.
+    ``enthalpy_reference_not_stated``
+        A thermo record carries enthalpy values and states no enthalpy reference.
+    """
+
+    thermo_target_not_stated = "thermo_target_not_stated"
+    enthalpy_reference_not_stated = "enthalpy_reference_not_stated"
+
+
 class ReproducibilityGrade(str, Enum):
     """Highest reproducibility claim supported by one assessment snapshot.
 

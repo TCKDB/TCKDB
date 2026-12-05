@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.models.common import (
     EvidenceBasis,
+    EvidenceGap,
     MachineReviewJobStatus,
     MachineReviewSeverity,
     MachineReviewStatus,
@@ -96,7 +97,9 @@ class SubmissionUnapprovedRecordRead(BaseModel):
     """A linked record an approval left as it was, named by public ref.
 
     ``evidence_basis`` says how far deposited calculations back the record;
-    only ``calculations_with_outputs`` can be approved.
+    only ``calculations_with_outputs`` can be approved. ``evidence_gaps`` names
+    the fields the record leaves unstated that approval needs; ``reason`` is
+    ``evidence_gaps_open`` when the record is backed and has one.
     ``superseded_record_refs`` names the approved records of a superseded
     submission this record would have replaced. They stay approved until it is.
     """
@@ -104,7 +107,8 @@ class SubmissionUnapprovedRecordRead(BaseModel):
     record_type: SubmissionRecordType
     record_ref: str | None = None
     evidence_basis: EvidenceBasis
-    reason: Literal["evidence_basis_not_approvable"]
+    evidence_gaps: list[EvidenceGap] = Field(default_factory=list)
+    reason: Literal["evidence_basis_not_approvable", "evidence_gaps_open"]
     superseded_record_refs: list[str] = Field(default_factory=list)
 
 
@@ -129,6 +133,7 @@ class SubmissionRecordAwaitingApprovalRead(BaseModel):
     record_type: SubmissionRecordType
     record_ref: str | None = None
     evidence_basis: EvidenceBasis
+    evidence_gaps: list[EvidenceGap] = Field(default_factory=list)
     review_status: RecordReviewStatus
 
 
@@ -306,6 +311,7 @@ class SubmissionRecordLinkRead(TimestampedReadSchema):
     role: str | None = None
     review_status: RecordReviewStatus | None = None
     evidence_basis: EvidenceBasis | None = None
+    evidence_gaps: list[EvidenceGap] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

@@ -228,6 +228,7 @@ class TestUniqueConstraint:
             record_id=99,
             status=RecordReviewStatus.not_reviewed,
             evidence_basis=EvidenceBasis.none,
+            evidence_gaps=[],
         )
         db_session.add(first)
         db_session.flush()
@@ -237,6 +238,7 @@ class TestUniqueConstraint:
             record_id=99,
             status=RecordReviewStatus.not_reviewed,
             evidence_basis=EvidenceBasis.none,
+            evidence_gaps=[],
         )
         db_session.add(dup)
         with pytest.raises(IntegrityError):

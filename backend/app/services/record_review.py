@@ -40,13 +40,16 @@ Evidence basis guard: a statmech, thermo, kinetics, transport or network solve
 record moves to ``approved`` only when its evidence basis, derived again inside
 the transaction, is ``calculations_with_outputs``
 (``reference_record_not_approvable``, 409). Every other status stays open to it.
+
+Evidence gap guard: such a record also moves to ``approved`` only while it has no named gap
+(``evidence_gaps_open``, 409); an approved record that has one is neither revoked nor refused a re-stamp.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Iterable, Optional
+from typing import Any, Iterable, Optional
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -58,6 +61,7 @@ from app.db.models.calculation import CalculationArtifact
 from app.db.models.common import (
     AppUserRole,
     EvidenceBasis,
+    EvidenceGap,
     RecordReviewEventKind,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -68,7 +72,13 @@ from app.db.models.scientific_record_supersession import ScientificRecordSuperse
 from app.db.models.submission import Submission, SubmissionRecordLink
 from app.services.accepted_science import scientific_root_tables, supersession_subject
 from app.services.deposit_warnings import note_deposit_targets
-from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES, derive_basis, stamp_evidence_basis
+from app.services.evidence_basis import (
+    APPROVABLE_BASES,
+    PRODUCT_RECORD_TYPES,
+    Evidence,
+    derive_evidence,
+    stamp_evidence_basis,
+)
 from app.services.evidence_basis_recheck import (
     calculations_read_by,
     dependents_of_calculations,
@@ -292,12 +302,13 @@ def _insert_or_adopt_review(
     created_by: Optional[int],
     note: Optional[str],
     evidence_basis: Optional[EvidenceBasis] = None,
+    evidence_gaps: Optional[Iterable[EvidenceGap]] = None,
 ) -> tuple[RecordReview, bool]:
     """Create the review row for one record, or adopt a concurrent one.
 
-    A product record's row is inserted with its evidence basis: ``evidence_basis``
-    when the caller derived it, otherwise derived here (``none`` when the record
-    does not exist).
+    A product record's row is inserted with its evidence basis and gaps:
+    ``evidence_basis`` and ``evidence_gaps`` when the caller derived them,
+    otherwise derived here (``none`` and no gaps when the record does not exist).
 
     Returns ``(review, created)``. ``created`` is ``False`` when another
     transaction got there first — the caller must then *not* append a
@@ -351,9 +362,12 @@ def _insert_or_adopt_review(
         "note": note,
     }
     if record_type in PRODUCT_RECORD_TYPES:
-        if evidence_basis is None:
-            evidence_basis = derive_basis(session, record_type, [record_id]).get(record_id, EvidenceBasis.none)
+        if evidence_basis is None or evidence_gaps is None:
+            derived = derive_evidence(session, record_type, [record_id]).get(record_id, Evidence(EvidenceBasis.none))
+            evidence_basis = derived.basis if evidence_basis is None else evidence_basis
+            evidence_gaps = derived.gaps if evidence_gaps is None else evidence_gaps
         values["evidence_basis"] = evidence_basis
+        values["evidence_gaps"] = [gap.value for gap in evidence_gaps]
         values["basis_checked_at"] = _now_naive_utc()
     # ``session.execute`` autoflushes, so anything the caller has pending —
     # the upload's scientific rows — is INSERTed before this statement and is
@@ -393,12 +407,13 @@ def ensure_record_review(
     created_by: Optional[int] = None,
     note: Optional[str] = None,
     evidence_basis: Optional[EvidenceBasis] = None,
+    evidence_gaps: Optional[Iterable[EvidenceGap]] = None,
 ) -> RecordReview:
     """Idempotently ensure a review row exists for ``(record_type, record_id)``.
 
-    A row created here for a product record carries its evidence basis from
-    the insert on; ``evidence_basis`` is for a caller that derived its whole
-    batch itself.
+    A row created here for a product record carries its evidence basis and
+    gaps from the insert on; ``evidence_basis`` and ``evidence_gaps`` are for
+    a caller that derived its whole batch itself.
 
     First call inserts. Subsequent calls return the existing row unchanged
     — this helper does not mutate ``status`` once written. Use
@@ -440,6 +455,7 @@ def ensure_record_review(
         created_by=created_by,
         note=note,
         evidence_basis=evidence_basis,
+        evidence_gaps=evidence_gaps,
     )
     if not created:
         # Someone else created it; ``record_review_event`` is append-only
@@ -1055,13 +1071,21 @@ def _refuse_activating_on_rejected_identity(
 
 
 def unapprovable_entry(
-    record_type: SubmissionRecordType, record_ref: Optional[str], basis: Optional[EvidenceBasis]
-) -> dict[str, str]:
-    """``{record_type, record_ref, evidence_basis}`` of a record its basis keeps from approval; public ref only."""
-    entry = {"record_type": record_type.value}
+    record_type: SubmissionRecordType,
+    record_ref: Optional[str],
+    basis: Optional[EvidenceBasis],
+    gaps: Optional[Iterable[EvidenceGap | str]] = None,
+) -> dict[str, Any]:
+    """``{record_type, record_ref, evidence_basis[, evidence_gaps]}`` of a record that cannot be approved; public ref only.
+
+    ``evidence_gaps`` holds the gap codes (empty when the record has none) and is left out when ``gaps`` is not given.
+    """
+    entry: dict[str, Any] = {"record_type": record_type.value}
     if record_ref is not None:
         entry["record_ref"] = record_ref
     entry["evidence_basis"] = (basis or EvidenceBasis.none).value
+    if gaps is not None:
+        entry["evidence_gaps"] = [EvidenceGap(gap).value for gap in gaps]
     return entry
 
 
@@ -1088,16 +1112,37 @@ def _refuse_unapprovable_basis(session: Session, review: RecordReview, *, rechec
     )
 
 
+def _refuse_open_gaps(session: Session, review: RecordReview) -> None:
+    """Refuse approving a product record that has a named gap.
+
+    Judged on the gap list the derivation just stamped. A record that already holds the approval is not asked
+    again: only a status change into ``approved`` goes through here.
+    """
+    if review.record_type not in PRODUCT_RECORD_TYPES or not review.evidence_gaps:
+        return
+    key = (review.record_type, review.record_id)
+    context: dict[str, Any] = {"record_type": review.record_type.value}
+    ref = resolve_record_public_refs(session, [key]).get(key)
+    if ref is not None:
+        context["record_ref"] = ref
+    context["evidence_gaps"] = list(review.evidence_gaps)
+    raise RecordReviewConflict(
+        "evidence_gaps_open: this record states less than approval needs: "
+        f"{', '.join(review.evidence_gaps)}; fill the fields named, then approve it.",
+        context=context,
+    )
+
+
 def split_unapprovable_targets(
     session: Session, targets: Iterable[RecordRef]
-) -> tuple[list[RecordRef], list[dict[str, str]]]:
-    """Split ``targets`` into ``(approvable, skipped)`` by evidence basis, for a submission approval.
+) -> tuple[list[RecordRef], list[dict[str, Any]]]:
+    """Split ``targets`` into ``(approvable, skipped)`` by evidence basis and gaps, for a submission approval.
 
-    The basis of every product target is derived again; a review row whose
-    stored value differs is stamped with its ``basis_change`` event.
-    ``skipped`` are the product targets whose basis is not approvable, each as
-    ``{record_type, record_ref, evidence_basis}`` (public refs only). A target
-    of any other record type is approvable. Order is preserved.
+    The basis and gaps of every product target are derived again; a review row whose stored value differs is
+    stamped, a changed basis with its ``basis_change`` event. ``skipped`` are the product targets whose basis is
+    not approvable or that have a gap and are not approved already, each as
+    ``{record_type, record_ref, evidence_basis, evidence_gaps}`` (public refs only). A target of any other record
+    type is approvable. Order is preserved.
     """
     targets = list(targets)
     products: dict[SubmissionRecordType, set[int]] = {}
@@ -1107,22 +1152,33 @@ def split_unapprovable_targets(
     if not products:
         return targets, []
     recheck_records(session, products)
-    bases: dict[_RecordKey, EvidenceBasis] = {}
+    evidence: dict[_RecordKey, Evidence] = {}
     for record_type, ids in products.items():
-        for record_id, basis in derive_basis(session, record_type, ids).items():
-            bases[(record_type, record_id)] = basis
+        for record_id, derived in derive_evidence(session, record_type, ids).items():
+            evidence[(record_type, record_id)] = derived
+    # An approved record keeps its approval whatever it lacks; the approval only leaves it as it is.
+    held = approved_among(
+        session, [(t.record_type, t.record_id) for t in targets if t.record_type in PRODUCT_RECORD_TYPES]
+    )
     refused = [
-        (t.record_type, t.record_id)
-        for t in targets
-        if t.record_type in PRODUCT_RECORD_TYPES and bases.get((t.record_type, t.record_id)) not in APPROVABLE_BASES
+        key
+        for key in dict.fromkeys((t.record_type, t.record_id) for t in targets)
+        if key[0] in PRODUCT_RECORD_TYPES
+        and (
+            evidence.get(key, Evidence(EvidenceBasis.none)).basis not in APPROVABLE_BASES
+            or (evidence[key].gaps and key not in held)
+        )
     ]
     refs = resolve_record_public_refs(session, refused)
     approvable: list[RecordRef] = []
-    skipped: list[dict[str, str]] = []
+    skipped: list[dict[str, Any]] = []
     for target in targets:
         key = (target.record_type, target.record_id)
         if key in refused:
-            skipped.append(unapprovable_entry(key[0], refs.get(key), bases.get(key)))
+            found = evidence.get(key)
+            skipped.append(
+                unapprovable_entry(key[0], refs.get(key), found.basis if found else None, found.gaps if found else ())
+            )
         else:
             approvable.append(target)
     return approvable, skipped
@@ -1373,6 +1429,8 @@ def set_record_review_status(
         )
         _refuse_superseded_approval(session, record_type, record_id, chains or own_chains)
         _refuse_unapprovable_basis(session, existing, rechecked=basis_rechecked)
+        if previous_status is not RecordReviewStatus.approved:
+            _refuse_open_gaps(session, existing)
 
     existing.status = status
     if submission_id is not None:
@@ -1547,11 +1605,11 @@ def _ensure_reviews(
     for target in targets:
         if target.record_type in PRODUCT_RECORD_TYPES and (target.record_type, target.record_id) not in existing:
             missing.setdefault(target.record_type, set()).add(target.record_id)
-    bases: dict[_RecordKey, EvidenceBasis] = {}
+    bases: dict[_RecordKey, Evidence] = {}
     for record_type, ids in missing.items():
-        derived = derive_basis(session, record_type, ids)
+        derived = derive_evidence(session, record_type, ids)
         for record_id in ids:
-            bases[(record_type, record_id)] = derived.get(record_id, EvidenceBasis.none)
+            bases[(record_type, record_id)] = derived.get(record_id, Evidence(EvidenceBasis.none))
     out: list[RecordReview] = []
     created: set[int] = set()
     for target in targets:
@@ -1566,7 +1624,8 @@ def _ensure_reviews(
                 submission_id=submission_id,
                 created_by=created_by,
                 note=note,
-                evidence_basis=bases.get(key),
+                evidence_basis=bases[key].basis if key in bases else None,
+                evidence_gaps=bases[key].gaps if key in bases else None,
             )
             existing[key] = review
             if key in bases:

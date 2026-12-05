@@ -708,6 +708,8 @@ def test_the_preflight_names_a_withdrawn_record_and_the_record_it_superseded_whi
     assert _row(engine, world["lapsed_review"])[:2] == ("under_review", "none")
 
     # Nothing approved supersedes the old record now, so it can be approved again; the edge stays.
+    # The service reads the current review columns, so the schema moves on to head first.
+    _alembic("upgrade", "head", env)
     with Session(engine) as session:
         set_record_review_status(
             session,

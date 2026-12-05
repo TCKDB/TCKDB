@@ -544,6 +544,18 @@ SKIPPED_IN_USE_REASON = "in_use_by_other_records"
 #: Why a submission approval left a linked product record as it was.
 SKIPPED_UNAPPROVABLE_REASON = "evidence_basis_not_approvable"
 
+#: Why a submission approval left a linked product record, backed as it needs, as it was.
+SKIPPED_GAPS_REASON = "evidence_gaps_open"
+
+
+def _skipped_reason(entry: dict) -> str:
+    """The basis keeps a record from approval first; a record that is backed is left for its gaps."""
+    return (
+        SKIPPED_GAPS_REASON
+        if entry.get("evidence_gaps") and entry["evidence_basis"] == EvidenceBasis.calculations_with_outputs.value
+        else SKIPPED_UNAPPROVABLE_REASON
+    )
+
 
 def _split_in_use(
     session: Session, submission: Submission
@@ -838,11 +850,12 @@ def approve_submission(
         raise RecordReviewConflict(
             "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, "
             "thermo, kinetics, transport or network solve records are not backed by calculations with output "
-            "files for every required role; reject the submission or leave it as it is.",
+            "files for every required role or leave a field unstated that approval needs; reject the submission "
+            "or leave it as it is.",
             context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
         )
     skipped_unapprovable = [
-        {"superseded_record_refs": [], **entry, "reason": SKIPPED_UNAPPROVABLE_REASON} for entry in unapprovable
+        {"superseded_record_refs": [], **entry, "reason": _skipped_reason(entry)} for entry in unapprovable
     ]
     if skipped_out is not None:
         skipped_out.extend(skipped_unapprovable)
@@ -951,6 +964,7 @@ def product_records_awaiting_approval(
             SubmissionRecordLink.record_id,
             RecordReview.status,
             RecordReview.evidence_basis,
+            RecordReview.evidence_gaps,
         )
         .join(Submission, Submission.id == SubmissionRecordLink.submission_id)
         .outerjoin(
@@ -974,7 +988,9 @@ def product_records_awaiting_approval(
     refs = resolve_record_public_refs(session, [(row.record_type, row.record_id) for row in rows])
     out: dict[int, list[dict[str, str]]] = {}
     for row in rows:
-        entry = unapprovable_entry(row.record_type, refs.get((row.record_type, row.record_id)), row.evidence_basis)
+        entry = unapprovable_entry(
+            row.record_type, refs.get((row.record_type, row.record_id)), row.evidence_basis, row.evidence_gaps or ()
+        )
         entry["review_status"] = (row.status or RecordReviewStatus.not_reviewed).value
         out.setdefault(row.submission_id, []).append(entry)
     return out
@@ -982,19 +998,21 @@ def product_records_awaiting_approval(
 
 def record_link_review_states(
     session: Session, links: Iterable[SubmissionRecordLink]
-) -> dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]]:
-    """``(review status, evidence basis)`` of each linked record that has a review row."""
+) -> dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None, list[str]]]:
+    """``(review status, evidence basis, evidence gaps)`` of each linked record that has a review row."""
     by_type: dict[SubmissionRecordType, set[int]] = {}
     for link in links:
         by_type.setdefault(link.record_type, set()).add(link.record_id)
-    out: dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None]] = {}
+    out: dict[tuple[SubmissionRecordType, int], tuple[RecordReviewStatus, EvidenceBasis | None, list[str]]] = {}
     for record_type, record_ids in by_type.items():
         for row in session.execute(
-            select(RecordReview.record_id, RecordReview.status, RecordReview.evidence_basis).where(
+            select(
+                RecordReview.record_id, RecordReview.status, RecordReview.evidence_basis, RecordReview.evidence_gaps
+            ).where(
                 RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(record_ids))
             )
         ):
-            out[(record_type, row.record_id)] = (row.status, row.evidence_basis)
+            out[(record_type, row.record_id)] = (row.status, row.evidence_basis, list(row.evidence_gaps or ()))
     return out
 
 

@@ -353,6 +353,7 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
             "record_type": "statmech",
             "record_ref": no_output.public_ref,
             "evidence_basis": "calculations",
+            "evidence_gaps": [],
             "reason": "evidence_basis_not_approvable",
             "superseded_record_refs": [],
         },
@@ -360,6 +361,7 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
             "record_type": "thermo",
             "record_ref": no_calculation.public_ref,
             "evidence_basis": "none",
+            "evidence_gaps": [],
             "reason": "evidence_basis_not_approvable",
             "superseded_record_refs": [],
         },
@@ -410,7 +412,7 @@ def test_submission_approval_with_every_record_backed_skips_nothing(
 NOTHING_APPROVABLE = (
     "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, thermo, "
     "kinetics, transport or network solve records are not backed by calculations with output files for every "
-    "required role; reject the submission or leave it as it is."
+    "required role or leave a field unstated that approval needs; reject the submission or leave it as it is."
 )
 
 
@@ -433,8 +435,18 @@ def test_submission_approval_is_409_when_nothing_it_links_is_approvable_and_writ
     assert body["context"] == {
         "submission_ref": submission.public_ref,
         "blocking_records": [
-            {"record_type": "statmech", "record_ref": no_output.public_ref, "evidence_basis": "calculations"},
-            {"record_type": "thermo", "record_ref": no_calculation.public_ref, "evidence_basis": "none"},
+            {
+                "record_type": "statmech",
+                "record_ref": no_output.public_ref,
+                "evidence_basis": "calculations",
+                "evidence_gaps": [],
+            },
+            {
+                "record_type": "thermo",
+                "record_ref": no_calculation.public_ref,
+                "evidence_basis": "none",
+                "evidence_gaps": [],
+            },
         ],
     }
     db_session.expire_all()
@@ -469,12 +481,14 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
             "record_type": "statmech",
             "record_ref": no_output.public_ref,
             "evidence_basis": "calculations",
+            "evidence_gaps": [],
             "review_status": "not_reviewed",
         },
         {
             "record_type": "thermo",
             "record_ref": no_calculation.public_ref,
             "evidence_basis": "none",
+            "evidence_gaps": [],
             "review_status": "not_reviewed",
         },
     ]
@@ -543,6 +557,7 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
             "record_type": "statmech",
             "record_ref": no_output.public_ref,
             "evidence_basis": "calculations_with_outputs",
+            "evidence_gaps": [],
             "review_status": "under_review",
         },
         left_out[1],
@@ -722,6 +737,7 @@ def test_submission_approval_splits_on_the_derived_basis_not_the_stored_one(
             "record_type": "statmech",
             "record_ref": lost.public_ref,
             "evidence_basis": "calculations",
+            "evidence_gaps": [],
             "reason": "evidence_basis_not_approvable",
             "superseded_record_refs": [],
         }
@@ -857,6 +873,7 @@ def test_a_skipped_replacement_leaves_the_record_it_would_replace_approved(
             "record_type": "statmech",
             "record_ref": unbacked.public_ref,
             "evidence_basis": "calculations",
+            "evidence_gaps": [],
             "reason": "evidence_basis_not_approvable",
             "superseded_record_refs": [kept.public_ref],
         }

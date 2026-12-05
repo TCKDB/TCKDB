@@ -53,6 +53,13 @@ A calculation counts as an energy only when it stores one: ``calc_sp_result.elec
 
 A network fit has no review row of its own and reads its solve's basis.
 
+Named gaps
+----------
+:func:`derive_evidence` also names what a record's stored columns leave unstated: a thermo record without a
+thermodynamic target (``thermo_target_not_stated``) or with enthalpy values and no enthalpy reference
+(``enthalpy_reference_not_stated``). Gaps are read from stored columns and child rows, never from warnings, and are
+stored beside the basis. A statmech, kinetics, transport or network solve record has none.
+
 Keeping the stored value current
 --------------------------------
 The value is stamped at deposit and derived again by
@@ -62,7 +69,7 @@ leaves a ``basis_change`` review event; the review status is never touched.
 
 Approval
 --------
-Only a record whose basis is in :data:`APPROVABLE_BASES` can be approved, and
+Only a record whose basis is in :data:`APPROVABLE_BASES` and that has no gap can be approved, and
 an approved record keeps such a basis: a derivation that would take it away is
 refused (``approved_record_basis_lost``) and nothing is written.
 """
@@ -83,6 +90,7 @@ from app.db.models.common import (
     CalculationType,
     EnergyCorrectionConvention,
     EvidenceBasis,
+    EvidenceGap,
     RecordReviewEventKind,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -98,7 +106,9 @@ __all__ = [
     "BASIS_ARTIFACT_KINDS",
     "PRODUCT_RECORD_TYPES",
     "ApprovedBasisLoss",
+    "Evidence",
     "derive_basis",
+    "derive_evidence",
     "stamp_evidence_basis",
     "stronger_basis",
 ]
@@ -361,6 +371,24 @@ def _energy_source(convention: str) -> str:
     return f"({_sources_energy('c.type', convention)} AND {_has_energy('c.id', 'c.type')})"
 
 
+# What a thermo record leaves unstated, from its own columns and child rows. Enthalpy content is any of the
+# values ``tckdb_schemas.enthalpy_reference`` lists: a scalar H298, a NASA or NASA-9 fit, a Wilhoit H0, a tabulated H or G.
+_THERMO_GAPS_SQL = """
+SELECT t.id AS id,
+       t.thermodynamic_target_kind IS NULL AS target_missing,
+       (t.enthalpy_reference_kind IS NULL AND (
+            t.h298_kj_mol IS NOT NULL
+            OR EXISTS (SELECT 1 FROM thermo_nasa g WHERE g.thermo_id = t.id)
+            OR EXISTS (SELECT 1 FROM thermo_nasa9_interval g WHERE g.thermo_id = t.id)
+            OR EXISTS (SELECT 1 FROM thermo_wilhoit g WHERE g.thermo_id = t.id AND g.h0_kj_mol IS NOT NULL)
+            OR EXISTS (SELECT 1 FROM thermo_point g WHERE g.thermo_id = t.id
+                       AND (g.h_kj_mol IS NOT NULL OR g.g_kj_mol IS NOT NULL))
+       )) AS reference_missing
+FROM thermo t
+WHERE t.id IN :ids
+"""
+
+
 # State energy ``e`` is sourced: one species and a direct source of it, or a source of every participant.
 _STATE_SOURCED = """
 (((SELECT count(DISTINCT p.species_entry_id) FROM network_state_participant p WHERE p.state_id = e.state_id) = 1
@@ -608,6 +636,47 @@ def derive_basis(
 
 
 @dataclass(frozen=True)
+class Evidence:
+    """A record's evidence basis and the named gaps its stored columns leave open, in declaration order."""
+
+    basis: EvidenceBasis
+    gaps: tuple[EvidenceGap, ...] = ()
+
+
+def _thermo_gaps(session: Session, ids: list[int]) -> dict[int, tuple[EvidenceGap, ...]]:
+    out: dict[int, tuple[EvidenceGap, ...]] = {}
+    for row in _rows(session, _THERMO_GAPS_SQL, ids):
+        found = {
+            EvidenceGap.thermo_target_not_stated: row["target_missing"],
+            EvidenceGap.enthalpy_reference_not_stated: row["reference_missing"],
+        }
+        out[row["id"]] = tuple(gap for gap in EvidenceGap if found.get(gap))
+    return out
+
+
+#: Per record type, how the gaps of a batch are derived; a type absent from it has none.
+_GAP_DERIVERS: dict[SubmissionRecordType, Callable[[Session, list[int]], dict[int, tuple[EvidenceGap, ...]]]] = {
+    SubmissionRecordType.thermo: _thermo_gaps,
+}
+
+
+def derive_evidence(
+    session: Session, record_type: SubmissionRecordType, ids: Iterable[int]
+) -> dict[int, Evidence]:
+    """The evidence basis and the named gaps of each existing record among ``ids``.
+
+    The basis is :func:`derive_basis`; the gaps are read from the record's stored columns and child rows, never
+    from a deposit warning. One more statement than :func:`derive_basis` for a record type that has gaps.
+
+    :raises ValueError: ``record_type`` carries no evidence basis.
+    """
+    bases = derive_basis(session, record_type, ids)
+    deriver = _GAP_DERIVERS.get(record_type)
+    gaps = deriver(session, sorted(bases)) if deriver is not None and bases else {}
+    return {record_id: Evidence(basis, gaps.get(record_id, ())) for record_id, basis in bases.items()}
+
+
+@dataclass(frozen=True)
 class ApprovedBasisLoss:
     """An approved review row whose derived basis is no longer approvable; nothing was written to it."""
 
@@ -641,12 +710,14 @@ def stamp_evidence_basis(
     *,
     losses: list[ApprovedBasisLoss] | None = None,
 ) -> list[RecordReview]:
-    """Write the derived basis onto the review rows of product records.
+    """Write the derived basis and gaps onto the review rows of product records.
 
-    The only writer of ``record_review.evidence_basis``. ``basis_checked_at``
-    moves on every derivation, whether or not the value changed. A stored
-    value replaced by a different one appends a ``basis_change`` event with
-    both values; a first stamp appends none. The status is not written.
+    The only writer of ``record_review.evidence_basis`` and ``evidence_gaps``.
+    ``basis_checked_at`` moves on every derivation, whether or not the value
+    changed. A stored basis replaced by a different one appends a
+    ``basis_change`` event with both values; a first stamp appends none. A gap
+    list is replaced without an event, and an approved row's list is replaced
+    like any other: a gap never revokes an approval. The status is not written.
 
     An ``approved`` row that holds an approvable basis and whose derived basis
     is not approvable is left exactly as it is. Given ``losses`` it is appended
@@ -665,14 +736,15 @@ def stamp_evidence_basis(
     # Pending link rows must be visible to the statements below.
     session.flush()
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    stamps: list[tuple[RecordReview, EvidenceBasis]] = []
+    stamps: list[tuple[RecordReview, Evidence]] = []
     lost: list[ApprovedBasisLoss] = []
     for record_type, rows in by_type.items():
-        derived = derive_basis(session, record_type, (row.record_id for row in rows))
+        derived = derive_evidence(session, record_type, (row.record_id for row in rows))
         for row in rows:
-            basis = derived.get(row.record_id)
-            if basis is None:
+            evidence = derived.get(row.record_id)
+            if evidence is None:
                 continue
+            basis = evidence.basis
             if (
                 row.status is RecordReviewStatus.approved
                 and row.evidence_basis in APPROVABLE_BASES
@@ -680,12 +752,13 @@ def stamp_evidence_basis(
             ):
                 lost.append(ApprovedBasisLoss(row, basis))
                 continue
-            stamps.append((row, basis))
+            stamps.append((row, evidence))
     if lost:
         if losses is None:
             _refuse_basis_loss(session, lost)
         losses.extend(lost)
-    for row, basis in stamps:
+    for row, evidence in stamps:
+        basis = evidence.basis
         stored = row.evidence_basis
         if stored is not None and stored is not basis:
             session.add(
@@ -697,6 +770,7 @@ def stamp_evidence_basis(
             )
             changed.append(row)
         row.evidence_basis = basis
+        row.evidence_gaps = [gap.value for gap in evidence.gaps]
         row.basis_checked_at = now
     session.flush()
     return changed

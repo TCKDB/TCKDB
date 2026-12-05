@@ -1228,6 +1228,7 @@ _REVIEW_BADGE_FIELDS = {
     # constant, so a new field belongs in it rather than being excluded to
     # keep the assertion green.
     "note",
+    "evidence_gaps",
 }
 
 

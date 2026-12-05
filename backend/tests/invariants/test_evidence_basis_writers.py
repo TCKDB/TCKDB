@@ -109,7 +109,11 @@ DERIVATION_TABLES = frozenset(
         "statmech",
         "statmech_source_calculation",
         "thermo",
+        "thermo_nasa",
+        "thermo_nasa9_interval",
+        "thermo_point",
         "thermo_source_calculation",
+        "thermo_wilhoit",
         "transition_state",
         "transition_state_entry",
         "transport",
@@ -174,6 +178,8 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
                 "statmech",
                 "statmech_source_calculation",
                 "thermo",
+                "thermo_nasa",
+                "thermo_point",
                 "thermo_source_calculation",
                 "transition_state",
                 "transition_state_entry",
@@ -252,7 +258,16 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
     ),
     "app/services/thermo_resolution.py": (
         DEPOSIT_SERVICE,
-        frozenset({"thermo", "thermo_source_calculation"}),
+        frozenset(
+            {
+                "thermo",
+                "thermo_nasa",
+                "thermo_nasa9_interval",
+                "thermo_point",
+                "thermo_source_calculation",
+                "thermo_wilhoit",
+            }
+        ),
         _DEPOSIT_SERVICE_REASON,
     ),
     "app/services/transition_state_resolution.py": (
@@ -367,6 +382,7 @@ _SQL_SOURCES = (
     "_THERMO_LINKS",
     "_KINETICS_SQL",
     "_TRANSPORT_SQL",
+    "_THERMO_GAPS_SQL",
     "_SOLVE_SQL",
 )
 #: ``_SPECIES_PRODUCT_SQL`` takes its record table as a format argument.
@@ -379,7 +395,7 @@ def _derivation_sql() -> str:
 
 
 def _tables_read() -> set[str]:
-    named = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_]+)\b", _derivation_sql()))
+    named = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_0-9]+)\b", _derivation_sql()))
     return {name for name in named if name in Base.metadata.tables}
 
 

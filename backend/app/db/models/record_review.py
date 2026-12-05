@@ -32,12 +32,13 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, CreatedByMixin, TimestampMixin
 from app.db.models.common import (
     EvidenceBasis,
+    EvidenceGap,
     RecordReviewEventKind,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -95,6 +96,11 @@ class RecordReview(Base, TimestampMixin, CreatedByMixin):
         SAEnum(EvidenceBasis, name="evidence_basis_kind"),
         nullable=True,
         doc="Server-derived calculation backing of a product record; NULL for every other record type.",
+    )
+    evidence_gaps: Mapped[Optional[list[str]]] = mapped_column(
+        ARRAY(Text),
+        nullable=True,
+        doc="Server-derived named gaps of a product record, as ``EvidenceGap`` values; NULL for every other record type.",
     )
     basis_checked_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=False),
@@ -156,6 +162,15 @@ class RecordReview(Base, TimestampMixin, CreatedByMixin):
         CheckConstraint(
             "status <> 'approved' OR evidence_basis IS NULL OR evidence_basis = 'calculations_with_outputs'",
             name="approved_has_approvable_basis",
+        ),
+        CheckConstraint(
+            "(record_type IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve')) "
+            "= (evidence_gaps IS NOT NULL)",
+            name="product_has_evidence_gaps",
+        ),
+        CheckConstraint(
+            "evidence_gaps <@ ARRAY[" + ", ".join(f"'{gap.value}'" for gap in EvidenceGap) + "]::text[]",
+            name="evidence_gaps_known",
         ),
     )
 

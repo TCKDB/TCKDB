@@ -400,6 +400,7 @@ def test_record_envelope_matches_search_shape(client, db_session):
         # point of this test, so a new field belongs here rather than
         # being excluded to keep the assertion passing.
         "note",
+        "evidence_gaps",
     }
     # thermo/statmech/transport/conformers summaries are permanently
     # illegal on browse (species.py::_BROWSE_LEGAL_INCLUDE_TOKENS), so

@@ -2368,6 +2368,15 @@ CATALOGUE: tuple[ApiCode, ...] = (
             )),
     ApiCode("record_not_approved", 422, Surface.message_prefix,
             "backend/app/services/release/curation.py"),
+    ApiCode("record_has_evidence_gaps", 422, Surface.message_prefix,
+            "backend/app/services/release/curation.py",
+            note=(
+                "Selecting a record for a release, or publishing a release "
+                "whose standing selection is a record, that leaves a field "
+                "unstated that approval needs (a named evidence gap). "
+                "State the field on the record, or select a different "
+                "candidate."
+            )),
     ApiCode("record_ref_not_selectable", 422, Surface.message_prefix,
             "backend/app/services/release/curation.py"),
     ApiCode("record_subject_mismatch", 422, Surface.message_prefix,
@@ -2990,19 +2999,40 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "/submissions/{id}/approve does not return it: it leaves "
                 "such a record as it is and lists it in skipped_records."
             )),
+    ApiCode("evidence_gaps_open", 409, Surface.message_prefix,
+            "backend/app/services/record_review.py",
+            shape=Shape.relationship,
+            note=(
+                "PATCH /record-reviews moving a statmech, thermo, kinetics, "
+                "transport or network solve record to approved while it "
+                "leaves a field unstated that approval needs: a thermo "
+                "record with no thermodynamic target "
+                "(thermo_target_not_stated), or with enthalpy values and no "
+                "enthalpy reference (enthalpy_reference_not_stated). The "
+                "gaps are derived again inside the request, after the "
+                "evidence basis is judged. State the field, then approve; "
+                "under_review, rejected and deprecated stay open. A "
+                "record that is approved already keeps its approval. "
+                "context carries record_type, record_ref and evidence_gaps "
+                "(the codes). POST /submissions/{id}/approve does not "
+                "return it: it leaves such a record as it is and lists it "
+                "in skipped_records with reason evidence_gaps_open."
+            )),
     ApiCode("submission_has_no_approvable_record", 409, Surface.message_prefix,
             "backend/app/services/submission.py",
             shape=Shape.relationship,
             note=(
                 "POST /submissions/{id}/approve when nothing the submission "
                 "links can be approved: every link is a statmech, thermo, "
-                "kinetics, transport or network solve record not backed by "
-                "calculations with output files for every required role. A "
+                "kinetics, transport or network solve record that is not backed "
+                "by calculations with output files for every required role "
+                "or leaves a field unstated that approval needs. A "
                 "linked record that is already approved counts as one that "
                 "can be, so such a submission closes instead, with "
                 "approved_record_count 0. Nothing is written on the refusal. "
                 "context carries submission_ref and blocking_records, each "
-                "with record_type, record_ref and evidence_basis."
+                "with record_type, record_ref, evidence_basis and "
+                "evidence_gaps."
             )),
     ApiCode("superseded_record_not_approvable", 409, Surface.message_prefix,
             "backend/app/services/record_review.py",
