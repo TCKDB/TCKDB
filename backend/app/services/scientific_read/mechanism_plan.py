@@ -186,8 +186,8 @@ def refuse_export_without_species(
 ) -> None:
     """Refuse a file that would hold no species entry, which its format cannot load.
 
-    ``below_floor`` counts the selected species whose only thermo records are below the review ``floor``; it is
-    called only on a refusal. When it counts any, the refusal says so and names ``min_review_status``.
+    ``below_floor`` counts the selected species with no thermo in the set that have an equilibrium-ensemble,
+    formation-referenced record below the review ``floor``; it is called only on a refusal. When it counts any, the refusal says so and names ``min_review_status``.
     ``not_exportable`` counts the species whose thermo records were all left out as not describing the equilibrium
     ensemble with a stated enthalpy reference, and that no lower floor would give a record; like ``below_floor`` it is
     called only on a refusal, and the refusal then says so.

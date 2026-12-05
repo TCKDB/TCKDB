@@ -69,9 +69,9 @@ every file of the export, with a gap, when:
 - its thermo has no fit the format holds, or the fit is incomplete.
 
 A thermo record is left out before the one-record-per-species choice, with a
-`thermo` gap that names it (`thermo_ref`) and gives a `reason_code`, when it
-is not the equilibrium-ensemble thermo of an ideal gas with an enthalpy of
-formation from the elements. The choice is then among the records left:
+`thermo` gap that names it (`thermo_ref`) and gives a `reason_code`, when its
+target is not the equilibrium ensemble or it states no enthalpy reference
+(formation from the elements). The choice is then among the records left:
 
 - `thermo_single_conformer_not_exported`: its target is `single_conformer`;
 - `thermo_target_not_stated`: it states no target;

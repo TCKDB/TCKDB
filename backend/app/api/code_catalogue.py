@@ -1456,7 +1456,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "state, and Cantera does not load a file with no species. context.species counts the species of the "
                 "export and context.species_entries those the file would hold (0). "
                 "context.species_with_thermo_not_exportable counts the species whose thermo records were all left "
-                "out because they do not state the equilibrium ensemble with a formation enthalpy reference."
+                "out because they do not state the equilibrium ensemble with a formation enthalpy reference, and that "
+                "no lower min_review_status would give an exportable record."
             )),
     ApiCode("export_ref_unmatched", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/export.py",
