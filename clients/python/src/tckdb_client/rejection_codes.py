@@ -196,6 +196,7 @@ class RejectionCode(str, Enum):
     HESSIAN_METHOD_CONTRADICTS_INPUT_DECK = "hessian_method_contradicts_input_deck"
     HESSIAN_NOT_FOUND = "hessian_not_found"
     IDEMPOTENCY_CONFLICT = "idempotency_conflict"
+    IDENTITY_RECORD_REJECTED = "identity_record_rejected"
     INCLUDE_NOT_IMPLEMENTED_YET = "include_not_implemented_yet"
     INVALID_CURSOR = "invalid_cursor"
     INVALID_HANDLE = "invalid_handle"
@@ -885,6 +886,7 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ENERGY_CORRECTION_SCHEME_WORKFLOW_TOOL_RELEASE_ALREADY_SET,
         RejectionCode.ENERGY_TRANSFER_SCOPE_COLUMNS_DISAGREE,
         RejectionCode.IDEMPOTENCY_CONFLICT,
+        RejectionCode.IDENTITY_RECORD_REJECTED,
         RejectionCode.LAST_ADMIN_DEMOTION,
         RejectionCode.MACHINE_REVIEW_DISABLED,
         RejectionCode.MACHINE_REVIEW_JOB_CONFLICT,
@@ -1043,6 +1045,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.HESSIAN_METHOD_CONTRADICTS_INPUT_DECK: frozenset({422}),
     RejectionCode.HESSIAN_NOT_FOUND: frozenset({404}),
     RejectionCode.IDEMPOTENCY_CONFLICT: frozenset({409}),
+    RejectionCode.IDENTITY_RECORD_REJECTED: frozenset({409}),
     RejectionCode.INCLUDE_NOT_IMPLEMENTED_YET: frozenset({422}),
     RejectionCode.INVALID_CURSOR: frozenset({422}),
     RejectionCode.INVALID_HANDLE: frozenset({422}),

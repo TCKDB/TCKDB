@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.194.0 - 2026-12-05
+## 0.197.0 - 2026-12-05
 
 - The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`, unless it restates the deposit's own warning, whose field it keeps. No model changes.
+
+## 0.194.0 - 2026-12-05
+
+The refusal-code catalogue gains the 409 code `identity_record_rejected`: moving a record to `under_review` or `approved` while an identity record it references is rejected. No model changes.
 
 ## 0.193.0 - 2026-12-04
 

@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.240.0 - 2026-12-05
+## 0.241.0 - 2026-12-05
 
-The `tckdb-schemas` window moves to `<0.195`. No client behaviour changed.
+The `tckdb-schemas` window moves to `<0.198`. No client behaviour changed.
+
+## 0.239.1 - 2026-12-05
+
+The `tckdb-schemas` window moves to `<0.195`. `rejection_codes` gains `identity_record_rejected`.
 
 ## 0.239.0 - 2026-12-04
 

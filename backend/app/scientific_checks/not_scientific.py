@@ -51,6 +51,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'reaction_family_conflict': 'A reaction-family label assigned by a tool and disagreeing with the stored one; a classification, not a position.',
     'reaction_family_near_match': _R18,
     'approved_record_basis_lost': 'Review workflow: an approved record no longer has the files approval needed; which records hold a status, not a value.',
+    'identity_record_rejected': 'Review workflow: a record cannot be reopened or approved on an identity record that is still rejected.',
     'reference_record_not_approvable': 'Review workflow: which records may be approved, by the files behind them.',
     'submission_has_no_approvable_record': 'Review workflow: no record of the submission may be approved.',
     'record_not_found': 'Review workflow: the record does not exist.',

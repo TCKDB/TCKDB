@@ -8,13 +8,17 @@ that something outside the submission still uses.
 
 "Uses" is read from the schema, not from which route linked what:
 
-* another submission's ``submission_record_link`` to the record,
+* another submission's ``submission_record_link`` to the record, unless that
+  submission is rejected,
 * a release selection that names the record as its candidate or its subject, or
 * a row that references the record and whose owning record this submission does
   not link (a thermo record of the entry, a reaction entry the species
-  participates in, a kinetics record naming it as bath gas, ...). An owning
-  identity record that no submission links counts only if it is used outside the
-  submission in turn.
+  participates in, a kinetics record naming it as bath gas, ...), unless the
+  owning record is rejected. What holds the record is the owner's own review
+  status: an owner that is not rejected holds it, whichever submissions link
+  the owner, a rejected one among them. An owning identity record that no
+  submission links at all counts only if it is used outside the submission in
+  turn.
 
 :data:`IDENTITY_REFERENCES` lists every referencing foreign-key column with the
 record that owns the referencing row. :data:`IDENTITY_ATTRIBUTE_COLUMNS` lists
@@ -37,8 +41,9 @@ from sqlalchemy import ColumnElement, FromClause, exists, literal, or_, select, 
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models.common import SubmissionRecordType
-from app.db.models.submission import SubmissionRecordLink
+from app.db.models.common import RecordReviewStatus, SubmissionRecordType, SubmissionStatus
+from app.db.models.record_review import RecordReview
+from app.db.models.submission import Submission, SubmissionRecordLink
 from app.services.record_review import RecordRef
 
 T = SubmissionRecordType
@@ -234,7 +239,26 @@ def _owner(reference: IdentityReference) -> tuple[FromClause, ColumnElement[int]
     return joined, parent.c[parent_owner_column], table.c[reference.column]
 
 
+def _is_rejected(record_type: SubmissionRecordType, record_id: ColumnElement[int]) -> ColumnElement[bool]:
+    """Whether the record's review row says ``rejected``; a record without a review row is not."""
+    review = RecordReview.__table__.alias()
+    return exists(
+        select(literal(1))
+        .select_from(review)
+        .where(
+            review.c.record_type == record_type,
+            review.c.record_id == record_id,
+            review.c.status == RecordReviewStatus.rejected,
+        )
+    )
+
+
 def _linked_by_any_submission(record_type: SubmissionRecordType, record_id: ColumnElement[int]) -> ColumnElement[bool]:
+    """Whether any submission links the record, whatever the submission's status.
+
+    The record's own review status decides whether it holds what it references (see ``_uses``); a link only
+    separates a deposited record from one a route created without linking it.
+    """
     link = SubmissionRecordLink.__table__.alias()
     return exists(
         select(literal(1))
@@ -259,7 +283,10 @@ def _uses(
     for reference in IDENTITY_REFERENCES[record_type]:
         source, owner_id, referencing = _owner(reference)
         owner_type = reference.owner_type
-        conditions: list[ColumnElement[bool]] = [owner_id.not_in(members.get(owner_type, set()))]
+        conditions: list[ColumnElement[bool]] = [
+            owner_id.not_in(members.get(owner_type, set())),
+            ~_is_rejected(owner_type, owner_id),
+        ]
         if owner_type in IDENTITY_RECORD_TYPES and owner_type not in path:
             conditions.append(
                 or_(
@@ -277,6 +304,23 @@ def _uses(
     return uses
 
 
+def identity_records_held_by(session: Session, *, record_type: SubmissionRecordType, record_id: int) -> set[_RecordKey]:
+    """The identity records the record references, each as ``(record type, id)``.
+
+    The inverse of :data:`IDENTITY_REFERENCES`: every referencing column whose owner is this record, followed to the
+    identity record it names. Only identity records the owner itself references; the lookup does not descend.
+    """
+    held: set[_RecordKey] = set()
+    for identity_type, references in IDENTITY_REFERENCES.items():
+        for reference in references:
+            if reference.owner_type is not record_type:
+                continue
+            source, owner_id, referencing = _owner(reference)
+            statement = select(referencing).select_from(source).where(owner_id == record_id, referencing.is_not(None))
+            held.update((identity_type, value) for (value,) in session.execute(statement.distinct()))
+    return held
+
+
 def identity_records_in_use(
     session: Session,
     *,
@@ -287,7 +331,8 @@ def identity_records_in_use(
 
     ``targets`` are the submission's linked records. A use is another
     submission's link, a release selection, or a referencing row whose owner the
-    submission does not link. A record found in use stops counting as the submission's own, so the
+    submission does not link; a rejected submission's link and a rejected owner
+    are not uses. A record found in use stops counting as the submission's own, so the
     records it references are kept with it (a species entry with its conformer
     group); the lookup repeats until nothing more is found.
 
@@ -313,11 +358,15 @@ def identity_records_in_use(
             if not ids:
                 continue
             link = SubmissionRecordLink.__table__.alias()
+            linking = Submission.__table__.alias()
             selects = [
-                select(link.c.record_id).where(
+                select(link.c.record_id)
+                .select_from(link.join(linking, linking.c.id == link.c.submission_id))
+                .where(
                     link.c.record_type == record_type,
                     link.c.record_id.in_(ids),
                     link.c.submission_id != submission_id,
+                    linking.c.status != SubmissionStatus.rejected,
                 )
             ]
             for source, referencing, conditions in _uses(record_type, current, frozenset({record_type})):
@@ -336,5 +385,6 @@ __all__ = [
     "TYPED_POINTER_ANNOTATIONS",
     "TYPED_POINTER_USES",
     "IdentityReference",
+    "identity_records_held_by",
     "identity_records_in_use",
 ]

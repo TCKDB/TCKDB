@@ -2959,6 +2959,20 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "context carries records, each with record_type, record_ref "
                 "and the evidence_basis the record would be left with."
             )),
+    ApiCode("identity_record_rejected", 409, Surface.message_prefix,
+            "backend/app/services/record_review.py",
+            shape=Shape.relationship,
+            note=(
+                "PATCH /record-reviews moving a record to under_review "
+                "or approved, from any status, while an identity record it "
+                "references (a species entry, conformer group, reaction "
+                "entry, ...) is "
+                "rejected. Nothing is written; reopen those identity records "
+                "first, each on its own, since neither a reopening nor an "
+                "approval reaches them. context carries record_type, "
+                "record_ref and identity_records, each with record_type and "
+                "record_ref, sorted."
+            )),
     ApiCode("reference_record_not_approvable", 409, Surface.message_prefix,
             "backend/app/services/record_review.py",
             shape=Shape.relationship,

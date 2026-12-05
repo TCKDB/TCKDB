@@ -169,6 +169,7 @@ class Kinetics(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
         BigInteger,
         ForeignKey("reaction_entry.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
+        index=True,
     )
     scientific_origin: Mapped[ScientificOriginKind] = mapped_column(
         SAEnum(ScientificOriginKind, name="scientific_origin_kind"),

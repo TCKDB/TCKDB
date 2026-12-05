@@ -130,6 +130,7 @@ class Thermo(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
         BigInteger,
         ForeignKey("species_entry.id", deferrable=True, initially="IMMEDIATE"),
         nullable=False,
+        index=True,
     )
 
     scientific_origin: Mapped[ScientificOriginKind] = mapped_column(
