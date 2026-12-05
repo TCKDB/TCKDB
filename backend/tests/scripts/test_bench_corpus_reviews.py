@@ -42,12 +42,14 @@ def test_the_product_types_are_the_applications() -> None:
 def test_product_rows_carry_a_basis_and_are_never_written_approved() -> None:
     rows, intended = _rows()
     columns = build_corpus.REVIEW_COLUMNS
-    assert columns[-1] == "evidence_basis"
+    assert columns[-2:] == ["evidence_basis", "evidence_gaps"]
     products = [dict(zip(columns, row, strict=True)) for row in rows if row[1] in build_corpus.PRODUCT_REVIEW_TYPES]
     others = [dict(zip(columns, row, strict=True)) for row in rows if row[1] not in build_corpus.PRODUCT_REVIEW_TYPES]
 
     assert len(products) == 800
     assert {row["evidence_basis"] for row in products} == {"none"}
+    assert {tuple(row["evidence_gaps"]) for row in products} == {()}
+    assert {row["evidence_gaps"] for row in others} == {None}
     assert "approved" not in {row["status"] for row in products}
     assert {row["evidence_basis"] for row in others} == {None}
     assert "approved" in {row["status"] for row in others}
@@ -75,8 +77,8 @@ def test_only_a_backed_drawn_approval_is_made_and_every_product_row_is_stamped(d
     for statmech in (backed, unbacked, undrawn):
         db_session.execute(
             text(
-                "INSERT INTO record_review (record_type, record_id, status, evidence_basis) "
-                "VALUES ('statmech', :id, 'not_reviewed', 'none')"
+                "INSERT INTO record_review (record_type, record_id, status, evidence_basis, evidence_gaps) "
+                "VALUES ('statmech', :id, 'not_reviewed', 'none', '{}')"
             ),
             {"id": statmech.id},
         )
@@ -112,7 +114,7 @@ def test_every_copy_into_record_review_names_the_basis_column() -> None:
             source = path.read_text(encoding="utf-8")
             for match in re.finditer(r"COPY\s+record_review\s*\(([^)]*)\)", source):
                 found += 1
-                assert "evidence_basis" in match.group(1), path
+                assert "evidence_basis" in match.group(1) and "evidence_gaps" in match.group(1), path
             for match in re.finditer(r"_copy\(\s*conn,\s*\"record_review\",\s*([A-Za-z_\[][^,\n]*)", source):
                 found += 1
                 assert match.group(1).strip() == "REVIEW_COLUMNS", path

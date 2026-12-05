@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import text
 
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from app.db.models.record_review import RecordReview
+from tests.services.scientific_read._backing import back_with_outputs, review_basis
 from tests.services.scientific_read._factories import (
+    _ensure_reviewer,
     make_species,
     make_species_entry,
     make_thermo_scalar,
@@ -34,12 +38,24 @@ def _entry(session):
 
 
 def _approved_thermo(session, *, target: bool, backed: bool):
-    """A thermo approved on its output logs; ``backed=False`` then takes the logs away, as an edit outside the API would."""
+    """A thermo approved on its output logs; the preflight reads what it carries now, so ``target=False`` and
+    ``backed=False`` leave out what an edit outside the API would have taken away."""
     thermo = make_thermo_scalar(session, species_entry=_entry(session))
+    back_with_outputs(session, T.thermo, thermo.id)
     if not target:
         session.execute(text("UPDATE thermo SET thermodynamic_target_kind = NULL WHERE id = :i"), {"i": thermo.id})
         session.expire_all()
-    set_review(session, record_type=T.thermo, record_id=thermo.id, status=RecordReviewStatus.approved)
+    session.add(
+        RecordReview(
+            record_type=T.thermo,
+            record_id=thermo.id,
+            status=RecordReviewStatus.approved,
+            reviewed_by=_ensure_reviewer(session),
+            reviewed_at=datetime.now(timezone.utc),
+            **review_basis(session, T.thermo, thermo.id, backed=False),
+        )
+    )
+    session.flush()
     if not backed:
         session.execute(
             text(

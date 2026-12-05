@@ -14,6 +14,7 @@ from app.db.models.common import (
     SubmissionAuditEventKind,
     SubmissionKind,
     SubmissionRecordType,
+    ThermoTargetKind,
 )
 from app.db.models.submission import SubmissionAuditEvent
 from app.services.artifact_persistence import persist_artifact_batch
@@ -279,7 +280,9 @@ def test_the_review_row_and_the_product_read_carry_the_gaps(client, db_session, 
     login_as(_api_curator_user)
     gapped = _gapped_thermo(db_session)
     ensure_record_review(db_session, record_type=T.thermo, record_id=gapped.id)
-    clean = make_thermo_scalar(db_session, species_entry=_entry(db_session))
+    clean = make_thermo_scalar(
+        db_session, species_entry=_entry(db_session), thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble
+    )
     ensure_record_review(db_session, record_type=T.thermo, record_id=clean.id)
 
     resp = client.patch(f"/api/v1/record-reviews/thermo/{gapped.id}", json={"status": "under_review"})

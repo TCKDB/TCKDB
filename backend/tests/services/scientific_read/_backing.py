@@ -50,8 +50,22 @@ def _calc(session: Session, *, type_: CalculationType, entry: int | None = None,
 
 
 def store_energies(session: Session, calculation_ids) -> None:
-    """Give each single point, optimisation and composite among the calculations an energy value unless it has one."""
+    """Give each single point, optimisation and composite among the calculations an energy value unless it has one.
+
+    A calculation that was approved is frozen and is left as it is.
+    """
     ids = sorted({i for i in calculation_ids if i is not None})
+    if ids:
+        frozen = {
+            row[0]
+            for row in _rows(
+                session,
+                "SELECT record_id FROM record_review WHERE record_type = 'calculation' AND record_id = ANY(:ids) "
+                "AND first_approved_at IS NOT NULL",
+                ids=ids,
+            )
+        }
+        ids = [i for i in ids if i not in frozen]
     if not ids:
         return
     session.execute(
@@ -84,8 +98,11 @@ def store_energies(session: Session, calculation_ids) -> None:
     session.flush()
 
 
-def log_calculations(session: Session, calculation_ids) -> None:
-    """Give each calculation an output log and an energy unless it has them; an assembled composite through its inputs."""
+def log_calculations(session: Session, calculation_ids, *, energies: bool = True) -> None:
+    """Give each calculation an output log and an energy unless it has them; an assembled composite through its inputs.
+
+    ``energies=False`` leaves a calculation without an energy as it is.
+    """
     from app.db.models.calculation import CalculationArtifact
 
     ids = sorted({i for i in calculation_ids if i is not None})
@@ -102,7 +119,8 @@ def log_calculations(session: Session, calculation_ids) -> None:
         )
     ]
     ids = sorted(set(ids) | set(inputs))
-    store_energies(session, ids)
+    if energies:
+        store_energies(session, ids)
     logged = {
         row[0]
         for row in _rows(
@@ -497,11 +515,23 @@ def back_with_outputs(session: Session, record_type: SubmissionRecordType, recor
 
     Call before the record is approved: a record that was ever approved is frozen.
 
+    A thermo that states no thermodynamic target is given ``equilibrium_ensemble``, so the record has no named gap:
+    approval refuses one that has.
+
     :returns: the derived basis, always the top value.
     :raises AssertionError: the record cannot be backed, or is not at the top basis afterwards.
     """
     assert record_type in PRODUCT_RECORD_TYPES, f"{record_type.value} records carry no evidence basis"
     session.flush()
+    if record_type is SubmissionRecordType.thermo:
+        session.execute(
+            text(
+                "UPDATE thermo SET thermodynamic_target_kind = CAST('equilibrium_ensemble' AS thermo_target_kind) "
+                "WHERE id = :i AND thermodynamic_target_kind IS NULL"
+            ),
+            {"i": record_id},
+        )
+        session.expire_all()
     last = _rows(session, "SELECT coalesce(max(id), 0) FROM calculation")[0][0]
     if derive_basis(session, record_type, [record_id]).get(record_id) is not TOP:
         if record_type in (SubmissionRecordType.statmech, SubmissionRecordType.thermo):

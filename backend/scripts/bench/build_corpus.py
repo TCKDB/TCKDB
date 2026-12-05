@@ -381,6 +381,7 @@ PRODUCT_REVIEW_TYPES = frozenset({"statmech", "thermo", "kinetics", "transport",
 
 REVIEW_COLUMNS = [
     "id", "record_type", "record_id", "status", "reviewed_by", "reviewed_at", "created_at", "evidence_basis",
+    "evidence_gaps",
 ]
 
 
@@ -415,7 +416,10 @@ def plan_review_rows(
                 intended.setdefault(record_type, []).append((record_id, reviewer))
                 status, reviewer, reviewed_at = "not_reviewed", None, None
             rows.append(
-                (review_id, record_type, record_id, status, reviewer, reviewed_at, base_time, "none" if product else None)
+                (
+                    review_id, record_type, record_id, status, reviewer, reviewed_at, base_time,
+                    "none" if product else None, [] if product else None,
+                )
             )
     return rows, intended
 

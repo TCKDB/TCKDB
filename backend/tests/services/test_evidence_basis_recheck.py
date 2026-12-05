@@ -21,6 +21,7 @@ from app.db.models.common import (
     StatmechCalculationRole,
     SubmissionRecordType,
     ThermoCalculationRole,
+    ThermoTargetKind,
 )
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services import artifact_persistence, evidence_basis
@@ -158,7 +159,12 @@ class _Statmech:
         attach_statmech_source_calculation(
             session, statmech=self.statmech, calculation=self.freq, role=StatmechCalculationRole.freq
         )
-        self.thermo = make_thermo_scalar(session, species_entry=self.entry, statmech_id=self.statmech.id)
+        self.thermo = make_thermo_scalar(
+            session,
+            species_entry=self.entry,
+            statmech_id=self.statmech.id,
+            thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble,
+        )
         _deposit(session, (T.statmech, self.statmech.id), (T.thermo, self.thermo.id))
 
 
@@ -872,7 +878,9 @@ class _TwoBasins:
     def __init__(self, session):
         self.entry = _entry(session)
         (self.group_a, self.obs_a), (self.group_b, self.obs_b) = _basin(session, self.entry), _basin(session, self.entry)
-        self.thermo = make_thermo_scalar(session, species_entry=self.entry)
+        self.thermo = make_thermo_scalar(
+            session, species_entry=self.entry, thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble
+        )
         for type_, observation, role in (
             (CalculationType.sp, self.obs_a, ThermoCalculationRole.sp),
             (CalculationType.freq, self.obs_b, ThermoCalculationRole.freq),

@@ -65,10 +65,10 @@ def _gaps(session, thermo) -> tuple[EvidenceGap, ...]:
 
 def test_thermo_without_a_target_has_the_target_gap(db_session) -> None:
     thermo = make_thermo_scalar(db_session, species_entry=_entry(db_session))
-    assert _gaps(db_session, thermo) == ()
-    thermo.thermodynamic_target_kind = None
-    db_session.flush()
     assert _gaps(db_session, thermo) == (TARGET,)
+    thermo.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
+    db_session.flush()
+    assert _gaps(db_session, thermo) == ()
 
 
 def test_a_stated_equilibrium_target_is_no_gap(db_session) -> None:
@@ -155,7 +155,9 @@ def test_every_gap_code_has_a_registry_entry() -> None:
 
 
 def test_gaps_are_read_from_the_record_not_from_its_warnings(db_session) -> None:
-    clean = make_thermo_scalar(db_session, species_entry=_entry(db_session))
+    clean = make_thermo_scalar(
+        db_session, species_entry=_entry(db_session), thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble
+    )
     gapped = _thermo(db_session, target=None)
     # A warning about the very field a gap names, on the record without the gap.
     store_deposit_warnings(
@@ -172,7 +174,9 @@ def test_gaps_are_read_from_the_record_not_from_its_warnings(db_session) -> None
 
 def test_the_stamp_writes_the_gaps_beside_the_basis(db_session) -> None:
     gapped = _thermo(db_session, target=None)
-    clean = make_thermo_scalar(db_session, species_entry=_entry(db_session))
+    clean = make_thermo_scalar(
+        db_session, species_entry=_entry(db_session), thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble
+    )
     statmech = make_statmech(db_session, species_entry=_entry(db_session))
     for record_type, record in ((T.thermo, gapped), (T.thermo, clean), (T.statmech, statmech)):
         ensure_record_review(db_session, record_type=record_type, record_id=record.id)
