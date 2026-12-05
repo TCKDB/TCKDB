@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Rejected records no longer hold an identity record (Unreleased)
+
+- **Behaviour:** when a submission is rejected (or a superseded submission is deprecated), an identity record it links (species entry, reaction entry, conformer group, ...) is kept only while something else uses it. A record that is not rejected holds the identity records it references, whichever submissions link it, including a rejected one; a rejected record holds nothing. Another submission's link holds the record unless that submission is rejected. Rejecting the second of two deposits that share a species entry now rejects the entry when the first deposit was rejected, instead of listing it in `skipped_records` for good.
+- **Reopening:** `PATCH /record-reviews/{type}/{id}` moving a record to `under_review` or `approved`, from any status (`deprecated` included), is refused with 409 `identity_record_rejected` while an identity record it references is rejected; `deprecated` itself stays open. `context` carries `record_type`, `record_ref` and `identity_records` (each with `record_type` and `record_ref`); reopen those first, each on its own. Neither a reopening nor an approval reaches another record.
+- **Schema and migration:** new revision `f1a7c3e9b5d4`, on `c9f3b7a1e5d2`: indexes `ix_thermo_species_entry_id`, `ix_statmech_species_entry_id`, `ix_transport_species_entry_id`, `ix_kinetics_reaction_entry_id` and `ix_reaction_entry_structure_participant_species_entry_id`, the columns the lookup filters. They are built with `CREATE INDEX CONCURRENTLY`, so the revision commits on its own and no write is blocked; a failed build is repaired by running the upgrade again. The downgrade drops them concurrently. No data change, no new environment variable. `tckdb_deploy.sh` also prints the live `alembic current` when a migration fails, since earlier revisions may already be applied.
+- `tckdb-schemas` 0.194.0 and `tckdb-client` 0.239.1 carry the new refusal code.
+
 ## Release records state the seeded family, the depositor's text and the surface key (Unreleased)
 
 - **Dataset release format 2.** In a release record, the reaction of a subject carries `reaction_family`, the seeded family the reaction entry resolved to (`null` when it names none), and `depositor_supplied`, `{reaction_family, reaction_family_source_note}`, the family text the depositor typed when that is not the seeded name (`null` otherwise). The raw depositor text is no longer written under `reaction_family`. The `subject` block of a network record carries `surface_key`.
