@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.198.0 - 2026-12-05
+
+- New subpackage `tckdb_schemas.chemistry`, behind the extra `tckdb-schemas[chem]` (RDKit `>=2024.3`). It holds the rule that decides a species' thermodynamic target from its structure, so a producer runs the code the server runs. `thermo_target_from_structure(mol_or_smiles, *, rotor_facts=None)` returns a `ThermoTarget(kind, branch, source)`: a rotor the statmech used gives `equilibrium_ensemble`; rotors the statmech left unused give `single_conformer`; no rotor and no ring gives `equilibrium_ensemble`; a ring and no rotor gives `single_conformer`. `RotorFacts(rotors_used, rotor_scans)` carries what the producer's run shows, and `source` is `arc_facts` when those facts decided the target and `structure` when the molecule did. `structural_rotor_count` and `resonance_forms` are exported beside it. Importing `tckdb_schemas` needs no RDKit; importing `tckdb_schemas.chemistry` without it raises an ImportError that names the extra. No model changes.
+
 ## 0.197.0 - 2026-12-05
 
 - The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`, unless it restates the deposit's own warning, whose field it keeps. No model changes.
