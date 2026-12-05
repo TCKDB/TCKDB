@@ -97,9 +97,26 @@ payload = ComputedSpeciesUploadRequest.model_validate(data)
 wire = payload.model_dump(mode="json", exclude_none=True)
 ```
 
+## Chemistry rules (optional)
+
+The rule that decides a species' thermodynamic target from its structure is
+shared with the in-tree ARC builder, so a producer can run the same code. It needs RDKit:
+
+```bash
+pip install "tckdb-schemas[chem]"
+```
+
+```python
+from tckdb_schemas.chemistry import RotorFacts, thermo_target_from_structure
+
+target = thermo_target_from_structure("CCCC", rotor_facts=RotorFacts(rotors_used=3, rotor_scans=3))
+target.kind, target.source  # ("equilibrium_ensemble", "producer_facts")
+```
+
 ## Boundary
 
 `tckdb_schemas` must not import FastAPI, SQLAlchemy, Alembic, RDKit, or
-any backend `app.*` module. The package depends only on `pydantic` plus
-the standard library. The boundary is enforced by
+any backend `app.*` module, except under `tckdb_schemas/chemistry`, which
+imports RDKit and is reached only by importing it. The package depends only
+on `pydantic` plus the standard library. The boundary is enforced by
 `tests/test_import_boundaries.py`.

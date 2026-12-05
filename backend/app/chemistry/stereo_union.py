@@ -31,6 +31,7 @@ import numpy as np
 from rdkit import Chem
 from rdkit.Chem import rdCIPLabeler, rdMolTransforms
 from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions
+from tckdb_schemas.chemistry.constitution import canonical_atom_order, renumbered
 
 from app.api.error_contract import CodedValueError
 from app.chemistry import resonance, stereo
@@ -466,15 +467,15 @@ def _entry_frame(drawn: Chem.Mol, display: Chem.Mol, multiplicity: int) -> Entry
     anchor_marked = None if to_anchor is None else _apply_anchor(drawn, anchor_mol, to_anchor)
     if anchor_marked is None:
         # The deposit does not lay onto the stored drawing: read it on its own representative.
-        order = stereo.canonical_atom_order(drawn)
-        drawn = stereo.renumbered(drawn, order)
+        order = canonical_atom_order(drawn)
+        drawn = renumbered(drawn, order)
         own = resonance.resonance_representative(drawn)
         return EntryFrame(stereo.frame_from_mol(own), drawn, None, order=tuple(order))
     # Everything below runs on the canonical atom order of the anchored drawing, so it is a function of the molecule.
-    order = stereo.canonical_atom_order(anchor_marked)
+    order = canonical_atom_order(anchor_marked)
     position = {old: new for new, old in enumerate(order)}
-    drawn = stereo.renumbered(drawn, order)
-    anchor_marked = stereo.renumbered(anchor_marked, order)
+    drawn = renumbered(drawn, order)
+    anchor_marked = renumbered(anchor_marked, order)
     assert to_anchor is not None
     to_anchor = {position[a]: b for a, b in to_anchor.items()}
     base = stereo.frame_from_mol(anchor_marked)

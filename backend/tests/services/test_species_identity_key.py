@@ -197,13 +197,13 @@ def test_the_cap_does_not_change_the_key_and_adds_no_warning(monkeypatch):
     from app.services.upload_reconciliation import species_identity_warnings
 
     before = identity_key_of_smiles("C=C(C)[O]")
-    monkeypatch.setattr("app.chemistry.resonance.MAX_FORMS", 1)
+    monkeypatch.setattr("tckdb_schemas.chemistry.resonance.MAX_FORMS", 1)
     assert identity_key_of_smiles("C=C(C)[O]") == before == identity_key_of_smiles("[CH2]C(C)=O")
     assert not [w for w in species_identity_warnings(_payload("C=C(C)[O]", 2)) if "enumerated" in w.code]
 
 
 def test_capped_drawing_is_stored_as_submitted_and_found_by_the_other(db_session, monkeypatch):
-    monkeypatch.setattr("app.chemistry.resonance.MAX_FORMS", 1)
+    monkeypatch.setattr("tckdb_schemas.chemistry.resonance.MAX_FORMS", 1)
     first = resolve_species(db_session, _payload("C=C(C)[O]", 2))
     assert first.smiles == "C=C(C)[O]"
     assert resolve_species(db_session, _payload("[CH2]C(C)=O", 2)).id == first.id

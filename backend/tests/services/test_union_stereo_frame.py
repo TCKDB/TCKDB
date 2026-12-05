@@ -857,7 +857,8 @@ def test_an_anchor_match_past_its_cap_states_the_symmetric_elements_unknown_and_
 
 
 def test_a_resonance_enumeration_past_its_cap_says_why(monkeypatch):
-    from app.chemistry import resonance
+    from tckdb_schemas.chemistry import resonance
+
     from app.services.species_resolution import stereo_unresolved_warning
 
     smiles = "C[CH]c1ccccc1C"

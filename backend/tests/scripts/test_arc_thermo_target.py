@@ -407,6 +407,32 @@ def test_a_torsion_the_statmech_treats_as_a_rotor_gives_the_equilibrium_ensemble
     assert species_thermo_target(species)[1] == {"kind": "single_conformer", "conformer_key": "s_conf"}
 
 
+def test_the_builder_reports_no_delocalised_scans_so_an_allyl_radicals_unused_scans_decide():
+    """The package rule gives the ensemble when the scans are on delocalised bonds; the builder cannot say they are."""
+    from tckdb_schemas.chemistry import RotorFacts, thermo_target_from_structure
+
+    scans = [{"key": "s_scan_1", "type": "scan"}, {"key": "s_scan_2", "type": "scan"}]
+    species = _species("[CH2]C=C", calculations=scans, statmech={"torsions": []})
+    assert species_thermo_target(species) == (
+        "rotors, none used by the statmech",
+        {"kind": "single_conformer", "conformer_key": "s_conf"},
+    )
+    reported = thermo_target_from_structure("[CH2]C=C", rotor_facts=RotorFacts(0, 2, delocalised_scans=2))
+    assert reported.kind == "equilibrium_ensemble"
+
+
+def test_a_torsion_treated_by_density_of_states_is_a_rotor_the_statmech_used():
+    torsions = [{"torsion_index": i, "treatment_kind": "hindered_rotor_dos"} for i in (1, 2, 3)]
+    species = _species("CCCC", statmech={"torsions": torsions})
+    assert species_thermo_target(species) == ("rotor scan used by the statmech", {"kind": "equilibrium_ensemble"})
+
+
+def test_a_rigid_top_or_a_torsion_with_no_treatment_is_not_a_rotor_the_statmech_used():
+    for torsion in ({"torsion_index": 1, "treatment_kind": "rigid_top"}, {"torsion_index": 1}):
+        species = _species("CC", statmech={"torsions": [torsion]})
+        assert species_thermo_target(species)[1] == {"kind": "single_conformer", "conformer_key": "s_conf"}
+
+
 def test_a_species_with_no_smiles_or_no_nameable_conformer_is_refused():
     with pytest.raises(ValueError, match="does not parse"):
         species_thermo_target(_species(""))
@@ -414,3 +440,29 @@ def test_a_species_with_no_smiles_or_no_nameable_conformer_is_refused():
         species_thermo_target({**_species("CC"), "conformers": [{"key": "a"}, {"key": "b"}]})
     with pytest.raises(Undecided, match="0 conformers"):
         species_thermo_target({**_species("CC"), "conformers": []})
+
+
+def test_the_backend_runs_the_package_rule_and_keeps_no_copy_of_it():
+    """The server, the scripts and an adapter run one rule: the names here are the package's own objects."""
+    from tckdb_schemas.chemistry import resonance as shared_resonance
+    from tckdb_schemas.chemistry import rotors, thermo_target
+
+    from app.chemistry import resonance as backend_resonance
+    from scripts.arc_ingestion import thermo_target as script
+
+    assert script.structural_rotor_count is rotors.structural_rotor_count
+    assert script.ROTOR_TREATMENTS is thermo_target.ROTOR_TREATMENTS
+    assert script.BRANCH_SCAN_USED is thermo_target.BRANCH_SCAN_USED
+    assert script.BRANCH_ROTORS_UNUSED is thermo_target.BRANCH_ROTORS_UNUSED
+    assert script.BRANCH_RIGID_ACYCLIC is thermo_target.BRANCH_RIGID_ACYCLIC
+    assert script.BRANCH_RING is thermo_target.BRANCH_RING
+    assert backend_resonance.resonance_forms is shared_resonance.resonance_forms
+    assert backend_resonance.kekulized is shared_resonance.kekulized
+
+
+def test_the_script_takes_its_target_from_the_package_rule():
+    from tckdb_schemas.chemistry import RotorFacts, thermo_target_from_structure
+
+    for smiles, used, scans in (("CCCC", 3, 3), ("CC", 0, 1), ("C", 0, 0), ("C1CC1", 0, 0), ("C=CC=C", 0, 0)):
+        decided = thermo_target_from_structure(smiles, rotor_facts=RotorFacts(used, scans))
+        assert arc_thermo_target(smiles, rotors_used=used, rotor_scans=scans) == (decided.branch, decided.kind)

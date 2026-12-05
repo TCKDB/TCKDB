@@ -65,7 +65,7 @@ jobs:
 
       - name: Install worktree schemas, client, and test dependencies
         run: |
-          python -m pip install -e schemas/python/tckdb-schemas
+          python -m pip install -e "schemas/python/tckdb-schemas[chem]"
           python -m pip install -e "clients/python[test,notebook]"
 
       # Two invocations, not one. `testpaths = ["tests"]` in
