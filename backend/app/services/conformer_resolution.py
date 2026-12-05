@@ -85,7 +85,13 @@ from app.services.conformer_basin_store import (
     refresh_group_shape,
     stored_group_shape,
 )
-from app.services.deposit_warnings import insert_record_warning, note_warning_subject
+from app.services.deposit_warnings import (
+    current_record_warnings,
+    insert_record_warning,
+    note_warning_subject,
+    record_warning_hash,
+    retire_record_warning,
+)
 from app.services.record_review import RecordRef
 
 logger = logging.getLogger(__name__)
@@ -631,12 +637,13 @@ def store_repaired_wide_basin_warnings(
     observation of the deposits that owed it that defines a basin and now sits in the group the merge completed
     (the group of an observation in ``observation_ids``), when that basin is not a clique, gets the warning a merge
     made at deposit time gives, stored on its observation and on the submission that created it. A structure of the
-    same deposit in another group was warned live, or never touched by the merge, and gets nothing here; neither
-    does one that already holds this warning for its submission, whatever its field (it joined a wide basin when it was
-    deposited). Call it after the group shapes are written. Returns the warnings added.
+    same deposit in another group was warned live, or never touched by the merge, and gets nothing here. Call it
+    after the group shapes are written. Returns the warnings added.
 
-    The warning's field is ``geometry``: the observation does not keep the payload key of the conformer it came from,
-    so the path ``conformers['key'].geometry`` of the original deposit cannot be rebuilt.
+    A structure with no such warning gets one with the field ``geometry``: the observation does not keep the payload key
+    of the conformer it came from, so the path ``conformers['key'].geometry`` cannot be rebuilt. A structure that
+    already holds one from its deposit keeps that field: the row is restated with the merged basin's numbers and the
+    deposit's row is retired as ``superseded_by_recheck``, unless it already states them.
     """
     ids = sorted(set(observation_ids))
     if not ids:
@@ -651,34 +658,49 @@ def store_repaired_wide_basin_warnings(
             "AND o.conformer_group_id IN (SELECT conformer_group_id FROM conformer_observation WHERE id = ANY(:ids)) "
             "AND l.submission_id IN (SELECT submission_id FROM submission_record_link "
             "                         WHERE record_type = 'conformer_observation' AND record_id = ANY(:ids)) "
-            "AND NOT EXISTS (SELECT 1 FROM deposit_warning d WHERE d.record_type = 'conformer_observation' "
-            "                AND d.record_id = l.record_id AND d.submission_id = l.submission_id AND d.code = :code) "
             "ORDER BY l.record_id, l.submission_id"
         ),
-        {"ids": ids, "code": W_CONFORMER_BASIN_WIDE},
+        {"ids": ids},
     ).all()
     defining = defining_observation_ids(session, sorted({row.observation_id for row in rows}))
     added: list[UploadWarning] = []
     for row in rows:
         if row.observation_id not in defining:
             continue
-        warning = wide_basin_warning(
-            _stored_basin_shape(session, row.conformer_group_id, fallback_key=row.observation_id),
-            params,
-            defining=True,
-            field="geometry",
-        )
-        if warning is None:
-            continue
-        if insert_record_warning(
+        shape = _stored_basin_shape(session, row.conformer_group_id, fallback_key=row.observation_id)
+        standing = current_record_warnings(
             session,
             submission_id=row.submission_id,
             record_type=SubmissionRecordType.conformer_observation,
             record_id=row.observation_id,
-            warning=warning,
-            written_by=row.created_by,
-        ):
-            added.append(warning)
+            code=W_CONFORMER_BASIN_WIDE,
+        )
+        # A warning stored at deposit keeps its payload path and is restated with the merged basin's numbers.
+        for old_id, old_field, old_hash in standing or [(None, "geometry", None)]:
+            warning = wide_basin_warning(shape, params, defining=True, field=old_field)
+            if warning is None:
+                continue
+            stated = record_warning_hash(
+                submission_id=row.submission_id,
+                record_type=SubmissionRecordType.conformer_observation,
+                record_id=row.observation_id,
+                warning=warning,
+            )
+            if stated == old_hash:
+                continue
+            if insert_record_warning(
+                session,
+                submission_id=row.submission_id,
+                record_type=SubmissionRecordType.conformer_observation,
+                record_id=row.observation_id,
+                warning=warning,
+                written_by=row.created_by,
+            ):
+                added.append(warning)
+                if old_id is not None:
+                    retire_record_warning(
+                        session, old_id, reason="superseded_by_recheck", by_user_id=row.created_by
+                    )
     return added
 
 

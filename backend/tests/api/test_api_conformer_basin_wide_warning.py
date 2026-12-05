@@ -12,7 +12,7 @@ from sqlalchemy import select
 from tckdb_schemas.deposit_warning_messages import render_message
 
 from app.db.models.common import SubmissionRecordType
-from app.db.models.deposit_warning import DepositWarning
+from app.db.models.deposit_warning import DepositWarning, DepositWarningRetirement
 from app.db.models.species import ConformerGroup, ConformerObservation
 from app.db.models.submission import SubmissionRecordLink
 from app.services import conformer_resolution
@@ -52,6 +52,17 @@ def _post(client, degrees: float, calc_type: str = "opt") -> tuple[dict, list[di
 
 def _stored(client) -> list[DepositWarning]:
     return list(client._db_session.scalars(select(DepositWarning).where(DepositWarning.code == CODE)).all())
+
+
+def _retired_ids(client) -> dict[int, DepositWarningRetirement]:
+    rows = client._db_session.scalars(select(DepositWarningRetirement)).all()
+    return {row.deposit_warning_id: row for row in rows}
+
+
+def _current(client) -> list[DepositWarning]:
+    """The ``conformer_basin_wide`` rows that no retirement has withdrawn."""
+    retired = _retired_ids(client)
+    return [w for w in _stored(client) if w.id not in retired]
 
 
 def test_the_deposit_that_makes_a_basin_wide_is_warned_and_the_warning_is_stored_on_its_observation(client) -> None:
@@ -354,10 +365,87 @@ def test_a_structure_of_the_bridging_deposit_is_warned_once_whether_live_or_by_t
     _complete_the_owed_merges(client)
 
     rows: dict[int, list[DepositWarning]] = {}
-    for warning in _stored(client):
+    for warning in _current(client):
         rows.setdefault(warning.record_id, []).append(warning)
     assert sorted(rows) == ids, "every structure of the deposit is warned"
     assert {len(found) for found in rows.values()} == {1}, {k: [w.field for w in v] for k, v in rows.items()}
+
+
+@pytest.mark.parametrize("degrees", [[-18.0, -8.0, 10.0, 18.0], [-14.0, 10.0, 18.0, 46.0]])
+def test_a_structure_warned_live_states_the_merged_basins_numbers_after_the_repair(client, degrees) -> None:
+    _owed_merge_around_zero_and_thirty_six(client)
+    _, ids = _deposit_species(client, degrees)
+    live = {w.record_id: w for w in _stored(client)}
+    assert live and set(live) <= set(ids)
+
+    _complete_the_owed_merges(client)
+
+    current = {w.record_id: w for w in _current(client)}
+    assert sorted(current) == ids
+    assert {tuple(sorted(w.context.items())) for w in current.values()} == {
+        tuple(sorted(next(iter(current.values())).context.items()))
+    }, "every structure of the group states the same numbers"
+    assert {w.context["optimised_structures"] for w in current.values()} == {6}
+    angles = [*degrees, 0.0, 36.0]
+    assert {w.context["span_deg"] for w in current.values()} == {max(angles) - min(angles)}
+    for record_id, old in live.items():
+        assert current[record_id].field == old.field, "the payload path is kept"
+        assert current[record_id].id != old.id
+        retirement = _retired_ids(client)[old.id]
+        assert retirement.retired_reason_code == "superseded_by_recheck"
+        assert retirement.retired_by_user_id == old.written_by_user_id
+    assert {current[i].field for i in ids if i not in live} <= {"geometry"}
+
+    before = {w.id for w in _current(client)}
+    _complete_the_owed_merges(client)
+    assert {w.id for w in _current(client)} == before, "a second run changes nothing"
+
+
+def test_a_structure_linked_to_two_submissions_is_judged_per_submission(client) -> None:
+    from sqlalchemy import text
+    from tckdb_schemas.upload_warning import UploadWarning
+
+    from app.db.models.submission import Submission
+    from app.services import deposit_warnings
+    from tests.services._machine_review_job_support import make_submission
+
+    session = client._db_session
+    _owed_merge_around_zero_and_thirty_six(client)
+    _deposit_species(client, [10.0, 18.0])
+    bridge = session.scalar(
+        text("SELECT conformer_observation_id FROM conformer_group_merge_pending WHERE completed_at IS NULL")
+    )
+    first_submission = session.scalar(
+        select(SubmissionRecordLink.submission_id).where(
+            SubmissionRecordLink.record_type == SubmissionRecordType.conformer_observation,
+            SubmissionRecordLink.record_id == bridge,
+        )
+    )
+    creator = session.get(Submission, first_submission).created_by
+    other = make_submission(session, creator)
+    session.add(
+        SubmissionRecordLink(
+            submission_id=other.id, record_type=SubmissionRecordType.conformer_observation, record_id=bridge
+        )
+    )
+    session.flush()
+    other_field = "conformers['elsewhere'].geometry"
+    assert deposit_warnings.insert_record_warning(
+        session,
+        submission_id=other.id,
+        record_type=SubmissionRecordType.conformer_observation,
+        record_id=bridge,
+        warning=UploadWarning.from_code(field=other_field, code=CODE, context={"optimised_structures": 2}),
+        written_by=creator,
+    )
+
+    _complete_the_owed_merges(client)
+
+    mine = [w for w in _current(client) if w.record_id == bridge and w.submission_id == first_submission]
+    theirs = [w for w in _current(client) if w.record_id == bridge and w.submission_id == other.id]
+    assert [w.field for w in mine] == ["geometry"], "the first submission's own warning does not depend on the other's"
+    assert [w.field for w in theirs] == [other_field], "the other submission's warning is restated with its own field"
+    assert theirs[0].context["optimised_structures"] == mine[0].context["optimised_structures"] == 4
 
 
 def test_a_warning_added_after_the_deposit_is_stored_once_with_plain_sql(client) -> None:

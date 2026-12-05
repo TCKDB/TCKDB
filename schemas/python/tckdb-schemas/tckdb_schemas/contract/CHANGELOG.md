@@ -2,7 +2,7 @@
 
 ## 0.194.0 - 2026-12-05
 
-- The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`. No model changes.
+- The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`, unless it restates the deposit's own warning, whose field it keeps. No model changes.
 
 ## 0.193.0 - 2026-12-04
 

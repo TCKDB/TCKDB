@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.194.0 - 2026-12-05
 
-- The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`. No model changes.
+- The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`, unless it restates the deposit's own warning, whose field it keeps. No model changes.
 
 ### 0.193.0 - 2026-12-04
 
@@ -528,7 +528,7 @@ If your chemistry is legitimate: The deposit is accepted; send it as type compos
 
 The converged optimised structures of one conformer basin are all within the torsion matching tolerance of each other; an optimised structure deposited into a basin that is only linked in a chain is told so.
 
-If your chemistry is legitimate: The deposit is accepted and the basin is kept whole, nothing is split; a warning a repair adds after the deposit, completing a merge that was owed, has the bare field `geometry`, because the payload path of the original deposit is not stored.
+If your chemistry is legitimate: The deposit is accepted and the basin is kept whole, nothing is split; a warning a repair adds after the deposit, completing a merge that was owed, has the bare field `geometry` because the payload path is not stored, unless it restates the deposit's own warning, whose field it keeps.
 
 <a id="k-assert-bac-total-has-required-components"></a>
 

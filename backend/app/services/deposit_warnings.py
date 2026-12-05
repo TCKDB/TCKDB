@@ -67,7 +67,7 @@ from tckdb_schemas.deposit_warning_messages import field_keys
 from tckdb_schemas.upload_warning import UploadWarning
 
 from app.db.models.common import SubmissionRecordType as RT
-from app.db.models.deposit_warning import DepositWarning, DepositWarningRetirement
+from app.db.models.deposit_warning import RETIREMENT_REASONS, DepositWarning, DepositWarningRetirement
 from app.db.models.submission import Submission, SubmissionRecordLink
 
 logger = logging.getLogger(__name__)
@@ -501,6 +501,41 @@ def insert_record_warning(
         },
     ).scalar()
     return added is not None
+
+
+def record_warning_hash(*, submission_id: int | None, record_type: RT, record_id: int, warning: UploadWarning) -> str:
+    """The content hash the warning would be stored under for the submission and record."""
+    return _row(submission_id, _Target(record_type, record_id), warning, None)["content_hash"]
+
+
+def current_record_warnings(
+    session: Session, *, submission_id: int | None, record_type: RT, record_id: int, code: str
+) -> list[tuple[int, str, str]]:
+    """``(id, field, content_hash)`` of the warnings with ``code`` that this submission stored for the record and that no
+    retirement has withdrawn. Plain SQL, for the same reason as :func:`insert_record_warning`."""
+    rows = session.execute(
+        text(
+            "SELECT d.id, d.field, d.content_hash FROM deposit_warning d "
+            "WHERE d.record_type = CAST(:record_type AS submission_record_type) AND d.record_id = :record_id "
+            "AND d.submission_id IS NOT DISTINCT FROM :submission_id AND d.code = :code "
+            "AND NOT EXISTS (SELECT 1 FROM deposit_warning_retirement r WHERE r.deposit_warning_id = d.id) "
+            "ORDER BY d.id"
+        ),
+        {"record_type": record_type.value, "record_id": record_id, "submission_id": submission_id, "code": code},
+    ).all()
+    return [(row.id, row.field, row.content_hash) for row in rows]
+
+
+def retire_record_warning(session: Session, warning_id: int, *, reason: str, by_user_id: int | None) -> None:
+    """Withdraw a stored warning that a restated one replaces; reads then show only the replacement. Plain SQL."""
+    assert reason in RETIREMENT_REASONS, reason
+    session.execute(
+        text(
+            "INSERT INTO deposit_warning_retirement (deposit_warning_id, retired_reason_code, retired_by_user_id) "
+            "VALUES (:id, :reason, :by) ON CONFLICT ON CONSTRAINT uq_deposit_warning_retirement_warning DO NOTHING"
+        ),
+        {"id": warning_id, "reason": reason, "by": by_user_id},
+    )
 
 
 def _store_deposit_warnings(
