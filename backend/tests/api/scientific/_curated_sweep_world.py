@@ -213,6 +213,7 @@ def give_writable_thermo(session, w: SweepWorld) -> None:
         thermo = make_thermo_scalar(session, species_entry=w.extra[key])
         thermo.phase = "gas"
         thermo.reference_pressure_bar = 1.01325
+        thermo.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
         attach_thermo_nasa(session, thermo=thermo)
         set_review(
             session,

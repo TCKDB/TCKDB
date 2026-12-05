@@ -65,6 +65,7 @@ from app.services.scientific_read.export import (
 from app.services.scientific_read.mechanism_plan import (
     MechanismExport,
     canonical_energy_unit,
+    leave_out_thermo_outside_mechanism,
     refuse_export_without_species,
 )
 from app.services.scientific_read.ml_dataset import (
@@ -287,6 +288,9 @@ def mechanism_export(
 ) -> tuple[ExportRecordSet, MechanismExport]:
     """The record set of a mechanism request and the files ``serialize`` writes from it, or the request's refusal.
 
+    Thermo that is not the equilibrium ensemble with a stated enthalpy reference is left out and listed as a gap
+    before the one-record-per-species choice, so that choice is among the records the file can hold.
+
     :raises CodedValueError: 422 ``export_energy_unit_unknown``, ``export_selection_ambiguous``,
         ``export_ref_unmatched``, ``export_no_reaction_direction``, ``export_no_species_entry``, and for CHEMKIN
         ``export_chemkin_naming_policy_unsupported`` or ``export_chemkin_species_name_too_long``.
@@ -303,12 +307,14 @@ def mechanism_export(
         seed=seed,
         min_review_status=body.min_review_status,
     )
+    left_out = leave_out_thermo_outside_mechanism(record_set)
     resolve_single_records(
         record_set,
         thermo_refs=body.thermo_refs,
         transport_refs=body.transport_refs,
         kinetics_refs=body.kinetics_refs,
         include_transport=body.include_transport,
+        left_out_thermo_refs=left_out.thermo_refs,
     )
     options = caller_input(
         options_type,
@@ -321,7 +327,11 @@ def mechanism_export(
 
     def below_floor() -> int:
         """Selected species that have a thermo record, none of it at or above the floor."""
-        without = [r.species_entry.id for r in record_set.species_records if not r.thermos]
+        without = [
+            r.species_entry.id
+            for r in record_set.species_records
+            if not r.thermos and r.species_entry.id not in left_out.emptied_species_entry_ids
+        ]
         if not without:
             return 0
         return session.scalar(
@@ -329,7 +339,12 @@ def mechanism_export(
         )
 
     floor = body.min_review_status
-    refuse_export_without_species(result, floor=floor.value if floor is not None else None, below_floor=below_floor)
+    refuse_export_without_species(
+        result,
+        floor=floor.value if floor is not None else None,
+        below_floor=below_floor,
+        not_exportable=len(left_out.emptied_species_entry_ids),
+    )
     return record_set, result
 
 
