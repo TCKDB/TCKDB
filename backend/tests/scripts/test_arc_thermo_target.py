@@ -407,6 +407,20 @@ def test_a_torsion_the_statmech_treats_as_a_rotor_gives_the_equilibrium_ensemble
     assert species_thermo_target(species)[1] == {"kind": "single_conformer", "conformer_key": "s_conf"}
 
 
+def test_the_builder_reports_no_delocalised_scans_so_an_allyl_radicals_unused_scans_decide():
+    """The package rule gives the ensemble when the scans are on delocalised bonds; the builder cannot say they are."""
+    from tckdb_schemas.chemistry import RotorFacts, thermo_target_from_structure
+
+    scans = [{"key": "s_scan_1", "type": "scan"}, {"key": "s_scan_2", "type": "scan"}]
+    species = _species("[CH2]C=C", calculations=scans, statmech={"torsions": []})
+    assert species_thermo_target(species) == (
+        "rotors, none used by the statmech",
+        {"kind": "single_conformer", "conformer_key": "s_conf"},
+    )
+    reported = thermo_target_from_structure("[CH2]C=C", rotor_facts=RotorFacts(0, 2, delocalised_scans=2))
+    assert reported.kind == "equilibrium_ensemble"
+
+
 def test_a_torsion_treated_by_density_of_states_is_a_rotor_the_statmech_used():
     torsions = [{"torsion_index": i, "treatment_kind": "hindered_rotor_dos"} for i in (1, 2, 3)]
     species = _species("CCCC", statmech={"torsions": torsions})

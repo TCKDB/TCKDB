@@ -100,7 +100,7 @@ wire = payload.model_dump(mode="json", exclude_none=True)
 ## Chemistry rules (optional)
 
 The rule that decides a species' thermodynamic target from its structure is
-shared with the server, so a producer can run the same code. It needs RDKit:
+shared with the in-tree ARC builder, so a producer can run the same code. It needs RDKit:
 
 ```bash
 pip install "tckdb-schemas[chem]"
