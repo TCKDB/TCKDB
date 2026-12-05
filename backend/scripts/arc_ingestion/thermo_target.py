@@ -142,7 +142,8 @@ def _representative(mol: Chem.Mol, kept: list[Chem.Mol], fewest: int) -> Chem.Mo
     """The form a zwitterion's own charge separation is read from: the one written when it has the fewest charges.
 
     A form whose charge pairs avoid carbon (the O-N of a nitro group, the O-O of a Criegee intermediate) is preferred
-    to one that pairs a carbanion with a cation, which the same molecule also draws.
+    to one that pairs a carbanion with a cation, which the same molecule also draws. A form whose charges are not
+    bonded to each other (no pair at all) is skipped, written or not; when no form qualifies the first candidate is used.
     """
     candidates = ([mol] if _formal_charge(mol) == fewest else []) + kept
     for form in candidates:
@@ -194,12 +195,20 @@ def _bonding(mol: Chem.Mol) -> tuple[frozenset[frozenset[int]], frozenset[int]] 
 def structural_rotor_count(mol: Chem.Mol) -> int:
     """Rotatable single bonds outside any ring.
 
-    A bond counts when its two atoms each carry another atom and are not linear centres, and it is not
-    delocalised: an unpaired electron or a net charge spread over it makes it a double bond in some resonance form
-    (allyl, pentadienyl, benzyl, a radical centre next to C=O or C=N, an enolate). A neutral closed-shell molecule
-    has no such bond, however it is drawn. A molecule with too many forms to enumerate is read as written, and a
-    radical or ion loses only the bonds that join a radical centre, anion or carbon cation to an atom of a double
-    bond or an aromatic ring.
+    A bond counts when its two atoms each carry another atom and are not linear centres, and it is neither
+    delocalised nor an ylide bond. Delocalised: an unpaired electron or a net charge spread over it makes it double in
+    some resonance form with the fewest charges (allyl, pentadienyl, benzyl, a radical centre next to C=O or C=N, an
+    enolate, an allyl cation); a zwitterion's own anion-cation pairs stay where one form puts them. Ylide bond: a
+    cation bonded to an anion in a form with the fewest charges (the N-CH2 of an azomethine ylide, the N-O of a nitro
+    group). Nothing else removes a bond: a neutral closed-shell molecule is read from one form (the written one, or the
+    neutral form when it is written with charges and one exists), so butadiene, an amide and a Criegee intermediate
+    keep their conjugated single bonds. A phosphorus or sulfur ylide (``[P+]-[CH2-]``, ``[S+]-[CH2-]``) loses its P-C
+    or S-C bond, which keeps the count the same drawn charged or as P=C; that is a convention, not a claim that the bond
+    does not turn.
+
+    A molecule with too many forms to enumerate is read as written. It loses a bond that is not single, a bond that
+    joins a cation to an anion, and, if it is a radical or an ion, a bond from a radical centre, an anion or a carbon
+    cation (not one of a zwitterion's own pair) to an atom of a double bond or an aromatic ring.
 
     :param mol: A molecule with explicit hydrogens.
     """

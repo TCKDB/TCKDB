@@ -144,6 +144,13 @@ _NEUTRAL_ZWITTERIONS = [
     ("diazoacetone", 2, "CC(=O)[CH-][N+]#N"),
     ("vinyl nitrone, the vinyl-C bond turns", 2, "C=CC=[N+]([O-])C"),
     ("dinitrogen tetroxide, two cations bonded are not an ylide bond", 1, "[O-][N+](=O)[N+](=O)[O-]"),
+    ("vinylogous azomethine ylide, the N-C bonds", 2, "C=[N+](C)C=C[CH2-]"),
+    ("ethyl vinylogous azomethine ylide", 4, "CC=[N+](C)C=C[CH-]C"),
+    # A phosphorus or sulfur ylide loses its P-C or S-C bond, as it does drawn with P=C or S=C (a convention).
+    ("phosphonium methylide, charged", 3, "C[P+](C)(C)[CH2-]"),
+    ("phosphorane, drawn P=C", 3, "CP(C)(C)=C"),
+    ("sulfonium methylide, charged", 2, "C[S+](C)[CH2-]"),
+    ("sulfurane, drawn S=C", 2, "CS(C)=C"),
 ]
 
 
@@ -163,6 +170,7 @@ _REMOTE_CARRIERS = [
     ("Criegee intermediate, remote ammonium", "C[N+](C)(C)CCC=CC=[O+][O-]", 7),
     ("vinyl nitrone, remote radical", "[CH2]CCC=CC=[N+]([O-])C", 5),
     ("vinyl nitrone, remote ammonium", "C[N+](C)(C)CC=CC=[N+]([O-])C", 7),
+    ("vinyl Criegee radical drawn with a carbanion", "[CH2]C=C[CH-][O+]=O", 0),
     ("azomethine ylide, remote radical", "[CH2]CCC=CC=[N+](C)[CH-]C", 6),
     ("azomethine ylide, remote ammonium", "C[N+](C)(C)CC=CC=[N+](C)[CH-]C", 8),
 ]
