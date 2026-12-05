@@ -125,7 +125,7 @@ import functools
 import re
 import sys
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -566,7 +566,9 @@ def _declared_definition_hashes(session: Session, schema: Schema) -> dict[int, s
     return derived
 
 
-def reunite_declared_schemes(session: Session, schema: Schema) -> tuple[int, list[tuple[str, str]]]:
+def reunite_declared_schemes(
+    session: Session, schema: Schema, citing: Collection[int] | None = None
+) -> tuple[int, list[tuple[str, str]]]:
     """Create the scheme and level a stale declared scheme should have had.
 
     For every level still bound to a declared scheme whose re-derived hash differs
@@ -582,6 +584,7 @@ def reunite_declared_schemes(session: Session, schema: Schema) -> tuple[int, lis
     beside the level this pass created -- two live declared levels, both made by this
     script -- so its scheme is skipped and reported instead, with no scheme or level created for it (its input levels were still merged and its term inputs repointed earlier in the run).
 
+    :param citing: Only the schemes with a term input on one of these level ids; ``None`` for every declared scheme.
     :returns: ``(schemes reunited, [(stale level public_ref, why it was skipped)])``.
     """
     if ("level_of_theory_composite", "level_of_theory_id") not in schema.lot_references:
@@ -589,12 +592,19 @@ def reunite_declared_schemes(session: Session, schema: Schema) -> tuple[int, lis
     from app.db.models.composite_scheme import CompositeScheme
     from app.services.composite_scheme_resolution import reunite_stale_scheme, stored_scheme_definition_hash
 
+    only_citing = (
+        "AND c.scheme_id IN (SELECT t.scheme_id FROM composite_scheme_term t "
+        "JOIN composite_scheme_term_input i ON i.term_id = t.id WHERE i.level_of_theory_id = ANY(:citing)) "
+        if citing is not None
+        else ""
+    )
     scheme_ids = session.scalars(
         text(
             "SELECT DISTINCT c.scheme_id FROM level_of_theory_composite c "
             "WHERE c.binding_source = 'declared' AND c.level_of_theory_id NOT IN "
-            "(SELECT merged_lot_id FROM level_of_theory_merge) ORDER BY c.scheme_id"
-        )
+            f"(SELECT merged_lot_id FROM level_of_theory_merge) {only_citing}ORDER BY c.scheme_id"
+        ),
+        {"citing": sorted(citing)} if citing is not None else {},
     ).all()
     reunited = 0
     blocked: list[tuple[str, str]] = []
@@ -734,6 +744,11 @@ def commit_plan(session: Session, plan: Plan) -> CommitResult:
         result.merged.extend(follow.merged)
         result.kept.extend(follow.kept)
     return result
+
+
+def commit_groups(session: Session, plan: Plan) -> CommitResult:
+    """Merge every unblocked group of ``plan``, each in its own savepoint, with no reunite pass."""
+    return _commit_groups(session, plan)
 
 
 def preview_commit(session: Session, plan: Plan) -> CommitResult:
