@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 434 | `backend/app/api/code_catalogue.py` |
-| **total** | **775** | |
+| Refusal codes a caller can receive | 436 | `backend/app/api/code_catalogue.py` |
+| **total** | **777** | |
 
 ## How a record is named
 
@@ -779,7 +779,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `unknown_transition_state_entry_ref` | a thing |
 | `unknown_transport_ref` | a thing |
 
-### HTTP 409 (44 codes)
+### HTTP 409 (45 codes)
 
 | Code | Names |
 | --- | --- |
@@ -795,6 +795,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `energy_correction_scheme_software_already_set` | a thing |
 | `energy_correction_scheme_workflow_tool_release_already_set` | a thing |
 | `energy_transfer_scope_columns_disagree` | a relationship — read `context` |
+| `evidence_gaps_open` | a relationship — read `context` |
 | `idempotency_conflict` | a relationship — read `context` |
 | `identity_record_rejected` | a relationship — read `context` |
 | `last_admin_demotion` | a thing |
@@ -843,7 +844,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (339 codes)
+### HTTP 422 (340 codes)
 
 | Code | Names |
 | --- | --- |
@@ -1052,6 +1053,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `reaction_mass_balance_failed` | a relationship — read `context` |
 | `reaction_reversible_parameter_removed` | a thing |
 | `record_deletion_type_not_supported` | a thing |
+| `record_has_evidence_gaps` | a thing |
 | `record_has_no_subject` | a thing |
 | `record_not_approved` | a thing |
 | `record_ref_not_selectable` | a thing |

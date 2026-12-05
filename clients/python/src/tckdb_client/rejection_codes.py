@@ -175,6 +175,7 @@ class RejectionCode(str, Enum):
     ENTHALPY_DECLARATION_WITHOUT_CONTENT = "enthalpy_declaration_without_content"
     ENTHALPY_QUANTITY_NOT_STORABLE_HERE = "enthalpy_quantity_not_storable_here"
     ENTHALPY_REFERENCE_KIND_UNRECOGNIZED = "enthalpy_reference_kind_unrecognized"
+    EVIDENCE_GAPS_OPEN = "evidence_gaps_open"
     EXPORT_ALL_CAP_EXCEEDED = "export_all_cap_exceeded"
     EXPORT_CHEMKIN_NAMING_POLICY_UNSUPPORTED = "export_chemkin_naming_policy_unsupported"
     EXPORT_CHEMKIN_SPECIES_NAME_TOO_LONG = "export_chemkin_species_name_too_long"
@@ -330,6 +331,7 @@ class RejectionCode(str, Enum):
     RECORD_DELETION_CITED = "record_deletion_cited"
     RECORD_DELETION_IN_PUBLISHED_RELEASE = "record_deletion_in_published_release"
     RECORD_DELETION_TYPE_NOT_SUPPORTED = "record_deletion_type_not_supported"
+    RECORD_HAS_EVIDENCE_GAPS = "record_has_evidence_gaps"
     RECORD_HAS_NO_SUBJECT = "record_has_no_subject"
     RECORD_IMMUTABLE = "record_immutable"
     RECORD_NOT_APPROVED = "record_not_approved"
@@ -727,6 +729,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.REACTION_MASS_BALANCE_FAILED,
         RejectionCode.REACTION_REVERSIBLE_PARAMETER_REMOVED,
         RejectionCode.RECORD_DELETION_TYPE_NOT_SUPPORTED,
+        RejectionCode.RECORD_HAS_EVIDENCE_GAPS,
         RejectionCode.RECORD_HAS_NO_SUBJECT,
         RejectionCode.RECORD_NOT_APPROVED,
         RejectionCode.RECORD_REF_NOT_SELECTABLE,
@@ -885,6 +888,7 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ENERGY_CORRECTION_SCHEME_SOFTWARE_ALREADY_SET,
         RejectionCode.ENERGY_CORRECTION_SCHEME_WORKFLOW_TOOL_RELEASE_ALREADY_SET,
         RejectionCode.ENERGY_TRANSFER_SCOPE_COLUMNS_DISAGREE,
+        RejectionCode.EVIDENCE_GAPS_OPEN,
         RejectionCode.IDEMPOTENCY_CONFLICT,
         RejectionCode.IDENTITY_RECORD_REJECTED,
         RejectionCode.LAST_ADMIN_DEMOTION,
@@ -1024,6 +1028,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.ENTHALPY_DECLARATION_WITHOUT_CONTENT: frozenset({422}),
     RejectionCode.ENTHALPY_QUANTITY_NOT_STORABLE_HERE: frozenset({422}),
     RejectionCode.ENTHALPY_REFERENCE_KIND_UNRECOGNIZED: frozenset({422}),
+    RejectionCode.EVIDENCE_GAPS_OPEN: frozenset({409}),
     RejectionCode.EXPORT_ALL_CAP_EXCEEDED: frozenset({422}),
     RejectionCode.EXPORT_CHEMKIN_NAMING_POLICY_UNSUPPORTED: frozenset({422}),
     RejectionCode.EXPORT_CHEMKIN_SPECIES_NAME_TOO_LONG: frozenset({422}),
@@ -1179,6 +1184,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.RECORD_DELETION_CITED: frozenset({409}),
     RejectionCode.RECORD_DELETION_IN_PUBLISHED_RELEASE: frozenset({409}),
     RejectionCode.RECORD_DELETION_TYPE_NOT_SUPPORTED: frozenset({422}),
+    RejectionCode.RECORD_HAS_EVIDENCE_GAPS: frozenset({422}),
     RejectionCode.RECORD_HAS_NO_SUBJECT: frozenset({422}),
     RejectionCode.RECORD_IMMUTABLE: frozenset({409}),
     RejectionCode.RECORD_NOT_APPROVED: frozenset({422}),
