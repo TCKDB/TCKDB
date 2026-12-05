@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.240.0 - 2026-12-05
+
+The `tckdb-schemas` window moves to `<0.197`. No client change.
+
 ## 0.239.2 - 2026-12-05
 
 The `tckdb-schemas` window moves to `<0.196`.

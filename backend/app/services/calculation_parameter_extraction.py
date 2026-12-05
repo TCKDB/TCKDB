@@ -461,7 +461,8 @@ def extract_and_store_calculation_parameters(
             session.flush()
             warnings.extend(conflicts)
             if unbound_log:
-                # One per log: the same log read twice in a request earns one, two different logs earn two.
+                # One per log within the list the caller passes (one calculation's): the same log read twice
+                # earns one, two different logs earn two, and the same log on another calculation earns it its own.
                 unbound = UploadWarning.from_code(
                     field="artifacts",
                     code=W_OUTPUT_LOG_JOB_NOT_BOUND,
@@ -682,6 +683,7 @@ def try_extract_parameters_from_artifact_upload(
     artifact_in: ArtifactIn,
     *,
     warnings: list[UploadWarning] | None = None,
+    field: str = "artifacts",
 ) -> list[CalculationParameter] | None:
     """Opportunistic upload-side hook: extract from an ArtifactIn (an input deck or an output log).
 
@@ -697,6 +699,8 @@ def try_extract_parameters_from_artifact_upload(
     :param warnings: Optional list to append a depositor-facing warning to
         when this artifact corrects the calculation's software identity
         (see :func:`extract_and_store_calculation_parameters`).
+    :param field: The calculation's artifacts path on a bundle route (``calculations['<key>'].artifacts``). Every
+        warning this call adds is then located under that calculation, so a client can tell which one it is about.
     """
 
     # ``artifact_in`` is a Pydantic model whose ``kind`` field is typed
@@ -722,7 +726,7 @@ def try_extract_parameters_from_artifact_upload(
     remember_artifact_bytes(session, content)
     text = _decode_text(content)
     return _extract_safe(
-        session, calculation, text, source=artifact_in.filename, warnings=warnings, artifact_kind=kind
+        session, calculation, text, source=artifact_in.filename, warnings=warnings, artifact_kind=kind, field=field
     )
 
 
@@ -798,6 +802,7 @@ def _extract_safe(
     source: str,
     warnings: list[UploadWarning] | None = None,
     artifact_kind: ArtifactKind = ArtifactKind.input,
+    field: str = "artifacts",
 ) -> list[CalculationParameter] | None:
     """Run extraction as a genuinely best-effort operation.
 
@@ -832,6 +837,24 @@ def _extract_safe(
             )
             return None
 
-    return isolated_best_effort(
-        session, _run, what=f"calculation_parameter extraction ({source})"
-    )
+    start = len(warnings) if warnings is not None else 0
+    try:
+        return isolated_best_effort(
+            session, _run, what=f"calculation_parameter extraction ({source})"
+        )
+    finally:
+        if warnings is not None:
+            _locate_under_calculation(warnings, start, field)
+
+
+def _locate_under_calculation(warnings: list[UploadWarning], start: int, artifacts_field: str) -> None:
+    """Prefix the field of ``warnings[start:]`` with the calculation's payload path.
+
+    ``artifacts_field`` is ``calculations['<key>'].artifacts`` on a bundle route and the bare ``artifacts`` on the
+    standalone artifacts route, which leaves the warnings as they were.
+    """
+    prefix = artifacts_field.removesuffix("artifacts")
+    if not prefix:
+        return
+    for index in range(start, len(warnings)):
+        warnings[index] = warnings[index].model_copy(update={"field": prefix + warnings[index].field})

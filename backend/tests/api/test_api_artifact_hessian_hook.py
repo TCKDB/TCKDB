@@ -504,6 +504,8 @@ class TestHessianNotStoredWarnings:
         (warning,) = [w for w in resp.json()["warnings"] if w["code"].startswith("hessian_not_stored")]
         # Inside a bundle the field says which calculation's artifact it was, not just "artifacts".
         assert warning["field"] == "calculations['freq0'].artifacts"
+        assert warning["context"]["reason"] == "input_geometry_count"
+        assert warning["context"]["input_geometries"] == 2
 
     def test_a_hess_file_sent_to_an_opt_calculation_warns(self, client, db_session, stub_store_artifact):
         """The calculation-type gate returned before parsing, so this was silent."""
