@@ -27,6 +27,17 @@ FORBIDDEN_PREFIXES = (
 )
 
 
+# The ``chemistry`` subpackage is the one place that may import RDKit: it sits behind the ``chem`` extra, and the
+# runtime test below checks that nothing outside it pulls RDKit in.
+RDKIT_SUBPACKAGE = PACKAGE_ROOT / "chemistry"
+
+
+def _forbidden(path: pathlib.Path) -> tuple[str, ...]:
+    if RDKIT_SUBPACKAGE in path.parents:
+        return tuple(name for name in FORBIDDEN_PREFIXES if name != "rdkit")
+    return FORBIDDEN_PREFIXES
+
+
 def _iter_python_files() -> list[pathlib.Path]:
     return sorted(PACKAGE_ROOT.rglob("*.py"))
 
@@ -41,13 +52,13 @@ def test_no_forbidden_static_imports() -> None:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     name = alias.name.split(".", 1)[0]
-                    if name in FORBIDDEN_PREFIXES:
+                    if name in _forbidden(path):
                         offenders.append((path, alias.name))
             elif isinstance(node, ast.ImportFrom):
                 if node.module is None:
                     continue
                 root = node.module.split(".", 1)[0]
-                if root in FORBIDDEN_PREFIXES:
+                if root in _forbidden(path):
                     offenders.append((path, node.module))
     assert not offenders, f"forbidden imports found: {offenders}"
 
