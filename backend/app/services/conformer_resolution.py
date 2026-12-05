@@ -85,7 +85,13 @@ from app.services.conformer_basin_store import (
     refresh_group_shape,
     stored_group_shape,
 )
-from app.services.deposit_warnings import note_warning_subject
+from app.services.deposit_warnings import (
+    current_record_warnings,
+    insert_record_warning,
+    note_warning_subject,
+    record_warning_hash,
+    retire_record_warning,
+)
 from app.services.record_review import RecordRef
 
 logger = logging.getLogger(__name__)
@@ -599,17 +605,7 @@ def collect_wide_basin_warnings(
             text("SELECT conformer_group_id FROM conformer_observation WHERE id = :o"), {"o": observation.id}
         ).scalar()
         if group_id not in shapes:
-            stored = stored_group_shape(session, group_id)
-            shapes[group_id] = (
-                None
-                if stored is None or stored.clique is None or stored.span is None
-                else BasinShape(
-                    medoid_key=stored.rep or observation.id,
-                    is_clique=stored.clique,
-                    span_deg=float(stored.span),
-                    distance_sums={int(k): float(v) for k, v in (stored.sums or {}).items()},
-                )
-            )
+            shapes[group_id] = _stored_basin_shape(session, group_id, fallback_key=observation.id)
         warning = wide_basin_warning(
             shapes[group_id], BasinMatchParams.from_scheme_params(placement.params), defining=True, field=field
         )
@@ -617,6 +613,95 @@ def collect_wide_basin_warnings(
             note_warning_subject(session, warning, SubmissionRecordType.conformer_observation, observation.id)
             warnings.append(warning)
     return warnings
+
+
+def _stored_basin_shape(session: Session, group_id: int, *, fallback_key: int) -> BasinShape | None:
+    """The shape stored on a conformer group; ``None`` when it has none (no optimised structure, or never computed)."""
+    stored = stored_group_shape(session, group_id)
+    if stored is None or stored.clique is None or stored.span is None:
+        return None
+    return BasinShape(
+        medoid_key=stored.rep or fallback_key,
+        is_clique=stored.clique,
+        span_deg=float(stored.span),
+        distance_sums={int(k): float(v) for k, v in (stored.sums or {}).items()},
+    )
+
+
+def store_repaired_wide_basin_warnings(
+    session: Session, observation_ids: Iterable[int], params: BasinMatchParams
+) -> list[UploadWarning]:
+    """Attach ``conformer_basin_wide`` after a repair completes a deferred basin merge.
+
+    A deposit whose merge was owed saw two narrow basins and warned nothing. Once the merge is made, every
+    observation of the deposits that owed it that defines a basin and now sits in the group the merge completed
+    (the group of an observation in ``observation_ids``), when that basin is not a clique, gets the warning a merge
+    made at deposit time gives, stored on its observation and on the submission that created it. A structure of the
+    same deposit in another group was warned live, or never touched by the merge, and gets nothing here. Call it
+    after the group shapes are written. Returns the warnings added.
+
+    A structure with no such warning gets one with the field ``geometry``: the observation does not keep the payload key
+    of the conformer it came from, so the path ``conformers['key'].geometry`` cannot be rebuilt. A structure that
+    already holds one from its deposit keeps that field: the row is restated with the merged basin's numbers and the
+    deposit's row is retired as ``superseded_by_recheck``, unless it already states them.
+    """
+    ids = sorted(set(observation_ids))
+    if not ids:
+        return []
+    rows = session.execute(
+        text(
+            "SELECT DISTINCT l.record_id AS observation_id, l.submission_id, s.created_by, o.conformer_group_id "
+            "FROM submission_record_link l "
+            "JOIN submission s ON s.id = l.submission_id "
+            "JOIN conformer_observation o ON o.id = l.record_id "
+            "WHERE l.record_type = 'conformer_observation' "
+            "AND o.conformer_group_id IN (SELECT conformer_group_id FROM conformer_observation WHERE id = ANY(:ids)) "
+            "AND l.submission_id IN (SELECT submission_id FROM submission_record_link "
+            "                         WHERE record_type = 'conformer_observation' AND record_id = ANY(:ids)) "
+            "ORDER BY l.record_id, l.submission_id"
+        ),
+        {"ids": ids},
+    ).all()
+    defining = defining_observation_ids(session, sorted({row.observation_id for row in rows}))
+    added: list[UploadWarning] = []
+    for row in rows:
+        if row.observation_id not in defining:
+            continue
+        shape = _stored_basin_shape(session, row.conformer_group_id, fallback_key=row.observation_id)
+        standing = current_record_warnings(
+            session,
+            submission_id=row.submission_id,
+            record_type=SubmissionRecordType.conformer_observation,
+            record_id=row.observation_id,
+            code=W_CONFORMER_BASIN_WIDE,
+        )
+        # A warning stored at deposit keeps its payload path and is restated with the merged basin's numbers.
+        for old_id, old_field, old_hash in standing or [(None, "geometry", None)]:
+            warning = wide_basin_warning(shape, params, defining=True, field=old_field)
+            if warning is None:
+                continue
+            stated = record_warning_hash(
+                submission_id=row.submission_id,
+                record_type=SubmissionRecordType.conformer_observation,
+                record_id=row.observation_id,
+                warning=warning,
+            )
+            if stated == old_hash:
+                continue
+            if insert_record_warning(
+                session,
+                submission_id=row.submission_id,
+                record_type=SubmissionRecordType.conformer_observation,
+                record_id=row.observation_id,
+                warning=warning,
+                written_by=row.created_by,
+            ):
+                added.append(warning)
+                if old_id is not None:
+                    retire_record_warning(
+                        session, old_id, reason="superseded_by_recheck", by_user_id=row.created_by
+                    )
+    return added
 
 
 def wide_basin_warning(

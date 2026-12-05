@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.197.0 - 2026-12-05
+
+- The producer contract's note on `conformer_basin_wide` says that a warning added after the deposit by a repair has the bare field `geometry`, unless it restates the deposit's own warning, whose field it keeps. No model changes.
+
 ## 0.196.0 - 2026-12-05
 
 No model changed. The producer contract lists `NetworkPDepUploadRequest` among the requests that reach the output-log readers (`charge_mismatch`, `multiplicity_mismatch` and the other charge and multiplicity checks): `POST /uploads/networks/pdep` reads the output logs attached to its calculations. `hessian_not_stored_no_unique_input_geometry` gains the reason `route_takes_no_input_geometry`, used there because that route takes no input geometry for a calculation.
