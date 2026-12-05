@@ -2,7 +2,7 @@
 
 ## 0.199.0 - 2026-12-05
 
-- No model changes. The refusal catalogue gains `evidence_gaps_open` (409) and `record_has_evidence_gaps` (422): a statmech, thermo, kinetics, transport or network solve record that leaves a named field unstated cannot be approved or selected into a release. The first gaps are `thermo_target_not_stated` and `enthalpy_reference_not_stated`. A submission's skipped and blocking records carry `evidence_gaps`, and a skipped record's `reason` is `evidence_gaps_open` when the record is backed and has one.
+- No model changes. New refusal codes `evidence_gaps_open` (409) and `record_has_evidence_gaps` (422): a record with a named gap (`thermo_target_not_stated`, `enthalpy_reference_not_stated`) is neither approved nor released.
 
 ## 0.198.0 - 2026-12-05
 
