@@ -88,7 +88,7 @@ from app.services.deposit.generator_spec import (
 from app.services.document_formats import DEPOSIT, FORMATS, header_of, reads_as
 from app.services.release import versions
 from app.services.release.artifacts import canonical_json, release_record_universe
-from app.services.release.manifest import load_manifest, verify_release
+from app.services.release.manifest import ReleaseManifestStateConflict, load_manifest, verify_release
 from app.services.release.record_rights import linked_rights
 from app.services.rights import licenses_match
 
@@ -412,7 +412,12 @@ def collect_release_members(
         raise ReleaseNotPublishableError(
             f"release_not_frozen: release {release.tag!r} has no frozen manifest; publish it first"
         )
-    report = verify_release(session, release)
+    try:
+        report = verify_release(session, release)
+    except ReleaseManifestStateConflict as exc:
+        raise ReleaseNotPublishableError(
+            f"release_not_verified: release {release.tag!r} cannot be verified: {exc}"
+        ) from exc
     if not report.ok:
         raise ReleaseNotPublishableError(
             f"release_not_verified: release {release.tag!r} fails verification: " + "; ".join(report.problems)
@@ -1009,7 +1014,11 @@ def _verify_against_database(
     if manifest is None:
         problems.append(f"database: release {release_tag!r} has no frozen manifest")
         return
-    report = verify_release(session, release)
+    try:
+        report = verify_release(session, release)
+    except ReleaseManifestStateConflict as exc:
+        problems.append(f"database: {exc}")
+        return
     problems.extend(f"database: {problem}" for problem in report.problems)
     if manifest.content_sha256 != release_block.get("manifest_content_sha256"):
         problems.append(

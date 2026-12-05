@@ -901,6 +901,27 @@ def _long_restore_statements(session: Session) -> Iterator[None]:
         session.execute(text("SELECT set_config('statement_timeout', :previous, true)"), {"previous": previous})
 
 
+def _refuse_unrenderable_releases(manifest_rows: list[dict[str, Any]]) -> None:
+    """Refuse an archive whose release manifest was frozen under a format this build cannot render.
+
+    Such a release restores as bytes that still hash, but it can neither be verified nor served by manifest, so the
+    restore is refused before anything is written.
+    """
+    from app.services.release.manifest import RENDERERS
+    from app.versioning import UnknownVersion
+
+    for row in manifest_rows:
+        name, version = row.get("manifest_format_name"), row.get("manifest_format_version")
+        try:
+            RENDERERS.get(name, version)
+        except UnknownVersion:
+            raise ArchiveCompatibilityError(
+                f"Archive holds release {row.get('release_tag')!r}, frozen under dataset-release format {name} "
+                f"version {version}, which this build cannot render (unknown_manifest_schema). Restore it with a "
+                "build that reads that format."
+            ) from None
+
+
 def restore_archive(
     session: Session,
     source: PathOrBinaryIO,
@@ -940,6 +961,8 @@ def restore_archive(
         referenced_blobs = {row["sha256"] for row in rows_by_table.get("calculation_artifact", [])}
         if referenced_blobs != set(blobs):
             raise ArchiveIntegrityError("Artifact rows and packaged blob declarations differ")
+
+    _refuse_unrenderable_releases(rows_by_table.get("release_manifest", []))
 
     # Reject before the first external blob-store write. The check is repeated
     # inside the write transaction to close the local race.

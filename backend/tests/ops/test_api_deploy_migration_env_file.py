@@ -116,7 +116,7 @@ def test_runtime_credentials_alone_are_not_reported(deploy) -> None:
 def test_a_failed_migration_reports_the_live_revision_and_leaves_the_api(deploy) -> None:
     result, calls = deploy(FAIL_MIGRATE="1", ALEMBIC_CURRENT="c9f3b7a1e5d2 (head)")
 
-    assert result.returncode != 0
+    assert result.returncode == 1
     lines = result.stderr.splitlines()
     assert any("migration failed; the old API is still running" in line for line in lines), result.stderr
     assert any("live revision: c9f3b7a1e5d2 (head)" in line for line in lines), result.stderr
@@ -127,8 +127,12 @@ def test_a_failed_migration_reports_the_live_revision_and_leaves_the_api(deploy)
 
 
 def test_a_failed_migration_still_reports_when_the_revision_cannot_be_read(deploy) -> None:
-    result, _ = deploy(FAIL_MIGRATE="1", ALEMBIC_CURRENT="")
+    result, calls = deploy(FAIL_MIGRATE="1", FAIL_CURRENT="1")
 
-    assert result.returncode != 0
-    assert "migration failed; the old API is still running" in result.stderr
-    assert "migrations.md" in result.stderr
+    assert result.returncode == 1
+    assert any(call.startswith("run --rm") and "alembic current" in call for call in calls), calls
+    lines = result.stderr.splitlines()
+    assert any("migration failed; the old API is still running" in line for line in lines), result.stderr
+    assert any(line.strip() == "live revision:" for line in lines), result.stderr
+    assert any("migrations.md" in line for line in lines), result.stderr
+    assert not _api_runs(calls), calls
