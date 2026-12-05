@@ -49,8 +49,43 @@ def _calc(session: Session, *, type_: CalculationType, entry: int | None = None,
     return make_calculation(session, type=type_, species_entry_id=entry, transition_state_entry_id=ts_entry).id
 
 
+def store_energies(session: Session, calculation_ids) -> None:
+    """Give each single point, optimisation and composite among the calculations an energy value unless it has one."""
+    ids = sorted({i for i in calculation_ids if i is not None})
+    if not ids:
+        return
+    session.execute(
+        text(
+            "INSERT INTO calc_sp_result (calculation_id, electronic_energy_hartree) "
+            "SELECT c.id, -1.0 FROM calculation c WHERE c.id = ANY(:ids) AND c.type = 'sp' "
+            "ON CONFLICT (calculation_id) DO UPDATE SET electronic_energy_hartree = "
+            "COALESCE(calc_sp_result.electronic_energy_hartree, -1.0)"
+        ),
+        {"ids": ids},
+    )
+    session.execute(
+        text(
+            "INSERT INTO calc_opt_result (calculation_id, final_energy_hartree) "
+            "SELECT c.id, -1.0 FROM calculation c WHERE c.id = ANY(:ids) AND c.type = 'opt' "
+            "ON CONFLICT (calculation_id) DO UPDATE SET final_energy_hartree = "
+            "COALESCE(calc_opt_result.final_energy_hartree, -1.0)"
+        ),
+        {"ids": ids},
+    )
+    session.execute(
+        text(
+            "INSERT INTO calc_composite_result (calculation_id, assembly, electronic_energy_hartree) "
+            "SELECT c.id, 'program_run', -1.0 FROM calculation c WHERE c.id = ANY(:ids) AND c.type = 'composite' "
+            "ON CONFLICT (calculation_id) DO UPDATE SET electronic_energy_hartree = -1.0 "
+            "WHERE calc_composite_result.electronic_energy_hartree IS NULL AND calc_composite_result.e0_hartree IS NULL"
+        ),
+        {"ids": ids},
+    )
+    session.flush()
+
+
 def log_calculations(session: Session, calculation_ids) -> None:
-    """Give each calculation an output log unless it has one; an assembled composite through its inputs."""
+    """Give each calculation an output log and an energy unless it has them; an assembled composite through its inputs."""
     from app.db.models.calculation import CalculationArtifact
 
     ids = sorted({i for i in calculation_ids if i is not None})
@@ -67,6 +102,7 @@ def log_calculations(session: Session, calculation_ids) -> None:
         )
     ]
     ids = sorted(set(ids) | set(inputs))
+    store_energies(session, ids)
     logged = {
         row[0]
         for row in _rows(

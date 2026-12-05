@@ -40,6 +40,7 @@ from app.services.best_effort import isolated_best_effort
 from app.services.composite_energy_extraction import (
     try_reconcile_composite_energy_from_output_log,
 )
+from app.services.evidence_basis_recheck import recheck_dependents_of_calculations
 from app.services.output_log_coverage import note_output_log_read
 from app.services.sp_energy_reconciliation import (
     SpEnergyAction,
@@ -168,6 +169,7 @@ def _fill(
         # this supplies the missing value, it does not overwrite a reported
         # one, so the "filled" warning is accurate.
         existing.electronic_energy_hartree = energy
+        _restamp_dependents(session, calculation)
         return outcome.warning
 
     # No row yet — insert one inside a SAVEPOINT so a concurrent uploader
@@ -199,4 +201,10 @@ def _fill(
                 exc_info=exc,
             )
         return None
+    _restamp_dependents(session, calculation)
     return outcome.warning
+
+
+def _restamp_dependents(session: Session, calculation: Calculation) -> None:
+    """A stored energy can complete a record's basis: derive it again for the records citing the calculation."""
+    recheck_dependents_of_calculations(session, [calculation.id])

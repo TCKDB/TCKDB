@@ -14,6 +14,8 @@ Dependents are found from stored links, never by scanning product tables:
 
 * :data:`CALCULATION_LINKS`: the columns by which a product record cites a calculation;
 * :data:`COMPOSITE_INPUT`: an assembled composite is read through its input calculations;
+* the observations a calculation belongs to: a record's conformers are read from them, and a write that moves an
+  observation to another group (:func:`recheck_dependents_of_observations`) derives the records citing its calculations again;
 * :data:`RECORD_LINKS`: a product record that reads another record's links (a
   thermo record through its statmech, a kinetics record through the solve of
   its network fit, a solve through its network).
@@ -410,6 +412,26 @@ def recheck_dependents_of_calculations(session: Session, calculation_ids: Iterab
     return recheck_records(session, lock_dependents_of_calculations(session, calculation_ids))
 
 
+def recheck_dependents_of_observations(session: Session, observation_ids: Iterable[int]) -> list[RecordReview]:
+    """Derive again every product record that reads a calculation of one of the conformer observations.
+
+    For a write that moves observations between conformer groups. An approved record whose derived basis is no
+    longer approvable is left as it is, with the basis it was approved on; the move is not refused.
+
+    :returns: the review rows whose stored value was replaced by a different one.
+    """
+    ids = sorted(set(observation_ids))
+    if not ids:
+        return []
+    session.flush()
+    calculation_ids = list(
+        session.scalars(text("SELECT c.id FROM calculation c WHERE c.conformer_observation_id = ANY(:ids)"), {"ids": ids})
+    )
+    if not calculation_ids:
+        return []
+    return recheck_records(session, lock_dependents_of_calculations(session, calculation_ids), losses=[])
+
+
 __all__ = [
     "CALCULATION_LINKS",
     "COMPOSITE_INPUT",
@@ -424,5 +446,6 @@ __all__ = [
     "keep_rechecked_basis",
     "lock_dependents_of_calculations",
     "recheck_dependents_of_calculations",
+    "recheck_dependents_of_observations",
     "recheck_records",
 ]

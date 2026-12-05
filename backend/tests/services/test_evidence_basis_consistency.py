@@ -46,7 +46,7 @@ def _statmech(session, entry):
     statmech = make_statmech(session, species_entry=entry)
     calcs = []
     for role, type_ in ((StatmechCalculationRole.sp, CalculationType.sp), (StatmechCalculationRole.freq, CalculationType.freq)):
-        calc = make_calculation(session, type=type_, species_entry_id=entry.id)
+        calc = make_calculation(session, type=type_, species_entry_id=entry.id, energy=True)
         attach_statmech_source_calculation(session, statmech=statmech, calculation=calc, role=role)
         calcs.append(calc)
     return statmech, calcs

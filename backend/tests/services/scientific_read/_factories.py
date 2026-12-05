@@ -65,6 +65,7 @@ from app.db.models.common import (
     StereoResolution,
     SubmissionRecordType,
     ThermoCalculationRole,
+    ThermoTargetKind,
     TorsionTreatmentKind,
     TransitionStateEntryStatus,
     TransportCalculationRole,
@@ -535,12 +536,13 @@ def make_calculation(
     software_release_id: int | None = None,
     workflow_tool_release_id: int | None = None,
     conformer_observation_id: int | None = None,
+    energy: bool = False,
 ) -> Calculation:
     """Create a minimal Calculation row.
 
     Either ``species_entry_id`` or ``transition_state_entry_id`` should be
     provided in realistic data, but neither is enforced here — tests can
-    override.
+    override. ``energy=True`` gives a single point, optimisation or composite its energy value.
     """
     calc = Calculation(
         type=type,
@@ -553,6 +555,8 @@ def make_calculation(
     )
     session.add(calc)
     session.flush()
+    if energy:
+        store_energy_if_missing(session, calc)
     return calc
 
 
@@ -923,6 +927,7 @@ def make_thermo_scalar(
     """
     t = Thermo(
         enthalpy_reference_kind=EnthalpyReferenceKind.formation_298k,
+        thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble,
         species_entry_id=species_entry.id,
         scientific_origin=scientific_origin,
         h298_kj_mol=h298_kj_mol,
@@ -1396,6 +1401,28 @@ def attach_spin_diagnostic(
     return row
 
 
+def store_energy_if_missing(session: Session, calculation: Calculation) -> None:
+    """Give a single point, optimisation or composite an energy value unless its result row already exists."""
+    from sqlalchemy import text
+
+    table, column = {
+        CalculationType.sp: ("calc_sp_result", "electronic_energy_hartree"),
+        CalculationType.opt: ("calc_opt_result", "final_energy_hartree"),
+        CalculationType.composite: ("calc_composite_result", "electronic_energy_hartree"),
+    }.get(calculation.type, (None, None))
+    if table is None:
+        return
+    extra_column, extra_value = (", assembly", ", 'program_run'") if table == "calc_composite_result" else ("", "")
+    session.execute(
+        text(
+            f"INSERT INTO {table} (calculation_id, {column}{extra_column}) VALUES (:id, -1.0{extra_value}) "
+            "ON CONFLICT (calculation_id) DO NOTHING"
+        ),
+        {"id": calculation.id},
+    )
+    session.flush()
+
+
 def attach_artifact(
     session: Session,
     *,
@@ -1405,8 +1432,13 @@ def attach_artifact(
     uri: str = "s3://bucket/output.log",
     sha256: str = "0" * 64,
     bytes_: int = 1,
+    store_energy: bool = True,
 ) -> CalculationArtifact:
-    """Attach a CalculationArtifact row."""
+    """Attach a CalculationArtifact row.
+
+    An output log is of a calculation that states its energy, so a single point, optimisation or composite
+    without a result row gets one; ``store_energy=False`` leaves the calculation as it is.
+    """
     row = CalculationArtifact(
         calculation_id=calculation.id,
         kind=kind,
@@ -1417,6 +1449,8 @@ def attach_artifact(
     )
     session.add(row)
     session.flush()
+    if store_energy and kind is ArtifactKind.output_log:
+        store_energy_if_missing(session, calculation)
     return row
 
 

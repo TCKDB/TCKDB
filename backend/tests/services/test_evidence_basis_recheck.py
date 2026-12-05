@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 
 import pytest
 from sqlalchemy import event, select, text
@@ -19,6 +20,7 @@ from app.db.models.common import (
     RecordReviewStatus,
     StatmechCalculationRole,
     SubmissionRecordType,
+    ThermoCalculationRole,
 )
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services import artifact_persistence, evidence_basis
@@ -29,6 +31,7 @@ from app.services.evidence_basis_recheck import (
     dependents_of_record,
     lock_dependents_of_calculations,
     recheck_dependents_of_calculations,
+    recheck_dependents_of_observations,
     recheck_records,
 )
 from app.services.record_deletion import RecordDeletionError, delete_scientific_record
@@ -44,6 +47,7 @@ from app.services.record_review import (
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_statmech_source_calculation,
+    attach_thermo_source_calculation,
     attach_transport_source_calculation,
     make_calculation,
     make_statmech,
@@ -52,6 +56,10 @@ from tests.services.scientific_read._factories import (
 )
 from tests.services.test_evidence_basis import (
     NO_LOG,
+    NO_RESULT,
+    STATED,
+    _basin,
+    _calc,
     _complete,
     _composite,
     _entry,
@@ -67,6 +75,7 @@ WITH_OUTPUTS = EvidenceBasis.calculations_with_outputs
 CALCULATIONS = EvidenceBasis.calculations
 
 _LOG = b" Entering Gaussian System, Link 0=g16\n Gaussian 16:  ES64L-G16RevC.01 3-Jul-2019\n # hf/sto-3g\n"
+_MOLPRO_LOG = (Path(__file__).resolve().parent.parent / "fixtures" / "molpro" / "ch4_closed_shell" / "input.out").read_bytes()
 _USERS = iter(range(1, 10_000))
 
 
@@ -136,10 +145,12 @@ def _calculations(session, table: str, column: str, record_column: str, record_i
 class _Statmech:
     """A statmech record with an unlogged energy and frequency job, and a thermo record that names it."""
 
-    def __init__(self, session):
+    def __init__(self, session, *, sp_energy=STATED, lot=None):
         self.entry = _entry(session)
         self.statmech = make_statmech(session, species_entry=self.entry)
-        self.sp = make_calculation(session, type=CalculationType.sp, species_entry_id=self.entry.id)
+        self.sp = _calc(
+            session, logged=False, type=CalculationType.sp, entry=self.entry, energy=sp_energy, lot=lot
+        )
         self.freq = make_calculation(session, type=CalculationType.freq, species_entry_id=self.entry.id)
         attach_statmech_source_calculation(
             session, statmech=self.statmech, calculation=self.sp, role=StatmechCalculationRole.sp
@@ -356,6 +367,26 @@ def test_a_log_on_each_calculation_raises_the_statmech_and_the_thermo_naming_it(
     assert _stale(db_session) == []
 
 
+def test_an_energy_filled_from_an_attached_log_is_restamped(db_session) -> None:
+    from app.services.sp_energy_extraction import try_reconcile_sp_energy_from_output_upload
+    from tests.services.scientific_read._factories import make_lot
+
+    lot = make_lot(db_session, method="CCSD(T)-F12", basis="cc-pVTZ-F12")
+    world = _Statmech(db_session, sp_energy=NO_RESULT, lot=lot)
+    attach_artifact(db_session, calculation=world.freq)
+    assert _stored(db_session, T.statmech, world.statmech.id) is EvidenceBasis.partial_calculations
+
+    log = ArtifactIn(
+        kind="output_log", filename="sp.out", content_base64=base64.b64encode(_MOLPRO_LOG).decode()
+    )
+    persist_artifact_batch(db_session, calculation_id=world.sp.id, artifacts=[log])
+    try_reconcile_sp_energy_from_output_upload(db_session, world.sp, log)
+
+    assert _stored(db_session, T.statmech, world.statmech.id) is WITH_OUTPUTS
+    assert _stored(db_session, T.thermo, world.thermo.id) is WITH_OUTPUTS
+    assert _stale(db_session) == []
+
+
 def test_a_batch_with_an_input_deck_first_and_an_output_log_second_rechecks(db_session) -> None:
     world = _Statmech(db_session)
     attach_artifact(db_session, calculation=world.freq)
@@ -374,7 +405,7 @@ def _unreviewed_statmech(session):
         (CalculationType.sp, StatmechCalculationRole.sp),
         (CalculationType.freq, StatmechCalculationRole.freq),
     ):
-        calculation = make_calculation(session, type=kind, species_entry_id=entry.id)
+        calculation = _calc(session, logged=False, type=kind, entry=entry)
         attach_statmech_source_calculation(session, statmech=statmech, calculation=calculation, role=role)
     assert get_record_review(session, record_type=T.statmech, record_id=statmech.id) is None
     return statmech
@@ -828,3 +859,86 @@ def test_a_deletion_stamps_again_the_records_that_read_the_deleted_one(db_sessio
 
 def test_only_an_output_log_is_a_kind_the_derivation_reads() -> None:
     assert evidence_basis.BASIS_ARTIFACT_KINDS == frozenset({ArtifactKind.output_log})
+
+
+# ---------------------------------------------------------------------------
+# moving an observation to another conformer group
+# ---------------------------------------------------------------------------
+
+
+class _TwoBasins:
+    """A thermo record whose energy is of one conformer group and whose frequencies are of another."""
+
+    def __init__(self, session):
+        self.entry = _entry(session)
+        (self.group_a, self.obs_a), (self.group_b, self.obs_b) = _basin(session, self.entry), _basin(session, self.entry)
+        self.thermo = make_thermo_scalar(session, species_entry=self.entry)
+        for type_, observation, role in (
+            (CalculationType.sp, self.obs_a, ThermoCalculationRole.sp),
+            (CalculationType.freq, self.obs_b, ThermoCalculationRole.freq),
+        ):
+            attach_thermo_source_calculation(
+                session,
+                thermo=self.thermo,
+                calculation=_calc(session, logged=True, type=type_, entry=self.entry, observation=observation),
+                role=role,
+            )
+        _deposit(session, (T.thermo, self.thermo.id))
+
+    def move_b_into_a(self, session) -> None:
+        session.execute(
+            text("UPDATE conformer_observation SET conformer_group_id = :a WHERE id = :o"),
+            {"a": self.group_a.id, "o": self.obs_b.id},
+        )
+
+
+def test_moving_an_observation_into_the_group_of_the_other_completes_a_record(db_session) -> None:
+    world = _TwoBasins(db_session)
+    assert _stored(db_session, T.thermo, world.thermo.id) is EvidenceBasis.partial_calculations
+
+    world.move_b_into_a(db_session)
+    changed = recheck_dependents_of_observations(db_session, [world.obs_b.id])
+
+    assert [row.record_id for row in changed] == [world.thermo.id]
+    assert _stored(db_session, T.thermo, world.thermo.id) is WITH_OUTPUTS
+    assert _stale(db_session) == []
+
+
+def test_an_observation_that_no_calculation_belongs_to_derives_nothing(db_session, monkeypatch) -> None:
+    world = _TwoBasins(db_session)
+    monkeypatch.setattr(evidence_basis, "derive_basis", lambda *a, **k: pytest.fail("derived"))
+    assert recheck_dependents_of_observations(db_session, []) == []
+    unused = _basin(db_session, world.entry)[1]
+    assert recheck_dependents_of_observations(db_session, [unused.id]) == []
+
+
+def test_an_approved_record_is_not_refused_when_an_observation_move_would_lower_its_basis(db_session) -> None:
+    world = _TwoBasins(db_session)
+    world.move_b_into_a(db_session)
+    recheck_dependents_of_observations(db_session, [world.obs_b.id])
+    curator = _user(db_session, AppUserRole.curator)
+    set_record_review_status(
+        db_session, record_type=T.thermo, record_id=world.thermo.id, status=RecordReviewStatus.approved, actor=curator
+    )
+    # The observation goes back to its own group: the record would rest on two conformers again.
+    db_session.execute(
+        text("UPDATE conformer_observation SET conformer_group_id = :b WHERE id = :o"),
+        {"b": world.group_b.id, "o": world.obs_b.id},
+    )
+
+    assert recheck_dependents_of_observations(db_session, [world.obs_b.id]) == []
+
+    review = get_record_review(db_session, record_type=T.thermo, record_id=world.thermo.id)
+    assert (review.status, review.evidence_basis) == (RecordReviewStatus.approved, WITH_OUTPUTS)
+
+
+def test_merging_conformer_groups_inline_derives_again_the_records_of_the_moved_observations(db_session) -> None:
+    from app.services.conformer_resolution import _merge_inline
+
+    world = _TwoBasins(db_session)
+    assert _stored(db_session, T.thermo, world.thermo.id) is EvidenceBasis.partial_calculations
+
+    _merge_inline(db_session, world.group_a.id, [world.group_b.id], scheme_id=None)
+
+    assert _stored(db_session, T.thermo, world.thermo.id) is WITH_OUTPUTS
+    assert _stale(db_session) == []

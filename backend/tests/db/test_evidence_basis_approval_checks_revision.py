@@ -52,6 +52,14 @@ def _calculation(conn, entry: int, kind: str, *, log: bool) -> int:
         text("INSERT INTO calculation (type, species_entry_id) VALUES (CAST(:t AS calc_type), :e) RETURNING id"),
         {"t": kind, "e": entry},
     )
+    results = {
+        "sp": "INSERT INTO calc_sp_result (calculation_id, electronic_energy_hartree) VALUES (:c, -1.0)",
+        "opt": "INSERT INTO calc_opt_result (calculation_id, final_energy_hartree) VALUES (:c, -1.0)",
+        "composite": "INSERT INTO calc_composite_result (calculation_id, assembly, electronic_energy_hartree) "
+        "VALUES (:c, 'program_run', -1.0)",
+    }
+    if kind in results:
+        conn.execute(text(results[kind]), {"c": calculation})
     if log:
         conn.execute(
             text(

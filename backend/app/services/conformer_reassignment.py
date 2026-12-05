@@ -101,6 +101,7 @@ from app.services.conformer_resolution import (
     lock_basin_resolution,
     store_repaired_wide_basin_warnings,
 )
+from app.services.evidence_basis_recheck import recheck_dependents_of_observations
 from app.services.public_refs import make_opaque_ref
 
 logger = logging.getLogger(__name__)
@@ -359,6 +360,7 @@ def _reassign_entry(
     refresh_fallbacks()
 
     changed = False
+    moved_observations: list[int] = []
     for obs in eligible:
         assert obs.fingerprint is not None
         target = new_group_of_obs[obs.id]
@@ -383,6 +385,7 @@ def _reassign_entry(
         )
         if target != obs.group_id:
             report.observations_moved += 1
+            moved_observations.append(obs.id)
         else:
             report.observations_restamped += 1
         if not same_coords:
@@ -393,6 +396,8 @@ def _reassign_entry(
         session, group_ids, target_for=target_for, repairs=repairs, report=report, scheme_id=scheme_id
     )
     changed = changed or moved_any
+    # A record's conformers are the groups of the observations its calculations belong to.
+    recheck_dependents_of_observations(session, moved_observations)
 
     # --- 5. Representatives and shapes, review resets, emptied groups, pending merges. ---
     members_after: dict[int, set[int]] = defaultdict(set)

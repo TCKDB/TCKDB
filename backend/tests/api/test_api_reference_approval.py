@@ -66,7 +66,7 @@ def _statmech(session, entry, *, roles=("sp", "freq"), logged: bool = False):
     """A statmech record citing one calculation per role, with or without output logs."""
     statmech = make_statmech(session, species_entry=entry)
     for role in roles:
-        calc = make_calculation(session, type=CalculationType(role), species_entry_id=entry.id)
+        calc = make_calculation(session, type=CalculationType(role), species_entry_id=entry.id, energy=True)
         attach_statmech_source_calculation(
             session, statmech=statmech, calculation=calc, role=StatmechCalculationRole(role)
         )
