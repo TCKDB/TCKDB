@@ -41,7 +41,7 @@ from app.chemistry.method_families import (
     SUFFIXED_KEYS,
     MethodClassFilter,
 )
-from app.chemistry.method_names import NAME_ALIASES, SUFFIX_RULES
+from app.chemistry.method_names import MRCI_NAME_KEYS, NAME_ALIASES, SUFFIX_RULES
 from app.db.models.level_of_theory import LevelOfTheory
 
 #: Edge whitespace, stripped in SQL to mirror ``str.strip`` in Python.
@@ -70,10 +70,8 @@ def _stripped_lower(column: ColumnElement) -> ColumnElement[str]:
 
 def _name_aliased(key: ColumnElement[str]) -> ColumnElement[str]:
     """Whole-name aliases, decided on the stripped, lower-cased name."""
-    return case(
-        *[(key == alias.alias, alias.canonical) for alias in NAME_ALIASES],
-        else_=key,
-    )
+    # One ``CASE key WHEN ...``: the key expression is written twice however many aliases there are.
+    return case({alias.alias: alias.canonical for alias in NAME_ALIASES}, value=key, else_=key)
 
 
 def method_key_sql(column: ColumnElement) -> ColumnElement[str]:
@@ -86,6 +84,9 @@ def method_key_sql(column: ColumnElement) -> ColumnElement[str]:
     :func:`level_keys_sql`.
     """
     key = _stripped_lower(column)
+    # Whitespace is not significant inside a multireference CI name, as in the Python key.
+    compact = func.regexp_replace(key, r"\s+", "", "g")
+    key = case((compact.in_(sorted(MRCI_NAME_KEYS)), compact), else_=key)
     for pattern, replacement in SUFFIX_RULES:
         key = func.regexp_replace(key, pattern, replacement)
     # A whole-name alias is decided on the stripped name; no suffix rule

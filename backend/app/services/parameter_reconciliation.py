@@ -371,12 +371,13 @@ def declared_method_keys(method: str) -> set[str]:
 
 
 def _program_method_keys(keys: set[str], program: str | None) -> set[str]:
-    """``keys`` plus the program's own spellings: Molpro's multireference CI names in canonical form."""
+    """``keys`` plus the program's own spellings: Molpro's multireference CI names in canonical form and as keyed."""
     if program != "molpro":
         return keys
     from app.services.molpro_parameter_parser import canonical_declared_method
 
-    return keys | {canonical_declared_method(key) for key in keys}
+    forms = {canonical_declared_method(key) for key in keys}
+    return keys | forms | {method_identity_key(form) for form in forms}
 
 
 def _program_basis(basis: str, program: str | None) -> str:
