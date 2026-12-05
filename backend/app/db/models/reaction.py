@@ -191,6 +191,7 @@ class ReactionEntryStructureParticipant(Base, TimestampMixin, CreatedByMixin):
             name="fk_reaction_entry_structure_participant_species_entry_id",
         ),
         nullable=False,
+        index=True,
     )
     role: Mapped[ReactionRole] = mapped_column(
         SAEnum(ReactionRole, name="reaction_role"),

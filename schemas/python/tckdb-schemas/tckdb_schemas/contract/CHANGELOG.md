@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.194.0 - 2026-12-04
+## 0.196.0 - 2026-12-05
 
 No model changed. The producer contract lists `NetworkPDepUploadRequest` among the requests that reach the output-log readers (`charge_mismatch`, `multiplicity_mismatch` and the other charge and multiplicity checks): `POST /uploads/networks/pdep` reads the output logs attached to its calculations. `hessian_not_stored_no_unique_input_geometry` gains the reason `route_takes_no_input_geometry`, used there because that route takes no input geometry for a calculation.
+
+## 0.194.0 - 2026-12-05
+
+The refusal-code catalogue gains the 409 code `identity_record_rejected`: moving a record to `under_review` or `approved` while an identity record it references is rejected. No model changes.
 
 ## 0.193.0 - 2026-12-04
 
