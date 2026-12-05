@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.194.0 - 2026-12-05
+
+The refusal-code catalogue gains the 409 code `identity_record_rejected`: moving a record to `under_review` or `approved` while an identity record it references is rejected. No model changes.
+
 ## 0.193.0 - 2026-12-04
 
 - The contract's refusal codes gain `species_entry_ref_contradicts_query` (422): `reactant_entry_refs` / `product_entry_refs` on the reaction lookups and the reaction and kinetics searches name a species entry whose species is not among the SMILES of its side, or that is on no side of the matched reaction. No model changes.

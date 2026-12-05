@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.239.1 - 2026-12-05
+
+The `tckdb-schemas` window moves to `<0.195`. `rejection_codes` gains `identity_record_rejected`.
+
 ## 0.239.0 - 2026-12-04
 
 The `tckdb-schemas` window moves to `<0.194`. `rejection_codes` gains `species_entry_ref_contradicts_query`.
