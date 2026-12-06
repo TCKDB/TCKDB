@@ -53,6 +53,8 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'approved_record_basis_lost': 'Review workflow: an approved record no longer has the files approval needed; which records hold a status, not a value.',
     'identity_record_rejected': 'Review workflow: a record cannot be reopened or approved on an identity record that is still rejected.',
     'reference_record_not_approvable': 'Review workflow: which records may be approved, by the files behind them.',
+    'evidence_gaps_open': 'Review workflow: which records may be approved, by the fields they state.',
+    'record_has_evidence_gaps': 'Release workflow: which records a release may select, by the fields they state.',
     'submission_has_no_approvable_record': 'Review workflow: no record of the submission may be approved.',
     'record_not_found': 'Review workflow: the record does not exist.',
     'record_type_not_reviewable': 'Review workflow: the record type takes no review.',

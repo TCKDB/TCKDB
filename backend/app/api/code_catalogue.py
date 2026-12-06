@@ -2373,7 +2373,11 @@ CATALOGUE: tuple[ApiCode, ...] = (
             note=(
                 "Selecting a record for a release, or publishing a release "
                 "whose standing selection is a record, that leaves a field "
-                "unstated that approval needs (a named evidence gap). "
+                "unstated that approval needs (a named evidence gap), "
+                "derived from the record's stored columns. Its own code, "
+                "and 422 like record_not_approved beside it in the "
+                "release-curation family; evidence_gaps_open is the "
+                "record-review 409 with a context. "
                 "State the field on the record, or select a different "
                 "candidate."
             )),

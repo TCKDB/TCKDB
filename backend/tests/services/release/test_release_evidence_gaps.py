@@ -86,9 +86,10 @@ def test_publishing_refuses_a_standing_selection_that_has_a_gap(
     _select(db_session, draft_release, curator, chosen, species_entry)
     review = ensure_record_review(db_session, record_type=T.thermo, record_id=chosen.id)
     assert review.status is RecordReviewStatus.approved
-    db_session.execute(
-        text("UPDATE record_review SET evidence_gaps = ARRAY['thermo_target_not_stated'] WHERE id = :r"), {"r": review.id}
-    )
+    # An approval from before the gap check: the target is cleared under the accepted-science guard.
+    db_session.execute(text("SET LOCAL session_replication_role = replica"))
+    db_session.execute(text("UPDATE thermo SET thermodynamic_target_kind = NULL WHERE id = :i"), {"i": chosen.id})
+    db_session.execute(text("SET LOCAL session_replication_role = origin"))
     db_session.expire_all()
 
     with pytest.raises(ReleaseCurationError, match="selection_no_longer_approved.*record_has_evidence_gaps"):
@@ -117,3 +118,16 @@ def test_a_record_that_states_the_field_before_approval_can_be_selected(
     )
 
     assert _select(db_session, draft_release, curator, thermo, species_entry).record_id == thermo.id
+
+
+def test_the_gaps_are_derived_from_the_record_and_not_read_from_the_review_row(
+    db_session, draft_release, curator, species_entry, thermo_candidates
+) -> None:
+    chosen = thermo_candidates[0]
+    review = ensure_record_review(db_session, record_type=T.thermo, record_id=chosen.id)
+    db_session.execute(
+        text("UPDATE record_review SET evidence_gaps = ARRAY['thermo_target_not_stated'] WHERE id = :r"), {"r": review.id}
+    )
+    db_session.expire_all()
+
+    assert _select(db_session, draft_release, curator, chosen, species_entry).record_id == chosen.id
