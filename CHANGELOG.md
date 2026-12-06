@@ -25,6 +25,10 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A computed value is compared with the other stored values of its entry (Unreleased)
+
+- Added: a deposit and an evidence recheck compare a computed formation enthalpy at 298.15 K with the median of the other calculation-backed values of its species entry, and a computed rate coefficient with the median of ln k of the other calculation-backed rates of its reaction entry. Only values with the same stated enthalpy reference and thermodynamic target are compared, and rates only at the same pressure, direction and reaction order. The enthalpy tolerance follows the method groups of the values compared (4, 8, 13, 20 or 25 kJ/mol); a rate is flagged beyond a factor of max(3, exp(8000 / RT)). The check stores every difference, the tolerance used and the groups, and only reports a finding; it never ranks, hides, selects or changes a value. The queue shows the result in `scientific_checks` with the difference and the correction scheme refs of each value, and the record is `flagged`. Entries 95 and 96 of the scientific check register; no migration and no change to the wire contract.
+
 ## A thermo record may omit its target or enthalpy reference (Unreleased)
 
 - Breaking: a thermo record that states no `thermodynamic_target`, or carries enthalpy values with no `enthalpy_reference_kind`, is accepted on every upload route (`/uploads/thermo`, `/uploads/computed-species`, `/uploads/computed-reaction`, their jobs, and bundle dry run and submit). It is stored with the column empty and reports the warning `thermo_target_not_stated` or `thermo_enthalpy_reference_not_stated`; the record carries the gap of the same name, so approval is refused with `evidence_gaps_open` until the field is stated, and a mechanism export leaves it out. The refusal codes `thermo_target_required` and `enthalpy_declaration_absent` are removed. A contradictory declaration is still refused.

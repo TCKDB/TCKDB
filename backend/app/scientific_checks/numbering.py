@@ -59,6 +59,7 @@ READING_ORDER: tuple[str, ...] = (
     "Settings of a network solve",
     "Thermodynamic target of a record",
     "Enthalpy reference of a record",
+    "Comparison with other stored values",
 )
 
 

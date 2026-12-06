@@ -53905,7 +53905,7 @@
             "type": "string"
           },
           "message": {
-            "description": "TCKDB's sentence for the code.",
+            "description": "TCKDB's sentence for the code and, where the check stores figures, those figures.",
             "title": "Message",
             "type": "string"
           },

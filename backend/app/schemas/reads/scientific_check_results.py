@@ -1,7 +1,8 @@
 """The result of a single-record scientific check, as the review queue states it.
 
 ``SCIENTIFIC_CHECK_MESSAGES`` holds, for each result code, the sentence a read shows. The sentence is TCKDB's,
-written for the code; neither the stored findings nor any depositor text reaches it.
+written for the code; no depositor text reaches it. A check that stores figures (the outlier comparisons) may be shown
+with a sentence built in code from those figures instead, passed as ``message``.
 """
 
 from __future__ import annotations
@@ -50,6 +51,47 @@ SCIENTIFIC_CHECK_MESSAGES: dict[str, str] = {
         "the same row, and none differs, so the identity was not judged."
     ),
     "no_stored_gibbs_values": "This thermo record stores no Gibbs energy, so there was nothing to compare.",
+    "h298_differs_from_other_calculations": (
+        "This record's computed formation enthalpy differs from the other calculation-backed values of its species "
+        "entry by more than the tolerance for their method groups."
+    ),
+    "h298_within_tolerance_of_other_calculations": (
+        "This record's computed formation enthalpy is within the tolerance for their method groups of the other "
+        "calculation-backed values of its species entry."
+    ),
+    "no_other_calculation_backed_h298": (
+        "This species entry has no other calculation-backed formation enthalpy with the same stated reference and "
+        "target, so there was nothing to compare with."
+    ),
+    "record_not_calculation_backed_not_judged": (
+        "This record is not a computed value backed by calculations, so it was not compared with other records."
+    ),
+    "record_without_h298_not_judged": "This thermo record stores no formation enthalpy at 298.15 K, so it was not compared.",
+    "enthalpy_reference_not_stated_not_judged": (
+        "This thermo record does not state what its enthalpy is referenced to, so it was not compared."
+    ),
+    "thermodynamic_target_not_stated_not_judged": (
+        "This thermo record does not state the thermodynamic target of its values, so it was not compared."
+    ),
+    "rate_differs_from_other_calculations": (
+        "This record's computed rate coefficient differs from the median of the other calculation-backed rates of its "
+        "reaction entry by more than the allowed factor."
+    ),
+    "rate_within_factor_of_other_calculations": (
+        "This record's computed rate coefficient is within the allowed factor of the median of the other "
+        "calculation-backed rates of its reaction entry."
+    ),
+    "no_other_comparable_rate": (
+        "This reaction entry has no other calculation-backed rate with the same direction, reaction order and "
+        "pressure, so there was nothing to compare with."
+    ),
+    "no_shared_temperature": (
+        "No other calculation-backed rate of this reaction entry covers a comparison temperature that this record "
+        "covers, so nothing was compared."
+    ),
+    "rate_not_evaluable_not_judged": (
+        "This record's rate could not be evaluated from what it stores, so it was not compared."
+    ),
     "check_engine_unavailable": "The check could not run because the engine it needs is not available on this server.",
     "check_refused_input": "The check could not run because it refused this record's stored values.",
     "check_failed": "The check could not run because it failed on this record.",
@@ -71,19 +113,25 @@ class ScientificCheckResultRead(BaseModel):
         )
     )
     code: str = Field(description="The machine-readable reason for the outcome. Match on this, never on message.")
-    message: str = Field(description="TCKDB's sentence for the code.")
+    message: str = Field(description="TCKDB's sentence for the code and, where the check stores figures, those figures.")
     checked_at: datetime | None = Field(
         default=None, description="When the check ran. Null when it has not run on this record."
     )
 
 
-def check_result_read(check: str, outcome: ScientificCheckOutcome, code: str, checked_at: datetime | None):
-    """The read of a stored result, with the sentence of its code."""
+def check_result_read(
+    check: str,
+    outcome: ScientificCheckOutcome,
+    code: str,
+    checked_at: datetime | None,
+    message: str | None = None,
+):
+    """The read of a stored result, with the sentence of its code, or ``message`` when the check built one."""
     return ScientificCheckResultRead(
         check=check,
         outcome=outcome,
         code=code,
-        message=SCIENTIFIC_CHECK_MESSAGES.get(code, _UNDESCRIBED),
+        message=message or SCIENTIFIC_CHECK_MESSAGES.get(code, _UNDESCRIBED),
         checked_at=checked_at,
     )
 

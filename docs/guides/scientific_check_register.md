@@ -39,9 +39,9 @@ time, and anchors name the function rather than a line.
 | `block` | 48 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 30 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
-| `review` | 8 | Referred to `machine_review`. Every cross-check against external reference data is here. |
+| `review` | 10 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **94** | |
+| **total** | **96** | |
 
 ## Where a check's code reaches a client
 
@@ -51,8 +51,8 @@ time, and anchors name the function rather than a line.
 | `upload_warning` | 31 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
-| `none` | 11 | *nothing carries a code* |
-| **total** | **94** | |
+| `none` | 13 | *nothing carries a code* |
+| **total** | **96** | |
 
 ## Recorded divergences
 
@@ -1686,6 +1686,60 @@ Checks whose guarantee is narrower than their name suggests.
 - `thermo_declaration_warnings` — `backend/app/services/thermo_declaration_resolution.py::thermo_declaration_warnings`
 
 **Escape hatch.** State `formation_298k` when the source states that convention.
+
+## Comparison with other stored values
+
+### 95. A computed formation enthalpy at 298.15 K is compared with the median of the other calculation-backed values of its species entry that state the same enthalpy reference and thermodynamic target, and every difference is recorded.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `review` |
+| **Code** | *(none — prose only)* |
+| **Code reaches a client via** | *nothing carries a code* |
+
+**Enforced at.**
+
+- `compare_thermo_outlier` — `backend/app/services/consistency/thermo_outlier.py::compare_thermo_outlier`
+
+**Thresholds.**
+
+- `thermo_outlier_tolerance_coupled_cluster` = **4 kJ/mol** — a constant fixed in code.
+  The expected 1-sigma of a coupled-cluster class value is about 2 kJ/mol against ATcT.
+- `thermo_outlier_tolerance_composite` = **8 kJ/mol** — a constant fixed in code.
+  A composite method with a validated correction scheme or a lower coupled-cluster level has an uncertainty of about 3 kJ/mol.
+- `thermo_outlier_tolerance_composite_unvalidated` = **13 kJ/mol** — a constant fixed in code.
+  A composite method without a validated correction scheme has an uncertainty of about 6 kJ/mol.
+- `thermo_outlier_tolerance_dft_with_bond_corrections` = **20 kJ/mol** — a constant fixed in code.
+  A density functional with bond-additivity corrections has an uncertainty of about 10 kJ/mol.
+- `thermo_outlier_tolerance_dft` = **25 kJ/mol** — a constant fixed in code.
+  A density functional without bond corrections, or a method in no group, has an uncertainty of at least 15 kJ/mol.
+
+**Escape hatch.** None.
+
+*(No machine-readable code reaches a client for this entry.)*
+
+### 96. A computed rate coefficient is compared, at the grid temperatures inside both fit ranges and at the same pressure, with the median of ln k of the other calculation-backed rates of its reaction entry, and every difference is recorded.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `review` |
+| **Code** | *(none — prose only)* |
+| **Code reaches a client via** | *nothing carries a code* |
+
+**Enforced at.**
+
+- `compare_kinetics_outlier` — `backend/app/services/consistency/kinetics_outlier.py::compare_kinetics_outlier`
+
+**Thresholds.**
+
+- `kinetics_outlier_factor_floor` = **3 dimensionless** — a constant fixed in code.
+  The allowed factor is max(3, exp(8 kJ/mol / RT)): 3 applies from about 900 K up and the factor is wider below.
+- `kinetics_outlier_energy` = **8000 J/mol** — a constant fixed in code.
+  An uncertainty of this size in a barrier gives the factor exp(E/RT) between two computed rates.
+
+**Escape hatch.** None.
+
+*(No machine-readable code reaches a client for this entry.)*
 
 ---
 

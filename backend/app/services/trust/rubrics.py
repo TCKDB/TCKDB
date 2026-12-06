@@ -3480,6 +3480,14 @@ ISOTOPE_IDENTITY_CONSISTENCY = EvidenceRubric(
 WIDE_BASIN_CONSISTENCY = EvidenceRubric(
     name="wide_basin_consistency", version=1, record_type="conformer_group", checks=(),
 )
+# A computed formation enthalpy against the other calculation-backed values of its species entry.
+THERMO_OUTLIER_COMPARISON = EvidenceRubric(
+    name="thermo_outlier_comparison", version=1, record_type="thermo", checks=(),
+)
+# A computed rate coefficient against the other calculation-backed rates of its reaction entry.
+KINETICS_OUTLIER_COMPARISON = EvidenceRubric(
+    name="kinetics_outlier_comparison", version=1, record_type="kinetics", checks=(),
+)
 
 
 # ---------------------------------------------------------------------------
@@ -3507,6 +3515,8 @@ for _rubric in (
     ISOTOPE_IDENTITY_CONSISTENCY,
     KIRCHHOFF_CONSISTENCY,
     WIDE_BASIN_CONSISTENCY,
+    THERMO_OUTLIER_COMPARISON,
+    KINETICS_OUTLIER_COMPARISON,
 ):
     RUBRICS.register(_rubric.name, _rubric.version, _rubric, current=True)
 del _rubric
