@@ -1,38 +1,184 @@
 {
   "base_url": "http://127.0.0.1:8000/api/v1",
   "bundle_format_version": "0",
-  "created_at": "2026-05-09T14:55:36Z",
+  "created_at": "2026-12-06T16:41:44Z",
   "endpoint": "/uploads/computed-reaction",
-  "idempotency_key": "arc:rxn_209:rxn_209_C-rxn_209_CO-O-rxn_209_-CH3-rxn_209_COO:rxn_209_TS0:computed_reaction:4239b38e6ba74a4c",
-  "idempotency_replayed": true,
+  "idempotency_key": "arc:rxn_209:rxn_209_C-rxn_209_CO-O-rxn_209_-CH3-rxn_209_COO:rxn_209_TS0:computed_reaction:36dc63140c295cd8",
+  "idempotency_replayed": null,
   "is_partial": false,
   "last_error": null,
   "payload_file": "rxn_209_C-rxn_209_CO-O-rxn_209_-CH3-rxn_209_COO.payload.json",
   "payload_kind": "computed_reaction",
-  "response_body": {
-    "kinetics_ids": [
-      11
-    ],
-    "reaction_entry_id": 12,
-    "reaction_id": 10,
-    "species_count": 4,
-    "species_entry_ids": [
-      5,
-      26,
-      27,
-      7
-    ],
-    "thermo_ids": [
-      40,
-      41,
-      42,
-      43
-    ],
-    "transition_state_entry_id": 12,
-    "type": "computed_reaction",
-    "warnings": []
-  },
-  "response_status_code": 201,
-  "status": "uploaded",
-  "uploaded_at": "2026-05-09T14:55:36Z"
+  "preflight": null,
+  "public_refs": {},
+  "request_ids": [],
+  "response_body": null,
+  "response_status_code": null,
+  "server_error_code": null,
+  "status": "skipped",
+  "uploaded_at": null,
+  "warnings": [
+    {
+      "code": "thermo_target_declared",
+      "context": {
+        "action": "thermo_target_declared",
+        "branch": "no rotor and no ring",
+        "internal_rotors.delocalised": 0,
+        "internal_rotors.failed": 0,
+        "internal_rotors.identified": 0,
+        "internal_rotors.not_run": 0,
+        "internal_rotors.searched": true,
+        "internal_rotors.succeeded": 0,
+        "kind": "equilibrium_ensemble",
+        "label": "rxn_209_C",
+        "rotor_facts": {
+          "delocalised_scans": 0,
+          "rotor_scans": 0,
+          "rotors_used": 0
+        },
+        "rotor_facts_note": null,
+        "rotors_used": 0,
+        "smiles": "C",
+        "source": "structure",
+        "statmech.arkane_rotors_applied": 0,
+        "statmech.arkane_treatment": "rrho",
+        "statmech.torsions.treatment": []
+      },
+      "field": "species[r0_rxn209C].thermo.thermodynamic_target",
+      "message": "thermodynamic_target of species 'rxn_209_C' is equilibrium_ensemble: TCKDB's thermo_target_from_structure gave equilibrium_ensemble (no rotor and no ring), decided by structure. The kind is TCKDB's own rule (tckdb_schemas.chemistry) applied to the species' SMILES and the rotor facts output.yml states, not a value ARC writes."
+    },
+    {
+      "code": "thermo_target_declared",
+      "context": {
+        "action": "thermo_target_declared",
+        "branch": "rotor scan used by the statmech",
+        "internal_rotors.delocalised": 0,
+        "internal_rotors.failed": 0,
+        "internal_rotors.identified": 1,
+        "internal_rotors.not_run": 0,
+        "internal_rotors.searched": true,
+        "internal_rotors.succeeded": 1,
+        "kind": "equilibrium_ensemble",
+        "label": "rxn_209_CO[O]",
+        "rotor_facts": {
+          "delocalised_scans": 0,
+          "rotor_scans": 1,
+          "rotors_used": 1
+        },
+        "rotor_facts_note": null,
+        "rotors_used": 1,
+        "smiles": "CO[O]",
+        "source": "producer_facts",
+        "statmech.arkane_rotors_applied": 1,
+        "statmech.arkane_treatment": "rrho_1d",
+        "statmech.torsions.treatment": [
+          "hindered_rotor"
+        ]
+      },
+      "field": "species[r1_rxn209COO].thermo.thermodynamic_target",
+      "message": "thermodynamic_target of species 'rxn_209_CO[O]' is equilibrium_ensemble: TCKDB's thermo_target_from_structure gave equilibrium_ensemble (rotor scan used by the statmech), decided by producer_facts. The kind is TCKDB's own rule (tckdb_schemas.chemistry) applied to the species' SMILES and the rotor facts output.yml states, not a value ARC writes."
+    },
+    {
+      "code": "thermo_target_declared",
+      "context": {
+        "action": "thermo_target_declared",
+        "branch": "rotor scan used by the statmech",
+        "internal_rotors.delocalised": 0,
+        "internal_rotors.failed": 0,
+        "internal_rotors.identified": 2,
+        "internal_rotors.not_run": 0,
+        "internal_rotors.searched": true,
+        "internal_rotors.succeeded": 2,
+        "kind": "equilibrium_ensemble",
+        "label": "rxn_209_COO",
+        "rotor_facts": {
+          "delocalised_scans": 0,
+          "rotor_scans": 2,
+          "rotors_used": 2
+        },
+        "rotor_facts_note": null,
+        "rotors_used": 2,
+        "smiles": "COO",
+        "source": "producer_facts",
+        "statmech.arkane_rotors_applied": 2,
+        "statmech.arkane_treatment": "rrho_1d",
+        "statmech.torsions.treatment": [
+          "hindered_rotor",
+          "hindered_rotor"
+        ]
+      },
+      "field": "species[p0_rxn209COO].thermo.thermodynamic_target",
+      "message": "thermodynamic_target of species 'rxn_209_COO' is equilibrium_ensemble: TCKDB's thermo_target_from_structure gave equilibrium_ensemble (rotor scan used by the statmech), decided by producer_facts. The kind is TCKDB's own rule (tckdb_schemas.chemistry) applied to the species' SMILES and the rotor facts output.yml states, not a value ARC writes."
+    },
+    {
+      "code": "thermo_target_declared",
+      "context": {
+        "action": "thermo_target_declared",
+        "branch": "no rotor and no ring",
+        "internal_rotors.delocalised": 0,
+        "internal_rotors.failed": 0,
+        "internal_rotors.identified": 0,
+        "internal_rotors.not_run": 0,
+        "internal_rotors.searched": true,
+        "internal_rotors.succeeded": 0,
+        "kind": "equilibrium_ensemble",
+        "label": "rxn_209_[CH3]",
+        "rotor_facts": {
+          "delocalised_scans": 0,
+          "rotor_scans": 0,
+          "rotors_used": 0
+        },
+        "rotor_facts_note": null,
+        "rotors_used": 0,
+        "smiles": "[CH3]",
+        "source": "structure",
+        "statmech.arkane_rotors_applied": 0,
+        "statmech.arkane_treatment": "rrho",
+        "statmech.torsions.treatment": []
+      },
+      "field": "species[p1_rxn209CH3].thermo.thermodynamic_target",
+      "message": "thermodynamic_target of species 'rxn_209_[CH3]' is equilibrium_ensemble: TCKDB's thermo_target_from_structure gave equilibrium_ensemble (no rotor and no ring), decided by structure. The kind is TCKDB's own rule (tckdb_schemas.chemistry) applied to the species' SMILES and the rotor facts output.yml states, not a value ARC writes."
+    },
+    {
+      "code": "reaction_ts_atom_map_not_sent",
+      "context": {
+        "action": "atom_map_omitted",
+        "atom_map_method": "arc.mapping.driver.map_reaction (family: H_Abstraction)",
+        "atom_map_source": "inferred",
+        "source": "tckdb_arc_self_check",
+        "ts_atom_map_unavailable_reason": "irc_not_passed"
+      },
+      "field": "atom_map",
+      "message": "No atom_map was sent for 'rxn_209_C + rxn_209_CO[O] <=> rxn_209_[CH3] + rxn_209_COO' (transition state 'rxn_209_TS0'): ARC states ts_atom_map = null with ts_atom_map_unavailable_reason 'irc_not_passed'. TCKDB will report reaction_atom_map_absent."
+    },
+    {
+      "code": "kinetics_reversible_read_from_arkane_output",
+      "context": {
+        "action": "kinetics_reversible_sent_as_read",
+        "reverse_a": 0.00343979,
+        "reverse_a_units": "cm^3/(mol*s)",
+        "reverse_ea": 4.66498,
+        "reverse_ea_units": "kJ/mol",
+        "reverse_n": 4.66877,
+        "source": "tckdb_arc_self_check",
+        "source_field": "k_rev (TST+T)",
+        "source_file": "calcs/statmech/kinetics/output.py"
+      },
+      "field": "kinetics[0]",
+      "message": "The kinetics record states reversible true: Arkane's kinetics output reports a reverse rate for the reaction."
+    },
+    {
+      "code": "kinetics_declarations_interpreted",
+      "context": {
+        "action": "kinetics_declarations_sent_as_interpretation",
+        "determination_key": "arkane_kinetics:rxn_209:rxn_209_TS0:23eabfb7489e",
+        "direction": "forward",
+        "phase": "gas",
+        "pressure_dependence": "high_pressure_limit",
+        "source": "tckdb_arc_self_check"
+      },
+      "field": "kinetics[0]",
+      "message": "Direction (forward), pressure dependence (high-pressure limit), phase (gas) and the determination (one complete determination of the whole reaction) are the adapter's interpretation of ARC's Arkane high-pressure-limit kinetics run; output.yml states none of them."
+    }
+  ]
 }

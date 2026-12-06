@@ -1,13 +1,23 @@
-arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+adaptive_levels: null
+arc_aec_yml_sha256: null
+arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
 arc_version: 1.1.0
-arkane_git_commit: 6b1368de6c19204c7ce4fda6fbecb05da4a0fe0e
+arkane_git_commit: e6f47b425c9dc37ee65c072fac46c932aa265603
 arkane_level_of_theory:
+  args:
+    block: {}
+    keyword:
+      dlpno_threshold: tightpno
+      grid: defgrid3
+      rijcosx: rijcosx
+      uno: uno
   auxiliary_basis: aug-cc-pvtz/c
   basis: cc-pvtz-f12
   cabs: cc-pvtz-f12-cabs
   method: dlpno-ccsd(t)-f12
   method_type: wavefunction
   software: orca
+arkane_version: 4.0.0
 atom_energy_corrections:
   C: -37.78475071221127
   Cl: -459.69651810328156
@@ -19,48 +29,154 @@ atom_energy_corrections:
 bac_type: null
 bond_additivity_corrections: null
 composite_method: null
-datetime_completed: 2026-05-06 10:14
-datetime_started: 2026-05-05 21:58
+conformer_opt_level:
+  basis: def2svp
+  method: wb97xd
+  method_type: dft
+  software: gaussian
+conformer_sp_level: null
+cost_metrics:
+  jobs_missing_cores: 0
+  jobs_missing_time: 0
+  per_ess:
+    autotst:
+      core_hours: 0.0667
+      execution_time_hrs: 0.0083
+      job_count: 1
+      jobs_missing_time: 0
+    crest:
+      core_hours: 0.7822
+      execution_time_hrs: 0.0489
+      job_count: 1
+      jobs_missing_time: 0
+    gaussian:
+      core_hours: 11.5746
+      execution_time_hrs: 0.9645
+      job_count: 60
+      jobs_missing_time: 0
+    heuristics:
+      core_hours: 0.0
+      execution_time_hrs: 0.0
+      job_count: 1
+      jobs_missing_time: 0
+    orca:
+      core_hours: 0.8022
+      execution_time_hrs: 0.0686
+      job_count: 7
+      jobs_missing_time: 0
+  total_core_hours: 13.2257
+  total_execution_time_hrs: 1.0903
+  total_job_count: 70
+  wall_time_hrs: 0.6044
+datetime_completed: 2026-12-06 00:50
+datetime_started: 2026-12-06 00:14
 freq_level:
   basis: def2tzvp
   method: wb97xd
   method_type: dft
   software: gaussian
 freq_scale_factor: 0.988
+freq_scale_factor_key: 'wb97xd/def2tzvp, software: gaussian'
 freq_scale_factor_source: Calculated as described in 10.1021/ct100326h
+gsm_level: null
+irc_level: null
+neb_level:
+  basis: def2tzvp
+  method: wb97x-d3
+  method_type: dft
 opt_level:
   basis: def2tzvp
   method: wb97xd
   method_type: dft
   software: gaussian
+parser_evidence:
+  document_id: 8758aefee58241d082d067d5b60cceed
+  path: parser_evidence.json
+  schema_name: arc-parser-evidence
+  schema_version: '1.0'
 project: rxn_188
 reactions:
-- family: H_Abstraction
+- atom_map:
+  - 0
+  - 6
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  atom_map_method: 'arc.mapping.driver.map_reaction (family: H_Abstraction)'
+  atom_map_product_labels:
+  - rxn_188_[CH3]
+  - rxn_188_O
+  atom_map_reactant_labels:
+  - rxn_188_C
+  - rxn_188_[OH]
+  atom_map_source: inferred
+  family: H_Abstraction
+  family_candidates:
+  - dropped_by: null
+    family: H_Abstraction
+  family_source: rule
+  family_tie: null
+  identity_reaction: false
   kinetics:
-    A: 1498.86
+    A: 1459.36
     A_units: cm^3/(mol*s)
-    Ea: 8.18701
+    Ea: 8.50639
     Ea_units: kJ/mol
+    T0_k: 1.0
     Tmax_k: 3000.0
     Tmin_k: 300.0
-    dA: 1.21736
-    dEa: 0.146505
+    atom_corrections_applied: true
+    comment: Fitted to 50 data points; dA = *|/ 1.22036, dn = +|- 0.0259388, dEa =
+      +|- 0.148337 kJ/mol
+    dA: 1.22036
+    dEa: 0.148337
     dEa_units: kJ/mol
-    dn: 0.0256184
-    n: 3.46403
+    dn: 0.0259388
+    n: 3.4676
     n_data_points: 50
+    ts_validation: null
     tunneling: Eckart
   label: rxn_188_C + rxn_188_[OH] <=> rxn_188_[CH3] + rxn_188_O
   multiplicity: 2
+  n_family_candidates: 1
   product_labels:
+  - rxn_188_[CH3]
+  - rxn_188_O
+  product_species_labels:
   - rxn_188_[CH3]
   - rxn_188_O
   reactant_labels:
   - rxn_188_C
   - rxn_188_[OH]
+  reactant_species_labels:
+  - rxn_188_C
+  - rxn_188_[OH]
+  reversible: true
+  ts_adapter_failures: []
+  ts_atom_map: null
+  ts_atom_map_unavailable_reason: irc_not_passed
   ts_label: TS0
-schema_version: '1.0'
+rmg_database:
+  git_commit: d7411deb9e3a55399b88273da888dabbcc342d4e
+  path_kind: git
+  quantum_corrections_sha256: ffb2d196f4f73bc293968b65b3bc737f4b703e50fd5d2293307e23f4d9e9a468
+  version: null
+scan_level:
+  basis: def2tzvp
+  method: wb97xd
+  method_type: dft
+  software: gaussian
+schema_version: '1.4'
 sp_level:
+  args:
+    block: {}
+    keyword:
+      dlpno_threshold: tightpno
+      grid: defgrid3
+      rijcosx: rijcosx
+      uno: uno
   auxiliary_basis: aug-cc-pvtz/c
   basis: cc-pvtz-f12
   cabs: cc-pvtz-f12-cabs
@@ -68,10 +184,58 @@ sp_level:
   method_type: wavefunction
   software: orca
 species:
-- additional_calculations: []
-  applied_energy_corrections:
-  - application_role: aec_total
-    components:
+- charge: 0
+  coarse_opt_final_energy_hartree: -40.5192788912
+  coarse_opt_final_settings:
+    optimization_stage: coarse
+  coarse_opt_input_xyz: |-
+    C       0.00000000    0.00000000    0.00000000
+    H       0.62868200    0.62868200    0.62868200
+    H      -0.62868200   -0.62868200    0.62868200
+    H      -0.62868200    0.62868200   -0.62868200
+    H       0.62868200   -0.62868200   -0.62868200
+  coarse_opt_input_xyz_isotopes: null
+  coarse_opt_log: calcs/Species/rxn_188_C/opt_a3326/input.log
+  coarse_opt_n_steps: 2
+  coarse_opt_output_xyz: |-
+    C       0.00000000    0.00000000    0.00000000
+    H       0.62868200    0.62868200    0.62868200
+    H      -0.62868200   -0.62868200    0.62868200
+    H      -0.62868200    0.62868200   -0.62868200
+    H       0.62868200   -0.62868200   -0.62868200
+  coarse_opt_output_xyz_isotopes: null
+  composite_blocks: null
+  composite_input: null
+  composite_log: null
+  composite_route: null
+  composite_step_routes: null
+  conformer_energies:
+  - 0.026382646649317373
+  conformer_energy_input_options:
+  - null
+  conformer_energy_kind: force_field_kcal_mol
+  conformer_energy_level: null
+  conformer_ess_software:
+  - null
+  conformer_ess_version:
+  - null
+  conformer_force_field: MMFF94s (rdkit)
+  conformer_input_options:
+  - null
+  conformer_levels:
+  - null
+  conformers:
+  - |-
+    C      -0.00000000    0.00000000    0.00000000
+    H      -0.65055201   -0.77428020   -0.41251879
+    H      -0.34927558    0.98159583   -0.32768232
+    H      -0.02233792   -0.04887375    1.09087665
+    H       1.02216551   -0.15844188   -0.35067554
+  conformers_isotopes:
+  - null
+  converged: true
+  energy_corrections:
+  - components:
     - component_kind: atom
       contribution_value: 38.055229194978246
       key: C
@@ -84,190 +248,328 @@ species:
       multiplicity: 4
       parameter_unit: hartree
       parameter_value: -0.5000040040073649
-    scheme:
-      atom_params:
-      - element: C
-        value: -37.78475071221127
-      - element: Cl
-        value: -459.69651810328156
-      - element: F
-        value: -99.65901652526594
-      - element: H
-        value: -0.5000040040073649
-      - element: N
-        value: -54.52453035051977
-      - element: O
-        value: -74.99813677621309
-      - element: S
-        value: -397.6679482878494
-      kind: atom_energy
-      level_of_theory:
-        auxiliary_basis: aug-cc-pvtz/c
-        basis: cc-pvtz-f12
-        cabs: cc-pvtz-f12-cabs
-        method: dlpno-ccsd(t)-f12
-        method_type: wavefunction
-        software: orca
-      name: atom_energy
-      note: Per-species AEC computed by Arkane.
-      source_literature: null
-      units: hartree
-      version: null
-    value: 40.377917419702094
-    value_unit: hartree
-  charge: 0
-  coarse_opt_final_energy_hartree: -40.519351337
-  coarse_opt_input_xyz: |-
-    C       0.00000000    0.00000000    0.00000000
-    H       0.62869500    0.62869500    0.62869500
-    H      -0.62869500   -0.62869500    0.62869500
-    H      -0.62869500    0.62869500   -0.62869500
-    H       0.62869500   -0.62869500   -0.62869500
-  coarse_opt_log: calcs/Species/rxn_188_C/opt_a1843/input.log
-  coarse_opt_n_steps: 2
-  coarse_opt_output_xyz: |-
-    C       0.00000000    0.00000000    0.00000000
-    H       0.62869500    0.62869500    0.62869500
-    H      -0.62869500   -0.62869500    0.62869500
-    H      -0.62869500    0.62869500   -0.62869500
-    H       0.62869500   -0.62869500   -0.62869500
-  converged: true
+    correction_type: atom_energy
+    level_of_theory:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
+      software: orca
+    matched_arkane_key: LevelOfTheory(method='dlpnoccsd(t)f122023',basis='ccpvtzf12',software='orca')
+    model: arkane_atom_energy
+    reference_atom_energies:
+      applied_as: subtracted
+      unit: hartree
+      values:
+        C: -37.78475071221127
+        Cl: -459.69651810328156
+        F: -99.65901652526594
+        H: -0.5000040040073649
+        N: -54.52453035051977
+        O: -74.99813677621309
+        S: -397.6679482878494
+    skipped_components: null
+    total:
+      unit: hartree
+      value: 40.377917419702094
+  ess_input_options:
+    composite: null
+    freq: '#P  guess=read wb97xd/def2tzvp freq IOp(7/33=1)  integral=(grid=ultrafine,
+      Acc2E=12)  IOp(2/9=2000)    scf=(direct,tight)'
+    opt: '#P opt=(calcfc,maxcycle=100,maxstep=5,tight)  guess=read wb97xd/def2tzvp  integral=(grid=ultrafine,
+      Acc2E=12) IOp(2/9=2000)    scf=(direct,tight)'
+    sp: |-
+      !rHF dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno rijcosx defgrid3 uno tightscf
+      !sp
+      %scf
+      MaxIter 999
+      end
+  ess_software:
+    freq: gaussian
+    opt: gaussian
+    sp: orca
   ess_versions:
-    freq: Gaussian 09, Revision D.01
-    opt: Gaussian 09, Revision D.01
+    freq: Gaussian 16, Revision C.02
+    opt: Gaussian 16, Revision C.02
     sp: ORCA 6.0.0
   formula: CH4
+  freq_blocks: null
   freq_constraints: []
-  freq_input: calcs/Species/rxn_188_C/freq_a2004/input.gjf
-  freq_log: calcs/Species/rxn_188_C/freq_a2004/input.log
+  freq_final_settings: null
+  freq_hessian_method: analytic
+  freq_input: calcs/Species/rxn_188_C/freq_a3391/input.gjf
+  freq_log: calcs/Species/rxn_188_C/freq_a3391/input.log
   freq_n_imag: 0
+  freq_polarizability_angstrom3: 0.7409235574322215
+  freq_route: '#P guess=read wb97xd/def2tzvp freq IOp(7/33=1) integral=(grid=ultrafine,
+    Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   imag_freq_cm1: null
+  imaginary_frequencies_cm1: null
   inchi: InChI=1S/CH4/h1H4
   inchi_key: VNWKTOKETHGBQD-UHFFFAOYSA-N
+  internal_rotors:
+    delocalised: 0
+    failed: 0
+    identified: 0
+    not_run: 0
+    searched: true
+    succeeded: 0
+  irc_endpoint_direction: null
+  irc_endpoint_of: null
+  is_cyclic: false
   is_ts: false
   label: rxn_188_C
+  levels:
+    composite: null
+    freq:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    irc: null
+    opt:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    sp:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
   multiplicity: 1
+  opt_blocks: null
   opt_constraints: []
   opt_converged: true
-  opt_final_energy_hartree: -40.5192788932
-  opt_input: calcs/Species/rxn_188_C/opt_a1890/input.gjf
+  opt_dipole_moment_debye: 0.0
+  opt_dipole_moment_density: SCF
+  opt_final_energy_hartree: -40.5192788934
+  opt_final_settings:
+    optimization_stage: fine
+  opt_input: calcs/Species/rxn_188_C/opt_a3358/input.gjf
   opt_input_xyz: |-
     C       0.00000000    0.00000000    0.00000000
-    H       0.62869500    0.62869500    0.62869500
-    H      -0.62869500   -0.62869500    0.62869500
-    H      -0.62869500    0.62869500   -0.62869500
-    H       0.62869500   -0.62869500   -0.62869500
-  opt_log: calcs/Species/rxn_188_C/opt_a1890/input.log
-  opt_n_steps: 1
+    H       0.62868200    0.62868200    0.62868200
+    H      -0.62868200   -0.62868200    0.62868200
+    H      -0.62868200    0.62868200   -0.62868200
+    H       0.62868200   -0.62868200   -0.62868200
+  opt_input_xyz_isotopes: null
+  opt_log: calcs/Species/rxn_188_C/opt_a3358/input.log
+  opt_n_steps: 2
+  opt_route: '#P opt=(calcfc,maxcycle=100,maxstep=5,tight) guess=read wb97xd/def2tzvp
+    integral=(grid=ultrafine, Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   original_label: null
+  rotor_scans: []
+  scf_reference:
+    declared_number_of_radicals: null
+    freq_reference: restricted
+    log: null
+    measured_on_ts_guess: null
+    reference_mismatch: false
+    source: null
+    sp_reference: restricted
+    verdict: null
+    verdict_restricted: null
   smiles: C
+  sp_blocks: |-
+    %maxcore 4301
+    %pal nprocs 10 end
+    %scf
+    MaxIter 999
+    end
   sp_constraints: []
-  sp_energy_hartree: -40.453209789793
-  sp_input: calcs/Species/rxn_188_C/sp_a2031/input.in
-  sp_log: calcs/Species/rxn_188_C/sp_a2031/input.log
+  sp_energy_hartree: -40.453343422743
+  sp_final_settings: null
+  sp_input: calcs/Species/rxn_188_C/sp_a3404/input.in
+  sp_log: calcs/Species/rxn_188_C/sp_a3404/input.log
+  sp_route: rhf dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno
+    rijcosx defgrid3 uno tightscf sp
+  sp_spin_diagnostic: null
+  sp_t1_diagnostic: 0.007824127
   statmech:
-    e0_kj_mol: -82.9202
+    arkane_rotors_applied: 0
+    arkane_treatment: rrho
+    e0_atom_corrections_applied: true
+    e0_bond_corrections_applied: false
+    e0_kj_mol: -83.2736
     external_symmetry: 12
+    external_symmetry_source: derived
     harmonic_frequencies_cm1:
-    - 1342.6599
-    - 1342.6599
-    - 1342.6599
-    - 1560.9676
-    - 1560.9676
-    - 3045.3547
-    - 3165.2748
-    - 3165.2748
-    - 3165.2748
+    - 1342.6733
+    - 1342.6733
+    - 1342.6733
+    - 1560.9715
+    - 1560.9715
+    - 3045.2959
+    - 3165.211
+    - 3165.211
+    - 3165.211
     is_linear: false
     optical_isomers: 1
+    optical_isomers_source: derived
     point_group: Td
-    rigid_rotor_kind: asymmetric_top
+    rejected_torsions: []
+    rigid_rotor_kind: spherical_top
+    rotor_scans_enabled: true
     spin_multiplicity: 1
     torsions: []
+    unresolved_torsions: []
   thermo:
-    h298_kj_mol: -72.90342952576282
+    atom_corrections_applied: true
+    atom_corrections_level:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
+      software: orca
+    bond_corrections_applied: false
+    h298_kj_mol: -73.25664215140833
     nasa_high:
       coeffs:
-      - 0.68008
-      - 0.0116839
-      - -4.57475e-06
-      - 7.6938e-10
-      - -3.87554e-14
-      - -9405.82
-      - 15.3434
+      - 0.679951
+      - 0.0116842
+      - -4.57489e-06
+      - 7.69403e-10
+      - -3.87557e-14
+      - -9448.3
+      - 15.3441
       tmax_k: 3000.0
-      tmin_k: 616.749
+      tmin_k: 616.758
     nasa_low:
       coeffs:
       - 4.04142
-      - -0.00247768
-      - 1.12894e-05
-      - 3.70332e-09
-      - -9.36832e-12
-      - -9965.72
-      - -0.426365
-      tmax_k: 616.749
+      - -0.00247765
+      - 1.12889e-05
+      - 3.70409e-09
+      - -9.36854e-12
+      - -10008.2
+      - -0.426343
+      tmax_k: 616.758
       tmin_k: 10.0
-    s298_j_mol_k: 186.05528952104177
+    s298_j_mol_k: 186.05541497907524
+    standard_state_pressure_pa: 101325.0
     thermo_points:
-    - cp_j_mol_k: 36.07040987648505
-      g_kj_mol: -128.72022273253
-      h_kj_mol: -72.83676005394769
-      s_j_mol_k: 186.27820892860774
+    - cp_j_mol_k: 36.07026859697683
+      g_kj_mol: -129.07347299478138
+      h_kj_mol: -73.18997293973737
+      s_j_mol_k: 186.2783335168134
       temperature_k: 300.0
-    - cp_j_mol_k: 40.357079257582335
-      g_kj_mol: -147.9105121853172
-      h_kj_mol: -69.02683748791645
-      s_j_mol_k: 197.2091867435019
+    - cp_j_mol_k: 40.356876783560196
+      g_kj_mol: -148.26377245547687
+      h_kj_mol: -69.3800677638955
+      s_j_mol_k: 197.20926172895338
       temperature_k: 400.0
-    - cp_j_mol_k: 45.748927147399996
-      g_kj_mol: -168.11766093181882
-      h_kj_mol: -64.72829720511567
-      s_j_mol_k: 206.7787274534063
+    - cp_j_mol_k: 45.748698499419994
+      g_kj_mol: -168.47092621815486
+      h_kj_mol: -65.08154941348009
+      s_j_mol_k: 206.77875360934954
       temperature_k: 500.0
-    - cp_j_mol_k: 51.58945999788826
-      g_kj_mol: -189.2429076546348
-      h_kj_mol: -59.86188817938923
-      s_j_mol_k: 215.63503245874261
+    - cp_j_mol_k: 51.58925885418164
+      g_kj_mol: -189.5961734451604
+      h_kj_mol: -60.215162390812054
+      s_j_mol_k: 215.6350184239139
       temperature_k: 600.0
-    - cp_j_mol_k: 62.17070234334258
-      g_kj_mol: -234.03100583478076
-      h_kj_mol: -48.45192620269152
-      s_j_mol_k: 231.97384954011156
+    - cp_j_mol_k: 62.17097716258333
+      g_kj_mol: -234.3846883542466
+      h_kj_mol: -48.80536407912562
+      s_j_mol_k: 231.97415534390123
       temperature_k: 800.0
-    - cp_j_mol_k: 70.83809251577121
-      g_kj_mol: -281.93239715367935
-      h_kj_mol: -35.12126715700309
-      s_j_mol_k: 246.81112999667624
+    - cp_j_mol_k: 70.83853900291761
+      g_kj_mol: -282.2861485697523
+      h_kj_mol: -35.47463202299874
+      s_j_mol_k: 246.81151654675352
       temperature_k: 1000.0
-    - cp_j_mol_k: 85.74881917804672
-      g_kj_mol: -413.5794660628799
-      h_kj_mol: 4.381565017126537
-      s_j_mol_k: 278.64068738667095
+    - cp_j_mol_k: 85.74950184816335
+      g_kj_mol: -413.93346910124484
+      h_kj_mol: 4.028492241996554
+      s_j_mol_k: 278.64130756216093
       temperature_k: 1500.0
-    - cp_j_mol_k: 93.81911851985922
-      g_kj_mol: -559.5878130247842
-      h_kj_mol: 49.49016605670103
-      s_j_mol_k: 304.5389895407426
+    - cp_j_mol_k: 93.8198684852336
+      g_kj_mol: -559.9421798719474
+      h_kj_mol: 49.13745573365612
+      s_j_mol_k: 304.53981780280174
       temperature_k: 2000.0
-    - cp_j_mol_k: 97.45374306901905
-      g_kj_mol: -684.9777689086186
-      h_kj_mol: 87.80009360812254
-      s_j_mol_k: 321.99077604864215
+    - cp_j_mol_k: 97.4545129784837
+      g_kj_mol: -685.3324954621694
+      h_kj_mol: 87.4476869874549
+      s_j_mol_k: 321.99174268734345
       temperature_k: 2400.0
     tmax_k: null
     tmin_k: null
+  wavefunction_stability: null
   xyz: |-
     C       0.00000000    0.00000000    0.00000000
-    H       0.62869500    0.62869500    0.62869500
-    H      -0.62869500   -0.62869500    0.62869500
-    H      -0.62869500    0.62869500   -0.62869500
-    H       0.62869500   -0.62869500   -0.62869500
-  zpe_hartree: 0.04486
-- additional_calculations: []
-  applied_energy_corrections:
-  - application_role: aec_total
-    components:
+    H       0.62869900    0.62869900    0.62869900
+    H      -0.62869900   -0.62869900    0.62869900
+    H      -0.62869900    0.62869900   -0.62869900
+    H       0.62869900   -0.62869900   -0.62869900
+  xyz_isotopes: null
+  zpe_hartree: 0.044859
+- charge: 0
+  coarse_opt_final_energy_hartree: -75.7410338862
+  coarse_opt_final_settings:
+    optimization_stage: coarse
+  coarse_opt_input_xyz: |-
+    O       0.00000000    0.00000000    0.10789200
+    H       0.00000000    0.00000000   -0.86313900
+  coarse_opt_input_xyz_isotopes: null
+  coarse_opt_log: calcs/Species/rxn_188_[OH]/opt_a3328/input.log
+  coarse_opt_n_steps: 4
+  coarse_opt_output_xyz: |-
+    O       0.00000000    0.00000000    0.10789200
+    H       0.00000000    0.00000000   -0.86313900
+  coarse_opt_output_xyz_isotopes: null
+  composite_blocks: null
+  composite_input: null
+  composite_log: null
+  composite_route: null
+  composite_step_routes: null
+  conformer_energies:
+  - 0.0
+  conformer_energy_input_options:
+  - null
+  conformer_energy_kind: null
+  conformer_energy_level: null
+  conformer_ess_software:
+  - null
+  conformer_ess_version:
+  - null
+  conformer_force_field: null
+  conformer_input_options:
+  - null
+  conformer_levels:
+  - null
+  conformers:
+  - |-
+    O       0.00000000    0.00000000    0.61310000
+    H       0.00000000    0.00000000   -0.61310000
+  conformers_isotopes:
+  - null
+  converged: true
+  energy_corrections:
+  - components:
     - component_kind: atom
       contribution_value: 0.5806720561809626
       key: H
@@ -280,170 +582,323 @@ species:
       multiplicity: 1
       parameter_unit: hartree
       parameter_value: -74.99813677621309
-    scheme:
-      atom_params:
-      - element: C
-        value: -37.78475071221127
-      - element: Cl
-        value: -459.69651810328156
-      - element: F
-        value: -99.65901652526594
-      - element: H
-        value: -0.5000040040073649
-      - element: N
-        value: -54.52453035051977
-      - element: O
-        value: -74.99813677621309
-      - element: S
-        value: -397.6679482878494
-      kind: atom_energy
-      level_of_theory:
-        auxiliary_basis: aug-cc-pvtz/c
-        basis: cc-pvtz-f12
-        cabs: cc-pvtz-f12-cabs
-        method: dlpno-ccsd(t)-f12
-        method_type: wavefunction
-        software: orca
-      name: atom_energy
-      note: Per-species AEC computed by Arkane.
-      source_literature: null
-      units: hartree
-      version: null
-    value: 75.67115114703985
-    value_unit: hartree
-  charge: 0
-  coarse_opt_final_energy_hartree: -75.7410400283
-  coarse_opt_input_xyz: |-
-    O       0.00000000    0.00000000    0.48551800
-    H       0.00000000    0.00000000   -0.48551800
-  coarse_opt_log: calcs/Species/rxn_188_[OH]/opt_a1917/input.log
-  coarse_opt_n_steps: 4
-  coarse_opt_output_xyz: |-
-    O       0.00000000    0.00000000    0.48551800
-    H       0.00000000    0.00000000   -0.48551800
-  converged: true
+    correction_type: atom_energy
+    level_of_theory:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
+      software: orca
+    matched_arkane_key: LevelOfTheory(method='dlpnoccsd(t)f122023',basis='ccpvtzf12',software='orca')
+    model: arkane_atom_energy
+    reference_atom_energies:
+      applied_as: subtracted
+      unit: hartree
+      values:
+        C: -37.78475071221127
+        Cl: -459.69651810328156
+        F: -99.65901652526594
+        H: -0.5000040040073649
+        N: -54.52453035051977
+        O: -74.99813677621309
+        S: -397.6679482878494
+    skipped_components: null
+    total:
+      unit: hartree
+      value: 75.67115114703985
+  ess_input_options:
+    composite: null
+    freq: '#P  guess=read uwb97xd/def2tzvp freq IOp(7/33=1)  integral=(grid=ultrafine,
+      Acc2E=12)  IOp(2/9=2000)    scf=(direct,tight)'
+    opt: '#P opt=(calcfc,maxcycle=100,maxstep=5,tight)  guess=read uwb97xd/def2tzvp  integral=(grid=ultrafine,
+      Acc2E=12) IOp(2/9=2000)    scf=(direct,tight)'
+    sp: |-
+      !uHF dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno rijcosx defgrid3 uno tightscf
+      !sp
+      %scf
+      MaxIter 999
+      end
+  ess_software:
+    freq: gaussian
+    opt: gaussian
+    sp: orca
   ess_versions:
-    freq: Gaussian 09, Revision D.01
-    opt: Gaussian 09, Revision D.01
+    freq: Gaussian 16, Revision C.02
+    opt: Gaussian 16, Revision C.02
     sp: ORCA 6.0.0
   formula: HO
+  freq_blocks: null
   freq_constraints: []
-  freq_input: calcs/Species/rxn_188_[OH]/freq_a2066/input.gjf
-  freq_log: calcs/Species/rxn_188_[OH]/freq_a2066/input.log
+  freq_final_settings: null
+  freq_hessian_method: analytic
+  freq_input: calcs/Species/rxn_188_[OH]/freq_a3394/input.gjf
+  freq_log: calcs/Species/rxn_188_[OH]/freq_a3394/input.log
   freq_n_imag: 0
+  freq_polarizability_angstrom3: 0.1481847114864443
+  freq_route: '#P guess=read uwb97xd/def2tzvp freq IOp(7/33=1) integral=(grid=ultrafine,
+    Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   imag_freq_cm1: null
+  imaginary_frequencies_cm1: null
   inchi: InChI=1S/HO/h1H
   inchi_key: TUJKJAMUKRIRHC-UHFFFAOYSA-N
+  internal_rotors:
+    delocalised: 0
+    failed: 0
+    identified: 0
+    not_run: 0
+    searched: true
+    succeeded: 0
+  irc_endpoint_direction: null
+  irc_endpoint_of: null
+  is_cyclic: false
   is_ts: false
   label: rxn_188_[OH]
+  levels:
+    composite: null
+    freq:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    irc: null
+    opt:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    sp:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
   multiplicity: 2
+  opt_blocks: null
   opt_constraints: []
   opt_converged: true
-  opt_final_energy_hartree: -75.741034022
-  opt_input: calcs/Species/rxn_188_[OH]/opt_a1961/input.gjf
+  opt_dipole_moment_debye: 1.7853
+  opt_dipole_moment_density: SCF
+  opt_final_energy_hartree: -75.7410338907
+  opt_final_settings:
+    optimization_stage: fine
+  opt_input: calcs/Species/rxn_188_[OH]/opt_a3359/input.gjf
   opt_input_xyz: |-
-    O       0.00000000    0.00000000    0.48551800
-    H       0.00000000    0.00000000   -0.48551800
-  opt_log: calcs/Species/rxn_188_[OH]/opt_a1961/input.log
+    O       0.00000000    0.00000000    0.10789200
+    H       0.00000000    0.00000000   -0.86313900
+  opt_input_xyz_isotopes: null
+  opt_log: calcs/Species/rxn_188_[OH]/opt_a3359/input.log
   opt_n_steps: 2
+  opt_route: '#P opt=(calcfc,maxcycle=100,maxstep=5,tight) guess=read uwb97xd/def2tzvp
+    integral=(grid=ultrafine, Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   original_label: null
+  rotor_scans: []
+  scf_reference:
+    declared_number_of_radicals: null
+    freq_reference: unrestricted
+    log: null
+    measured_on_ts_guess: null
+    reference_mismatch: false
+    source: null
+    sp_reference: unrestricted
+    verdict: null
+    verdict_restricted: null
   smiles: '[OH]'
+  sp_blocks: |-
+    %maxcore 3584
+    %pal nprocs 12 end
+    %scf
+    MaxIter 999
+    end
   sp_constraints: []
   sp_energy_hartree: -75.669411407633
-  sp_input: calcs/Species/rxn_188_[OH]/sp_a2057/input.in
-  sp_log: calcs/Species/rxn_188_[OH]/sp_a2057/input.log
+  sp_final_settings: null
+  sp_input: calcs/Species/rxn_188_[OH]/sp_a3390/input.in
+  sp_log: calcs/Species/rxn_188_[OH]/sp_a3390/input.log
+  sp_route: uhf dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno
+    rijcosx defgrid3 uno tightscf sp
+  sp_spin_diagnostic:
+    log: calcs/Species/rxn_188_[OH]/sp_a3390/input.log
+    s_squared: 0.757098
+    s_squared_expected: 0.75
+  sp_t1_diagnostic: 0.01459929
   statmech:
+    arkane_rotors_applied: 0
+    arkane_treatment: rrho
+    e0_atom_corrections_applied: true
+    e0_bond_corrections_applied: false
     e0_kj_mol: 26.5424
     external_symmetry: 1
+    external_symmetry_source: derived
     harmonic_frequencies_cm1:
-    - 3770.79
+    - 3770.7632
     is_linear: true
     optical_isomers: 1
+    optical_isomers_source: derived
     point_group: Cinfv
+    rejected_torsions: []
     rigid_rotor_kind: linear
+    rotor_scans_enabled: true
     spin_multiplicity: 2
     torsions: []
+    unresolved_torsions: []
   thermo:
-    h298_kj_mol: 35.21882051326191
+    atom_corrections_applied: true
+    atom_corrections_level:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
+      software: orca
+    bond_corrections_applied: false
+    h298_kj_mol: 35.218819698894364
     nasa_high:
       coeffs:
-      - 3.45391
-      - -0.000299116
-      - 7.41012e-07
-      - -2.89397e-10
-      - 3.52744e-14
-      - 3231.45
-      - 1.84068
+      - 3.45386
+      - -0.000298993
+      - 7.40916e-07
+      - -2.89364e-10
+      - 3.52704e-14
+      - 3231.47
+      - 1.84095
       tmax_k: 3000.0
-      tmin_k: 985.637
+      tmin_k: 985.665
     nasa_low:
       coeffs:
       - 3.49687
-      - 0.000183344
-      - -9.92755e-07
-      - 1.55936e-09
-      - -6.05129e-13
+      - 0.000183338
+      - -9.92726e-07
+      - 1.55931e-09
+      - -6.05105e-13
       - 3191.08
       - 1.47223
-      tmax_k: 985.637
+      tmax_k: 985.665
       tmin_k: 10.0
-    s298_j_mol_k: 178.08854971388266
+    s298_j_mol_k: 178.08854227858828
+    standard_state_pressure_pa: 101325.0
     thermo_points:
-    - cp_j_mol_k: 29.098377369154047
-      g_kj_mol: -18.20791107177414
-      h_kj_mol: 35.27265331866794
-      s_j_mol_k: 178.2685479681403
+    - cp_j_mol_k: 29.098374495672523
+      g_kj_mol: -18.207909655536845
+      h_kj_mol: 35.27265249897741
+      s_j_mol_k: 178.2685405150475
       temperature_k: 300.0
-    - cp_j_mol_k: 29.064688063988147
-      g_kj_mol: -36.47316079070199
-      h_kj_mol: 38.18053222965792
-      s_j_mol_k: 186.63423255089975
+    - cp_j_mol_k: 29.064685190506626
+      g_kj_mol: -36.47315858698998
+      h_kj_mol: 38.18053113063991
+      s_j_mol_k: 186.63422429407473
       temperature_k: 400.0
-    - cp_j_mol_k: 29.0794724415435
-      g_kj_mol: -55.472910573060275
-      h_kj_mol: 41.08722013776461
-      s_j_mol_k: 193.1202614216498
+    - cp_j_mol_k: 29.079468284307502
+      g_kj_mol: -55.47290750709872
+      h_kj_mol: 41.08721870005384
+      s_j_mol_k: 193.1202524143051
       temperature_k: 500.0
-    - cp_j_mol_k: 29.166183688397236
-      g_kj_mol: -75.05828011466551
-      h_kj_mol: 43.99883769715156
-      s_j_mol_k: 198.42852968636177
+    - cp_j_mol_k: 29.166176624421823
+      g_kj_mol: -75.05827610136964
+      h_kj_mol: 43.99883571205475
+      s_j_mol_k: 198.42851968904066
       temperature_k: 600.0
-    - cp_j_mol_k: 29.588823598785716
-      g_kj_mol: -115.62644603160601
-      h_kj_mol: 49.86884466408227
-      s_j_mol_k: 206.86911336961035
+    - cp_j_mol_k: 29.588806890022788
+      g_kj_mol: -115.62643972271773
+      h_kj_mol: 49.86884035882648
+      s_j_mol_k: 206.86910010193026
       temperature_k: 800.0
-    - cp_j_mol_k: 30.278674662164804
-      g_kj_mol: -157.68958488136644
-      h_kj_mol: 55.85256235730937
-      s_j_mol_k: 213.5421472386758
+    - cp_j_mol_k: 30.278724548996802
+      g_kj_mol: -157.68960701645355
+      h_kj_mol: 55.85262014288976
+      s_j_mol_k: 213.5422271593433
       temperature_k: 1000.0
-    - cp_j_mol_k: 32.2133805842438
-      g_kj_mol: -267.80191102710904
-      h_kj_mol: 71.47746141827552
-      s_j_mol_k: 226.186248296923
+    - cp_j_mol_k: 32.2134606110368
+      g_kj_mol: -267.8019799257791
+      h_kj_mol: 71.47755342310475
+      s_j_mol_k: 226.18635556592258
       temperature_k: 1500.0
-    - cp_j_mol_k: 33.83109102546881
-      g_kj_mol: -383.36464279224197
-      h_kj_mol: 88.01066629465151
-      s_j_mol_k: 235.6876545434467
+    - cp_j_mol_k: 33.831190799132806
+      g_kj_mol: -383.36477174765776
+      h_kj_mol: 88.01080265199232
+      s_j_mol_k: 235.687787199825
       temperature_k: 2000.0
-    - cp_j_mol_k: 34.70424465998816
-      g_kj_mol: -478.9225814951957
-      h_kj_mol: 101.73041102405548
-      s_j_mol_k: 241.9387468830213
+    - cp_j_mol_k: 34.70437537679116
+      g_kj_mol: -478.9227675919531
+      h_kj_mol: 101.7305929963191
+      s_j_mol_k: 241.93890024511342
       temperature_k: 2400.0
     tmax_k: null
     tmin_k: null
+  wavefunction_stability: null
   xyz: |-
     O       0.00000000    0.00000000    0.10788500
     H       0.00000000    0.00000000   -0.86307700
+  xyz_isotopes: null
   zpe_hartree: 0.00859
-- additional_calculations: []
-  applied_energy_corrections:
-  - application_role: aec_total
-    components:
+- charge: 0
+  coarse_opt_final_energy_hartree: -39.838640604
+  coarse_opt_final_settings:
+    optimization_stage: coarse
+  coarse_opt_input_xyz: |-
+    C       0.00000000    0.00000000    0.00000000
+    H      -0.00000000    1.07939800   -0.00000000
+    H      -0.93478600   -0.53969900   -0.00000000
+    H       0.93478600   -0.53969900   -0.00000000
+  coarse_opt_input_xyz_isotopes: null
+  coarse_opt_log: calcs/Species/rxn_188_[CH3]/opt_a3330/input.log
+  coarse_opt_n_steps: 2
+  coarse_opt_output_xyz: |-
+    C       0.00000000    0.00000000    0.00000000
+    H      -0.00000000    1.07939800   -0.00000000
+    H      -0.93478600   -0.53969900   -0.00000000
+    H       0.93478600   -0.53969900   -0.00000000
+  coarse_opt_output_xyz_isotopes: null
+  composite_blocks: null
+  composite_input: null
+  composite_log: null
+  composite_route: null
+  composite_step_routes: null
+  conformer_energies:
+  - 0.0052168825980711975
+  conformer_energy_input_options:
+  - null
+  conformer_energy_kind: force_field_kcal_mol
+  conformer_energy_level: null
+  conformer_ess_software:
+  - null
+  conformer_ess_version:
+  - null
+  conformer_force_field: MMFF94s (rdkit)
+  conformer_input_options:
+  - null
+  conformer_levels:
+  - null
+  conformers:
+  - |-
+    C       0.00000000    0.00000001   -0.00000000
+    H       1.06690511   -0.17519582    0.05416493
+    H      -0.68531716   -0.83753536   -0.02808565
+    H      -0.38158795    1.01273118   -0.02607927
+  conformers_isotopes:
+  - null
+  converged: true
+  energy_corrections:
+  - components:
     - component_kind: atom
       contribution_value: 38.055229194978246
       key: C
@@ -456,183 +911,329 @@ species:
       multiplicity: 3
       parameter_unit: hartree
       parameter_value: -0.5000040040073649
-    scheme:
-      atom_params:
-      - element: C
-        value: -37.78475071221127
-      - element: Cl
-        value: -459.69651810328156
-      - element: F
-        value: -99.65901652526594
-      - element: H
-        value: -0.5000040040073649
-      - element: N
-        value: -54.52453035051977
-      - element: O
-        value: -74.99813677621309
-      - element: S
-        value: -397.6679482878494
-      kind: atom_energy
-      level_of_theory:
-        auxiliary_basis: aug-cc-pvtz/c
-        basis: cc-pvtz-f12
-        cabs: cc-pvtz-f12-cabs
-        method: dlpno-ccsd(t)-f12
-        method_type: wavefunction
-        software: orca
-      name: atom_energy
-      note: Per-species AEC computed by Arkane.
-      source_literature: null
-      units: hartree
-      version: null
-    value: 39.79724536352113
-    value_unit: hartree
-  charge: 0
-  coarse_opt_final_energy_hartree: -39.8386280559
-  coarse_opt_input_xyz: |-
-    C       0.00000000    0.00000000    0.00000000
-    H       0.00000000    1.07947100    0.00000000
-    H      -0.93484900   -0.53973500    0.00000000
-    H       0.93484900   -0.53973500    0.00000000
-  coarse_opt_log: calcs/Species/rxn_188_[CH3]/opt_a1858/input.log
-  coarse_opt_n_steps: 2
-  coarse_opt_output_xyz: |-
-    C       0.00000000    0.00000000    0.00000000
-    H       0.00000000    1.07947100    0.00000000
-    H      -0.93484900   -0.53973500    0.00000000
-    H       0.93484900   -0.53973500    0.00000000
-  converged: true
+    correction_type: atom_energy
+    level_of_theory:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
+      software: orca
+    matched_arkane_key: LevelOfTheory(method='dlpnoccsd(t)f122023',basis='ccpvtzf12',software='orca')
+    model: arkane_atom_energy
+    reference_atom_energies:
+      applied_as: subtracted
+      unit: hartree
+      values:
+        C: -37.78475071221127
+        Cl: -459.69651810328156
+        F: -99.65901652526594
+        H: -0.5000040040073649
+        N: -54.52453035051977
+        O: -74.99813677621309
+        S: -397.6679482878494
+    skipped_components: null
+    total:
+      unit: hartree
+      value: 39.79724536352113
+  ess_input_options:
+    composite: null
+    freq: '#P  guess=read uwb97xd/def2tzvp freq IOp(7/33=1)  integral=(grid=ultrafine,
+      Acc2E=12)  IOp(2/9=2000)    scf=(direct,tight)'
+    opt: '#P opt=(calcfc,maxcycle=100,maxstep=5,tight)  guess=read uwb97xd/def2tzvp  integral=(grid=ultrafine,
+      Acc2E=12) IOp(2/9=2000)    scf=(direct,tight)'
+    sp: |-
+      !uHF dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno rijcosx defgrid3 uno tightscf
+      !sp
+      %scf
+      MaxIter 999
+      end
+  ess_software:
+    freq: gaussian
+    opt: gaussian
+    sp: orca
   ess_versions:
-    freq: Gaussian 09, Revision D.01
-    opt: Gaussian 09, Revision D.01
+    freq: Gaussian 16, Revision C.02
+    opt: Gaussian 16, Revision C.02
     sp: ORCA 6.0.0
   formula: CH3
+  freq_blocks: null
   freq_constraints: []
-  freq_input: calcs/Species/rxn_188_[CH3]/freq_a2022/input.gjf
-  freq_log: calcs/Species/rxn_188_[CH3]/freq_a2022/input.log
+  freq_final_settings: null
+  freq_hessian_method: analytic
+  freq_input: calcs/Species/rxn_188_[CH3]/freq_a3393/input.gjf
+  freq_log: calcs/Species/rxn_188_[CH3]/freq_a3393/input.log
   freq_n_imag: 0
+  freq_polarizability_angstrom3: 0.6915286536034068
+  freq_route: '#P guess=read uwb97xd/def2tzvp freq IOp(7/33=1) integral=(grid=ultrafine,
+    Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   imag_freq_cm1: null
+  imaginary_frequencies_cm1: null
   inchi: InChI=1S/CH3/h1H3
   inchi_key: WCYWZMWISLQXQU-UHFFFAOYSA-N
+  internal_rotors:
+    delocalised: 0
+    failed: 0
+    identified: 0
+    not_run: 0
+    searched: true
+    succeeded: 0
+  irc_endpoint_direction: null
+  irc_endpoint_of: null
+  is_cyclic: false
   is_ts: false
   label: rxn_188_[CH3]
+  levels:
+    composite: null
+    freq:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    irc: null
+    opt:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    sp:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
   multiplicity: 2
+  opt_blocks: null
   opt_constraints: []
   opt_converged: true
+  opt_dipole_moment_debye: 0.0
+  opt_dipole_moment_density: SCF
   opt_final_energy_hartree: -39.8386406054
-  opt_input: calcs/Species/rxn_188_[CH3]/opt_a1930/input.gjf
+  opt_final_settings:
+    optimization_stage: fine
+  opt_input: calcs/Species/rxn_188_[CH3]/opt_a3361/input.gjf
   opt_input_xyz: |-
     C       0.00000000    0.00000000    0.00000000
-    H       0.00000000    1.07947100    0.00000000
-    H      -0.93484900   -0.53973500    0.00000000
-    H       0.93484900   -0.53973500    0.00000000
-  opt_log: calcs/Species/rxn_188_[CH3]/opt_a1930/input.log
+    H      -0.00000000    1.07939800   -0.00000000
+    H      -0.93478600   -0.53969900   -0.00000000
+    H       0.93478600   -0.53969900   -0.00000000
+  opt_input_xyz_isotopes: null
+  opt_log: calcs/Species/rxn_188_[CH3]/opt_a3361/input.log
   opt_n_steps: 2
+  opt_route: '#P opt=(calcfc,maxcycle=100,maxstep=5,tight) guess=read uwb97xd/def2tzvp
+    integral=(grid=ultrafine, Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   original_label: null
+  rotor_scans: []
+  scf_reference:
+    declared_number_of_radicals: null
+    freq_reference: unrestricted
+    log: null
+    measured_on_ts_guess: null
+    reference_mismatch: false
+    source: null
+    sp_reference: unrestricted
+    verdict: null
+    verdict_restricted: null
   smiles: '[CH3]'
+  sp_blocks: |-
+    %maxcore 3584
+    %pal nprocs 12 end
+    %scf
+    MaxIter 999
+    end
   sp_constraints: []
-  sp_energy_hartree: -39.775146794978
-  sp_input: calcs/Species/rxn_188_[CH3]/sp_a1998/input.in
-  sp_log: calcs/Species/rxn_188_[CH3]/sp_a1998/input.log
+  sp_energy_hartree: -39.775146798831
+  sp_final_settings: null
+  sp_input: calcs/Species/rxn_188_[CH3]/sp_a3389/input.in
+  sp_log: calcs/Species/rxn_188_[CH3]/sp_a3389/input.log
+  sp_route: uhf dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno
+    rijcosx defgrid3 uno tightscf sp
+  sp_spin_diagnostic:
+    log: calcs/Species/rxn_188_[CH3]/sp_a3389/input.log
+    s_squared: 0.761817
+    s_squared_expected: 0.75
+  sp_t1_diagnostic: 0.014888277
   statmech:
+    arkane_rotors_applied: 0
+    arkane_treatment: rrho
+    e0_atom_corrections_applied: true
+    e0_bond_corrections_applied: false
     e0_kj_mol: 134.309
     external_symmetry: 6
+    external_symmetry_source: derived
     harmonic_frequencies_cm1:
-    - 526.5329
-    - 1410.3419
-    - 1410.3489
-    - 3126.3649
+    - 526.5327
+    - 1410.3418
+    - 1410.3488
+    - 3126.365
     - 3308.3016
-    - 3308.3073
+    - 3308.3074
     is_linear: false
     optical_isomers: 1
+    optical_isomers_source: derived
     point_group: D3h
-    rigid_rotor_kind: asymmetric_top
+    rejected_torsions: []
+    rigid_rotor_kind: symmetric_top
+    rotor_scans_enabled: true
     spin_multiplicity: 2
     torsions: []
+    unresolved_torsions: []
   thermo:
-    h298_kj_mol: 144.81524793648887
+    atom_corrections_applied: true
+    atom_corrections_level:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
+      software: orca
+    bond_corrections_applied: false
+    h298_kj_mol: 144.81522445949426
     nasa_high:
       coeffs:
-      - 3.24889
-      - 0.00501876
-      - -1.26756e-06
-      - 3.21678e-11
-      - 2.01616e-14
+      - 3.24887
+      - 0.00501881
+      - -1.26761e-06
+      - 3.21894e-11
+      - 2.01583e-14
       - 16241.0
-      - 3.46308
+      - 3.46319
       tmax_k: 3000.0
-      tmin_k: 646.717
+      tmin_k: 646.795
     nasa_low:
       coeffs:
-      - 3.99123
-      - 0.00042748
-      - 9.38124e-06
-      - -1.09449e-08
-      - 4.26343e-12
+      - 3.99122
+      - 0.000427522
+      - 9.38093e-06
+      - -1.09443e-08
+      - 4.2631e-12
       - 16145.0
-      - 0.205278
-      tmax_k: 646.717
+      - 0.205281
+      tmax_k: 646.795
       tmin_k: 10.0
-    s298_j_mol_k: 194.5739835624501
+    s298_j_mol_k: 194.57356298859278
+    standard_state_pressure_pa: 101325.0
     thermo_points:
-    - cp_j_mol_k: 39.10135781300517
-      g_kj_mol: 86.44282911503073
-      h_kj_mol: 144.88753480649876
-      s_j_mol_k: 194.81568563822677
+    - cp_j_mol_k: 39.10125992672632
+      g_kj_mol: 86.4429318107529
+      h_kj_mol: 144.88751114866642
+      s_j_mol_k: 194.8152644597117
       temperature_k: 300.0
-    - cp_j_mol_k: 42.17009244727898
-      g_kj_mol: 66.35744239638359
-      h_kj_mol: 148.94967237143467
-      s_j_mol_k: 206.48057493762767
+    - cp_j_mol_k: 42.169985622942725
+      g_kj_mol: 66.35758874343657
+      h_kj_mol: 148.94963837211748
+      s_j_mol_k: 206.48012407170228
       temperature_k: 400.0
-    - cp_j_mol_k: 45.302497162995
-      g_kj_mol: 45.209745592683014
-      h_kj_mol: 153.32358110355102
-      s_j_mol_k: 216.22767102173603
+    - cp_j_mol_k: 45.30239635002201
+      g_kj_mol: 45.20993825561838
+      h_kj_mol: 153.32353658648216
+      s_j_mol_k: 216.22719666172756
       temperature_k: 500.0
-    - cp_j_mol_k: 48.33540580167322
-      g_kj_mol: 23.15213231277326
-      h_kj_mol: 158.0067607396808
-      s_j_mol_k: 224.7577140448459
+    - cp_j_mol_k: 48.335326248805124
+      g_kj_mol: 23.152373304567476
+      h_kj_mol: 158.00670709337717
+      s_j_mol_k: 224.75722298134946
       temperature_k: 600.0
-    - cp_j_mol_k: 53.85605870603418
-      g_kj_mol: -23.311060311576874
-      h_kj_mol: 168.23835434316837
-      s_j_mol_k: 239.43676831843158
+    - cp_j_mol_k: 53.85603964527341
+      g_kj_mol: -23.311138989417437
+      h_kj_mol: 168.23829998512818
+      s_j_mol_k: 239.43679871818202
       temperature_k: 800.0
-    - cp_j_mol_k: 58.6371436335568
-      g_kj_mol: -72.48170713794188
-      h_kj_mol: 179.49967490583543
-      s_j_mol_k: 251.98138204377733
+    - cp_j_mol_k: 58.63712949895441
+      g_kj_mol: -72.48179150124002
+      h_kj_mol: 179.49961731425938
+      s_j_mol_k: 251.9814088154994
       temperature_k: 1000.0
-    - cp_j_mol_k: 67.6436709183386
-      g_kj_mol: -205.1544937860858
-      h_kj_mol: 211.23554502719128
-      s_j_mol_k: 277.5933592088514
+    - cp_j_mol_k: 67.64366005755954
+      g_kj_mol: -205.1545901335193
+      h_kj_mol: 211.23548121881518
+      s_j_mol_k: 277.5933809015563
       temperature_k: 1500.0
-    - cp_j_mol_k: 73.134910530256
-      g_kj_mol: -349.19918479435097
-      h_kj_mol: 246.55606760320768
-      s_j_mol_k: 297.87762619877935
+    - cp_j_mol_k: 73.13491053025601
+      g_kj_mol: -349.19929136289227
+      h_kj_mol: 246.55600064399317
+      s_j_mol_k: 297.8776460034427
       temperature_k: 2000.0
-    - cp_j_mol_k: 75.71465478946683
-      g_kj_mol: -471.1332911922488
-      h_kj_mol: 276.367556743096
-      s_j_mol_k: 311.458686639727
+    - cp_j_mol_k: 75.71466403782034
+      g_kj_mol: -471.13340582052876
+      h_kj_mol: 276.36749193778644
+      s_j_mol_k: 311.458707399298
       temperature_k: 2400.0
     tmax_k: null
     tmin_k: null
+  wavefunction_stability: null
   xyz: |-
     C       0.00000000    0.00000000    0.00000000
-    H       0.00000000    1.07942400    0.00000000
-    H       0.93480900   -0.53971200    0.00000000
-    H      -0.93480900   -0.53971200    0.00000000
+    H       0.00000000    1.07942400   -0.00000000
+    H      -0.93480900   -0.53971200   -0.00000000
+    H       0.93480900   -0.53971200   -0.00000000
+  xyz_isotopes: null
   zpe_hartree: 0.0298217
-- additional_calculations: []
-  applied_energy_corrections:
-  - application_role: aec_total
-    components:
+- charge: 0
+  coarse_opt_final_energy_hartree: -76.4376926773
+  coarse_opt_final_settings:
+    optimization_stage: coarse
+  coarse_opt_input_xyz: |-
+    O       0.00000000    0.00000000    0.11601100
+    H      -0.00000000    0.76190500   -0.46404600
+    H      -0.00000000   -0.76190500   -0.46404600
+  coarse_opt_input_xyz_isotopes: null
+  coarse_opt_log: calcs/Species/rxn_188_O/opt_a3332/input.log
+  coarse_opt_n_steps: 3
+  coarse_opt_output_xyz: |-
+    O       0.00000000    0.00000000    0.11601100
+    H      -0.00000000    0.76190500   -0.46404600
+    H      -0.00000000   -0.76190500   -0.46404600
+  coarse_opt_output_xyz_isotopes: null
+  composite_blocks: null
+  composite_input: null
+  composite_log: null
+  composite_route: null
+  composite_step_routes: null
+  conformer_energies:
+  - 1.309303888739405e-14
+  conformer_energy_input_options:
+  - null
+  conformer_energy_kind: force_field_kcal_mol
+  conformer_energy_level: null
+  conformer_ess_software:
+  - null
+  conformer_ess_version:
+  - null
+  conformer_force_field: MMFF94s (rdkit)
+  conformer_input_options:
+  - null
+  conformer_levels:
+  - null
+  conformers:
+  - |-
+    O      -0.00032832    0.39781490    0.00000000
+    H      -0.76330345   -0.19953755    0.00000000
+    H       0.76363177   -0.19827735    0.00000000
+  conformers_isotopes:
+  - null
+  converged: true
+  energy_corrections:
+  - components:
     - component_kind: atom
       contribution_value: 1.1613441123619253
       key: H
@@ -645,177 +1246,315 @@ species:
       multiplicity: 1
       parameter_unit: hartree
       parameter_value: -74.99813677621309
-    scheme:
-      atom_params:
-      - element: C
-        value: -37.78475071221127
-      - element: Cl
-        value: -459.69651810328156
-      - element: F
-        value: -99.65901652526594
-      - element: H
-        value: -0.5000040040073649
-      - element: N
-        value: -54.52453035051977
-      - element: O
-        value: -74.99813677621309
-      - element: S
-        value: -397.6679482878494
-      kind: atom_energy
-      level_of_theory:
-        auxiliary_basis: aug-cc-pvtz/c
-        basis: cc-pvtz-f12
-        cabs: cc-pvtz-f12-cabs
-        method: dlpno-ccsd(t)-f12
-        method_type: wavefunction
-        software: orca
-      name: atom_energy
-      note: Per-species AEC computed by Arkane.
-      source_literature: null
-      units: hartree
-      version: null
-    value: 76.25182320322081
-    value_unit: hartree
-  charge: 0
-  coarse_opt_final_energy_hartree: -76.4376857438
-  coarse_opt_input_xyz: |-
-    O       0.00000000    0.00000000    0.11601600
-    H       0.00000000    0.76186000   -0.46406500
-    H       0.00000000   -0.76186000   -0.46406500
-  coarse_opt_log: calcs/Species/rxn_188_O/opt_a1870/input.log
-  coarse_opt_n_steps: 3
-  coarse_opt_output_xyz: |-
-    O       0.00000000    0.00000000    0.11601600
-    H       0.00000000    0.76186000   -0.46406500
-    H       0.00000000   -0.76186000   -0.46406500
-  converged: true
+    correction_type: atom_energy
+    level_of_theory:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
+      software: orca
+    matched_arkane_key: LevelOfTheory(method='dlpnoccsd(t)f122023',basis='ccpvtzf12',software='orca')
+    model: arkane_atom_energy
+    reference_atom_energies:
+      applied_as: subtracted
+      unit: hartree
+      values:
+        C: -37.78475071221127
+        Cl: -459.69651810328156
+        F: -99.65901652526594
+        H: -0.5000040040073649
+        N: -54.52453035051977
+        O: -74.99813677621309
+        S: -397.6679482878494
+    skipped_components: null
+    total:
+      unit: hartree
+      value: 76.25182320322081
+  ess_input_options:
+    composite: null
+    freq: '#P  guess=read wb97xd/def2tzvp freq IOp(7/33=1)  integral=(grid=ultrafine,
+      Acc2E=12)  IOp(2/9=2000)    scf=(direct,tight)'
+    opt: '#P opt=(calcfc,maxcycle=100,maxstep=5,tight)  guess=read wb97xd/def2tzvp  integral=(grid=ultrafine,
+      Acc2E=12) IOp(2/9=2000)    scf=(direct,tight)'
+    sp: |-
+      !rHF dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno rijcosx defgrid3 uno tightscf
+      !sp
+      %scf
+      MaxIter 999
+      end
+  ess_software:
+    freq: gaussian
+    opt: gaussian
+    sp: orca
   ess_versions:
-    freq: Gaussian 09, Revision D.01
-    opt: Gaussian 09, Revision D.01
+    freq: Gaussian 16, Revision C.02
+    opt: Gaussian 16, Revision C.02
     sp: ORCA 6.0.0
   formula: H2O
+  freq_blocks: null
   freq_constraints: []
-  freq_input: calcs/Species/rxn_188_O/freq_a2012/input.gjf
-  freq_log: calcs/Species/rxn_188_O/freq_a2012/input.log
+  freq_final_settings: null
+  freq_hessian_method: analytic
+  freq_input: calcs/Species/rxn_188_O/freq_a3392/input.gjf
+  freq_log: calcs/Species/rxn_188_O/freq_a3392/input.log
   freq_n_imag: 0
+  freq_polarizability_angstrom3: 0.24697451914407384
+  freq_route: '#P guess=read wb97xd/def2tzvp freq IOp(7/33=1) integral=(grid=ultrafine,
+    Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   imag_freq_cm1: null
+  imaginary_frequencies_cm1: null
   inchi: InChI=1S/H2O/h1H2
   inchi_key: XLYOFNOQVPJJNP-UHFFFAOYSA-N
+  internal_rotors:
+    delocalised: 0
+    failed: 0
+    identified: 0
+    not_run: 0
+    searched: true
+    succeeded: 0
+  irc_endpoint_direction: null
+  irc_endpoint_of: null
+  is_cyclic: false
   is_ts: false
   label: rxn_188_O
+  levels:
+    composite: null
+    freq:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    irc: null
+    opt:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    sp:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
   multiplicity: 1
+  opt_blocks: null
   opt_constraints: []
   opt_converged: true
-  opt_final_energy_hartree: -76.4376926777
-  opt_input: calcs/Species/rxn_188_O/opt_a1942/input.gjf
+  opt_dipole_moment_debye: 2.0859
+  opt_dipole_moment_density: SCF
+  opt_final_energy_hartree: -76.4376926773
+  opt_final_settings:
+    optimization_stage: fine
+  opt_input: calcs/Species/rxn_188_O/opt_a3363/input.gjf
   opt_input_xyz: |-
-    O       0.00000000    0.00000000    0.11601600
-    H       0.00000000    0.76186000   -0.46406500
-    H       0.00000000   -0.76186000   -0.46406500
-  opt_log: calcs/Species/rxn_188_O/opt_a1942/input.log
-  opt_n_steps: 2
+    O       0.00000000    0.00000000    0.11601100
+    H      -0.00000000    0.76190500   -0.46404600
+    H      -0.00000000   -0.76190500   -0.46404600
+  opt_input_xyz_isotopes: null
+  opt_log: calcs/Species/rxn_188_O/opt_a3363/input.log
+  opt_n_steps: 1
+  opt_route: '#P opt=(calcfc,maxcycle=100,maxstep=5,tight) guess=read wb97xd/def2tzvp
+    integral=(grid=ultrafine, Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   original_label: null
+  rotor_scans: []
+  scf_reference:
+    declared_number_of_radicals: null
+    freq_reference: restricted
+    log: null
+    measured_on_ts_guess: null
+    reference_mismatch: false
+    source: null
+    sp_reference: restricted
+    verdict: null
+    verdict_restricted: null
   smiles: O
+  sp_blocks: |-
+    %maxcore 4301
+    %pal nprocs 10 end
+    %scf
+    MaxIter 999
+    end
   sp_constraints: []
-  sp_energy_hartree: -76.367664994167
-  sp_input: calcs/Species/rxn_188_O/sp_a2040/input.in
-  sp_log: calcs/Species/rxn_188_O/sp_a2040/input.log
+  sp_energy_hartree: -76.367847498947
+  sp_final_settings: null
+  sp_input: calcs/Species/rxn_188_O/sp_a3405/input.in
+  sp_log: calcs/Species/rxn_188_O/sp_a3405/input.log
+  sp_route: rhf dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno
+    rijcosx defgrid3 uno tightscf sp
+  sp_spin_diagnostic: null
+  sp_t1_diagnostic: 0.009495664
   statmech:
-    e0_kj_mol: -248.853
+    arkane_rotors_applied: 0
+    arkane_treatment: rrho
+    e0_atom_corrections_applied: true
+    e0_bond_corrections_applied: false
+    e0_kj_mol: -249.334
     external_symmetry: 2
+    external_symmetry_source: derived
     harmonic_frequencies_cm1:
-    - 1624.5829
-    - 3876.2619
-    - 3986.1169
+    - 1624.5678
+    - 3876.1696
+    - 3986.0496
     is_linear: false
     optical_isomers: 1
+    optical_isomers_source: derived
     point_group: C2v
+    rejected_torsions: []
     rigid_rotor_kind: asymmetric_top
+    rotor_scans_enabled: true
     spin_multiplicity: 1
     torsions: []
+    unresolved_torsions: []
   thermo:
-    h298_kj_mol: -238.92844462748528
+    atom_corrections_applied: true
+    atom_corrections_level:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
+      software: orca
+    bond_corrections_applied: false
+    h298_kj_mol: -239.40985287796244
     nasa_high:
       coeffs:
-      - 3.51655
-      - 0.00111605
-      - 5.72387e-07
-      - -3.60661e-10
-      - 5.17603e-14
-      - -29819.4
-      - 2.33298
+      - 3.51657
+      - 0.00111601
+      - 5.7246e-07
+      - -3.60697e-10
+      - 5.17658e-14
+      - -29877.4
+      - 2.33288
       tmax_k: 3000.0
-      tmin_k: 775.568
+      tmin_k: 775.535
     nasa_low:
       coeffs:
       - 4.00464
-      - -0.00023498
-      - 9.29658e-07
-      - 1.2712e-09
-      - -1.09928e-12
-      - -29930.2
-      - -0.123861
-      tmax_k: 775.568
+      - -0.000234971
+      - 9.29535e-07
+      - 1.27159e-09
+      - -1.09954e-12
+      - -29988.1
+      - -0.123854
+      tmax_k: 775.535
       tmin_k: 10.0
-    s298_j_mol_k: 188.51637227531936
+    s298_j_mol_k: 188.51643170913147
+    standard_state_pressure_pa: 101325.0
     thermo_points:
-    - cp_j_mol_k: 33.617351326117344
-      g_kj_mol: -295.48354882902
-      h_kj_mol: -238.86626028885425
-      s_j_mol_k: 188.72429513388587
+    - cp_j_mol_k: 33.61735177509883
+      g_kj_mol: -295.96497490964265
+      h_kj_mol: -239.34766853867598
+      s_j_mol_k: 188.72435456988902
       temperature_k: 300.0
-    - cp_j_mol_k: 34.19416831998567
-      g_kj_mol: -314.865147233476
-      h_kj_mol: -235.47769800149334
-      s_j_mol_k: 198.46862307995679
+    - cp_j_mol_k: 34.194186811371395
+      g_kj_mol: -315.34657933144837
+      h_kj_mol: -235.9591054354159
+      s_j_mol_k: 198.4686847400811
       temperature_k: 400.0
-    - cp_j_mol_k: 35.001927489484004
-      g_kj_mol: -335.1104884849965
-      h_kj_mol: -232.01970417918199
-      s_j_mol_k: 206.181568611629
+    - cp_j_mol_k: 35.001979454934
+      g_kj_mol: -335.59192707341197
+      h_kj_mol: -232.50110821057325
+      s_j_mol_k: 206.1816377256775
       temperature_k: 500.0
-    - cp_j_mol_k: 36.00533370142502
-      g_kj_mol: -356.0603280664228
-      h_kj_mol: -228.47076656236104
-      s_j_mol_k: 212.64926917343632
+    - cp_j_mol_k: 36.00543068142644
+      g_kj_mol: -356.54177418459045
+      h_kj_mol: -228.95216321274603
+      s_j_mol_k: 212.64935161974063
       temperature_k: 600.0
-    - cp_j_mol_k: 38.34850884568629
-      g_kj_mol: -399.69727451354044
-      h_kj_mol: -221.0392083065084
-      s_j_mol_k: 223.32258275879002
+    - cp_j_mol_k: 38.34866300264875
+      g_kj_mol: -400.1795408652875
+      h_kj_mol: -221.52134514249758
+      s_j_mol_k: 223.32274465348735
       temperature_k: 800.0
-    - cp_j_mol_k: 40.7083724509336
-      g_kj_mol: -445.26701917932985
-      h_kj_mol: -213.13186591266438
-      s_j_mol_k: 232.1351532666655
+    - cp_j_mol_k: 40.70855952655361
+      g_kj_mol: -445.74932171847996
+      h_kj_mol: -213.61396865417447
+      s_j_mol_k: 232.13535306430546
       temperature_k: 1000.0
-    - cp_j_mol_k: 45.92333478589535
-      g_kj_mol: -565.9247490762208
-      h_kj_mol: -191.42354008006183
-      s_j_mol_k: 249.667472664106
+    - cp_j_mol_k: 45.923589156773104
+      g_kj_mol: -566.4071743629239
+      h_kj_mol: -191.90553072343542
+      s_j_mol_k: 249.6677624263257
       temperature_k: 1500.0
-    - cp_j_mol_k: 49.7294789545056
-      g_kj_mol: -694.3198135570667
-      h_kj_mol: -167.4469204842031
-      s_j_mol_k: 263.4364465364318
+    - cp_j_mol_k: 49.7297450176096
+      g_kj_mol: -694.8024035496259
+      h_kj_mol: -167.9287785030874
+      s_j_mol_k: 263.4368125232693
       temperature_k: 2000.0
-    - cp_j_mol_k: 51.74531591693897
-      g_kj_mol: -801.5898097719905
-      h_kj_mol: -147.12514483285423
-      s_j_mol_k: 272.6936103913068
+    - cp_j_mol_k: 51.74555947110438
+      g_kj_mol: -802.0725559247767
+      h_kj_mol: -147.6069005189022
+      s_j_mol_k: 272.69402308578105
       temperature_k: 2400.0
     tmax_k: null
     tmin_k: null
+  wavefunction_stability: null
   xyz: |-
-    O       0.00000000    0.00000000    0.11601500
-    H       0.00000000    0.76188400   -0.46406000
-    H       0.00000000   -0.76188400   -0.46406000
-  zpe_hartree: 0.021613
+    O      -0.00000000    0.00000000    0.11601100
+    H      -0.00000000    0.76190500   -0.46404600
+    H      -0.00000000   -0.76190500   -0.46404600
+  xyz_isotopes: null
+  zpe_hartree: 0.021612
 transition_states:
-- additional_calculations: []
-  applied_energy_corrections:
-  - application_role: aec_total
-    components:
+- charge: 0
+  chosen_ts_method: heuristics
+  coarse_opt_final_energy_hartree: -116.253665147
+  coarse_opt_final_settings:
+    optimization_stage: coarse
+  coarse_opt_input_xyz: |-
+    C       1.21296800    0.00845700    0.00000800
+    H       1.55875000   -0.47540200    0.90938100
+    H       1.40980300    1.07701500   -0.00565400
+    H       1.55941900   -0.48505800   -0.90391000
+    H       0.00772800   -0.14847200    0.00012700
+    O      -1.29878600   -0.10862700    0.00000300
+    H      -1.42321800    0.85019200   -0.00001800
+  coarse_opt_input_xyz_isotopes: null
+  coarse_opt_log: calcs/TSs/TS0/opt_a3533/input.log
+  coarse_opt_n_steps: 3
+  coarse_opt_output_xyz: |-
+    C       1.21296800    0.00845700    0.00000800
+    H       1.55875000   -0.47540200    0.90938100
+    H       1.40980300    1.07701500   -0.00565400
+    H       1.55941900   -0.48505800   -0.90391000
+    H       0.00772800   -0.14847200    0.00012700
+    O      -1.29878600   -0.10862700    0.00000300
+    H      -1.42321800    0.85019200   -0.00001800
+  coarse_opt_output_xyz_isotopes: null
+  composite_blocks: null
+  composite_input: null
+  composite_log: null
+  composite_route: null
+  composite_step_routes: null
+  conformer_energy_input_options: null
+  conformer_energy_kind: null
+  conformer_energy_level: null
+  conformer_force_field: null
+  conformer_input_options: null
+  conformer_levels: null
+  converged: true
+  energy_corrections:
+  - components:
     - component_kind: atom
       contribution_value: 38.055229194978246
       key: C
@@ -834,166 +1573,257 @@ transition_states:
       multiplicity: 1
       parameter_unit: hartree
       parameter_value: -74.99813677621309
-    scheme:
-      atom_params:
-      - element: C
-        value: -37.78475071221127
-      - element: Cl
-        value: -459.69651810328156
-      - element: F
-        value: -99.65901652526594
-      - element: H
-        value: -0.5000040040073649
-      - element: N
-        value: -54.52453035051977
-      - element: O
-        value: -74.99813677621309
-      - element: S
-        value: -397.6679482878494
-      kind: atom_energy
-      level_of_theory:
-        auxiliary_basis: aug-cc-pvtz/c
-        basis: cc-pvtz-f12
-        cabs: cc-pvtz-f12-cabs
-        method: dlpno-ccsd(t)-f12
-        method_type: wavefunction
-        software: orca
-      name: atom_energy
-      note: Per-species AEC computed by Arkane.
-      source_literature: null
-      units: hartree
-      version: null
-    value: 116.04906856674194
-    value_unit: hartree
-  charge: 0
-  chosen_ts_method: autotst
-  coarse_opt_final_energy_hartree: -116.253665861
-  coarse_opt_input_xyz: |-
-    O      -1.29860800   -0.10860100   -0.00000100
-    C       1.21249100    0.00835300    0.00000000
-    H       1.56068800   -0.47925500    0.90642800
-    H       1.56057500   -0.47836000   -0.90695100
-    H       1.40542200    1.07768000    0.00051100
-    H       0.00740600   -0.15196500    0.00001000
-    H      -1.42017400    0.85059100    0.00001100
-  coarse_opt_log: calcs/TSs/TS0/opt_a2582/input.log
-  coarse_opt_n_steps: 3
-  coarse_opt_output_xyz: |-
-    O      -1.29860800   -0.10860100   -0.00000100
-    C       1.21249100    0.00835300    0.00000000
-    H       1.56068800   -0.47925500    0.90642800
-    H       1.56057500   -0.47836000   -0.90695100
-    H       1.40542200    1.07768000    0.00051100
-    H       0.00740600   -0.15196500    0.00001000
-    H      -1.42017400    0.85059100    0.00001100
-  converged: true
+    correction_type: atom_energy
+    level_of_theory:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
+      software: orca
+    matched_arkane_key: LevelOfTheory(method='dlpnoccsd(t)f122023',basis='ccpvtzf12',software='orca')
+    model: arkane_atom_energy
+    reference_atom_energies:
+      applied_as: subtracted
+      unit: hartree
+      values:
+        C: -37.78475071221127
+        Cl: -459.69651810328156
+        F: -99.65901652526594
+        H: -0.5000040040073649
+        N: -54.52453035051977
+        O: -74.99813677621309
+        S: -397.6679482878494
+    skipped_components: null
+    total:
+      unit: hartree
+      value: 116.04906856674194
+  ess_input_options:
+    composite: null
+    freq: '#P  guess=read uwb97xd/def2tzvp freq IOp(7/33=1)  integral=(grid=ultrafine,
+      Acc2E=12)  IOp(2/9=2000)    scf=(direct,tight)'
+    opt: '#P opt=(calcfc,maxcycle=100,maxstep=5,noeigentest,tight,ts)  guess=read
+      uwb97xd/def2tzvp  integral=(grid=ultrafine, Acc2E=12) IOp(2/9=2000)    scf=(direct,tight)'
+    sp: |-
+      !uHF dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno rijcosx defgrid3 uno tightscf
+      !sp
+      %scf
+      MaxIter 999
+      end
+  ess_software:
+    freq: gaussian
+    opt: gaussian
+    sp: orca
   ess_versions:
-    freq: Gaussian 09, Revision D.01
-    opt: Gaussian 09, Revision D.01
+    freq: Gaussian 16, Revision C.02
+    opt: Gaussian 16, Revision C.02
     sp: ORCA 6.0.0
   formula: CH5O
+  freq_blocks: null
   freq_constraints: []
-  freq_input: calcs/TSs/TS0/freq_a2603/input.gjf
-  freq_log: calcs/TSs/TS0/freq_a2603/input.log
+  freq_final_settings: null
+  freq_frequencies_cm1_ess_order:
+  - -1187.0308
+  - 37.5377
+  - 343.1631
+  - 349.1444
+  - 745.9796
+  - 894.1037
+  - 1160.3971
+  - 1272.3409
+  - 1378.8611
+  - 1451.2311
+  - 1458.1423
+  - 3082.4011
+  - 3209.0943
+  - 3212.5174
+  - 3814.8278
+  freq_hessian_method: analytic
+  freq_input: calcs/TSs/TS0/freq_a3536/input.gjf
+  freq_log: calcs/TSs/TS0/freq_a3536/input.log
   freq_n_imag: 1
+  freq_polarizability_angstrom3: 2.096467903206385
+  freq_route: '#P guess=read uwb97xd/def2tzvp freq IOp(7/33=1) integral=(grid=ultrafine,
+    Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   gsm_log: null
-  imag_freq_cm1: -1186.992
+  imag_freq_cm1: -1187.0308
+  imaginary_frequencies_cm1:
+  - -1187.0308
   inchi: null
   inchi_key: null
+  internal_rotors:
+    delocalised: null
+    failed: null
+    identified: null
+    not_run: null
+    searched: false
+    succeeded: null
   irc_converged: null
+  irc_log_blocks: []
   irc_log_directions: []
+  irc_log_input_options: []
+  irc_log_levels: []
+  irc_log_routes: []
   irc_logs: []
+  irc_participant_mapping: null
   is_ts: true
   label: TS0
+  levels:
+    composite: null
+    freq:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    irc: null
+    opt:
+      basis: def2tzvp
+      method: wb97xd
+      method_type: dft
+    sp:
+      args:
+        block: {}
+        keyword:
+          dlpno_threshold: tightpno
+          grid: defgrid3
+          rijcosx: rijcosx
+          uno: uno
+      auxiliary_basis: aug-cc-pvtz/c
+      basis: cc-pvtz-f12
+      cabs: cc-pvtz-f12-cabs
+      method: dlpno-ccsd(t)-f12
+      method_type: wavefunction
   multiplicity: 2
   neb_log: null
+  neb_succeeded: null
+  nmd_forced: false
+  opt_blocks: null
   opt_constraints: []
   opt_converged: true
-  opt_final_energy_hartree: -116.25366514899999
-  opt_input: calcs/TSs/TS0/opt_a2592/input.gjf
+  opt_dipole_moment_debye: 2.0625
+  opt_dipole_moment_density: SCF
+  opt_final_energy_hartree: -116.25366514799998
+  opt_final_settings:
+    optimization_stage: fine
+  opt_input: calcs/TSs/TS0/opt_a3534/input.gjf
   opt_input_xyz: |-
-    O      -1.29860800   -0.10860100   -0.00000100
-    C       1.21249100    0.00835300    0.00000000
-    H       1.56068800   -0.47925500    0.90642800
-    H       1.56057500   -0.47836000   -0.90695100
-    H       1.40542200    1.07768000    0.00051100
-    H       0.00740600   -0.15196500    0.00001000
-    H      -1.42017400    0.85059100    0.00001100
-  opt_log: calcs/TSs/TS0/opt_a2592/input.log
+    C       1.21296800    0.00845700    0.00000800
+    H       1.55875000   -0.47540200    0.90938100
+    H       1.40980300    1.07701500   -0.00565400
+    H       1.55941900   -0.48505800   -0.90391000
+    H       0.00772800   -0.14847200    0.00012700
+    O      -1.29878600   -0.10862700    0.00000300
+    H      -1.42321800    0.85019200   -0.00001800
+  opt_input_xyz_isotopes: null
+  opt_log: calcs/TSs/TS0/opt_a3534/input.log
   opt_n_steps: 2
+  opt_route: '#P opt=(calcfc,maxcycle=100,maxstep=5,noeigentest,tight,ts) guess=read
+    uwb97xd/def2tzvp integral=(grid=ultrafine, Acc2E=12) IOp(2/9=2000) scf=(direct,tight)'
   original_label: null
+  reaction_coordinate_mode_index: 1
+  rotor_scans: []
   rxn_label: rxn_188_C + rxn_188_[OH] <=> rxn_188_[CH3] + rxn_188_O
+  scf_reference:
+    declared_number_of_radicals: null
+    freq_reference: unrestricted
+    log: null
+    measured_on_ts_guess: null
+    reference_mismatch: false
+    source: null
+    sp_reference: unrestricted
+    verdict: null
+    verdict_restricted: null
   smiles: null
+  sp_blocks: |-
+    %maxcore 3584
+    %pal nprocs 12 end
+    %scf
+    MaxIter 999
+    end
   sp_constraints: []
-  sp_energy_hartree: -116.112002520419
-  sp_input: calcs/TSs/TS0/sp_a2601/input.in
-  sp_log: calcs/TSs/TS0/sp_a2601/input.log
+  sp_energy_hartree: -116.11200251833698
+  sp_final_settings: null
+  sp_input: calcs/TSs/TS0/sp_a3535/input.in
+  sp_log: calcs/TSs/TS0/sp_a3535/input.log
+  sp_route: uhf dlpno-ccsd(t)-f12 cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno
+    rijcosx defgrid3 uno tightscf sp
+  sp_spin_diagnostic:
+    log: calcs/TSs/TS0/sp_a3535/input.log
+    s_squared: 0.785457
+    s_squared_expected: 0.75
+  sp_t1_diagnostic: 0.024807309
   statmech:
-    e0_kj_mol: -34.6293
+    arkane_rotors_applied: 0
+    arkane_treatment: rrho
+    e0_atom_corrections_applied: true
+    e0_bond_corrections_applied: false
+    e0_kj_mol: -34.6301
     external_symmetry: 1
+    external_symmetry_source: derived
     harmonic_frequencies_cm1:
-    - 37.628
-    - 343.1584
-    - 349.1409
-    - 745.9935
-    - 894.1073
-    - 1160.3951
-    - 1272.3446
-    - 1378.8607
-    - 1451.2346
-    - 1458.1441
-    - 3082.4047
-    - 3209.1026
-    - 3212.5149
-    - 3814.8228
+    - 37.5377
+    - 343.1631
+    - 349.1444
+    - 745.9796
+    - 894.1037
+    - 1160.3971
+    - 1272.3409
+    - 1378.8611
+    - 1451.2311
+    - 1458.1423
+    - 3082.4011
+    - 3209.0943
+    - 3212.5174
+    - 3814.8278
     is_linear: false
     optical_isomers: 1
+    optical_isomers_source: derived
     point_group: C1
+    rejected_torsions: []
     rigid_rotor_kind: asymmetric_top
+    rotor_scans_enabled: true
     spin_multiplicity: 2
     torsions: []
+    unresolved_torsions: []
   successful_ts_methods:
   - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - heuristics
-  - autotst
-  - autotst
+  - crest
   - autotst
   thermo: null
+  ts_checks:
+    E0: true
+    IRC: null
+    NMD: true
+    e_elect: null
+    freq: true
+    warnings: ''
+  ts_guesses:
+  - chosen: true
+    index: 39
+    method: heuristics
+    method_sources:
+    - heuristics
+    - crest
+  wavefunction_stability: null
   xyz: |-
-    O       1.29878200   -0.10862800    0.00001000
-    C      -1.21298400    0.00845900    0.00000000
-    H      -1.55907600   -0.48068100   -0.90640900
-    H      -1.55902400   -0.47981900    0.90689300
-    H      -1.40989000    1.07700000   -0.00050600
-    H      -0.00768800   -0.14840200    0.00002100
-    H       1.42332600    0.85017400   -0.00007600
-  zpe_hartree: 0.051053400000000006
+    C       1.21298600    0.00845800    0.00000500
+    H       1.55878700   -0.47659700    0.90871500
+    H       1.40988200    1.07699300   -0.00426300
+    H       1.55932100   -0.48388900   -0.90457400
+    H       0.00768700   -0.14840400    0.00008500
+    O      -1.29878300   -0.10862800    0.00000300
+    H      -1.42332400    0.85017400   -0.00002000
+  xyz_isotopes: null
+  zpe_hartree: 0.0510531
+ts_guess_level:
+  basis: def2svp
+  method: wb97xd
+  method_type: dft
+  software: gaussian
+upgraded_from: null
