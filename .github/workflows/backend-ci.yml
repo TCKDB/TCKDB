@@ -331,36 +331,44 @@ jobs:
         include:
           - gate: api
             slice: 1
-            slices: 2
-            name: Backend API gate (1/2)
+            slices: 3
+            name: Backend API gate (1/3)
           - gate: api
             slice: 2
-            slices: 2
-            name: Backend API gate (2/2)
+            slices: 3
+            name: Backend API gate (2/3)
+          - gate: api
+            slice: 3
+            slices: 3
+            name: Backend API gate (3/3)
           - gate: scientific
             slice: 1
-            slices: 2
-            name: Scientific read and service gate (1/2)
+            slices: 4
+            name: Scientific read and service gate (1/4)
           - gate: scientific
             slice: 2
-            slices: 2
-            name: Scientific read and service gate (2/2)
-          - gate: rest
-            slice: 1
             slices: 4
-            name: Backend complement gate (1/4)
-          - gate: rest
-            slice: 2
-            slices: 4
-            name: Backend complement gate (2/4)
-          - gate: rest
+            name: Scientific read and service gate (2/4)
+          - gate: scientific
             slice: 3
             slices: 4
-            name: Backend complement gate (3/4)
-          - gate: rest
+            name: Scientific read and service gate (3/4)
+          - gate: scientific
             slice: 4
             slices: 4
-            name: Backend complement gate (4/4)
+            name: Scientific read and service gate (4/4)
+          - gate: rest
+            slice: 1
+            slices: 3
+            name: Backend complement gate (1/3)
+          - gate: rest
+            slice: 2
+            slices: 3
+            name: Backend complement gate (2/3)
+          - gate: rest
+            slice: 3
+            slices: 3
+            name: Backend complement gate (3/3)
 
     services:
       postgres:
@@ -509,6 +517,8 @@ jobs:
       # backend/tests/ci_sharding.py.
       TCKDB_TEST_SHARD: ${{ matrix.gate }}:${{ matrix.slice }}/${{ matrix.slices }}
       TCKDB_TEST_SHARD_REPORT: ${{ github.workspace }}/shard-${{ matrix.gate }}-${{ matrix.slice }}.json
+      # Per-test timings, the input of backend/scripts/ci_shard_plan.py.
+      PYTEST_ADDOPTS: --junitxml=${{ github.workspace }}/junit-${{ matrix.gate }}-${{ matrix.slice }}.xml
 
     defaults:
       run:
@@ -620,6 +630,16 @@ jobs:
           retention-days: 7
           # "Re-run all jobs" repeats the run id with a new attempt; without
           # this the second upload of the same artifact name is a 409.
+          overwrite: true
+
+      - name: Upload test timings
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-${{ matrix.gate }}-${{ matrix.slice }}
+          path: junit-${{ matrix.gate }}-${{ matrix.slice }}.xml
+          if-no-files-found: ignore
+          retention-days: 14
           overwrite: true
 
   backend-ci:
