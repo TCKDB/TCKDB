@@ -75,7 +75,7 @@ def world(db_session):
     _target(thermo_a, ThermoTargetKind.single_conformer, group_a)
     thermo_ensemble = make_thermo_scalar(db_session, species_entry=entry)
     _target(thermo_ensemble, ThermoTargetKind.equilibrium_ensemble)
-    thermo_untargeted = make_thermo_scalar(db_session, species_entry=entry)
+    thermo_untargeted = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=None)
     thermo_rejected = make_thermo_scalar(db_session, species_entry=entry)
     _target(thermo_rejected, ThermoTargetKind.single_conformer, group_a)
     thermo_other_entry = make_thermo_scalar(db_session, species_entry=other)
@@ -249,7 +249,7 @@ def test_lists_are_ordered_by_ref(client, db_session):
 def test_an_entry_with_nothing_declared_has_no_groups(client, db_session):
     entry = _entry(db_session, "CUN")
     make_conformer_group(db_session, entry)
-    make_thermo_scalar(db_session, species_entry=entry)
+    make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=None)
     body = client.get(url(entry)).json()
     assert body["groups"] == [] and body["ensemble_thermo_refs"] == []
 
