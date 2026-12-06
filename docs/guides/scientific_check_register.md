@@ -1704,7 +1704,7 @@ Checks whose guarantee is narrower than their name suggests.
 **Thresholds.**
 
 - `thermo_outlier_tolerance_coupled_cluster` = **4 kJ/mol** — a constant fixed in code.
-  Two coupled-cluster class values differ by more than their combined uncertainty of about 2 kJ/mol each.
+  The expected 1-sigma of a coupled-cluster class value is about 2 kJ/mol against ATcT.
 - `thermo_outlier_tolerance_composite` = **8 kJ/mol** — a constant fixed in code.
   A composite method with a validated correction scheme or a lower coupled-cluster level has an uncertainty of about 3 kJ/mol.
 - `thermo_outlier_tolerance_composite_unvalidated` = **13 kJ/mol** — a constant fixed in code.
@@ -1712,7 +1712,7 @@ Checks whose guarantee is narrower than their name suggests.
 - `thermo_outlier_tolerance_dft_with_bond_corrections` = **20 kJ/mol** — a constant fixed in code.
   A density functional with bond-additivity corrections has an uncertainty of about 10 kJ/mol.
 - `thermo_outlier_tolerance_dft` = **25 kJ/mol** — a constant fixed in code.
-  A density functional without corrections, or a method in no group, has an uncertainty of at least 15 kJ/mol.
+  A density functional without bond corrections, or a method in no group, has an uncertainty of at least 15 kJ/mol.
 
 **Escape hatch.** None.
 
@@ -1733,7 +1733,7 @@ Checks whose guarantee is narrower than their name suggests.
 **Thresholds.**
 
 - `kinetics_outlier_factor_floor` = **3 dimensionless** — a constant fixed in code.
-  Two computed rate coefficients are not expected to differ by more than a factor of 3 at any temperature.
+  The allowed factor is max(3, exp(8 kJ/mol / RT)): 3 applies from about 900 K up and the factor is wider below.
 - `kinetics_outlier_energy` = **8000 J/mol** — a constant fixed in code.
   An uncertainty of this size in a barrier gives the factor exp(E/RT) between two computed rates.
 

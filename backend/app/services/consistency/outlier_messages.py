@@ -17,7 +17,7 @@ _GROUP_LABELS = {
     outlier_groups.COMPOSITE_OR_CC: "composite or coupled-cluster method",
     outlier_groups.COMPOSITE_UNVALIDATED: "composite method without a validated correction scheme",
     outlier_groups.DFT_BAC: "DFT with bond-additivity corrections",
-    outlier_groups.DFT: "DFT without corrections",
+    outlier_groups.DFT: "DFT without bond corrections",
     outlier_groups.UNCLASSIFIED: "unclassified method",
 }
 

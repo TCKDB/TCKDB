@@ -33,7 +33,7 @@ CHECK_THERMO_OUTLIER_COMPARISON = ScientificCheck(
             name="thermo_outlier_tolerance_coupled_cluster",
             value=_TOLERANCES[outlier_groups.CC_BENCHMARK],
             unit="kJ/mol",
-            rationale="Two coupled-cluster class values differ by more than their combined uncertainty of about 2 kJ/mol each.",
+            rationale="The expected 1-sigma of a coupled-cluster class value is about 2 kJ/mol against ATcT.",
         ),
         ConstantThreshold(
             name="thermo_outlier_tolerance_composite",
@@ -57,7 +57,7 @@ CHECK_THERMO_OUTLIER_COMPARISON = ScientificCheck(
             name="thermo_outlier_tolerance_dft",
             value=_TOLERANCES[outlier_groups.DFT],
             unit="kJ/mol",
-            rationale="A density functional without corrections, or a method in no group, has an uncertainty of at least 15 kJ/mol.",
+            rationale="A density functional without bond corrections, or a method in no group, has an uncertainty of at least 15 kJ/mol.",
         ),
     ),
     enforced_by=(PythonCheck(compare_thermo_outlier),),
@@ -80,7 +80,7 @@ CHECK_KINETICS_OUTLIER_COMPARISON = ScientificCheck(
             name="kinetics_outlier_factor_floor",
             value=kinetics_outlier.FACTOR_FLOOR,
             unit="dimensionless",
-            rationale="Two computed rate coefficients are not expected to differ by more than a factor of 3 at any temperature.",
+            rationale="The allowed factor is max(3, exp(8 kJ/mol / RT)): 3 applies from about 900 K up and the factor is wider below.",
         ),
         ConstantThreshold(
             name="kinetics_outlier_energy",

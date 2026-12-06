@@ -355,7 +355,7 @@ def test_thermo_outlier_reaches_queue_flagged(client, db_session, login_as, _api
     assert "+30.0 kJ/mol" in outlier["message"]
     assert "25 kJ/mol" in outlier["message"]
     assert first.public_ref in outlier["message"]
-    assert "DFT without corrections" in outlier["message"]
+    assert "DFT without bond corrections" in outlier["message"]
     assert item["flagged"] is True
     flagged_first = [r for r in records if r["flagged"]]
     assert records[: len(flagged_first)] == flagged_first and item in flagged_first
