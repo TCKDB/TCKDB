@@ -20,6 +20,7 @@ from app.db.models.common import (
     CalculationType,
     KineticsCalculationRole,
     ReactionRole,
+    RiApproximation,
     ScientificOriginKind,
     SubmissionRecordType,
 )
@@ -60,7 +61,7 @@ from app.services.calculation_levels import (
     kinetics_spin_facts,
     level_spin_value,
     one_electron_calculation_ids,
-    one_electron_hf_warning,
+    one_electron_hf_warnings,
 )
 from app.services.calculation_ownership import (
     W_KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH,
@@ -158,6 +159,9 @@ def _calculations_at_declared_level(
             if c.id in one_electron
             and kinetics_level_fields_match(declared, c.lot, scheme_ids=scheme_ids, one_electron=True)
         ]
+        # Exact integrals are preferred to an RI approximation on one electron.
+        exact_integrals = [c for c in matching if c.lot.ri_approximation in (None, RiApproximation.none)]
+        matching = exact_integrals or matching
     spin = level_spin_value(declared)
     if spin is None:
         return [c for c in matching if c.lot_id == lot_id] or matching
@@ -1195,13 +1199,13 @@ def persist_kinetics_upload(
                     raise violation
                 unlinked_reason = "contradiction"
             else:
-                substitution = one_electron_hf_warning(
-                    kinetics_one_electron_hf_substitutions([calc for calc, _role in links], lot),
-                    lot,
-                    field="energy_level_of_theory",
+                warning_sink.extend(
+                    one_electron_hf_warnings(
+                        kinetics_one_electron_hf_substitutions([calc for calc, _role in links], lot),
+                        lot,
+                        field="energy_level_of_theory",
+                    )
                 )
-                if substitution is not None:
-                    warning_sink.append(substitution)
         if unlinked_reason is not None:
             links = []
             warning_sink.append(
