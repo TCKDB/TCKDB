@@ -121,3 +121,44 @@ def test_an_empty_database_reports_nothing_and_exits_zero(db_session) -> None:
     assert all(counts["either"] == 0 for counts in report["by_record_type"].values())
     assert sorted(report["by_record_type"]) == ["kinetics", "network_solve", "statmech", "thermo", "transport"]
     assert report["records"] == []
+
+
+class _Session:
+    """The test session standing in for the script's own: not closed and not rolled back by the script."""
+
+    def __init__(self, session):
+        self._session = session
+
+    def __enter__(self):
+        return self._session
+
+    def __exit__(self, *exc):
+        return False
+
+    def __call__(self):
+        return self
+
+
+def test_the_command_exits_one_and_names_an_approved_record_with_a_gap(db_session, monkeypatch, capsys) -> None:
+    module = _load()
+    gapped = _approved_thermo(db_session, target=False, backed=True)
+    monkeypatch.setattr("app.api.deps.SessionLocal", _Session(db_session))
+
+    code = module.main(["--list"])
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "thermo: approved 1, with gaps 1, with a lower basis 0, either 1" in out
+    assert "  thermo_target_not_stated: 1" in out
+    assert f"thermo {gapped.public_ref}: basis calculations_with_outputs, gaps thermo_target_not_stated" in out
+
+
+def test_the_command_exits_zero_on_a_database_with_nothing_to_count(db_session, monkeypatch, capsys) -> None:
+    module = _load()
+    _approved_thermo(db_session, target=True, backed=True)
+    monkeypatch.setattr("app.api.deps.SessionLocal", _Session(db_session))
+
+    code = module.main([])
+
+    assert code == 0
+    assert "standing selections in draft releases with a gap: 0" in capsys.readouterr().out
