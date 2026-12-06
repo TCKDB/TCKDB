@@ -235,7 +235,7 @@ def test_an_approved_gapped_record_is_not_revoked_by_a_recheck_or_a_reapproval(
     assert _review(db_session, thermo).status is RecordReviewStatus.approved
 
 
-def test_the_queue_lists_a_gapped_record_with_its_gaps(
+def test_the_queue_counts_a_gapped_record_as_reference_tier_and_lists_it_with_its_gaps(
     client, db_session, login_as, _api_curator_user, _api_test_user
 ) -> None:
     login_as(_api_curator_user)
@@ -243,21 +243,29 @@ def test_the_queue_lists_a_gapped_record_with_its_gaps(
     back_with_outputs(db_session, T.thermo, clean.id)
     gapped = _gapped_thermo(db_session)
     submission = _submission(db_session, _api_test_user, [(T.thermo, clean), (T.thermo, gapped)])
+    gap = {
+        "code": "thermo_target_not_stated",
+        "field": "thermodynamic_target",
+        "message": "No thermodynamic target is stated for this record.",
+    }
 
     page = _queue(client, submission_id=submission.id)
 
-    records = {
-        record["record_public_ref"]: record for subject in page["subjects"] for record in subject["records"]
-    }
-    assert set(records) == {clean.public_ref, gapped.public_ref}
-    assert records[clean.public_ref]["evidence_gaps"] == []
-    assert records[gapped.public_ref]["evidence_gaps"] == [
-        {
-            "code": "thermo_target_not_stated",
-            "field": "thermodynamic_target",
-            "message": "No thermodynamic target is stated for this record.",
-        }
+    assert [record["record_public_ref"] for subject in page["subjects"] for record in subject["records"]] == [
+        clean.public_ref
     ]
+    assert page["subjects"][0]["records"][0]["evidence_gaps"] == []
+    assert page["reference_tier"]["not_shown"] == 1
+    assert page["reference_subjects"] is None
+
+    page = _queue(client, submission_id=submission.id, include_reference=True)
+
+    assert [record["record_public_ref"] for subject in page["subjects"] for record in subject["records"]] == [
+        clean.public_ref
+    ]
+    reference = [record for subject in page["reference_subjects"] for record in subject["records"]]
+    assert [record["record_public_ref"] for record in reference] == [gapped.public_ref]
+    assert reference[0]["evidence_gaps"] == [gap]
     assert page["reference_tier"]["not_shown"] == 0
 
 
@@ -276,7 +284,7 @@ def test_an_approved_gapped_record_stays_in_the_approved_queue(
     assert page["reference_tier"]["not_shown"] == 0
 
 
-def test_the_review_row_and_the_product_read_carry_the_gaps(client, db_session, login_as, _api_curator_user) -> None:
+def test_the_review_row_carries_the_gaps(client, db_session, login_as, _api_curator_user) -> None:
     login_as(_api_curator_user)
     gapped = _gapped_thermo(db_session)
     ensure_record_review(db_session, record_type=T.thermo, record_id=gapped.id)
@@ -298,3 +306,22 @@ def test_the_review_row_and_the_product_read_carry_the_gaps(client, db_session, 
     other = client.patch(f"/api/v1/record-reviews/thermo/{clean.id}", json={"status": "under_review"})
     assert other.json()["evidence_gaps"] == []
     assert "evidence_basis" not in resp.json()
+
+
+def test_the_product_read_review_badge_carries_the_gaps(client, db_session) -> None:
+    species = make_species(db_session, smiles="CC")
+    gapped = _gapped_thermo(db_session, entry=make_species_entry(db_session, species))
+    ensure_record_review(db_session, record_type=T.thermo, record_id=gapped.id)
+
+    resp = client.get(f"/api/v1/scientific/thermo/search?inchi_key={species.inchi_key}")
+
+    assert resp.status_code == 200, resp.text
+    records = resp.json()["records"]
+    assert [record["thermo"]["thermo_ref"] for record in records] == [gapped.public_ref]
+    assert records[0]["thermo"]["review"]["evidence_gaps"] == [
+        {
+            "code": "thermo_target_not_stated",
+            "field": "thermodynamic_target",
+            "message": "No thermodynamic target is stated for this record.",
+        }
+    ]

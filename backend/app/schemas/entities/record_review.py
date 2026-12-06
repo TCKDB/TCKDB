@@ -304,9 +304,10 @@ class ReviewQueueReferenceTierRead(SchemaBase):
     """The records matching the filter that the queue does not list.
 
     A statmech, thermo, kinetics, transport or network solve record that is
-    not backed by calculations with output files for every required role
-    cannot be approved, so ``subjects`` leaves it out. ``not_shown`` counts
-    those records; ``include_with`` is the query that lists them.
+    not backed by calculations with output files for every required role, or
+    that carries a named evidence gap and is not approved yet, cannot be
+    approved, so ``subjects`` leaves it out. ``not_shown`` counts those
+    records; ``include_with`` is the query that lists them.
     """
 
     not_shown: int

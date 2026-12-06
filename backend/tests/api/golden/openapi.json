@@ -51133,7 +51133,7 @@
       },
       "ReviewQueueReferenceTierRead": {
         "additionalProperties": false,
-        "description": "The records matching the filter that the queue does not list.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role\ncannot be approved, so ``subjects`` leaves it out. ``not_shown`` counts\nthose records; ``include_with`` is the query that lists them.",
+        "description": "The records matching the filter that the queue does not list.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role, or\nthat carries a named evidence gap and is not approved yet, cannot be\napproved, so ``subjects`` leaves it out. ``not_shown`` counts those\nrecords; ``include_with`` is the query that lists them.",
         "properties": {
           "counted": {
             "const": "records",
@@ -97293,7 +97293,7 @@
     },
     "/api/v1/record-reviews/queue": {
       "get": {
-        "description": "The review queue grouped by subject: one block per record a curator\njudges as one unit, every review row nested under it.\n\n``skip``/``limit`` (``pagination``) count SUBJECTS, not records -- a\npage never splits one subject's records across a boundary. See\n:func:`app.services.review_queue.list_review_queue` for how subjects\nare resolved and why this costs what it costs.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role\ncannot be approved. It is not listed; ``reference_tier.not_shown`` counts\nsuch records, and ``include_reference=true`` lists them apart, under\n``reference_subjects``.",
+        "description": "The review queue grouped by subject: one block per record a curator\njudges as one unit, every review row nested under it.\n\n``skip``/``limit`` (``pagination``) count SUBJECTS, not records -- a\npage never splits one subject's records across a boundary. See\n:func:`app.services.review_queue.list_review_queue` for how subjects\nare resolved and why this costs what it costs.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role, or\nthat carries a named evidence gap and is not approved yet, cannot be\napproved. It is not listed; ``reference_tier.not_shown`` counts\nsuch records, and ``include_reference=true`` lists them apart, under\n``reference_subjects``.",
         "operationId": "list_review_queue_page_api_v1_record_reviews_queue_get",
         "parameters": [
           {

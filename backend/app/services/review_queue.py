@@ -284,12 +284,20 @@ class ReviewQueueResult:
 
 
 def reference_row_filter():
-    """SQL: the review row is of a product record whose evidence basis is not an approvable one."""
+    """SQL: the review row is of a product record that cannot be approved.
+
+    Its evidence basis is not an approvable one, or it carries a named gap and is not approved yet.
+    An approved record that carries a gap stays in the approved listing.
+    """
     return and_(
         RecordReview.record_type.in_(sorted(PRODUCT_RECORD_TYPES, key=lambda kind: kind.value)),
         or_(
             RecordReview.evidence_basis.is_(None),
             RecordReview.evidence_basis.not_in(sorted(APPROVABLE_BASES, key=lambda basis: basis.value)),
+            and_(
+                RecordReview.status != RecordReviewStatus.approved,
+                func.coalesce(func.cardinality(RecordReview.evidence_gaps), 0) > 0,
+            ),
         ),
     )
 
