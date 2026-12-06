@@ -358,9 +358,8 @@ def test_the_builder_emits_the_target_of_each_branch(monkeypatch, smiles, rotors
         assert target["conformer_key"] == payload["conformers"][0]["key"]
 
 
-def test_the_builder_refuses_rotors_with_no_readable_arkane_conformer(monkeypatch):
-    with pytest.raises(ValueError, match="thermo_target_required"):
-        _built(monkeypatch, "CCCC", arkane=False)
+def test_the_builder_states_no_target_for_rotors_with_no_readable_arkane_conformer(monkeypatch):
+    assert "thermodynamic_target" not in _built(monkeypatch, "CCCC", arkane=False)["thermo"]
 
 
 def test_the_builder_states_a_rigid_species_with_no_arkane_conformer(monkeypatch):

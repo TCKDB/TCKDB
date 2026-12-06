@@ -260,8 +260,7 @@ out, with a report, what names a row of the exporting database:
   enthalpy was also pruned, the `enthalpy_pruned` omission carries both
   sentences).
 - A `single_conformer` target names a conformer group of the exporting
-  database, which a bundle cannot carry, and import refuses a record with no
-  target (`thermo_target_required`). The target is never replaced by an
+  database, which a bundle cannot carry. The target is never replaced by an
   equilibrium one, so the record is left out of the bundle and reported as a
   `record_omitted` omission.
 - A stored record that states no target is left out and reported as a

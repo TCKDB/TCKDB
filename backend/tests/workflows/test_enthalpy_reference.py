@@ -3,10 +3,12 @@
 from types import SimpleNamespace
 
 import pytest
+from tckdb_schemas.enthalpy_reference import enthalpy_reference_not_stated
 from tckdb_schemas.thermo import ThermoStateFields
 
 from app.api.error_contract import CodedValueError
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
+from app.services.thermo_declaration_resolution import thermo_declaration_warnings
 from app.workflows.thermo import assert_enthalpy_reference, persist_thermo_upload
 
 REFERENCE = "formation_298k"
@@ -20,26 +22,27 @@ REFERENCE = "formation_298k"
     {"points": [{"temperature_k": 400, "h_kj_mol": 0.0}]},
     {"points": [{"temperature_k": 400, "g_kj_mol": -10.0}]},
 ], ids=["scalar", "nasa7", "nasa9", "wilhoit_h0", "point_h", "point_g"])
-def test_each_enthalpy_representation_requires_declaration(content):
-    with pytest.raises(CodedValueError) as caught:
-        assert_enthalpy_reference(content)
-    assert caught.value.code == "enthalpy_declaration_absent"
+def test_each_enthalpy_representation_without_a_declaration_is_accepted_and_named(content):
+    assert_enthalpy_reference(content)
+    assert enthalpy_reference_not_stated(content) is True
+    (warning,) = thermo_declaration_warnings({**content, "thermodynamic_target": {"kind": "equilibrium_ensemble"}})
+    assert (warning.field, warning.code) == ("enthalpy_reference_kind", "thermo_enthalpy_reference_not_stated")
     declared = {**content, "enthalpy_reference_kind": REFERENCE}
     assert_enthalpy_reference(declared)
     assert_enthalpy_reference(SimpleNamespace(**declared))
+    assert enthalpy_reference_not_stated(declared) is False
+    assert thermo_declaration_warnings({**declared, "thermodynamic_target": {"kind": "equilibrium_ensemble"}}) == []
 
 
-def test_enthalpy_declaration_absent_message_is_pinned():
+def test_enthalpy_reference_not_stated_message_is_pinned():
     # Pins the sentence, not just the code: docs/guides/depositing_a_thermo_
-    # record.md quotes this verbatim (see test_depositing_a_thermo_record_doc.py),
-    # and rewriting the wording here should go red somewhere, not sail
-    # through untested the way it once did.
-    with pytest.raises(CodedValueError) as caught:
-        assert_enthalpy_reference({"h298_kj_mol": 0.0})
-    assert str(caught.value) == (
-        "Enthalpy content requires enthalpy_reference_kind. Declare "
-        "formation_298k only when the source states that convention; "
-        "other enthalpy quantities belong in molecular_property_observation."
+    # record.md quotes it (see test_depositing_a_thermo_record_doc.py).
+    (warning,) = thermo_declaration_warnings({"h298_kj_mol": 0.0, "thermodynamic_target": {"kind": "equilibrium_ensemble"}})
+    assert warning.message == (
+        "This thermo record carries enthalpy values and states no enthalpy reference, so it was stored with "
+        "none. It cannot be approved, selected or released until the reference is stated, and a mechanism "
+        "export leaves it out. State formation_298k only when the source states that convention; the "
+        "reference is never defaulted or inferred."
     )
 
 
@@ -92,7 +95,7 @@ def test_mistyped_reference_value_gets_its_own_outcome(typo):
     )
 
 
-def test_computed_origin_does_not_default_reference():
+def test_computed_origin_does_not_default_reference(db_session):
     assert ThermoStateFields(thermodynamic_target={"kind": "equilibrium_ensemble"}).enthalpy_reference_kind is None
     request = ThermoUploadRequest(
         species_entry={"smiles": "O", "charge": 0, "multiplicity": 1},
@@ -100,9 +103,11 @@ def test_computed_origin_does_not_default_reference():
         thermodynamic_target={"kind": "equilibrium_ensemble"},
     )
     assert request.enthalpy_reference_kind is None
-    with pytest.raises(CodedValueError) as caught:
-        persist_thermo_upload(None, request)
-    assert caught.value.code == "enthalpy_declaration_absent"
+    assert enthalpy_reference_not_stated(request) is True
+    warnings = []
+    thermo = persist_thermo_upload(db_session, request, warnings_out=warnings)
+    assert thermo.enthalpy_reference_kind is None
+    assert [w.code for w in warnings].count("thermo_enthalpy_reference_not_stated") == 1
 
 
 # ---------------------------------------------------------------------------
@@ -134,14 +139,15 @@ def _points_request(points, **overrides) -> ThermoUploadRequest:
     )
 
 
-def test_undeclared_gibbs_points_are_refused_as_declaration_absent(db_session):
+def test_undeclared_gibbs_points_are_accepted_and_named(db_session):
     request = _points_request(_G_AND_S_POINTS)
     # G is the record's only enthalpy-zero content: no h298, no fit, no point H.
     assert request.h298_kj_mol is None and request.nasa is None
     assert all(p.h_kj_mol is None and p.g_kj_mol is not None for p in request.points)
-    with pytest.raises(CodedValueError) as caught:
-        persist_thermo_upload(db_session, request)
-    assert caught.value.code == "enthalpy_declaration_absent"
+    warnings = []
+    thermo = persist_thermo_upload(db_session, request, warnings_out=warnings)
+    assert thermo.enthalpy_reference_kind is None
+    assert [w.code for w in warnings].count("thermo_enthalpy_reference_not_stated") == 1
 
 
 def test_declared_gibbs_only_points_are_accepted(db_session):

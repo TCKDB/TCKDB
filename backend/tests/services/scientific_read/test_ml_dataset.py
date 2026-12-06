@@ -420,27 +420,18 @@ def _reactant_with_energy(db_session, smiles, energy_hartree, lot, *, h298=None)
 def _reactant_with_legacy_undeclared_h298(db_session, smiles, energy_hartree, lot, *, h298):
     """Like ``_reactant_with_energy``, but the thermo row predates the
     enthalpy-reference-declaration rule: ``h298_kj_mol`` is set with no
-    ``enthalpy_reference_kind`` declared. Only reachable by disabling the
-    guard trigger for the insert -- mirrors ``_legacy_scalar_thermo`` in
+    ``enthalpy_reference_kind`` declared. Mirrors ``_legacy_scalar_thermo`` in
     ``tests/services/test_contribution_bundle_export_enthalpy_reference.py``.
     """
     entry = _reactant_with_energy(db_session, smiles, energy_hartree, lot, h298=None)
-    db_session.execute(
-        text("ALTER TABLE thermo DISABLE TRIGGER trg_guard_thermo_enthalpy_reference")
+    thermo_id = db_session.scalar(
+        text(
+            "INSERT INTO thermo "
+            "(public_ref, species_entry_id, scientific_origin, h298_kj_mol) "
+            "VALUES (:ref, :entry, 'computed', :h298) RETURNING id"
+        ),
+        {"entry": entry.id, "ref": "th_" + uuid4().hex[:26], "h298": h298},
     )
-    try:
-        thermo_id = db_session.scalar(
-            text(
-                "INSERT INTO thermo "
-                "(public_ref, species_entry_id, scientific_origin, h298_kj_mol) "
-                "VALUES (:ref, :entry, 'computed', :h298) RETURNING id"
-            ),
-            {"entry": entry.id, "ref": "th_" + uuid4().hex[:26], "h298": h298},
-        )
-    finally:
-        db_session.execute(
-            text("ALTER TABLE thermo ENABLE TRIGGER trg_guard_thermo_enthalpy_reference")
-        )
     db_session.flush()
     _approve(db_session, SubmissionRecordType.thermo, thermo_id)
     return entry

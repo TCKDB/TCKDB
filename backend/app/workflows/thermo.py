@@ -66,6 +66,7 @@ from app.services.statmech_resolution import accepted_types_phrase
 from app.services.thermo_declaration_resolution import (
     assert_thermo_declaration,
     resolve_thermo_declarations,
+    thermo_declaration_warnings,
 )
 from app.services.thermo_resolution import persist_thermo, resolve_thermo_upload
 from app.services.upload_reference import (
@@ -299,7 +300,7 @@ def _resolve_statmech_id(
 
 
 def assert_enthalpy_reference(payload: object) -> None:
-    """Check the whole deposit; a SQL CHECK cannot inspect child tables."""
+    """Refuse a contradictory enthalpy declaration; an absent one is accepted and warned about."""
     error = enthalpy_reference_error(payload)
     if error is not None:
         code, message = error
@@ -337,6 +338,8 @@ def persist_thermo_upload(
     # written; whether its references resolve is answered further down, once
     # the inline calculations it may cite exist.
     assert_thermo_declaration(request)
+    if warnings_out is not None:
+        warnings_out.extend(thermo_declaration_warnings(request))
     species_entry = resolve_species_entry(
         session, request.species_entry, created_by=created_by
     )

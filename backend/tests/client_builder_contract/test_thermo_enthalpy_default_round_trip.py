@@ -67,11 +67,11 @@ def test_defaulted_declaration_is_accepted_and_stored(client, db_session, form):
 
 
 @pytest.mark.parametrize("form", list(FORMS))
-def test_server_still_refuses_a_payload_that_bypasses_the_builder(client, form):
-    """The builder itself refuses an explicit ``None``; a payload edited after
-    the build (or written by hand) is judged by the unchanged server rule."""
+def test_server_accepts_an_unstated_reference_with_a_warning(client, db_session, form):
+    """An explicit ``None`` is accepted with a warning and stored without a reference."""
     payload = _payload(FORMS[form]())
     payload["thermo"]["enthalpy_reference_kind"] = None
     response = client.post("/api/v1/uploads/computed-species", json=payload)
-    assert response.status_code == 422, response.text
-    assert response.json()["code"] == "enthalpy_declaration_absent"
+    assert response.status_code == 201, response.text
+    assert "thermo_enthalpy_reference_not_stated" in [w["code"] for w in response.json()["warnings"]]
+    assert db_session.scalars(select(ThermoRow)).one().enthalpy_reference_kind is None

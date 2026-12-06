@@ -1,7 +1,7 @@
 """Pin docs/guides/depositing_a_thermo_record.md's quoted refusal messages
 to the code that actually emits them.
 
-The doc quotes four refusal messages verbatim in fenced code blocks. Without
+The doc quotes three refusal messages and two warning messages verbatim in fenced code blocks. Without
 this test, improving or fixing a message in
 ``tckdb_schemas.enthalpy_reference`` silently leaves the doc quoting stale
 prose -- exactly the drift that produced the review's finding that the doc
@@ -11,6 +11,8 @@ made false claims about the code. Each assertion here fails loudly instead.
 import re
 from pathlib import Path
 
+import pytest
+from tckdb_schemas.deposit_warning_messages import render_message
 from tckdb_schemas.enthalpy_reference import (
     EnthalpyReferenceKind,
     enthalpy_reference_error,
@@ -33,11 +35,13 @@ def _fenced_block_after(doc_text: str, heading: str) -> str:
     return doc_text[fence_start:fence_end]
 
 
-def test_declaration_absent_message_matches_the_code():
-    doc_text = DOC.read_text()
-    code, message = enthalpy_reference_error({"h298_kj_mol": 0.0})
-    assert code == "enthalpy_declaration_absent"
-    assert _normalize(_fenced_block_after(doc_text, code)) == _normalize(message)
+@pytest.mark.parametrize("code", ["thermo_target_not_stated", "thermo_enthalpy_reference_not_stated"])
+def test_a_warning_message_matches_the_code(code):
+    assert _normalize(_fenced_block_after(DOC.read_text(), code)) == _normalize(render_message(code, None))
+
+
+def test_an_absent_enthalpy_reference_is_not_a_refusal():
+    assert enthalpy_reference_error({"h298_kj_mol": 0.0}) is None
 
 
 def test_declaration_without_content_message_matches_the_code():

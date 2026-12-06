@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 436 | `backend/app/api/code_catalogue.py` |
-| **total** | **777** | |
+| Refusal codes a caller can receive | 434 | `backend/app/api/code_catalogue.py` |
+| **total** | **775** | |
 
 ## How a record is named
 
@@ -844,7 +844,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (340 codes)
+### HTTP 422 (338 codes)
 
 | Code | Names |
 | --- | --- |
@@ -923,7 +923,6 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `electronic_state_label_invalid` | a thing |
 | `energy_correction_scheme_frequency_level_not_applicable` | a relationship — read `context` |
 | `energy_correction_scheme_frequency_level_without_energy_level` | a relationship — read `context` |
-| `enthalpy_declaration_absent` | a relationship — read `context` |
 | `enthalpy_declaration_without_content` | a relationship — read `context` |
 | `enthalpy_quantity_not_storable_here` | a relationship — read `context` |
 | `enthalpy_reference_kind_unrecognized` | a relationship — read `context` |
@@ -1158,7 +1157,6 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `thermo_target_group_not_allowed` | a relationship — read `context` |
 | `thermo_target_group_owner_mismatch` | a relationship — read `context` |
 | `thermo_target_group_required` | a relationship — read `context` |
-| `thermo_target_required` | a thing |
 | `thermoml_doi_conflict` | a relationship — read `context` |
 | `thermoml_file_too_large` | a relationship — read `context` |
 | `thermoml_invalid_base64` | a thing |

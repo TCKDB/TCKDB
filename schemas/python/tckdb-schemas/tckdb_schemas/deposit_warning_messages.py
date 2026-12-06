@@ -428,6 +428,17 @@ RENDERED: dict[str, str] = {
         "more likely observed fact. Both fields were left exactly as sent; verify which of name and version "
         "is correct before trusting this record's software identity."
     ),
+    "thermo_target_not_stated": (
+        "This thermo record states no thermodynamic target, so it was stored with none. It cannot be approved, "
+        "selected or released until a target is stated, and a mechanism export leaves it out. State "
+        "equilibrium_ensemble or single_conformer; the target is never defaulted or inferred."
+    ),
+    "thermo_enthalpy_reference_not_stated": (
+        "This thermo record carries enthalpy values and states no enthalpy reference, so it was stored with "
+        "none. It cannot be approved, selected or released until the reference is stated, and a mechanism "
+        "export leaves it out. State formation_298k only when the source states that convention; the "
+        "reference is never defaulted or inferred."
+    ),
     # -- provenance gaps ----------------------------------------------------------------------------------------
     "missing_literature_provenance": (
         "No literature provenance was supplied. A record that is not computed, and a new energy correction scheme, "

@@ -1,4 +1,7 @@
-"""All three deposit routes enforce the same declared enthalpy contract."""
+"""All three deposit routes hold the same declared enthalpy contract.
+
+A missing declaration is accepted with a warning; a declaration that contradicts itself is refused.
+"""
 
 import pytest
 from sqlalchemy import select
@@ -28,11 +31,11 @@ POINT = [{"temperature_k": 400, "h_kj_mol": -74.5}]
 @pytest.mark.parametrize("route", ["thermo", "computed-species", "computed-reaction"])
 @pytest.mark.parametrize("content,reference,code", [
     ({"h298_kj_mol": 0}, REFERENCE, None),
-    ({"h298_kj_mol": 0}, None, "enthalpy_declaration_absent"),
+    ({"h298_kj_mol": 0}, None, None),
     ({"nasa": NASA}, REFERENCE, None),
-    ({"nasa": NASA}, None, "enthalpy_declaration_absent"),
+    ({"nasa": NASA}, None, None),
     ({"points": POINT}, REFERENCE, None),
-    ({"points": POINT}, None, "enthalpy_declaration_absent"),
+    ({"points": POINT}, None, None),
     ({"s298_j_mol_k": 10}, REFERENCE, "enthalpy_declaration_without_content"),
     ({"s298_j_mol_k": 10}, None, None),
     ({"h298_kj_mol": 0}, "sensible_increment", "enthalpy_quantity_not_storable_here"),
@@ -75,9 +78,9 @@ def test_deposit_enthalpy_contract(client, db_session, route, content, reference
 # standalone /uploads/thermo route only.
 @pytest.mark.parametrize("content,reference,code", [
     ({"nasa9_intervals": NASA9}, REFERENCE, None),
-    ({"nasa9_intervals": NASA9}, None, "enthalpy_declaration_absent"),
+    ({"nasa9_intervals": NASA9}, None, None),
     ({"wilhoit": WILHOIT}, REFERENCE, None),
-    ({"wilhoit": WILHOIT}, None, "enthalpy_declaration_absent"),
+    ({"wilhoit": WILHOIT}, None, None),
 ], ids=["nasa9_declared", "nasa9_absent", "wilhoit_declared", "wilhoit_absent"])
 def test_deposit_enthalpy_contract_nasa9_and_wilhoit(client, db_session, content, reference, code):
     payload = {**content, "enthalpy_reference_kind": reference, "scientific_origin": "computed",

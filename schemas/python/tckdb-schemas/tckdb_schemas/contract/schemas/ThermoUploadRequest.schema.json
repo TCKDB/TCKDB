@@ -5867,8 +5867,16 @@
       "$ref": "#/$defs/SpeciesEntryIdentityPayload"
     },
     "thermodynamic_target": {
-      "$ref": "#/$defs/ThermoTargetDeclaration",
-      "description": "What the values describe. Required; never defaulted or inferred."
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ThermoTargetDeclaration"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "What the values describe. Optional: when absent the record is accepted with a warning and cannot be approved. Never defaulted or inferred."
     },
     "tmax_k": {
       "anyOf": [
@@ -5920,8 +5928,7 @@
     }
   },
   "required": [
-    "species_entry",
-    "thermodynamic_target"
+    "species_entry"
   ],
   "title": "ThermoUploadRequest",
   "type": "object"

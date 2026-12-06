@@ -11,7 +11,6 @@ as a parsed one. The route-level round trips are in
 from __future__ import annotations
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import func, select
 from tckdb_schemas.fragments.identity import SpeciesEntryIdentityPayload
 from tckdb_schemas.thermo_declarations import (
@@ -90,7 +89,7 @@ def test_a_deposit_that_states_only_its_target_stores_no_group_and_no_protocol(d
 
 
 @pytest.mark.parametrize("target", [None, "absent"])
-def test_a_deposit_without_a_target_is_refused_by_the_schema(target):
+def test_a_deposit_without_a_target_is_accepted_by_the_schema_and_stores_none(db_session, target):
     payload = {
         "species_entry": METHANE,
         "scientific_origin": "computed",
@@ -99,11 +98,9 @@ def test_a_deposit_without_a_target_is_refused_by_the_schema(target):
     }
     if target is None:
         payload["thermodynamic_target"] = None
-    with pytest.raises(ValidationError) as caught:
-        ThermoUploadRequest.model_validate(payload)
-    (error,) = caught.value.errors()
-    assert error["ctx"]["error"].code == "thermo_target_required"
-    assert error["ctx"]["error"].context == {"field": "thermodynamic_target"}
+    request = ThermoUploadRequest.model_validate(payload)
+    assert request.thermodynamic_target is None
+    assert persist_thermo_upload(db_session, request).thermodynamic_target_kind is None
 
 
 def test_a_statmech_link_does_not_change_the_stated_target(db_session):
@@ -314,10 +311,8 @@ def test_the_last_stop_in_persist_thermo_checks_the_resolved_columns(db_session)
     stated = {**base, "thermodynamic_target_kind": ThermoTargetKind.equilibrium_ensemble}
 
     cases = [
-        # no kind at all
-        (ThermoCreate.model_construct(**base), "thermo_target_required"),
         # group present, kind absent
-        (ThermoCreate.model_construct(**base, target_conformer_group_id=foreign.id), "thermo_target_required"),
+        (ThermoCreate.model_construct(**base, target_conformer_group_id=foreign.id), "thermo_target_group_not_allowed"),
         # an equilibrium target that names a group
         (
             ThermoCreate.model_construct(
@@ -350,6 +345,12 @@ def test_the_last_stop_in_persist_thermo_checks_the_resolved_columns(db_session)
         with pytest.raises(CodedValueError) as caught:
             persist_thermo(db_session, create)
         assert caught.value.code == code, (code, caught.value.code)
+
+
+def test_the_last_stop_stores_no_kind_when_none_is_stated(db_session):
+    entry = _entry(db_session)
+    thermo = persist_thermo(db_session, ThermoCreate.model_construct(species_entry_id=entry.id, scientific_origin="computed"))
+    assert thermo.thermodynamic_target_kind is None
 
 
 def test_the_last_stop_stores_the_validated_form_not_what_it_was_handed(db_session):

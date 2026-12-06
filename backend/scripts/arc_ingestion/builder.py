@@ -443,13 +443,10 @@ def _build_species_payload(
     }
     if thermo is not None:
         branch, target = species_thermo_target(payload)
-        if arkane_conformer is None and branch == BRANCH_ROTORS_UNUSED:
-            # Without the Arkane conformer nothing says whether the thermo used the rotors.
-            raise ValueError(
-                f"thermo_target_required: {label} has rotors and no readable Arkane conformer, so "
-                "its thermodynamic_target cannot be stated."
-            )
-        thermo["thermodynamic_target"] = target
+        # Without the Arkane conformer nothing says whether the thermo used the rotors, so no target is
+        # stated; the server accepts the record with a warning.
+        if not (arkane_conformer is None and branch == BRANCH_ROTORS_UNUSED):
+            thermo["thermodynamic_target"] = target
     return payload
 
 

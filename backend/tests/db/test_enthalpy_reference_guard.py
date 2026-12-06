@@ -1,79 +1,66 @@
-"""Undeclared legacy thermo rows stay writable; a new enthalpy needs a declared reference."""
+"""A thermo row with an enthalpy and no enthalpy reference is stored; the database holds no rule about it."""
 
 from uuid import uuid4
 
-import pytest
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
 
 from tests.services.scientific_read._factories import make_species, make_species_entry, next_inchi_key
 
 
-def _legacy_undeclared_thermo_id(db_session) -> int:
-    """A row that already violates the rule -- h298 set, no declaration.
-
-    Only reachable by disabling the guard trigger for the insert: the ORM
-    model does not carry a CheckConstraint for this rule (the trigger
-    enforces it), the trigger itself refuses this on INSERT same as it
-    would on UPDATE, and the workflow layer refuses to build such a
-    request at all. This models a row that predates the declaration and
-    was never backfilled -- disabling/re-enabling a trigger is
-    transactional, so the test fixture's rollback undoes it same as any
-    other write.
-    """
-    species = make_species(db_session, inchi_key=next_inchi_key("ENTHLEGACY"))
-    entry = make_species_entry(db_session, species)
-    db_session.execute(text("ALTER TABLE thermo DISABLE TRIGGER trg_guard_thermo_enthalpy_reference"))
-    try:
-        return db_session.scalar(text(
-            "INSERT INTO thermo (public_ref, species_entry_id, scientific_origin, h298_kj_mol) "
-            "VALUES (:ref, :entry, 'computed', -74.5) RETURNING id"
-        ), {"entry": entry.id, "ref": "th_" + uuid4().hex[:26]})
-    finally:
-        db_session.execute(text("ALTER TABLE thermo ENABLE TRIGGER trg_guard_thermo_enthalpy_reference"))
+def _entry(db_session, tag: str):
+    return make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key(tag)))
 
 
-def test_insert_with_scalar_and_no_declaration_is_refused(db_session):
-    species = make_species(db_session, inchi_key=next_inchi_key("ENTHINS"))
-    entry = make_species_entry(db_session, species)
-    with pytest.raises(DBAPIError, match="requires enthalpy_reference_kind") as caught, db_session.begin_nested():
-        db_session.execute(text(
-            "INSERT INTO thermo (public_ref, species_entry_id, scientific_origin, h298_kj_mol) "
-            "VALUES (:ref, :entry, 'computed', 10)"
-        ), {"entry": entry.id, "ref": "th_" + uuid4().hex[:26]})
-    assert "thermo.h298_kj_mol requires enthalpy_reference_kind to be declared" in str(caught.value.orig)
+def _insert(db_session, entry, *, h298: float | None = -74.5, reference: str | None = None) -> int:
+    return db_session.scalar(
+        text(
+            "INSERT INTO thermo (public_ref, species_entry_id, scientific_origin, h298_kj_mol, enthalpy_reference_kind) "
+            "VALUES (:ref, :entry, 'computed', :h, CAST(:r AS enthalpy_reference_kind)) RETURNING id"
+        ),
+        {"entry": entry.id, "ref": "th_" + uuid4().hex[:26], "h": h298, "r": reference},
+    )
 
 
-def test_update_that_sets_scalar_without_declaration_is_refused(db_session):
-    species = make_species(db_session, inchi_key=next_inchi_key("ENTHUPDNODECL"))
-    entry = make_species_entry(db_session, species)
-    thermo_id = db_session.scalar(text(
-        "INSERT INTO thermo (public_ref, species_entry_id, scientific_origin) "
-        "VALUES (:ref, :entry, 'computed') RETURNING id"
-    ), {"entry": entry.id, "ref": "th_" + uuid4().hex[:26]})
-    with pytest.raises(DBAPIError, match="requires enthalpy_reference_kind"), db_session.begin_nested():
-        db_session.execute(text(
-            "UPDATE thermo SET h298_kj_mol = 10 WHERE id = :id"
-        ), {"id": thermo_id})
+def _row(db_session, thermo_id: int) -> tuple:
+    return tuple(
+        db_session.execute(
+            text("SELECT note, h298_kj_mol, enthalpy_reference_kind FROM thermo WHERE id = :id"), {"id": thermo_id}
+        ).one()
+    )
 
 
-def test_update_to_unrelated_column_on_legacy_undeclared_row_succeeds(db_session):
-    thermo_id = _legacy_undeclared_thermo_id(db_session)
+def test_the_guard_trigger_and_its_function_do_not_exist(db_session):
+    assert db_session.scalar(text("SELECT count(*) FROM pg_trigger WHERE tgname = 'trg_guard_thermo_enthalpy_reference'")) == 0
+    assert db_session.scalar(text("SELECT count(*) FROM pg_proc WHERE proname = 'tckdb_guard_thermo_enthalpy_reference'")) == 0
+
+
+def test_insert_with_scalar_and_no_declaration_is_stored(db_session):
+    thermo_id = _insert(db_session, _entry(db_session, "ENTHINS"))
+
+    assert _row(db_session, thermo_id) == (None, -74.5, None)
+
+
+def test_update_that_sets_scalar_without_declaration_is_stored(db_session):
+    thermo_id = _insert(db_session, _entry(db_session, "ENTHUPDNODECL"), h298=None)
+
+    db_session.execute(text("UPDATE thermo SET h298_kj_mol = 10 WHERE id = :id"), {"id": thermo_id})
+
+    assert _row(db_session, thermo_id) == (None, 10.0, None)
+
+
+def test_update_to_unrelated_column_on_an_undeclared_row_succeeds(db_session):
+    thermo_id = _insert(db_session, _entry(db_session, "ENTHLEGACY"))
+
     db_session.execute(text("UPDATE thermo SET note = 'reviewed by curator' WHERE id = :id"), {"id": thermo_id})
-    db_session.flush()
-    row = db_session.execute(text(
-        "SELECT note, h298_kj_mol, enthalpy_reference_kind FROM thermo WHERE id = :id"
-    ), {"id": thermo_id}).one()
-    assert tuple(row) == ("reviewed by curator", -74.5, None)
+
+    assert _row(db_session, thermo_id) == ("reviewed by curator", -74.5, None)
 
 
-def test_update_adding_a_declaration_to_a_legacy_row_succeeds(db_session):
-    thermo_id = _legacy_undeclared_thermo_id(db_session)
-    db_session.execute(text(
-        "UPDATE thermo SET enthalpy_reference_kind = 'formation_298k' WHERE id = :id"
-    ), {"id": thermo_id})
-    db_session.flush()
-    row = db_session.execute(text(
-        "SELECT h298_kj_mol, enthalpy_reference_kind FROM thermo WHERE id = :id"
-    ), {"id": thermo_id}).one()
-    assert tuple(row) == (-74.5, "formation_298k")
+def test_update_adding_a_declaration_to_an_undeclared_row_succeeds(db_session):
+    thermo_id = _insert(db_session, _entry(db_session, "ENTHDECL"))
+
+    db_session.execute(
+        text("UPDATE thermo SET enthalpy_reference_kind = 'formation_298k' WHERE id = :id"), {"id": thermo_id}
+    )
+
+    assert _row(db_session, thermo_id) == (None, -74.5, "formation_298k")

@@ -7,7 +7,6 @@ that is relaxed or tightened shows up as a different reason code, not just a dif
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import text
 
 from app.db.models.common import (
     PhaseKind,
@@ -52,10 +51,6 @@ def codes(assessment):
     return [r.code.split(":")[0] for r in assessment.reasons]
 
 
-def disable_reference_guard(session):
-    session.execute(text("ALTER TABLE thermo DISABLE TRIGGER trg_guard_thermo_enthalpy_reference"))
-
-
 # -- scalars -------------------------------------------------------------------------------------
 
 
@@ -89,7 +84,6 @@ def test_a_record_with_no_enthalpy_content_is_incompatible(db_session, entry):
 
 
 def test_a_scalar_without_a_declared_reference_stays_unresolved_never_guessed(db_session, entry):
-    disable_reference_guard(db_session)  # a legacy row: h298 stored before the reference was declared
     thermo = make_thermo(db_session, entry, h298=-74.6, reference=None)
     a = assess(db_session, thermo)
     assert a.applicability is A.unresolved and not a.physically_eligible

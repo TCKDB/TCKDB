@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.202.0 - 2026-12-06
+
+- Breaking: `thermodynamic_target` is optional. A record without it, or with enthalpy values and no `enthalpy_reference_kind`, is accepted with the warning `thermo_target_not_stated` or `thermo_enthalpy_reference_not_stated` and cannot be approved until the field is stated. `require_thermo_target`, `W_THERMO_TARGET_REQUIRED` and `W_ENTHALPY_DECLARATION_ABSENT` are removed, with the refusal codes `thermo_target_required` and `enthalpy_declaration_absent`.
+
 ## 0.201.0 - 2026-12-06
 
 - No model changes. The review queue read gains `deposit_warnings`, `scientific_checks` and `flagged` per record and an `order` option; no producer field changed.

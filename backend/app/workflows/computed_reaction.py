@@ -185,6 +185,7 @@ from app.services.thermo_declaration_resolution import (
     assert_thermo_declaration,
     assert_thermo_declaration_columns,
     resolve_thermo_declarations,
+    thermo_declaration_warnings,
 )
 from app.services.transition_state_validation import (
     persist_transition_state_validation_evidence,
@@ -1434,6 +1435,10 @@ def persist_computed_reaction_upload(
             assert_enthalpy_reference(t)
             # Before any row is written: a self-contradicting target or protocol.
             assert_thermo_declaration(t)
+            if sp_energy_warnings is not None:
+                sp_energy_warnings.extend(
+                    thermo_declaration_warnings(t, field_prefix=f"species[{sp.key!r}].thermo.")
+                )
 
             # Per-thermo provenance overrides the bundle-level default.
             # The bundle value describes the run; a species whose thermo

@@ -49,13 +49,18 @@ def _scalar(thermodynamic_target: str | None, **extra) -> Thermo:
 # ---------------------------------------------------------------------------
 
 
-def test_a_thermo_without_a_target_is_refused_at_construction():
+def test_the_target_is_a_required_keyword_so_a_caller_states_it_on_purpose():
     with pytest.raises(TypeError, match="thermodynamic_target"):
         Thermo.scalar(enthalpy_reference_kind=REFERENCE, h298_kj_mol=-241.8)
     with pytest.raises(TypeError, match="thermodynamic_target"):
         Thermo(enthalpy_reference_kind=REFERENCE, h298_kj_mol=-241.8)
-    with pytest.raises(TCKDBBuilderValidationError, match="^thermo_target_required: "):
-        _scalar(None)
+
+
+def test_a_thermo_that_states_no_target_builds_and_leaves_the_target_out_of_the_payload():
+    payload = _scalar(None).to_payload()
+
+    assert "thermodynamic_target" not in payload
+    assert payload["h298_kj_mol"] == -241.8
 
 
 def test_no_protocol_emits_no_protocol_key():
