@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.203.0 - 2026-12-06
 
-- No model changes. New refusal codes `submission_review_incomplete` (409) and `record_self_check` (403).
+- No model changes. New warning code `one_electron_hf_ri_approximation`: a one-electron Hartree-Fock energy accepted for a declared correlated level states the same RI approximation as that level. The one-electron Hartree-Fock rule accepts an energy that leaves the RI approximation (or states `none`), the auxiliary basis or the CABS basis unstated where the declared level states them; a stated value must equal the declared one.
 
 ### 0.202.0 - 2026-12-06
 
@@ -416,7 +416,7 @@ If your chemistry is legitimate: The link is stored as stated; link the frequenc
 
 `app.services.calculation_levels:is_one_electron_hf_substitute`. warn; codes `one_electron_hf_substitution` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
-A kinetics record's declared correlated energy level is accepted for a one-electron participant's Hartree-Fock energy in the same basis, because with one electron every correlation term is zero.
+A kinetics record's declared correlated energy level is accepted for a one-electron participant's Hartree-Fock energy in the same basis, because with one electron every correlation term is zero, and that energy may leave the RI approximation, the auxiliary basis and the CABS basis unstated where the declared level states them but may not state one the declared level does not, or a different one.
 
 If your chemistry is legitimate: The deposit is accepted; link a correlated energy to state a level without the substitution.
 
@@ -427,6 +427,16 @@ If your chemistry is legitimate: The deposit is accepted; link a correlated ener
 `app.services.calculation_levels:kinetics_one_electron_hf_substitutions`. warn; codes `one_electron_hf_substitution` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
 Same check as [`is_one_electron_hf_substitute`](#k-is-one-electron-hf-substitute).
+
+<a id="k-one-electron-hf-warnings"></a>
+
+### `one_electron_hf_warnings`
+
+`app.services.calculation_levels:one_electron_hf_warnings`. warn; codes `one_electron_hf_ri_approximation` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ContributionBundle`](#s-contributionbundle).
+
+A one-electron participant's Hartree-Fock energy accepted for a declared correlated level that was computed with an RI or chain-of-spheres approximation is told so: for one electron the exact energy is the Hartree-Fock one, and such an approximation leaves a spurious self-interaction.
+
+If your chemistry is legitimate: The deposit is accepted; rerun the one-electron Hartree-Fock single point with exact integrals and link it.
 
 <a id="k-assert-owned-by"></a>
 
@@ -2178,6 +2188,7 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 - [`collect_composite_link_warnings`](#k-collect-composite-link-warnings) (warn)
 - [`is_one_electron_hf_substitute`](#k-is-one-electron-hf-substitute) (warn)
 - [`kinetics_one_electron_hf_substitutions`](#k-kinetics-one-electron-hf-substitutions) (warn)
+- [`one_electron_hf_warnings`](#k-one-electron-hf-warnings) (warn)
 - [`assert_owned_by`](#k-assert-owned-by) (block)
 - [`assert_statmech_owned_by`](#k-assert-statmech-owned-by) (block)
 - [`attach_calculation_input_geometries`](#k-attach-calculation-input-geometries) (block)
@@ -2882,6 +2893,7 @@ Nested models (26; fields and rules in the [model reference](#model-reference)):
 - [`resolve_stereo`](#k-resolve-stereo) (block)
 - [`is_one_electron_hf_substitute`](#k-is-one-electron-hf-substitute) (warn)
 - [`kinetics_one_electron_hf_substitutions`](#k-kinetics-one-electron-hf-substitutions) (warn)
+- [`one_electron_hf_warnings`](#k-one-electron-hf-warnings) (warn)
 - [`assert_owned_by`](#k-assert-owned-by) (block)
 - [`assert_statmech_owned_by`](#k-assert-statmech-owned-by) (block)
 - [`_mismatch`](#k-app-services-kinetics-declaration-resolution-mismatch) (block)
@@ -4624,6 +4636,7 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 - [`collect_composite_link_warnings`](#k-collect-composite-link-warnings) (warn)
 - [`is_one_electron_hf_substitute`](#k-is-one-electron-hf-substitute) (warn)
 - [`kinetics_one_electron_hf_substitutions`](#k-kinetics-one-electron-hf-substitutions) (warn)
+- [`one_electron_hf_warnings`](#k-one-electron-hf-warnings) (warn)
 - [`assert_owned_by`](#k-assert-owned-by) (block)
 - [`assert_statmech_owned_by`](#k-assert-statmech-owned-by) (block)
 - [`attach_calculation_input_geometries`](#k-attach-calculation-input-geometries) (block)
@@ -10229,7 +10242,6 @@ Every write route of the live application that the rule left out, with the reaso
 | `POST /api/v1/machine-review/jobs/{job_id}/cancel` | role-gated to curator or admin |
 | `POST /api/v1/machine-review/lessons` | role-gated to curator or admin |
 | `PATCH /api/v1/record-reviews/{record_type}/{record_id}` | role-gated to curator or admin |
-| `POST /api/v1/record-reviews/{record_type}/{record_id}/check` | role-gated to curator or admin |
 | `POST /api/v1/releases` | role-gated to curator or admin |
 | `POST /api/v1/releases/policies` | role-gated to curator or admin |
 | `POST /api/v1/releases/{release_handle}/doi` | role-gated to curator or admin |

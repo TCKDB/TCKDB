@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.248.0 - 2026-12-07
+
+The `tckdb-schemas` window moves to `>=0.203,<0.205`. No client behaviour changed.
+
 ## 0.247.0 - 2026-12-06
 
 The `tckdb-schemas` window moves to `>=0.203,<0.204`. The generated refusal codes gain `submission_review_incomplete` and `record_self_check`.
