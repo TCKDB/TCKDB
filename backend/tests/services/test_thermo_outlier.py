@@ -20,6 +20,7 @@ from app.db.models.common import (
     ThermoCalculationRole,
     ThermoTargetKind,
 )
+from app.db.models.energy_correction import EnergyCorrectionScheme
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.thermo import Thermo
 from app.services.consistency import outlier_groups, thermo_outlier
@@ -144,6 +145,24 @@ def _outcome(session, thermo):
         (LevelFacts("CCSD(T)-F12b", "cc-pVQZ-F12"), False, CC),
         (LevelFacts("CCSD(T)-F12", "cc-pVDZ-F12"), False, G4),
         (LevelFacts("CCSD(T)-F12", None), False, G4),
+        (LevelFacts("CCSD(T)-F12", "aug-cc-pVTZ"), False, G4),
+        (LevelFacts("CCSD(T)-F12", "cc-pVTZ"), False, G4),
+        (LevelFacts("CCSD(T)-F12b", "jun-cc-pVTZ"), False, G4),
+        (LevelFacts("CCSD(T)-F12a", "cc-pV5Z-F12"), False, CC),
+        (LevelFacts("DLPNO-CCSD(T)", "def2-TZVP", "tight"), False, CC),
+        (LevelFacts("DLPNO-CCSD(T)", "cc-pVTZ", "tight"), False, CC),
+        (LevelFacts("DLPNO-CCSD(T)", "cc-pVTZ-F12", "tight"), False, CC),
+        (LevelFacts("DLPNO-CCSD(T)", "aug-cc-pVQZ", "tight"), False, CC),
+        (LevelFacts("DLPNO-CCSD(T)", "def2-SVP", "tight"), False, G4),
+        (LevelFacts("DLPNO-CCSD(T)", "cc-pVDZ", "tight"), False, G4),
+        (LevelFacts("DLPNO-CCSD(T)", "cc-pVDZ-F12", "tight"), False, G4),
+        (LevelFacts("DLPNO-CCSD(T)", None, "tight"), False, G4),
+        (LevelFacts("W1-F12"), False, CC),
+        (LevelFacts("W2-F12"), False, CC),
+        (LevelFacts("W3.2"), False, CC),
+        (LevelFacts("W4lite"), False, CC),
+        (LevelFacts("HEAT-456QP"), False, CC),
+        (LevelFacts("HEAT-345(Q)"), False, CC),
         (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", "tight"), False, CC),
         (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", "normal"), False, G4),
         (LevelFacts("DLPNO-CCSD(T)", "def2-QZVPP", "loose"), False, G4),
@@ -432,14 +451,19 @@ def test_correction_scheme_reported_and_attributed_per_record(db_session):
     assert plain_payload["tolerance_kj_mol"] == 25.0
     assert corrected_payload["tolerance_kj_mol"] == 25.0, "the peer without a correction widens the pair"
 
-    kinds = {(c["kind"], c["role"]) for c in corrected_payload["record"]["corrections"]}
-    assert kinds == {("bac_petersson", "bond"), ("atom_energy", "atom")}
-    assert all(set(c) == {"kind", "role", "scheme"} for c in corrected_payload["record"]["corrections"])
-    assert all(c["scheme"].startswith("ecs_") or c["scheme"] for c in corrected_payload["record"]["corrections"])
+    refs = {
+        name: db_session.scalar(select(EnergyCorrectionScheme.public_ref).where(EnergyCorrectionScheme.name == name))
+        for name in (f"aec-{corrected.id}", f"bac-{corrected.id}")
+    }
+    assert all(refs.values())
+    attributed = [
+        {"kind": "atom_energy", "role": "atom", "scheme": refs[f"aec-{corrected.id}"]},
+        {"kind": "bac_petersson", "role": "bond", "scheme": refs[f"bac-{corrected.id}"]},
+    ]
+    assert corrected_payload["record"]["corrections"] == attributed
     assert plain_payload["record"]["corrections"] == []
-    assert [c["role"] for c in plain_payload["peers"][0]["corrections"]] == ["bond", "atom"] or {
-        c["role"] for c in plain_payload["peers"][0]["corrections"]
-    } == {"bond", "atom"}
+    assert plain_payload["peers"][0]["ref"] == corrected.public_ref
+    assert plain_payload["peers"][0]["corrections"] == attributed
 
 
 def test_a_correction_is_attributed_through_its_scheme_level_too(db_session):

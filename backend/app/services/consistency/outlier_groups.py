@@ -31,15 +31,17 @@ TOLERANCE_KJ_MOL: dict[str, float] = {
     UNCLASSIFIED: 25.0,
 }
 
-#: Composite recipes at coupled-cluster quality (method identity keys).
-_CC_RECIPES = frozenset(
-    {"w1", "w1u", "w1bd", "w1ro", "w2", "w2u", "w3", "w4", "heat", "heat-345(q)", "heat-345q", "heat-345qp", "anl0", "anl1"}
+#: Composite recipes at coupled-cluster quality (method identity keys): W1-W4 variants, HEAT, ANL0/ANL1.
+_CC_RECIPE = re.compile(
+    r"^(?:w[1-4](?:u|bd|ro|x|usc|sc|lite)?(?:[.-][a-z0-9]+)*|heat(?:[- ]?\d{3}[a-z0-9()*]*)?|anl[01](?:-f12)?)$"
 )
 #: Composite recipes with a validated correction scheme.
 _VALIDATED_COMPOSITES = frozenset({"g3", "g3x", "g4", "cbs-apno"})
 
 _CCSDT_FAMILY = re.compile(r"^(?:[ur]|ro)?(?:dlpno-|pno-l|l)?ccsd\(t[*1]?\)(?:-f12[abc]?)?$")
-_CARDINAL = re.compile(r"v([dtq56])z")
+_CARDINAL = re.compile(r"v\(?([dtq56])(?:\+d)?\)?z")
+_DEF2_CARDINAL = re.compile(r"def2-(sv|tz|qz)")
+_DEF2_LETTER = {"sv": "d", "tz": "t", "qz": "q"}
 _LARGE_CARDINALS = frozenset("tq56")
 
 
@@ -62,11 +64,22 @@ def _is_ccsdt(method: str) -> bool:
     return bool(_CCSDT_FAMILY.match(method_stem_key(method)))
 
 
-def _large_f12_basis(basis: str | None) -> bool:
-    if not basis:
+def _large_basis(basis: str | None) -> bool:
+    """A basis of cardinal T or higher: correlation-consistent ``VTZ`` and up, or def2-TZ and up."""
+    key = basis_identity_key(basis) if basis else None
+    if not key:
         return False
-    match = _CARDINAL.search(basis_identity_key(basis) or "")
-    return match is not None and match.group(1) in _LARGE_CARDINALS
+    match = _CARDINAL.search(key)
+    if match is not None:
+        return match.group(1) in _LARGE_CARDINALS
+    match = _DEF2_CARDINAL.search(key)
+    return match is not None and _DEF2_LETTER[match.group(1)] in _LARGE_CARDINALS
+
+
+def _large_f12_basis(basis: str | None) -> bool:
+    """An F12 basis of cardinal T or higher (cc-pVTZ-F12, cc-pVQZ-F12, ...)."""
+    key = basis_identity_key(basis) if basis else None
+    return bool(key) and "f12" in key and _large_basis(basis)
 
 
 def classify_level(facts: LevelFacts | None, *, bond_correction: bool) -> str:
@@ -77,14 +90,14 @@ def classify_level(facts: LevelFacts | None, *, bond_correction: bool) -> str:
         extrapolated = facts.scheme_kind == "extrapolation" and facts.scheme_inputs
         return CC_BENCHMARK if extrapolated and all(_is_ccsdt(m) for m in facts.scheme_inputs) else UNCLASSIFIED
     key = method_stem_key(facts.method)
-    if key in _CC_RECIPES:
+    if _CC_RECIPE.match(key):
         return CC_BENCHMARK
     family = classify_method(facts.method).family
     if family is MethodFamily.composite:
         return COMPOSITE_OR_CC if key in _VALIDATED_COMPOSITES else COMPOSITE_UNVALIDATED
     if _CCSDT_FAMILY.match(key):
         if "dlpno" in key:
-            return CC_BENCHMARK if facts.pno_truncation == "tight" else COMPOSITE_OR_CC
+            return CC_BENCHMARK if facts.pno_truncation == "tight" and _large_basis(facts.basis) else COMPOSITE_OR_CC
         if "f12" in key and _large_f12_basis(facts.basis):
             return CC_BENCHMARK
         return COMPOSITE_OR_CC
