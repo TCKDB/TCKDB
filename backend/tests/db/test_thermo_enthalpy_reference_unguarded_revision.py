@@ -13,7 +13,7 @@ from tests.db._migration_chain import script_directory
 from tests.db._resonance_seed import _alembic, _entry, _species, scratch_database
 
 REVISION = "88017c6f1bfb"
-PREVIOUS = "c4e8a1d6b3f7"
+PREVIOUS = "d7a1c5e9b3f4"
 
 _INSERT = (
     "INSERT INTO thermo (species_entry_id, scientific_origin, h298_kj_mol, enthalpy_reference_kind) "
