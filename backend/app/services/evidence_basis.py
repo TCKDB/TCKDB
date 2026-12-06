@@ -175,15 +175,27 @@ def _type_in(calc_type: str, types: frozenset[CalculationType]) -> str:
     return f"{calc_type}::text IN ({', '.join(sorted(repr(t.value) for t in types))})"
 
 
-def _has_energy(calc: str, calc_type: str) -> str:
-    """SQL: the calculation stores the energy its type is read for; a type that stores none is not asked."""
+def _has_energy(calc: str, calc_type: str, convention: str | None = None) -> str:
+    """SQL: the calculation stores the energy its type is read for; a type that stores none is not asked.
+
+    A composite states two energies. With no ``convention`` either one counts. Under a ``convention``, the one the
+    value reader takes for it: the zero-point-folded ``e0_hartree`` or the electronic energy for
+    ``electronic_plus_zpe``, the electronic energy for every other.
+    """
+    either = "(er.electronic_energy_hartree IS NOT NULL OR er.e0_hartree IS NOT NULL)"
+    composite = either
+    if convention is not None:
+        composite = (
+            f"CASE {convention}::text WHEN 'electronic_plus_zpe' THEN {either} "
+            "ELSE er.electronic_energy_hartree IS NOT NULL END"
+        )
     return f"""(CASE {calc_type}::text
         WHEN 'sp' THEN EXISTS (SELECT 1 FROM calc_sp_result er WHERE er.calculation_id = {calc}
                                AND er.electronic_energy_hartree IS NOT NULL)
         WHEN 'opt' THEN EXISTS (SELECT 1 FROM calc_opt_result er WHERE er.calculation_id = {calc}
                                 AND er.final_energy_hartree IS NOT NULL)
         WHEN 'composite' THEN EXISTS (SELECT 1 FROM calc_composite_result er WHERE er.calculation_id = {calc}
-                                      AND (er.electronic_energy_hartree IS NOT NULL OR er.e0_hartree IS NOT NULL))
+                                      AND {composite})
         ELSE true END)"""
 
 
@@ -367,8 +379,8 @@ WHERE t.id IN :ids
 """.format(logged=_logged("l.calculation_id"))
 
 def _energy_source(convention: str) -> str:
-    """SQL: calculation ``c`` is of a type the convention accepts and states its energy."""
-    return f"({_sources_energy('c.type', convention)} AND {_has_energy('c.id', 'c.type')})"
+    """SQL: calculation ``c`` is of a type the convention accepts and stores the energy that convention reads."""
+    return f"({_sources_energy('c.type', convention)} AND {_has_energy('c.id', 'c.type', convention)})"
 
 
 # What a thermo record leaves unstated, from its own columns and child rows. Enthalpy content is any of the

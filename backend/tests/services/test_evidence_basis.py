@@ -1581,6 +1581,30 @@ def test_a_network_energy_without_a_value_is_not_an_energy_source(db_session, na
     assert _one(db_session, SubmissionRecordType.network_solve, solve) is PARTIAL
 
 
+@pytest.mark.parametrize("name", ["well", "pair_second", "barrier"])
+@pytest.mark.parametrize(
+    ("convention", "basis"),
+    [
+        (EnergyCorrectionConvention.electronic_only, PARTIAL),
+        (EnergyCorrectionConvention.thermal_enthalpy_298k, PARTIAL),
+        (EnergyCorrectionConvention.electronic_plus_zpe, WITH_OUTPUTS),
+    ],
+    ids=["electronic_only", "thermal_enthalpy", "electronic_plus_zpe"],
+)
+def test_a_composite_holding_only_its_zero_point_energy_sources_only_the_convention_that_folds_it_in(
+    db_session, name, convention, basis
+) -> None:
+    solve = _Solve(db_session).build(
+        _complete(), types={name: CalculationType.composite}, convention=convention
+    )
+    db_session.execute(
+        text("UPDATE calc_composite_result SET electronic_energy_hartree = NULL, e0_hartree = -1.0")
+    )
+    db_session.expire_all()
+
+    assert _one(db_session, SubmissionRecordType.network_solve, solve) is basis
+
+
 def test_a_composite_states_an_energy_in_either_of_its_two_fields(db_session) -> None:
     entry = _entry(db_session)
     for field in ("electronic_energy_hartree", "e0_hartree"):
