@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.244.0 - 2026-12-06
+
+The `tckdb-schemas` window moves to `<0.201`.
+
 ## 0.243.0 - 2026-12-05
 
 The `tckdb-schemas` window moves to `<0.200`. The generated refusal codes gain `evidence_gaps_open` and `record_has_evidence_gaps`.

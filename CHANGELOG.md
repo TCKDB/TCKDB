@@ -25,6 +25,10 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Rotor facts count only deposited scans (Unreleased)
+
+- `RotorFacts.rotor_scans` counts the succeeded rotor scans the deposit carries for the species; failed or skipped scans do not count, and `delocalised_scans` counts within those. A producer's stated target then follows from what TCKDB holds. `tckdb-schemas` 0.200.0 and `tckdb-client` 0.244.0 (its window).
+
 ## A mechanism export holds only equilibrium-ensemble thermo with a stated enthalpy reference (Unreleased)
 
 - `POST /export/chemkin` and `POST /export/cantera` leave out a thermo record whose target is `single_conformer` or not stated, or that states no enthalpy reference, before the one-record-per-species choice. A species with an ensemble record beside one of those is written from the ensemble record without `thermo_refs`; a request that names a left-out record is not refused as unmatched. Each left-out record is a `thermo` gap that adds `thermo_ref` and a `reason_code`: `thermo_single_conformer_not_exported`, `thermo_target_not_stated` or `thermo_enthalpy_reference_not_stated` (the target code first when a record lacks both). A species left with none is written as a species with no thermo record, with its `thermo_nasa` gap.
