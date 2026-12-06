@@ -51,7 +51,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable, Optional
 
-from sqlalchemy import and_, or_, select, tuple_
+from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -369,6 +369,8 @@ def _insert_or_adopt_review(
         values["evidence_basis"] = evidence_basis
         values["evidence_gaps"] = [gap.value for gap in evidence_gaps]
         values["basis_checked_at"] = _now_naive_utc()
+        if values["evidence_gaps"]:
+            values["gaps_changed_at"] = values["basis_checked_at"]
     # ``session.execute`` autoflushes, so anything the caller has pending —
     # the upload's scientific rows — is INSERTed before this statement and is
     # never entangled with it.
@@ -1525,15 +1527,18 @@ def mark_record_checked(
                 to_status=RecordReviewStatus.not_reviewed,
                 actor_user_id=None,
             )
-    return _emit_review_event(
-        session,
-        review=review,
+    # Wall-clock time, not transaction start: a check must order after any flag stamped earlier in the same transaction.
+    event = RecordReviewEvent(
+        record_review_id=review.id,
         event_kind=RecordReviewEventKind.checked,
-        from_status=None,
-        to_status=None,
         actor_user_id=actor.id,
         reason=note,
+        created_at=func.clock_timestamp(),
     )
+    session.add(event)
+    session.flush()
+    session.refresh(event, ["created_at"])
+    return event
 
 
 def latest_checks(session: Session, keys: Iterable[_RecordKey]) -> dict[_RecordKey, tuple[int, datetime]]:

@@ -23,7 +23,9 @@ from app.db.models.record_machine_review import RecordMachineReviewRow
 from app.db.models.record_review import RecordReviewEvent
 from app.services.deposit_warnings import insert_record_warning
 from app.services.machine_review.query import SCIENTIFIC_CHECK_PROVIDER
-from app.services.record_review import ensure_record_review, get_record_review
+from app.services.evidence_basis import stamp_evidence_basis
+from app.services.record_review import ensure_record_review, get_record_review, mark_record_checked
+from app.services.review_row_locks import lock_reviews
 from app.services.review_queue_signals import RecordKey, flagged_among
 from app.services.submission import create_submission, link_record
 from app.services.submission_approval_sample import (
@@ -284,7 +286,7 @@ def test_a_check_older_than_an_evidence_gap_does_not_count_for_a_flagged_record(
     thermo = _thermo_in(db_session, submission, gap=True)
     assert get_record_review(db_session, record_type=T.thermo, record_id=thermo.id).evidence_gaps
     db_session.execute(
-        text("UPDATE record_review SET basis_checked_at = :t WHERE record_type = 'thermo' AND record_id = :i"),
+        text("UPDATE record_review SET gaps_changed_at = :t WHERE record_type = 'thermo' AND record_id = :i"),
         {"t": datetime(2020, 6, 1), "i": thermo.id},
     )
     db_session.expire_all()
@@ -338,3 +340,30 @@ def test_a_finding_flags_a_record_of_a_large_submission(db_session) -> None:
     assert (sample.reviewable_count, sample.flagged_count) == (21, 1)
     assert [(r.record_ref, r.reason) for r in sample.required[:1]] == [(things[4].public_ref, Reason.flagged)]
     assert [r.reason for r in sample.required[1:]] == [Reason.sampled] * 5
+
+
+def test_a_check_after_a_gap_stays_valid_across_a_restamp_and_goes_stale_when_the_gaps_change(db_session) -> None:
+    submission, _, _ = _submission_of(db_session, 1)
+    curator = _curator(db_session)
+    thermo = _thermo_in(db_session, submission, gap=True)
+    review = get_record_review(db_session, record_type=T.thermo, record_id=thermo.id)
+    named = review.gaps_changed_at
+    assert review.evidence_gaps and named is not None
+    mark_record_checked(db_session, record_type=T.thermo, record_id=thermo.id, actor=curator)
+    assert (thermo.public_ref, "flagged") not in _unchecked(db_session, submission)
+
+    stamp_evidence_basis(db_session, lock_reviews(db_session, [(T.thermo, thermo.id)]))
+    db_session.refresh(review)
+
+    assert review.gaps_changed_at == named
+    assert (thermo.public_ref, "flagged") not in _unchecked(db_session, submission)
+
+    db_session.execute(
+        text("UPDATE record_review SET evidence_gaps = ARRAY[]::text[] WHERE id = :i"), {"i": review.id}
+    )
+    db_session.refresh(review)
+    stamp_evidence_basis(db_session, lock_reviews(db_session, [(T.thermo, thermo.id)]))
+    db_session.refresh(review)
+
+    assert review.gaps_changed_at > named
+    assert (thermo.public_ref, "flagged") in _unchecked(db_session, submission)

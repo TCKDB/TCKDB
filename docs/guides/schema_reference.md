@@ -3079,6 +3079,7 @@ the gap.
 | `evidence_basis` | EvidenceBasis (enum) | yes | — | — | `none`, `partial_calculations`, `calculations`, `calculations_with_outputs` | not documented |
 | `evidence_gaps` | TEXT[] | yes | — | — | — | not documented |
 | `basis_checked_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
+| `gaps_changed_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 

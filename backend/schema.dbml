@@ -3953,6 +3953,7 @@ Table record_review {
   evidence_basis EvidenceBasis
   evidence_gaps array
   basis_checked_at timestamp
+  gaps_changed_at timestamp
   created_at timestamp [not null, default: 'now']
   created_by bigint [ref: > app_user.id]
 

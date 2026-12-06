@@ -2,10 +2,11 @@
 
 Adds the value ``checked`` to the ``record_review_event_kind`` enum, and the append-only tables
 ``submission_approval_sample`` (the review rule one submission approval was held to) and
-``submission_approval_sample_record`` (each record it required checked, and who checked it when). No stored row is
-changed.
+``submission_approval_sample_record`` (each record it required checked, and who checked it when). It also adds
+``record_review.gaps_changed_at``, the time the stored gap list last changed, set from ``basis_checked_at`` (or the
+row's creation) for each row that holds a gap. No other stored row is changed.
 
-``downgrade`` drops both tables and their enum types and rebuilds ``record_review_event_kind`` without the value.
+``downgrade`` drops the column, both tables and their enum types and rebuilds ``record_review_event_kind`` without the value.
 ``record_review_event`` is append-only, so events of the new kind are not deleted or rewritten: while any exists the
 downgrade stops and names their number.
 """
@@ -37,6 +38,11 @@ def _fk(column: str, target: str, name: str) -> sa.ForeignKeyConstraint:
 
 def upgrade() -> None:
     op.execute("ALTER TYPE record_review_event_kind ADD VALUE IF NOT EXISTS 'checked'")
+    op.add_column("record_review", sa.Column("gaps_changed_at", sa.DateTime(), nullable=True))
+    op.execute(
+        "UPDATE record_review SET gaps_changed_at = COALESCE(basis_checked_at, created_at) "
+        "WHERE coalesce(cardinality(evidence_gaps), 0) > 0"
+    )
     bind = op.get_bind()
     _RULE.create(bind, checkfirst=False)
     _REASON.create(bind, checkfirst=False)
@@ -134,6 +140,7 @@ def downgrade() -> None:
             f"{held} record_review_event row(s) of kind 'checked' exist and the table is append-only; "
             "the enum value cannot be removed while they do."
         )
+    op.drop_column("record_review", "gaps_changed_at")
     for table in reversed(_TABLES):
         op.execute(f"DROP TRIGGER trg_{table}_no_truncate ON public.{table}")
         op.execute(f"DROP TRIGGER trg_append_only_{table} ON public.{table}")

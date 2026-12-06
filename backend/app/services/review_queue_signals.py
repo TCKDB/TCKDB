@@ -173,9 +173,8 @@ def flag_times(session: Session, keys: Iterable[RecordKey]) -> dict[RecordKey, d
 
     Flagged is :func:`is_flagged` over the stored signals; a record with no review row carries none, as in the queue.
     The time is the latest of: the creation of its newest current deposit warning, the creation of the row holding a
-    check's latest finding, and ``basis_checked_at`` of its review row when it names an evidence gap (the gap list is
-    replaced in place on every derivation, so the first time a gap was named is not stored; the latest derivation is
-    the nearest upper bound), falling back to the review row's creation when that is not stamped.
+    check's latest finding, and ``gaps_changed_at`` of its review row when it names an evidence gap, falling back to the review row's creation
+    when that is not stamped.
     """
     wanted = sorted(set(keys), key=lambda key: (key[0].value, key[1]))
     if not wanted:
@@ -189,7 +188,7 @@ def flag_times(session: Session, keys: Iterable[RecordKey]) -> dict[RecordKey, d
                 RecordReview.record_type,
                 RecordReview.record_id,
                 RecordReview.evidence_gaps,
-                RecordReview.basis_checked_at,
+                RecordReview.gaps_changed_at,
                 RecordReview.created_at,
             ).where(review_key.in_(wanted))
         )
@@ -227,7 +226,7 @@ def flag_times(session: Session, keys: Iterable[RecordKey]) -> dict[RecordKey, d
     for key in flagged:
         review = reviews.get(key)
         if review is not None and review.evidence_gaps:
-            times[key].append(review.basis_checked_at or review.created_at)
+            times[key].append(review.gaps_changed_at or review.created_at)
     return {key: max(values, default=datetime.min) for key, values in times.items()}
 
 

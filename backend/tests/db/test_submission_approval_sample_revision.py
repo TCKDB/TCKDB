@@ -140,6 +140,31 @@ def test_a_sample_whose_counts_disagree_is_refused(scratch_db):
         )
 
 
+def test_the_revision_dates_an_existing_gap_from_its_last_derivation(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", PREVIOUS, env)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO record_review (record_type, record_id, evidence_basis, evidence_gaps, basis_checked_at) "
+                "VALUES ('thermo', 1, 'none', ARRAY['thermo_target_not_stated'], '2026-03-04 05:06:07'), "
+                "('thermo', 2, 'none', ARRAY[]::text[], '2026-03-04 05:06:07'), ('species', 3, NULL, NULL, NULL)"
+            )
+        )
+
+    _alembic("upgrade", REVISION, env)
+
+    with engine.connect() as conn:
+        dated = dict(conn.execute(text("SELECT record_id, gaps_changed_at FROM record_review")).all())
+    assert str(dated[1]) == "2026-03-04 05:06:07"
+    assert dated[2] is None and dated[3] is None
+    _alembic("downgrade", PREVIOUS, env)
+    with engine.connect() as conn:
+        assert not conn.execute(
+            text("SELECT 1 FROM information_schema.columns WHERE table_name = 'record_review' AND column_name = 'gaps_changed_at'")
+        ).all()
+
+
 def test_a_full_review_sample_that_states_a_sample_size_is_refused(scratch_db):
     engine, env = scratch_db
     _alembic("upgrade", REVISION, env)

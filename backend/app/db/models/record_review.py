@@ -107,6 +107,11 @@ class RecordReview(Base, TimestampMixin, CreatedByMixin):
         nullable=True,
         doc="When the stored evidence basis was derived.",
     )
+    gaps_changed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=False),
+        nullable=True,
+        doc="When the stored gap list last changed; NULL for a record that has never had a gap.",
+    )
 
     submission: Mapped[Optional["Submission"]] = relationship(
         foreign_keys=[submission_id],
