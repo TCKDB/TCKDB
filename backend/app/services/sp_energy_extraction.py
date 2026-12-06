@@ -206,5 +206,9 @@ def _fill(
 
 
 def _restamp_dependents(session: Session, calculation: Calculation) -> None:
-    """A stored energy can complete a record's basis: derive it again for the records citing the calculation."""
-    recheck_dependents_of_calculations(session, [calculation.id])
+    """A stored energy changes a record's basis: derive it again for the records citing the calculation.
+
+    It can also weaken one (a newly counted energy names another conformer), so an approved record is kept as it
+    is rather than refusing the energy.
+    """
+    recheck_dependents_of_calculations(session, [calculation.id], losses=[])

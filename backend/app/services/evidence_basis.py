@@ -178,16 +178,15 @@ def _type_in(calc_type: str, types: frozenset[CalculationType]) -> str:
 def _has_energy(calc: str, calc_type: str, convention: str | None = None) -> str:
     """SQL: the calculation stores the energy its type is read for; a type that stores none is not asked.
 
-    A composite states two energies. With no ``convention`` either one counts. Under a ``convention``, the one the
-    value reader takes for it: the zero-point-folded ``e0_hartree`` or the electronic energy for
-    ``electronic_plus_zpe``, the electronic energy for every other.
+    A composite states two energies and either one counts, except under ``electronic_only``, which needs the
+    electronic energy; every other convention builds on the zero-point-folded ``e0_hartree``.
     """
     either = "(er.electronic_energy_hartree IS NOT NULL OR er.e0_hartree IS NOT NULL)"
     composite = either
     if convention is not None:
         composite = (
-            f"CASE {convention}::text WHEN 'electronic_plus_zpe' THEN {either} "
-            "ELSE er.electronic_energy_hartree IS NOT NULL END"
+            f"CASE {convention}::text WHEN 'electronic_only' THEN er.electronic_energy_hartree IS NOT NULL "
+            f"ELSE {either} END"
         )
     return f"""(CASE {calc_type}::text
         WHEN 'sp' THEN EXISTS (SELECT 1 FROM calc_sp_result er WHERE er.calculation_id = {calc}

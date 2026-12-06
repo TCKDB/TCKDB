@@ -401,15 +401,18 @@ def keep_rechecked_basis(session: Session) -> None:
         logger.exception("could not store the evidence basis derived by a refused request")
 
 
-def recheck_dependents_of_calculations(session: Session, calculation_ids: Iterable[int]) -> list[RecordReview]:
+def recheck_dependents_of_calculations(
+    session: Session, calculation_ids: Iterable[int], *, losses: list[ApprovedBasisLoss] | None = None
+) -> list[RecordReview]:
     """Derive again every product record that reads one of the calculations.
 
-    Call after the triggering rows are in the session, in the same transaction.
+    Call after the triggering rows are in the session, in the same transaction. ``losses`` is passed to
+    ``recheck_records``: given, an approved record that is no longer approvable is kept as it is.
 
     :returns: the review rows whose stored value was replaced by a different one.
     """
     session.flush()
-    return recheck_records(session, lock_dependents_of_calculations(session, calculation_ids))
+    return recheck_records(session, lock_dependents_of_calculations(session, calculation_ids), losses=losses)
 
 
 def recheck_dependents_of_observations(session: Session, observation_ids: Iterable[int]) -> list[RecordReview]:

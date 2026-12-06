@@ -10,7 +10,7 @@ from sqlalchemy import event, select, text
 
 from app.api.errors import RecordReviewConflict
 from app.db.models.app_user import AppUser
-from app.db.models.calculation import CalculationArtifact
+from app.db.models.calculation import CalculationArtifact, CalculationSPResult
 from app.db.models.common import (
     AppUserRole,
     ArtifactKind,
@@ -936,6 +936,35 @@ def test_an_approved_record_is_not_refused_when_an_observation_move_would_lower_
 
     assert recheck_dependents_of_observations(db_session, [world.obs_b.id]) == []
 
+    review = get_record_review(db_session, record_type=T.thermo, record_id=world.thermo.id)
+    assert (review.status, review.evidence_basis) == (RecordReviewStatus.approved, WITH_OUTPUTS)
+
+
+def test_an_energy_that_names_a_second_conformer_is_stored_and_the_approval_kept(db_session) -> None:
+    from app.services.sp_energy_extraction import try_reconcile_sp_energy_from_output_upload
+    from tests.services.scientific_read._factories import make_lot
+
+    world = _TwoBasins(db_session)
+    world.move_b_into_a(db_session)
+    recheck_dependents_of_observations(db_session, [world.obs_b.id])
+    other = _basin(db_session, world.entry)[1]
+    lot = make_lot(db_session, method="CCSD(T)-F12", basis="cc-pVTZ-F12")
+    sp = _calc(db_session, logged=False, type=CalculationType.sp, entry=world.entry, energy=NO_RESULT, lot=lot,
+               observation=other)
+    attach_thermo_source_calculation(db_session, thermo=world.thermo, calculation=sp, role=ThermoCalculationRole.sp)
+    curator = _user(db_session, AppUserRole.curator)
+    set_record_review_status(
+        db_session, record_type=T.thermo, record_id=world.thermo.id, status=RecordReviewStatus.approved, actor=curator
+    )
+
+    log = ArtifactIn(
+        kind="output_log", filename="sp.out", content_base64=base64.b64encode(_MOLPRO_LOG).decode()
+    )
+    persist_artifact_batch(db_session, calculation_id=sp.id, artifacts=[log])
+    assert try_reconcile_sp_energy_from_output_upload(db_session, sp, log) is not None
+
+    db_session.expire_all()
+    assert db_session.get(CalculationSPResult, sp.id).electronic_energy_hartree is not None
     review = get_record_review(db_session, record_type=T.thermo, record_id=world.thermo.id)
     assert (review.status, review.evidence_basis) == (RecordReviewStatus.approved, WITH_OUTPUTS)
 

@@ -1586,12 +1586,12 @@ def test_a_network_energy_without_a_value_is_not_an_energy_source(db_session, na
     ("convention", "basis"),
     [
         (EnergyCorrectionConvention.electronic_only, PARTIAL),
-        (EnergyCorrectionConvention.thermal_enthalpy_298k, PARTIAL),
         (EnergyCorrectionConvention.electronic_plus_zpe, WITH_OUTPUTS),
+        (EnergyCorrectionConvention.atom_and_bond_corrected, WITH_OUTPUTS),
     ],
-    ids=["electronic_only", "thermal_enthalpy", "electronic_plus_zpe"],
+    ids=["electronic_only", "electronic_plus_zpe", "atom_and_bond_corrected"],
 )
-def test_a_composite_holding_only_its_zero_point_energy_sources_only_the_convention_that_folds_it_in(
+def test_a_composite_holding_only_its_zero_point_energy_sources_every_convention_but_electronic_only(
     db_session, name, convention, basis
 ) -> None:
     solve = _Solve(db_session).build(
