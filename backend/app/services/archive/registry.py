@@ -205,6 +205,9 @@ INCLUDED_TABLES: frozenset[str] = frozenset(
         "structure_determination_source",
         "structure_evidence_finding",
         "submission",
+        # The rule and the records a submission approval required checked: history a restore keeps whole.
+        "submission_approval_sample",
+        "submission_approval_sample_record",
         "submission_audit_event",
         "submission_record_link",
         # Who agreed to license each deposit. Curation of provenance: a

@@ -2101,12 +2101,29 @@ class RecordReviewEventKind(str, Enum):
     status); ``status_change`` records a subsequent transition between two
     :class:`RecordReviewStatus` values; ``basis_change`` records a stored
     :class:`EvidenceBasis` replaced by a different one, with both values in
-    ``details_json`` and no status on either side.
+    ``details_json`` and no status on either side; ``checked`` records a
+    curator marking the record checked, with no status on either side.
     """
 
     created = "created"
     status_change = "status_change"
     basis_change = "basis_change"
+    checked = "checked"
+
+
+class ApprovalSampleRule(str, Enum):
+    """Which review rule a submission approval was held to: every record, or the flagged ones and a fixed sample."""
+
+    full_review = "full_review"
+    flagged_and_sample = "flagged_and_sample"
+
+
+class ApprovalSampleReason(str, Enum):
+    """Why one record had to be checked before a submission approval."""
+
+    full_review = "full_review"
+    flagged = "flagged"
+    sampled = "sampled"
 
 
 class EvidenceBasis(str, Enum):

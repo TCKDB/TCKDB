@@ -213,6 +213,7 @@ TYPED_POINTER_ANNOTATIONS: frozenset[tuple[str, str, str | None]] = frozenset(
     {
         ("submission_record_link", "record_type", "record_id"),
         ("record_review", "record_type", "record_id"),
+        ("submission_approval_sample_record", "record_type", "record_id"),
         ("record_machine_review", "record_type", "record_id"),
         ("machine_review_curator_task", "record_type", "record_id"),
         ("machine_review_lesson", "record_type", None),
