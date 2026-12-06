@@ -159,7 +159,7 @@ def test_a_resolved_payload_without_a_target_is_refused_before_the_row_is_writte
 def test_a_stored_row_without_a_target_still_reads_and_is_omitted_from_a_bundle_export(client, db_session):
     """Existing rows are untouched: null reads as not stated, and export names the record it leaves out."""
     entry = resolve_species_entry(db_session, SpeciesEntryIdentityPayload(**HYDROGEN))
-    stored = make_thermo_scalar(db_session, species_entry=entry)
+    stored = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=None)
     assert stored.thermodynamic_target_kind is None
 
     read = client.get(f"/api/v1/scientific/species-entries/{entry.id}/thermo")
