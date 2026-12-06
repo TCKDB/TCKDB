@@ -110,6 +110,37 @@ def test_arc_run_payload_uploads_cleanly(
     assert len(body["kinetics_ids"]) == len(payload["kinetics"]) >= 1, case_id
 
 
+def test_neb_1_deposits_its_orca_neb_path_search(client, db_session) -> None:
+    """The ORCA NEB run's TS guess is stored with its path-search record and points."""
+    from sqlalchemy import func, select
+
+    from app.db.models.calculation import (
+        CalculationPathSearchPoint,
+        CalculationPathSearchResult,
+    )
+    from app.db.models.common import PathSearchMethod
+
+    (payload_file,) = (ARC_RUNS_DIR / "neb_1" / "tckdb_payloads").rglob("*.payload.json")
+    payload = json.loads(payload_file.read_text(encoding="utf-8"))
+    sent = payload["transition_state"]["calculations"][0]["path_search_result"]
+    assert sent["method"] == "neb"
+
+    resp = client.post("/api/v1/uploads/computed-reaction", json=payload)
+    assert 200 <= resp.status_code < 300, resp.text[:2000]
+
+    stored = db_session.scalars(select(CalculationPathSearchResult)).all()
+    assert [r.method for r in stored] == [PathSearchMethod.neb]
+    result = stored[0]
+    assert result.n_points == sent["n_points"] == len(sent["points"])
+    assert result.climbing_image_index == sent["climbing_image_index"]
+    assert result.converged is True
+    assert result.is_double_ended is True
+    assert db_session.scalar(
+        select(func.count()).select_from(CalculationPathSearchPoint)
+        .where(CalculationPathSearchPoint.calculation_id == result.calculation_id)
+    ) == len(sent["points"])
+
+
 def test_arc_runs_aggregate_conformer_consolidation(client, db_session) -> None:
     """Upload every scenario; verify same species across runs consolidates.
 
