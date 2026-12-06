@@ -354,6 +354,8 @@ def test_family_and_rung_are_never_an_order_key_a_tie_break_or_a_select_default(
         # Asks one yes/no question: is this calculation's method a composite (or DFT), so that a log's reported grid
         # rows belong to its own method. It filters, orders and selects no records.
         "services/calculation_parameter_extraction.py",
+        # Picks the advisory outlier tolerance for a pair of values; it never ranks, selects or orders records.
+        "services/consistency/outlier_groups.py",
         # Asks only whether a stripped prefix or suffix leaves a known method name (a membership test); it filters
         # and orders nothing.
         # Asks one yes/no question: is the declared method a wavefunction or multireference method, so that a
