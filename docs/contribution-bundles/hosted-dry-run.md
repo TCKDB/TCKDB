@@ -54,8 +54,8 @@ whatever happens. If submit would refuse, the result carries one extra
 ```json
 {
   "level": "error",
-  "code": "enthalpy_declaration_absent",
-  "message": "Enthalpy content requires enthalpy_reference_kind. ...",
+  "code": "enthalpy_declaration_without_content",
+  "message": "enthalpy_reference_kind declares a quantity this thermo record does not carry. ...",
   "field": "enthalpy_reference_kind"
 }
 ```

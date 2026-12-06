@@ -134,8 +134,8 @@ def _parse_nasa(polynomials_str: str) -> dict | None:
 _ROTOR_MODE = re.compile(r"\b(?:HinderedRotor|FreeRotor)\s*\(")
 
 
-def _thermo_target(mol: dict, species: dict) -> dict:
-    """The target the block's thermo states, by the rule ARC payloads follow.
+def _thermo_target(mol: dict, species: dict) -> dict | None:
+    """The target the block's thermo states, by the rule ARC payloads follow; ``None`` when it cannot be stated.
 
     A hindered or free rotor among the block's ``modes`` is a rotor the
     statmech uses.
@@ -146,8 +146,8 @@ def _thermo_target(mol: dict, species: dict) -> dict:
         target = {"kind": kind}
         if kind == "single_conformer":
             target["conformer_key"] = conformer_key(species)
-    except ValueError as exc:
-        raise ValueError(f"thermo_target_required: {species['key']}: {exc}") from exc
+    except ValueError:
+        return None
     return target
 
 
@@ -226,7 +226,9 @@ def _build_species(mol: dict, key: str, enthalpy_reference_kind: str | None) -> 
             code, message = error
             raise ValueError(f"{code}: {message}")
 
-        thermo["thermodynamic_target"] = _thermo_target(mol, species)
+        target = _thermo_target(mol, species)
+        if target is not None:
+            thermo["thermodynamic_target"] = target
         species["thermo"] = thermo
 
     return species

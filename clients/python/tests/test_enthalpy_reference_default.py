@@ -1,6 +1,6 @@
 """The depositor-side builders fill in the enthalpy declaration when it is omitted.
 
-The server stays strict (``enthalpy_declaration_absent``); the builders default
+The server accepts an unstated reference with a warning; the builders default
 the declaration so the payload still carries an explicit claim. Only an
 *omitted* argument triggers the default: an explicit value, including an
 explicit ``None``, is passed through unchanged.
@@ -51,9 +51,10 @@ def test_explicit_value_is_kept(make):
 
 
 @with_enthalpy
-def test_explicit_none_stays_none_and_is_refused(make):
-    with pytest.raises(TCKDBBuilderValidationError, match="enthalpy_declaration_absent"):
-        make(enthalpy_reference_kind=None)
+def test_explicit_none_stays_none_and_is_sent_as_null(make):
+    builder = make(enthalpy_reference_kind=None)
+    assert builder.enthalpy_reference_kind is None
+    assert builder.to_payload()["enthalpy_reference_kind"] is None
 
 
 @without_enthalpy

@@ -1997,37 +1997,23 @@ converted to kJ/(mol*K). It is not a formation Gibbs energy recomputed
 against elemental entropies. `enthalpy_formation_0k_kj_mol` retains its
 separate, existing meaning.
 
-The two-layer rule deliberately is not a scalar iff constraint:
-
-- The database rule is `h298_kj_mol IS NULL OR enthalpy_reference_kind IS NOT NULL`,
-  enforced by `trg_guard_thermo_enthalpy_reference` rather than a CHECK. The
-  trigger fires only when an insert or update actually writes
-  `h298_kj_mol` or `enthalpy_reference_kind` (compared against the
-  pre-update row with `IS DISTINCT FROM`), so a write to any other column
-  on a legacy undeclared row is unaffected. A CHECK, even `NOT VALID`, was
-  tried first and rejected: Postgres revalidates a `NOT VALID` CHECK on
-  every subsequent update regardless of which columns it touches, which
-  would have frozen every legacy undeclared row against unrelated writes
-  such as the public-ref backfill.
-- Every deposit workflow requires the declaration for any h298 scalar, point
-  enthalpy, point Gibbs energy, Wilhoit h0, or NASA-7/NASA-9 block, and
-  refuses a declaration when none of that content exists. A point G counts
-  because it sits on the same reference zero as H, even on a point with no
-  H. Cp/entropy-only deposits leave it null. Point H and G live in the child
-  `thermo_point` table, so this part is workflow-only: no database trigger
-  or constraint inspects them.
-- Declared fit-only and point-only records are valid without h298. No scalar
-  is evaluated from a fit and stored as though the depositor supplied it.
+The database does not require a declaration for an enthalpy: a row with
+`h298_kj_mol` and no `enthalpy_reference_kind` is stored. Every deposit
+workflow accepts enthalpy content (an h298 scalar, point enthalpy, point Gibbs
+energy, Wilhoit h0, or NASA-7/NASA-9 block) with no declaration and warns
+`thermo_enthalpy_reference_not_stated`; the record carries the evidence gap of
+the same name and cannot be approved until the reference is stated. A point G
+counts because it sits on the same reference zero as H, even on a point with no
+H. A declaration when none of that content exists is refused, as is an
+unrecognised kind or a quantity not storable here. Cp/entropy-only deposits
+leave it null. No scalar is evaluated from a fit and stored as though the
+depositor supplied it.
 
 Absence is absence: null means the source did not declare the reference.
 `EnthalpyReferenceKind` has exactly one member and no `unspecified` member.
 No default depends on origin, software, magnitude, or another row. Legacy
-rows are not backfilled, including approved immutable rows, and the trigger
-does not freeze them: any column other than the two it guards remains
-writable, and a legacy row may later gain a declaration through an update
-that sets `enthalpy_reference_kind` (which the trigger then validates
-against the row's current `h298_kj_mol`). It must not later be validated by
-inferring references or by using the accepted-science repair mechanism.
+rows are not backfilled, including approved immutable rows. A declaration is
+never inferred.
 
 Sensible increments such as H(T)-H(0) and absolute quantum-chemistry
 enthalpies belong in `molecular_property_observation`, with their stated
@@ -2045,9 +2031,10 @@ this revision reads `NULL` for all three, and `NULL` means "not stated" --
 not "equilibrium", not "standard".
 
 - `thermodynamic_target_kind` (`thermo_target_kind`: `equilibrium_ensemble` |
-  `single_conformer`) -- what the values are claimed to describe. Required on
-  every upload (`thermo_target_required`); the column stays nullable, and a
-  stored row without it reads "not stated".
+  `single_conformer`) -- what the values are claimed to describe. An upload
+  without it is accepted with the warning `thermo_target_not_stated`; the column
+  is nullable, a stored row without it reads "not stated", and the record carries
+  the evidence gap of the same name until a target is stated.
 - `target_conformer_group_id` (FK to `conformer_group`) -- the one group a
   `single_conformer` target names.
 - `protocol_declaration` (JSONB) -- a versioned declaration of how the values

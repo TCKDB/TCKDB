@@ -120,14 +120,14 @@ def section_with_linked_rules(markdown: str, model_name: str) -> str:
 #: ``apply_computed_origin_defaults`` docstring -- so this list is a check
 #: that the generator carried them through, not a second copy of the rule.
 THERMO_REQUIREMENTS: dict[str, str] = {
-    "enthalpy content requires the declaration": "Enthalpy content, any of which requires ``enthalpy_reference_kind``",
+    "enthalpy content without the declaration is warned": "Enthalpy content with no ``enthalpy_reference_kind`` is accepted with the",
     "the one accepted value": "``enthalpy_reference_kind`` accepts one value, ``formation_298k``",
     "a point Gibbs energy is enthalpy content": "a point ``g_kj_mol``",
-    "a declaration without content is refused": "without all of which a declaration is refused",
+    "a declaration without content is refused": "any of which a declaration needs",
     "reference pressure is never defaulted (validator)": "``reference_pressure_bar`` is NEVER defaulted, for any origin",
     "reference pressure is never defaulted (field)": "Never defaulted, for any scientific_origin",
     "1 atm is not 1 bar": "1 atm is 1.01325 bar, not 1.0",
-    "the refusal code for a missing declaration": "`enthalpy_declaration_absent`",
+    "the warning code for a missing declaration": "`thermo_enthalpy_reference_not_stated`",
 }
 
 
@@ -391,7 +391,7 @@ def test_every_client_facing_code_is_in_the_contract(committed_codes: str) -> No
 
 def test_a_code_dropped_from_the_contract_is_reported_missing(committed_codes: str) -> None:
     """Mutation: remove one traced code's entry, and one untraced code's line."""
-    code = "enthalpy_declaration_absent"
+    code = "enthalpy_declaration_without_content"
     start = committed_codes.index(f"#### `{code}`")
     end = committed_codes.index("\n#### ", start + 1)
     mutated = committed_codes[:start] + committed_codes[end + 1 :]
@@ -431,7 +431,8 @@ def test_a_code_dropped_from_the_contract_is_reported_missing(committed_codes: s
 #: 686_228 to 588_881 bytes, with the ceiling left at 700_000.
 #:
 #: 663_683 to about 710_000 bytes at 0.162.0 (more register entries, each listed on every surface that reaches it).
-MARKDOWN_BYTE_CEILING = 725_000
+#: About 726_000 at 0.201.0 (two thermo checks become warnings, one more register entry).
+MARKDOWN_BYTE_CEILING = 727_500
 
 
 def test_the_contract_stays_readable_in_pieces(committed_markdown: str) -> None:
@@ -720,7 +721,7 @@ def test_every_catalogue_code_is_in_the_code_file_exactly_once(committed_codes: 
 
 def test_a_code_listed_twice_in_the_code_file_is_caught(committed_codes: str) -> None:
     """Mutation: one entry is printed twice, and one is dropped; the exactly-once count sees both."""
-    code = "enthalpy_declaration_absent"
+    code = "enthalpy_declaration_without_content"
     start = committed_codes.index(f'<a id="{generator._anchor("c", code)}"></a>')
     end = committed_codes.index("\n<a id=", start + 1)
     assert code_occurrences(committed_codes, code) == 1
@@ -758,16 +759,16 @@ def test_a_repeated_body_would_breach_the_ceiling(committed_markdown: str) -> No
 def test_the_thermo_rules_are_within_a_screen_of_the_top(committed_markdown: str) -> None:
     top = "\n".join(committed_markdown.splitlines()[:40])
     thermo_row = next(line for line in top.splitlines() if line.startswith("| [`ThermoUploadRequest`]"))
-    assert "must declare what its enthalpies mean" in thermo_row
+    assert "an absent one is accepted with a warning" in thermo_row
+    assert "must declare its target" not in thermo_row
     assert "`reference_pressure_bar`" in thermo_row
-    assert "`enthalpy_declaration_absent`" in thermo_row
+    assert "`enthalpy_declaration_without_content`" in thermo_row
 
 
 def test_the_thermo_surface_lists_the_enthalpy_refusals(builder) -> None:
     surface = next(s for s in builder.surfaces if s.title == "ThermoUploadRequest")
     traced = builder.surface_codes(surface)
     for code in (
-        "enthalpy_declaration_absent",
         "enthalpy_declaration_without_content",
         "enthalpy_quantity_not_storable_here",
         "enthalpy_reference_kind_unrecognized",
@@ -833,7 +834,7 @@ def test_the_thermo_section_states_the_rules_the_adapter_never_learned(committed
 )
 def test_every_surface_that_carries_thermo_states_the_enthalpy_rule(committed_markdown: str, model_name: str) -> None:
     section = section_with_linked_rules(committed_markdown, model_name)
-    assert THERMO_REQUIREMENTS["enthalpy content requires the declaration"] in section
+    assert THERMO_REQUIREMENTS["enthalpy content without the declaration is warned"] in section
     assert THERMO_REQUIREMENTS["a point Gibbs energy is enthalpy content"] in section
 
 
@@ -842,7 +843,7 @@ def test_dropping_the_enthalpy_rule_text_is_caught(monkeypatch) -> None:
     monkeypatch.setattr(enthalpy_reference_error, "__doc__", "A thermo rule.")
     markdown = generator.ContractBuilder().render_markdown()
     gaps = thermo_rule_gaps(markdown)
-    assert "enthalpy content requires the declaration" in gaps
+    assert "enthalpy content without the declaration is warned" in gaps
     assert "a point Gibbs energy is enthalpy content" in gaps
 
 

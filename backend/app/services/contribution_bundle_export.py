@@ -30,8 +30,8 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 from tckdb_schemas.enthalpy_reference import (
-    W_ENTHALPY_DECLARATION_ABSENT,
     enthalpy_reference_error,
+    enthalpy_reference_not_stated,
 )
 from tckdb_schemas.rights import DepositRights
 
@@ -99,12 +99,12 @@ class ContributionBundleExportError(ValueError):
 # existed can carry an enthalpy (a 298 K scalar, a NASA/NASA-9 fit, a
 # Wilhoit h0, point enthalpies, or point Gibbs energies, which sit on the
 # same zero) with no ``enthalpy_reference_kind``
-# declared. The DB never backfills a declaration onto such a row, and the upload workflow's own rule
-# (``tckdb_schemas.enthalpy_reference.enthalpy_reference_error``, the same
-# function ``app.workflows.thermo.assert_enthalpy_reference`` calls) refuses
-# to import that exact shape. Reusing it here -- rather than re-deriving
-# "does this row have enthalpy content" independently -- is deliberate: the
-# export's notion of "undeclared" can never drift from the importer's.
+# declared. The DB never backfills a declaration onto such a row, and the upload
+# workflow accepts that shape with a warning and a record that cannot be approved
+# (``tckdb_schemas.enthalpy_reference.enthalpy_reference_not_stated``). Reusing the
+# shared rule here -- rather than re-deriving "does this row have enthalpy content"
+# independently -- is deliberate: the export's notion of "undeclared" can never drift
+# from the importer's.
 #
 # Mirrors the ``ExportGap`` precedent in
 # ``app.services.scientific_read.export``: report what could not be carried
@@ -119,8 +119,7 @@ class BundleExportOmission:
     :param action: ``"record_omitted"`` -- the whole record was left out of
         the bundle. Its ``thermodynamic_target`` cannot be stated in a bundle
         (it has none, or it is a ``single_conformer`` target naming a conformer
-        group of *this* database), and the import workflow refuses a record
-        without one. Or its enthalpy lives inside
+        group of *this* database). Or its enthalpy lives inside
         a NASA-7/NASA-9 fit: those coefficients are mandatory together
         (``ThermoNASACreate`` / ``ThermoNASA9IntervalCreate`` require every
         ``a``/``b`` coefficient, the enthalpy term included), so there is no
@@ -187,24 +186,23 @@ def _thermo_export_disposition(
         for a reason other than a missing declaration (e.g. a declared but
         unrecognized ``enthalpy_reference_kind``). A row read back out of
         this DB should never hit those -- the enum only ever stores
-        ``formation_298k`` and the DB trigger refuses a declaration with no
-        content -- so this is a defensive "do not silently export something
-        broken", not an expected path.
+        ``formation_298k`` -- so this is a defensive "do not silently export
+        something broken", not an expected path.
     """
     error = enthalpy_reference_error(payload)
-    if error is None:
-        return None
-    code, message = error
-    if code != W_ENTHALPY_DECLARATION_ABSENT:
+    if error is not None:
+        code, message = error
         raise ContributionBundleExportError(
             f"thermo_upload_incompatible: unexpected enthalpy_reference_error "
             f"outcome ({code}): {message}"
         )
+    if not enthalpy_reference_not_stated(payload):
+        return None
     if payload.get("nasa") is not None or payload.get("nasa9_intervals"):
         return (
             "record_omitted",
             "carries a NASA fit enthalpy with no enthalpy_reference_kind "
-            "declared, which the import workflow refuses. A NASA-7/NASA-9 fit's "
+            "declared. A NASA-7/NASA-9 fit's "
             "coefficients are mandatory together, so the enthalpy cannot "
             "be dropped without destroying the whole fit; the record is "
             "omitted from this bundle.",
@@ -212,9 +210,8 @@ def _thermo_export_disposition(
     return (
         "enthalpy_pruned",
         "carries a 298 K scalar, point, and/or Wilhoit enthalpy, or point "
-        "Gibbs energies, with no enthalpy_reference_kind declared, which "
-        "the import workflow "
-        "refuses. The enthalpy and Gibbs value(s) were dropped from this "
+        "Gibbs energies, with no enthalpy_reference_kind declared. "
+        "The enthalpy and Gibbs value(s) were dropped from this "
         "export; entropy, heat capacity and other fields are unaffected.",
     )
 
@@ -630,8 +627,8 @@ def _thermo_to_upload(
 
     declaration_notes = _add_declarations(payload, thermo)
     if "thermodynamic_target" not in payload:
-        # The import workflow refuses a record with no target, and none can be
-        # written for this one: omit it rather than emit a bundle it refuses.
+        # No target can be written for this record, and one is never defaulted:
+        # omit it rather than emit a record that cannot be approved.
         return None, BundleExportOmission(
             action="record_omitted", ref=thermo.public_ref, detail=_untargeted_detail(thermo)
         )
@@ -647,9 +644,9 @@ def _thermo_to_upload(
         payload["workflow_tool_release"] = workflow_tool
 
     # Legacy rows may carry an enthalpy with no reference declared -- a
-    # shape the DB never backfills and the import workflow refuses. Export
-    # it verbatim and this same server hands back a bundle it will not
-    # re-accept; see BundleExportOmission for the two dispositions.
+    # shape the DB never backfills. Export it verbatim and this same server
+    # hands back a record that cannot be approved; see BundleExportOmission
+    # for the two dispositions.
     omission: BundleExportOmission | None = None
     disposition = _thermo_export_disposition(payload)
     if disposition is not None:
@@ -670,8 +667,7 @@ def _thermo_to_upload(
                 detail=(
                     f"carries only undeclared enthalpy content ("
                     f"{'; '.join(pruned_values)}), with no "
-                    "enthalpy_reference_kind declared, which the import workflow "
-                    "refuses. Once those values are dropped, no point, fit or "
+                    "enthalpy_reference_kind declared. Once those values are dropped, no point, fit or "
                     "scalar value remains, so the record is omitted from this "
                     "bundle."
                 ),
@@ -744,13 +740,12 @@ def _untargeted_detail(thermo: Thermo) -> str:
     if thermo.thermodynamic_target_kind is ThermoTargetKind.single_conformer:
         return (
             "Its single_conformer target names a conformer group of this database, which a "
-            "portable bundle cannot carry, and the import workflow refuses a thermo record "
-            "with no thermodynamic_target. The target is never replaced by an equilibrium "
+            "portable bundle cannot carry. The target is never replaced by an equilibrium "
             "target, so the record is omitted from this bundle."
         )
     return (
-        "It states no thermodynamic_target, which the import workflow refuses. A target is "
-        "never defaulted or inferred, so the record is omitted from this bundle."
+        "It states no thermodynamic_target. A target is never defaulted or inferred, so the "
+        "record is omitted from this bundle."
     )
 
 

@@ -25,6 +25,11 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A thermo record may omit its target or enthalpy reference (Unreleased)
+
+- Breaking: a thermo record that states no `thermodynamic_target`, or carries enthalpy values with no `enthalpy_reference_kind`, is accepted on every upload route (`/uploads/thermo`, `/uploads/computed-species`, `/uploads/computed-reaction`, their jobs, and bundle dry run and submit). It is stored with the column empty and reports the warning `thermo_target_not_stated` or `thermo_enthalpy_reference_not_stated`; the record carries the gap of the same name, so approval is refused with `evidence_gaps_open` until the field is stated, and a mechanism export leaves it out. The refusal codes `thermo_target_required` and `enthalpy_declaration_absent` are removed. A contradictory declaration is still refused.
+- Schema: revision `88017c6f1bfb` drops `trg_guard_thermo_enthalpy_reference` and its function; no data changes. `tckdb-schemas` 0.201.0 and `tckdb-client` 0.245.0 (its window).
+
 ## Rotor facts count only deposited scans (Unreleased)
 
 - `RotorFacts.rotor_scans` counts the succeeded rotor scans the deposit carries for the species; failed or skipped scans do not count, and `delocalised_scans` counts within those. A producer's stated target then follows from what TCKDB holds. `tckdb-schemas` 0.200.0 and `tckdb-client` 0.244.0 (its window).

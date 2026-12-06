@@ -7,10 +7,11 @@ from typing import Any
 from tckdb_schemas.enums import EnthalpyReferenceKind
 from tckdb_schemas.producer_rule import producer_rule
 
-W_ENTHALPY_DECLARATION_ABSENT = "enthalpy_declaration_absent"
 W_ENTHALPY_DECLARATION_WITHOUT_CONTENT = "enthalpy_declaration_without_content"
 W_ENTHALPY_QUANTITY_NOT_STORABLE_HERE = "enthalpy_quantity_not_storable_here"
 W_ENTHALPY_REFERENCE_KIND_UNRECOGNIZED = "enthalpy_reference_kind_unrecognized"
+#: Enthalpy content with no ``enthalpy_reference_kind``: accepted with this warning, never refused.
+W_THERMO_ENTHALPY_REFERENCE_NOT_STATED = "thermo_enthalpy_reference_not_stated"
 
 #: Reasons :func:`shared_enthalpy_reference` declines to name a shared basis.
 ENTHALPY_REFERENCE_UNRECORDED = "enthalpy_reference_unrecorded"
@@ -49,9 +50,32 @@ def shared_enthalpy_reference(kinds: Iterable[Any]) -> tuple[str | None, str | N
     return tokens[0], None
 
 
+def _get(obj: Any, key: str) -> Any:
+    return obj.get(key) if isinstance(obj, Mapping) else getattr(obj, key, None)
+
+
+def enthalpy_content_present(payload: Any) -> bool:
+    """Whether a thermo payload carries any enthalpy content (the list in :func:`enthalpy_reference_error`)."""
+    return (
+        _get(payload, "h298_kj_mol") is not None
+        or _get(payload, "nasa") is not None
+        or bool(_get(payload, "nasa9_intervals"))
+        or _get(_get(payload, "wilhoit"), "h0_kj_mol") is not None
+        or any(
+            _get(point, "h_kj_mol") is not None or _get(point, "g_kj_mol") is not None
+            for point in (_get(payload, "points") or [])
+        )
+    )
+
+
+def enthalpy_reference_not_stated(payload: Any) -> bool:
+    """Whether a thermo payload carries enthalpy content and states no ``enthalpy_reference_kind``."""
+    return _get(payload, "enthalpy_reference_kind") is None and enthalpy_content_present(payload)
+
+
 @producer_rule
 def enthalpy_reference_error(payload: Any) -> tuple[str, str] | None:
-    """A thermo record with enthalpy content must declare what its enthalpies mean.
+    """A thermo record's enthalpy declaration must be coherent; an absent one is accepted with a warning.
 
     ``enthalpy_reference_kind`` accepts one value, ``formation_298k``: every
     enthalpy on the record is a standard enthalpy of formation, pinned at
@@ -59,8 +83,8 @@ def enthalpy_reference_error(payload: Any) -> tuple[str, str] | None:
     temperatures. It is never defaulted or inferred. Any other value is
     refused; a near-miss spelling of ``formation_298k`` gets its own refusal.
 
-    Enthalpy content, any of which requires ``enthalpy_reference_kind`` and
-    without all of which a declaration is refused:
+    Enthalpy content, any of which a declaration needs and without all of
+    which a declaration is refused:
 
     * ``h298_kj_mol``;
     * a ``nasa`` block or ``nasa9_intervals`` (their enthalpy constants);
@@ -70,16 +94,16 @@ def enthalpy_reference_error(payload: Any) -> tuple[str, str] | None:
       record's enthalpy zero, so it carries H's reference exactly as a point
       H does, even on a point with no H of its own.
 
+    Enthalpy content with no ``enthalpy_reference_kind`` is accepted with the
+    warning ``thermo_enthalpy_reference_not_stated`` and cannot be approved.
+
     A 0 K formation scalar has its own reference and is outside this rule.
     Never derive a missing scalar from a fit or infer a declaration.
 
     Returns a refusal ``(code, message)``, or ``None`` for a coherent
     declaration.
     """
-    def get(obj: Any, key: str) -> Any:
-        return obj.get(key) if isinstance(obj, Mapping) else getattr(obj, key, None)
-
-    reference = get(payload, "enthalpy_reference_kind")
+    reference = _get(payload, "enthalpy_reference_kind")
     if reference is not None and reference != EnthalpyReferenceKind.formation_298k:
         # A near-miss of the one legal value (wrong case, stray whitespace)
         # is a typo, not a depositor naming some other quantity -- pointing
@@ -99,23 +123,7 @@ def enthalpy_reference_error(payload: Any) -> tuple[str, str] | None:
             "Deposit sensible increments and absolute enthalpies through "
             "the molecular_property_observation route instead.",
         )
-    content = (
-        get(payload, "h298_kj_mol") is not None
-        or get(payload, "nasa") is not None
-        or bool(get(payload, "nasa9_intervals"))
-        or get(get(payload, "wilhoit"), "h0_kj_mol") is not None
-        or any(
-            get(point, "h_kj_mol") is not None or get(point, "g_kj_mol") is not None
-            for point in (get(payload, "points") or [])
-        )
-    )
-    if content and reference is None:
-        return (
-            W_ENTHALPY_DECLARATION_ABSENT,
-            "Enthalpy content requires enthalpy_reference_kind. Declare "
-            "formation_298k only when the source states that convention; "
-            "other enthalpy quantities belong in molecular_property_observation.",
-        )
+    content = enthalpy_content_present(payload)
     if reference is not None and not content:
         return (
             W_ENTHALPY_DECLARATION_WITHOUT_CONTENT,

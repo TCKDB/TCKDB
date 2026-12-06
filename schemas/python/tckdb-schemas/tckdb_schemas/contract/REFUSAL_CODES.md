@@ -673,15 +673,6 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Scientific check (structural): A collisional energy-transfer model records whether its ⟨ΔE⟩down was determined per (well, collider) pair or declared once for the whole network.
 - If your chemistry is legitimate: Declare ``scope='network_wide'``.
 
-<a id="c-enthalpy-declaration-absent"></a>
-
-#### `enthalpy_declaration_absent`
-
-- Status: 422; client-facing; arrives as: coded_exception; defined in `schemas/python/tckdb-schemas/tckdb_schemas/enthalpy_reference.py`.
-- The body's `context` names the things involved.
-- Message: 'Enthalpy content requires enthalpy_reference_kind. Declare formation_298k only when the source states that convention; other enthalpy quantities belong in molecular_property_observation.'
-- Scientific check: [`assert_enthalpy_reference`](PRODUCER_CONTRACT.md#k-assert-enthalpy-reference).
-
 <a id="c-enthalpy-declaration-without-content"></a>
 
 #### `enthalpy_declaration_without_content`
@@ -1974,15 +1965,6 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Status: 422; client-facing; arrives as: coded_exception; defined in `schemas/python/tckdb-schemas/tckdb_schemas/thermo_declarations.py`.
 - The body's `context` names the things involved.
 - Message: 'A single_conformer target names its conformer group once: give conformer_group_ref or conformer_key, not both.'
-
-<a id="c-thermo-target-required"></a>
-
-#### `thermo_target_required`
-
-- Status: 422; client-facing; arrives as: coded_exception; defined in `schemas/python/tckdb-schemas/tckdb_schemas/thermo_declarations.py`.
-- Message: 'A thermo record must state thermodynamic_target; it is never defaulted or inferred.'
-- Note: A thermo record that states no thermodynamic_target, on any route that creates one. context carries field.
-- Scientific check: [`assert_thermo_declaration_columns`](PRODUCER_CONTRACT.md#k-assert-thermo-declaration-columns).
 
 <a id="c-thermoml-doi-conflict"></a>
 

@@ -27,8 +27,8 @@ import math
 
 from pydantic import ValidationError
 from tckdb_schemas.enthalpy_reference import (
-    W_ENTHALPY_DECLARATION_ABSENT,
     enthalpy_reference_error,
+    enthalpy_reference_not_stated,
 )
 from tckdb_schemas.thermo import ThermoNASACreate, ThermoPointCreate, ThermoStateFields
 from tckdb_schemas.thermo_declarations import (
@@ -239,18 +239,17 @@ def _resolve_enthalpy_reference_kind(
     Only an omitted argument (:data:`_UNSET`) triggers the default; an explicit
     value, including ``None``, is returned unchanged. "Has enthalpy content" is
     decided by the shared rule in ``tckdb_schemas.enthalpy_reference``: the
-    record is one that rule refuses as ``enthalpy_declaration_absent`` when it
-    carries no declaration.
+    record is one the server warns about as ``thermo_enthalpy_reference_not_stated``
+    when it carries no declaration.
     """
     if kind is not _UNSET:
         return kind  # type: ignore[return-value]
-    error = enthalpy_reference_error({
+    if enthalpy_reference_not_stated({
         "enthalpy_reference_kind": None,
         "h298_kj_mol": h298_kj_mol,
         "nasa": nasa_block,
         "points": point_table,
-    })
-    if error is not None and error[0] == W_ENTHALPY_DECLARATION_ABSENT:
+    }):
         return DEFAULT_ENTHALPY_REFERENCE_KIND
     return None
 
@@ -265,12 +264,15 @@ class Thermo:
     carry h298 / s298 from the same data, for instance) — the backend's
     ``BundleThermoIn`` simply emits whichever fields are present.
 
-    **Thermodynamic target.** ``thermodynamic_target`` is required on the
-    constructor and every factory: ``"equilibrium_ensemble"`` when the values
-    describe the species' thermally equilibrated conformer ensemble,
-    ``"single_conformer"`` when they describe the species' own conformer in
-    this upload. It is never defaulted; ``None`` is refused at construction
-    with ``thermo_target_required``.
+    **Thermodynamic target.** ``thermodynamic_target`` is a required keyword on
+    the constructor and every factory, so a caller states it on purpose:
+    ``"equilibrium_ensemble"`` when the values describe the species' thermally
+    equilibrated conformer ensemble, ``"single_conformer"`` when they describe
+    the species' own conformer in this upload, or ``None`` when the source does
+    not say. It is never defaulted. ``None`` leaves the target out of the
+    payload; the server accepts the record with the warning
+    ``thermo_target_not_stated`` and it cannot be approved until a target is
+    stated.
 
     **Enthalpy declaration default.** The factories take
     ``enthalpy_reference_kind`` with an omitted-argument sentinel. When it is
@@ -279,8 +281,10 @@ class Thermo:
     ``tckdb_schemas.enthalpy_reference``), it is set to ``"formation_298k"``:
     formation enthalpy at 298.15 K plus the species' own increment from
     298.15 K (negative below it). The built payload carries the field. An
-    explicit value wins, and an explicit ``None`` stays ``None``, so the
-    builder refuses at construction with ``enthalpy_declaration_absent``.
+    explicit value wins, and an explicit ``None`` stays ``None``: the
+    server accepts the record with the warning
+    ``thermo_enthalpy_reference_not_stated`` and it cannot be approved until
+    the reference is stated.
     With no enthalpy content nothing is set.
 
     ``source_calculations`` is held on the builder for forward
@@ -313,8 +317,8 @@ class Thermo:
     source_calculations: list[tuple[str, Any]] = field(default_factory=list)
     # What the values are claimed to describe: ``"equilibrium_ensemble"`` or
     # ``"single_conformer"`` (the species' own conformer in this upload).
-    # Required; an attributed claim, never inferred, never defaulted.
-    thermodynamic_target: str = field(kw_only=True)
+    # An attributed claim, never inferred, never defaulted; ``None`` states none.
+    thermodynamic_target: str | None = field(kw_only=True)
     # How the values were produced: a ``ThermoProtocolDeclaration`` (or the
     # equivalent dict) without supporting calculations, plus the
     # ``Calculation`` builders those calculations are named by.
@@ -434,7 +438,7 @@ class Thermo:
         ) = None,
         label: str | None = None,
         note: str | None = None,
-        thermodynamic_target: str,
+        thermodynamic_target: str | None,
         protocol: "ThermoProtocolDeclaration | dict[str, Any] | None" = None,
         protocol_calculations: "list[Calculation] | None" = None,
     ) -> "Thermo":
@@ -502,7 +506,7 @@ class Thermo:
         ) = None,
         label: str | None = None,
         note: str | None = None,
-        thermodynamic_target: str,
+        thermodynamic_target: str | None,
         protocol: "ThermoProtocolDeclaration | dict[str, Any] | None" = None,
         protocol_calculations: "list[Calculation] | None" = None,
     ) -> "Thermo":
@@ -609,7 +613,7 @@ class Thermo:
         ) = None,
         label: str | None = None,
         note: str | None = None,
-        thermodynamic_target: str,
+        thermodynamic_target: str | None,
         protocol: "ThermoProtocolDeclaration | dict[str, Any] | None" = None,
         protocol_calculations: "list[Calculation] | None" = None,
     ) -> "Thermo":

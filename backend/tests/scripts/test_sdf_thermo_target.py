@@ -46,9 +46,9 @@ def test_having_a_geometry_does_not_decide_the_target():
     assert _target("C", None, geometry=True) == _target("C", None, geometry=False) == {"kind": "equilibrium_ensemble"}
 
 
-def test_a_single_conformer_with_no_geometry_to_name_is_refused():
-    with pytest.raises(ValueError, match="thermo_target_required"):
-        _target("CCO", RIGID_MODES, geometry=False)
+def test_a_single_conformer_with_no_geometry_to_name_states_no_target():
+    built = _build_species(_mol("CCO", RIGID_MODES, geometry=False), "s", "formation_298k")
+    assert "thermodynamic_target" not in built["thermo"]
 
 
 def test_the_modes_property_of_a_block_is_read():

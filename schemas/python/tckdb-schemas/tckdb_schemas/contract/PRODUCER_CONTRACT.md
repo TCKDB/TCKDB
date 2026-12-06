@@ -13,19 +13,19 @@ Read it in pieces: `python -m tckdb_schemas.contract --print` for all of it, `--
 
 | Surface | Endpoints | Key rules | Most specific refusals |
 |---|---|---|---|
-| [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest) | `POST /api/v1/uploads/computed-reaction`<br>`POST /api/v1/jobs/computed-reaction` | A thermo record with enthalpy content must declare what its enthalpies mean. A thermo record must declare its target, and its target and optional protocol must be coherent. | `enthalpy_declaration_absent`, `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here` |
-| [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest) | `POST /api/v1/uploads/computed-species` | A thermo record with enthalpy content must declare what its enthalpies mean. A thermo record must declare its target, and its target and optional protocol must be coherent. | `enthalpy_declaration_absent`, `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here` |
+| [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest) | `POST /api/v1/uploads/computed-reaction`<br>`POST /api/v1/jobs/computed-reaction` | A thermo record's enthalpy declaration must be coherent; an absent one is accepted with a warning. A thermo record's target and optional protocol must be coherent; a record that states no target is accepted with a warning. | `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here`, `enthalpy_reference_kind_unrecognized` |
+| [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest) | `POST /api/v1/uploads/computed-species` | A thermo record's enthalpy declaration must be coherent; an absent one is accepted with a warning. A thermo record's target and optional protocol must be coherent; a record that states no target is accepted with a warning. | `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here`, `enthalpy_reference_kind_unrecognized` |
 | [`ConformerUploadRequest`](#s-conformeruploadrequest) | `POST /api/v1/uploads/conformers`<br>`POST /api/v1/jobs/conformer` | - | `structure_determination_mismatch`, `statmech_energy_level_ambiguous`, `statmech_energy_level_contradiction` |
 | [`KineticsUploadRequest`](#s-kineticsuploadrequest) | `POST /api/v1/uploads/kinetics`<br>`POST /api/v1/jobs/kinetics` | - | `kinetics_declaration_contradicts_record`, `kinetics_determination_mismatch`, `kinetics_interpretation_conformer_selection_owner_mismatch` |
 | [`NetworkUploadRequest`](#s-networkuploadrequest) | `POST /api/v1/uploads/networks`<br>`POST /api/v1/jobs/network` | - | `reaction_charge_not_conserved`, `reaction_entry_null_reaction`, `reaction_mass_balance_failed` |
 | [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest) | `POST /api/v1/uploads/networks/pdep`<br>`POST /api/v1/jobs/network/pdep` | - | `network_channel_high_pressure_kinetics_without_ilt`, `network_channel_ilt_kinetics_not_high_pressure_limit`, `network_channel_ilt_kinetics_reaction_mismatch` |
 | [`ReactionUploadRequest`](#s-reactionuploadrequest) | `POST /api/v1/uploads/reactions`<br>`POST /api/v1/jobs/reaction` | - | `reaction_charge_not_conserved`, `reaction_entry_null_reaction`, `reaction_mass_balance_failed` |
 | [`StatmechUploadRequest`](#s-statmechuploadrequest) | `POST /api/v1/uploads/statmech` | - | `statmech_energy_level_ambiguous`, `statmech_energy_level_contradiction`, `statmech_energy_level_requires_sp` |
-| [`ThermoUploadRequest`](#s-thermouploadrequest) | `POST /api/v1/uploads/thermo`<br>`POST /api/v1/jobs/thermo` | A thermo record with enthalpy content must declare what its enthalpies mean. A thermo record must declare its target, and its target and optional protocol must be coherent. Never defaulted: `thermodynamic_target`, `enthalpy_reference_kind`, `reference_pressure_bar`. | `enthalpy_declaration_absent`, `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here` |
+| [`ThermoUploadRequest`](#s-thermouploadrequest) | `POST /api/v1/uploads/thermo`<br>`POST /api/v1/jobs/thermo` | A thermo record's enthalpy declaration must be coherent; an absent one is accepted with a warning. A thermo record's target and optional protocol must be coherent; a record that states no target is accepted with a warning. Never defaulted: `thermodynamic_target`, `enthalpy_reference_kind`, `reference_pressure_bar`. | `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here`, `enthalpy_reference_kind_unrecognized` |
 | [`ThermoMLUploadRequest`](#s-thermomluploadrequest) | `POST /api/v1/uploads/thermoml` | - | `thermoml_doi_conflict`, `thermoml_file_too_large`, `thermoml_invalid_base64` |
 | [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest) | `POST /api/v1/uploads/transition-states`<br>`POST /api/v1/jobs/transition-state` | - | `atom_map_contradicts_irc_mapping`, `transition_state_charge_mismatch`, `transition_state_composition_mismatch` |
 | [`TransportUploadRequest`](#s-transportuploadrequest) | `POST /api/v1/uploads/transport`<br>`POST /api/v1/jobs/transport` | - | `transport_source_calculation_owner_mismatch`, `composite_e0_inconsistent`, `composite_input_geometry_mismatch` |
-| [`ContributionBundle`](#s-contributionbundle) | `POST /api/v1/bundles/dry-run`<br>`POST /api/v1/bundles/submit` | A thermo record with enthalpy content must declare what its enthalpies mean. A thermo record must declare its target, and its target and optional protocol must be coherent. | `enthalpy_declaration_absent`, `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here` |
+| [`ContributionBundle`](#s-contributionbundle) | `POST /api/v1/bundles/dry-run`<br>`POST /api/v1/bundles/submit` | A thermo record's enthalpy declaration must be coherent; an absent one is accepted with a warning. A thermo record's target and optional protocol must be coherent; a record that states no target is accepted with a warning. | `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here`, `enthalpy_reference_kind_unrecognized` |
 | [`ArtifactsUploadRequest`](#s-artifactsuploadrequest) | `POST /api/v1/calculations/{calculation_ref}/artifacts` | - | `calculation_geometry_composition_mismatch`, `calculation_geometry_isotope_mismatch`, `artifact_encoded_payload_too_large` |
 | [`RightsAttestationCreate`](#s-rightsattestationcreate) | `POST /api/v1/submissions/{submission_ref}/rights-attestations` | - | `handle_not_found`, `handle_type_mismatch`, `invalid_handle` |
 | [`SubmissionSupersedeRequest`](#s-submissionsupersederequest) | `POST /api/v1/submissions/{submission_ref}/supersede` | - | `submission_supersede_not_owner`, `tckdb_client_version_invalid`, `tckdb_client_version_missing` |
@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.201.0 - 2026-12-06
 
-- No model changes. The review queue read gains `deposit_warnings`, `scientific_checks` and `flagged` per record and an `order` option; no producer field changed.
+- Breaking: `thermodynamic_target` is optional. A record without it, or with enthalpy values and no `enthalpy_reference_kind`, is accepted with the warning `thermo_target_not_stated` or `thermo_enthalpy_reference_not_stated` and cannot be approved until the field is stated. `require_thermo_target`, `W_THERMO_TARGET_REQUIRED` and `W_ENTHALPY_DECLARATION_ABSENT` are removed, with the refusal codes `thermo_target_required` and `enthalpy_declaration_absent`.
 
 ### 0.200.0 - 2026-12-06
 
@@ -821,11 +821,21 @@ Same check as [`assert_statmech_owned_by`](#k-assert-statmech-owned-by).
 
 ### `assert_thermo_declaration_columns`
 
-`app.services.thermo_declaration_resolution:assert_thermo_declaration_columns`. block; codes [`thermo_target_required`](REFUSAL_CODES.md#c-thermo-target-required). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
+`app.services.thermo_declaration_resolution:assert_thermo_declaration_columns`. warn; codes `thermo_target_not_stated` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
 A thermo record states what its values describe, the species' thermally equilibrated conformer ensemble or one named conformer, and the target is never defaulted or inferred.
 
-If your chemistry is legitimate: None; declare equilibrium_ensemble or single_conformer.
+If your chemistry is legitimate: State equilibrium_ensemble or single_conformer.
+
+<a id="k-thermo-declaration-warnings"></a>
+
+### `thermo_declaration_warnings`
+
+`app.services.thermo_declaration_resolution:thermo_declaration_warnings` enforces 2 checks. Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
+
+- **warn; codes `thermo_enthalpy_reference_not_stated` (advisory check flag, not a refusal code).** A thermo record that carries enthalpy values states which enthalpy reference they use, and the reference is never defaulted or inferred.
+  If your chemistry is legitimate: State ``formation_298k`` when the source states that convention.
+- **warn; codes `thermo_target_not_stated` (advisory check flag, not a refusal code).** Same check as [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns).
 
 <a id="k-assert-energy-sources-are-comparable"></a>
 
@@ -873,9 +883,9 @@ If your chemistry is legitimate: None; the check only warns.
 
 ### `assert_enthalpy_reference`
 
-`app.workflows.thermo:assert_enthalpy_reference`. block; codes [`enthalpy_declaration_absent`](REFUSAL_CODES.md#c-enthalpy-declaration-absent), [`enthalpy_reference_kind_unrecognized`](REFUSAL_CODES.md#c-enthalpy-reference-kind-unrecognized), [`enthalpy_declaration_without_content`](REFUSAL_CODES.md#c-enthalpy-declaration-without-content), [`enthalpy_quantity_not_storable_here`](REFUSAL_CODES.md#c-enthalpy-quantity-not-storable-here). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
+`app.workflows.thermo:assert_enthalpy_reference`. block; codes [`enthalpy_reference_kind_unrecognized`](REFUSAL_CODES.md#c-enthalpy-reference-kind-unrecognized), [`enthalpy_declaration_without_content`](REFUSAL_CODES.md#c-enthalpy-declaration-without-content), [`enthalpy_quantity_not_storable_here`](REFUSAL_CODES.md#c-enthalpy-quantity-not-storable-here). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
-A thermo record that carries an enthalpy declares that it is the standard enthalpy of formation at 298.15 K, the only accepted reference, and a record without enthalpy content declares none.
+An enthalpy reference a thermo record declares is the standard enthalpy of formation at 298.15 K, the only accepted reference, and a record without enthalpy content declares none.
 
 If your chemistry is legitimate: Declare ``formation_298k`` when the source states that convention, or deposit increments and absolute enthalpies through the molecular property observation route.
 
@@ -936,7 +946,7 @@ If your chemistry is legitimate: Declare the target as depositor-defined, or sen
 
 `tckdb_schemas.enthalpy_reference:enthalpy_reference_error`. Marked producer rule. Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
-  A thermo record with enthalpy content must declare what its enthalpies mean.
+  A thermo record's enthalpy declaration must be coherent; an absent one is accepted with a warning.
 
   ``enthalpy_reference_kind`` accepts one value, ``formation_298k``: every
   enthalpy on the record is a standard enthalpy of formation, pinned at
@@ -944,8 +954,8 @@ If your chemistry is legitimate: Declare the target as depositor-defined, or sen
   temperatures. It is never defaulted or inferred. Any other value is
   refused; a near-miss spelling of ``formation_298k`` gets its own refusal.
 
-  Enthalpy content, any of which requires ``enthalpy_reference_kind`` and
-  without all of which a declaration is refused:
+  Enthalpy content, any of which a declaration needs and without all of
+  which a declaration is refused:
 
   * ``h298_kj_mol``;
   * a ``nasa`` block or ``nasa9_intervals`` (their enthalpy constants);
@@ -954,6 +964,9 @@ If your chemistry is legitimate: Declare the target as depositor-defined, or sen
   * a point ``g_kj_mol``. A tabulated Gibbs energy is H(T) - T*S(T) on the
     record's enthalpy zero, so it carries H's reference exactly as a point
     H does, even on a point with no H of its own.
+
+  Enthalpy content with no ``enthalpy_reference_kind`` is accepted with the
+  warning ``thermo_enthalpy_reference_not_stated`` and cannot be approved.
 
   A 0 K formation scalar has its own reference and is outside this rule.
   Never derive a missing scalar from a fit or infer a declaration.
@@ -967,12 +980,12 @@ If your chemistry is legitimate: Declare the target as depositor-defined, or sen
 
 `tckdb_schemas.thermo_declarations:thermo_declaration_error`. Marked producer rule. Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
-  A thermo record must declare its target, and its target and optional protocol must be coherent.
+  A thermo record's target and optional protocol must be coherent; a record that states no target is accepted with a warning.
 
-  ``thermodynamic_target`` is required on every thermo record and is never defaulted or
-  inferred: ``equilibrium_ensemble`` when the values describe the species' thermally
-  equilibrated conformer ensemble, ``single_conformer`` when they describe one conformer.
-  A ``single_conformer`` target names exactly one conformer group, an
+  ``thermodynamic_target`` is never defaulted or inferred: ``equilibrium_ensemble`` when the
+  values describe the species' thermally equilibrated conformer ensemble, ``single_conformer``
+  when they describe one conformer. A record that states none is accepted with the warning
+  ``thermo_target_not_stated`` and cannot be approved. A ``single_conformer`` target names exactly one conformer group, an
   ``equilibrium_ensemble`` target none; ``protocol.version`` is exactly ``1`` and
   unknown fields and values are refused. A target declared by ``chemkin_format`` must be
   ``equilibrium_ensemble`` on a gas-phase record that carries a NASA-7 block.
@@ -1242,12 +1255,11 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 
 ### Code group 2f985e
 
-23 codes on 4 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
+21 codes on 4 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
 | Code | Status | Traced via |
 |---|---|---|
 | [`applied_energy_correction_source_calculation_owner_mismatch`](REFUSAL_CODES.md#c-applied-energy-correction-source-calculation-owner-mismatch) | 422 | route handler |
-| [`enthalpy_declaration_absent`](REFUSAL_CODES.md#c-enthalpy-declaration-absent) | 422 | route handler |
 | [`enthalpy_declaration_without_content`](REFUSAL_CODES.md#c-enthalpy-declaration-without-content) | 422 | route handler |
 | [`enthalpy_quantity_not_storable_here`](REFUSAL_CODES.md#c-enthalpy-quantity-not-storable-here) | 422 | route handler |
 | [`enthalpy_reference_kind_unrecognized`](REFUSAL_CODES.md#c-enthalpy-reference-kind-unrecognized) | 422 | route handler |
@@ -1268,7 +1280,6 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 | [`thermo_target_group_not_allowed`](REFUSAL_CODES.md#c-thermo-target-group-not-allowed) | 422 | payload validation; route handler |
 | [`thermo_target_group_owner_mismatch`](REFUSAL_CODES.md#c-thermo-target-group-owner-mismatch) | 422 | route handler |
 | [`thermo_target_group_required`](REFUSAL_CODES.md#c-thermo-target-group-required) | 422 | payload validation; route handler |
-| [`thermo_target_required`](REFUSAL_CODES.md#c-thermo-target-required) | 422 | payload validation; route handler |
 
 <a id="cg-ea0935"></a>
 
@@ -2022,14 +2033,14 @@ Payload model `tckdb_schemas.workflows.computed_reaction_upload.ComputedReaction
 
 ### Will be refused if
 
-- [`enthalpy_declaration_absent`](REFUSAL_CODES.md#c-enthalpy-declaration-absent) (422): Enthalpy content requires enthalpy_reference_kind.
 - [`enthalpy_declaration_without_content`](REFUSAL_CODES.md#c-enthalpy-declaration-without-content) (422): enthalpy_reference_kind declares a quantity this thermo record does not carry.
 - [`enthalpy_quantity_not_storable_here`](REFUSAL_CODES.md#c-enthalpy-quantity-not-storable-here) (422): Thermo accepts only formation_298k enthalpies.
 - [`enthalpy_reference_kind_unrecognized`](REFUSAL_CODES.md#c-enthalpy-reference-kind-unrecognized) (422): '{reference}' is not a recognized enthalpy_reference_kind -- did you mean '{canonical}'?
 - [`thermo_declaration_invalid`](REFUSAL_CODES.md#c-thermo-declaration-invalid) (422): thermodynamic_target.kind {kind} is not recognised; use {' or '.join((repr(member.value) for member in ThermoTargetKind))}.
-- [`thermo_target_required`](REFUSAL_CODES.md#c-thermo-target-required) (422): A thermo record must state thermodynamic_target; it is never defaulted or inferred.
 - [`calculation_geometry_conformer_mismatch`](REFUSAL_CODES.md#c-calculation-geometry-conformer-mismatch) (422)
 - [`scf_stability_source_calculation_owner_mismatch`](REFUSAL_CODES.md#c-scf-stability-source-calculation-owner-mismatch) (422)
+- [`scf_stability_source_conformer_unanchored`](REFUSAL_CODES.md#c-scf-stability-source-conformer-unanchored) (422): {field}='{key}': '{unanchored_key}' is not tied to any conformer (it has no conformer_key, and no geometry_key naming a conformer's…
+- [`scf_stability_source_geometry_mismatch`](REFUSAL_CODES.md#c-scf-stability-source-geometry-mismatch) (422): {field}='{key}' names a calculation on a different conformer than '{carrier_key}'.
 
 ### Routes
 
@@ -2217,7 +2228,8 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
-- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (block)
+- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (warn)
+- [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
 - [`_assert_energy_sources_are_comparable`](#k-assert-energy-sources-are-comparable) (block)
 - [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence) (warn/block)
 - [`term_symbol_warnings`](#k-term-symbol-warnings) (warn)
@@ -2248,7 +2260,7 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 - [Code group 0898ca](#cg-0898ca): [`conformer_key_undeclared`](REFUSAL_CODES.md#c-conformer-key-undeclared), returned on 5 surfaces
 - [Code group 1544cf](#cg-1544cf): 2 codes, returned on 4 surfaces
 - [Code group f180df](#cg-f180df): 7 codes, returned on 4 surfaces
-- [Code group 2f985e](#cg-2f985e): 23 codes, returned on 4 surfaces
+- [Code group 2f985e](#cg-2f985e): 21 codes, returned on 4 surfaces
 - [Code group ea0935](#cg-ea0935): [`kinetics_bath_gas_mole_fraction_sum`](REFUSAL_CODES.md#c-kinetics-bath-gas-mole-fraction-sum), returned on 4 surfaces
 - [Code group 1a217e](#cg-1a217e): 2 codes, returned on 3 surfaces
 - [Code group 2ac41f](#cg-2ac41f): [`transport_source_calculation_owner_mismatch`](REFUSAL_CODES.md#c-transport-source-calculation-owner-mismatch), returned on 3 surfaces
@@ -2302,14 +2314,14 @@ Payload model `tckdb_schemas.workflows.computed_species_upload.ComputedSpeciesUp
 
 ### Will be refused if
 
-- [`enthalpy_declaration_absent`](REFUSAL_CODES.md#c-enthalpy-declaration-absent) (422): Enthalpy content requires enthalpy_reference_kind.
 - [`enthalpy_declaration_without_content`](REFUSAL_CODES.md#c-enthalpy-declaration-without-content) (422): enthalpy_reference_kind declares a quantity this thermo record does not carry.
 - [`enthalpy_quantity_not_storable_here`](REFUSAL_CODES.md#c-enthalpy-quantity-not-storable-here) (422): Thermo accepts only formation_298k enthalpies.
 - [`enthalpy_reference_kind_unrecognized`](REFUSAL_CODES.md#c-enthalpy-reference-kind-unrecognized) (422): '{reference}' is not a recognized enthalpy_reference_kind -- did you mean '{canonical}'?
 - [`thermo_declaration_invalid`](REFUSAL_CODES.md#c-thermo-declaration-invalid) (422): thermodynamic_target.kind {kind} is not recognised; use {' or '.join((repr(member.value) for member in ThermoTargetKind))}.
-- [`thermo_target_required`](REFUSAL_CODES.md#c-thermo-target-required) (422): A thermo record must state thermodynamic_target; it is never defaulted or inferred.
 - [`scf_stability_source_calculation_owner_mismatch`](REFUSAL_CODES.md#c-scf-stability-source-calculation-owner-mismatch) (422)
 - [`scf_stability_source_conformer_unanchored`](REFUSAL_CODES.md#c-scf-stability-source-conformer-unanchored) (422): {field}='{key}': '{unanchored_key}' is not tied to any conformer (it has no conformer_key, and no geometry_key naming a conformer's…
+- [`scf_stability_source_geometry_mismatch`](REFUSAL_CODES.md#c-scf-stability-source-geometry-mismatch) (422): {field}='{key}' names a calculation on a different conformer than '{carrier_key}'.
+- [`statmech_torsion_scan_calculation_owner_mismatch`](REFUSAL_CODES.md#c-statmech-torsion-scan-calculation-owner-mismatch) (422)
 
 ### Routes
 
@@ -2458,7 +2470,8 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
-- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (block)
+- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (warn)
+- [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
 - [`term_symbol_warnings`](#k-term-symbol-warnings) (warn)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)
 - [`assert_enthalpy_reference`](#k-assert-enthalpy-reference) (block)
@@ -2489,7 +2502,7 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [Code group 0898ca](#cg-0898ca): [`conformer_key_undeclared`](REFUSAL_CODES.md#c-conformer-key-undeclared), returned on 5 surfaces
 - [Code group 1544cf](#cg-1544cf): 2 codes, returned on 4 surfaces
 - [Code group f180df](#cg-f180df): 7 codes, returned on 4 surfaces
-- [Code group 2f985e](#cg-2f985e): 23 codes, returned on 4 surfaces
+- [Code group 2f985e](#cg-2f985e): 21 codes, returned on 4 surfaces
 - [Code group 1a217e](#cg-1a217e): 2 codes, returned on 3 surfaces
 - [Code group 2ac41f](#cg-2ac41f): [`transport_source_calculation_owner_mismatch`](REFUSAL_CODES.md#c-transport-source-calculation-owner-mismatch), returned on 3 surfaces
 - [Code group 6aa675](#cg-6aa675): 5 codes, returned on 2 surfaces
@@ -3712,14 +3725,14 @@ Payload model `app.schemas.workflows.thermo_upload.ThermoUploadRequest`; JSON Sc
 
 ### Will be refused if
 
-- [`enthalpy_declaration_absent`](REFUSAL_CODES.md#c-enthalpy-declaration-absent) (422): Enthalpy content requires enthalpy_reference_kind.
 - [`enthalpy_declaration_without_content`](REFUSAL_CODES.md#c-enthalpy-declaration-without-content) (422): enthalpy_reference_kind declares a quantity this thermo record does not carry.
 - [`enthalpy_quantity_not_storable_here`](REFUSAL_CODES.md#c-enthalpy-quantity-not-storable-here) (422): Thermo accepts only formation_298k enthalpies.
 - [`enthalpy_reference_kind_unrecognized`](REFUSAL_CODES.md#c-enthalpy-reference-kind-unrecognized) (422): '{reference}' is not a recognized enthalpy_reference_kind -- did you mean '{canonical}'?
 - [`thermo_declaration_invalid`](REFUSAL_CODES.md#c-thermo-declaration-invalid) (422): thermodynamic_target.kind {kind} is not recognised; use {' or '.join((repr(member.value) for member in ThermoTargetKind))}.
-- [`thermo_target_required`](REFUSAL_CODES.md#c-thermo-target-required) (422): A thermo record must state thermodynamic_target; it is never defaulted or inferred.
 - [`thermo_statmech_owner_mismatch`](REFUSAL_CODES.md#c-thermo-statmech-owner-mismatch) (422)
 - [`applied_energy_correction_source_calculation_owner_mismatch`](REFUSAL_CODES.md#c-applied-energy-correction-source-calculation-owner-mismatch) (422)
+- [`thermo_declared_by_record_incoherent`](REFUSAL_CODES.md#c-thermo-declared-by-record-incoherent) (422): A target declared by chemkin_format needs phase gas and a NASA-7 block on the record; this record has phase {phase} and {'a' if…
+- [`thermo_declared_by_target_incoherent`](REFUSAL_CODES.md#c-thermo-declared-by-target-incoherent) (422): A target declared by chemkin_format must be equilibrium_ensemble, not {kind}: the CHEMKIN format defines the standard ideal-gas ensemble…
 
 ### Routes
 
@@ -3742,7 +3755,7 @@ Unknown keys are refused. Non-finite numbers (NaN, Infinity) are refused.
 | `rights` | [`DepositRights`](#m-depositrights) \| null | no
 | `existing_statmech_id` | integer \| null | no |  |  | > 0
 | `energy_level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) \| null | no
-| `thermodynamic_target` | [`ThermoTargetDeclaration`](#m-thermotargetdeclaration) | yes |  |  |  | What the values describe. Required; never defaulted or inferred.
+| `thermodynamic_target` | [`ThermoTargetDeclaration`](#m-thermotargetdeclaration) \| null | no |  |  |  | What the values describe. Optional: when absent the record is accepted with a warning and cannot be approved. Never defaulted or inferred.
 | `protocol` | [`ThermoProtocolDeclaration`](#m-thermoprotocoldeclaration) \| null | no |  |  |  | How the values were produced (see ThermoProtocolDeclaration). Never inferred or defaulted.
 | `h298_kj_mol` | number \| null | no |  | kJ/mol
 | `s298_j_mol_k` | number \| null | no |  | J/(mol*K)
@@ -3785,7 +3798,6 @@ Nested models (80; fields and rules in the [model reference](#model-reference)):
 
 ### Rules the payload model enforces
 
-- **ThermoUploadRequest.require_thermodynamic_target** (model, before; can refuse via `require_thermo_target`): Refuse an omitted or null target.
 - **ThermoUploadRequest.normalize_text_fields** (model, after): applies `normalize_optional_text` to `note`: Trim optional text inputs and collapse blank strings to None.
 - **ThermoUploadRequest.apply_computed_origin_defaults** (model, after):
 
@@ -3898,7 +3910,8 @@ Nested models (80; fields and rules in the [model reference](#model-reference)):
 - [`assert_geometry_composition_matches_identity`](#k-assert-geometry-composition-matches-identity) (block)
 - [`assert_geometry_isotopes_match_identity`](#k-assert-geometry-isotopes-match-identity) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
-- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (block)
+- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (warn)
+- [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
 - [`term_symbol_warnings`](#k-term-symbol-warnings) (warn)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)
 - [`assert_enthalpy_reference`](#k-assert-enthalpy-reference) (block)
@@ -3925,7 +3938,7 @@ Nested models (80; fields and rules in the [model reference](#model-reference)):
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
 - [Code group 4d199d](#cg-4d199d): [`applied_energy_correction_source_key_undeclared`](REFUSAL_CODES.md#c-applied-energy-correction-source-key-undeclared), returned on 5 surfaces
 - [Code group 0898ca](#cg-0898ca): [`conformer_key_undeclared`](REFUSAL_CODES.md#c-conformer-key-undeclared), returned on 5 surfaces
-- [Code group 2f985e](#cg-2f985e): 23 codes, returned on 4 surfaces
+- [Code group 2f985e](#cg-2f985e): 21 codes, returned on 4 surfaces
 - [Code group 227dd0](#cg-227dd0): [`thermo_statmech_owner_mismatch`](REFUSAL_CODES.md#c-thermo-statmech-owner-mismatch), returned on 2 surfaces
 
 ### Minimal valid example
@@ -4483,14 +4496,14 @@ Payload model `app.schemas.workflows.contribution_bundle.ContributionBundle`; JS
 
 ### Will be refused if
 
-- [`enthalpy_declaration_absent`](REFUSAL_CODES.md#c-enthalpy-declaration-absent) (422): Enthalpy content requires enthalpy_reference_kind.
 - [`enthalpy_declaration_without_content`](REFUSAL_CODES.md#c-enthalpy-declaration-without-content) (422): enthalpy_reference_kind declares a quantity this thermo record does not carry.
 - [`enthalpy_quantity_not_storable_here`](REFUSAL_CODES.md#c-enthalpy-quantity-not-storable-here) (422): Thermo accepts only formation_298k enthalpies.
 - [`enthalpy_reference_kind_unrecognized`](REFUSAL_CODES.md#c-enthalpy-reference-kind-unrecognized) (422): '{reference}' is not a recognized enthalpy_reference_kind -- did you mean '{canonical}'?
 - [`thermo_declaration_invalid`](REFUSAL_CODES.md#c-thermo-declaration-invalid) (422): thermodynamic_target.kind {kind} is not recognised; use {' or '.join((repr(member.value) for member in ThermoTargetKind))}.
-- [`thermo_target_required`](REFUSAL_CODES.md#c-thermo-target-required) (422): A thermo record must state thermodynamic_target; it is never defaulted or inferred.
 - [`thermo_statmech_owner_mismatch`](REFUSAL_CODES.md#c-thermo-statmech-owner-mismatch) (422)
 - [`kinetics_declaration_contradicts_record`](REFUSAL_CODES.md#c-kinetics-declaration-contradicts-record) (422): protocol.method_kind 'experimental' contradicts the record's scientific_origin {facts.scientific_origin}.
+- [`kinetics_determination_mismatch`](REFUSAL_CODES.md#c-kinetics-determination-mismatch) (422): {field} names {what} that does not belong to this record's reaction.
+- [`kinetics_energy_level_contradiction`](REFUSAL_CODES.md#c-kinetics-energy-level-contradiction) (422): kinetics: the declared spin treatment ({declared_spin}) differs from the linked energies' ({', '.join(sorted(reference))}), and every…
 
 ### Routes
 
@@ -4642,7 +4655,8 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 - [`assert_geometry_composition_matches_identity`](#k-assert-geometry-composition-matches-identity) (block)
 - [`assert_geometry_isotopes_match_identity`](#k-assert-geometry-isotopes-match-identity) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
-- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (block)
+- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (warn)
+- [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
 - [`term_symbol_warnings`](#k-term-symbol-warnings) (warn)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)
 - [`assert_enthalpy_reference`](#k-assert-enthalpy-reference) (block)
@@ -4674,7 +4688,7 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 - [Code group 4c0c71](#cg-4c0c71): 4 codes, returned on 6 surfaces
 - [Code group 4d199d](#cg-4d199d): [`applied_energy_correction_source_key_undeclared`](REFUSAL_CODES.md#c-applied-energy-correction-source-key-undeclared), returned on 5 surfaces
 - [Code group 0898ca](#cg-0898ca): [`conformer_key_undeclared`](REFUSAL_CODES.md#c-conformer-key-undeclared), returned on 5 surfaces
-- [Code group 2f985e](#cg-2f985e): 23 codes, returned on 4 surfaces
+- [Code group 2f985e](#cg-2f985e): 21 codes, returned on 4 surfaces
 - [Code group ea0935](#cg-ea0935): [`kinetics_bath_gas_mole_fraction_sum`](REFUSAL_CODES.md#c-kinetics-bath-gas-mole-fraction-sum), returned on 4 surfaces
 - [Code group 4aa549](#cg-4aa549): 18 codes, returned on 3 surfaces
 - [Code group 505019](#cg-505019): 3 codes, returned on 2 surfaces
@@ -5586,7 +5600,7 @@ Unknown keys are refused. Non-finite numbers (NaN, Infinity) are refused.
 | `reference_pressure_bar` | number \| null | no |  | bar | > 0 | Standard-state reference pressure, in bar, that the entropy (and any Gibbs energy) was computed or reported at. Never defaulted, for any scientific_origin: an omitted value is stored as not stated. 1 atm is 1.01325 bar, not 1.0.
 | `enthalpy_formation_0k_kj_mol` | number \| null | no |  | kJ/mol
 | `enthalpy_formation_0k_uncertainty_kj_mol` | number \| null | no |  | kJ/mol | >= 0
-| `thermodynamic_target` | [`ThermoTargetDeclaration`](#m-thermotargetdeclaration) | yes |  |  |  | What the values describe. Required; never defaulted or inferred.
+| `thermodynamic_target` | [`ThermoTargetDeclaration`](#m-thermotargetdeclaration) \| null | no |  |  |  | What the values describe. Optional: when absent the record is accepted with a warning and cannot be approved. Never defaulted or inferred.
 | `protocol` | [`ThermoProtocolDeclaration`](#m-thermoprotocoldeclaration) \| null | no |  |  |  | How the values were produced (see ThermoProtocolDeclaration). Never inferred or defaulted.
 | `literature` | [`LiteratureUploadRequest`](#m-literatureuploadrequest) \| null | no |  |  |  | Optional literature provenance for this thermo.
 | `software_release` | [`SoftwareReleaseRef`](#m-softwarereleaseref) \| null | no |  |  |  | Optional analysis-code provenance. Overrides the bundle-level ``analysis_software_release`` for this species.
@@ -5603,7 +5617,6 @@ Unknown keys are refused. Non-finite numbers (NaN, Infinity) are refused.
 | `energy_level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) \| null | no |  |  |  | Optional depositor-declared level of theory the record's energy is claimed to stand at. Checked against the resolved role links, then stored as declared and read back as ``levels.declared_energy``.
 | `note` | string \| null | no |  |  |  | Optional note.
 
-- **BundleThermoIn.require_thermodynamic_target** (model, before; can refuse via `require_thermo_target`): Refuse an omitted or null target.
 - **BundleThermoIn.validate_bundle_references_are_local_keys** (model, after; can refuse): A bundle names its conformer and calculations by local key, never by public ref.
 - **BundleThermoIn.apply_computed_state_defaults** (model, after):
 
@@ -9476,7 +9489,7 @@ Unknown keys are refused. Non-finite numbers (NaN, Infinity) are refused.
 | `reference_pressure_bar` | number \| null | no |  | bar | > 0 | Standard-state reference pressure, in bar, that the entropy (and any Gibbs energy) was computed or reported at. Never defaulted, for any scientific_origin: an omitted value is stored as not stated. 1 atm is 1.01325 bar, not 1.0.
 | `enthalpy_formation_0k_kj_mol` | number \| null | no |  | kJ/mol
 | `enthalpy_formation_0k_uncertainty_kj_mol` | number \| null | no |  | kJ/mol | >= 0
-| `thermodynamic_target` | [`ThermoTargetDeclaration`](#m-thermotargetdeclaration) | yes |  |  |  | What the values describe. Required; never defaulted or inferred.
+| `thermodynamic_target` | [`ThermoTargetDeclaration`](#m-thermotargetdeclaration) \| null | no |  |  |  | What the values describe. Optional: when absent the record is accepted with a warning and cannot be approved. Never defaulted or inferred.
 | `protocol` | [`ThermoProtocolDeclaration`](#m-thermoprotocoldeclaration) \| null | no |  |  |  | How the values were produced (see ThermoProtocolDeclaration). Never inferred or defaulted.
 | `literature` | [`LiteratureUploadRequest`](#m-literatureuploadrequest) \| null | no
 | `software_release` | [`SoftwareReleaseRef`](#m-softwarereleaseref) \| null | no
@@ -9494,7 +9507,6 @@ Unknown keys are refused. Non-finite numbers (NaN, Infinity) are refused.
 | `applied_energy_corrections` | array of [`AppliedEnergyCorrectionInBundle`](#m-appliedenergycorrectioninbundle) | no | `[]`
 | `energy_level_of_theory` | [`LevelOfTheoryRef`](#m-leveloftheoryref) \| null | no
 
-- **ThermoInBundle.require_thermodynamic_target** (model, before; can refuse via `require_thermo_target`): Refuse an omitted or null target.
 - **ThermoInBundle.validate_bundle_references_are_local_keys** (model, after; can refuse): A bundle names its conformer and calculations by local key, never by public ref.
 - **ThermoInBundle.apply_computed_state_defaults** (model, after):
 
@@ -10192,7 +10204,7 @@ Enums with more than 8 values, linked from the fields that take them.
 
 ## Refusal code reference
 
-The per-code reference (255 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
+The per-code reference (253 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
 
 ## Write routes that are not producer surfaces
 

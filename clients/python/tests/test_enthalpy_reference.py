@@ -14,9 +14,10 @@ REFERENCE = "formation_298k"
                     **{f"{p}{i}": 1 for p in ("a", "b") for i in range(1, 8)}}},
     {"point_table": [{"temperature_k": 400, "h_kj_mol": 0}]},
 ])
-def test_builder_refuses_missing_reference(kwargs):
-    with pytest.raises(TCKDBBuilderValidationError, match="enthalpy_declaration_absent"):
-        Thermo(**kwargs, thermodynamic_target="equilibrium_ensemble")
+def test_builder_sends_a_missing_reference_as_null(kwargs):
+    undeclared = Thermo(**kwargs, thermodynamic_target="equilibrium_ensemble")
+    assert undeclared.enthalpy_reference_kind is None
+    assert undeclared.to_payload()["enthalpy_reference_kind"] is None
     builder = Thermo(**kwargs, enthalpy_reference_kind=REFERENCE, thermodynamic_target="equilibrium_ensemble")
     assert builder.enthalpy_reference_kind == REFERENCE
 
@@ -25,8 +26,8 @@ def test_builder_treats_point_gibbs_as_enthalpy_content():
     """A tabulated G is H - T*S on the record's enthalpy zero, so it needs
     the declaration a point H needs -- and satisfies it."""
     points = [{"temperature_k": 300.0, "s_j_mol_k": 188.9, "g_kj_mol": -298.5}]
-    with pytest.raises(TCKDBBuilderValidationError, match="^enthalpy_declaration_absent: "):
-        Thermo.points(points, enthalpy_reference_kind=None, thermodynamic_target="equilibrium_ensemble")
+    undeclared = Thermo.points(points, enthalpy_reference_kind=None, thermodynamic_target="equilibrium_ensemble")
+    assert undeclared.enthalpy_reference_kind is None
     assert Thermo.points(points, thermodynamic_target="equilibrium_ensemble").enthalpy_reference_kind == REFERENCE
     builder = Thermo.points(points, enthalpy_reference_kind=REFERENCE, thermodynamic_target="equilibrium_ensemble")
     assert builder.enthalpy_reference_kind == REFERENCE

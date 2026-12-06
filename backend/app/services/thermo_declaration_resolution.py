@@ -1,7 +1,7 @@
 """Resolve and enforce a thermo record's target and protocol declarations.
 
 A depositor declares, on a thermo record, what its values describe
-(``thermodynamic_target``, required) and may declare how they were produced
+(``thermodynamic_target``) and may declare how they were produced
 (``protocol``); the wire
 shapes and the self-contradiction rules live in
 :mod:`tckdb_schemas.thermo_declarations`. This module is the half that needs a
@@ -38,6 +38,10 @@ from typing import Any
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from tckdb_schemas.enthalpy_reference import (
+    W_THERMO_ENTHALPY_REFERENCE_NOT_STATED,
+    enthalpy_reference_not_stated,
+)
 from tckdb_schemas.local_key_codes import (
     W_CALCULATION_KEY_UNDECLARED,
     W_CONFORMER_KEY_UNDECLARED,
@@ -48,12 +52,14 @@ from tckdb_schemas.thermo_declarations import (
     W_THERMO_PROTOCOL_VERSION_UNSUPPORTED,
     W_THERMO_TARGET_GROUP_NOT_ALLOWED,
     W_THERMO_TARGET_GROUP_REQUIRED,
-    W_THERMO_TARGET_REQUIRED,
+    W_THERMO_TARGET_NOT_STATED,
     StoredThermoProtocolDeclaration,
     ThermoProtocolDeclaration,
     thermo_declaration_error,
+    thermo_target_not_stated,
     version_is_supported,
 )
+from tckdb_schemas.upload_warning import UploadWarning
 
 from app.api.error_contract import CodedValueError
 from app.api.server_faults import caller_input
@@ -94,6 +100,7 @@ __all__ = [
     "assert_thermo_declaration",
     "assert_thermo_declaration_columns",
     "resolve_thermo_declarations",
+    "thermo_declaration_warnings",
 ]
 
 
@@ -105,6 +112,27 @@ class ResolvedThermoDeclarations:
     target_conformer_group_id: int | None = None
     protocol_declaration: dict[str, Any] | None = None
     thermodynamic_target_declared_by: ThermoDeclarationSource = ThermoDeclarationSource.depositor
+
+
+def thermo_declaration_warnings(payload: object, *, field_prefix: str = "") -> list[UploadWarning]:
+    """The warnings for a thermo payload that leaves out its target or its enthalpy reference.
+
+    ``thermo_target_not_stated`` for a missing ``thermodynamic_target``, ``thermo_enthalpy_reference_not_stated`` for
+    enthalpy values with no ``enthalpy_reference_kind``. The record is accepted with its column NULL and cannot be
+    approved until the field is stated. The messages come from the codes alone.
+    """
+    warnings: list[UploadWarning] = []
+    if thermo_target_not_stated(payload):
+        warnings.append(
+            UploadWarning.from_code(field=f"{field_prefix}thermodynamic_target", code=W_THERMO_TARGET_NOT_STATED)
+        )
+    if enthalpy_reference_not_stated(payload):
+        warnings.append(
+            UploadWarning.from_code(
+                field=f"{field_prefix}enthalpy_reference_kind", code=W_THERMO_ENTHALPY_REFERENCE_NOT_STATED
+            )
+        )
+    return warnings
 
 
 def assert_thermo_declaration(payload: object) -> None:
@@ -363,19 +391,17 @@ def assert_thermo_declaration_columns(
     :returns: The protocol declaration in its canonical stored form (``None``
         when there is none): what the caller writes, so a declaration that
         reached here as a loose dict is stored validated, not as handed over.
-    :raises CodedValueError: no target, a group without a ``single_conformer`` target, a
+    :raises CodedValueError: a group without a target or with an ``equilibrium_ensemble`` target, a
         ``single_conformer`` target without a group, a group owned by another
         species entry, a protocol whose version is unsupported or whose shape is
         invalid, or a supporting calculation owned by another species entry.
     """
-    if thermodynamic_target_kind is None:
-        raise CodedValueError(
-            W_THERMO_TARGET_REQUIRED,
-            "A thermo record must state thermodynamic_target; it is never defaulted or inferred.",
-            context={"field": "thermodynamic_target"},
-            message_prefix=False,
-        )
-    kind = ThermoTargetKind(getattr(thermodynamic_target_kind, "value", thermodynamic_target_kind))
+    # An unstated target (None) is accepted and warned about; a group still needs a target to belong to.
+    kind = (
+        None
+        if thermodynamic_target_kind is None
+        else ThermoTargetKind(getattr(thermodynamic_target_kind, "value", thermodynamic_target_kind))
+    )
     if kind is ThermoTargetKind.single_conformer and target_conformer_group_id is None:
         raise CodedValueError(
             W_THERMO_TARGET_GROUP_REQUIRED,

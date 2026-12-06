@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 49 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
-| `warn` | 28 | Accepts the payload and records a machine-readable warning. |
+| `block` | 48 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `warn` | 30 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 8 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **93** | |
+| **total** | **94** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 50 | the `code` field of the 422 error body — a client can branch on it |
-| `upload_warning` | 29 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+| `error_envelope` | 49 | the `code` field of the 422 error body — a client can branch on it |
+| `upload_warning` | 31 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 11 | *nothing carries a code* |
-| **total** | **93** | |
+| **total** | **94** | |
 
 ## Recorded divergences
 
@@ -1297,12 +1297,12 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## Enthalpy reference
 
-### 71. A thermo record that carries an enthalpy declares that it is the standard enthalpy of formation at 298.15 K, the only accepted reference, and a record without enthalpy content declares none.
+### 71. An enthalpy reference a thermo record declares is the standard enthalpy of formation at 298.15 K, the only accepted reference, and a record without enthalpy content declares none.
 
 | Field | Value |
 | --- | --- |
 | **Tier** | `block` |
-| **Code** | `enthalpy_declaration_absent`, `enthalpy_reference_kind_unrecognized`, `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here` |
+| **Code** | `enthalpy_reference_kind_unrecognized`, `enthalpy_declaration_without_content`, `enthalpy_quantity_not_storable_here` |
 | **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
 
 **Enforced at.**
@@ -1661,16 +1661,33 @@ Checks whose guarantee is narrower than their name suggests.
 
 | Field | Value |
 | --- | --- |
-| **Tier** | `block` |
-| **Code** | `thermo_target_required` |
-| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+| **Tier** | `warn` |
+| **Code** | `thermo_target_not_stated` |
+| **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 
 **Enforced at.**
 
 - `thermo_declaration_error` — `schemas/python/tckdb-schemas/tckdb_schemas/thermo_declarations.py::thermo_declaration_error`
+- `thermo_declaration_warnings` — `backend/app/services/thermo_declaration_resolution.py::thermo_declaration_warnings`
 - `assert_thermo_declaration_columns` — `backend/app/services/thermo_declaration_resolution.py::assert_thermo_declaration_columns`
 
-**Escape hatch.** None; declare equilibrium_ensemble or single_conformer.
+**Escape hatch.** State equilibrium_ensemble or single_conformer.
+
+## Enthalpy reference of a record
+
+### 94. A thermo record that carries enthalpy values states which enthalpy reference they use, and the reference is never defaulted or inferred.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `warn` |
+| **Code** | `thermo_enthalpy_reference_not_stated` |
+| **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+
+**Enforced at.**
+
+- `thermo_declaration_warnings` — `backend/app/services/thermo_declaration_resolution.py::thermo_declaration_warnings`
+
+**Escape hatch.** State `formation_298k` when the source states that convention.
 
 ---
 

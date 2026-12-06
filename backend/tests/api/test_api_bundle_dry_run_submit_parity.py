@@ -165,11 +165,6 @@ def _wigner(ts_ref: str) -> dict:
 REFUSED: dict[str, tuple[Callable[[Session], dict], int, str]] = {
     # app/workflows/thermo.py assert_enthalpy_reference, called first in
     # persist_thermo_upload -- the gap this parity check covers.
-    "thermo_enthalpy_declaration_absent": (
-        lambda _s: _thermo(enthalpy_reference_kind=None),
-        422,
-        "enthalpy_declaration_absent",
-    ),
     # Same shared rule, the other direction: a declaration with nothing
     # to declare (entropy-only record).
     "thermo_enthalpy_declaration_without_content": (
@@ -479,21 +474,24 @@ def _counts(session) -> dict[str, int]:
 # ---------------------------------------------------------------------------
 
 
-def test_dry_run_refuses_an_undeclared_enthalpy_as_submit_does(client) -> None:
+def test_dry_run_warns_of_an_undeclared_enthalpy_as_submit_does(client) -> None:
     bundle = _thermo(enthalpy_reference_kind=None)
 
     dry = client.post(DRY_RUN, json=bundle)
     assert dry.status_code == 200, dry.text
-    errors = _dry_run_errors(dry.json())
-    assert [e["code"] for e in errors] == ["enthalpy_declaration_absent"]
-    assert errors[0]["field"] == "enthalpy_reference_kind"
-    assert dry.json()["bundle_valid"] is False
-    assert dry.json()["summary"]["errors"] >= 1
+    assert _dry_run_errors(dry.json()) == []
+    assert dry.json()["bundle_valid"] is True
+    (dry_warning,) = [
+        m for m in dry.json()["messages"] if m["level"] == "warning" and m["code"] == "thermo_enthalpy_reference_not_stated"
+    ]
+    assert dry_warning["field"].endswith("enthalpy_reference_kind")
 
     sub = client.post(SUBMIT, json=bundle)
-    assert sub.status_code == 422, sub.text
-    assert sub.json()["code"] == "enthalpy_declaration_absent"
-    assert errors[0]["message"] == sub.json()["detail"]
+    assert sub.status_code == 201, sub.text
+    (sub_warning,) = [
+        m for m in sub.json()["messages"] if m["level"] == "warning" and m["code"] == "thermo_enthalpy_reference_not_stated"
+    ]
+    assert (dry_warning["field"], dry_warning["message"]) == (sub_warning["field"], sub_warning["message"])
 
 
 def test_dry_run_previews_reuse_of_the_reaction_stored_the_other_way_round(client) -> None:
@@ -587,7 +585,7 @@ def test_dry_run_verdict_comes_from_submit_itself(client, monkeypatch) -> None:
 
     def _refuse(*_args, **_kwargs):
         raise CodedValueError(
-            "enthalpy_declaration_absent",
+            "enthalpy_declaration_without_content",
             "sentinel 577: refused by the replaced submit workflow",
             message_prefix=False,
         )
@@ -601,7 +599,7 @@ def test_dry_run_verdict_comes_from_submit_itself(client, monkeypatch) -> None:
     assert dry.status_code == 200, dry.text
     assert [(e["code"], e["message"]) for e in _dry_run_errors(dry.json())] == [
         (
-            "enthalpy_declaration_absent",
+            "enthalpy_declaration_without_content",
             "sentinel 577: refused by the replaced submit workflow",
         )
     ]

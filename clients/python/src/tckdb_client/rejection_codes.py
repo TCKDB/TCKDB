@@ -171,7 +171,6 @@ class RejectionCode(str, Enum):
     ENERGY_CORRECTION_SCHEME_SOFTWARE_ALREADY_SET = "energy_correction_scheme_software_already_set"
     ENERGY_CORRECTION_SCHEME_WORKFLOW_TOOL_RELEASE_ALREADY_SET = "energy_correction_scheme_workflow_tool_release_already_set"
     ENERGY_TRANSFER_SCOPE_COLUMNS_DISAGREE = "energy_transfer_scope_columns_disagree"
-    ENTHALPY_DECLARATION_ABSENT = "enthalpy_declaration_absent"
     ENTHALPY_DECLARATION_WITHOUT_CONTENT = "enthalpy_declaration_without_content"
     ENTHALPY_QUANTITY_NOT_STORABLE_HERE = "enthalpy_quantity_not_storable_here"
     ENTHALPY_REFERENCE_KIND_UNRECOGNIZED = "enthalpy_reference_kind_unrecognized"
@@ -464,7 +463,6 @@ class RejectionCode(str, Enum):
     THERMO_TARGET_GROUP_NOT_ALLOWED = "thermo_target_group_not_allowed"
     THERMO_TARGET_GROUP_OWNER_MISMATCH = "thermo_target_group_owner_mismatch"
     THERMO_TARGET_GROUP_REQUIRED = "thermo_target_group_required"
-    THERMO_TARGET_REQUIRED = "thermo_target_required"
     THERMOML_DOI_CONFLICT = "thermoml_doi_conflict"
     THERMOML_FILE_TOO_LARGE = "thermoml_file_too_large"
     THERMOML_INVALID_BASE64 = "thermoml_invalid_base64"
@@ -599,7 +597,6 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.ELECTRONIC_STATE_LABEL_INVALID,
         RejectionCode.ENERGY_CORRECTION_SCHEME_FREQUENCY_LEVEL_NOT_APPLICABLE,
         RejectionCode.ENERGY_CORRECTION_SCHEME_FREQUENCY_LEVEL_WITHOUT_ENERGY_LEVEL,
-        RejectionCode.ENTHALPY_DECLARATION_ABSENT,
         RejectionCode.ENTHALPY_DECLARATION_WITHOUT_CONTENT,
         RejectionCode.ENTHALPY_QUANTITY_NOT_STORABLE_HERE,
         RejectionCode.ENTHALPY_REFERENCE_KIND_UNRECOGNIZED,
@@ -834,7 +831,6 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.THERMO_TARGET_GROUP_NOT_ALLOWED,
         RejectionCode.THERMO_TARGET_GROUP_OWNER_MISMATCH,
         RejectionCode.THERMO_TARGET_GROUP_REQUIRED,
-        RejectionCode.THERMO_TARGET_REQUIRED,
         RejectionCode.THERMOML_DOI_CONFLICT,
         RejectionCode.THERMOML_FILE_TOO_LARGE,
         RejectionCode.THERMOML_INVALID_BASE64,
@@ -1024,7 +1020,6 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.ENERGY_CORRECTION_SCHEME_SOFTWARE_ALREADY_SET: frozenset({409}),
     RejectionCode.ENERGY_CORRECTION_SCHEME_WORKFLOW_TOOL_RELEASE_ALREADY_SET: frozenset({409}),
     RejectionCode.ENERGY_TRANSFER_SCOPE_COLUMNS_DISAGREE: frozenset({409}),
-    RejectionCode.ENTHALPY_DECLARATION_ABSENT: frozenset({422}),
     RejectionCode.ENTHALPY_DECLARATION_WITHOUT_CONTENT: frozenset({422}),
     RejectionCode.ENTHALPY_QUANTITY_NOT_STORABLE_HERE: frozenset({422}),
     RejectionCode.ENTHALPY_REFERENCE_KIND_UNRECOGNIZED: frozenset({422}),
@@ -1317,7 +1312,6 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.THERMO_TARGET_GROUP_NOT_ALLOWED: frozenset({422}),
     RejectionCode.THERMO_TARGET_GROUP_OWNER_MISMATCH: frozenset({422}),
     RejectionCode.THERMO_TARGET_GROUP_REQUIRED: frozenset({422}),
-    RejectionCode.THERMO_TARGET_REQUIRED: frozenset({422}),
     RejectionCode.THERMOML_DOI_CONFLICT: frozenset({422}),
     RejectionCode.THERMOML_FILE_TOO_LARGE: frozenset({422}),
     RejectionCode.THERMOML_INVALID_BASE64: frozenset({422}),

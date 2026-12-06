@@ -107,8 +107,6 @@ def test_enthalpy_content_without_a_reference_has_the_reference_gap(db_session, 
 
 
 def test_a_scalar_enthalpy_without_a_reference_has_the_reference_gap(db_session) -> None:
-    # The guard trigger refuses this on a write; a row from before it can still be read.
-    db_session.execute(text("ALTER TABLE thermo DISABLE TRIGGER trg_guard_thermo_enthalpy_reference"))
     thermo = _thermo(db_session, h298=-12.0)
     assert _gaps(db_session, thermo) == (REFERENCE,)
 
@@ -163,7 +161,7 @@ def test_gaps_are_read_from_the_record_not_from_its_warnings(db_session) -> None
     store_deposit_warnings(
         db_session,
         None,
-        [UploadWarning(field="thermodynamic_target", code="thermo_target_required", message="A target is required.")],
+        [UploadWarning(field="thermodynamic_target", code="thermo_target_not_stated", message="No target is stated.")],
         targets=[RecordRef(T.thermo, clean.id)],
         mark_checked=False,
     )

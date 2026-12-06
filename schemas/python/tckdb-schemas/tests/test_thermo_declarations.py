@@ -20,12 +20,12 @@ from tckdb_schemas.thermo_declarations import (
     W_THERMO_PROTOCOL_VERSION_UNSUPPORTED,
     W_THERMO_TARGET_GROUP_NOT_ALLOWED,
     W_THERMO_TARGET_GROUP_REQUIRED,
-    W_THERMO_TARGET_REQUIRED,
     StoredThermoProtocolDeclaration,
     ThermoProtocolDeclaration,
     ThermoTargetDeclaration,
     thermo_declaration_error,
     thermo_target_error,
+    thermo_target_not_stated,
 )
 
 GROUP_REF = "cg_" + "a" * 26
@@ -229,10 +229,13 @@ def test_the_shared_rule_judges_a_payload_that_skipped_validation():
         {"thermodynamic_target": ThermoTargetDeclaration.model_construct(kind=ThermoTargetKind.single_conformer)}
     )
     assert code == W_THERMO_TARGET_GROUP_REQUIRED
-    code, _ = thermo_declaration_error({})
-    assert code == W_THERMO_TARGET_REQUIRED
-    code, _ = thermo_declaration_error({"protocol": G4, "thermodynamic_target": None})
-    assert code == W_THERMO_TARGET_REQUIRED
+    assert thermo_declaration_error({}) is None
+    assert thermo_declaration_error({"protocol": G4, "thermodynamic_target": None}) is None
+    assert thermo_target_not_stated({}) and thermo_target_not_stated({"thermodynamic_target": None})
+    assert not thermo_target_not_stated({"thermodynamic_target": EQUILIBRIUM})
+    unsupported = ThermoProtocolDeclaration.model_construct(version=99)
+    code, _ = thermo_declaration_error({"protocol": unsupported, "thermodynamic_target": None})
+    assert code == W_THERMO_PROTOCOL_VERSION_UNSUPPORTED
     assert thermo_declaration_error({"protocol": G4, "thermodynamic_target": {"kind": "equilibrium_ensemble"}}) is None
 
 
@@ -251,12 +254,9 @@ def _state(**extra):
 
 
 @pytest.mark.parametrize("payload", [{}, {"thermodynamic_target": None}], ids=["absent", "null"])
-def test_a_block_without_a_target_is_refused_with_its_code(payload):
-    with pytest.raises(ValidationError) as caught:
-        ThermoStateFields.model_validate({"scientific_origin": "computed", **payload})
-    (error,) = caught.value.errors()
-    assert error["ctx"]["error"].code == "thermo_target_required"
-    assert error["ctx"]["error"].context == {"field": "thermodynamic_target"}
+def test_a_block_without_a_target_is_accepted_and_states_none(payload):
+    state = ThermoStateFields.model_validate({"scientific_origin": "computed", **payload})
+    assert state.thermodynamic_target is None
 
 
 def test_a_bundle_block_carries_both_declarations_and_leaves_the_protocol_null_when_omitted():
@@ -354,3 +354,33 @@ def test_chemkin_format_needs_gas_and_a_nasa_block():
     # Another source is not judged by this rule.
     plain = {**ok, "thermodynamic_target": {"kind": "equilibrium_ensemble"}, "phase": "liquid", "nasa": None}
     assert thermo_declaration_error(plain) is None
+
+
+# ---------------------------------------------------------------------------
+# a block that states no target
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("model", ["ThermoStateFields", "ThermoInBundle", "BundleThermoIn"])
+def test_every_bundle_thermo_model_validates_with_the_target_omitted(model):
+    from tckdb_schemas.thermo import ThermoStateFields
+    from tckdb_schemas.workflows.computed_reaction_upload import BundleThermoIn
+    from tckdb_schemas.workflows.computed_species_upload import ThermoInBundle
+
+    cls = {"ThermoStateFields": ThermoStateFields, "ThermoInBundle": ThermoInBundle, "BundleThermoIn": BundleThermoIn}[model]
+    block = {"scientific_origin": "computed", **({} if model == "ThermoStateFields" else {"s298_j_mol_k": 188.8})}
+
+    assert cls.model_validate(block).thermodynamic_target is None
+    assert cls.model_validate({**block, "thermodynamic_target": None}).thermodynamic_target is None
+
+
+def test_a_protocol_is_judged_even_when_no_target_is_stated():
+    unsupported = {"version": 2, "recipe": {"name": "g4"}}
+
+    assert thermo_declaration_error({"protocol": unsupported})[0] == W_THERMO_PROTOCOL_VERSION_UNSUPPORTED
+    assert thermo_declaration_error({"protocol": {"version": 1, "recipe": {"name": "g4"}}}) is None
+
+
+def test_a_target_that_is_present_is_still_judged_against_itself():
+    code, _ = thermo_declaration_error({"thermodynamic_target": {"kind": "single_conformer"}})
+    assert code == W_THERMO_TARGET_GROUP_REQUIRED

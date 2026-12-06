@@ -37,10 +37,10 @@ from tckdb_schemas.composite_total import (
     assert_composite_total_recomputes,
 )
 from tckdb_schemas.enthalpy_reference import (
-    W_ENTHALPY_DECLARATION_ABSENT,
     W_ENTHALPY_DECLARATION_WITHOUT_CONTENT,
     W_ENTHALPY_QUANTITY_NOT_STORABLE_HERE,
     W_ENTHALPY_REFERENCE_KIND_UNRECOGNIZED,
+    W_THERMO_ENTHALPY_REFERENCE_NOT_STATED,
     enthalpy_reference_error,
 )
 from tckdb_schemas.fragments import reaction_atom_map as wire_atom_map
@@ -113,7 +113,7 @@ from tckdb_schemas.stationary_point import (
 from tckdb_schemas.thermo_declarations import (
     W_THERMO_DECLARED_BY_RECORD_INCOHERENT,
     W_THERMO_DECLARED_BY_TARGET_INCOHERENT,
-    W_THERMO_TARGET_REQUIRED,
+    W_THERMO_TARGET_NOT_STATED,
     _declared_by_record_error,
     thermo_declaration_error,
     thermo_target_error,
@@ -1275,15 +1275,13 @@ CHECK_ENTHALPY_STATES_ITS_REFERENCE = ScientificCheck(
     group="Enthalpy reference",
     sort_key=1,
     code=(
-        W_ENTHALPY_DECLARATION_ABSENT,
         W_ENTHALPY_REFERENCE_KIND_UNRECOGNIZED,
         W_ENTHALPY_DECLARATION_WITHOUT_CONTENT,
         W_ENTHALPY_QUANTITY_NOT_STORABLE_HERE,
     ),
     asserts=(
-        "A thermo record that carries an enthalpy declares that it is the standard enthalpy "
-        "of formation at 298.15 K, the only accepted reference, and a record without enthalpy "
-        "content declares none."
+        "An enthalpy reference a thermo record declares is the standard enthalpy of formation at "
+        "298.15 K, the only accepted reference, and a record without enthalpy content declares none."
     ),
     tier=CheckTier.block,
     channel=CodeChannel.error_envelope,
@@ -1295,6 +1293,20 @@ CHECK_ENTHALPY_STATES_ITS_REFERENCE = ScientificCheck(
         "Declare ``formation_298k`` when the source states that convention, or deposit increments and "
         "absolute enthalpies through the molecular property observation route."
     ),
+)
+
+CHECK_ENTHALPY_CONTENT_STATES_ITS_REFERENCE = ScientificCheck(
+    group="Enthalpy reference of a record",
+    sort_key=1,
+    code=W_THERMO_ENTHALPY_REFERENCE_NOT_STATED,
+    asserts=(
+        "A thermo record that carries enthalpy values states which enthalpy reference they use, and the "
+        "reference is never defaulted or inferred."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(thermo_declaration_resolution.thermo_declaration_warnings),),
+    escape_hatch="State ``formation_298k`` when the source states that convention.",
 )
 
 # ---------------------------------------------------------------------------
@@ -1521,18 +1533,19 @@ CHECK_SCF_STABILITY_SOURCE_IS_COMPARABLE = ScientificCheck(
 CHECK_A_THERMO_RECORD_STATES_ITS_THERMODYNAMIC_TARGET = ScientificCheck(
     group="Thermodynamic target of a record",
     sort_key=1,
-    code=W_THERMO_TARGET_REQUIRED,
+    code=W_THERMO_TARGET_NOT_STATED,
     asserts=(
         "A thermo record states what its values describe, the species' thermally equilibrated conformer "
         "ensemble or one named conformer, and the target is never defaulted or inferred."
     ),
-    tier=CheckTier.block,
-    channel=CodeChannel.error_envelope,
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
     enforced_by=(
         PythonCheck(thermo_declaration_error),
+        PythonCheck(thermo_declaration_resolution.thermo_declaration_warnings),
         PythonCheck(thermo_declaration_resolution.assert_thermo_declaration_columns),
     ),
-    escape_hatch="None; declare equilibrium_ensemble or single_conformer.",
+    escape_hatch="State equilibrium_ensemble or single_conformer.",
 )
 
 CHECK_A_FORMAT_DEFINED_THERMO_DECLARATION_DESCRIBES_WHAT_THE_FORMAT_DEFINES = ScientificCheck(

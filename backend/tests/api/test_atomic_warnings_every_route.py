@@ -461,15 +461,14 @@ def test_a_0k_formation_enthalpy_is_energy():
 
 @pytest.mark.parametrize("thermo,carries", ENTHALPY_CASES)
 def test_the_energy_definition_agrees_with_the_schemas_enthalpy_declaration_rule(thermo, carries):
-    """``enthalpy_reference_error`` asks for a declaration exactly when the record has enthalpy content.
+    """The schemas' ``enthalpy_reference_not_stated`` is true exactly when the record has enthalpy content.
 
     The two lists are kept by hand; this pins them together so one cannot grow without the other.
     """
-    from tckdb_schemas.enthalpy_reference import W_ENTHALPY_DECLARATION_ABSENT, enthalpy_reference_error
+    from tckdb_schemas.enthalpy_reference import enthalpy_reference_not_stated
 
     from app.services.atomic_electronic_warnings import thermo_carries_enthalpy
 
-    refusal = enthalpy_reference_error(thermo)
-    schema_says = refusal is not None and refusal[0] == W_ENTHALPY_DECLARATION_ABSENT
+    schema_says = enthalpy_reference_not_stated(thermo)
     assert schema_says is carries
     assert thermo_carries_enthalpy(_namespace(thermo)) is schema_says
