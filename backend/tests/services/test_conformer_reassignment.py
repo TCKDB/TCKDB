@@ -20,9 +20,12 @@ from sqlalchemy.exc import DBAPIError
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
+    CalculationType,
+    EvidenceBasis,
     RecordReviewStatus,
     StatmechModelScopeKind,
     SubmissionRecordType,
+    ThermoCalculationRole,
     ThermoTargetKind,
 )
 from app.db.models.record_review import RecordReview, RecordReviewEvent
@@ -1166,3 +1169,70 @@ def test_a_selection_follows_when_a_provisional_group_is_emptied_by_a_re_file(db
     assert _open_refiles(session) == []
     again = reassign_conformer_groups(session, repair_revision=_REVISION, species_entry_ids=[entry_id])
     assert again.entries_changed == 0, again.summary()
+
+
+# ---------------------------------------------------------------------------
+# The stored evidence basis follows an observation to another group
+# ---------------------------------------------------------------------------
+
+
+def _ensemble_thermo(session, entry, *, energy_observation, freq_observation) -> Thermo:
+    """An ensemble thermo whose energy job is of one observation and whose frequency job is of another."""
+    from tests.services.test_evidence_basis import _calc
+    from tests.services.test_evidence_basis_recheck import _deposit
+
+    thermo = make_thermo_scalar(
+        session, species_entry=entry, thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble
+    )
+    for type_, observation, role in (
+        (CalculationType.sp, energy_observation, ThermoCalculationRole.sp),
+        (CalculationType.freq, freq_observation, ThermoCalculationRole.freq),
+    ):
+        calc = _calc(session, logged=True, type=type_, entry=entry, observation=observation)
+        attach_thermo_source_calculation(session, thermo=thermo, calculation=calc, role=role)
+    _deposit(session, (SubmissionRecordType.thermo, thermo.id))
+    return thermo
+
+
+def test_reassignment_restamps_the_basis_of_a_record_whose_observations_were_merged(db_session) -> None:
+    from tests.services.test_evidence_basis_recheck import _stale, _stored
+
+    session = db_session
+    entry, _groups_, (obs_a, obs_b), _calcs = _seed(
+        session, _NITRO, [with_dihedral(_NITRO, _ARYL, 0.5), with_dihedral(_NITRO, _ARYL, -0.5)], [0, 1]
+    )
+    thermo = _ensemble_thermo(session, entry, energy_observation=obs_a, freq_observation=obs_b)
+    assert _stored(session, SubmissionRecordType.thermo, thermo.id) is EvidenceBasis.partial_calculations
+
+    reassign_conformer_groups(session, repair_revision=_REVISION, species_entry_ids=[entry.id])
+
+    assert _stored(session, SubmissionRecordType.thermo, thermo.id) is EvidenceBasis.calculations_with_outputs
+    assert _stale(session) == []
+
+
+def test_a_live_re_file_restamps_the_basis_of_a_record_whose_observation_moved(db_session) -> None:
+    from tests.services.test_evidence_basis_recheck import _stale, _stored
+
+    session = db_session
+    entry_id, sp, group, smiles, butane, deposit = _owed_refile_scenario(session, blocker="none")
+    opt = session.scalar(
+        select(ConformerObservation.id).where(
+            ConformerObservation.conformer_group_id == group, ConformerObservation.id != sp
+        )
+    )
+    entry = session.get(ConformerGroup, group).species_entry
+    thermo = _ensemble_thermo(
+        session,
+        entry,
+        energy_observation=session.get(ConformerObservation, sp),
+        freq_observation=session.get(ConformerObservation, opt),
+    )
+    assert _stored(session, SubmissionRecordType.thermo, thermo.id) is EvidenceBasis.calculations_with_outputs
+
+    for degrees in (-15.0, -30.0):
+        deposit(session, smiles, [butane(f"opt{degrees}", degrees)])
+
+    session.expire_all()
+    assert session.get(ConformerObservation, sp).conformer_group_id != group
+    assert _stored(session, SubmissionRecordType.thermo, thermo.id) is EvidenceBasis.partial_calculations
+    assert _stale(session) == []

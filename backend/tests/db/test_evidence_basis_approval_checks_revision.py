@@ -52,6 +52,14 @@ def _calculation(conn, entry: int, kind: str, *, log: bool) -> int:
         text("INSERT INTO calculation (type, species_entry_id) VALUES (CAST(:t AS calc_type), :e) RETURNING id"),
         {"t": kind, "e": entry},
     )
+    results = {
+        "sp": "INSERT INTO calc_sp_result (calculation_id, electronic_energy_hartree) VALUES (:c, -1.0)",
+        "opt": "INSERT INTO calc_opt_result (calculation_id, final_energy_hartree) VALUES (:c, -1.0)",
+        "composite": "INSERT INTO calc_composite_result (calculation_id, assembly, electronic_energy_hartree) "
+        "VALUES (:c, 'program_run', -1.0)",
+    }
+    if kind in results:
+        conn.execute(text(results[kind]), {"c": calculation})
     if log:
         conn.execute(
             text(
@@ -700,6 +708,8 @@ def test_the_preflight_names_a_withdrawn_record_and_the_record_it_superseded_whi
     assert _row(engine, world["lapsed_review"])[:2] == ("under_review", "none")
 
     # Nothing approved supersedes the old record now, so it can be approved again; the edge stays.
+    # The service reads the current review columns, so the schema moves on to head first.
+    _alembic("upgrade", "head", env)
     with Session(engine) as session:
         set_record_review_status(
             session,

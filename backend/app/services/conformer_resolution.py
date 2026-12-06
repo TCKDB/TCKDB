@@ -92,6 +92,7 @@ from app.services.deposit_warnings import (
     record_warning_hash,
     retire_record_warning,
 )
+from app.services.evidence_basis_recheck import recheck_dependents_of_observations
 from app.services.record_review import RecordRef
 
 logger = logging.getLogger(__name__)
@@ -507,6 +508,12 @@ def _merge_inline(session: Session, kept_id: int, absorbed_ids: Sequence[int], *
     report = ReassignmentReport()
     repairs = Repairs(session, "live upload", report, enabled=False)
     session.flush()
+    moved = list(
+        session.scalars(
+            text("SELECT id FROM conformer_observation WHERE conformer_group_id = ANY(:old)"),
+            {"old": list(absorbed_ids)},
+        )
+    )
     for absorbed in absorbed_ids:
         session.execute(
             text("UPDATE conformer_observation SET conformer_group_id = :kept WHERE conformer_group_id = :old"),
@@ -526,6 +533,8 @@ def _merge_inline(session: Session, kept_id: int, absorbed_ids: Sequence[int], *
     reset_review(session, kept_id, report, repairs_revision="live upload")
     # The statements above are SQL, so anything the session already holds about these rows is stale.
     session.expire_all()
+    # A record's conformers are the groups of the observations its calculations belong to.
+    recheck_dependents_of_observations(session, moved)
 
 
 def settle_conformer_basin(

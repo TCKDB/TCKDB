@@ -24,6 +24,7 @@ from app.api.config import settings
 from app.api.error_contract import CodedValueError
 from app.db.models.common import MoleculeKind, RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
+from app.schemas.reads.evidence_gaps import evidence_gap_reads
 from app.schemas.reads.scientific_common import (
     MAX_LIMIT,
     Pagination,
@@ -483,6 +484,7 @@ def fetch_review_badges(
             reviewed_at=row.reviewed_at,
             reviewer_kind="human" if row.reviewed_by is not None else None,
             note=row.note,
+            evidence_gaps=evidence_gap_reads(row.evidence_gaps or ()),
         )
         for row in rows
     }

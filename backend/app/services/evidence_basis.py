@@ -42,10 +42,23 @@ network solve
 Output logs
 -----------
 The top value needs an ``output_log`` artifact on every counted calculation.
-An assembled composite is logged when every one of its input calculations is
-logged and owned by the entry that owns the composite.
+An assembled composite is logged when its level of theory is bound to a composite
+scheme, every slot of that scheme has an input calculation, and every input is logged and owned by the entry
+that owns the composite.
+
+Energies
+--------
+A calculation counts as an energy only when it stores one: ``calc_sp_result.electronic_energy_hartree``,
+``calc_opt_result.final_energy_hartree``, or a composite's ``electronic_energy_hartree`` or ``e0_hartree``.
 
 A network fit has no review row of its own and reads its solve's basis.
+
+Named gaps
+----------
+:func:`derive_evidence` also names what a record's stored columns leave unstated: a thermo record without a
+thermodynamic target (``thermo_target_not_stated``) or with enthalpy values and no enthalpy reference
+(``thermo_enthalpy_reference_not_stated``). Gaps are read from stored columns and child rows, never from warnings, and are
+stored beside the basis. A statmech, kinetics, transport or network solve record has none.
 
 Keeping the stored value current
 --------------------------------
@@ -56,7 +69,7 @@ leaves a ``basis_change`` review event; the review status is never touched.
 
 Approval
 --------
-Only a record whose basis is in :data:`APPROVABLE_BASES` can be approved, and
+Only a record whose basis is in :data:`APPROVABLE_BASES` and that has no gap can be approved, and
 an approved record keeps such a basis: a derivation that would take it away is
 refused (``approved_record_basis_lost``) and nothing is written.
 """
@@ -77,6 +90,7 @@ from app.db.models.common import (
     CalculationType,
     EnergyCorrectionConvention,
     EvidenceBasis,
+    EvidenceGap,
     RecordReviewEventKind,
     RecordReviewStatus,
     SubmissionRecordType,
@@ -92,7 +106,9 @@ __all__ = [
     "BASIS_ARTIFACT_KINDS",
     "PRODUCT_RECORD_TYPES",
     "ApprovedBasisLoss",
+    "Evidence",
     "derive_basis",
+    "derive_evidence",
     "stamp_evidence_basis",
     "stronger_basis",
 ]
@@ -122,10 +138,28 @@ def _has_log(calc: str) -> str:
 
 
 def _logged(calc: str) -> str:
-    """SQL: the calculation has its output; an assembled composite is read through its inputs."""
+    """SQL: the calculation has its output; an assembled composite is read through its inputs.
+
+    An assembled composite is logged when its level of theory is bound to a scheme, every slot of
+    that scheme has an input, and every input is of the composite's own entry and logged.
+    """
     return f"""(CASE WHEN EXISTS (SELECT 1 FROM calc_composite_result lr
                        WHERE lr.calculation_id = {calc} AND lr.assembly = 'assembled')
             THEN EXISTS (SELECT 1 FROM calc_composite_input li WHERE li.calculation_id = {calc})
+                 AND EXISTS (SELECT 1 FROM calculation bc
+                             JOIN level_of_theory_composite lb ON lb.level_of_theory_id = bc.lot_id
+                             WHERE bc.id = {calc}
+                               AND NOT EXISTS (
+                                   SELECT 1 FROM composite_scheme_term st
+                                   JOIN composite_scheme_term_input si ON si.term_id = st.id
+                                   WHERE st.scheme_id = lb.scheme_id
+                                     AND NOT EXISTS (
+                                         SELECT 1 FROM calc_composite_input fi
+                                         WHERE fi.calculation_id = {calc}
+                                           AND fi.term_position = st.position
+                                           AND fi.slot = si.slot
+                                           AND (si.slot <> 'cardinal'
+                                                OR fi.cardinal_number IS NOT DISTINCT FROM si.cardinal_number))))
                  AND NOT EXISTS (SELECT 1 FROM calc_composite_input li
                                  JOIN calculation lc ON lc.id = li.calculation_id
                                  JOIN calculation ic ON ic.id = li.input_calculation_id
@@ -139,6 +173,29 @@ def _logged(calc: str) -> str:
 
 def _type_in(calc_type: str, types: frozenset[CalculationType]) -> str:
     return f"{calc_type}::text IN ({', '.join(sorted(repr(t.value) for t in types))})"
+
+
+def _has_energy(calc: str, calc_type: str, convention: str | None = None) -> str:
+    """SQL: the calculation stores the energy its type is read for; a type that stores none is not asked.
+
+    A composite states two energies and either one counts, except under ``electronic_only``, which needs the
+    electronic energy; every other convention builds on the zero-point-folded ``e0_hartree``.
+    """
+    either = "(er.electronic_energy_hartree IS NOT NULL OR er.e0_hartree IS NOT NULL)"
+    composite = either
+    if convention is not None:
+        composite = (
+            f"CASE {convention}::text WHEN 'electronic_only' THEN er.electronic_energy_hartree IS NOT NULL "
+            f"ELSE {either} END"
+        )
+    return f"""(CASE {calc_type}::text
+        WHEN 'sp' THEN EXISTS (SELECT 1 FROM calc_sp_result er WHERE er.calculation_id = {calc}
+                               AND er.electronic_energy_hartree IS NOT NULL)
+        WHEN 'opt' THEN EXISTS (SELECT 1 FROM calc_opt_result er WHERE er.calculation_id = {calc}
+                                AND er.final_energy_hartree IS NOT NULL)
+        WHEN 'composite' THEN EXISTS (SELECT 1 FROM calc_composite_result er WHERE er.calculation_id = {calc}
+                                      AND {composite})
+        ELSE true END)"""
 
 
 def _sources_energy(calc_type: str, convention: str) -> str:
@@ -164,13 +221,17 @@ SELECT r.id AS id,
        COALESCE(bool_or(q.energy), false) AS energy,
        COALESCE(bool_or(q.freq), false) AS freq,
        COALESCE(bool_and(lg.logged) FILTER (WHERE q.energy), true) AS energy_logged,
-       COALESCE(bool_and(lg.logged) FILTER (WHERE q.freq), true) AS freq_logged
+       COALESCE(bool_and(lg.logged) FILTER (WHERE q.freq), true) AS freq_logged,
+       array_agg(DISTINCT co.conformer_group_id) FILTER (WHERE (q.energy OR q.freq) AND co.id IS NOT NULL) AS basins,
+       array_agg(DISTINCT co.conformer_group_id) FILTER (WHERE q.energy AND co.id IS NOT NULL) AS energy_basins,
+       array_agg(DISTINCT co.conformer_group_id) FILTER (WHERE q.freq AND co.id IS NOT NULL) AS freq_basins
 FROM {table} r
 LEFT JOIN links l ON l.rid = r.id
 LEFT JOIN calculation c ON c.id = l.calculation_id
+LEFT JOIN conformer_observation co ON co.id = c.conformer_observation_id
 LEFT JOIN LATERAL (
     SELECT COALESCE({owned} AND l.role IN ('sp', 'composite')
-                    AND c.type IN ('sp', 'opt', 'composite'), false) AS energy,
+                    AND c.type IN ('sp', 'opt', 'composite') AND {has_energy}, false) AS energy,
            COALESCE({owned} AND l.role = 'freq' AND c.type = 'freq', false) AS freq
 ) q ON true
 LEFT JOIN LATERAL (SELECT {logged} AS logged) lg ON true
@@ -272,12 +333,13 @@ LEFT JOIN LATERAL (
                 ELSE ({as_written} OR {exchanged}) END AS ts_owned
 ) o ON true
 LEFT JOIN LATERAL (
-    SELECT COALESCE(l.role = 'ts_energy' AND l.type IN ('sp', 'composite') AND o.ts_owned, false) AS ts_energy,
+    SELECT COALESCE(l.role = 'ts_energy' AND l.type IN ('sp', 'composite') AND o.ts_owned AND {has_energy},
+                    false) AS ts_energy,
            COALESCE(l.role = 'freq' AND l.type = 'freq' AND o.ts_owned, false) AS ts_freq,
            COALESCE(l.role = 'reactant_energy' AND l.type IN ('sp', 'composite')
-                    AND {reactant_owned}, false) AS reactant,
+                    AND {reactant_owned} AND {has_energy}, false) AS reactant,
            COALESCE(l.role = 'product_energy' AND l.type IN ('sp', 'composite')
-                    AND {product_owned}, false) AS product
+                    AND {product_owned} AND {has_energy}, false) AS product
 ) r ON true
 LEFT JOIN LATERAL (
     SELECT r.ts_energy, r.ts_freq, r.reactant, r.product,
@@ -295,6 +357,7 @@ GROUP BY k.id, k.reaction_entry_id, k.network_kinetics_id, re.reaction_id
     reactant_owned=_KINETICS_SIDE_OWNED.format(side="reactant"),
     product_owned=_KINETICS_SIDE_OWNED.format(side="product"),
     logged=_logged("l.calculation_id"),
+    has_energy=_has_energy("l.calculation_id", "l.type"),
 )
 
 _TRANSPORT_SQL = """
@@ -314,6 +377,29 @@ FROM transport t
 WHERE t.id IN :ids
 """.format(logged=_logged("l.calculation_id"))
 
+def _energy_source(convention: str) -> str:
+    """SQL: calculation ``c`` is of a type the convention accepts and stores the energy that convention reads."""
+    return f"({_sources_energy('c.type', convention)} AND {_has_energy('c.id', 'c.type', convention)})"
+
+
+# What a thermo record leaves unstated, from its own columns and child rows. Enthalpy content is any of the
+# values ``tckdb_schemas.enthalpy_reference`` lists: a scalar H298, a NASA or NASA-9 fit, a Wilhoit H0, a tabulated H or G.
+_THERMO_GAPS_SQL = """
+SELECT t.id AS id,
+       t.thermodynamic_target_kind IS NULL AS target_missing,
+       (t.enthalpy_reference_kind IS NULL AND (
+            t.h298_kj_mol IS NOT NULL
+            OR EXISTS (SELECT 1 FROM thermo_nasa g WHERE g.thermo_id = t.id)
+            OR EXISTS (SELECT 1 FROM thermo_nasa9_interval g WHERE g.thermo_id = t.id)
+            OR EXISTS (SELECT 1 FROM thermo_wilhoit g WHERE g.thermo_id = t.id AND g.h0_kj_mol IS NOT NULL)
+            OR EXISTS (SELECT 1 FROM thermo_point g WHERE g.thermo_id = t.id
+                       AND (g.h_kj_mol IS NOT NULL OR g.g_kj_mol IS NOT NULL))
+       )) AS reference_missing
+FROM thermo t
+WHERE t.id IN :ids
+"""
+
+
 # State energy ``e`` is sourced: one species and a direct source of it, or a source of every participant.
 _STATE_SOURCED = """
 (((SELECT count(DISTINCT p.species_entry_id) FROM network_state_participant p WHERE p.state_id = e.state_id) = 1
@@ -331,7 +417,7 @@ _STATE_SOURCED = """
                WHERE x.solve_id = e.solve_id AND x.state_id = e.state_id
                  AND x.species_entry_id = p.species_entry_id
                  AND c.species_entry_id = p.species_entry_id AND {typed}))))
-""".format(typed=_sources_energy("c.type", "e.correction_convention"))
+""".format(typed=_energy_source("e.correction_convention"))
 
 # Link ``l`` with its calculation ``c`` is the frequency job of well state energy ``e``.
 _WELL_FREQ_OF = """
@@ -416,7 +502,7 @@ WHERE s.id IN :ids
     state_sourced=_STATE_SOURCED,
     well_freq_of=_WELL_FREQ_OF,
     barrier_freq_of=_BARRIER_FREQ_OF,
-    barrier_typed=_sources_energy("c.type", "b.correction_convention"),
+    barrier_typed=_energy_source("b.correction_convention"),
     logged=_logged("u.calculation_id"),
 )
 
@@ -449,13 +535,25 @@ def _rows(session: Session, sql: str, ids: list[int]) -> list[Mapping]:
 def _species_product_basis(
     session: Session, table: str, links: str, owned: str, ids: list[int]
 ) -> dict[int, EvidenceBasis]:
-    sql = _SPECIES_PRODUCT_SQL.format(table=table, links=links, owned=owned, logged=_logged("l.calculation_id"))
+    sql = _SPECIES_PRODUCT_SQL.format(
+        table=table,
+        links=links,
+        owned=owned,
+        logged=_logged("l.calculation_id"),
+        has_energy=_has_energy("c.id", "c.type"),
+    )
     out: dict[int, EvidenceBasis] = {}
     for row in _rows(session, sql, ids):
         monatomic = row["smiles"] is not None and _is_single_atom(row["smiles"])
+        complete = row["energy"] and (row["freq"] or monatomic)
+        # Several conformers: each one the record names has its own energy and its own frequencies.
+        basins = set(row["basins"] or ())
+        if len(basins) > 1:
+            complete = complete and basins <= set(row["energy_basins"] or ())
+            complete = complete and (monatomic or basins <= set(row["freq_basins"] or ()))
         out[row["id"]] = _grade(
             any_link=row["any_link"],
-            complete=row["energy"] and (row["freq"] or monatomic),
+            complete=complete,
             logged=row["energy_logged"] and (monatomic or row["freq_logged"]),
         )
     return out
@@ -549,6 +647,47 @@ def derive_basis(
 
 
 @dataclass(frozen=True)
+class Evidence:
+    """A record's evidence basis and the named gaps its stored columns leave open, in declaration order."""
+
+    basis: EvidenceBasis
+    gaps: tuple[EvidenceGap, ...] = ()
+
+
+def _thermo_gaps(session: Session, ids: list[int]) -> dict[int, tuple[EvidenceGap, ...]]:
+    out: dict[int, tuple[EvidenceGap, ...]] = {}
+    for row in _rows(session, _THERMO_GAPS_SQL, ids):
+        found = {
+            EvidenceGap.thermo_target_not_stated: row["target_missing"],
+            EvidenceGap.thermo_enthalpy_reference_not_stated: row["reference_missing"],
+        }
+        out[row["id"]] = tuple(gap for gap in EvidenceGap if found.get(gap))
+    return out
+
+
+#: Per record type, how the gaps of a batch are derived; a type absent from it has none.
+_GAP_DERIVERS: dict[SubmissionRecordType, Callable[[Session, list[int]], dict[int, tuple[EvidenceGap, ...]]]] = {
+    SubmissionRecordType.thermo: _thermo_gaps,
+}
+
+
+def derive_evidence(
+    session: Session, record_type: SubmissionRecordType, ids: Iterable[int]
+) -> dict[int, Evidence]:
+    """The evidence basis and the named gaps of each existing record among ``ids``.
+
+    The basis is :func:`derive_basis`; the gaps are read from the record's stored columns and child rows, never
+    from a deposit warning. One more statement than :func:`derive_basis` for a record type that has gaps.
+
+    :raises ValueError: ``record_type`` carries no evidence basis.
+    """
+    bases = derive_basis(session, record_type, ids)
+    deriver = _GAP_DERIVERS.get(record_type)
+    gaps = deriver(session, sorted(bases)) if deriver is not None and bases else {}
+    return {record_id: Evidence(basis, gaps.get(record_id, ())) for record_id, basis in bases.items()}
+
+
+@dataclass(frozen=True)
 class ApprovedBasisLoss:
     """An approved review row whose derived basis is no longer approvable; nothing was written to it."""
 
@@ -582,12 +721,14 @@ def stamp_evidence_basis(
     *,
     losses: list[ApprovedBasisLoss] | None = None,
 ) -> list[RecordReview]:
-    """Write the derived basis onto the review rows of product records.
+    """Write the derived basis and gaps onto the review rows of product records.
 
-    The only writer of ``record_review.evidence_basis``. ``basis_checked_at``
-    moves on every derivation, whether or not the value changed. A stored
-    value replaced by a different one appends a ``basis_change`` event with
-    both values; a first stamp appends none. The status is not written.
+    The only writer of ``record_review.evidence_basis`` and ``evidence_gaps``.
+    ``basis_checked_at`` moves on every derivation, whether or not the value
+    changed. A stored basis replaced by a different one appends a
+    ``basis_change`` event with both values; a first stamp appends none. A gap
+    list is replaced without an event, and an approved row's list is replaced
+    like any other: a gap never revokes an approval. The status is not written.
 
     An ``approved`` row that holds an approvable basis and whose derived basis
     is not approvable is left exactly as it is. Given ``losses`` it is appended
@@ -606,14 +747,15 @@ def stamp_evidence_basis(
     # Pending link rows must be visible to the statements below.
     session.flush()
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    stamps: list[tuple[RecordReview, EvidenceBasis]] = []
+    stamps: list[tuple[RecordReview, Evidence]] = []
     lost: list[ApprovedBasisLoss] = []
     for record_type, rows in by_type.items():
-        derived = derive_basis(session, record_type, (row.record_id for row in rows))
+        derived = derive_evidence(session, record_type, (row.record_id for row in rows))
         for row in rows:
-            basis = derived.get(row.record_id)
-            if basis is None:
+            evidence = derived.get(row.record_id)
+            if evidence is None:
                 continue
+            basis = evidence.basis
             if (
                 row.status is RecordReviewStatus.approved
                 and row.evidence_basis in APPROVABLE_BASES
@@ -621,12 +763,13 @@ def stamp_evidence_basis(
             ):
                 lost.append(ApprovedBasisLoss(row, basis))
                 continue
-            stamps.append((row, basis))
+            stamps.append((row, evidence))
     if lost:
         if losses is None:
             _refuse_basis_loss(session, lost)
         losses.extend(lost)
-    for row, basis in stamps:
+    for row, evidence in stamps:
+        basis = evidence.basis
         stored = row.evidence_basis
         if stored is not None and stored is not basis:
             session.add(
@@ -638,6 +781,7 @@ def stamp_evidence_basis(
             )
             changed.append(row)
         row.evidence_basis = basis
+        row.evidence_gaps = [gap.value for gap in evidence.gaps]
         row.basis_checked_at = now
     session.flush()
     return changed

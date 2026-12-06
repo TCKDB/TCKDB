@@ -11,7 +11,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from app.chemistry.level_label import render_level_label
 from app.db.models.common import (
@@ -29,6 +29,7 @@ from app.db.models.common import (
     RiApproximation,
     SpinTreatment,
 )
+from app.schemas.reads.evidence_gaps import EvidenceGapRead, evidence_gap_reads
 
 # ---------------------------------------------------------------------------
 # Request-side enums and shared knobs
@@ -262,6 +263,19 @@ class RecordReviewBadge(BaseModel):
     reviewed_at: datetime | None = None
     reviewer_kind: Literal["human", "automated", "system"] | None = None
     note: str | None = None
+    evidence_gaps: list[EvidenceGapRead] = Field(
+        default_factory=list,
+        description=(
+            "What this product record leaves unstated that approval needs, each with its field and TCKDB's "
+            "sentence. Empty for a record with no gap and for a record that is not a statmech, thermo, "
+            "kinetics, transport or network solve record."
+        ),
+    )
+
+    @field_validator("evidence_gaps", mode="before")
+    @classmethod
+    def _gap_codes(cls, value):
+        return evidence_gap_reads(value) if value and isinstance(value[0], str) else (value or [])
 
 
 # ---------------------------------------------------------------------------

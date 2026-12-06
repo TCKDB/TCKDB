@@ -21663,6 +21663,38 @@
         "title": "EvidenceCompletenessBreakdown",
         "type": "object"
       },
+      "EvidenceGap": {
+        "description": "A field a product record leaves unstated that approval needs.\n\nDerived by the server from the record's stored columns and stored on its\n``record_review`` row beside the evidence basis. A record with a gap is not\napproved until the field is stated.\n\n``thermo_target_not_stated``\n    A thermo record states no thermodynamic target.\n``thermo_enthalpy_reference_not_stated``\n    A thermo record carries enthalpy values and states no enthalpy reference.",
+        "enum": [
+          "thermo_target_not_stated",
+          "thermo_enthalpy_reference_not_stated"
+        ],
+        "title": "EvidenceGap",
+        "type": "string"
+      },
+      "EvidenceGapRead": {
+        "description": "One named gap: its code, the field that fills it, and TCKDB's sentence for it.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/EvidenceGap"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "field",
+          "message"
+        ],
+        "title": "EvidenceGapRead",
+        "type": "object"
+      },
       "ExecutableReference": {
         "additionalProperties": false,
         "description": "Where the scientific executable was, and its digest when that is known.\n\n``digest`` is optional because the great majority of uploaders run a shared\nor site-installed binary and have no reason to have hashed it. A pinned\n``runtime_kind`` still requires it, because a byte closure that omits the\nexecutable is not a closure.",
@@ -47835,6 +47867,14 @@
       "RecordReviewBadge": {
         "description": "Single record's direct review state — no chain traversal.\n\n``note`` is the curator's stated reason, and it is **public**. A status\non its own tells a reader that somebody formed a view without saying\nwhat it was: a record reading ``under_review`` with no reason is a\nwarning a reader cannot act on. The note is what makes the status\nusable, so it is projected alongside it rather than held back.\n\nConsequence for whoever writes one: a review note is reader-facing\nprose, not an internal remark. Say what was checked, what was found,\nand what a consumer of this record should do differently. Do not put\nanything in it you would not publish.",
         "properties": {
+          "evidence_gaps": {
+            "description": "What this product record leaves unstated that approval needs, each with its field and TCKDB's sentence. Empty for a record with no gap and for a record that is not a statmech, thermo, kinetics, transport or network solve record.",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceGapRead"
+            },
+            "title": "Evidence Gaps",
+            "type": "array"
+          },
           "note": {
             "anyOf": [
               {
@@ -47937,6 +47977,14 @@
               }
             ],
             "title": "Created By"
+          },
+          "evidence_gaps": {
+            "description": "What this statmech, thermo, kinetics, transport or network solve record leaves unstated that approval needs, each with its field and TCKDB's sentence. A record with a gap cannot be approved until the field is stated. Empty for a record with no gap and for any other record type.",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceGapRead"
+            },
+            "title": "Evidence Gaps",
+            "type": "array"
           },
           "first_approved_at": {
             "anyOf": [
@@ -50977,6 +51025,14 @@
             ],
             "title": "Created By"
           },
+          "evidence_gaps": {
+            "description": "What this statmech, thermo, kinetics, transport or network solve record leaves unstated that approval needs, each with its field and TCKDB's sentence. A record with a gap cannot be approved until the field is stated. Empty for a record with no gap and for any other record type.",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceGapRead"
+            },
+            "title": "Evidence Gaps",
+            "type": "array"
+          },
           "first_approved_at": {
             "anyOf": [
               {
@@ -51077,7 +51133,7 @@
       },
       "ReviewQueueReferenceTierRead": {
         "additionalProperties": false,
-        "description": "The records matching the filter that the queue does not list.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role\ncannot be approved, so ``subjects`` leaves it out. ``not_shown`` counts\nthose records; ``include_with`` is the query that lists them.",
+        "description": "The records matching the filter that the queue does not list.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role, or\nthat carries a named evidence gap and is not approved yet, cannot be\napproved, so ``subjects`` leaves it out. ``not_shown`` counts those\nrecords; ``include_with`` is the query that lists them.",
         "properties": {
           "counted": {
             "const": "records",
@@ -68335,6 +68391,13 @@
           "evidence_basis": {
             "$ref": "#/components/schemas/EvidenceBasis"
           },
+          "evidence_gaps": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceGap"
+            },
+            "title": "Evidence Gaps",
+            "type": "array"
+          },
           "record_ref": {
             "anyOf": [
               {
@@ -68378,6 +68441,13 @@
                 "type": "null"
               }
             ]
+          },
+          "evidence_gaps": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceGap"
+            },
+            "title": "Evidence Gaps",
+            "type": "array"
           },
           "id": {
             "title": "Id",
@@ -69002,13 +69072,23 @@
         "x-tckdb-example-requires": "two submissions of the caller's own: the one whose public ref is in the path, and a newer one created declaring that it supersedes it, whose public ref (public_ref on a submission read) replaces this one"
       },
       "SubmissionUnapprovedRecordRead": {
-        "description": "A linked record an approval left as it was, named by public ref.\n\n``evidence_basis`` says how far deposited calculations back the record;\nonly ``calculations_with_outputs`` can be approved.\n``superseded_record_refs`` names the approved records of a superseded\nsubmission this record would have replaced. They stay approved until it is.",
+        "description": "A linked record an approval left as it was, named by public ref.\n\n``evidence_basis`` says how far deposited calculations back the record;\nonly ``calculations_with_outputs`` can be approved. ``evidence_gaps`` names\nthe fields the record leaves unstated that approval needs; ``reason`` is\n``evidence_gaps_open`` when the record is backed and has one.\n``superseded_record_refs`` names the approved records of a superseded\nsubmission this record would have replaced. They stay approved until it is.",
         "properties": {
           "evidence_basis": {
             "$ref": "#/components/schemas/EvidenceBasis"
           },
+          "evidence_gaps": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceGap"
+            },
+            "title": "Evidence Gaps",
+            "type": "array"
+          },
           "reason": {
-            "const": "evidence_basis_not_approvable",
+            "enum": [
+              "evidence_basis_not_approvable",
+              "evidence_gaps_open"
+            ],
             "title": "Reason",
             "type": "string"
           },
@@ -97213,7 +97293,7 @@
     },
     "/api/v1/record-reviews/queue": {
       "get": {
-        "description": "The review queue grouped by subject: one block per record a curator\njudges as one unit, every review row nested under it.\n\n``skip``/``limit`` (``pagination``) count SUBJECTS, not records -- a\npage never splits one subject's records across a boundary. See\n:func:`app.services.review_queue.list_review_queue` for how subjects\nare resolved and why this costs what it costs.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role\ncannot be approved. It is not listed; ``reference_tier.not_shown`` counts\nsuch records, and ``include_reference=true`` lists them apart, under\n``reference_subjects``.",
+        "description": "The review queue grouped by subject: one block per record a curator\njudges as one unit, every review row nested under it.\n\n``skip``/``limit`` (``pagination``) count SUBJECTS, not records -- a\npage never splits one subject's records across a boundary. See\n:func:`app.services.review_queue.list_review_queue` for how subjects\nare resolved and why this costs what it costs.\n\nA statmech, thermo, kinetics, transport or network solve record that is\nnot backed by calculations with output files for every required role, or\nthat carries a named evidence gap and is not approved yet, cannot be\napproved. It is not listed; ``reference_tier.not_shown`` counts\nsuch records, and ``include_reference=true`` lists them apart, under\n``reference_subjects``.",
         "operationId": "list_review_queue_page_api_v1_record_reviews_queue_get",
         "parameters": [
           {

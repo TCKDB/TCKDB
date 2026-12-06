@@ -28,7 +28,7 @@ from app.db.models.common import (
     ThermoCalculationRole,
     TransportCalculationRole,
 )
-from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_basis
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_basis, derive_evidence
 from app.services.network_energy_sources import accepted_energy_source_types
 
 TOP = EvidenceBasis.calculations_with_outputs
@@ -49,8 +49,60 @@ def _calc(session: Session, *, type_: CalculationType, entry: int | None = None,
     return make_calculation(session, type=type_, species_entry_id=entry, transition_state_entry_id=ts_entry).id
 
 
-def log_calculations(session: Session, calculation_ids) -> None:
-    """Give each calculation an output log unless it has one; an assembled composite through its inputs."""
+def store_energies(session: Session, calculation_ids) -> None:
+    """Give each single point, optimisation and composite among the calculations an energy value unless it has one.
+
+    A calculation that was approved is frozen and is left as it is.
+    """
+    ids = sorted({i for i in calculation_ids if i is not None})
+    if ids:
+        frozen = {
+            row[0]
+            for row in _rows(
+                session,
+                "SELECT record_id FROM record_review WHERE record_type = 'calculation' AND record_id = ANY(:ids) "
+                "AND first_approved_at IS NOT NULL",
+                ids=ids,
+            )
+        }
+        ids = [i for i in ids if i not in frozen]
+    if not ids:
+        return
+    session.execute(
+        text(
+            "INSERT INTO calc_sp_result (calculation_id, electronic_energy_hartree) "
+            "SELECT c.id, -1.0 FROM calculation c WHERE c.id = ANY(:ids) AND c.type = 'sp' "
+            "ON CONFLICT (calculation_id) DO UPDATE SET electronic_energy_hartree = "
+            "COALESCE(calc_sp_result.electronic_energy_hartree, -1.0)"
+        ),
+        {"ids": ids},
+    )
+    session.execute(
+        text(
+            "INSERT INTO calc_opt_result (calculation_id, final_energy_hartree) "
+            "SELECT c.id, -1.0 FROM calculation c WHERE c.id = ANY(:ids) AND c.type = 'opt' "
+            "ON CONFLICT (calculation_id) DO UPDATE SET final_energy_hartree = "
+            "COALESCE(calc_opt_result.final_energy_hartree, -1.0)"
+        ),
+        {"ids": ids},
+    )
+    session.execute(
+        text(
+            "INSERT INTO calc_composite_result (calculation_id, assembly, electronic_energy_hartree) "
+            "SELECT c.id, 'program_run', -1.0 FROM calculation c WHERE c.id = ANY(:ids) AND c.type = 'composite' "
+            "ON CONFLICT (calculation_id) DO UPDATE SET electronic_energy_hartree = -1.0 "
+            "WHERE calc_composite_result.electronic_energy_hartree IS NULL AND calc_composite_result.e0_hartree IS NULL"
+        ),
+        {"ids": ids},
+    )
+    session.flush()
+
+
+def log_calculations(session: Session, calculation_ids, *, energies: bool = True) -> None:
+    """Give each calculation an output log and an energy unless it has them; an assembled composite through its inputs.
+
+    ``energies=False`` leaves a calculation without an energy as it is.
+    """
     from app.db.models.calculation import CalculationArtifact
 
     ids = sorted({i for i in calculation_ids if i is not None})
@@ -67,6 +119,8 @@ def log_calculations(session: Session, calculation_ids) -> None:
         )
     ]
     ids = sorted(set(ids) | set(inputs))
+    if energies:
+        store_energies(session, ids)
     logged = {
         row[0]
         for row in _rows(
@@ -461,6 +515,8 @@ def back_with_outputs(session: Session, record_type: SubmissionRecordType, recor
 
     Call before the record is approved: a record that was ever approved is frozen.
 
+    Evidence gaps are left as the record states them: a thermo with no target stays gapped, so a test can approve one.
+
     :returns: the derived basis, always the top value.
     :raises AssertionError: the record cannot be backed, or is not at the top basis afterwards.
     """
@@ -520,6 +576,15 @@ def stamped_basis(session: Session, record_type: SubmissionRecordType, record_id
     return derive_basis(session, record_type, [record_id]).get(record_id, EvidenceBasis.none)
 
 
+def stamped_gaps(session: Session, record_type: SubmissionRecordType, record_id: int) -> list[str] | None:
+    """The gap list a review row of the record holds: derived for a product record, none for any other."""
+    if record_type not in PRODUCT_RECORD_TYPES:
+        return None
+    session.flush()
+    found = derive_evidence(session, record_type, [record_id]).get(record_id)
+    return [gap.value for gap in found.gaps] if found else []
+
+
 def review_basis(
     session: Session, record_type: SubmissionRecordType, record_id: int, *, backed: bool = True
 ) -> dict:
@@ -532,7 +597,11 @@ def review_basis(
         return {}
     if backed:
         back_with_outputs(session, record_type, record_id)
-    return {"evidence_basis": stamped_basis(session, record_type, record_id), "basis_checked_at": datetime.now()}
+    return {
+        "evidence_basis": stamped_basis(session, record_type, record_id),
+        "evidence_gaps": stamped_gaps(session, record_type, record_id),
+        "basis_checked_at": datetime.now(),
+    }
 
 
 def back_before_approval(session: Session, record_type: SubmissionRecordType, record_id: int, status) -> None:

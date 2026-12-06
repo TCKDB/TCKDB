@@ -16,7 +16,7 @@
       "2": "648712b7a306dfb985464af004fadd93e98ede3d5956309460edfeff486a0848"
     },
     "computed_transition_state": {
-      "3": "a97f74ee5f32339a7ab795e62be7fc413d76f71a58bb69e8dd561e45cc4b1fd0"
+      "3": "4ce6277fa4a6bf5f5dc28a9c1a732332938698d24b0ce01eff442307666be55d"
     },
     "computed_transport": {
       "2": "3363c2db5015f6dd70ccf2f6bdf17dc15617fb7e308653fc8209f9f2264b34c3"
@@ -722,6 +722,11 @@
       "name": "computed_transition_state",
       "version": 3,
       "reason": "method identity key: the spellings of an MRCI method (MRCISD and MRCI, the Davidson correction written four ways, MRCI-F12, whitespace) are one method, so levels that differ only in that spelling now compare as one level; a verdict differs only for an entry whose compared levels differ solely in it"
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "RecordReviewBadge gains a read-only evidence_gaps field; no check or grade reads it"
     }
   ]
 }

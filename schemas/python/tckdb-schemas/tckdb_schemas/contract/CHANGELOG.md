@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.199.0 - 2026-12-05
+
+- No model changes. New refusal codes `evidence_gaps_open` (409) and `record_has_evidence_gaps` (422): a record with a named gap (`thermo_target_not_stated`, `thermo_enthalpy_reference_not_stated`) is neither approved nor released.
+
 ## 0.198.0 - 2026-12-05
 
 - New subpackage `tckdb_schemas.chemistry`, behind the extra `tckdb-schemas[chem]` (RDKit `>=2024.3`). It holds the rule that decides a species' thermodynamic target from its structure, so a producer and the in-tree ARC builder both run the package's rule. The in-tree builder reports no delocalised scans, so for a radical such as allyl with unused scans it states the producer-facts answer, `single_conformer`. `thermo_target_from_structure(mol_or_smiles, *, rotor_facts=None)` returns a `ThermoTarget(kind, branch, source)`: a rotor the statmech used gives `equilibrium_ensemble`; rotors the statmech left unused give `single_conformer`; no rotor and no ring gives `equilibrium_ensemble`; a ring and no rotor gives `single_conformer`. `RotorFacts(rotors_used, rotor_scans, delocalised_scans=0)` carries what the producer's run shows: the second branch counts the scans on bonds that are not delocalised, so a scan of an allyl CH2 torsion leaves the structure to decide. `source` is `producer_facts` when those facts decided the target and `structure` when the molecule did; `RotorFacts(0, 0)` and `None` are the same. `ROTOR_TREATMENTS` names the torsion treatments that count as a rotor the statmech used: `hindered_rotor`, `free_rotor` and `hindered_rotor_dos`; `rigid_top` does not. `structural_rotor_count` and `resonance_forms` are exported beside it. Importing `tckdb_schemas` needs no RDKit; importing `tckdb_schemas.chemistry` without it raises an ImportError that names the extra. No model changes.

@@ -517,7 +517,8 @@ def test_reaction_export_rdb7_shape_and_barrier(db_session):
     # TS geometry + energy.
     (ts_block,) = record["transition_states"]
     assert ts_block["transition_state_entry_ref"] == tse.public_ref
-    (ts_energy,) = ts_block["energies"]
+    # The calculations that back the kinetics record carry an energy of their own; the world's is the one at -114.95.
+    (ts_energy,) = [e for e in ts_block["energies"] if e["electronic_energy_hartree"] == -114.95]
     assert ts_energy["geometry"]["symbols"] == ["C", "O"]
     assert ts_energy["electronic_energy_hartree"] == -114.95
     assert record["barriers_unavailable"] == []

@@ -82,10 +82,16 @@ DERIVATION_TABLES = frozenset(
     {
         "calc_composite_input",
         "calc_composite_result",
+        "calc_opt_result",
+        "calc_sp_result",
         "calculation",
         "calculation_artifact",
+        "composite_scheme_term",
+        "composite_scheme_term_input",
+        "conformer_observation",
         "kinetics",
         "kinetics_source_calculation",
+        "level_of_theory_composite",
         "network_channel",
         "network_channel_microreaction",
         "network_kinetics",
@@ -103,7 +109,11 @@ DERIVATION_TABLES = frozenset(
         "statmech",
         "statmech_source_calculation",
         "thermo",
+        "thermo_nasa",
+        "thermo_nasa9_interval",
+        "thermo_point",
         "thermo_source_calculation",
+        "thermo_wilhoit",
         "transition_state",
         "transition_state_entry",
         "transport",
@@ -128,6 +138,29 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         "the one place a calculation_artifact row is created, for the artifact route and for every deposit workflow, "
         "bundle and worker job that carries artifacts inline",
     ),
+    "app/services/conformer_basin_store.py": (
+        RECHECK,
+        frozenset({"conformer_observation"}),
+        "moves observations between conformer groups; the records citing their calculations are derived again, and an "
+        "approved one that would lose its basis is left as it is",
+    ),
+    "app/services/conformer_reassignment.py": (
+        RECHECK,
+        frozenset({"conformer_observation"}),
+        "recomputes the conformer groups of a species entry and moves observations; the records citing their "
+        "calculations are derived again, and an approved one that would lose its basis is left as it is",
+    ),
+    "app/services/conformer_resolution.py": (
+        RECHECK,
+        frozenset({"conformer_observation"}),
+        "merges conformer groups of one upload into the oldest; the records citing the moved observations' "
+        "calculations are derived again, and an approved one that would lose its basis is left as it is",
+    ),
+    "app/services/sp_energy_extraction.py": (
+        RECHECK,
+        frozenset({"calc_sp_result"}),
+        "fills a single point's missing energy from an output log; the records citing the calculation are derived again",
+    ),
     "app/services/record_deletion.py": (
         RECHECK,
         frozenset({DYNAMIC}),
@@ -137,6 +170,7 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         DEPOSIT_WORKFLOW,
         frozenset(
             {
+                "conformer_observation",
                 "kinetics",
                 "kinetics_source_calculation",
                 "reaction_entry",
@@ -144,6 +178,8 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
                 "statmech",
                 "statmech_source_calculation",
                 "thermo",
+                "thermo_nasa",
+                "thermo_point",
                 "thermo_source_calculation",
                 "transition_state",
                 "transition_state_entry",
@@ -153,14 +189,20 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
     ),
     "app/workflows/computed_species.py": (
         DEPOSIT_WORKFLOW,
-        frozenset({"statmech", "statmech_source_calculation"}),
+        frozenset({"conformer_observation", "statmech", "statmech_source_calculation"}),
         _DEPOSIT_WORKFLOW_REASON,
+    ),
+    "app/workflows/conformer.py": (
+        DEPOSIT_WORKFLOW,
+        frozenset({"conformer_observation"}),
+        _DEPOSIT_WORKFLOW_REASON + "; the observation is created with the calculations it names",
     ),
     "app/workflows/kinetics.py": (DEPOSIT_WORKFLOW, frozenset({"kinetics_source_calculation"}), _DEPOSIT_WORKFLOW_REASON),
     "app/workflows/network_pdep.py": (
         DEPOSIT_WORKFLOW,
         frozenset(
             {
+                "conformer_observation",
                 "network_channel",
                 "network_channel_microreaction",
                 "network_kinetics",
@@ -182,7 +224,17 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         frozenset({"reaction_entry", "reaction_entry_structure_participant"}),
         _DEPOSIT_WORKFLOW_REASON + "; a reaction entry is created with its participants",
     ),
-    "app/services/calculation_resolution.py": (DEPOSIT_SERVICE, frozenset({"calculation"}), _DEPOSIT_SERVICE_REASON),
+    "app/services/calculation_resolution.py": (
+        DEPOSIT_SERVICE,
+        frozenset({"calc_opt_result", "calc_sp_result", "calculation"}),
+        _DEPOSIT_SERVICE_REASON,
+    ),
+    "app/services/composite_scheme_resolution.py": (
+        DEPOSIT_SERVICE,
+        frozenset({"composite_scheme_term", "composite_scheme_term_input", "level_of_theory_composite"}),
+        "inserts a scheme with its terms and binds a level to it; a binding or a term input is only ever added, and an "
+        "added binding can only complete an assembled composite's basis",
+    ),
     "app/services/composite_input_resolution.py": (
         DEPOSIT_SERVICE,
         frozenset({"calc_composite_input"}),
@@ -206,7 +258,16 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
     ),
     "app/services/thermo_resolution.py": (
         DEPOSIT_SERVICE,
-        frozenset({"thermo", "thermo_source_calculation"}),
+        frozenset(
+            {
+                "thermo",
+                "thermo_nasa",
+                "thermo_nasa9_interval",
+                "thermo_point",
+                "thermo_source_calculation",
+                "thermo_wilhoit",
+            }
+        ),
         _DEPOSIT_SERVICE_REASON,
     ),
     "app/services/transition_state_resolution.py": (
@@ -229,8 +290,16 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         DATA_STEP,
         frozenset({DYNAMIC}),
         "the MRCI-levels step of a schema revision: it re-points the level-of-theory columns of calculations, thermo, "
-        "statmech, kinetics, correction schemes and scale factors to the kept level. The derivation reads none of "
-        "those columns, so no stored basis can change",
+        "statmech, kinetics, correction schemes and scale factors to the kept level. The derivation reads only a "
+        "calculation's level, to follow its composite binding; a level bound to a declared scheme is not merged, so "
+        "no stored basis can change",
+    ),
+    "scripts/ops/merge_duplicate_levels_of_theory.py": (
+        DATA_STEP,
+        frozenset({"calculation", "composite_scheme_term_input", "level_of_theory_composite"}),
+        "merges duplicate spellings of a level of theory: a calculation's level and the composite binding move to the "
+        "holder together, a level bound to a declared scheme is not merged, and a scheme input changes the level it "
+        "names, not the slot the derivation counts",
     ),
     "app/services/reaction_identity_migration.py": (
         RECHECK,
@@ -256,7 +325,19 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
     ),
     "scripts/seed_scientific_demo_data.py": (
         SEED,
-        frozenset({"calculation", "kinetics", "reaction_entry", "reaction_entry_structure_participant", "species", "species_entry"}),
+        frozenset(
+            {
+                "calc_opt_result",
+                "calc_sp_result",
+                "calculation",
+                "conformer_observation",
+                "kinetics",
+                "reaction_entry",
+                "reaction_entry_structure_participant",
+                "species",
+                "species_entry",
+            }
+        ),
         "seeds a development database with rows that have no review row, so there is no stored basis to go stale",
     ),
 }
@@ -287,6 +368,11 @@ OBJECT_DELETES: dict[tuple[str, str], str] = {
 CALCULATION_COLUMNS_NOT_LINKS: dict[tuple[str, str], str] = {
     ("calculation_artifact", "calculation_id"): "the artifact's own calculation: the trigger of the recheck",
     ("calc_composite_result", "calculation_id"): "the composite's own result row, written with the calculation",
+    ("calc_opt_result", "calculation_id"): "the optimisation's own result row, written with the calculation",
+    ("calc_sp_result", "calculation_id"): (
+        "the single point's own result row, written with the calculation; an energy filled from a log afterwards "
+        "derives the records citing it again"
+    ),
     ("network_solve_state_energy_source", "zpe_calculation_id"): "not read by the derivation",
 }
 
@@ -296,6 +382,7 @@ _SQL_SOURCES = (
     "_THERMO_LINKS",
     "_KINETICS_SQL",
     "_TRANSPORT_SQL",
+    "_THERMO_GAPS_SQL",
     "_SOLVE_SQL",
 )
 #: ``_SPECIES_PRODUCT_SQL`` takes its record table as a format argument.
@@ -308,7 +395,7 @@ def _derivation_sql() -> str:
 
 
 def _tables_read() -> set[str]:
-    named = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_]+)\b", _derivation_sql()))
+    named = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_0-9]+)\b", _derivation_sql()))
     return {name for name in named if name in Base.metadata.tables}
 
 
@@ -620,7 +707,7 @@ def test_every_calculation_foreign_key_on_a_read_table_is_followed_or_listed():
     followed = {(link.table, link.calculation_column) for link in CALCULATION_LINKS}
     followed |= {(COMPOSITE_INPUT[0], COMPOSITE_INPUT[1]), (COMPOSITE_INPUT[0], COMPOSITE_INPUT[2])}
 
-    assert len(found) == 13
+    assert len(found) == 15
     assert found - followed - set(CALCULATION_COLUMNS_NOT_LINKS) == set()
     assert followed <= found
     assert set(CALCULATION_COLUMNS_NOT_LINKS) <= found
@@ -714,7 +801,8 @@ def test_the_scan_sees_each_kind_of_write():
     assert _writes("session.execute(table.insert(), rows)") == {DYNAMIC}
     # Not writes of a read column or table.
     assert _writes("text('UPDATE thermo SET target_conformer_group_id = :g WHERE id = :id')") == set()
-    assert _writes("text('UPDATE calculation SET lot_id = :holder WHERE lot_id = :dup')") == set()
+    assert _writes("text('UPDATE calculation SET software_release_id = :keep WHERE software_release_id = :dup')") == set()
+    assert _writes("text('UPDATE calculation SET lot_id = :holder WHERE lot_id = :dup')") == {"calculation"}
     assert _writes("text('DELETE FROM reaction_participant WHERE reaction_id = :r')") == set()
     assert _writes("text('SELECT 1 FROM thermo')") == set()
     assert _writes("import cantera as ct\nct.Species('x', {})") == set()
@@ -884,8 +972,12 @@ def test_a_recheck_writer_calls_the_recheck():
     rechecked = [module for module, (cover, _, _) in WRITERS.items() if cover == RECHECK]
     assert sorted(rechecked) == [
         "app/services/artifact_persistence.py",
+        "app/services/conformer_basin_store.py",
+        "app/services/conformer_reassignment.py",
+        "app/services/conformer_resolution.py",
         "app/services/reaction_identity_migration.py",
         "app/services/record_deletion.py",
+        "app/services/sp_energy_extraction.py",
     ]
     for module in rechecked:
         assert module in _importers("app/services/evidence_basis_recheck.py"), module
@@ -895,7 +987,7 @@ def test_a_recheck_writer_calls_the_recheck():
 def test_a_deposit_workflow_hands_its_records_to_the_review_policy():
     modules = _modules()
     workflows = [module for module, (cover, _, _) in WRITERS.items() if cover == DEPOSIT_WORKFLOW]
-    assert len(workflows) == 5
+    assert len(workflows) == 6
     for module in workflows:
         assert module.startswith("app/workflows/"), module
         assert "apply_review_policy" in _calls(modules[module], "apply_review_policy"), module
@@ -904,7 +996,7 @@ def test_a_deposit_workflow_hands_its_records_to_the_review_policy():
 def test_a_deposit_service_only_inserts():
     modules = _modules()
     services = [module for module, (cover, _, _) in WRITERS.items() if cover == DEPOSIT_SERVICE]
-    assert len(services) == 9
+    assert len(services) == 10
     for module in services:
         assert module.startswith("app/services/"), module
         assert DYNAMIC not in WRITERS[module][1], module

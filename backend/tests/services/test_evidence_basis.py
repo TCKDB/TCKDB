@@ -10,14 +10,23 @@ item says otherwise (``{"type": ...}``, ``{"stranger": True}``).
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, text
 
-from app.db.models.calculation import CalculationCompositeInput, CalculationCompositeResult
+from app.db.models.calculation import (
+    CalculationCompositeInput,
+    CalculationCompositeResult,
+    CalculationOptResult,
+    CalculationSPResult,
+)
 from app.db.models.common import (
     ArtifactKind,
     CalculationType,
     CompositeAssembly,
+    CompositeBindingSource,
     CompositeInputSlot,
+    CompositeSchemeKind,
+    CompositeTermOperation,
+    EnergyComponentKind,
     EnergyCorrectionConvention,
     EnergyZeroConvention,
     EvidenceBasis,
@@ -32,6 +41,12 @@ from app.db.models.common import (
     SubmissionRecordType,
     ThermoCalculationRole,
     TransportCalculationRole,
+)
+from app.db.models.composite_scheme import (
+    CompositeScheme,
+    CompositeSchemeTerm,
+    CompositeSchemeTermInput,
+    LevelOfTheoryComposite,
 )
 from app.db.models.kinetics import KineticsSourceCalculation
 from app.db.models.network_pdep import (
@@ -52,8 +67,11 @@ from tests.services.scientific_read._factories import (
     attach_transport_source_calculation,
     make_calculation,
     make_chem_reaction,
+    make_conformer_group,
+    make_conformer_observation,
     make_kinetics,
     make_literature,
+    make_lot,
     make_network,
     make_network_channel,
     make_network_kinetics,
@@ -106,15 +124,52 @@ def _atom_entry(session):
     return _entry(session, smiles="[H]", multiplicity=2)
 
 
-def _calc(session, *, logged: bool, type=CalculationType.sp, entry=None, ts_entry=None):
+#: What a test's calculation states as its energy: a value, a result row with no value, or no result row.
+STATED = True
+NULL_ENERGY = "null"
+NO_RESULT = False
+
+
+def _store_energy(session, calc, energy=STATED) -> None:
+    """The result row of a calculation of an energy-bearing type, with or without its energy."""
+    value = -1.0 if energy is STATED else None
+    if calc.type is CalculationType.sp:
+        session.add(CalculationSPResult(calculation_id=calc.id, electronic_energy_hartree=value))
+    elif calc.type is CalculationType.opt:
+        session.add(CalculationOptResult(calculation_id=calc.id, final_energy_hartree=value, converged=True))
+    elif calc.type is CalculationType.composite:
+        session.add(
+            CalculationCompositeResult(
+                calculation_id=calc.id, assembly=CompositeAssembly.program_run, electronic_energy_hartree=value
+            )
+        )
+    session.flush()
+
+
+def _calc(
+    session,
+    *,
+    logged: bool,
+    type=CalculationType.sp,
+    entry=None,
+    ts_entry=None,
+    energy=STATED,
+    observation=None,
+    lot=None,
+):
+    """A calculation; ``energy`` is ``STATED``, ``NULL_ENERGY`` (a result row without a value) or ``NO_RESULT``."""
     calc = make_calculation(
         session,
         type=type,
         species_entry_id=entry.id if entry is not None else None,
         transition_state_entry_id=ts_entry.id if ts_entry is not None else None,
+        conformer_observation_id=observation.id if observation is not None else None,
+        lot_id=lot.id if lot is not None else None,
     )
+    if energy is not NO_RESULT:
+        _store_energy(session, calc, energy)
     if logged:
-        attach_artifact(session, calculation=calc)
+        attach_artifact(session, calculation=calc, store_energy=False)
     return calc
 
 
@@ -188,7 +243,13 @@ def _link_statmech(session, statmech, links, *, entry=None, ts_entry=None):
         attach_statmech_source_calculation(
             session,
             statmech=statmech,
-            calculation=_calc(session, logged=logged, type=options.get("type", _ROLE_TYPE[role]), **owner),
+            calculation=_calc(
+                session,
+                logged=logged,
+                type=options.get("type", _ROLE_TYPE[role]),
+                energy=options.get("energy", STATED),
+                **owner,
+            ),
             role=StatmechCalculationRole(role),
         )
 
@@ -284,15 +345,61 @@ def test_one_calculation_never_fills_both_roles(db_session, type_) -> None:
 STRANGER_LOG = "a logged input owned by another species entry"
 
 
-def _composite(session, entry, *, assembly, logged, inputs=()):
-    """A composite calculation; ``inputs`` is the ``logged`` flag of each input calculation."""
-    composite = _calc(session, logged=logged, type=CalculationType.composite, entry=entry)
-    session.add(CalculationCompositeResult(calculation_id=composite.id, assembly=assembly))
+_SCHEME_NUMBER = iter(range(1, 10**6))
+
+
+def _bind_scheme(session, composite, *, terms: int) -> None:
+    """Bind the composite's level of theory to a scheme of ``terms`` terms, each with one ``value`` slot."""
+    number = next(_SCHEME_NUMBER)
+    lot = make_lot(session, method=f"composite-method-{number}", basis=None)
+    scheme = CompositeScheme(
+        kind=CompositeSchemeKind.additive, name=f"scheme {number}", definition_hash=f"{number:064x}"
+    )
+    session.add(scheme)
+    session.flush()
+    ordinary = make_lot(session)
+    for position in range(terms):
+        term = CompositeSchemeTerm(
+            scheme_id=scheme.id,
+            position=position,
+            operation=CompositeTermOperation.value,
+            energy_component=EnergyComponentKind.total,
+        )
+        session.add(term)
+        session.flush()
+        session.add(
+            CompositeSchemeTermInput(term_id=term.id, slot=CompositeInputSlot.value, level_of_theory_id=ordinary.id)
+        )
+    session.add(
+        LevelOfTheoryComposite(
+            level_of_theory_id=lot.id, scheme_id=scheme.id, binding_source=CompositeBindingSource.declared
+        )
+    )
+    composite.lot_id = lot.id
+    session.flush()
+
+
+def _composite(
+    session, entry, *, assembly, logged, inputs=(), scheme_terms: int | None = None, energy=True, ts_entry=None
+):
+    """A composite calculation; ``inputs`` is the ``logged`` flag of each input calculation.
+
+    An assembled composite is bound to a scheme of ``scheme_terms`` terms (one per input unless told otherwise);
+    ``scheme_terms=0`` leaves it unbound.
+    """
+    composite = _calc(
+        session, logged=logged, type=CalculationType.composite, entry=entry, ts_entry=ts_entry, energy=NO_RESULT
+    )
+    session.add(
+        CalculationCompositeResult(
+            calculation_id=composite.id, assembly=assembly, electronic_energy_hartree=-1.0 if energy else None
+        )
+    )
     for position, input_logged in enumerate(inputs):
         if input_logged == STRANGER_LOG:
             input_calc = _calc(session, logged=LOG, entry=_entry(session))
         else:
-            input_calc = _calc(session, logged=input_logged, entry=entry)
+            input_calc = _calc(session, logged=input_logged, entry=entry, ts_entry=ts_entry)
         session.add(
             CalculationCompositeInput(
                 calculation_id=composite.id,
@@ -302,6 +409,9 @@ def _composite(session, entry, *, assembly, logged, inputs=()):
             )
         )
     session.flush()
+    terms = len(inputs) if scheme_terms is None else scheme_terms
+    if assembly is CompositeAssembly.assembled and terms > 0:
+        _bind_scheme(session, composite, terms=terms)
     return composite
 
 
@@ -367,8 +477,14 @@ def test_an_assembled_composite_of_a_transition_state_reads_its_own_inputs_only(
         "other_ts": {"ts_entry": _ts_entry(db_session, reaction_entry)},
         "species": {"entry": reactant},
     }[input_owner]
-    composite = _calc(db_session, logged=NO_LOG, type=CalculationType.composite, ts_entry=ts_entry)
-    db_session.add(CalculationCompositeResult(calculation_id=composite.id, assembly=CompositeAssembly.assembled))
+    composite = _calc(
+        db_session, logged=NO_LOG, type=CalculationType.composite, ts_entry=ts_entry, energy=NO_RESULT
+    )
+    db_session.add(
+        CalculationCompositeResult(
+            calculation_id=composite.id, assembly=CompositeAssembly.assembled, electronic_energy_hartree=-1.0
+        )
+    )
     db_session.add(
         CalculationCompositeInput(
             calculation_id=composite.id,
@@ -377,6 +493,7 @@ def test_an_assembled_composite_of_a_transition_state_reads_its_own_inputs_only(
             input_calculation_id=_calc(db_session, logged=LOG, **owner).id,
         )
     )
+    _bind_scheme(db_session, composite, terms=1)
     statmech = _ts_statmech(db_session, ts_entry)
     attach_statmech_source_calculation(
         db_session, statmech=statmech, calculation=composite, role=StatmechCalculationRole.composite
@@ -419,7 +536,13 @@ def _link_thermo(session, thermo, links, entry):
         attach_thermo_source_calculation(
             session,
             thermo=thermo,
-            calculation=_calc(session, logged=logged, type=options.get("type", _ROLE_TYPE[role]), entry=owner),
+            calculation=_calc(
+                session,
+                logged=logged,
+                type=options.get("type", _ROLE_TYPE[role]),
+                energy=options.get("energy", STATED),
+                entry=owner,
+            ),
             role=ThermoCalculationRole(role),
         )
 
@@ -638,6 +761,7 @@ class _Reaction:
                 self.session,
                 logged=logged,
                 type=options.get("type", _ROLE_TYPE[role]),
+                energy=options.get("energy", STATED),
                 entry=entry,
                 ts_entry=ts_entry,
             )
@@ -874,12 +998,13 @@ class _Solve:
         extra=(),
         path=None,
         convention=None,
+        no_energy=None,
     ):
         """Store the state energies and barrier, citing each name in ``sources``.
 
         ``path`` stores a micro-reaction of the channel: ``saddle`` names the
         barrier's transition state, ``other_saddle`` another one, ``barrierless``
-        none. ``convention`` replaces the correction convention of every energy
+        none. ``no_energy`` maps a source to ``NULL_ENERGY`` or ``NO_RESULT``. ``convention`` replaces the correction convention of every energy
         and barrier.
 
         ``owners`` and ``types`` replace the owner or calculation type of a named
@@ -918,7 +1043,12 @@ class _Solve:
             elif who == "other_ts":
                 entry, ts_entry = None, _ts_entry(session, self.reaction_entry)
             return _calc(
-                session, logged=name not in unlogged, type=types.get(name, type), entry=entry, ts_entry=ts_entry
+                session,
+                logged=name not in unlogged,
+                type=types.get(name, type),
+                energy=(no_energy or {}).get(name, STATED),
+                entry=entry,
+                ts_entry=ts_entry,
             )
 
         if "well" in states:
@@ -1400,3 +1530,260 @@ def test_a_record_type_without_a_basis_is_refused(db_session, record_type) -> No
 def test_stronger_basis(first, second, expected) -> None:
     assert stronger_basis(first, second) is expected
     assert stronger_basis(second, first) is expected
+
+
+# ---------------------------------------------------------------------------
+# a calculation counts as an energy only when it states one
+# ---------------------------------------------------------------------------
+
+_ENERGY_TYPES = [CalculationType.sp, CalculationType.opt, CalculationType.composite]
+_NO_ENERGY = [NULL_ENERGY, NO_RESULT]
+
+
+@pytest.mark.parametrize("state", _NO_ENERGY, ids=["result-without-value", "no-result"])
+@pytest.mark.parametrize("type_", _ENERGY_TYPES, ids=lambda t: t.value)
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_a_single_point_without_an_energy_is_not_an_energy_source(db_session, record, type_, state) -> None:
+    entry = _entry(db_session)
+    links = [("sp", LOG, {"type": type_, "energy": state}), ("freq", LOG)]
+    if record == "statmech":
+        product = make_statmech(db_session, species_entry=entry)
+        _link_statmech(db_session, product, links, entry=entry)
+    else:
+        product = make_thermo_scalar(db_session, species_entry=entry)
+        _link_thermo(db_session, product, links, entry)
+    assert _one(db_session, SubmissionRecordType[record], product) is PARTIAL
+
+
+@pytest.mark.parametrize("state", _NO_ENERGY, ids=["result-without-value", "no-result"])
+@pytest.mark.parametrize("name", ["ts_energy", "r1", "p1"])
+@pytest.mark.parametrize("type_", [CalculationType.sp, CalculationType.composite], ids=lambda t: t.value)
+def test_a_kinetics_energy_without_a_value_is_not_an_energy_source(db_session, name, type_, state) -> None:
+    links = [
+        (role, owner, LOG, {"type": type_, "energy": state} if label == name else {})
+        for label, (role, owner) in {
+            "ts_energy": ("ts_energy", "ts_energy"),
+            "freq": ("freq", "freq"),
+            "r1": ("reactant_energy", "r1"),
+            "r2": ("reactant_energy", "r2"),
+            "p1": ("product_energy", "p1"),
+        }.items()
+    ]
+    kinetics = _Reaction(db_session).kinetics(links)
+    assert _one(db_session, SubmissionRecordType.kinetics, kinetics) is PARTIAL
+
+
+@pytest.mark.parametrize("state", _NO_ENERGY, ids=["result-without-value", "no-result"])
+@pytest.mark.parametrize("name", ["well", "pair_second", "barrier"])
+@pytest.mark.parametrize("type_", _ENERGY_TYPES, ids=lambda t: t.value)
+def test_a_network_energy_without_a_value_is_not_an_energy_source(db_session, name, type_, state) -> None:
+    solve = _Solve(db_session).build(_complete(), types={name: type_}, no_energy={name: state})
+    assert _one(db_session, SubmissionRecordType.network_solve, solve) is PARTIAL
+
+
+@pytest.mark.parametrize("name", ["well", "pair_second", "barrier"])
+@pytest.mark.parametrize(
+    ("convention", "basis"),
+    [
+        (EnergyCorrectionConvention.electronic_only, PARTIAL),
+        (EnergyCorrectionConvention.electronic_plus_zpe, WITH_OUTPUTS),
+        (EnergyCorrectionConvention.atom_and_bond_corrected, WITH_OUTPUTS),
+    ],
+    ids=["electronic_only", "electronic_plus_zpe", "atom_and_bond_corrected"],
+)
+def test_a_composite_holding_only_its_zero_point_energy_sources_every_convention_but_electronic_only(
+    db_session, name, convention, basis
+) -> None:
+    solve = _Solve(db_session).build(
+        _complete(), types={name: CalculationType.composite}, convention=convention
+    )
+    db_session.execute(
+        text("UPDATE calc_composite_result SET electronic_energy_hartree = NULL, e0_hartree = -1.0")
+    )
+    db_session.expire_all()
+
+    assert _one(db_session, SubmissionRecordType.network_solve, solve) is basis
+
+
+def test_a_composite_states_an_energy_in_either_of_its_two_fields(db_session) -> None:
+    entry = _entry(db_session)
+    for field in ("electronic_energy_hartree", "e0_hartree"):
+        calc = _calc(db_session, logged=LOG, type=CalculationType.composite, entry=entry, energy=NO_RESULT)
+        db_session.add(
+            CalculationCompositeResult(calculation_id=calc.id, assembly=CompositeAssembly.program_run, **{field: -2.0})
+        )
+        statmech = make_statmech(db_session, species_entry=entry)
+        attach_statmech_source_calculation(
+            db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole.composite
+        )
+        _link_statmech(db_session, statmech, [("freq", LOG)], entry=entry)
+        assert _one(db_session, SubmissionRecordType.statmech, statmech) is WITH_OUTPUTS
+
+
+# ---------------------------------------------------------------------------
+# an assembled composite is logged only when its recipe is bound and every slot is filled
+# ---------------------------------------------------------------------------
+
+
+def _with_composite(db_session, record, composite, entry):
+    freq = _calc(db_session, logged=LOG, type=CalculationType.freq, entry=entry)
+    if record == "statmech":
+        product = make_statmech(db_session, species_entry=entry)
+        attach_statmech_source_calculation(
+            db_session, statmech=product, calculation=composite, role=StatmechCalculationRole.composite
+        )
+        attach_statmech_source_calculation(
+            db_session, statmech=product, calculation=freq, role=StatmechCalculationRole.freq
+        )
+    else:
+        product = make_thermo_scalar(db_session, species_entry=entry)
+        attach_thermo_source_calculation(
+            db_session, thermo=product, calculation=composite, role=ThermoCalculationRole.composite
+        )
+        attach_thermo_source_calculation(db_session, thermo=product, calculation=freq, role=ThermoCalculationRole.freq)
+    return _one(db_session, SubmissionRecordType[record], product)
+
+
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_an_assembled_composite_with_an_unfilled_slot_is_not_logged(db_session, record) -> None:
+    entry = _entry(db_session)
+    composite = _composite(
+        db_session, entry, assembly=CompositeAssembly.assembled, logged=NO_LOG, inputs=(LOG,), scheme_terms=2
+    )
+    assert _with_composite(db_session, record, composite, entry) is CALCULATIONS
+
+
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_an_assembled_composite_with_every_slot_filled_is_logged(db_session, record) -> None:
+    entry = _entry(db_session)
+    composite = _composite(
+        db_session, entry, assembly=CompositeAssembly.assembled, logged=NO_LOG, inputs=(LOG, LOG), scheme_terms=2
+    )
+    assert _with_composite(db_session, record, composite, entry) is WITH_OUTPUTS
+
+
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_an_assembled_composite_without_a_bound_scheme_is_not_logged(db_session, record) -> None:
+    entry = _entry(db_session)
+    composite = _composite(
+        db_session, entry, assembly=CompositeAssembly.assembled, logged=NO_LOG, inputs=(LOG, LOG), scheme_terms=0
+    )
+    assert _with_composite(db_session, record, composite, entry) is CALCULATIONS
+
+
+def test_an_input_that_fills_a_slot_of_the_wrong_term_leaves_the_scheme_slot_unfilled(db_session) -> None:
+    entry = _entry(db_session)
+    composite = _composite(
+        db_session, entry, assembly=CompositeAssembly.assembled, logged=NO_LOG, inputs=(LOG,), scheme_terms=1
+    )
+    db_session.execute(
+        text("UPDATE calc_composite_input SET term_position = 5 WHERE calculation_id = :id"),
+        {"id": composite.id},
+    )
+    assert _with_composite(db_session, "statmech", composite, entry) is CALCULATIONS
+
+
+# ---------------------------------------------------------------------------
+# every conformer a record names needs its own energy and frequencies
+# ---------------------------------------------------------------------------
+
+
+def _basin(session, entry):
+    """A conformer group of the entry and one observation of it."""
+    group = make_conformer_group(session, entry)
+    return group, make_conformer_observation(session, conformer_group=group)
+
+
+def _record_with(db_session, record, entry, calcs):
+    """``calcs`` is ``(role, observation or None)``; every calculation is logged and states its energy."""
+    if record == "statmech":
+        product = make_statmech(db_session, species_entry=entry)
+        attach = attach_statmech_source_calculation
+        key, roles = "statmech", StatmechCalculationRole
+    else:
+        product = make_thermo_scalar(db_session, species_entry=entry)
+        attach = attach_thermo_source_calculation
+        key, roles = "thermo", ThermoCalculationRole
+    for role, observation in calcs:
+        calc = _calc(
+            db_session,
+            logged=LOG,
+            type=CalculationType.freq if role == "freq" else CalculationType.sp,
+            entry=entry,
+            observation=observation,
+        )
+        attach(db_session, **{key: product}, calculation=calc, role=roles(role))
+    return _one(db_session, SubmissionRecordType[record], product)
+
+
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_each_conformer_the_record_names_needs_its_own_energy(db_session, record) -> None:
+    entry = _entry(db_session)
+    (_, a), (_, b) = _basin(db_session, entry), _basin(db_session, entry)
+    assert _record_with(db_session, record, entry, [("freq", a), ("freq", b), ("sp", a)]) is PARTIAL
+
+
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_each_conformer_the_record_names_needs_its_own_frequencies(db_session, record) -> None:
+    entry = _entry(db_session)
+    (_, a), (_, b) = _basin(db_session, entry), _basin(db_session, entry)
+    assert _record_with(db_session, record, entry, [("sp", a), ("sp", b), ("freq", a)]) is PARTIAL
+
+
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_conformers_with_their_own_energy_and_frequencies_are_complete(db_session, record) -> None:
+    entry = _entry(db_session)
+    (_, a), (_, b) = _basin(db_session, entry), _basin(db_session, entry)
+    calcs = [("sp", a), ("freq", a), ("sp", b), ("freq", b)]
+    assert _record_with(db_session, record, entry, calcs) is WITH_OUTPUTS
+
+
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_an_energy_without_a_basin_covers_no_basin_of_two(db_session, record) -> None:
+    entry = _entry(db_session)
+    (_, a), (_, b) = _basin(db_session, entry), _basin(db_session, entry)
+    assert _record_with(db_session, record, entry, [("sp", None), ("freq", a), ("freq", b)]) is PARTIAL
+
+
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_an_energy_without_a_basin_covers_a_single_basin_record(db_session, record) -> None:
+    entry = _entry(db_session)
+    a = _basin(db_session, entry)[1]
+    assert _record_with(db_session, record, entry, [("sp", None), ("freq", a)]) is WITH_OUTPUTS
+
+
+@pytest.mark.parametrize("record", ["statmech", "thermo"])
+def test_two_observations_of_one_basin_are_one_conformer(db_session, record) -> None:
+    entry = _entry(db_session)
+    group, first = _basin(db_session, entry)
+    second = make_conformer_observation(db_session, conformer_group=group)
+    assert _record_with(db_session, record, entry, [("sp", first), ("freq", second)]) is WITH_OUTPUTS
+
+
+def test_a_calculation_that_is_not_counted_names_no_conformer(db_session) -> None:
+    entry = _entry(db_session)
+    a = _basin(db_session, entry)[1]
+    other = _entry(db_session)
+    stranger = _basin(db_session, other)[1]
+    calcs = [("sp", a), ("freq", a)]
+    entry_record = make_statmech(db_session, species_entry=entry)
+    for role, observation in calcs:
+        attach_statmech_source_calculation(
+            db_session,
+            statmech=entry_record,
+            calculation=_calc(
+                db_session,
+                logged=LOG,
+                type=CalculationType.freq if role == "freq" else CalculationType.sp,
+                entry=entry,
+                observation=observation,
+            ),
+            role=StatmechCalculationRole(role),
+        )
+    attach_statmech_source_calculation(
+        db_session,
+        statmech=entry_record,
+        calculation=_calc(db_session, logged=LOG, type=CalculationType.freq, entry=other, observation=stranger),
+        role=StatmechCalculationRole.freq,
+    )
+    assert _one(db_session, SubmissionRecordType.statmech, entry_record) is WITH_OUTPUTS

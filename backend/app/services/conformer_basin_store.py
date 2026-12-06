@@ -49,6 +49,7 @@ from app.services.conformer_basin_moves import (
     move_dependents,
     reset_review,
 )
+from app.services.evidence_basis_recheck import recheck_dependents_of_observations
 from app.services.public_refs import make_opaque_ref
 
 logger = logging.getLogger(__name__)
@@ -564,6 +565,8 @@ def refile_non_defining(
         moved += 1
     if not moved:
         return 0
+    # A record's conformers are the groups of the observations its calculations belong to.
+    recheck_dependents_of_observations(session, [o.id for o, _ in movers])
     # What pointed at a group the moved structures left follows, exactly as the recompute moves it: each record
     # goes to the group holding the observation its own calculations came from, else with the group's representative
     # (so a selection on an emptied group goes where the representative went).

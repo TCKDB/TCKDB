@@ -82,6 +82,10 @@ def _scalar(engine, sql: str, **params):
 
 def _stopped_world(engine, *, cited: bool = False) -> dict:
     """A network and a never-approved computed solve as the revision before ``e8c4a2f6d1b7`` stored it."""
+    # Stands in for the release before the evidence-gaps revision, which wrote this world: the application now reads
+    # ``record_review.evidence_gaps``, a column only a later revision adds, so it is added here and dropped again below.
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE record_review ADD COLUMN evidence_gaps text[]"))
     with Session(engine) as session, session.begin():
         session.add(AppUser(username=ADMIN, role=AppUserRole.admin))
         actor = AppUser(username="ops-depositor", role=AppUserRole.user)
@@ -117,6 +121,7 @@ def _stopped_world(engine, *, cited: bool = False) -> dict:
             kinetics_ref = kinetics.public_ref
     # The stored state the revision stops on: the method as free text, and no software release.
     with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE record_review DROP COLUMN evidence_gaps"))
         conn.execute(text("SET LOCAL session_replication_role = replica"))
         conn.execute(
             text("UPDATE network_solve SET me_method = 'modified strong collision', software_release_id = NULL")

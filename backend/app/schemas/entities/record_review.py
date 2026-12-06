@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.db.models.common import (
     MachineReviewSeverity,
@@ -20,6 +20,7 @@ from app.schemas.common import (
     SchemaBase,
     TimestampedCreatedByReadSchema,
 )
+from app.schemas.reads.evidence_gaps import EvidenceGapRead, evidence_gap_reads
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
 
 
@@ -119,11 +120,24 @@ class RecordReviewRead(TimestampedCreatedByReadSchema):
             "rejected row and on every other route."
         ),
     )
+    evidence_gaps: list[EvidenceGapRead] = Field(
+        default_factory=list,
+        description=(
+            "What this statmech, thermo, kinetics, transport or network solve record leaves unstated that "
+            "approval needs, each with its field and TCKDB's sentence. A record with a gap cannot be approved "
+            "until the field is stated. Empty for a record with no gap and for any other record type."
+        ),
+    )
     submission_id: int | None = None
     reviewed_by: int | None = None
     reviewed_at: datetime | None = None
     first_approved_at: datetime | None = None
     note: str | None = None
+
+    @field_validator("evidence_gaps", mode="before")
+    @classmethod
+    def _gap_codes(cls, value):
+        return evidence_gap_reads(value) if value and isinstance(value[0], str) else (value or [])
 
 
 class RecordReviewSetStatusRequest(SchemaBase):
@@ -290,9 +304,10 @@ class ReviewQueueReferenceTierRead(SchemaBase):
     """The records matching the filter that the queue does not list.
 
     A statmech, thermo, kinetics, transport or network solve record that is
-    not backed by calculations with output files for every required role
-    cannot be approved, so ``subjects`` leaves it out. ``not_shown`` counts
-    those records; ``include_with`` is the query that lists them.
+    not backed by calculations with output files for every required role, or
+    that carries a named evidence gap and is not approved yet, cannot be
+    approved, so ``subjects`` leaves it out. ``not_shown`` counts those
+    records; ``include_with`` is the query that lists them.
     """
 
     not_shown: int

@@ -123,6 +123,17 @@ class World:
         )
 
 
+def _read_by_current_review_code(engine) -> None:
+    """Stand in for upgrading with the release before the evidence-gaps revision first.
+
+    The step restamps kinetics evidence through the application of the revision's own time. The application now reads
+    ``record_review.evidence_gaps``, which only a later revision adds, so a populated database below this revision
+    cannot go straight to head; it takes a release that predates the column first.
+    """
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE record_review ADD COLUMN evidence_gaps text[]"))
+
+
 def _upgrade(env):
     done = _alembic("upgrade", REVISION, env, check=False)
     assert done.returncode == 0, done.stderr[-3000:]
@@ -327,6 +338,7 @@ def test_an_approved_rate_is_marked_one_way_through_a_declared_repair_and_stays_
     with engine.connect() as conn, pytest.raises(Exception, match="accepted"):
         conn.execute(text("UPDATE kinetics SET reversible = false WHERE id = :i"), {"i": approved})
 
+    _read_by_current_review_code(engine)
     _upgrade(env)
 
     with engine.connect() as conn:
@@ -512,6 +524,7 @@ def test_both_rows_of_a_pair_with_approved_kinetics_merge_and_both_rates_stay_ap
         refs = dict(conn.execute(text("SELECT id, public_ref FROM chem_reaction")).all())
         written = {entry: _written(conn, entry) for entry in (kept_entry, merged_entry)}
 
+    _read_by_current_review_code(engine)
     done = _upgrade(env)
 
     with engine.connect() as conn:

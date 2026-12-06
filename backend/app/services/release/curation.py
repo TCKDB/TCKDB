@@ -37,6 +37,7 @@ from app.db.models.dataset_release import (
 from app.db.models.record_review import RecordReview
 from app.db.models.species import SpeciesEntry
 from app.schemas.reads.scientific_common import REVIEW_FLOOR_ORDER
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_evidence
 from app.services.release.artifacts import release_record_universe
 from app.services.release.record_rights import linked_rights
 from app.services.release.records import (
@@ -570,8 +571,12 @@ def _assert_record_is_approved(
        approval floor. A published release recommending one would have the API
        simultaneously hiding a record and endorsing it.
 
-    :raises ReleaseCurationError: no review row exists, or its status is below
-        :data:`app.services.scientific_read.profile.CURATED_REVIEW_FLOOR`.
+    A product record that leaves a field unstated that approval needs is refused too, whatever its status: a
+    release recommends only a record that states what a citation of it relies on. The gaps are derived from the
+    record's stored columns here, not read from the review row.
+
+    :raises ReleaseCurationError: no review row exists, its status is below
+        :data:`app.services.scientific_read.profile.CURATED_REVIEW_FLOOR`, or it has a named evidence gap.
     """
     review = session.scalars(
         select(RecordReview).where(
@@ -587,6 +592,14 @@ def _assert_record_is_approved(
             f"{status.value!r}. Review the record first, or select a different "
             "candidate."
         )
+    if record_type in PRODUCT_RECORD_TYPES:
+        evidence = derive_evidence(session, record_type, [record_id]).get(record_id)
+        if evidence is not None and evidence.gaps:
+            raise ReleaseCurationError(
+                "record_has_evidence_gaps: a release may only select a record that states what approval needs; "
+                f"this one leaves {', '.join(gap.value for gap in evidence.gaps)} unstated. State the field on "
+                "the record, or select a different candidate."
+            )
 
 
 def _assert_record_has_rights_basis(

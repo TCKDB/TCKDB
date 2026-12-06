@@ -42,7 +42,7 @@ def _backed_statmech(session, entry, *, logged: bool):
     statmech = make_statmech(session, species_entry=entry)
     calcs = []
     for role, type_ in ((StatmechCalculationRole.sp, CalculationType.sp), (StatmechCalculationRole.freq, CalculationType.freq)):
-        calc = make_calculation(session, type=type_, species_entry_id=entry.id)
+        calc = make_calculation(session, type=type_, species_entry_id=entry.id, energy=True)
         if logged:
             attach_artifact(session, calculation=calc)
         attach_statmech_source_calculation(session, statmech=statmech, calculation=calc, role=role)
@@ -133,6 +133,6 @@ def test_a_derivation_failure_fails_the_deposit(db_session, monkeypatch) -> None
     def broken(session, record_type, ids):
         raise RuntimeError("derivation failed")
 
-    monkeypatch.setattr("app.services.record_review.derive_basis", broken)
+    monkeypatch.setattr("app.services.record_review.derive_evidence", broken)
     with pytest.raises(RuntimeError, match="derivation failed"):
         _apply(db_session, RecordRef(SubmissionRecordType.statmech, statmech.id))

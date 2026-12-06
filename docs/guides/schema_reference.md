@@ -3073,6 +3073,7 @@ the gap.
 | `first_approved_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
 | `note` | TEXT | yes | — | — | — | not documented |
 | `evidence_basis` | EvidenceBasis (enum) | yes | — | — | `none`, `partial_calculations`, `calculations`, `calculations_with_outputs` | not documented |
+| `evidence_gaps` | TEXT[] | yes | — | — | — | not documented |
 | `basis_checked_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
@@ -3080,7 +3081,9 @@ the gap.
 **Check constraints:**
 
 - `ck_record_review_approved_has_approvable_basis`: `status <> 'approved' OR evidence_basis IS NULL OR evidence_basis = 'calculations_with_outputs'`
+- `ck_record_review_evidence_gaps_known`: `evidence_gaps <@ ARRAY['thermo_target_not_stated', 'thermo_enthalpy_reference_not_stated']::text[]`
 - `ck_record_review_product_has_evidence_basis`: `record_type NOT IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve') OR evidence_basis IS NOT NULL`
+- `ck_record_review_product_has_evidence_gaps`: `(record_type IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve')) = (evidence_gaps IS NOT NULL)`
 - `ck_record_review_record_review_approved_has_first_approval`: `status <> 'approved' OR first_approved_at IS NOT NULL`
 - `ck_record_review_record_review_terminal_requires_reviewer`: `(status NOT IN ('approved', 'rejected', 'deprecated')) OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)`
 

@@ -290,8 +290,9 @@ def list_review_queue_page(
     are resolved and why this costs what it costs.
 
     A statmech, thermo, kinetics, transport or network solve record that is
-    not backed by calculations with output files for every required role
-    cannot be approved. It is not listed; ``reference_tier.not_shown`` counts
+    not backed by calculations with output files for every required role, or
+    that carries a named evidence gap and is not approved yet, cannot be
+    approved. It is not listed; ``reference_tier.not_shown`` counts
     such records, and ``include_reference=true`` lists them apart, under
     ``reference_subjects``.
     """

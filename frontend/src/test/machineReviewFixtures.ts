@@ -251,6 +251,7 @@ export function recordLink(over: Json = {}): Json {
         role: null,
         review_status: "not_reviewed",
         evidence_basis: "none",
+        evidence_gaps: [],
         ...over,
     }
 }
@@ -350,6 +351,7 @@ export function reviewQueueRecord(over: Json = {}): Json {
         note: null,
         actor_may_approve: true,
         machine_findings: machineFindings(),
+        evidence_gaps: [],
         ...over,
     }
 }

@@ -65,6 +65,7 @@ from app.db.models.common import (
     StereoResolution,
     SubmissionRecordType,
     ThermoCalculationRole,
+    ThermoTargetKind,
     TorsionTreatmentKind,
     TransitionStateEntryStatus,
     TransportCalculationRole,
@@ -433,6 +434,7 @@ def set_review(
     reviewed_by: int | None = None,
     note: str | None = None,
     log_approved_calculation: bool = True,
+    store_energy: bool = True,
 ) -> RecordReview:
     """Set a polymorphic RecordReview row for a record.
 
@@ -446,9 +448,15 @@ def set_review(
     ``log_approved_calculation`` attaches an output log to a calculation before
     it is approved, because an approved calculation is frozen and a product
     record approved after it could not be given one. Pass ``False`` for a
-    world that needs an approved calculation with no output log.
+    world that needs an approved calculation with no output log. ``store_energy=False`` leaves the calculation
+    without an energy it does not state, so a world that needs a null energy keeps it.
     """
-    from tests.services.scientific_read._backing import back_with_outputs, log_calculations, stamped_basis
+    from tests.services.scientific_read._backing import (
+        back_with_outputs,
+        log_calculations,
+        stamped_basis,
+        stamped_gaps,
+    )
 
     if status in _TERMINAL_STATUSES and reviewed_by is None:
         reviewed_by = _ensure_reviewer(session)
@@ -459,7 +467,7 @@ def set_review(
         and status is RecordReviewStatus.approved
         and record_type is SubmissionRecordType.calculation
     ):
-        log_calculations(session, [record_id])
+        log_calculations(session, [record_id], energies=store_energy)
     basis = stamped_basis(session, record_type, record_id)
 
     now = datetime.now(timezone.utc)
@@ -471,6 +479,7 @@ def set_review(
         reviewed_by=reviewed_by,
         note=note,
         evidence_basis=basis,
+        evidence_gaps=stamped_gaps(session, record_type, record_id),
         basis_checked_at=now if basis is not None else None,
     )
     session.add(review)
@@ -535,12 +544,13 @@ def make_calculation(
     software_release_id: int | None = None,
     workflow_tool_release_id: int | None = None,
     conformer_observation_id: int | None = None,
+    energy: bool = False,
 ) -> Calculation:
     """Create a minimal Calculation row.
 
     Either ``species_entry_id`` or ``transition_state_entry_id`` should be
     provided in realistic data, but neither is enforced here — tests can
-    override.
+    override. ``energy=True`` gives a single point, optimisation or composite its energy value.
     """
     calc = Calculation(
         type=type,
@@ -553,6 +563,8 @@ def make_calculation(
     )
     session.add(calc)
     session.flush()
+    if energy:
+        store_energy_if_missing(session, calc)
     return calc
 
 
@@ -914,8 +926,12 @@ def make_thermo_scalar(
     software_release_id: int | None = None,
     workflow_tool_release_id: int | None = None,
     statmech_id: int | None = None,
+    thermodynamic_target_kind: ThermoTargetKind | None = ThermoTargetKind.equilibrium_ensemble,
 ) -> Thermo:
     """Create a Thermo row with only scalar h298/s298 (no NASA, no points).
+
+    It states the ``equilibrium_ensemble`` target so approval finds no gap; pass
+    ``thermodynamic_target_kind=None`` for a row that states none and carries ``thermo_target_not_stated``.
 
     ``software_release_id`` / ``workflow_tool_release_id`` are the thermo's
     OWN provenance FKs (e.g. Arkane / ARC) — distinct from any software on
@@ -923,6 +939,7 @@ def make_thermo_scalar(
     """
     t = Thermo(
         enthalpy_reference_kind=EnthalpyReferenceKind.formation_298k,
+        thermodynamic_target_kind=thermodynamic_target_kind,
         species_entry_id=species_entry.id,
         scientific_origin=scientific_origin,
         h298_kj_mol=h298_kj_mol,
@@ -1396,6 +1413,28 @@ def attach_spin_diagnostic(
     return row
 
 
+def store_energy_if_missing(session: Session, calculation: Calculation) -> None:
+    """Give a single point, optimisation or composite an energy value unless its result row already exists."""
+    from sqlalchemy import text
+
+    table, column = {
+        CalculationType.sp: ("calc_sp_result", "electronic_energy_hartree"),
+        CalculationType.opt: ("calc_opt_result", "final_energy_hartree"),
+        CalculationType.composite: ("calc_composite_result", "electronic_energy_hartree"),
+    }.get(calculation.type, (None, None))
+    if table is None:
+        return
+    extra_column, extra_value = (", assembly", ", 'program_run'") if table == "calc_composite_result" else ("", "")
+    session.execute(
+        text(
+            f"INSERT INTO {table} (calculation_id, {column}{extra_column}) VALUES (:id, -1.0{extra_value}) "
+            "ON CONFLICT (calculation_id) DO NOTHING"
+        ),
+        {"id": calculation.id},
+    )
+    session.flush()
+
+
 def attach_artifact(
     session: Session,
     *,
@@ -1405,8 +1444,13 @@ def attach_artifact(
     uri: str = "s3://bucket/output.log",
     sha256: str = "0" * 64,
     bytes_: int = 1,
+    store_energy: bool = True,
 ) -> CalculationArtifact:
-    """Attach a CalculationArtifact row."""
+    """Attach a CalculationArtifact row.
+
+    An output log is of a calculation that states its energy, so a single point, optimisation or composite
+    without a result row gets one; ``store_energy=False`` leaves the calculation as it is.
+    """
     row = CalculationArtifact(
         calculation_id=calculation.id,
         kind=kind,
@@ -1417,6 +1461,8 @@ def attach_artifact(
     )
     session.add(row)
     session.flush()
+    if store_energy and kind is ArtifactKind.output_log:
+        store_energy_if_missing(session, calculation)
     return row
 
 

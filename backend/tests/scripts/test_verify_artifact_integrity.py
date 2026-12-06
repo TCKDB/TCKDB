@@ -38,6 +38,7 @@ from app.db.models.common import (
     RecordReviewStatus,
     SubmissionRecordType,
     ThermoCalculationRole,
+    ThermoTargetKind,
 )
 from app.db.models.thermo import ThermoSourceCalculation
 from app.services.record_review import set_record_review_status
@@ -151,7 +152,12 @@ def released_thermo(db_session, curator):
         sha256=_digest("sweep-freq"),
         filename="freq.log",
     )
-    thermo = make_thermo_scalar(db_session, species_entry=entry, h298_kj_mol=-234.5)
+    thermo = make_thermo_scalar(
+        db_session,
+        species_entry=entry,
+        h298_kj_mol=-234.5,
+        thermodynamic_target_kind=ThermoTargetKind.equilibrium_ensemble,
+    )
     db_session.add(
         ThermoSourceCalculation(
             thermo_id=thermo.id,

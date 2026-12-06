@@ -22,6 +22,7 @@ from app.db.models.common import (
     SubmissionKind,
     SubmissionRecordType,
     SubmissionStatus,
+    ThermoTargetKind,
 )
 from app.db.models.submission import SubmissionAuditEvent
 from app.schemas.fragments.artifact import ArtifactIn
@@ -51,6 +52,7 @@ from tests.services.scientific_read._factories import (
 )
 
 T = SubmissionRecordType
+TARGET = ThermoTargetKind.equilibrium_ensemble
 
 DETAIL = (
     "reference_record_not_approvable: only a record backed by calculations with output files for every "
@@ -66,7 +68,7 @@ def _statmech(session, entry, *, roles=("sp", "freq"), logged: bool = False):
     """A statmech record citing one calculation per role, with or without output logs."""
     statmech = make_statmech(session, species_entry=entry)
     for role in roles:
-        calc = make_calculation(session, type=CalculationType(role), species_entry_id=entry.id)
+        calc = make_calculation(session, type=CalculationType(role), species_entry_id=entry.id, energy=True)
         attach_statmech_source_calculation(
             session, statmech=statmech, calculation=calc, role=StatmechCalculationRole(role)
         )
@@ -79,7 +81,7 @@ def _unbacked(session, basis: str):
     """``(record type, record)`` of a record that derives to ``basis``."""
     entry = _entry(session)
     if basis == "none":
-        return T.thermo, make_thermo_scalar(session, species_entry=entry)
+        return T.thermo, make_thermo_scalar(session, species_entry=entry, thermodynamic_target_kind=TARGET)
     if basis == "partial_calculations":
         return T.statmech, _statmech(session, entry, roles=("sp",), logged=True)
     return T.statmech, _statmech(session, entry)
@@ -279,7 +281,7 @@ def test_bulk_approval_of_a_list_with_one_unbacked_record_refuses_the_list(db_se
     actor = login_as(_api_curator_user)
     entry = _entry(db_session)
     backed = _statmech(db_session, entry, logged=True)
-    unbacked = make_thermo_scalar(db_session, species_entry=entry)
+    unbacked = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET)
     for record_type, record in ((T.statmech, backed), (T.thermo, unbacked)):
         ensure_record_review(db_session, record_type=record_type, record_id=record.id)
 
@@ -342,7 +344,7 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
     entry = _entry(db_session)
     backed = _statmech(db_session, entry, logged=True)
     no_output = _statmech(db_session, entry)
-    no_calculation = make_thermo_scalar(db_session, species_entry=entry)
+    no_calculation = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET)
     submission = _submission(
         db_session,
         _api_test_user,
@@ -353,6 +355,7 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
             "record_type": "statmech",
             "record_ref": no_output.public_ref,
             "evidence_basis": "calculations",
+            "evidence_gaps": [],
             "reason": "evidence_basis_not_approvable",
             "superseded_record_refs": [],
         },
@@ -360,6 +363,7 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
             "record_type": "thermo",
             "record_ref": no_calculation.public_ref,
             "evidence_basis": "none",
+            "evidence_gaps": [],
             "reason": "evidence_basis_not_approvable",
             "superseded_record_refs": [],
         },
@@ -410,7 +414,7 @@ def test_submission_approval_with_every_record_backed_skips_nothing(
 NOTHING_APPROVABLE = (
     "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, thermo, "
     "kinetics, transport or network solve records are not backed by calculations with output files for every "
-    "required role; reject the submission or leave it as it is."
+    "required role or leave a field unstated that approval needs; reject the submission or leave it as it is."
 )
 
 
@@ -420,7 +424,7 @@ def test_submission_approval_is_409_when_nothing_it_links_is_approvable_and_writ
     login_as(_api_curator_user)
     entry = _entry(db_session)
     no_output = _statmech(db_session, entry)
-    no_calculation = make_thermo_scalar(db_session, species_entry=entry)
+    no_calculation = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET)
     submission = _submission(db_session, _api_test_user, [(T.statmech, no_output), (T.thermo, no_calculation)])
     status_before = submission.status
 
@@ -433,8 +437,18 @@ def test_submission_approval_is_409_when_nothing_it_links_is_approvable_and_writ
     assert body["context"] == {
         "submission_ref": submission.public_ref,
         "blocking_records": [
-            {"record_type": "statmech", "record_ref": no_output.public_ref, "evidence_basis": "calculations"},
-            {"record_type": "thermo", "record_ref": no_calculation.public_ref, "evidence_basis": "none"},
+            {
+                "record_type": "statmech",
+                "record_ref": no_output.public_ref,
+                "evidence_basis": "calculations",
+                "evidence_gaps": [],
+            },
+            {
+                "record_type": "thermo",
+                "record_ref": no_calculation.public_ref,
+                "evidence_basis": "none",
+                "evidence_gaps": [],
+            },
         ],
     }
     db_session.expire_all()
@@ -457,24 +471,26 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
     login_as(_api_curator_user)
     entry = _entry(db_session)
     no_output = _statmech(db_session, entry)
-    no_calculation = make_thermo_scalar(db_session, species_entry=entry)
+    no_calculation = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET)
     submission = _submission(
         db_session, _api_test_user, [(T.species_entry, entry), (T.statmech, no_output), (T.thermo, no_calculation)]
     )
     untouched = _submission(
-        db_session, _api_test_user, [(T.thermo, make_thermo_scalar(db_session, species_entry=entry))]
+        db_session, _api_test_user, [(T.thermo, make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET))]
     )
     left_out = [
         {
             "record_type": "statmech",
             "record_ref": no_output.public_ref,
             "evidence_basis": "calculations",
+            "evidence_gaps": [],
             "review_status": "not_reviewed",
         },
         {
             "record_type": "thermo",
             "record_ref": no_calculation.public_ref,
             "evidence_basis": "none",
+            "evidence_gaps": [],
             "review_status": "not_reviewed",
         },
     ]
@@ -543,6 +559,7 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
             "record_type": "statmech",
             "record_ref": no_output.public_ref,
             "evidence_basis": "calculations_with_outputs",
+            "evidence_gaps": [],
             "review_status": "under_review",
         },
         left_out[1],
@@ -554,7 +571,7 @@ def test_a_submission_whose_approvable_records_are_all_approved_closes_and_says_
 ) -> None:
     actor = login_as(_api_curator_user)
     entry = _entry(db_session)
-    thermo = make_thermo_scalar(db_session, species_entry=entry)
+    thermo = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET)
     submission = _submission(db_session, _api_test_user, [(T.species_entry, entry), (T.thermo, thermo)])
     bulk_set_record_review_status(
         db_session, targets=[RecordRef(T.species_entry, entry.id)], status=RecordReviewStatus.approved, actor=actor
@@ -608,7 +625,7 @@ def test_the_queue_leaves_unbacked_product_records_out_counts_them_and_lists_the
     entry = _entry(db_session)
     backed = _statmech(db_session, entry, logged=True)
     no_output = _statmech(db_session, entry)
-    no_calculation = make_thermo_scalar(db_session, species_entry=entry)
+    no_calculation = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET)
     submission = _submission(
         db_session,
         _api_test_user,
@@ -722,6 +739,7 @@ def test_submission_approval_splits_on_the_derived_basis_not_the_stored_one(
             "record_type": "statmech",
             "record_ref": lost.public_ref,
             "evidence_basis": "calculations",
+            "evidence_gaps": [],
             "reason": "evidence_basis_not_approvable",
             "superseded_record_refs": [],
         }
@@ -857,6 +875,7 @@ def test_a_skipped_replacement_leaves_the_record_it_would_replace_approved(
             "record_type": "statmech",
             "record_ref": unbacked.public_ref,
             "evidence_basis": "calculations",
+            "evidence_gaps": [],
             "reason": "evidence_basis_not_approvable",
             "superseded_record_refs": [kept.public_ref],
         }
@@ -1132,8 +1151,8 @@ def test_a_thermo_on_another_entry_of_the_species_is_no_counterpart_and_the_earl
     ground = make_species_entry(db_session, species)
     excited = make_species_entry(db_session, species, electronic_state_label="A")
     assert ground.id != excited.id
-    earlier = _backed(db_session, T.thermo, make_thermo_scalar(db_session, species_entry=ground))
-    unbacked = make_thermo_scalar(db_session, species_entry=excited)
+    earlier = _backed(db_session, T.thermo, make_thermo_scalar(db_session, species_entry=ground, thermodynamic_target_kind=TARGET))
+    unbacked = make_thermo_scalar(db_session, species_entry=excited, thermodynamic_target_kind=TARGET)
     new = _old_and_partial_new(
         client, db_session, _api_test_user, (T.thermo, earlier), [(T.species_entry, excited), (T.thermo, unbacked)]
     )
@@ -1192,7 +1211,7 @@ def test_a_transport_with_no_counterpart_is_kept_when_the_replacement_holds_only
     login_as(_api_curator_user)
     entry = _entry(db_session)
     earlier = _backed(db_session, T.transport, make_transport(db_session, species_entry=entry))
-    unbacked = make_thermo_scalar(db_session, species_entry=entry)
+    unbacked = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET)
     new = _old_and_partial_new(
         client, db_session, _api_test_user, (T.transport, earlier), [(T.species_entry, entry), (T.thermo, unbacked)]
     )

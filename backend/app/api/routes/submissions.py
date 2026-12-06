@@ -374,9 +374,9 @@ def read_record_links(
     states = record_link_review_states(session, links)
     out: list[SubmissionRecordLinkRead] = []
     for link in links:
-        status, basis = states.get((link.record_type, link.record_id), (None, None))
+        status, basis, gaps = states.get((link.record_type, link.record_id), (None, None, []))
         read = SubmissionRecordLinkRead.model_validate(link)
-        out.append(read.model_copy(update={"review_status": status, "evidence_basis": basis}))
+        out.append(read.model_copy(update={"review_status": status, "evidence_basis": basis, "evidence_gaps": gaps}))
     return out
 
 
