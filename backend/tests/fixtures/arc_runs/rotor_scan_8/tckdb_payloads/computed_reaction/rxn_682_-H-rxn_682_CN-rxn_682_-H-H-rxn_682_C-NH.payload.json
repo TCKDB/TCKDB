@@ -191,7 +191,6 @@
               "basis": "cc-pvtz-f12",
               "cabs_basis": "cc-pvtz-f12-cabs",
               "method": "hf",
-              "pno_truncation": "tight",
               "ri_approximation": "rijcosx",
               "spin_treatment": "unrestricted"
             },
@@ -241,7 +240,6 @@
           "basis": "cc-pvtz-f12",
           "cabs_basis": "cc-pvtz-f12-cabs",
           "method": "hf",
-          "pno_truncation": "tight",
           "ri_approximation": "rijcosx",
           "spin_treatment": "unrestricted"
         },
@@ -274,7 +272,6 @@
           "basis": "cc-pvtz-f12",
           "cabs_basis": "cc-pvtz-f12-cabs",
           "method": "hf",
-          "pno_truncation": "tight",
           "ri_approximation": "rijcosx",
           "spin_treatment": "unrestricted"
         },
