@@ -47,6 +47,7 @@ from app.services.record_review import (
 )
 from app.services.scientific_record_supersession import supersede_scientific_record
 from app.services.submission import approve_submission, create_submission, link_record
+from tests._approval_sample import check_required_records
 from tests.api.test_api_reference_approval import _entry, _reaction_entry, _statmech
 from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import make_kinetics, make_thermo_scalar
@@ -691,8 +692,10 @@ def correction(scratch_engine) -> dict:
             return submission
 
         earlier = deposit([(T.thermo, old_thermo), (T.kinetics, old_kinetics)])
+        check_required_records(session, earlier.id, curator)
         approve_submission(session, submission_id=earlier.id, actor=curator)
         later = deposit([(T.thermo, new_thermo)], supersedes=earlier.id)
+        check_required_records(session, later.id, curator)
         session.commit()
         return {
             "curator_id": curator.id,

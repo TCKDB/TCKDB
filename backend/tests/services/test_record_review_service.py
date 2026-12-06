@@ -37,6 +37,7 @@ from app.services.record_review import (
     set_record_review_status,
 )
 from app.services.submission import approve_submission
+from tests._approval_sample import check_required_records
 from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import (
     make_species,
@@ -630,6 +631,7 @@ class TestSelfApprovalRule:
         # The citer, made a curator, may approve what they only cited.
         citer.role = AppUserRole.curator
         db_session.flush()
+        check_required_records(db_session, cite.id, approver)
         approve_submission(db_session, submission_id=cite.id, actor=approver)
         row = self._approve(db_session, citer, SubmissionRecordType.thermo, thermo.id)
         assert row.status is RecordReviewStatus.approved
@@ -646,6 +648,7 @@ class TestSelfApprovalRule:
         self._deposit(db_session, depositor_a, SubmissionRecordType.thermo, thermo.id)
         self._approve(db_session, approver_b, SubmissionRecordType.thermo, thermo.id)
         c_sub = self._deposit(db_session, uploader_c, SubmissionRecordType.thermo, thermo.id)
+        check_required_records(db_session, c_sub.id, approver_b)
         events_before = len(
             list_record_review_events(
                 db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id
@@ -685,6 +688,7 @@ class TestSelfApprovalRule:
             created_by=first.id,
             submission_id=sub.id,
         )
+        check_required_records(db_session, sub.id, first)
         approve_submission(db_session, submission_id=sub.id, actor=first)
         review = get_record_review(
             db_session, record_type=SubmissionRecordType.species_entry, record_id=entry.id
@@ -700,6 +704,7 @@ class TestSelfApprovalRule:
         back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
         sub = self._deposit(db_session, other, SubmissionRecordType.thermo, thermo.id)
         self._deposit(db_session, first, SubmissionRecordType.thermo, thermo.id)
+        check_required_records(db_session, sub.id, _user(db_session, "p2b_checker", AppUserRole.curator))
         with pytest.raises(RecordSelfApprovalForbidden):
             approve_submission(db_session, submission_id=sub.id, actor=first)
 
@@ -714,6 +719,7 @@ class TestSelfApprovalRule:
             record_id=entry.id,
             submission_id=sub.id,
         )
+        check_required_records(db_session, sub.id, curator)
         approve_submission(db_session, submission_id=sub.id, actor=curator)
         review = get_record_review(
             db_session, record_type=SubmissionRecordType.species_entry, record_id=entry.id

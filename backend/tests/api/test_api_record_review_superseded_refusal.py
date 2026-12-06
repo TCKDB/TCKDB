@@ -23,6 +23,7 @@ from app.db.models.submission import SubmissionAuditEvent
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_record_supersession import supersede_scientific_record
 from app.services.submission import create_submission, link_record
+from tests._approval_sample import check_required_records
 
 
 def _approved_network(session, name: str, actor: AppUser) -> Network:
@@ -117,6 +118,7 @@ def test_submission_approval_skips_a_superseded_member_and_stays_approvable(
         link_record(db_session, submission=sub, record_type=SubmissionRecordType.network, record_id=row.id)
     db_session.flush()
 
+    check_required_records(db_session, sub.id, actor)
     resp = client.post(f"/api/v1/submissions/{sub.id}/approve")
 
     assert resp.status_code == 200, resp.text

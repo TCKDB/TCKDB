@@ -51,11 +51,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable, Optional
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.api.errors import DomainError, RecordReviewConflict, RecordSelfApprovalForbidden
+from app.api.errors import DomainError, RecordReviewConflict, RecordSelfApprovalForbidden, RecordSelfCheckForbidden
 from app.db.models.app_user import AppUser
 from app.db.models.calculation import CalculationArtifact
 from app.db.models.common import (
@@ -1478,6 +1478,88 @@ def set_record_review_status(
     return existing
 
 
+def mark_record_checked(
+    session: Session,
+    *,
+    record_type: SubmissionRecordType,
+    record_id: int,
+    actor: AppUser,
+    note: Optional[str] = None,
+) -> RecordReviewEvent:
+    """Curator/admin: append a ``checked`` event to one record's review history, and leave its status as it is.
+
+    Creates the review row on first touch. A check belongs to the record alone: it approves nothing and counts for
+    no other record. An actor the self-approval rule marks as a depositor is refused (``record_self_check``, 403).
+    """
+    _require_curator(actor)
+    if record_type is SubmissionRecordType.artifact:
+        raise DomainError("An artifact has no review row to mark checked.")
+    key = (record_type, record_id)
+    if refused_self_approval(session, actor=actor, targets=[key])[key]:
+        context: dict[str, str] = {"record_type": record_type.value}
+        refs = resolve_record_public_refs(session, [key])
+        if key in refs:
+            context["record_ref"] = refs[key]
+        raise RecordSelfCheckForbidden(
+            "record_self_check: You deposited this record, so you cannot mark it checked; "
+            "another curator or admin must.",
+            context=context,
+        )
+    review = get_record_review(session, record_type=record_type, record_id=record_id)
+    if review is None:
+        review, created = _insert_or_adopt_review(
+            session,
+            record_type=record_type,
+            record_id=record_id,
+            status=RecordReviewStatus.not_reviewed,
+            submission_id=None,
+            created_by=None,
+            note=None,
+        )
+        if created:
+            _emit_review_event(
+                session,
+                review=review,
+                event_kind=RecordReviewEventKind.created,
+                from_status=None,
+                to_status=RecordReviewStatus.not_reviewed,
+                actor_user_id=None,
+            )
+    return _emit_review_event(
+        session,
+        review=review,
+        event_kind=RecordReviewEventKind.checked,
+        from_status=None,
+        to_status=None,
+        actor_user_id=actor.id,
+        reason=note,
+    )
+
+
+def latest_checks(session: Session, keys: Iterable[_RecordKey]) -> dict[_RecordKey, tuple[int, datetime]]:
+    """``(actor id, time)`` of the latest ``checked`` event of each record among ``keys`` that has one."""
+    wanted = sorted(set(keys), key=lambda key: (key[0].value, key[1]))
+    if not wanted:
+        return {}
+    rows = session.execute(
+        select(
+            RecordReview.record_type,
+            RecordReview.record_id,
+            RecordReviewEvent.actor_user_id,
+            RecordReviewEvent.created_at,
+        )
+        .join(RecordReview, RecordReviewEvent.record_review_id == RecordReview.id)
+        .where(
+            RecordReviewEvent.event_kind == RecordReviewEventKind.checked,
+            RecordReviewEvent.actor_user_id.is_not(None),
+            tuple_(RecordReview.record_type, RecordReview.record_id).in_(wanted),
+        )
+        .distinct(RecordReview.record_type, RecordReview.record_id)
+        .order_by(RecordReview.record_type, RecordReview.record_id, RecordReviewEvent.id.desc())
+    )
+    return {(row.record_type, row.record_id): (row.actor_user_id, row.created_at) for row in rows}
+
+
 def bulk_set_record_review_status(
     session: Session,
     *,
@@ -1867,8 +1949,10 @@ __all__ = [
     "ensure_record_review",
     "get_record_review",
     "get_reviews_for_records",
+    "latest_checks",
     "list_record_review_events",
     "list_record_reviews",
+    "mark_record_checked",
     "set_record_review_status",
     "split_unapprovable_targets",
     "unapprovable_entry",

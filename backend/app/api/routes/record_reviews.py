@@ -34,6 +34,8 @@ from app.db.models.common import (
 )
 from app.db.models.record_review import RecordReview
 from app.schemas.entities.record_review import (
+    RecordReviewCheckRead,
+    RecordReviewCheckRequest,
     RecordReviewRead,
     RecordReviewSetStatusRequest,
     ReviewQueueMachineFindingsRead,
@@ -61,6 +63,7 @@ from app.services.record_refs import (
 from app.services.record_review import (
     get_record_review,
     list_record_reviews,
+    mark_record_checked,
     refused_self_approval,
     set_record_review_status,
 )
@@ -415,3 +418,53 @@ def set_status(
         note=body.note,
     )
     return _read_one(session, row)
+
+
+@router.post(
+    "/{record_type}/{record_id}/check",
+    response_model=RecordReviewCheckRead,
+    dependencies=[Depends(require_supported_tckdb_client)],
+)
+def mark_checked(
+    record_type: SubmissionRecordType,
+    record_id: int,
+    body: RecordReviewCheckRequest | None = None,
+    session: Session = Depends(get_write_db, scope="function"),
+    actor: AppUser = Depends(require_curator_or_admin),
+) -> RecordReviewCheckRead:
+    """Curator/admin: mark one record checked, for the whole-submission approval that requires it.
+
+    Appends a ``checked`` event and changes no status; it approves nothing and counts for no other record. A
+    curator who deposited the record is refused (``record_self_check``, 403). An artifact takes no check
+    (``record_type_not_reviewable``, 422) and a record that does not exist is a 404 (``record_not_found``).
+    """
+    if record_type is SubmissionRecordType.artifact:
+        raise CodedValidationError(
+            "record_type_not_reviewable",
+            "artifact records have no review state: an artifact is contribution "
+            "evidence, reviewed through the calculation it belongs to.",
+            context={"record_type": record_type.value},
+        )
+    model = RECORD_MODELS[record_type]
+    if session.scalar(select(model.id).where(model.id == record_id)) is None:
+        raise not_found(
+            "record",
+            row_id=record_id,
+            code="record_not_found",
+            context={"record_type": record_type.value},
+        )
+    event = mark_record_checked(
+        session,
+        record_type=record_type,
+        record_id=record_id,
+        actor=actor,
+        note=body.note if body is not None else None,
+    )
+    assert event.actor_user_id is not None
+    return RecordReviewCheckRead(
+        record_type=record_type,
+        record_id=record_id,
+        record_ref=resolve_record_public_ref(session, record_type=record_type, record_id=record_id),
+        checked_by=event.actor_user_id,
+        checked_at=event.created_at,
+    )

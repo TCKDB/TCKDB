@@ -166,4 +166,25 @@ def flagged_keys(session: Session, *conditions) -> tuple[set[RecordKey], set[Rec
     return warned, found
 
 
-__all__ = ["RecordSignals", "flagged_keys", "is_flagged", "load_page_signals"]
+def flagged_among(session: Session, keys: Iterable[RecordKey]) -> set[RecordKey]:
+    """The keys among ``keys`` that the queue shows as flagged: :func:`is_flagged` over their stored signals.
+
+    A record with no review row carries no signal here, as in the queue.
+    """
+    wanted = sorted(set(keys), key=lambda key: (key[0].value, key[1]))
+    if not wanted:
+        return set()
+    review_key = tuple_(RecordReview.record_type, RecordReview.record_id)
+    warned, found = flagged_keys(session, review_key.in_(wanted))
+    gapped = {
+        (row.record_type, row.record_id): row.evidence_gaps
+        for row in session.execute(
+            select(RecordReview.record_type, RecordReview.record_id, RecordReview.evidence_gaps).where(
+                review_key.in_(wanted)
+            )
+        )
+    }
+    return {key for key in wanted if is_flagged(key in warned, key in found, gapped.get(key))}
+
+
+__all__ = ["RecordSignals", "flagged_among", "flagged_keys", "is_flagged", "load_page_signals"]

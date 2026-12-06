@@ -34,6 +34,7 @@ from app.services.record_review import (
     get_record_review,
 )
 from app.services.submission import create_submission, link_record
+from tests._approval_sample import check_required_as_logged_in_user
 from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import (
     attach_artifact,
@@ -369,6 +370,8 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
         },
     ]
 
+    check_required_as_logged_in_user(client, client._db_session, submission.id)
+
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
     assert resp.status_code == 200, resp.text
@@ -379,7 +382,10 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
     assert _status(db_session, T.statmech, backed.id) is RecordReviewStatus.approved
     assert _status(db_session, T.statmech, no_output.id) is RecordReviewStatus.not_reviewed
     assert _status(db_session, T.thermo, no_calculation.id) is RecordReviewStatus.not_reviewed
-    assert _event_kinds(db_session, T.thermo, no_calculation.id) == [("created", None, "not_reviewed", None)]
+    assert _event_kinds(db_session, T.thermo, no_calculation.id) == [
+        ("created", None, "not_reviewed", None),
+        ("checked", None, None, None),
+    ]
     event = db_session.scalar(
         select(SubmissionAuditEvent).where(
             SubmissionAuditEvent.submission_id == submission.id,
@@ -397,6 +403,8 @@ def test_submission_approval_with_every_record_backed_skips_nothing(
     entry = _entry(db_session)
     backed = _statmech(db_session, entry, logged=True)
     submission = _submission(db_session, _api_test_user, [(T.statmech, backed)])
+
+    check_required_as_logged_in_user(client, client._db_session, submission.id)
 
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
@@ -427,6 +435,8 @@ def test_submission_approval_is_409_when_nothing_it_links_is_approvable_and_writ
     no_calculation = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET)
     submission = _submission(db_session, _api_test_user, [(T.statmech, no_output), (T.thermo, no_calculation)])
     status_before = submission.status
+
+    check_required_as_logged_in_user(client, client._db_session, submission.id)
 
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
@@ -494,6 +504,8 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
             "review_status": "not_reviewed",
         },
     ]
+
+    check_required_as_logged_in_user(client, client._db_session, submission.id)
 
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
@@ -576,6 +588,8 @@ def test_a_submission_whose_approvable_records_are_all_approved_closes_and_says_
     bulk_set_record_review_status(
         db_session, targets=[RecordRef(T.species_entry, entry.id)], status=RecordReviewStatus.approved, actor=actor
     )
+
+    check_required_as_logged_in_user(client, client._db_session, submission.id)
 
     body = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
@@ -731,6 +745,8 @@ def test_submission_approval_splits_on_the_derived_basis_not_the_stored_one(
     lost, gained = _stale_pair(db_session)
     submission = _submission(db_session, _api_test_user, [(T.statmech, lost), (T.statmech, gained)])
 
+    check_required_as_logged_in_user(client, client._db_session, submission.id)
+
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
     assert resp.status_code == 200, resp.text
@@ -837,6 +853,7 @@ def _with_calculations(session, statmech):
 
 
 def _approve(client, submission) -> dict:
+    check_required_as_logged_in_user(client, client._db_session, submission.id)
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
     assert resp.status_code == 200, resp.text
     return resp.json()

@@ -78,6 +78,7 @@ from app.services.scientific_read.handles import (
     handle_type_mismatch_error,
     is_ref_handle,
 )
+from app.services.submission_approval_sample import approval_sample, record_sample, refuse_incomplete
 
 if TYPE_CHECKING:
     from app.services.machine_review.schemas import MachineReviewProviderResult
@@ -786,7 +787,13 @@ def approve_submission(
         record cannot move to ``approved``, or a record of the superseded
         submission cannot move to ``deprecated``;
         ``submission_has_no_approvable_record`` when no linked product record
-        has an approvable evidence basis. Nothing is written.
+        has an approvable evidence basis; ``submission_review_incomplete``
+        while a record the approval requires checked is unchecked (every record
+        below 20, otherwise every flagged record and a fixed sample of the
+        rest). Nothing is written.
+
+    A successful approval stores the rule and the records it required in
+    ``submission_approval_sample``.
     """
     _require_curator(actor)
     submission = _require_submission(session, submission_id)
@@ -854,6 +861,8 @@ def approve_submission(
             "or leave it as it is.",
             context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
         )
+    sample = approval_sample(session, submission)
+    refuse_incomplete(submission, sample)
     skipped_unapprovable = [
         {"superseded_record_refs": [], **entry, "reason": _skipped_reason(entry)} for entry in unapprovable
     ]
@@ -918,7 +927,7 @@ def approve_submission(
             ),
         )
 
-    append_audit_event(
+    approval_event = append_audit_event(
         session,
         submission=submission,
         event_kind=SubmissionAuditEventKind.curator_approved,
@@ -942,6 +951,7 @@ def approve_submission(
             or None
         ),
     )
+    record_sample(session, submission=submission, audit_event=approval_event, sample=sample, approved_by=actor.id)
     return submission
 
 

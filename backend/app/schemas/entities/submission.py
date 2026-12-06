@@ -17,6 +17,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.models.common import (
+    ApprovalSampleReason,
+    ApprovalSampleRule,
     EvidenceBasis,
     EvidenceGap,
     MachineReviewJobStatus,
@@ -325,6 +327,44 @@ class SubmissionRejectRequest(SchemaBase):
     reason: str = Field(min_length=1)
     summary: str | None = None
     correction_due_at: datetime | None = None
+
+
+class SubmissionApprovalSampleRequiredRecordRead(SchemaBase):
+    """One record a whole-submission approval requires checked: why, and whether and by whom it is checked."""
+
+    record_type: SubmissionRecordType
+    record_id: int
+    record_ref: str | None = Field(
+        default=None,
+        description="The record's public ref; null for a record type that has none.",
+    )
+    reason: ApprovalSampleReason
+    checked: bool
+    checked_by: int | None = None
+    checked_at: datetime | None = None
+
+
+class SubmissionApprovalSampleRead(SchemaBase):
+    """The records a whole-submission approval requires checked, and the rule and seed that chose them.
+
+    ``recorded`` is false while the submission is not yet approved: the sample is computed from the records as they
+    stand. Once an approval has stored its sample, the stored rows are read back and ``recorded`` is true.
+    """
+
+    submission_ref: str
+    recorded: bool
+    rule: ApprovalSampleRule
+    reviewable_count: int
+    flagged_count: int
+    unflagged_count: int
+    sample_size: int
+    full_review_below: int
+    sample_floor: int
+    seed_basis: str
+    order_rule: str
+    required_count: int
+    unchecked_count: int
+    required_records: list[SubmissionApprovalSampleRequiredRecordRead]
 
 
 class SubmissionApproveRequest(SchemaBase):

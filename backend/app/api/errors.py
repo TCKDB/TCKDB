@@ -88,6 +88,10 @@ class RecordSelfApprovalForbidden(SelfApprovalForbidden):
     """``record_self_approval``: the actor deposited this record."""
 
 
+class RecordSelfCheckForbidden(SelfApprovalForbidden):
+    """``record_self_check``: the actor deposited this record and cannot mark it checked."""
+
+
 class SubmissionSelfApprovalForbidden(SelfApprovalForbidden):
     """``submission_self_approval``: the actor uploaded this submission."""
 
