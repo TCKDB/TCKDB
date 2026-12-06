@@ -17,12 +17,25 @@ from app.schemas.reads.scientific_check_results import SCIENTIFIC_CHECK_MESSAGES
 from app.services.consistency import gibbs as gibbs_module
 from app.services.deposit_warnings import insert_record_warning
 from app.services.machine_review.query import SCIENTIFIC_CHECK_PROVIDER
+from app.services.record_review import ensure_record_review
 from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
 
 SECRET = "DEPOSITOR_SECRET_TEXT"
 QUEUE = "/api/v1/record-reviews/queue"
 _G_BROKEN = {"temperature_k": 500.0, "h_kj_mol": -50.0, "s_j_mol_k": 200.0, "g_kj_mol": -100.0}
 _G_HOLDS = {"temperature_k": 500.0, "h_kj_mol": -50.0, "s_j_mol_k": 200.0, "g_kj_mol": -150.0}
+
+
+_CONFORMER = {
+    "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2},
+    "geometry": {"xyz_text": "1\nH atom\nH 0.0 0.0 0.0"},
+    "calculation": {
+        "type": "sp",
+        "software_release": {"name": "Gaussian", "version": "16"},
+        "level_of_theory": {"method": "B3LYP", "basis": "6-31G(d)"},
+    },
+    "label": "queue-signals",
+}
 
 
 def _thermo_payload(point: dict | None = None) -> dict:
@@ -88,15 +101,16 @@ def test_queue_item_shows_deposit_warning_and_check_finding(client, db_session, 
             "depositor_supplied": {"declared_value": SECRET, "observed_value": SECRET},
         },
     )
+    # The stored sentence can hold depositor text; the queue must render its own from the code.
+    stored_message = f"The depositor wrote {SECRET}."
     assert insert_record_warning(
         db_session,
         submission_id=submission.id,
         record_type=SubmissionRecordType.thermo,
         record_id=body["id"],
-        warning=warning,
+        warning=warning.model_copy(update={"message": stored_message}),
         written_by=submission.created_by,
     )
-
     login_as(_api_curator_user)
     response = client.get(QUEUE, params={"limit": 200, "include_reference": "true"})
     assert response.status_code == 200, response.text
@@ -107,6 +121,7 @@ def test_queue_item_shows_deposit_warning_and_check_finding(client, db_session, 
     assert [w["field"] for w in ours] == ["species[*].thermo"]
     assert set(ours[0]) == {"code", "message", "field", "register_entry"}
     assert ours[0]["message"] == warning.message
+    assert ours[0]["message"] != stored_message
     gibbs = _check(item, "gibbs_self_consistency")
     assert gibbs["outcome"] == "finding"
     assert gibbs["code"] == "gibbs_point_identity_broken"
@@ -124,8 +139,35 @@ def test_a_record_whose_checks_hold_shows_them_as_passed(client, db_session, log
         "gibbs_point_identity_holds",
     )
     assert item["flagged"] is bool(item["deposit_warnings"])
+    # The thermo-only deposit has no geometry, so its species entry's isotope check judged nothing.
     entry = next(r for (kind, _), r in records.items() if kind == "species_entry")
-    assert _check(entry, "isotope_identity_consistency")["outcome"] == "passed"
+    isotope = _check(entry, "isotope_identity_consistency")
+    assert (isotope["outcome"], isotope["code"]) == ("not_judged", "no_geometry_not_judged")
+    assert isotope["message"] == SCIENTIFIC_CHECK_MESSAGES["no_geometry_not_judged"]
+
+
+def test_an_entry_with_a_geometry_shows_its_isotope_check_as_passed(client, db_session, login_as, _api_curator_user):
+    response = client.post("/api/v1/uploads/conformers", json=_CONFORMER)
+    assert response.status_code == 201, response.text
+    login_as(_api_curator_user)
+    entries = [r for (kind, _), r in _records(client).items() if kind == "species_entry"]
+    outcomes = [(c["outcome"], c["code"]) for r in entries for c in r["scientific_checks"]
+                if c["check"] == "isotope_identity_consistency"]
+    assert outcomes == [("passed", "no_conflict_found")]
+
+
+def test_a_record_whose_only_signal_is_an_evidence_gap_is_flagged(client, db_session, login_as, _api_curator_user):
+    from tests.api.test_api_gapped_approval import _gapped_thermo
+
+    login_as(_api_curator_user)
+    thermo = _gapped_thermo(db_session)
+    ensure_record_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id)
+    db_session.flush()
+    item = _records(client)[("thermo", thermo.id)]
+    assert [g["code"] for g in item["evidence_gaps"]] == ["thermo_target_not_stated"]
+    assert item["deposit_warnings"] == []
+    assert all(c["outcome"] not in ("finding",) for c in item["scientific_checks"])
+    assert item["flagged"] is True
 
 
 def test_an_applicable_check_with_no_row_reads_never_run(client, db_session, login_as, _api_curator_user):
@@ -160,19 +202,7 @@ def test_checks_run_after_deposit(client, db_session):
     (row,) = _rows(db_session, SubmissionRecordType.thermo, thermo["id"], "gibbs_self_consistency")
     assert (row.check_outcome, row.check_code) == (ScientificCheckOutcome.finding, "gibbs_point_identity_broken")
 
-    conformer = client.post(
-        "/api/v1/uploads/conformers",
-        json={
-            "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2},
-            "geometry": {"xyz_text": "1\nH atom\nH 0.0 0.0 0.0"},
-            "calculation": {
-                "type": "sp",
-                "software_release": {"name": "Gaussian", "version": "16"},
-                "level_of_theory": {"method": "B3LYP", "basis": "6-31G(d)"},
-            },
-            "label": "queue-signals",
-        },
-    )
+    conformer = client.post("/api/v1/uploads/conformers", json=_CONFORMER)
     assert conformer.status_code == 201, conformer.text
     written = {
         (row.record_type.value, row.model): (row.check_outcome, row.check_code)
