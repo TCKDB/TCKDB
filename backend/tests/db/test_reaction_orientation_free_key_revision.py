@@ -127,11 +127,12 @@ def _read_by_current_review_code(engine) -> None:
     """Stand in for upgrading with the release before the evidence-gaps revision first.
 
     The step restamps kinetics evidence through the application of the revision's own time. The application now reads
-    ``record_review.evidence_gaps``, which only a later revision adds, so a populated database below this revision
+    ``record_review.evidence_gaps`` and ``gaps_changed_at``, which only later revisions add, so a populated database below this revision
     cannot go straight to head; it takes a release that predates the column first.
     """
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE record_review ADD COLUMN evidence_gaps text[]"))
+        conn.execute(text("ALTER TABLE record_review ADD COLUMN gaps_changed_at timestamp"))
 
 
 def _upgrade(env):
