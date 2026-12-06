@@ -1590,7 +1590,9 @@ CHECK_A_ONE_ELECTRON_HARTREE_FOCK_ENERGY_STANDS_FOR_THE_CORRELATED_LEVEL = Scien
     asserts=(
         "A kinetics record's declared correlated energy level is accepted for a one-electron "
         "participant's Hartree-Fock energy in the same basis, because with one electron every "
-        "correlation term is zero."
+        "correlation term is zero, and that energy may leave the RI approximation, the auxiliary basis and "
+        "the CABS basis unstated where the declared level states them but may not state one the declared level "
+        "does not, or a different one."
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,
@@ -1797,6 +1799,26 @@ CHECK_AN_INVERSE_LAPLACE_TRANSFORM_CITES_A_HIGH_PRESSURE_LIMIT_RATE = Scientific
         "Deposit the high-pressure-limit rate of the path's reaction with pressure_context high_p_limit and "
         "cite it, or state the treatment that was used."
     ),
+)
+
+
+# ---------------------------------------------------------------------------
+# Integral approximations on one electron
+# ---------------------------------------------------------------------------
+
+CHECK_A_ONE_ELECTRON_HARTREE_FOCK_ENERGY_STATES_ITS_INTEGRAL_APPROXIMATION = ScientificCheck(
+    group="Integral approximations on one electron",
+    sort_key=1,
+    code=calculation_levels.W_ONE_ELECTRON_HF_RI_APPROXIMATION,
+    asserts=(
+        "A one-electron participant's Hartree-Fock energy accepted for a declared correlated level that was "
+        "computed with an RI or chain-of-spheres approximation is told so: for one electron the exact energy is "
+        "the Hartree-Fock one, and such an approximation leaves a spurious self-interaction."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(calculation_levels.one_electron_hf_warnings),),
+    escape_hatch="The deposit is accepted; rerun the one-electron Hartree-Fock single point with exact integrals and link it.",
 )
 
 
