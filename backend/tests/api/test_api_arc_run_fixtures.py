@@ -8,30 +8,19 @@ the minimal upstream artifacts from a real ARC run:
         input.yml           ARC project config (reference only)
         tckdb_payloads/
             <kind>/<name>.payload.json   what we POST
-            <kind>/<name>.meta.json      endpoint + recorded response
-        tckdb_payloads_trimmed_264/      see NOTE.md inside
+            <kind>/<name>.meta.json      endpoint, and the producer's warnings
+
+The payloads are unedited ``tckdb-arc-upload --offline`` output (see
+``MANIFEST.yml``); the meta files record no server response, so the counts a
+response must carry are read from the payload itself.
 
 Tests POST every ``.payload.json`` under ``tckdb_payloads/`` to the endpoint
-recorded in its sibling ``.meta.json``. The intent is that genuine ARC data
-must always upsert cleanly *or* be refused for a documented, deliberate
-reason: when the upload schema evolves and a fixture starts failing for any
-other reason, that failure is the signal to regenerate the fixtures from the
-original ARC run directories (kept outside the repo).
-
-Five payloads are a documented exception: they carry a
-``transition_state``-side ``bac_total`` of value ``0.0`` with no
-components, which is exactly the false shape
-``assert_bac_total_has_required_components`` exists to refuse. The
-payloads keep the scientific content ARC produced, that entry included --
-they are the only in-repo evidence of what a real producer emits -- and
-this file asserts the refusal directly against them rather than silently
-dropping or editing it. They are not byte-for-byte ARC output: a field the
-upload contract requires and ARC did not send is stated on them
-(``thermodynamic_target``, by ``declare_thermo_target.py`` beside the
-runs), and a field the contract removed is removed. ``tckdb_payloads_trimmed_264/`` carries
-a derived copy of each (everything unchanged except that one entry) for the
-one test below whose subject has nothing to do with this defect and needs
-the upload to succeed; see the ``NOTE.md`` beside each trimmed copy.
+recorded in its sibling ``.meta.json``. Genuine ARC data must always upsert
+cleanly: when the upload schema evolves and a fixture starts failing, that
+failure is the signal to regenerate the fixtures from the original ARC run
+directories (kept outside the repo). Refusal of a componentless
+transition-state ``bac_total`` is covered by
+``test_api_bac_total_requires_components.py``.
 """
 
 from __future__ import annotations
@@ -40,23 +29,9 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 ARC_RUNS_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "arc_runs"
-
-#: Real ARC payloads that carry a componentless, zero-valued
-#: transition-state ``bac_total`` and are therefore refused on purpose,
-#: mapped to the ``bac_total.applied_energy_corrections`` index the
-#: refusal names. Keyed on the same ``case_id`` shape
-#: ``_discover_payloads`` produces, so a payload dropped from the fixture
-#: set (regenerated fixtures, say) surfaces as an unknown-key ``KeyError``
-#: here rather than this dict silently going stale.
-_KNOWN_REFUSED_TS_BAC_TOTAL: dict[str, int] = {
-    "neb_1/computed_reaction/i-C3H7-n-C3H7.payload.json": 1,
-    "reaction_1/computed_reaction/CHO-CH4-CH2O-CH3.payload.json": 1,
-    "rotor_scan_2/computed_reaction/rxn_209_C-rxn_209_CO-O-rxn_209_-CH3-rxn_209_COO.payload.json": 1,
-    "rotor_scan_3/computed_reaction/rxn_210_CC-rxn_210_-H-rxn_210_C-CH2-rxn_210_-H-H.payload.json": 1,
-    "rotor_scan_6/computed_reaction/rxn_392_CO-rxn_392_-CH-C-rxn_392_C-O-rxn_392_C-C.payload.json": 1,
-}
 
 
 def _discover_payloads() -> list[tuple[str, Path, Path]]:
@@ -79,30 +54,19 @@ def _discover_payloads() -> list[tuple[str, Path, Path]]:
 _PAYLOAD_CASES = _discover_payloads()
 
 
-def _trimmed_payload_path(case_id: str, payload_file: Path) -> Path:
-    """The task-264 trimmed copy for a known-refused case, or the original.
-
-    ``tckdb_payloads_trimmed_264/`` sits beside ``tckdb_payloads/``, not
-    nested under it, specifically so ``_discover_payloads``'s ``rglob``
-    never picks trimmed copies up as their own parametrized cases.
-    """
-    if case_id not in _KNOWN_REFUSED_TS_BAC_TOTAL:
-        return payload_file
-    tckdb_payloads_dir = payload_file.parents[1]
-    assert tckdb_payloads_dir.name == "tckdb_payloads", tckdb_payloads_dir
-    trimmed = (
-        tckdb_payloads_dir.parent
-        / "tckdb_payloads_trimmed_264"
-        / payload_file.relative_to(tckdb_payloads_dir)
-    )
-    assert trimmed.exists(), f"missing trimmed fixture: {trimmed}"
-    return trimmed
-
-
 def _normalize_endpoint(endpoint: str) -> str:
     if endpoint.startswith("/api/"):
         return endpoint
     return f"/api/v1{endpoint}"
+
+
+def test_every_manifest_scenario_has_one_payload() -> None:
+    manifest = yaml.safe_load((ARC_RUNS_DIR / "MANIFEST.yml").read_text(encoding="utf-8"))
+    scenarios = set(manifest["scenarios"])
+    assert len(scenarios) == 13
+    assert sorted(case_id.partition("/")[0] for case_id, _, _ in _PAYLOAD_CASES) == sorted(scenarios)
+    for _, payload_file, meta_file in _PAYLOAD_CASES:
+        assert meta_file.exists(), payload_file
 
 
 @pytest.mark.parametrize(
@@ -116,14 +80,7 @@ def test_arc_run_payload_uploads_cleanly(
     meta_file: Path,
     client,
 ) -> None:
-    """Real ARC payloads must upsert cleanly, or be refused on purpose.
-
-    Every case is one of two claims: it upserts against the current
-    schema (the general rule), or it is one of the five documented
-    exceptions and is refused with exactly the code the false shape
-    it carries earns. Nothing here is expected to fail for any other
-    reason.
-    """
+    """A real ARC payload upserts, and the response carries what the payload holds."""
     if not meta_file.exists():
         pytest.fail(f"{case_id}: missing companion .meta.json at {meta_file}")
 
@@ -136,25 +93,6 @@ def test_arc_run_payload_uploads_cleanly(
 
     resp = client.post(url, json=payload)
 
-    if case_id in _KNOWN_REFUSED_TS_BAC_TOTAL:
-        aec_index = _KNOWN_REFUSED_TS_BAC_TOTAL[case_id]
-        assert resp.status_code == 422, (
-            f"{case_id}: POST {url} returned {resp.status_code}, expected 422 "
-            f"(this payload's transition_state carries a "
-            f"componentless, zero-valued bac_total, which is refused).\n"
-            f"response: {resp.text[:2000]}"
-        )
-        body = resp.json()
-        assert body.get("code") == "bac_total_requires_components", body
-        assert body.get("context", {}).get("target_kind") == "transition_state_entry", body
-        assert (
-            f"transition_state.applied_energy_corrections[{aec_index}]"
-            in body.get("context", {}).get("field", "")
-        ), body
-        return
-
-    expected_body = meta.get("response_body") or {}
-
     assert 200 <= resp.status_code < 300, (
         f"{case_id}: POST {url} returned {resp.status_code}, expected 2xx.\n"
         f"response: {resp.text[:2000]}"
@@ -162,33 +100,14 @@ def test_arc_run_payload_uploads_cleanly(
 
     body = resp.json()
 
-    # IDs are DB-state-dependent and will differ from the recorded values;
-    # assert the response shape and the load-bearing scalar counts instead.
-    if "type" in expected_body:
-        assert body.get("type") == expected_body["type"], (
-            f"{case_id}: response type mismatch — "
-            f"expected {expected_body['type']!r}, got {body.get('type')!r}"
-        )
-    if "species_count" in expected_body:
-        assert body.get("species_count") == expected_body["species_count"], (
-            f"{case_id}: species_count mismatch — "
-            f"expected {expected_body['species_count']}, got {body.get('species_count')}"
-        )
-    for list_key in (
-        "species_entry_ids",
-        "kinetics_ids",
-        "thermo_ids",
-        "statmech_ids",
-        "transport_ids",
-    ):
-        if list_key in expected_body:
-            assert isinstance(body.get(list_key), list), (
-                f"{case_id}: {list_key} missing or not a list in response"
-            )
-            assert len(body[list_key]) == len(expected_body[list_key]), (
-                f"{case_id}: {list_key} length mismatch — "
-                f"expected {len(expected_body[list_key])}, got {len(body.get(list_key, []))}"
-            )
+    # IDs are DB-state-dependent; assert the response shape and the counts
+    # the payload fixes.
+    species = payload["species"]
+    assert body.get("type") == meta["payload_kind"] == "computed_reaction", case_id
+    assert body.get("species_count") == len(species), case_id
+    assert len(body["species_entry_ids"]) == len(species), case_id
+    assert len(body["thermo_ids"]) == sum(1 for s in species if s.get("thermo")), case_id
+    assert len(body["kinetics_ids"]) == len(payload["kinetics"]) >= 1, case_id
 
 
 def test_arc_runs_aggregate_conformer_consolidation(client, db_session) -> None:
@@ -201,11 +120,7 @@ def test_arc_runs_aggregate_conformer_consolidation(client, db_session) -> None:
     scenarios each in the curated fixture set, so each must end up with at
     least four observations under a single group.
 
-    Consolidation is not what the five documented refusals are
-    about, so this test uploads the trimmed copy for those five cases
-    (see ``_trimmed_payload_path`` and each's ``NOTE.md``) and the
-    original, untouched payload for everything else -- every upload here
-    must still succeed.
+    Every payload is uploaded as recorded and every upload must succeed.
     """
     from sqlalchemy import func, select
 
@@ -220,7 +135,7 @@ def test_arc_runs_aggregate_conformer_consolidation(client, db_session) -> None:
     for case_id, payload_file, meta_file in _PAYLOAD_CASES:
         with meta_file.open() as fh:
             meta = json.load(fh)
-        with _trimmed_payload_path(case_id, payload_file).open() as fh:
+        with payload_file.open() as fh:
             payload = json.load(fh)
         url = _normalize_endpoint(meta["endpoint"])
         resp = client.post(url, json=payload)
