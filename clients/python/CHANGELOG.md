@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.247.0 - 2026-12-06
+
+The `tckdb-schemas` window moves to `>=0.203,<0.204`. The generated refusal codes gain `submission_review_incomplete` and `record_self_check`.
+
 ## 0.246.0 - 2026-12-06
 
 The `tckdb-schemas` window moves to `>=0.202,<0.203`. Breaking: the generated refusal codes lose `thermo_target_required` and `enthalpy_declaration_absent`. `Thermo` accepts `thermodynamic_target=None` (a required keyword) and an explicit `enthalpy_reference_kind=None`; the server accepts the record with a warning.

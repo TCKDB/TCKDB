@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 434 | `backend/app/api/code_catalogue.py` |
-| **total** | **775** | |
+| Refusal codes a caller can receive | 436 | `backend/app/api/code_catalogue.py` |
+| **total** | **777** | |
 
 ## How a record is named
 
@@ -728,7 +728,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | --- | --- |
 | `invalid_idempotency_key` | a thing |
 
-### HTTP 403 (8 codes)
+### HTTP 403 (9 codes)
 
 | Code | Names |
 | --- | --- |
@@ -736,6 +736,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `machine_review_job_not_owned` | a thing |
 | `machine_review_not_allowed_for_user` | a thing |
 | `record_self_approval` | a relationship — read `context` |
+| `record_self_check` | a relationship — read `context` |
 | `rights_attestation_not_depositor` | a thing |
 | `rights_attestation_requires_curator` | a thing |
 | `submission_self_approval` | a relationship — read `context` |
@@ -779,7 +780,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `unknown_transition_state_entry_ref` | a thing |
 | `unknown_transport_ref` | a thing |
 
-### HTTP 409 (45 codes)
+### HTTP 409 (46 codes)
 
 | Code | Names |
 | --- | --- |
@@ -824,6 +825,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `submission_approval_blocked` | a relationship — read `context` |
 | `submission_has_no_approvable_record` | a relationship — read `context` |
 | `submission_rejection_blocked` | a relationship — read `context` |
+| `submission_review_incomplete` | a relationship — read `context` |
 | `superseded_record_not_approvable` | a relationship — read `context` |
 | `unique_conflict` | a relationship — read `context` |
 | `unknown_manifest_schema` | a thing |
