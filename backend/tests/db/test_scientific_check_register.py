@@ -80,9 +80,9 @@ def test_register_is_non_empty_and_proportionate() -> None:
     has stopped being applied and every entry's claim is diluted.
     """
     # The ceiling is a filter: a new entry has to pass the inclusion test.
-    assert 10 <= len(REGISTER) <= 93, (
+    assert 10 <= len(REGISTER) <= 94, (
         f"{len(REGISTER)} entries. Below ~10 the register is not describing "
-        "the system; above ~93 the inclusion test ('could this check be wrong "
+        "the system; above ~94 the inclusion test ('could this check be wrong "
         "in an interesting way?') has stopped being applied."
     )
 
@@ -801,6 +801,8 @@ _PINNED_NUMBERS: dict[str, int] = {
     "t1_diagnostic_above_closed_shell_threshold": 52,
     "spin_contamination_above_conventional_threshold": 52,
     "spin_expected_contradicts_multiplicity": 52,
+    "thermo_target_not_stated": 93,
+    "thermo_enthalpy_reference_not_stated": 94,
 }
 
 
@@ -899,6 +901,7 @@ _ENTRY_DECLARATIONS: dict[int, str] = {
     91: "CHECK_A_PATH_HAS_ONE_TREATMENT_IN_BOTH_DIRECTIONS",
     92: "CHECK_AN_INVERSE_LAPLACE_TRANSFORM_CITES_A_HIGH_PRESSURE_LIMIT_RATE",
     93: "CHECK_A_THERMO_RECORD_STATES_ITS_THERMODYNAMIC_TARGET",
+    94: "CHECK_ENTHALPY_CONTENT_STATES_ITS_REFERENCE",
 }
 
 

@@ -160,6 +160,8 @@ REGISTER_ENTRY: dict[str, int] = {
     "network_solve_lennard_jones_not_linked": 89,
     "network_solve_resolution_not_stated": 89,
     "network_channel_barrierless_treatment_not_stated": 89,
+    "thermo_target_not_stated": 93,
+    "thermo_enthalpy_reference_not_stated": 94,
 }
 
 #: Codes whose subject is a shared, deduplicated identity row (a species, a reaction, a literature entry, a ref

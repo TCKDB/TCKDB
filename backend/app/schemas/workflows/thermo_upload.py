@@ -6,7 +6,7 @@ NASA polynomials), and attaches it to the resolved species entry.
 """
 
 from itertools import pairwise
-from typing import Any, Self
+from typing import Self
 
 from pydantic import ConfigDict, Field, model_validator
 from tckdb_schemas.local_key_codes import (
@@ -22,7 +22,6 @@ from tckdb_schemas.stationary_point import (
 from tckdb_schemas.thermo_declarations import (
     ThermoProtocolDeclaration,
     ThermoTargetDeclaration,
-    require_thermo_target,
 )
 
 from app.db.models.common import (
@@ -187,13 +186,17 @@ class ThermoUploadRequest(SchemaBase):
     energy_level_of_theory: LevelOfTheoryRef | None = None
 
     # What the record's values are claimed to describe: the equilibrium
-    # ensemble, or one conformer group of this species entry. A required,
+    # ensemble, or one conformer group of this species entry. An optional,
     # attributed claim -- never inferred from ``existing_statmech_id`` or
     # anything else, never defaulted. A ``single_conformer`` target names
     # its group by public ref (``conformer_group_ref``); the backend checks
     # that the group exists and belongs to this record's species entry.
-    thermodynamic_target: ThermoTargetDeclaration = Field(
-        description="What the values describe. Required; never defaulted or inferred.",
+    thermodynamic_target: ThermoTargetDeclaration | None = Field(
+        default=None,
+        description=(
+            "What the values describe. Optional: when absent the record is accepted with a warning "
+            "and cannot be approved. Never defaulted or inferred."
+        ),
     )
 
     # How the values were produced: a versioned, schema-validated declaration
@@ -329,12 +332,6 @@ class ThermoUploadRequest(SchemaBase):
     # below to reject attaching a GA breakdown to a
     # non-estimated record.
     group_additivity: AppliedGroupAdditivityUploadPayload | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def require_thermodynamic_target(cls, data: Any) -> Any:
-        """Refuse an omitted or null target."""
-        return require_thermo_target(data)
 
     @model_validator(mode="after")
     def normalize_text_fields(self) -> Self:

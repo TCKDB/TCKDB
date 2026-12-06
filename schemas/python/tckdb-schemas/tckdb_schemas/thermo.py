@@ -8,7 +8,7 @@ package: ``ThermoPointBase``, ``ThermoPointCreate``, ``ThermoNASABase``,
 ids and ORM-read shapes that have no place in the wire contract.
 """
 
-from typing import Any, Self
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -17,7 +17,6 @@ from tckdb_schemas.enums import EnthalpyReferenceKind, PhaseKind, ScientificOrig
 from tckdb_schemas.thermo_declarations import (
     ThermoProtocolDeclaration,
     ThermoTargetDeclaration,
-    require_thermo_target,
 )
 
 # ---------------------------------------------------------------------------
@@ -272,19 +271,17 @@ class ThermoStateFields(SchemaBase):
     )
     enthalpy_formation_0k_kj_mol: float | None = None
     enthalpy_formation_0k_uncertainty_kj_mol: float | None = Field(default=None, ge=0)
-    thermodynamic_target: ThermoTargetDeclaration = Field(
-        description="What the values describe. Required; never defaulted or inferred.",
+    thermodynamic_target: ThermoTargetDeclaration | None = Field(
+        default=None,
+        description=(
+            "What the values describe. Optional: when absent the record is accepted with a warning "
+            "and cannot be approved. Never defaulted or inferred."
+        ),
     )
     protocol: ThermoProtocolDeclaration | None = Field(
         default=None,
         description="How the values were produced (see ThermoProtocolDeclaration). Never inferred or defaulted.",
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def require_thermodynamic_target(cls, data: Any) -> Any:
-        """Refuse an omitted or null target."""
-        return require_thermo_target(data)
 
     @model_validator(mode="after")
     def validate_bundle_references_are_local_keys(self) -> Self:

@@ -17,7 +17,6 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.orm import object_session
 
-from app.api.error_contract import CodedValueError
 from app.db.models.thermo import Thermo
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
 from app.services.consistency import engine
@@ -379,11 +378,9 @@ def _set_nasa(column, value):
 def _stored_legacy_undeclared(thermo):
     """Clear the stored declaration in the database, not just in memory.
 
-    A point G is enthalpy content, so the upload path refuses an
-    undeclared G deposit (``enthalpy_declaration_absent``). Undeclared rows
-    carrying G exist only as legacy data from before that rule; this writes
-    one. The DB guard permits it: it only requires a declaration when
-    ``h298_kj_mol`` is set, and this row has none.
+    A point G is enthalpy content. The upload path accepts an undeclared G
+    deposit with a warning, so this writes the same row without going through
+    an upload.
     """
     session = object_session(thermo)
     assert thermo.h298_kj_mol is None
@@ -475,11 +472,10 @@ def test_d4_5_one_case_per_reason(db_session, case_id, fields, species, mutate, 
         assert (row["residual_kj_mol"] is None) is (row["reason"] is not None), source
 
 
-def test_undeclared_gibbs_cannot_be_deposited(db_session):
-    """Why the unrecorded case above is a stored legacy row, not an upload."""
-    with pytest.raises(CodedValueError) as caught:
-        upload_thermo(db_session, points=[{"temperature_k": 500.0, "s_j_mol_k": 200.0, "g_kj_mol": -150.0}])
-    assert caught.value.code == "enthalpy_declaration_absent"
+def test_undeclared_gibbs_is_stored_without_a_reference(db_session):
+    """An undeclared G deposit is accepted; the row states no reference."""
+    thermo = upload_thermo(db_session, points=[{"temperature_k": 500.0, "s_j_mol_k": 200.0, "g_kj_mol": -150.0}])
+    assert thermo.enthalpy_reference_kind is None
 
 
 def test_every_reason_d4_emits_has_a_case():

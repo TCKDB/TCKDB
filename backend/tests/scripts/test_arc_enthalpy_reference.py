@@ -1,6 +1,6 @@
 """ARC numbers are not evidence of an enthalpy convention.
 
-The refusal comes from the same shared rule
+A contradiction is refused by the same shared rule
 (``tckdb_schemas.enthalpy_reference.enthalpy_reference_error``) the server
 and the Python client enforce, not a bespoke check with its own wording --
 see ``docs/guides/depositing_a_thermo_record.md``.
@@ -30,10 +30,11 @@ def _inputs(monkeypatch):
     return species, run
 
 
-def test_arc_requires_explicit_adapter_declaration(monkeypatch):
+def test_arc_states_no_reference_unless_the_adapter_declares_one(monkeypatch):
     species, run = _inputs(monkeypatch)
-    with pytest.raises(ValueError, match="enthalpy_declaration_absent"):
-        builder._build_species_payload("H", species, run, False, None)
+    payload = builder._build_species_payload("H", species, run, False, None)
+    assert payload["thermo"]["enthalpy_reference_kind"] is None
+    assert payload["thermo"]["h298_kj_mol"] == 0
 
 
 def test_arc_refuses_a_reference_other_than_formation_298k(monkeypatch):

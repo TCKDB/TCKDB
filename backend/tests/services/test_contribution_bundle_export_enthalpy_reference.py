@@ -57,8 +57,8 @@ from tests.services.scientific_read._factories import (
 )
 
 # ---------------------------------------------------------------------------
-# Fixtures: legacy rows only reachable by disabling the guard trigger for
-# the insert -- mirrors ``_legacy_undeclared_thermo_id`` in
+# Fixtures: rows with an enthalpy and no declaration, written directly --
+# mirrors ``_legacy_undeclared_thermo_id`` in
 # tests/db/test_enthalpy_reference_guard.py, which this module models a
 # read-path consequence of.
 # ---------------------------------------------------------------------------
@@ -68,20 +68,16 @@ def _legacy_scalar_thermo(session: Session, *, prefix: str) -> Thermo:
     """h298 + s298, no declaration -- the record is meaningful without h298."""
     species = make_species(session, inchi_key=next_inchi_key(prefix))
     entry = make_species_entry(session, species)
-    session.execute(text("ALTER TABLE thermo DISABLE TRIGGER trg_guard_thermo_enthalpy_reference"))
-    try:
-        thermo_id = session.scalar(
-            text(
-                "INSERT INTO thermo "
-                "(public_ref, species_entry_id, scientific_origin, h298_kj_mol, "
-                "s298_j_mol_k, tmin_k, tmax_k, thermodynamic_target_kind) "
-                "VALUES (:ref, :entry, 'computed', -74.5, 186.3, 200, 2000, 'equilibrium_ensemble') "
-                "RETURNING id"
-            ),
-            {"entry": entry.id, "ref": "th_" + uuid4().hex[:26]},
-        )
-    finally:
-        session.execute(text("ALTER TABLE thermo ENABLE TRIGGER trg_guard_thermo_enthalpy_reference"))
+    thermo_id = session.scalar(
+        text(
+            "INSERT INTO thermo "
+            "(public_ref, species_entry_id, scientific_origin, h298_kj_mol, "
+            "s298_j_mol_k, tmin_k, tmax_k, thermodynamic_target_kind) "
+            "VALUES (:ref, :entry, 'computed', -74.5, 186.3, 200, 2000, 'equilibrium_ensemble') "
+            "RETURNING id"
+        ),
+        {"entry": entry.id, "ref": "th_" + uuid4().hex[:26]},
+    )
     session.flush()
     thermo = session.get(Thermo, thermo_id)
     assert thermo is not None

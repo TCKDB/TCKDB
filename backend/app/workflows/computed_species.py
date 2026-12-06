@@ -147,6 +147,7 @@ from app.services.thermo_declaration_resolution import (
     ResolvedThermoDeclarations,
     assert_thermo_declaration,
     resolve_thermo_declarations,
+    thermo_declaration_warnings,
 )
 from app.services.thermo_resolution import persist_thermo, resolve_thermo_upload
 from app.services.wavefunction_reliability_warnings import collect_wavefunction_reliability_warnings
@@ -266,13 +267,14 @@ def _build_synthetic_thermo_upload_request(
     thermo_in: ThermoInBundle,
     *,
     species_entry_payload,
-    thermodynamic_target: ThermoTargetDeclaration,
+    thermodynamic_target: ThermoTargetDeclaration | None,
     default_workflow_tool_release: WorkflowToolReleaseRef | None = None,
 ) -> ThermoUploadRequest:
     """Construct a ``ThermoUploadRequest`` from the bundle's thermo block.
 
     ``thermodynamic_target`` is the block's target in standalone form: a
-    ``single_conformer`` target names its resolved group by public ref.
+    ``single_conformer`` target names its resolved group by public ref; ``None``
+    when the block states none.
 
     The bundle's ``ThermoInBundle`` shape is intentionally a strict
     subset of ``ThermoUploadRequest`` (no inline ``calculations`` /
@@ -314,8 +316,13 @@ def _build_synthetic_thermo_upload_request(
 
 def _standalone_thermo_target(
     session: Session, declarations: ResolvedThermoDeclarations
-) -> ThermoTargetDeclaration:
-    """A resolved target as a standalone upload states it: the group by public ref, never by key."""
+) -> ThermoTargetDeclaration | None:
+    """A resolved target as a standalone upload states it: the group by public ref, never by key.
+
+    ``None`` when the record states no target.
+    """
+    if declarations.thermodynamic_target_kind is None:
+        return None
     group_ref = (
         session.get(ConformerGroup, declarations.target_conformer_group_id).public_ref
         if declarations.target_conformer_group_id is not None
@@ -1033,6 +1040,8 @@ def _persist_thermo_block(
     assert_enthalpy_reference(thermo_in)
     # Before any row is written: a self-contradicting target or protocol.
     assert_thermo_declaration(thermo_in)
+    if warnings is not None:
+        warnings.extend(thermo_declaration_warnings(thermo_in, field_prefix="thermo."))
 
     # Resolve source_calculations by local key with role/type checks.
     resolved_sources: list[ThermoSourceCalculationCreate] = []

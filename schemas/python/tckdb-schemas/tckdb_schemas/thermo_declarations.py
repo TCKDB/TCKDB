@@ -2,9 +2,10 @@
 
 Two attributed claims a depositor makes about a thermo record:
 
-* **the thermodynamic target** (required) -- what the numbers are claimed to
-  describe: the thermally equilibrated ensemble of the species' conformers, or
-  one named conformer group;
+* **the thermodynamic target** -- what the numbers are claimed to describe:
+  the thermally equilibrated ensemble of the species' conformers, or one named
+  conformer group. A record that states none is accepted with the warning
+  ``thermo_target_not_stated`` and cannot be approved until it states one;
 * **the protocol** (optional) -- how the numbers were produced, in the small
   vocabulary a later method-aware comparison needs and no larger.
 
@@ -30,7 +31,6 @@ calculation. What is *stored* carries public refs only
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from enum import Enum
 from typing import Annotated, Any
 
@@ -65,15 +65,15 @@ __all__ = [
     "W_THERMO_RECIPE_NAME_LISTED",
     "W_THERMO_TARGET_GROUP_NOT_ALLOWED",
     "W_THERMO_TARGET_GROUP_REQUIRED",
-    "W_THERMO_TARGET_REQUIRED",
-    "require_thermo_target",
+    "W_THERMO_TARGET_NOT_STATED",
     "thermo_declaration_error",
-    "version_is_supported",
     "thermo_target_error",
+    "thermo_target_not_stated",
+    "version_is_supported",
 ]
 
-#: A thermo record states no ``thermodynamic_target``.
-W_THERMO_TARGET_REQUIRED = "thermo_target_required"
+#: A thermo record states no ``thermodynamic_target``: accepted with this warning, never refused.
+W_THERMO_TARGET_NOT_STATED = "thermo_target_not_stated"
 #: A ``single_conformer`` target does not name exactly one conformer group: it
 #: names none, or names it twice (a ref and a key).
 W_THERMO_TARGET_GROUP_REQUIRED = "thermo_target_group_required"
@@ -512,30 +512,9 @@ class StoredThermoProtocolDeclaration(ThermoProtocolDeclaration):
 # The one rule workflows and the client builder share
 # ---------------------------------------------------------------------------
 
-_TARGET_REQUIRED_MESSAGE = (
-    "A thermo record must state thermodynamic_target: equilibrium_ensemble when the "
-    "values describe the species' thermally equilibrated conformer ensemble, or "
-    "single_conformer naming the conformer they describe. It is never defaulted or "
-    "inferred."
-)
-
-
-def require_thermo_target(data: Any) -> Any:
-    """Refuse a raw thermo payload that states no target; return it unchanged otherwise.
-
-    The ``mode="before"`` validator of every thermo payload model, so an omitted or
-    null ``thermodynamic_target`` is refused with ``thermo_target_required`` rather
-    than as a generic missing field.
-    """
-    if isinstance(data, Mapping) and data.get("thermodynamic_target") is None:
-        raise CodedValidationError(
-            W_THERMO_TARGET_REQUIRED,
-            _TARGET_REQUIRED_MESSAGE,
-            context={"field": "thermodynamic_target"},
-            message_prefix=False,
-        )
-    return data
-
+def thermo_target_not_stated(payload: Any) -> bool:
+    """Whether a thermo payload states no ``thermodynamic_target`` (omitted or null)."""
+    return _get(payload, "thermodynamic_target") is None
 
 
 def _declared_by_record_error(payload: Any) -> tuple[str, str] | None:
@@ -560,19 +539,17 @@ def _declared_by_record_error(payload: Any) -> tuple[str, str] | None:
 
 @producer_rule
 def thermo_declaration_error(payload: Any) -> tuple[str, str] | None:
-    """A thermo record must declare its target, and its target and optional protocol must be coherent.
+    """A thermo record's target and optional protocol must be coherent; a record that states no target is accepted with a warning.
 
-    ``thermodynamic_target`` is required on every thermo record and is never defaulted or
-    inferred: ``equilibrium_ensemble`` when the values describe the species' thermally
-    equilibrated conformer ensemble, ``single_conformer`` when they describe one conformer.
-    A ``single_conformer`` target names exactly one conformer group, an
+    ``thermodynamic_target`` is never defaulted or inferred: ``equilibrium_ensemble`` when the
+    values describe the species' thermally equilibrated conformer ensemble, ``single_conformer``
+    when they describe one conformer. A record that states none is accepted with the warning
+    ``thermo_target_not_stated`` and cannot be approved. A ``single_conformer`` target names exactly one conformer group, an
     ``equilibrium_ensemble`` target none; ``protocol.version`` is exactly ``1`` and
     unknown fields and values are refused. A target declared by ``chemkin_format`` must be
     ``equilibrium_ensemble`` on a gas-phase record that carries a NASA-7 block.
     """
     target = _get(payload, "thermodynamic_target")
-    if target is None:
-        return (W_THERMO_TARGET_REQUIRED, _TARGET_REQUIRED_MESSAGE)
     error = thermo_target_error(target)
     if error is not None:
         return error

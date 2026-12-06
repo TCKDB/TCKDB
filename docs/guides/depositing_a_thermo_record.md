@@ -1,8 +1,8 @@
 # Depositing a thermo record
 
 This page is for building a thermo deposit. It states what a thermo record
-must contain, what belongs somewhere else, what TCKDB refuses and why, and
-what the server will never guess on your behalf. (TCKDB's own Python
+should contain, what belongs somewhere else, what TCKDB accepts with a warning,
+what it refuses and why, and what the server will never guess on your behalf. (TCKDB's own Python
 builders do default one omitted declaration, visibly; see below.)
 
 ## What a thermo record is
@@ -27,7 +27,7 @@ that same formation energy plus the species' own enthalpy increment from
 This is the convention CHEMKIN files, Cantera, Burcat's tables and Arkane
 already use, so a value coming from any of those needs no conversion.
 
-Because of that, a deposit carrying any enthalpy must say so:
+Because of that, a deposit carrying any enthalpy should say so:
 
 ```json
 { "enthalpy_reference_kind": "formation_298k" }
@@ -47,7 +47,12 @@ That is the only accepted value today. "Any enthalpy" means any of these:
 A stored Gibbs energy counts because it is H(T) − T·S(T) on the record's
 enthalpy zero, so it means nothing until that zero is declared. This holds
 even when the points carry no enthalpy of their own: a record with only
-Gibbs energies and entropies must still declare `formation_298k`.
+Gibbs energies and entropies should still declare `formation_298k`.
+
+A deposit that carries enthalpy and leaves the declaration out is accepted. It
+is stored with no reference, reports the warning
+`thermo_enthalpy_reference_not_stated`, and cannot be approved, selected or
+released until the reference is stated (see "Accepted with a warning" below).
 
 **If you use the Python client builders** (`Thermo.scalar`, `Thermo.nasa`,
 `Thermo.points`), you do not have to type this. When you leave
@@ -58,10 +63,11 @@ That default means exactly what this section says: formation enthalpy at
 298.15 K, plus the species' own increment from 298.15 K at other
 temperatures (negative below it). Check that your numbers really are on that convention before you rely on it.
 Only an omitted argument triggers the default. An explicit value is kept, and
-an explicit `enthalpy_reference_kind=None` stays `None` (the builder then
-refuses with `enthalpy_declaration_absent`). A record with no enthalpy gets no
-default. The server does not default anything: a payload written by hand, or
-by any tool that does not default, must state the declaration itself.
+an explicit `enthalpy_reference_kind=None` stays `None` (the server then
+accepts the record with `thermo_enthalpy_reference_not_stated`). A record with
+no enthalpy gets no default. The server does not default anything: a payload
+written by hand, or by any tool that does not default, is stored with the
+declaration it states, or with none.
 
 A record that carries only entropy and heat capacity has no enthalpy, so it
 must leave the declaration out. Declaring a reference for a quantity the
@@ -89,7 +95,7 @@ meaning of the uncertainty separately.
 | --- | --- |
 | `phase` | For a `scientific_origin: computed` record, defaults to `gas` — the ideal-gas rigid-rotor/harmonic-oscillator statistical mechanics every computed producer here uses has no other mode. For any other origin the record does not say which phase it describes. |
 | `reference_pressure_bar` | Never defaulted, for any origin. Entropy comparisons against other records become unavailable, because the standard-state pressure convention is built into the entropy. Heat-capacity comparisons are unaffected, since reference pressure cannot change a heat capacity. |
-| `enthalpy_reference_kind` | Refused when the record carries an enthalpy or a Gibbs energy; required to be absent when it carries neither. |
+| `enthalpy_reference_kind` | Accepted with a warning when the record carries an enthalpy or a Gibbs energy; the record cannot be approved until it is stated. Required to be absent when the record carries neither. |
 
 A null in `reference_pressure_bar` or `enthalpy_reference_kind` means the
 deposit did not state it. It never means a default was assumed. A default
@@ -106,9 +112,10 @@ either from anything else (a statmech link does not make a record
 "equilibrium"; a method name in a level of theory does not make it "G4") and
 never defaults either.
 
-**`thermodynamic_target`** says what the values describe. It is **required** on
-every thermo record, on every route: a deposit without it is refused with
-`thermo_target_required`.
+**`thermodynamic_target`** says what the values describe. A deposit without it
+is accepted on every route with the warning `thermo_target_not_stated`, stored
+with no target, and cannot be approved until it states one (see "Accepted with
+a warning" below).
 
 - `{"kind": "equilibrium_ensemble"}` — the thermally equilibrated population of
   the species' conformers. It names no conformer group; one that does is
@@ -146,35 +153,42 @@ optional, but it must say something.
 you did not state it; **an empty list** says you state there were no
 departures; a list names them. Only the empty list says "standard".
 
+## Accepted with a warning
+
+Two omissions are accepted rather than refused. The record is stored with the
+field empty, the deposit reports a warning, and the record carries a named gap
+until the field is stated. A record with a gap cannot be approved (the approval
+is refused with `evidence_gaps_open`), cannot be selected or released, and is
+left out of a CHEMKIN or Cantera export, which lists it with the same code.
+Nothing is defaulted or inferred.
+
+**`thermo_target_not_stated`**
+
+```
+This thermo record states no thermodynamic target, so it was stored with none. It cannot be approved, selected or released until a target is stated, and a mechanism export leaves it out. State equilibrium_ensemble or single_conformer; the target is never defaulted or inferred.
+```
+
+State the target in a new deposit of the record. With the Python client
+builders, pass `thermodynamic_target="equilibrium_ensemble"` or
+`"single_conformer"` to `Thermo.scalar`, `Thermo.nasa` or `Thermo.points`; the
+keyword is required, and `None` states none.
+
+**`thermo_enthalpy_reference_not_stated`**
+
+```
+This thermo record carries enthalpy values and states no enthalpy reference, so it was stored with none. It cannot be approved, selected or released until the reference is stated, and a mechanism export leaves it out. State formation_298k only when the source states that convention; the reference is never defaulted or inferred.
+```
+
+Add the declaration if your source really does report formation enthalpies. If
+it reports something else, use the observation route instead.
+
 ## Refusals you may see, and what to do
 
 Every one of these comes back with a code and a message. They are generated
 by a single shared rule used by the server, the command line and the Python
-client, so all three say the same thing.
-
-**`enthalpy_declaration_absent`**
-
-```
-Enthalpy content requires enthalpy_reference_kind. Declare
-formation_298k only when the source states that convention;
-other enthalpy quantities belong in molecular_property_observation.
-```
-
-Add the declaration if your source really does report formation enthalpies.
-If it reports something else, use the observation route instead.
-
-**`thermo_target_required`**
-
-```
-A thermo record must state thermodynamic_target: equilibrium_ensemble when the
-values describe the species' thermally equilibrated conformer ensemble, or
-single_conformer naming the conformer they describe. It is never defaulted or
-inferred.
-```
-
-State the target. With the Python client builders, pass
-`thermodynamic_target="equilibrium_ensemble"` or `"single_conformer"` to
-`Thermo.scalar`, `Thermo.nasa` or `Thermo.points`; the argument is required.
+client, so all three say the same thing. A declaration that contradicts itself
+is refused: a target or protocol that is incoherent, an enthalpy reference with
+no enthalpy to refer to, a reference that is not the one legal value.
 
 **`enthalpy_declaration_without_content`**
 
@@ -324,13 +338,15 @@ no declaration:
 The server never guesses. TCKDB's own Python builders do default an omitted
 declaration to `formation_298k`, and the field is visible in the built
 payload. An adapter author building on the builders whose source uses another
-convention must pass `enthalpy_reference_kind` explicitly (or refuse), because
-otherwise the record is stored as `formation_298k`. If a producer has not been
-told which convention it emits and does not use the builders' default, the
-honest move is for that producer to refuse to build the thermo block rather
-than send an enthalpy with no declaration. The ARC and SDF adapters shipped
-here behave that way: pass no `enthalpy_reference_kind` and either refuses before it
-builds a thermo block. The CHEMKIN adapter is the one exception, and
+convention must pass `enthalpy_reference_kind` explicitly (or send none),
+because otherwise the record is stored as `formation_298k`. If a producer has
+not been told which convention it emits and does not use the builders' default,
+the honest move is for that producer to send the enthalpy with no declaration,
+so the record is stored with a warning and cannot be approved until the
+reference is stated. The ARC and SDF adapters shipped here behave that way:
+pass no `enthalpy_reference_kind` and the thermo block is built without one,
+and an ARC or SDF species whose target cannot be decided is built without a
+target. The CHEMKIN adapter is the one exception, and
 deliberately so: CHEMKIN's NASA-7 thermodynamic format is
 formation-referenced by definition, so that adapter asserts the declaration
 unconditionally rather than asking the depositor to configure it — see
@@ -365,10 +381,9 @@ compare enthalpies and an enthalpy means nothing without its reference:
 
 A record without a declaration is excluded from all three and reported as
 `enthalpy_reference_unrecorded`. It is not assumed to be a formation
-enthalpy and it is not checked under a guessed convention. Such a record
-can no longer be deposited: any enthalpy, Gibbs energy included, now has to
-come with the declaration. So the excluded records are the ones that
-predate the rule, and they stay excluded. The heat-capacity and entropy checks do not
+enthalpy and it is not checked under a guessed convention. A record
+deposited without the declaration reads the same way and stays excluded until
+a deposit states it. The heat-capacity and entropy checks do not
 read the declaration, because neither quantity depends on it. The check of
 rates against thermo does not read it either; it uses the stored NASA
 coefficients as they are.
@@ -379,8 +394,8 @@ change a record, its status, or whether it is selected.
 If one of these records is later exported as a contribution bundle
 (`scripts/export_contribution_bundle.py`, see
 `docs/contribution-bundles/format.md`), the exporter never re-emits an
-undeclared enthalpy next to a declaration of `null` — that shape is exactly
-what this page says the import route refuses. A scalar, point, or Wilhoit
+undeclared enthalpy next to a declaration of `null`, and never states a target
+the record does not have. A scalar, point, or Wilhoit
 enthalpy with no declaration is dropped from the export (the rest of the
 record is unaffected); a NASA-7/NASA-9 fit with no declaration is left out
 of the bundle entirely, since its coefficients cannot be exported without

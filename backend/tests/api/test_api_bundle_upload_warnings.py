@@ -199,7 +199,7 @@ def test_bundle_dry_run_reports_the_warnings_submit_reports_and_writes_nothing(
 def test_a_refused_bundle_reports_the_refusal_and_not_partial_warnings(client) -> None:
     """A refusal is the verdict; warnings gathered before it are not reported."""
     bundle = _thermo_bundle()
-    del bundle["records"]["thermo_uploads"][0]["enthalpy_reference_kind"]
+    bundle["records"]["thermo_uploads"][0]["enthalpy_reference_kind"] = "absolute_quantum_enthalpy"
     resp = client.post(DRY_RUN, json=bundle)
     assert resp.status_code == 200, resp.text[:600]
     body = resp.json()
