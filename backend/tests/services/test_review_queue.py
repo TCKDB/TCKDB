@@ -11,17 +11,25 @@ exceptions (``species_entry``, ``transition_state_entry``).
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from sqlalchemy import event
+from tckdb_schemas.upload_warning import UploadWarning
 
 import app.services.review_queue as review_queue
 from app.api.error_contract import CodedValueError
 from app.db.models.common import (
     RecordReviewStatus,
+    ReviewQueueOrder,
+    ScientificCheckOutcome,
     StereoResolution,
     SubmissionRecordType,
 )
+from app.db.models.record_machine_review import RecordMachineReviewRow
 from app.db.models.record_review import RecordReview
+from app.services.deposit_warnings import insert_record_warning
+from app.services.machine_review.query import SCIENTIFIC_CHECK_PROVIDER
 from app.services.review_queue import list_review_queue
 from tests.services.scientific_read._backing import review_basis
 from tests.services.scientific_read._factories import (
@@ -653,3 +661,73 @@ class TestRowResolutionCap:
             db_session, status=RecordReviewStatus.not_reviewed, limit=50, offset=0
         )
         assert result.subject_total == 2
+
+
+def _flag_subject(session, label: str, *, warn=False, finding=False, gap=False, reviewer=None):
+    """One subject (a species entry with a thermo record), flagged by the named signals."""
+    entry = make_species_entry(session, make_species(session))
+    thermo = (
+        make_thermo_scalar(session, species_entry=entry, thermodynamic_target_kind=None)
+        if gap
+        else make_thermo_scalar(session, species_entry=entry)
+    )
+    if gap:
+        # An approved record that carries a gap stays in the listing; an unapproved one moves to the reference tier.
+        now = datetime(2026, 1, 1)
+        row = RecordReview(
+            record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=RecordReviewStatus.approved,
+            reviewed_by=reviewer, reviewed_at=now, first_approved_at=now,
+            **review_basis(session, SubmissionRecordType.thermo, thermo.id),
+        )
+        session.add(row)
+        session.flush()
+    else:
+        row = _review(session, record_type=SubmissionRecordType.thermo, record_id=thermo.id)
+    assert bool(row.evidence_gaps) is gap
+    if warn:
+        assert insert_record_warning(
+            session, submission_id=None, record_type=SubmissionRecordType.thermo, record_id=thermo.id,
+            warning=UploadWarning.from_code(field="thermo", code="reaction_atom_map_absent"), written_by=None,
+        )
+    if finding:
+        session.add(RecordMachineReviewRow(
+            record_type=SubmissionRecordType.thermo, record_id=thermo.id, status="machine_screened_pass",
+            findings_json=[], model="gibbs_self_consistency", provider=SCIENTIFIC_CHECK_PROVIDER,
+            context_hash="0" * 64, context_schema_version=1, prompt_name="gibbs_self_consistency", prompt_version=1,
+            rubric_name="gibbs_self_consistency", rubric_version=1, reviewed_at=datetime(2026, 1, 1),
+            check_outcome=ScientificCheckOutcome.finding, check_code="gibbs_point_identity_broken",
+        ))
+        session.flush()
+    return label, entry.public_ref
+
+
+class TestFlaggedFirst:
+    def _world(self, db_session, reviewer):
+        spec = [
+            ("clean_a", {}), ("warned", {"warn": True}), ("clean_b", {}), ("finding", {"finding": True}),
+            ("gap", {"gap": True}), ("clean_c", {}),
+        ]
+        return dict(_flag_subject(db_session, name, reviewer=reviewer, **kw) for name, kw in spec)
+
+    def _order(self, db_session, refs, order):
+        result = list_review_queue(db_session, status=None, limit=50, offset=0, order=order)
+        by_ref = {ref: label for label, ref in refs.items()}
+        return [by_ref[s.subject_ref] for s in result.subjects], result
+
+    def test_flagged_first_orders_flagged_subjects_first_and_is_stable(self, db_session, _api_curator_user):
+        refs = self._world(db_session, _api_curator_user)
+        default, plain = self._order(db_session, refs, ReviewQueueOrder.default)
+        flagged, result = self._order(db_session, refs, ReviewQueueOrder.flagged_first)
+
+        assert default == ["clean_c", "gap", "finding", "clean_b", "warned", "clean_a"]
+        assert flagged == ["gap", "finding", "warned", "clean_c", "clean_b", "clean_a"]
+        assert (result.subject_total, result.record_total) == (plain.subject_total, plain.record_total) == (6, 6)
+
+    def test_flagged_counts_an_evidence_gap(self, db_session, _api_curator_user):
+        refs = {}
+        for name, kw in (("gap", {"gap": True}), ("clean", {})):
+            label, ref = _flag_subject(db_session, name, reviewer=_api_curator_user, **kw)
+            refs[label] = ref
+        # Created in this order, so by default the clean one is listed first.
+        assert self._order(db_session, refs, ReviewQueueOrder.default)[0] == ["clean", "gap"]
+        assert self._order(db_session, refs, ReviewQueueOrder.flagged_first)[0] == ["gap", "clean"]

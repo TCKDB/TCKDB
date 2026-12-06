@@ -352,6 +352,30 @@ export function reviewQueueRecord(over: Json = {}): Json {
         actor_may_approve: true,
         machine_findings: machineFindings(),
         evidence_gaps: [],
+        deposit_warnings: [],
+        scientific_checks: [],
+        flagged: false,
+        ...over,
+    }
+}
+
+export function depositWarning(over: Json = {}): Json {
+    return {
+        code: "reaction_atom_map_absent",
+        message: "The reaction has a transition state but was deposited without an atom map.",
+        field: "kinetics[0]",
+        register_entry: 32,
+        ...over,
+    }
+}
+
+export function scientificCheck(over: Json = {}): Json {
+    return {
+        check: "gibbs_self_consistency",
+        outcome: "finding",
+        code: "gibbs_point_identity_broken",
+        message: "A stored Gibbs energy of this thermo record differs from its own enthalpy and entropy.",
+        checked_at: "2026-12-06T10:00:00",
         ...over,
     }
 }

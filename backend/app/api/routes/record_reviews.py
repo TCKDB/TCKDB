@@ -29,6 +29,7 @@ from app.db.models.common import (
     MachineReviewSeverity,
     MachineReviewStatus,
     RecordReviewStatus,
+    ReviewQueueOrder,
     SubmissionRecordType,
 )
 from app.db.models.record_review import RecordReview
@@ -64,6 +65,7 @@ from app.services.record_review import (
     set_record_review_status,
 )
 from app.services.review_queue import ReviewQueueResult, list_review_queue
+from app.services.review_queue_signals import RecordSignals, is_flagged, load_page_signals
 
 router = APIRouter(route_class=ServerFaultRoute)
 
@@ -166,6 +168,15 @@ def list_reviews(
     return _read_many(session, rows)
 
 
+def _signal_fields(row: RecordReview, signals: RecordSignals) -> dict:
+    """The queue record's warnings, check results and flag; the flag is the one definition the ordering uses."""
+    return {
+        "deposit_warnings": signals.deposit_warnings,
+        "scientific_checks": signals.scientific_checks,
+        "flagged": is_flagged(bool(signals.deposit_warnings), signals.has_finding, row.evidence_gaps),
+    }
+
+
 def _queue_subjects(
     session: Session, actor: AppUser, result: ReviewQueueResult, *, approvable: bool
 ) -> list[ReviewQueueSubjectRead]:
@@ -190,6 +201,9 @@ def _queue_subjects(
     machine_findings = summarize_machine_findings_for_records(
         session,
         [(row.record_type, row.record_id) for subject in result.subjects for row in subject.rows],
+    )
+    signals = load_page_signals(
+        session, [(row.record_type, row.record_id) for subject in result.subjects for row in subject.rows]
     )
     return [
         ReviewQueueSubjectRead(
@@ -256,6 +270,7 @@ def _queue_subjects(
                         "machine_findings": _machine_findings_read(
                             machine_findings[(row.record_type, row.record_id)]
                         ),
+                        **_signal_fields(row, signals[(row.record_type, row.record_id)]),
                     }
                 )
                 for row in subject.rows
@@ -277,6 +292,14 @@ def list_review_queue_page(
             "they cannot be approved."
         ),
     ),
+    order: ReviewQueueOrder = Query(
+        default=ReviewQueueOrder.default,
+        description=(
+            "default: newest first. flagged_first: subjects with a flagged record first, and within a subject "
+            "its flagged records first, then the default order. A record is flagged when it has a current "
+            "deposit warning, a scientific check finding or a named evidence gap."
+        ),
+    ),
     pagination: PaginationParams = Depends(),
     session: Session = Depends(get_db),
     actor: AppUser = Depends(require_curator_or_admin),
@@ -296,7 +319,7 @@ def list_review_queue_page(
     such records, and ``include_reference=true`` lists them apart, under
     ``reference_subjects``.
     """
-    filters = {"status": status, "record_type": record_type, "submission_id": submission_id}
+    filters = {"status": status, "record_type": record_type, "submission_id": submission_id, "order": order}
     result = list_review_queue(session, limit=pagination.limit, offset=pagination.skip, **filters)
     reference_subjects = None
     reference_subject_total = None

@@ -50688,6 +50688,46 @@
         "title": "ReviewEligibilityIn",
         "type": "object"
       },
+      "ReviewQueueDepositWarningRead": {
+        "additionalProperties": false,
+        "description": "One deposit warning on a queue record, in TCKDB's words: rendered from the code, never the depositor's text.",
+        "properties": {
+          "code": {
+            "description": "The warning's machine-readable code. Match on this, never on message.",
+            "title": "Code",
+            "type": "string"
+          },
+          "field": {
+            "description": "The payload path the warning is about, with every depositor key replaced by [*].",
+            "title": "Field",
+            "type": "string"
+          },
+          "message": {
+            "description": "TCKDB's sentence for the code and the values that triggered it.",
+            "title": "Message",
+            "type": "string"
+          },
+          "register_entry": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scientific check register entry number of the code, when it has one.",
+            "title": "Register Entry"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "field"
+        ],
+        "title": "ReviewQueueDepositWarningRead",
+        "type": "object"
+      },
       "ReviewQueueMachineFindingsRead": {
         "additionalProperties": false,
         "description": "What the machine reviewer last said about one record, and the open work on it.\n\n``status`` is ``not_run`` (with zero counts and no ids) when no review has\nmapped a finding to this record: a record is judged only by findings that\nname it, never by a sibling's or the submission's. ``open_task_ids`` are the\ncurator tasks on the record in an open state, sorted.",
@@ -50740,6 +50780,15 @@
         ],
         "title": "ReviewQueueMachineFindingsRead",
         "type": "object"
+      },
+      "ReviewQueueOrder": {
+        "description": "How the review queue orders its subjects.",
+        "enum": [
+          "default",
+          "flagged_first"
+        ],
+        "title": "ReviewQueueOrder",
+        "type": "string"
       },
       "ReviewQueuePageRead": {
         "additionalProperties": false,
@@ -50972,7 +51021,7 @@
         "type": "object"
       },
       "ReviewQueueRecordRead": {
-        "description": "A queue record: the review row plus its machine-review summary.",
+        "description": "A queue record: the review row plus its machine-review summary, deposit warnings and check results.",
         "properties": {
           "actor_may_approve": {
             "anyOf": [
@@ -51025,6 +51074,14 @@
             ],
             "title": "Created By"
           },
+          "deposit_warnings": {
+            "description": "The deposit warnings that are current on this record, each in TCKDB's words. Empty for a record with none. A warning has no severity: every current one counts.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewQueueDepositWarningRead"
+            },
+            "title": "Deposit Warnings",
+            "type": "array"
+          },
           "evidence_gaps": {
             "description": "What this statmech, thermo, kinetics, transport or network solve record leaves unstated that approval needs, each with its field and TCKDB's sentence. A record with a gap cannot be approved until the field is stated. Empty for a record with no gap and for any other record type.",
             "items": {
@@ -51044,6 +51101,11 @@
               }
             ],
             "title": "First Approved At"
+          },
+          "flagged": {
+            "description": "True when the record has a current deposit warning, a scientific check that found a disagreement, or a named evidence gap. It is what order=flagged_first lists first.",
+            "title": "Flagged",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -51105,6 +51167,14 @@
             ],
             "title": "Reviewed By"
           },
+          "scientific_checks": {
+            "description": "The latest result of each single-record scientific check that applies to this record's type. A check that has no stored result reads not_run with code never_run. Empty for a record type no check applies to.",
+            "items": {
+              "$ref": "#/components/schemas/ScientificCheckResultRead"
+            },
+            "title": "Scientific Checks",
+            "type": "array"
+          },
           "status": {
             "$ref": "#/components/schemas/RecordReviewStatus"
           },
@@ -51126,7 +51196,10 @@
           "record_type",
           "record_id",
           "status",
-          "machine_findings"
+          "machine_findings",
+          "deposit_warnings",
+          "scientific_checks",
+          "flagged"
         ],
         "title": "ReviewQueueRecordRead",
         "type": "object"
@@ -53788,6 +53861,62 @@
           "pagination"
         ],
         "title": "ScientificCalculationsSearchResponse",
+        "type": "object"
+      },
+      "ScientificCheckOutcome": {
+        "description": "What a single-record scientific check concluded, stored on the ``record_machine_review`` row it wrote.\n\n``passed``\n    The check judged the record and found nothing.\n``finding``\n    The check judged the record and found a disagreement.\n``not_judged``\n    The record is outside what the check judges; this is never agreement.\n``not_run``\n    The check could not run. ``check_code`` names why.",
+        "enum": [
+          "passed",
+          "finding",
+          "not_judged",
+          "not_run"
+        ],
+        "title": "ScientificCheckOutcome",
+        "type": "string"
+      },
+      "ScientificCheckResultRead": {
+        "description": "The latest result of one scientific check on one record.",
+        "properties": {
+          "check": {
+            "description": "The check's name, as the scientific check register names its runner.",
+            "title": "Check",
+            "type": "string"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the check ran. Null when it has not run on this record.",
+            "title": "Checked At"
+          },
+          "code": {
+            "description": "The machine-readable reason for the outcome. Match on this, never on message.",
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "description": "TCKDB's sentence for the code.",
+            "title": "Message",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ScientificCheckOutcome",
+            "description": "passed: the check judged the record and found nothing. finding: it found a disagreement. not_judged: the record is outside what the check judges, which is never agreement. not_run: the check did not run or has not run yet; the code says which."
+          }
+        },
+        "required": [
+          "check",
+          "outcome",
+          "code",
+          "message"
+        ],
+        "title": "ScientificCheckResultRead",
         "type": "object"
       },
       "ScientificCompositeSchemeDetailResponse": {
@@ -97354,6 +97483,17 @@
               "description": "Also list, under ``reference_subjects``, the records the queue leaves out because they cannot be approved.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "default: newest first. flagged_first: subjects with a flagged record first, and within a subject its flagged records first, then the default order. A record is flagged when it has a current deposit warning, a scientific check finding or a named evidence gap.",
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReviewQueueOrder",
+              "default": "default",
+              "description": "default: newest first. flagged_first: subjects with a flagged record first, and within a subject its flagged records first, then the default order. A record is flagged when it has a current deposit warning, a scientific check finding or a named evidence gap."
             }
           },
           {
