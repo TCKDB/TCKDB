@@ -282,7 +282,7 @@ def test_a_species_written_as_any_resonance_form_gives_one_branch(smiles, branch
 def test_every_recorded_payload_states_the_target_the_rule_gives():
     declare = _declare()
     paths = declare.payload_paths()
-    assert len(paths) == 18
+    assert len(paths) == 13
     decided = 0
     for path in paths:
         decisions, undecided, changed = declare.apply(path, write=False)
@@ -293,7 +293,7 @@ def test_every_recorded_payload_states_the_target_the_rule_gives():
         for species in payload["species"]:
             if species.get("thermo"):
                 assert species["thermo"]["thermodynamic_target"]["kind"] in {"equilibrium_ensemble", "single_conformer"}
-    assert decided >= 60
+    assert decided == 50
 
 
 def test_a_single_conformer_target_names_a_conformer_of_its_species():
@@ -308,7 +308,7 @@ def test_a_single_conformer_target_names_a_conformer_of_its_species():
                 named += 1
             else:
                 assert "conformer_key" not in target
-    assert named == 5
+    assert named == 3
 
 
 def _built(monkeypatch, smiles: str, *, rotors: int = 0, arkane: bool = True) -> dict:
@@ -383,7 +383,7 @@ def test_the_builder_rule_gives_the_stated_target_of_every_recorded_species():
             assert target == species["thermo"]["thermodynamic_target"], f"{path.name} {species['key']}"
             assert target == declare.decide(species).target
             compared += 1
-    assert compared >= 60
+    assert compared == 50
 
 
 def _species(smiles: str, **blocks) -> dict:

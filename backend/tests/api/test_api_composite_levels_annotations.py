@@ -407,11 +407,15 @@ def test_the_kinetics_levels_of_an_sp_energy_are_not_composite(client, db_sessio
     assert levels["legacy_composite_shape"] is None
     # rotor_scan_1 is a DLPNO-CCSD(T)-F12 single point on a wB97X-D geometry.
     assert levels["geometry"] is not None
-    # The notation writes the whole level: the F12 single point states its auxiliary and CABS basis sets.
+    # The notation writes the whole level: the F12 single point states its auxiliary and CABS basis sets, its spin
+    # treatment, PNO truncation and RI approximation.
     energy, geometry = levels["energy"], levels["geometry"]
     assert energy["aux_basis"] and energy["cabs_basis"]
+    assert energy["spin_treatment"] and energy["pno_truncation"] and energy["ri_approximation"]
     assert levels["notation"] == (
-        f"{energy['display']} (aux={energy['aux_basis']}, cabs={energy['cabs_basis']})//{geometry['display']}"
+        f"{energy['display']} (aux={energy['aux_basis']}, cabs={energy['cabs_basis']}, "
+        f"spin={energy['spin_treatment']}, pno={energy['pno_truncation']}, ri={energy['ri_approximation']})"
+        f"//{geometry['display']}"
     )
     assert levels["notation"].lower().startswith("dlpno-ccsd(t)-f12/") and "//" in levels["notation"]
 

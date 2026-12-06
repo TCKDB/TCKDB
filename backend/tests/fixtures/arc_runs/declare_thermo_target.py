@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""State ``thermodynamic_target`` on every thermo block of the recorded ARC payloads.
+"""Check ``thermodynamic_target`` on every thermo block of the recorded ARC payloads, or restate it.
 
 The target is read from each payload's own content, per species:
 
