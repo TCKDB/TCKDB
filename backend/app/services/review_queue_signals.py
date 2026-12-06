@@ -22,6 +22,7 @@ from app.db.models.record_machine_review import RecordMachineReviewRow
 from app.db.models.record_review import RecordReview
 from app.schemas.entities.record_review import ReviewQueueDepositWarningRead
 from app.schemas.reads.scientific_check_results import ScientificCheckResultRead, check_result_read, never_run_read
+from app.services.consistency.outlier_messages import render_check_message
 from app.services.consistency.record_checks import CHECK_RUNNERS, RECORD_CHECKS
 from app.services.deposit_warning_messages import normalise_field, render_message
 from app.services.deposit_warnings import REGISTER_ENTRY, current_warnings
@@ -57,6 +58,7 @@ def _latest_check_rows(*conditions):
             RecordMachineReviewRow.check_outcome,
             RecordMachineReviewRow.check_code,
             RecordMachineReviewRow.reviewed_at,
+            RecordMachineReviewRow.findings_json,
         )
         .where(
             RecordMachineReviewRow.provider == SCIENTIFIC_CHECK_PROVIDER,
@@ -117,7 +119,13 @@ def load_page_signals(session: Session, keys: Iterable[RecordKey]) -> dict[Recor
             checks.append(
                 never_run_read(check.runner)
                 if row is None
-                else check_result_read(check.runner, row.check_outcome, row.check_code, row.reviewed_at)
+                else check_result_read(
+                    check.runner,
+                    row.check_outcome,
+                    row.check_code,
+                    row.reviewed_at,
+                    render_check_message(check.runner, row.check_code, row.findings_json),
+                )
             )
         signals[(record_type, record_id)] = RecordSignals(warnings[(record_type, record_id)], checks)
     return signals

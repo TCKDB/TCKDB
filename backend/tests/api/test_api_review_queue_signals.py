@@ -211,7 +211,12 @@ def test_checks_run_after_deposit(client, db_session):
         )
     }
     models = {model for _, model in written}
-    assert {"gibbs_self_consistency", "isotope_identity_consistency", "wide_basin_consistency"} <= models
+    assert {
+        "gibbs_self_consistency",
+        "isotope_identity_consistency",
+        "wide_basin_consistency",
+        "thermo_outlier_comparison",
+    } <= models
     assert all(outcome is not None and code is not None for outcome, code in written.values())
 
 
@@ -314,3 +319,99 @@ def test_queue_signals_do_not_cost_more_queries_for_a_longer_page(
 def test_the_order_option_is_refused_when_unknown(client, login_as, _api_curator_user):
     login_as(_api_curator_user)
     assert client.get(QUEUE, params={"order": "newest"}).status_code == 422
+
+
+def _outlier_pair(db_session, *, method="wB97XD", basis="def2-TZVP", gap=30.0):
+    """Two computed thermo records of one species entry ``gap`` kJ/mol apart, both under review."""
+    from app.db.models.common import RecordReviewStatus
+    from tests.services.scientific_read._factories import set_review
+    from tests.services.test_thermo_outlier import _entry, _lot, _record
+
+    entry = _entry(db_session)
+    lot = _lot(db_session, method, basis)
+    first = _record(db_session, entry, lot, -100.0)
+    second = _record(db_session, entry, lot, -100.0 + gap)
+    for thermo in (first, second):
+        set_review(
+            db_session,
+            record_type=SubmissionRecordType.thermo,
+            record_id=thermo.id,
+            status=RecordReviewStatus.under_review,
+        )
+    return first, second
+
+
+def test_thermo_outlier_reaches_queue_flagged(client, db_session, login_as, _api_curator_user):
+    from app.services.consistency.record_checks import run_record_checks
+
+    first, second = _outlier_pair(db_session)
+    run_record_checks(db_session, [(SubmissionRecordType.thermo, second.id)])
+    login_as(_api_curator_user)
+    body = client.get(QUEUE, params={"limit": 200, "order": "flagged_first", "include_reference": "true"}).json()
+    records = [r for s in [*body["subjects"], *(body["reference_subjects"] or [])] for r in s["records"]]
+    item = next(r for r in records if (r["record_type"], r["record_id"]) == ("thermo", second.id))
+    outlier = _check(item, "thermo_outlier_comparison")
+    assert (outlier["outcome"], outlier["code"]) == ("finding", "h298_differs_from_other_calculations")
+    assert "+30.0 kJ/mol" in outlier["message"]
+    assert "25 kJ/mol" in outlier["message"]
+    assert first.public_ref in outlier["message"]
+    assert "DFT without corrections" in outlier["message"]
+    assert item["flagged"] is True
+    flagged_first = [r for r in records if r["flagged"]]
+    assert records[: len(flagged_first)] == flagged_first and item in flagged_first
+    # The earlier record was not re-run, so it still reads as never run.
+    earlier = next(r for r in records if (r["record_type"], r["record_id"]) == ("thermo", first.id))
+    assert _check(earlier, "thermo_outlier_comparison")["code"] == "never_run"
+
+
+def test_kinetics_outlier_reaches_queue_flagged(client, db_session, login_as, _api_curator_user):
+    from app.db.models.common import RecordReviewStatus
+    from app.services.consistency.record_checks import run_record_checks
+    from tests.services.scientific_read._factories import set_review
+    from tests.services.test_kinetics_outlier import _rate, _reaction_entry
+
+    entry = _reaction_entry(db_session)
+    rates = [_rate(db_session, entry, a, tmin=1000.0, tmax=1000.0) for a in (1e10, 1e12)]
+    for rate in rates:
+        set_review(
+            db_session,
+            record_type=SubmissionRecordType.kinetics,
+            record_id=rate.id,
+            status=RecordReviewStatus.under_review,
+        )
+    run_record_checks(db_session, [(SubmissionRecordType.kinetics, rates[1].id)])
+    login_as(_api_curator_user)
+    item = _records(client)[("kinetics", rates[1].id)]
+    outlier = _check(item, "kinetics_outlier_comparison")
+    assert (outlier["outcome"], outlier["code"]) == ("finding", "rate_differs_from_other_calculations")
+    assert "1000 K" in outlier["message"] and "limit x3.0" in outlier["message"]
+    assert item["flagged"] is True
+
+
+def test_outlier_message_holds_no_depositor_text(client, db_session, login_as, _api_curator_user):
+    from app.db.models.common import EnergyCorrectionApplicationRole, EnergyCorrectionSchemeKind
+    from app.services.consistency.record_checks import run_record_checks
+    from tests.services.scientific_read._factories import make_applied_energy_correction, make_energy_correction_scheme
+
+    first, second = _outlier_pair(db_session, method=f"{SECRET}-method", basis=SECRET)
+    scheme = make_energy_correction_scheme(
+        db_session, name=SECRET, kind=EnergyCorrectionSchemeKind.bac_petersson, note=SECRET
+    )
+    make_applied_energy_correction(
+        db_session,
+        target_species_entry=second.species_entry,
+        scheme=scheme,
+        application_role=EnergyCorrectionApplicationRole.bac_total,
+        source_calculation=second.source_calculations[0].calculation,
+        note=SECRET,
+    )
+    first.note = second.note = SECRET
+    db_session.flush()
+    run_record_checks(db_session, [(SubmissionRecordType.thermo, second.id)])
+    login_as(_api_curator_user)
+    response = client.get(QUEUE, params={"limit": 200, "include_reference": "true"})
+    assert response.status_code == 200, response.text
+    assert SECRET not in response.text
+    item = _records(client)[("thermo", second.id)]
+    assert _check(item, "thermo_outlier_comparison")["outcome"] == "finding"
+    assert scheme.public_ref in _check(item, "thermo_outlier_comparison")["message"]

@@ -11,7 +11,7 @@ from app.db.models.record_machine_review import RecordMachineReviewRow
 from app.db.models.record_review import RecordReview
 from app.db.models.thermo import Thermo
 from app.schemas.reads.scientific_check_results import SCIENTIFIC_CHECK_MESSAGES
-from app.services.consistency import gibbs, isotope_identity, wide_basin
+from app.services.consistency import gibbs, isotope_identity, kinetics_outlier, thermo_outlier, wide_basin
 from app.services.consistency.record_checks import RECORD_CHECKS, outcome_of, run_record_checks
 from app.services.evidence_basis_recheck import recheck_records
 from tests.services.scientific_read._backing import review_basis
@@ -29,7 +29,11 @@ def _rows(session, thermo) -> list[RecordMachineReviewRow]:
     return list(
         session.scalars(
             select(RecordMachineReviewRow)
-            .where(RecordMachineReviewRow.record_type == T.thermo, RecordMachineReviewRow.record_id == thermo.id)
+            .where(
+                RecordMachineReviewRow.record_type == T.thermo,
+                RecordMachineReviewRow.record_id == thermo.id,
+                RecordMachineReviewRow.model == gibbs.RUNNER,
+            )
             .order_by(RecordMachineReviewRow.id)
         )
     )
@@ -105,7 +109,7 @@ def test_a_record_that_no_longer_exists_is_skipped(db_session):
 
 
 def test_a_record_type_with_no_check_is_skipped(db_session):
-    run_record_checks(db_session, [(T.kinetics, 1), (T.calculation, 1)])
+    run_record_checks(db_session, [(T.transport, 1), (T.calculation, 1)])
     assert db_session.scalar(select(RecordMachineReviewRow.id).limit(1)) is None
 
 
@@ -159,11 +163,35 @@ def test_every_code_a_check_can_store_has_a_sentence():
         "no_stored_gibbs_values", "gibbs_point_identity_broken", "gibbs_point_identity_holds",
         "gibbs_point_identity_not_assessable", "check_failed", "check_refused_input", "check_engine_unavailable",
         "never_run",
+        thermo_outlier.H298_DIFFERS, thermo_outlier.H298_WITHIN_TOLERANCE, thermo_outlier.NO_OTHER_VALUE,
+        thermo_outlier.RECORD_NOT_CALCULATION_BACKED, thermo_outlier.RECORD_WITHOUT_H298,
+        thermo_outlier.REFERENCE_NOT_STATED, thermo_outlier.TARGET_NOT_STATED,
+        kinetics_outlier.RATE_DIFFERS, kinetics_outlier.RATE_WITHIN_FACTOR, kinetics_outlier.NO_OTHER_RATE,
+        kinetics_outlier.NO_SHARED_TEMPERATURE, kinetics_outlier.RATE_NOT_EVALUABLE,
+        kinetics_outlier.RECORD_NOT_CALCULATION_BACKED,
     }
     assert emitted <= set(SCIENTIFIC_CHECK_MESSAGES)
     assert {spec.runner for specs in RECORD_CHECKS.values() for spec in specs} == {
-        gibbs.RUNNER, isotope_identity.RUNNER, wide_basin.RUNNER,
+        gibbs.RUNNER, isotope_identity.RUNNER, wide_basin.RUNNER, thermo_outlier.RUNNER, kinetics_outlier.RUNNER,
     }
+
+
+@pytest.mark.parametrize(
+    ("runner", "reason", "expected"),
+    [
+        (thermo_outlier.RUNNER, thermo_outlier.H298_DIFFERS, (O.finding, thermo_outlier.H298_DIFFERS)),
+        (thermo_outlier.RUNNER, thermo_outlier.H298_WITHIN_TOLERANCE, (O.passed, thermo_outlier.H298_WITHIN_TOLERANCE)),
+        (thermo_outlier.RUNNER, thermo_outlier.NO_OTHER_VALUE, (O.not_judged, thermo_outlier.NO_OTHER_VALUE)),
+        (kinetics_outlier.RUNNER, kinetics_outlier.RATE_DIFFERS, (O.finding, kinetics_outlier.RATE_DIFFERS)),
+        (kinetics_outlier.RUNNER, kinetics_outlier.RATE_WITHIN_FACTOR,
+         (O.passed, kinetics_outlier.RATE_WITHIN_FACTOR)),
+        (kinetics_outlier.RUNNER, kinetics_outlier.NO_SHARED_TEMPERATURE,
+         (O.not_judged, kinetics_outlier.NO_SHARED_TEMPERATURE)),
+    ],
+)
+def test_outcome_of_reads_the_summary_of_an_outlier_check(runner, reason, expected):
+    detail = [{"part": "point", "reason": "ignored"}, {"part": "skipped", "ref": "x", "reason": "rejected"}]
+    assert outcome_of(runner, [*detail, {"part": "summary", "reason": reason}]) == expected
 
 
 def _entry_with_calculations(session, n: int):

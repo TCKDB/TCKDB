@@ -5,9 +5,10 @@ its own SAVEPOINT; one that fails is stored as ``not_run`` with a code and never
 deposit. The result is appended with the check's outcome and code on the ``record_machine_review`` row, and a run whose
 inputs are the ones the latest row was made from appends nothing.
 
-Only the checks whose own reading is a plain yes or no are run here: the wide basin, the isotope identity and the
-Gibbs point identity. The checks that report residuals without a tolerance, and those that need an explicit mapping or
-outside data, are run on request only.
+Only the checks whose own reading is a plain yes or no are run here: the wide basin, the isotope identity, the Gibbs
+point identity, and the comparison of a computed formation enthalpy and rate with the other calculation-backed values of
+its entry. The checks that report residuals without a tolerance, and those that need an explicit mapping or outside
+data, are run on request only.
 """
 
 from __future__ import annotations
@@ -26,9 +27,10 @@ from tckdb_schemas.fragments.version import VersionRef
 from app.db.models.calculation import Calculation, CalculationInputGeometry, CalculationOutputGeometry
 from app.db.models.common import ScientificCheckOutcome, SubmissionRecordType
 from app.db.models.geometry import Geometry
+from app.db.models.kinetics import Kinetics
 from app.db.models.species import ConformerGroup, SpeciesEntry
-from app.db.models.thermo import Thermo
-from app.services.consistency import gibbs, isotope_identity, wide_basin
+from app.db.models.thermo import Thermo, ThermoSourceCalculation
+from app.services.consistency import gibbs, isotope_identity, kinetics_outlier, thermo_outlier, wide_basin
 from app.services.consistency.core import RUNNER_LOGIC_VERSION, AdvisoryResult, latest_recorded, record_result
 from app.services.consistency.engine import ConfigurationError
 from app.services.machine_review.context_hash import MachineReviewEvidenceContext, build_machine_review_context_hash
@@ -41,7 +43,13 @@ from app.services.machine_review.query import (
 from app.services.machine_review.read_model import RecordMachineReview
 from app.services.machine_review.recipe import active_rubric
 from app.services.machine_review.schemas import MachineReviewStatus
-from app.services.trust.rubrics import GIBBS_SELF_CONSISTENCY, ISOTOPE_IDENTITY_CONSISTENCY, WIDE_BASIN_CONSISTENCY
+from app.services.trust.rubrics import (
+    GIBBS_SELF_CONSISTENCY,
+    ISOTOPE_IDENTITY_CONSISTENCY,
+    KINETICS_OUTLIER_COMPARISON,
+    THERMO_OUTLIER_COMPARISON,
+    WIDE_BASIN_CONSISTENCY,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -75,9 +83,35 @@ _ISOTOPE_LOAD = (
     ),
 )
 
+_THERMO_OUTLIER_LOAD = (selectinload(Thermo.source_calculations).selectinload(ThermoSourceCalculation.calculation),)
+
+_KINETICS_OUTLIER_LOAD = (
+    selectinload(Kinetics.source_calculations),
+    selectinload(Kinetics.plog_entries),
+    selectinload(Kinetics.arrhenius_entries),
+)
+
 
 RECORD_CHECKS: dict[SubmissionRecordType, tuple[RecordCheck, ...]] = {
-    T.thermo: (RecordCheck(gibbs.RUNNER, Thermo, GIBBS_SELF_CONSISTENCY, lambda record: gibbs.compare_gibbs(record)),),
+    T.thermo: (
+        RecordCheck(gibbs.RUNNER, Thermo, GIBBS_SELF_CONSISTENCY, lambda record: gibbs.compare_gibbs(record)),
+        RecordCheck(
+            thermo_outlier.RUNNER,
+            Thermo,
+            THERMO_OUTLIER_COMPARISON,
+            lambda record: thermo_outlier.compare_thermo_outlier(record),
+            _THERMO_OUTLIER_LOAD,
+        ),
+    ),
+    T.kinetics: (
+        RecordCheck(
+            kinetics_outlier.RUNNER,
+            Kinetics,
+            KINETICS_OUTLIER_COMPARISON,
+            lambda record: kinetics_outlier.compare_kinetics_outlier(record),
+            _KINETICS_OUTLIER_LOAD,
+        ),
+    ),
     T.species_entry: (
         RecordCheck(
             isotope_identity.RUNNER,
@@ -115,7 +149,27 @@ _REASONS: dict[str, dict[str, Outcome]] = {
         isotope_identity.NO_CONFLICT_FOUND: (O.passed, "no_conflict_found"),
         isotope_identity.ENTRY_NOT_PROTIUM: (O.not_judged, "entry_declares_isotopes_not_judged"),
     },
+    thermo_outlier.RUNNER: {
+        thermo_outlier.H298_DIFFERS: (O.finding, thermo_outlier.H298_DIFFERS),
+        thermo_outlier.H298_WITHIN_TOLERANCE: (O.passed, thermo_outlier.H298_WITHIN_TOLERANCE),
+        thermo_outlier.NO_OTHER_VALUE: (O.not_judged, thermo_outlier.NO_OTHER_VALUE),
+        thermo_outlier.RECORD_NOT_CALCULATION_BACKED: (O.not_judged, thermo_outlier.RECORD_NOT_CALCULATION_BACKED),
+        thermo_outlier.RECORD_WITHOUT_H298: (O.not_judged, thermo_outlier.RECORD_WITHOUT_H298),
+        thermo_outlier.REFERENCE_NOT_STATED: (O.not_judged, thermo_outlier.REFERENCE_NOT_STATED),
+        thermo_outlier.TARGET_NOT_STATED: (O.not_judged, thermo_outlier.TARGET_NOT_STATED),
+    },
+    kinetics_outlier.RUNNER: {
+        kinetics_outlier.RATE_DIFFERS: (O.finding, kinetics_outlier.RATE_DIFFERS),
+        kinetics_outlier.RATE_WITHIN_FACTOR: (O.passed, kinetics_outlier.RATE_WITHIN_FACTOR),
+        kinetics_outlier.NO_OTHER_RATE: (O.not_judged, kinetics_outlier.NO_OTHER_RATE),
+        kinetics_outlier.NO_SHARED_TEMPERATURE: (O.not_judged, kinetics_outlier.NO_SHARED_TEMPERATURE),
+        kinetics_outlier.RATE_NOT_EVALUABLE: (O.not_judged, kinetics_outlier.RATE_NOT_EVALUABLE),
+        kinetics_outlier.RECORD_NOT_CALCULATION_BACKED: (O.not_judged, kinetics_outlier.RECORD_NOT_CALCULATION_BACKED),
+    },
 }
+
+#: The runners whose stored result is a summary finding with the figures beside it.
+_SUMMARISED = frozenset({thermo_outlier.RUNNER, kinetics_outlier.RUNNER})
 
 #: A finding outranks agreement, and agreement outranks a record that was not judged.
 _RANK = {O.finding: 0, O.passed: 1, O.not_judged: 2}
@@ -147,6 +201,9 @@ def outcome_of(runner: str, payloads: Iterable[Mapping[str, Any]]) -> Outcome:
     if runner == gibbs.RUNNER:
         return _gibbs_outcome(payloads)
     table = _REASONS[runner]
+    if runner in _SUMMARISED:
+        (summary,) = [p for p in payloads if p.get("part") == "summary"]
+        return table[summary["reason"]]
     outcomes = [_isotope_outcome(payload) if runner == isotope_identity.RUNNER else table[payload["reason"]]
                 for payload in payloads]
     if not outcomes:
