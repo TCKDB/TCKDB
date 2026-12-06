@@ -1,9 +1,9 @@
 {
   "base_url": "http://127.0.0.1:8000/api/v1",
   "bundle_format_version": "0",
-  "created_at": "2026-12-06T16:41:33Z",
+  "created_at": "2026-12-06T19:35:06Z",
   "endpoint": "/uploads/computed-reaction",
-  "idempotency_key": "arc:OrcaNEB_Test:i-C3H7-n-C3H7:TS0:computed_reaction:facafc7de04f574a",
+  "idempotency_key": "arc:OrcaNEB_Test:i-C3H7-n-C3H7:TS0:computed_reaction:fbe5b6439b8453e9",
   "idempotency_replayed": null,
   "is_partial": false,
   "last_error": null,
@@ -94,11 +94,11 @@
       "code": "kinetics_reversible_read_from_arkane_output",
       "context": {
         "action": "kinetics_reversible_sent_as_read",
-        "reverse_a": 3.30164e-07,
+        "reverse_a": 3.30083e-07,
         "reverse_a_units": "s^-1",
         "reverse_ea": 105.894,
         "reverse_ea_units": "kJ/mol",
-        "reverse_n": 5.50581,
+        "reverse_n": 5.50591,
         "source": "tckdb_arc_self_check",
         "source_field": "k_rev (TST+T)",
         "source_file": "calcs/statmech/kinetics/output.py"
@@ -110,7 +110,7 @@
       "code": "kinetics_declarations_interpreted",
       "context": {
         "action": "kinetics_declarations_sent_as_interpretation",
-        "determination_key": "arkane_kinetics:OrcaNEB_Test:TS0:f5dc950e189b",
+        "determination_key": "arkane_kinetics:OrcaNEB_Test:TS0:9967f83714aa",
         "direction": "forward",
         "phase": "gas",
         "pressure_dependence": "high_pressure_limit",

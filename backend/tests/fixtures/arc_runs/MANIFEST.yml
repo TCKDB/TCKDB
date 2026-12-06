@@ -49,12 +49,12 @@ scenarios:
     feature_focus: rotor scans on species and the transition state (9 scan calculations)
 
   neb_1:
-    source_path: arc_tckdb_neb
+    source_path: arc_tckdb_neb_orcaneb
     arc_version: 1.1.0
     arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: OrcaNEB_Test
     reaction_family: intra_H_migration
-    feature_focus: intramolecular H migration (single-conformer radicals)
+    feature_focus: intramolecular H migration (single-conformer radicals); the TS guess comes from an ORCA NEB path search
 
   rotor_scan_1:
     source_path: rxn_188

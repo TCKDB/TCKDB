@@ -1,9 +1,9 @@
 {
   "base_url": "http://127.0.0.1:8000/api/v1",
   "bundle_format_version": "0",
-  "created_at": "2026-12-06T16:41:46Z",
+  "created_at": "2026-12-06T19:35:30Z",
   "endpoint": "/uploads/computed-reaction",
-  "idempotency_key": "arc:rxn_210:rxn_210_CC-rxn_210_-H-rxn_210_C-CH2-rxn_210_-H-H-:TS0:computed_reaction:5e8990871dd3c925",
+  "idempotency_key": "arc:rxn_210:rxn_210_CC-rxn_210_-H-rxn_210_C-CH2-rxn_210_-H-H-:TS0:computed_reaction:6ef3e037fbaafe80",
   "idempotency_replayed": null,
   "is_partial": false,
   "last_error": null,
@@ -88,7 +88,7 @@
         "source": "tckdb_arc_self_check"
       },
       "field": "species[r1_rxn210H].thermo",
-      "message": "This one-electron species' energy was computed at Hartree-Fock in the same basis as the atom-corrections level, so the atom energy Arkane subtracted equals it (every correlation term vanishes for one electron) and the enthalpy is kept as a formation enthalpy. The HF energy omits the F12 CABS singles correction (about 0.05 to 0.1 mEh for H)."
+      "message": "This one-electron species' energy was computed at Hartree-Fock in the same basis as the atom-corrections level, and the enthalpy is kept as a formation enthalpy. Every correlation term vanishes for one electron, so HF with exact integrals equals the correlated energy in the same orbital basis; for an F12 level that HF energy lacks the F12 CABS singles correction, which is small: about 0.05 mEh for H in cc-pVTZ-F12 (an example for that basis, not a bound). The Hartree-Fock level states ri_approximation rijcosx: a density-fitting or chain-of-spheres approximation leaves a nonzero two-electron (self-interaction) energy for one electron, so this HF energy is not the exact one-electron energy (about 0.7 mEh for H with RIJCOSX in cc-pVTZ-F12)."
     },
     {
       "code": "thermo_target_declared",
@@ -173,7 +173,7 @@
         "source": "tckdb_arc_self_check"
       },
       "field": "kinetics[0].energy_level_of_theory",
-      "message": "The kinetics energy level is declared as the correlated level the other participants share; the energies of the one-electron participants (calculations r1_sp) were computed at Hartree-Fock in the same basis, which equals the correlated energy for one electron because every correlation term vanishes. The HF energy omits the F12 CABS singles correction (about 0.05 to 0.1 mEh for H)."
+      "message": "The kinetics energy level is declared as the correlated level the other participants share; the energies of the one-electron participants (calculations r1_sp) were computed at Hartree-Fock in the same basis. Every correlation term vanishes for one electron, so HF with exact integrals equals the correlated energy in the same orbital basis; for an F12 level that HF energy lacks the F12 CABS singles correction, which is small: about 0.05 mEh for H in cc-pVTZ-F12 (an example for that basis, not a bound). The Hartree-Fock level states ri_approximation rijcosx: a density-fitting or chain-of-spheres approximation leaves a nonzero two-electron (self-interaction) energy for one electron, so this HF energy is not the exact one-electron energy (about 0.7 mEh for H with RIJCOSX in cc-pVTZ-F12)."
     },
     {
       "code": "kinetics_reversible_read_from_arkane_output",
@@ -203,6 +203,17 @@
       },
       "field": "kinetics[0]",
       "message": "Direction (forward), pressure dependence (high-pressure limit), phase (gas) and the determination (one complete determination of the whole reaction) are the adapter's interpretation of ARC's Arkane high-pressure-limit kinetics run; output.yml states none of them."
+    },
+    {
+      "code": "level_qualifiers_not_applicable",
+      "context": {
+        "action": "level_qualifier_not_sent",
+        "detail": "pno_truncation=tight: read from the deck, not stated; the hf level has no PNO-truncated step",
+        "label": "rxn_210_[H]",
+        "source": "tckdb_arc_self_check"
+      },
+      "field": "sp.level_of_theory",
+      "message": "A typed level qualifier was read from the recorded deck of the sp calculation of 'rxn_210_[H]' and is not stated on its level of theory: pno_truncation=tight: read from the deck, not stated; the hf level has no PNO-truncated step."
     }
   ]
 }

@@ -4,6 +4,7 @@ conformer_level: b3lyp/def2tzvp
 
 
 allow_nonisomorphic_2d: true
+ts_adapters: [orca_neb]
 compute_thermo: true
 compute_rates: true
 job_types:
