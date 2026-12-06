@@ -243,6 +243,40 @@ def test_a_peer_outside_the_temperature_is_not_part_of_the_median_there(db_sessi
     assert _at(payload, 1000.0)["reference_k"] == pytest.approx(1e9)
 
 
+def test_a_peer_that_cannot_be_evaluated_is_skipped_where_it_fails_not_the_record(db_session):
+    entry = _reaction_entry(db_session)
+    good = [_rate(db_session, entry, 1e10), _rate(db_session, entry, 1e10)]
+    broken = _rate(db_session, entry, 1e10, ea=5000.0)  # underflows below about 1000 K
+    new = _rate(db_session, entry, 1e10)
+    outcome, payload, _ = _run(db_session, new)
+    assert outcome == (O.passed, "rate_within_factor_of_other_calculations")
+    assert {p["temperature_k"]: p["peers"] for p in payload["points"]} == {
+        300.0: 2, 400.0: 2, 500.0: 2, 600.0: 2, 800.0: 2, 1000.0: 3, 1500.0: 3, 2000.0: 3,
+    }
+    assert payload["skipped"] == [{"ref": broken.public_ref, "reason": kinetics_outlier.PEER_NOT_EVALUABLE}]
+    assert payload["peers"] == sorted([*(g.public_ref for g in good), broken.public_ref])
+
+
+def test_a_peer_that_overflows_everywhere_does_not_stop_the_comparison(db_session):
+    entry = _reaction_entry(db_session)
+    _rate(db_session, entry, 1e10)
+    broken = _rate(db_session, entry, 1e10, ea=-50000.0)
+    new = _rate(db_session, entry, 3.5e10)
+    outcome, payload, _ = _run(db_session, new)
+    assert outcome == (O.finding, "rate_differs_from_other_calculations")
+    assert len(payload["points"]) == 8 and all(p["peers"] == 1 for p in payload["points"])
+    assert {"ref": broken.public_ref, "reason": kinetics_outlier.PEER_NOT_EVALUABLE} in payload["skipped"]
+
+
+def test_a_record_whose_own_rate_cannot_be_evaluated_is_not_judged(db_session):
+    entry = _reaction_entry(db_session)
+    _rate(db_session, entry, 1e10)
+    new = _rate(db_session, entry, 1e10, ea=5000.0)
+    outcome, payload, _ = _run(db_session, new)
+    assert outcome == (O.not_judged, "rate_not_evaluable_not_judged")
+    assert payload["points"] == []
+
+
 def test_no_others_is_not_judged(db_session):
     entry = _reaction_entry(db_session)
     only = _rate(db_session, entry, 1e10)

@@ -8,7 +8,8 @@ Temperatures are the fixed grid below, inside the fit range of the record and of
 are compared only at the same pressure: a high-pressure limit with a high-pressure limit, a rate with no stated pressure
 with another, and a pressure-dependent fit with another at an equal pressure. A falloff or Chebyshev fit, a rate that
 is a component of a larger one, a rate whose direction or reaction order differs, or a degeneracy convention that is not
-stated is not compared.
+stated is not compared. A peer whose rate cannot be evaluated at a grid temperature is left out there and listed as skipped;
+only the record's own rate that cannot be evaluated leaves it not judged.
 
 What is stored is numbers, codes and public refs. The stored result is a summary finding, one finding per compared
 point and one per rate left out with its reason; :func:`assemble` joins them again.
@@ -50,6 +51,7 @@ NO_OTHER_RATE = "no_other_comparable_rate"
 NO_SHARED_TEMPERATURE = "no_shared_temperature"
 RATE_NOT_EVALUABLE = "rate_not_evaluable_not_judged"
 RECORD_NOT_CALCULATION_BACKED = "record_not_calculation_backed_not_judged"
+PEER_NOT_EVALUABLE = "peer_rate_not_evaluable_at_temperature"
 
 SUMMARY, POINT, SKIPPED = "summary", "point", "skipped"
 
@@ -330,23 +332,26 @@ def compare_kinetics_outlier(record: Kinetics) -> AdvisoryResult:
 
     points: list[dict[str, Any]] = []
     used: set[str] = set()
+    unevaluable: set[str] = set()
     try:
         for key in sorted(own.curves, key=lambda k: (k[0], k[1] or 0.0)):
             for temperature in GRID_K:
                 if not own.tmin_k <= temperature <= own.tmax_k:
                     continue
-                others = [
-                    fit.ln_k(peer_key, temperature)
-                    for fit, matched in candidates
-                    for own_key, peer_key in matched
-                    if own_key == key and fit.tmin_k <= temperature <= fit.tmax_k
-                ]
-                refs = [
-                    fit.ref
-                    for fit, matched in candidates
-                    for own_key, _ in matched
-                    if own_key == key and fit.tmin_k <= temperature <= fit.tmax_k
-                ]
+                others: list[float] = []
+                refs: list[str] = []
+                for fit, matched in candidates:
+                    if not fit.tmin_k <= temperature <= fit.tmax_k:
+                        continue
+                    for own_key, peer_key in matched:
+                        if own_key != key:
+                            continue
+                        try:
+                            others.append(fit.ln_k(peer_key, temperature))
+                        except _NotEvaluable:
+                            unevaluable.add(fit.ref)
+                        else:
+                            refs.append(fit.ref)
                 if not others:
                     continue
                 used.update(refs)
@@ -368,7 +373,8 @@ def compare_kinetics_outlier(record: Kinetics) -> AdvisoryResult:
     except _NotEvaluable as why:
         return not_judged(RATE_NOT_EVALUABLE, str(why))
 
-    skipped += [(fit.ref, NO_SHARED_TEMPERATURE) for fit, _ in candidates if fit.ref not in used]
+    skipped += [(fit.ref, PEER_NOT_EVALUABLE) for fit, _ in candidates if fit.ref in unevaluable]
+    skipped += [(fit.ref, NO_SHARED_TEMPERATURE) for fit, _ in candidates if fit.ref not in used | unevaluable]
     peer_refs = sorted(used)
     summary = {
         **base,
