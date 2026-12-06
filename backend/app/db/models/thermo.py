@@ -51,19 +51,14 @@ class Thermo(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     Sensible increments and absolute quantum enthalpies belong in
     molecular_property_observation, not here.
 
-    Two-layer enforcement: the database requires a declaration for h298;
-    workflows require it for any enthalpy content and refuse declarations
-    without content. Declared fit/point-only records need no h298 scalar.
-    Null is absence of knowledge, not an unspecified enum member. There is
-    no origin default and no backfill: a row without a declaration stays undeclared.
-    The rule is enforced by a trigger (``trg_guard_thermo_enthalpy_reference``),
-    not a CHECK constraint: it fires only when
-    an insert or update actually writes ``h298_kj_mol`` or
-    ``enthalpy_reference_kind``, so legacy undeclared rows stay writable on
-    every other column, including immutable approved science and the
-    public-ref backfill. A CHECK -- even ``NOT VALID`` -- would revalidate
-    on every subsequent update to those rows regardless of which columns it
-    touched, freezing them instead of merely leaving them undeclared.
+    Workflows refuse a declaration without enthalpy content, an unrecognised
+    kind and a quantity not storable here. Enthalpy content with no
+    declaration is accepted: the row stores NULL, the deposit warns, and the
+    record carries the evidence gap ``thermo_enthalpy_reference_not_stated``
+    until the reference is stated. Declared fit/point-only records need no
+    h298 scalar. Null is absence of knowledge, not an unspecified enum member.
+    There is no origin default and no backfill: a row without a declaration
+    stays undeclared.
 
     Other reference-state semantics:
 
@@ -322,10 +317,6 @@ class Thermo(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     )
 
     __table_args__ = (
-        # h298_kj_mol requires enthalpy_reference_kind: enforced by the
-        # trigger described above, not a CheckConstraint here -- see the
-        # class docstring for why a CHECK cannot express "only when this
-        # write actually touches one of these two columns".
         CheckConstraint(
             "(thermodynamic_target_kind IS NOT DISTINCT FROM 'single_conformer') "
             "= (target_conformer_group_id IS NOT NULL)",
