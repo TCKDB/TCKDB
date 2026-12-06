@@ -57,7 +57,7 @@ Named gaps
 ----------
 :func:`derive_evidence` also names what a record's stored columns leave unstated: a thermo record without a
 thermodynamic target (``thermo_target_not_stated``) or with enthalpy values and no enthalpy reference
-(``enthalpy_reference_not_stated``). Gaps are read from stored columns and child rows, never from warnings, and are
+(``thermo_enthalpy_reference_not_stated``). Gaps are read from stored columns and child rows, never from warnings, and are
 stored beside the basis. A statmech, kinetics, transport or network solve record has none.
 
 Keeping the stored value current
@@ -660,7 +660,7 @@ def _thermo_gaps(session: Session, ids: list[int]) -> dict[int, tuple[EvidenceGa
     for row in _rows(session, _THERMO_GAPS_SQL, ids):
         found = {
             EvidenceGap.thermo_target_not_stated: row["target_missing"],
-            EvidenceGap.enthalpy_reference_not_stated: row["reference_missing"],
+            EvidenceGap.thermo_enthalpy_reference_not_stated: row["reference_missing"],
         }
         out[row["id"]] = tuple(gap for gap in EvidenceGap if found.get(gap))
     return out

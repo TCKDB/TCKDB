@@ -3081,7 +3081,7 @@ the gap.
 **Check constraints:**
 
 - `ck_record_review_approved_has_approvable_basis`: `status <> 'approved' OR evidence_basis IS NULL OR evidence_basis = 'calculations_with_outputs'`
-- `ck_record_review_evidence_gaps_known`: `evidence_gaps <@ ARRAY['thermo_target_not_stated', 'enthalpy_reference_not_stated']::text[]`
+- `ck_record_review_evidence_gaps_known`: `evidence_gaps <@ ARRAY['thermo_target_not_stated', 'thermo_enthalpy_reference_not_stated']::text[]`
 - `ck_record_review_product_has_evidence_basis`: `record_type NOT IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve') OR evidence_basis IS NOT NULL`
 - `ck_record_review_product_has_evidence_gaps`: `(record_type IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve')) = (evidence_gaps IS NOT NULL)`
 - `ck_record_review_record_review_approved_has_first_approval`: `status <> 'approved' OR first_approved_at IS NOT NULL`

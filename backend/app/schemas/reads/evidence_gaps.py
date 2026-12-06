@@ -27,7 +27,7 @@ EVIDENCE_GAPS: dict[EvidenceGap, EvidenceGapSpec] = {
         field="thermodynamic_target",
         message="No thermodynamic target is stated for this record.",
     ),
-    EvidenceGap.enthalpy_reference_not_stated: EvidenceGapSpec(
+    EvidenceGap.thermo_enthalpy_reference_not_stated: EvidenceGapSpec(
         field="enthalpy_reference_kind",
         message="This record carries enthalpy values and states no enthalpy reference.",
     ),

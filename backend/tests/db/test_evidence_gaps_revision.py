@@ -114,8 +114,8 @@ def test_every_product_row_is_stamped_from_its_own_columns_and_no_status_moves(s
     assert {name: _gaps(engine, review) for name, review in world.items()} == {
         "clean": [],
         "no_target": ["thermo_target_not_stated"],
-        "no_reference": ["enthalpy_reference_not_stated"],
-        "both": ["thermo_target_not_stated", "enthalpy_reference_not_stated"],
+        "no_reference": ["thermo_enthalpy_reference_not_stated"],
+        "both": ["thermo_target_not_stated", "thermo_enthalpy_reference_not_stated"],
         "stated": [],
         "statmech": [],
         "entry": None,

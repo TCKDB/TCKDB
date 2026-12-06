@@ -2,7 +2,7 @@
 
 ## 0.199.0 - 2026-12-05
 
-- No model changes. New refusal codes `evidence_gaps_open` (409) and `record_has_evidence_gaps` (422): a record with a named gap (`thermo_target_not_stated`, `enthalpy_reference_not_stated`) is neither approved nor released.
+- No model changes. New refusal codes `evidence_gaps_open` (409) and `record_has_evidence_gaps` (422): a record with a named gap (`thermo_target_not_stated`, `thermo_enthalpy_reference_not_stated`) is neither approved nor released.
 
 ## 0.198.0 - 2026-12-05
 

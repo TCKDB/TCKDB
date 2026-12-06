@@ -2142,12 +2142,12 @@ class EvidenceGap(str, Enum):
 
     ``thermo_target_not_stated``
         A thermo record states no thermodynamic target.
-    ``enthalpy_reference_not_stated``
+    ``thermo_enthalpy_reference_not_stated``
         A thermo record carries enthalpy values and states no enthalpy reference.
     """
 
     thermo_target_not_stated = "thermo_target_not_stated"
-    enthalpy_reference_not_stated = "enthalpy_reference_not_stated"
+    thermo_enthalpy_reference_not_stated = "thermo_enthalpy_reference_not_stated"
 
 
 class ReproducibilityGrade(str, Enum):

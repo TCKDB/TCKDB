@@ -21664,10 +21664,10 @@
         "type": "object"
       },
       "EvidenceGap": {
-        "description": "A field a product record leaves unstated that approval needs.\n\nDerived by the server from the record's stored columns and stored on its\n``record_review`` row beside the evidence basis. A record with a gap is not\napproved until the field is stated.\n\n``thermo_target_not_stated``\n    A thermo record states no thermodynamic target.\n``enthalpy_reference_not_stated``\n    A thermo record carries enthalpy values and states no enthalpy reference.",
+        "description": "A field a product record leaves unstated that approval needs.\n\nDerived by the server from the record's stored columns and stored on its\n``record_review`` row beside the evidence basis. A record with a gap is not\napproved until the field is stated.\n\n``thermo_target_not_stated``\n    A thermo record states no thermodynamic target.\n``thermo_enthalpy_reference_not_stated``\n    A thermo record carries enthalpy values and states no enthalpy reference.",
         "enum": [
           "thermo_target_not_stated",
-          "enthalpy_reference_not_stated"
+          "thermo_enthalpy_reference_not_stated"
         ],
         "title": "EvidenceGap",
         "type": "string"

@@ -2,7 +2,7 @@
 
 Adds ``record_review.evidence_gaps``, a ``text[]`` that is NULL for a record that is not a product record and a list
 of gap codes (possibly empty) for one that is. Every product row is stamped from its own columns: a thermo row names
-``thermo_target_not_stated`` when it states no thermodynamic target and ``enthalpy_reference_not_stated`` when it
+``thermo_target_not_stated`` when it states no thermodynamic target and ``thermo_enthalpy_reference_not_stated`` when it
 carries enthalpy values and no enthalpy reference. No status is changed and no event is written.
 """
 
@@ -26,7 +26,7 @@ _KNOWN_CHECK = "ck_record_review_evidence_gaps_known"
 _PRODUCT_HAS_GAPS = (
     "(record_type IN ('statmech', 'thermo', 'kinetics', 'transport', 'network_solve')) = (evidence_gaps IS NOT NULL)"
 )
-_GAPS_KNOWN = "evidence_gaps <@ ARRAY['thermo_target_not_stated', 'enthalpy_reference_not_stated']::text[]"
+_GAPS_KNOWN = "evidence_gaps <@ ARRAY['thermo_target_not_stated', 'thermo_enthalpy_reference_not_stated']::text[]"
 
 _STAMP_PRODUCTS = """
 UPDATE record_review
@@ -40,7 +40,7 @@ SET evidence_gaps = ARRAY(
     SELECT v.code
     FROM (VALUES
         (1, 'thermo_target_not_stated', t.thermodynamic_target_kind IS NULL),
-        (2, 'enthalpy_reference_not_stated', t.enthalpy_reference_kind IS NULL AND (
+        (2, 'thermo_enthalpy_reference_not_stated', t.enthalpy_reference_kind IS NULL AND (
             t.h298_kj_mol IS NOT NULL
             OR EXISTS (SELECT 1 FROM thermo_nasa g WHERE g.thermo_id = t.id)
             OR EXISTS (SELECT 1 FROM thermo_nasa9_interval g WHERE g.thermo_id = t.id)

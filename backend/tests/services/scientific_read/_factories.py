@@ -926,12 +926,12 @@ def make_thermo_scalar(
     software_release_id: int | None = None,
     workflow_tool_release_id: int | None = None,
     statmech_id: int | None = None,
-    thermodynamic_target_kind: ThermoTargetKind | None = None,
+    thermodynamic_target_kind: ThermoTargetKind | None = ThermoTargetKind.equilibrium_ensemble,
 ) -> Thermo:
     """Create a Thermo row with only scalar h298/s298 (no NASA, no points).
 
-    It states no thermodynamic target unless ``thermodynamic_target_kind`` is given, so it carries the
-    ``thermo_target_not_stated`` gap until it is backed for approval.
+    It states the ``equilibrium_ensemble`` target so approval finds no gap; pass
+    ``thermodynamic_target_kind=None`` for a row that states none and carries ``thermo_target_not_stated``.
 
     ``software_release_id`` / ``workflow_tool_release_id`` are the thermo's
     OWN provenance FKs (e.g. Arkane / ARC) — distinct from any software on

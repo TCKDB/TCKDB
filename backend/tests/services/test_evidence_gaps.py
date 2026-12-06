@@ -36,7 +36,7 @@ from tests.services.scientific_read._factories import (
 )
 
 TARGET = EvidenceGap.thermo_target_not_stated
-REFERENCE = EvidenceGap.enthalpy_reference_not_stated
+REFERENCE = EvidenceGap.thermo_enthalpy_reference_not_stated
 T = SubmissionRecordType
 
 
@@ -64,7 +64,7 @@ def _gaps(session, thermo) -> tuple[EvidenceGap, ...]:
 
 
 def test_thermo_without_a_target_has_the_target_gap(db_session) -> None:
-    thermo = make_thermo_scalar(db_session, species_entry=_entry(db_session))
+    thermo = make_thermo_scalar(db_session, species_entry=_entry(db_session), thermodynamic_target_kind=None)
     assert _gaps(db_session, thermo) == (TARGET,)
     thermo.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
     db_session.flush()

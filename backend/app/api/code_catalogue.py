@@ -3012,7 +3012,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "leaves a field unstated that approval needs: a thermo "
                 "record with no thermodynamic target "
                 "(thermo_target_not_stated), or with enthalpy values and no "
-                "enthalpy reference (enthalpy_reference_not_stated). The "
+                "enthalpy reference (thermo_enthalpy_reference_not_stated). The "
                 "gaps are derived again inside the request, after the "
                 "evidence basis is judged. State the field, then approve; "
                 "under_review, rejected and deprecated stay open. A "
