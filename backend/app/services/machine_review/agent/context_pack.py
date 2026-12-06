@@ -16,6 +16,7 @@ then offered refs from the tail, and the pack says how many.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections import defaultdict
@@ -38,6 +39,7 @@ from app.db.models.software import SoftwareRelease
 from app.db.models.species import Species, SpeciesEntry
 from app.db.models.submission import Submission, SubmissionRecordLink
 from app.db.models.workflow import WorkflowToolRelease
+from app.services.consistency import kinetics_outlier, thermo_outlier
 from app.services.deposit_warning_messages import render_message
 from app.services.deposit_warnings import current_warnings, deposit_warnings_for
 from app.services.llm_precheck.schemas import (
@@ -107,6 +109,8 @@ _RENAMED_COLUMNS = {
 }
 
 _SEVERITY_RANK = {"critical": 0, "warning": 1, "info": 2}
+#: Runners whose stored result is a summary plus one finding per compared value; the pack carries the summary only.
+_SUMMARY_ONLY_RUNNERS = frozenset({thermo_outlier.RUNNER, kinetics_outlier.RUNNER})
 
 #: Which kinds of record the reviewer should see first; anything not listed comes last, in link order.
 _TYPE_ORDER = (
@@ -358,6 +362,13 @@ class _Subjects:
         return out
 
 
+def _is_summary(item: Any) -> bool:
+    try:
+        return isinstance(item, dict) and json.loads(item["message"]).get("part") == "summary"
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def _findings_by_record(
     session: Session, record_type: SubmissionRecordType, ids: list[int]
 ) -> dict[int, tuple[LLMFindingSummary, ...]]:
@@ -378,6 +389,8 @@ def _findings_by_record(
             continue
         seen.add((row.record_id, row.model))
         for item in row.findings_json or []:
+            if row.model in _SUMMARY_ONLY_RUNNERS and not _is_summary(item):
+                continue
             if not isinstance(item, dict) or not isinstance(item.get("message"), str):
                 continue
             keys = item.get("evidence_keys")

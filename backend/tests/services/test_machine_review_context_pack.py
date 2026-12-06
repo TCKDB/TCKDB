@@ -203,6 +203,26 @@ def test_each_check_runner_keeps_its_own_latest_findings(seeded):
     assert FINDING_SENTINEL in messages
 
 
+@pytest.mark.parametrize("runner", ["thermo_outlier_comparison", "kinetics_outlier_comparison"])
+def test_an_outlier_result_adds_its_summary_and_does_not_crowd_out_other_runners(seeded, runner):
+    session, submission, _, _, thermo = seeded
+    gibbs = [{"severity": "info", "category": "thermo", "message": "GIBBS-POINT-IDENTITY-BROKEN"}]
+    session.add(_check_row(thermo.id, "gibbs_self_consistency", gibbs, at=datetime(2026, 2, 1)))
+    summary = {"severity": "info", "category": "consistency", "message": json.dumps({"part": "summary", "peer_count": 6})}
+    peers = [
+        {"severity": "info", "category": "consistency", "message": json.dumps({"part": "peer", "ref": f"PEER-{i}"})}
+        for i in range(6)
+    ]
+    session.add(_check_row(thermo.id, runner, [summary, *peers], at=datetime(2026, 3, 1)))
+    session.flush()
+    pack = build_review_context_pack(session, submission.id, max_input_tokens=BIG)
+    messages = [f.message for f in _summary(pack, "thermo").deterministic_findings]
+    assert "GIBBS-POINT-IDENTITY-BROKEN" in messages
+    assert FINDING_SENTINEL in messages
+    assert summary["message"] in messages
+    assert not any("PEER-" in m for m in messages)
+
+
 def test_levels_differing_only_in_solvent_or_dispersion_get_different_labels(seeded):
     session, submission, _, entry, thermo = seeded
     plain = make_lot(session, method="b3lyp", basis="def2tzvp")
