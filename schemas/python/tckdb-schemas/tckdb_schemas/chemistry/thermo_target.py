@@ -55,9 +55,10 @@ class RotorFacts:
     """What the producer's run shows about rotors.
 
     :param rotors_used: Rotors the statmech treats as a rotor (see :data:`ROTOR_TREATMENTS`).
-    :param rotor_scans: Rotor scans the run holds for the species.
-    :param delocalised_scans: Of those scans, the ones on a bond that is double in one of its resonance structures
-        (the CH2 torsions of allyl). They do not decide the second branch; the structure does.
+    :param rotor_scans: Succeeded rotor scans the deposit carries for the species. A failed or skipped scan does not
+        count: the target must follow from what is deposited, and whether a rotor exists is the structure's call.
+    :param delocalised_scans: Of those counted scans, the ones on a bond that is double in one of its resonance
+        structures (the CH2 torsions of allyl). They do not decide the second branch; the structure does.
     :raises ValueError: A count is negative or not an integer, or ``delocalised_scans`` exceeds ``rotor_scans``.
     """
 

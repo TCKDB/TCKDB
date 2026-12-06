@@ -43,7 +43,7 @@ def arc_thermo_target(smiles: str, *, rotors_used: int, rotor_scans: int) -> tup
 
     :param smiles: The species' SMILES.
     :param rotors_used: Rotors the statmech treats as a rotor (``ROTOR_TREATMENTS``).
-    :param rotor_scans: Rotor scans the run holds for the species.
+    :param rotor_scans: Succeeded rotor scans the deposit carries for the species (see ``RotorFacts``).
     :returns: ``(branch, kind)``; ``kind`` is ``equilibrium_ensemble`` or ``single_conformer``.
     :raises ValueError: The SMILES does not parse.
     """
@@ -76,7 +76,7 @@ def species_thermo_target(species: dict[str, Any]) -> tuple[str, dict[str, Any]]
     """The branch and the ``thermodynamic_target`` of one species block of an upload payload.
 
     Rotors the statmech uses are its ``torsions`` treated as a rotor
-    (``ROTOR_TREATMENTS``); rotor scans are the species' ``scan`` calculations.
+    (``ROTOR_TREATMENTS``); rotor scans are the species' ``scan`` calculations, which are the succeeded ones.
 
     :returns: ``(branch, target)``; a ``single_conformer`` target names its conformer.
     :raises ValueError: The SMILES does not parse, or no conformer can be named (:class:`Undecided`).
