@@ -232,7 +232,7 @@ enforces), `docs/guides/api_vocabulary.md` (every code and token).
 
 The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verbatim. Every entry ships beside this file as `CHANGELOG.md`; `python -m tckdb_schemas.contract --since <version>` prints the ones newer than the version your adapter targets.
 
-### 0.201.0
+### 0.201.0 - 2026-12-06
 
 - No model changes. The review queue read gains `deposit_warnings`, `scientific_checks` and `flagged` per record and an `order` option; no producer field changed.
 

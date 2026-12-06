@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.201.0
+## 0.201.0 - 2026-12-06
 
 - No model changes. The review queue read gains `deposit_warnings`, `scientific_checks` and `flagged` per record and an `order` option; no producer field changed.
 

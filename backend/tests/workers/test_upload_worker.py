@@ -831,6 +831,9 @@ def test_abandoned_claim_recovers_real_thermo_workflow_exactly_once(worker_db, d
         before_review_id = (
             worker_db.scalar(text("SELECT max(id) FROM record_review")) or 0
         )
+        before_machine_review_id = (
+            worker_db.scalar(text("SELECT max(id) FROM record_machine_review")) or 0
+        )
         existing_species_entry_id = worker_db.scalar(
             select(SpeciesEntry.id)
             .join(Species)
@@ -955,6 +958,10 @@ def test_abandoned_claim_recovers_real_thermo_workflow_exactly_once(worker_db, d
             cleanup.execute(
                 text("DELETE FROM record_review WHERE id > :before_review_id"),
                 {"before_review_id": before_review_id},
+            )
+            cleanup.execute(
+                text("DELETE FROM record_machine_review WHERE id > :before_machine_review_id"),
+                {"before_machine_review_id": before_machine_review_id},
             )
             if thermo_id is not None:
                 cleanup.execute(
