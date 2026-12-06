@@ -18,7 +18,8 @@ SCIENTIFIC_CHECK_MESSAGES: dict[str, str] = {
         "the matching tolerance of each other."
     ),
     "all_defining_members_within_tolerance": (
-        "Every defining structure of this conformer group is within the matching tolerance of every other."
+        "No two defining structures of this conformer group are further apart than the matching tolerance,"
+        " so it is not wide."
     ),
     "no_defining_member_not_judged": (
         "This conformer group has no fully optimised structure, so its basin shape was not judged."
