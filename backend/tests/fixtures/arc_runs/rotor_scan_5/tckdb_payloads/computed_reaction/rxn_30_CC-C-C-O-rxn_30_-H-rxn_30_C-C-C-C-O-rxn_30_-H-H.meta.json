@@ -1,9 +1,9 @@
 {
   "base_url": "http://127.0.0.1:8000/api/v1",
   "bundle_format_version": "0",
-  "created_at": "2026-12-06T19:35:38Z",
+  "created_at": "2026-12-06T20:44:34Z",
   "endpoint": "/uploads/computed-reaction",
-  "idempotency_key": "arc:rxn_30:rxn_30_CC-C-C-O-rxn_30_-H-rxn_30_C-C-C-C-O-rxn_30_-H-H-:TS0:computed_reaction:b07ae8a1838f113d",
+  "idempotency_key": "arc:rxn_30:rxn_30_CC-C-C-O-rxn_30_-H-rxn_30_C-C-C-C-O-rxn_30_-H-H-:TS0:computed_reaction:1deddded18f1118b",
   "idempotency_replayed": null,
   "is_partial": false,
   "last_error": null,
@@ -90,7 +90,7 @@
         "source": "tckdb_arc_self_check"
       },
       "field": "species[r1_rxn30H].thermo",
-      "message": "This one-electron species' energy was computed at Hartree-Fock in the same basis as the atom-corrections level, and the enthalpy is kept as a formation enthalpy. Every correlation term vanishes for one electron, so HF with exact integrals equals the correlated energy in the same orbital basis; for an F12 level that HF energy lacks the F12 CABS singles correction, which is small: about 0.05 mEh for H in cc-pVTZ-F12 (an example for that basis, not a bound). The Hartree-Fock level states ri_approximation rijcosx: a density-fitting or chain-of-spheres approximation leaves a nonzero two-electron (self-interaction) energy for one electron, so this HF energy is not the exact one-electron energy (about 0.7 mEh for H with RIJCOSX in cc-pVTZ-F12)."
+      "message": "This one-electron species' energy was computed at Hartree-Fock in the same basis as the atom-corrections level, and the enthalpy is kept as a formation enthalpy. Every correlation term vanishes for one electron, so HF with exact integrals equals the correlated energy in the same orbital basis; for an F12 level that HF energy lacks the F12 CABS singles correction, which is small: about 0.05 mEh for H in cc-pVTZ-F12 (an example for that basis, not a bound)."
     },
     {
       "code": "thermo_target_declared",
@@ -155,39 +155,26 @@
       "message": "thermodynamic_target of species 'rxn_30_[H][H]' is equilibrium_ensemble: TCKDB's thermo_target_from_structure gave equilibrium_ensemble (no rotor and no ring), decided by structure. The kind is TCKDB's own rule (tckdb_schemas.chemistry) applied to the species' SMILES and the rotor facts output.yml states, not a value ARC writes."
     },
     {
-      "code": "reaction_ts_atom_map_not_sent",
+      "code": "kinetics_energy_level_qualifiers_differ",
       "context": {
-        "action": "atom_map_omitted",
-        "atom_map_method": "arc.mapping.driver.map_reaction (family: H_Abstraction)",
-        "atom_map_source": "inferred",
-        "source": "tckdb_arc_self_check",
-        "ts_atom_map_unavailable_reason": "irc_not_passed"
-      },
-      "field": "atom_map",
-      "message": "No atom_map was sent for 'rxn_30_CC(C)C=O + rxn_30_[H] <=> rxn_30_C[C](C)C=O + rxn_30_[H][H]' (transition state 'TS0'): ARC states ts_atom_map = null with ts_atom_map_unavailable_reason 'irc_not_passed'. TCKDB will report reaction_atom_map_absent."
-    },
-    {
-      "code": "one_electron_hf_substitution",
-      "context": {
-        "action": "one_electron_hf_energy_accepted",
-        "cabs_singles_correction": "absent",
+        "action": "energy_level_not_declared",
         "calculation_keys": [
           "r1_sp"
         ],
         "source": "tckdb_arc_self_check"
       },
       "field": "kinetics[0].energy_level_of_theory",
-      "message": "The kinetics energy level is declared as the correlated level the other participants share; the energies of the one-electron participants (calculations r1_sp) were computed at Hartree-Fock in the same basis. Every correlation term vanishes for one electron, so HF with exact integrals equals the correlated energy in the same orbital basis; for an F12 level that HF energy lacks the F12 CABS singles correction, which is small: about 0.05 mEh for H in cc-pVTZ-F12 (an example for that basis, not a bound). The Hartree-Fock level states ri_approximation rijcosx: a density-fitting or chain-of-spheres approximation leaves a nonzero two-electron (self-interaction) energy for one electron, so this HF energy is not the exact one-electron energy (about 0.7 mEh for H with RIJCOSX in cc-pVTZ-F12)."
+      "message": "No energy level of theory was declared on the kinetics block: the energy levels of its links (calculations r1_sp) differ from the others' only in a typed level qualifier (pno_truncation, ri_approximation, relativistic_hamiltonian or core_treatment) that the deck of one job states and the other's does not. TCKDB resolves them as different levels and refuses a declared kinetics level that is not every link's (kinetics_energy_level_contradiction)."
     },
     {
       "code": "kinetics_reversible_read_from_arkane_output",
       "context": {
         "action": "kinetics_reversible_sent_as_read",
-        "reverse_a": 11717.3,
+        "reverse_a": 10299.0,
         "reverse_a_units": "cm^3/(mol*s)",
-        "reverse_ea": 87.6559,
+        "reverse_ea": 87.4979,
         "reverse_ea_units": "kJ/mol",
-        "reverse_n": 2.79252,
+        "reverse_n": 2.80832,
         "source": "tckdb_arc_self_check",
         "source_field": "k_rev (TST+T)",
         "source_file": "calcs/statmech/kinetics/output.py"
@@ -199,7 +186,7 @@
       "code": "kinetics_declarations_interpreted",
       "context": {
         "action": "kinetics_declarations_sent_as_interpretation",
-        "determination_key": "arkane_kinetics:rxn_30:TS0:6abb65e6bf72",
+        "determination_key": "arkane_kinetics:rxn_30:TS0:5b9f95beff5e",
         "direction": "forward",
         "phase": "gas",
         "pressure_dependence": "high_pressure_limit",
