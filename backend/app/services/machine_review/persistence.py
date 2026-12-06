@@ -17,7 +17,8 @@ Boundaries kept deliberately tight:
 * **Non-interfering.** These helpers write only to ``record_machine_review``.
   They never touch ``submission.status``, ``record_review``, certification,
   deterministic evidence/trust, scientific records, or any public ``trust.*``
-  fragment. Nothing here is wired into the upload path or any public read.
+  fragment. Nothing here is wired into any public read; the scientific checks write through it when a deposit
+  is stored.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from collections.abc import Sequence
 from sqlalchemy.orm import Session
 from tckdb_schemas.fragments.version import VersionRef
 
-from app.db.models.common import SubmissionRecordType
+from app.db.models.common import ScientificCheckOutcome, SubmissionRecordType
 from app.db.models.record_machine_review import RecordMachineReviewRow
 from app.services.machine_review.context_hash import MachineReviewContextDigest
 from app.services.machine_review.currency import (
@@ -102,6 +103,8 @@ def create_record_machine_review_row(
     rubric: VersionRef,
     source_submission_id: int | None = None,
     source_audit_event_id: int | None = None,
+    check_outcome: ScientificCheckOutcome | None = None,
+    check_code: str | None = None,
 ) -> RecordMachineReviewRow:
     """Append a persisted record-machine-review row (append-only).
 
@@ -114,6 +117,8 @@ def create_record_machine_review_row(
     from the review. Source ids default to the review's own
     ``submission_id`` / ``audit_event_id`` when not supplied (the read model's
     ``audit_event_id`` is this table's ``source_audit_event_id``).
+
+    ``check_outcome`` and ``check_code`` are set together by a scientific-check runner and left out by a reviewer.
 
     ``reviewed_at`` is required (the table's primary latest-selection key); a
     review without one raises :class:`ValueError`. The row is added to the
@@ -167,6 +172,8 @@ def create_record_machine_review_row(
         rubric_version=rubric.version,
         source_submission_id=resolved_submission_id,
         source_audit_event_id=resolved_audit_event_id,
+        check_outcome=check_outcome,
+        check_code=check_code,
         reviewed_at=review.reviewed_at,
     )
     session.add(row)

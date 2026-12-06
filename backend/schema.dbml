@@ -774,6 +774,13 @@ enum ScanCoordinateKind {
   improper
 }
 
+enum ScientificCheckOutcome {
+  passed
+  finding
+  not_judged
+  not_run
+}
+
 enum ScientificOriginKind {
   computed
   experimental
@@ -3849,6 +3856,8 @@ Table record_machine_review {
   findings_json jsonb [not null, default: '[]'::jsonb']
   model string
   provider string
+  check_outcome ScientificCheckOutcome
+  check_code text
   context_hash string [not null]
   context_schema_version int [not null]
   prompt_name string [not null]
@@ -3869,6 +3878,8 @@ Table record_machine_review {
   }
 
   checks {
+    `check_outcome IS NULL OR provider = 'tckdb.scientific_checks'` [name: 'ck_record_machine_review_check_outcome_from_scientific_check']
+    `(check_outcome IS NULL) = (check_code IS NULL)` [name: 'ck_record_machine_review_check_outcome_with_code']
     `char_length(context_hash) = 64` [name: 'ck_record_machine_review_context_hash_len']
     `jsonb_typeof(findings_json) = 'array'` [name: 'ck_record_machine_review_findings_json_is_array']
     `context_schema_version >= 1 AND prompt_version >= 0 AND rubric_version >= 0` [name: 'ck_record_machine_review_versions_in_range']

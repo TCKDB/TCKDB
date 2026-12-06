@@ -2150,6 +2150,32 @@ class EvidenceGap(str, Enum):
     thermo_enthalpy_reference_not_stated = "thermo_enthalpy_reference_not_stated"
 
 
+class ScientificCheckOutcome(str, Enum):
+    """What a single-record scientific check concluded, stored on the ``record_machine_review`` row it wrote.
+
+    ``passed``
+        The check judged the record and found nothing.
+    ``finding``
+        The check judged the record and found a disagreement.
+    ``not_judged``
+        The record is outside what the check judges; this is never agreement.
+    ``not_run``
+        The check could not run. ``check_code`` names why.
+    """
+
+    passed = "passed"
+    finding = "finding"
+    not_judged = "not_judged"
+    not_run = "not_run"
+
+
+class ReviewQueueOrder(str, Enum):
+    """How the review queue orders its subjects."""
+
+    default = "default"
+    flagged_first = "flagged_first"
+
+
 class ReproducibilityGrade(str, Enum):
     """Highest reproducibility claim supported by one assessment snapshot.
 

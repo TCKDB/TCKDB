@@ -55,7 +55,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
-from app.db.models.common import MachineReviewStatus, SubmissionRecordType
+from app.db.models.common import MachineReviewStatus, ScientificCheckOutcome, SubmissionRecordType
 
 
 class RecordMachineReviewRow(Base, TimestampMixin):
@@ -86,6 +86,12 @@ class RecordMachineReviewRow(Base, TimestampMixin):
     )
     model: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     provider: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+
+    # --- what a scientific check concluded (NULL for a reviewer row and for a check that states none) ---
+    check_outcome: Mapped[Optional[ScientificCheckOutcome]] = mapped_column(
+        SAEnum(ScientificCheckOutcome, name="scientific_check_outcome"), nullable=True
+    )
+    check_code: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # --- currency key -------------------------------------------------------
     context_hash: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -159,6 +165,14 @@ class RecordMachineReviewRow(Base, TimestampMixin):
         CheckConstraint(
             "jsonb_typeof(findings_json) = 'array'",
             name="findings_json_is_array",
+        ),
+        CheckConstraint(
+            "(check_outcome IS NULL) = (check_code IS NULL)",
+            name="check_outcome_with_code",
+        ),
+        CheckConstraint(
+            "check_outcome IS NULL OR provider = 'tckdb.scientific_checks'",
+            name="check_outcome_from_scientific_check",
         ),
         CheckConstraint(
             # 0 is allowed for a prompt or rubric: version 0 is never current, so a review stamped 0
