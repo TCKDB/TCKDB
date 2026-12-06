@@ -115,6 +115,7 @@ _SKIP_RULES: tuple[tuple[str, str, str], ...] = (
     ),
     ("backend/tests/fixtures/arc_runs/", "output.yml", "recorded producer program output, data not prose"),
     ("backend/tests/fixtures/arc_runs/", "*.payload.json", "recorded producer payloads, data not prose"),
+    ("backend/tests/fixtures/arc_legacy_relative_scan/", "*.payload.json", "recorded producer payload, data not prose"),
     ("backend/tests/fixtures/qcschema_scan/", "*.json", "recorded producer payloads, data not prose"),
     (
         "backend/tests/integration/fixtures/rmg_formic_acid_wu2026/", "chem_annotated.*",

@@ -3,9 +3,10 @@
 Both bundle routes required an ``opt`` primary. ARC runs only a single point
 for an atom, so its adapter relabelled the atom's single point as an
 "optimisation": same log, same energy, ``converged=false``, and the wrong
-level of theory and software. These tests take the real ARC hydrogen atom
-from the ``rotor_scan_3``/``5``/``8`` fixtures, reshape it to what an honest
-producer sends (the single point, once, as the primary), and pin:
+level of theory and software. The ``rotor_scan_3``/``5``/``8`` fixtures carry
+the real ARC hydrogen atom as an honest producer sends it (the single point,
+once, as the primary); the fabricated-opt shape is rebuilt from it. These
+tests pin:
 
 * the atom is accepted on ``/uploads/computed-reaction`` and
   ``/uploads/computed-species``, stored as one conformer observation, one
@@ -54,19 +55,8 @@ _H2_XYZ = "2\nH2\nH 0.0 0.0 0.0\nH 0.0 0.0 0.74"
 
 
 def _reaction_payload(scenario: str) -> dict:
-    """The real ARC bundle, or its task-264 trimmed copy where one exists.
-
-    The trimmed copy differs from the original only in the transition state's
-    componentless ``bac_total`` (see ``test_api_arc_run_fixtures``), which is
-    refused for a reason that has nothing to do with the atom under test.
-    """
-    for directory in ("tckdb_payloads_trimmed_264", "tckdb_payloads"):
-        found = glob.glob(
-            str(_ARC_RUNS / scenario / directory / "computed_reaction" / "*.payload.json")
-        )
-        if found:
-            break
-    (path,) = found
+    """The real ARC bundle."""
+    (path,) = glob.glob(str(_ARC_RUNS / scenario / "tckdb_payloads" / "computed_reaction" / "*.payload.json"))
     return json.loads(Path(path).read_text())
 
 
@@ -78,27 +68,46 @@ def _h_species(payload: dict) -> dict:
 def _reshape_reaction_atom_to_sp_only(payload: dict) -> dict:
     """What an honest producer sends for the atom: the single point, once.
 
-    The fixture carries the fabricated shape: a conformer whose primary is a
-    relabelled ``opt`` and a separate ``sp`` in ``calculations`` that depends
-    on it. Promote the ``sp`` to the primary, drop the ``opt`` and the edge to
-    it, and point the statmech source link at the single point alone.
+    The fixture already has that shape; this checks it before a test relies on it.
     """
     payload = copy.deepcopy(payload)
     atom = _h_species(payload)
     (conformer,) = atom["conformers"]
-    (sp,) = [c for c in atom["calculations"] if c["type"] == "sp"]
-    opt_key = conformer["calculation"]["key"]
-    sp.pop("depends_on", None)
-    sp.pop("geometry_key", None)
-    conformer["calculation"] = sp
-    atom["calculations"] = [c for c in atom["calculations"] if c is not sp]
-    atom["statmech"]["source_calculations"] = [
-        sc for sc in atom["statmech"]["source_calculations"] if sc["calculation_key"] != opt_key
-    ]
+    assert conformer["calculation"]["type"] == "sp"
+    assert atom["calculations"] == []
     assert atom["statmech"]["source_calculations"] == [
-        {"calculation_key": sp["key"], "role": "sp"}
+        {"calculation_key": conformer["calculation"]["key"], "role": "sp"}
     ]
-    assert opt_key not in json.dumps(payload), "a reference to the dropped opt remains"
+    return payload
+
+
+def _reshape_reaction_atom_to_fabricated_opt(payload: dict) -> dict:
+    """The shape an adapter that relabelled the atom's single point as an optimisation sent.
+
+    The conformer's primary is an ``opt`` carrying the single point's energy and log, converged ``false``, at the
+    wrong level and software; the single point is a separate calculation that depends on it.
+    """
+    payload = _reshape_reaction_atom_to_sp_only(payload)
+    atom = _h_species(payload)
+    (conformer,) = atom["conformers"]
+    sp = conformer["calculation"]
+    opt = {
+        "key": "r_fabricated_opt",
+        "type": "opt",
+        "level_of_theory": {"method": "wb97xd", "basis": "def2tzvp"},
+        "software_release": {"name": "gaussian", "version": sp["software_release"]["version"]},
+        "workflow_tool_release": sp["workflow_tool_release"],
+        "input_geometries": copy.deepcopy(sp["input_geometries"]),
+        "opt_converged": False,
+        "opt_final_energy_hartree": sp["sp_electronic_energy_hartree"],
+        "output_geometries": [{"geometry": {"xyz_text": conformer["geometry"]["xyz_text"]}, "role": "final"}],
+        "artifacts": [a for a in sp.get("artifacts", []) if a["kind"] == "output_log"],
+    }
+    sp["depends_on"] = [{"parent_calculation_key": opt["key"], "role": "single_point_on"}]
+    sp["geometry_key"] = conformer["geometry"]["key"]
+    conformer["calculation"] = opt
+    atom["calculations"] = [sp]
+    atom["statmech"]["source_calculations"].insert(0, {"calculation_key": opt["key"], "role": "opt"})
     return payload
 
 
@@ -108,7 +117,9 @@ def _species_bundle_from_reaction_atom(payload: dict, *, sp_only: bool = True) -
     ``sp_only=False`` keeps the fabricated shape (an ``opt`` primary and the
     ``sp`` as an additional calculation) for the backward-compatibility test.
     """
-    atom = _h_species(_reshape_reaction_atom_to_sp_only(payload) if sp_only else copy.deepcopy(payload))
+    atom = _h_species(
+        _reshape_reaction_atom_to_sp_only(payload) if sp_only else _reshape_reaction_atom_to_fabricated_opt(payload)
+    )
     (conformer,) = atom["conformers"]
     primary = conformer["calculation"]
     additional: list[dict] = []
@@ -250,12 +261,7 @@ def test_sp_only_atom_is_accepted_on_the_reaction_route(client, db_session, scen
     }
     atom_codes = {w["code"] for w in _atom_warnings(resp, payload)}
     assert not atom_codes & silent, _atom_warnings(resp, payload)
-    # What is said belongs to the fixture: its "ORCA 6.0.0" version string and
-    # the thermo/statmech software it never declared.
-    assert atom_codes == {
-        "software_release_version_is_composite",
-        "missing_software_release_provenance",
-    }, _atom_warnings(resp, payload)
+    assert atom_codes == set(), _atom_warnings(resp, payload)
 
 
 @pytest.mark.parametrize("scenario", _SCENARIOS)
@@ -265,21 +271,14 @@ def test_sp_only_atom_is_accepted_on_the_species_route(client, db_session, scena
     assert resp.status_code == 201, resp.text[:1500]
     _assert_sp_only_atom_stored(db_session)
     # Nothing is said about the missing optimisation or an edge to it. What is
-    # said belongs to the fixture: its "ORCA 6.0.0" version string, and an
-    # energy-correction scheme that names no software and no citation. The
-    # atom's own deck states only `uHF hf` (the method token is `hf`) while the
-    # declared level is DLPNO-CCSD(T)-F12; a producer swaps the correlated
-    # method for HF on a one-electron atom, so the warning is true and kept.
+    # said belongs to the fixture: an energy-correction scheme that cites no literature.
     assert {w["code"] for w in resp.json()["warnings"]} == {
-        "level_of_theory_disagrees_with_artifact",
-        "software_release_version_is_composite",
-        "missing_energy_correction_scheme_software",
         "missing_literature_provenance",
     }, resp.json()["warnings"]
 
 
 def test_fabricated_opt_atom_keeps_working_on_both_routes(client, db_session):
-    reaction = client.post(_REACTION_URL, json=_reaction_payload("rotor_scan_5"))
+    reaction = client.post(_REACTION_URL, json=_reshape_reaction_atom_to_fabricated_opt(_reaction_payload("rotor_scan_5")))
     assert reaction.status_code == 201, reaction.text[:1500]
     species = client.post(
         _SPECIES_URL,
@@ -430,7 +429,7 @@ def test_sp_only_atom_reads_back_with_its_geometry_and_levels(client, db_session
     statmech_record = read.json()["record"]
     assert statmech_record["levels"]["geometry"] is None
     assert statmech_record["levels"]["frequency"] is None
-    assert statmech_record["levels"]["energy"]["method"] == "dlpno-ccsd(t)-f12"
+    assert statmech_record["levels"]["energy"]["method"] == "hf"
     assert statmech_record["evidence_summary"]["has_opt_calculation"] is False
     assert statmech_record["evidence_summary"]["has_sp_calculation"] is True
 

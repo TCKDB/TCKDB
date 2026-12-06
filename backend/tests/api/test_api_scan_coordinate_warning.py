@@ -2,9 +2,9 @@
 
 ``scan_point_coordinate_disagrees_with_geometry`` is the deposit-time form of the conformance check in
 ``app.services.scan_coordinate_conformance``. The pair of fixture tests is the proof that it speaks when it should and
-is silent when it should be: the real payloads under ``tests/fixtures/arc_runs`` still hold the superseded
-relative-sweep convention (they are kept in it on purpose), and the QCSchema torsion-drive fixtures hold the coordinate
-itself. The route tests prove the check runs on every route that persists a scan; the rounding tests prove a value
+is silent when it should be: the real payload under ``tests/fixtures/arc_legacy_relative_scan`` holds the
+superseded relative-sweep convention (kept in it on purpose), while the regenerated payloads under
+``tests/fixtures/arc_runs`` and the QCSchema torsion-drive fixtures hold the coordinate itself. The route tests prove the check runs on every route that persists a scan; the rounding tests prove a value
 that is merely rounded is not called a disagreement, and a small constant offset is not called a relative sweep.
 """
 
@@ -27,7 +27,8 @@ from tests.api.test_api_auth import _hydrogen_conformer_payload
 
 CODE = "scan_point_coordinate_disagrees_with_geometry"
 _FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
-_ARC_SCAN_1 = (
+_ARC_SCAN_1 = _FIXTURES / "arc_legacy_relative_scan" / "scan_1"
+_ARC_RUNS_SCAN = (
     _FIXTURES
     / "arc_runs"
     / "scan_1"
@@ -260,6 +261,18 @@ def test_a_legacy_arc_scan_fixture_earns_the_warning(client) -> None:
     for row in rows:
         assert row.record_type is SubmissionRecordType.calculation
         assert row.record_id in scan_ids
+
+
+def test_a_regenerated_arc_scan_payload_earns_no_warning(client) -> None:
+    payload = json.loads(_ARC_RUNS_SCAN.with_suffix(".payload.json").read_text())
+    scans = [c for s in payload["species"] for c in s["calculations"] if c["type"] == "scan"]
+    assert len(scans) == 6, "the fixture must carry scans for this to mean anything"
+    resp = client.post("/api/v1/uploads/computed-reaction", json=payload)
+    assert resp.status_code == 201, resp.text[:1500]
+    assert _warnings(resp) == []
+    session = client._db_session
+    assert session.scalars(select(DepositWarning).where(DepositWarning.code == CODE)).all() == []
+    assert len(session.scalars(select(Calculation).where(Calculation.type == CalculationType.scan)).all()) == 9
 
 
 _QCSCHEMA_CASES = sorted(p.name for p in (_FIXTURES / "qcschema_scan").iterdir() if p.is_dir())

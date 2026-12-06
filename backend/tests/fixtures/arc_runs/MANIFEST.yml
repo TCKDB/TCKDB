@@ -1,36 +1,41 @@
-# Thermo test deposits explicitly declare formation_298k.
-# This is fixture adapter configuration, not evidence inferred from ARC output.yml.
-# Each thermo block states thermodynamic_target, written by declare_thermo_target.py
-# from the payload's own rotors and rings.
-# ARC run fixtures — provenance of each extracted scenario.
+# ARC run fixtures: provenance of each scenario.
 #
-# Each entry records WHERE the scenario came from on the original contributor's
-# machine. Source ARC run directories are NOT in this repo (calcs/ alone is
-# multi-GB per run). When fixtures need regeneration after a TCKDB upload-
-# schema change, point scripts/regenerate_arc_fixtures.py at these paths.
+# Each entry names the ARC run the scenario was taken from. The run directories
+# are not in this repo (calcs/ alone is multi-GB per run).
 #
-# Extracted layout per scenario:
+# Layout per scenario:
 #   <scenario>/
-#     output.yml          ARC scientific summary (reference only)
-#     input.yml           ARC project config (reference only, may be absent)
-#     tckdb_payloads/     pre-generated upload payloads + meta files
+#     output.yml          ARC scientific summary (schema 1.4, reference only)
+#     input.yml           ARC project config (reference only)
+#     tckdb_payloads/     upload payload and meta file, as written by tckdb-arc
+#
+# The payloads are the unedited output of ``tckdb-arc-upload --offline`` (the
+# tckdb-arc adapter reading output.yml), with ESS output logs and inputs
+# attached up to the size cap below. The only change is the meta file's
+# ``payload_file``, cut to the file name. Every thermo block states its
+# thermodynamic_target and enthalpy_reference_kind (formation_298k) itself;
+# declare_thermo_target.py --check confirms the targets from the payload.
+# Thermo target kind, branch and rotor counts per species are pinned in
+# tests/scripts/test_arc_fixture_thermo_targets.py.
 #
 # Source-of-truth identifiers:
-#   source_path        run directory relative to the producer workspace
-#   arc_version        ARC release at the time the run completed
-#   arc_git_commit     full ARC commit hash from output.yml
+#   source_path        run directory name
+#   arc_version        ARC release, from output.yml
+#   arc_git_commit     full ARC commit hash, from output.yml
 #   project            ARC project name from output.yml
 #   reaction_family    primary reaction family for the run
 #   feature_focus      what this scenario stresses in the upload path
 
-extracted_on: 2026-05-12
+extracted_on: 2026-12-06
 extracted_by: TCKDB maintainers
+generated_with: tckdb-arc 0.15.26 (tckdb-adapters 681501b5f59525b98f981414facce77afd5a383b), tckdb-arc-upload --offline --upload-mode computed_reaction
+artifacts: {kinds: [output_log, input], max_size_mb: 2}
 
 scenarios:
   reaction_1:
     source_path: arc_tckdb
     arc_version: 1.1.0
-    arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: demo_reaction
     reaction_family: H_Abstraction
     feature_focus: baseline H-abstraction with IRC-derived TS
@@ -38,95 +43,95 @@ scenarios:
   scan_1:
     source_path: arc_tckdb_scan
     arc_version: 1.1.0
-    arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rmg_rxn_1142
     reaction_family: H_Abstraction
-    feature_focus: heavy rotor-scan coverage (32 rotor references)
+    feature_focus: rotor scans on species and the transition state (9 scan calculations)
 
   neb_1:
     source_path: arc_tckdb_neb
     arc_version: 1.1.0
-    arc_git_commit: e8775551f3
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: OrcaNEB_Test
     reaction_family: intra_H_migration
-    feature_focus: NEB-based TS search (intramolecular H migration)
+    feature_focus: intramolecular H migration (single-conformer radicals)
 
   rotor_scan_1:
-    source_path: arc_rotor_scan/rxn_188
+    source_path: rxn_188
     arc_version: 1.1.0
-    arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rxn_188
     reaction_family: H_Abstraction
     feature_focus: methane + hydroxyl (overlap with reaction_1, scan_1)
 
   rotor_scan_2:
-    source_path: arc_rotor_scan/rxn_209
+    source_path: rxn_209
     arc_version: 1.1.0
-    arc_git_commit: e8775551f3
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rxn_209
     reaction_family: H_Abstraction
     feature_focus: peroxyl chemistry (CH3OO + CH4)
 
   rotor_scan_3:
-    source_path: arc_rotor_scan/rxn_210
+    source_path: rxn_210
     arc_version: 1.1.0
-    arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rxn_210
     reaction_family: H_Abstraction
     feature_focus: H atom + ethane (monatomic species + simple alkane)
 
   rotor_scan_4:
-    source_path: arc_rotor_scan/rxn_298
+    source_path: rxn_298
     arc_version: 1.1.0
-    arc_git_commit: b0afc86a7c
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rxn_298
     reaction_family: H_Abstraction
     feature_focus: hydroperoxyl + isobutane (peroxide bond chemistry)
 
   rotor_scan_5:
-    source_path: arc_rotor_scan/rxn_30
+    source_path: rxn_30
     arc_version: 1.1.0
-    arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rxn_30
     reaction_family: H_Abstraction
     feature_focus: isobutyraldehyde + H (carbonyl + H atom)
 
   rotor_scan_6:
-    source_path: arc_rotor_scan/rxn_392
+    source_path: rxn_392
     arc_version: 1.1.0
-    arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rxn_392
     reaction_family: H_Abstraction
     feature_focus: vinyl radical + methanol
 
   rotor_scan_7:
-    source_path: arc_rotor_scan/rxn_476
+    source_path: rxn_476
     arc_version: 1.1.0
-    arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rxn_476
     reaction_family: H_Abstraction
     feature_focus: sulfur + oxygen heteroatom chemistry
 
   rotor_scan_8:
-    source_path: arc_rotor_scan/rxn_682
+    source_path: rxn_682
     arc_version: 1.1.0
-    arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rxn_682
     reaction_family: H_Abstraction
     feature_focus: methylamine + H (nitrogen + H atom)
 
   rotor_scan_9:
-    source_path: arc_rotor_scan/rxn_998
+    source_path: rxn_998
     arc_version: 1.1.0
-    arc_git_commit: b0afc86a7c
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rxn_998
     reaction_family: H_Abstraction
     feature_focus: propene + iso-propyl (overlap with neb_1)
 
   rotor_scan_10:
-    source_path: arc_rotor_scan/rmg_rxn_1142
+    source_path: rmg_rxn_1142
     arc_version: 1.1.0
-    arc_git_commit: 8f3a9131d6f6bd148c5e6f50034626741ceb0528
+    arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
     project: rmg_rxn_1142
     reaction_family: H_Abstraction
     feature_focus: n-butane + hydroxyl (overlap with scan_1, rotor_scan_1)
@@ -141,6 +146,6 @@ species_overlap:
   "[H][H]":  [rotor_scan_3, rotor_scan_5, rotor_scan_8]
   "[OH]":    [scan_1, rotor_scan_1, rotor_scan_10]
   "CCCC":    [scan_1, rotor_scan_10]                                   # n-butane
-  "[CH2]CCC":[scan_1, rotor_scan_10]                                   # n-butyl
-  "[CH](C)C":[neb_1, rotor_scan_9]                                     # iso-propyl
+  "[CH2]CCC": [scan_1, rotor_scan_10]                                   # n-butyl
+  "[CH](C)C": [neb_1, rotor_scan_9]                                     # iso-propyl
   "[O]":     [scan_1, rotor_scan_10]

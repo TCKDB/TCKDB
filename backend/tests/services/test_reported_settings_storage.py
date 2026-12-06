@@ -5,9 +5,7 @@ Every "silent" case has a twin that fires or changes, so a rung that does nothin
 
 from __future__ import annotations
 
-import base64
 import hashlib
-import json
 import re
 from pathlib import Path
 
@@ -43,21 +41,7 @@ _G09_LOG = (FIXTURES / "gaussian" / "freq_g09.log").read_text(errors="replace") 
 
 
 def _arc_gaussian_default_grid_log() -> str:
-    payload = next((FIXTURES / "arc_runs" / "rotor_scan_8").glob("tckdb_payloads/computed_reaction/*.payload.json"))
-    texts: list[str] = []
-
-    def walk(node):
-        if isinstance(node, dict):
-            if node.get("kind") == "output_log" and "content_base64" in node:
-                texts.append(base64.b64decode(node["content_base64"]).decode(errors="replace"))
-            for v in node.values():
-                walk(v)
-        elif isinstance(node, list):
-            for v in node:
-                walk(v)
-
-    walk(json.loads(payload.read_text()))
-    return next(t for t in texts if "Entering Gaussian System" in t and "IRadAn=           0 IRanWt" in t)
+    return (FIXTURES / "gaussian" / "opt_default_grid_g09.log").read_text(errors="replace")
 
 
 def _calc(

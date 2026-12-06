@@ -28,19 +28,3 @@ species:
 
 reactions:
   - label: "CHO + CH4 <=> CH2O + CH3"
-
-tckdb:
-  enabled: true
-  base_url: "http://127.0.0.1:8000/api/v1"
-  api_key_env: "TCKDB_API_KEY"
-  payload_dir: "tckdb_payloads"
-  upload: true
-  strict: false
-  timeout_seconds: 30
-  upload_mode: "computed_reaction"
-  artifacts:
-      upload: true
-      kinds: ["output_log", "input"]
-      max_size_mb: 50
-
-
