@@ -22,11 +22,11 @@ from app.db.models.common import (
 from app.db.models.record_machine_review import RecordMachineReviewRow
 from app.db.models.record_review import RecordReviewEvent
 from app.services.deposit_warnings import insert_record_warning
-from app.services.machine_review.query import SCIENTIFIC_CHECK_PROVIDER
 from app.services.evidence_basis import stamp_evidence_basis
+from app.services.machine_review.query import SCIENTIFIC_CHECK_PROVIDER
 from app.services.record_review import ensure_record_review, get_record_review, mark_record_checked
-from app.services.review_row_locks import lock_reviews
 from app.services.review_queue_signals import RecordKey, flagged_among
+from app.services.review_row_locks import lock_reviews
 from app.services.submission import create_submission, link_record
 from app.services.submission_approval_sample import (
     FULL_REVIEW_BELOW,
