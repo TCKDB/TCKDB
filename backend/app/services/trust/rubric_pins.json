@@ -7,7 +7,7 @@
       "2": "af869e2d3ebf7a6b0db5e24838b898d94e1af2ef719561e753bcdb4cfd044cae"
     },
     "computed_kinetics": {
-      "2": "b1a3555ef1cfb11fcf59f60a1963e98ae6621b660400a944fc0f3b4d56af14dc"
+      "2": "24e28b377fb2487e77874c21322dec30dd4ff20686f2a4057058f2c6d697b6f8"
     },
     "computed_statmech": {
       "2": "a72dbb6166caf9bc4bc93e9d42f5743d8a1632fecc20f4fb447631f91cc91885"
@@ -16,7 +16,7 @@
       "2": "648712b7a306dfb985464af004fadd93e98ede3d5956309460edfeff486a0848"
     },
     "computed_transition_state": {
-      "3": "4ce6277fa4a6bf5f5dc28a9c1a732332938698d24b0ce01eff442307666be55d"
+      "3": "ae0d5277ef2beaba567717bb734a196c412feaccbc3cb64a36997cbd29b04487"
     },
     "computed_transport": {
       "2": "3363c2db5015f6dd70ccf2f6bdf17dc15617fb7e308653fc8209f9f2264b34c3"
@@ -727,6 +727,16 @@
       "name": "computed_transition_state",
       "version": 3,
       "reason": "RecordReviewBadge gains a read-only evidence_gaps field; no check or grade reads it"
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "RecordReviewEventKind, which the rubric's fingerprint walk reaches as a whole class, gained the member checked. No code the rubric runs reads that member or branches on the event kind, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "RecordReviewEventKind, which the rubric's fingerprint walk reaches as a whole class, gained the member checked. No code the rubric runs reads that member or branches on the event kind, so no verdict of this rubric can change; the unbumped override records that."
     }
   ]
 }

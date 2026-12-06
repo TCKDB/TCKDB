@@ -45,6 +45,7 @@ from app.services.record_review import (
 )
 from app.services.scientific_record_supersession import supersede_scientific_record
 from app.services.submission import approve_submission, create_submission, link_record
+from tests._approval_sample import check_required_records
 from tests.api.test_api_reference_approval import _entry, _reaction_entry, _statmech
 from tests.api.test_api_reference_approval_committed import scratch_engine  # noqa: F401 (the module's fixture)
 from tests.services.scientific_read._backing import back_with_outputs
@@ -151,12 +152,15 @@ def build_world(engine) -> dict:
         xo = _backed(session, T.thermo, make_thermo_scalar(session, species_entry=subject))
         ko = _backed(session, T.kinetics, make_kinetics(session, reaction_entry=_reaction_entry(session)))
         earlier = _submission(session, uploader.id, [(T.thermo, xo), (T.kinetics, ko)])
+        check_required_records(session, earlier.id, curator)
         approve_submission(session, submission_id=earlier.id, actor=curator)
         xn = _backed(session, T.thermo, make_thermo_scalar(session, species_entry=subject))
         correction = _submission(session, uploader.id, [(T.thermo, xn)], supersedes=earlier.id)
 
         # A plain pending submission over records that also meet the others.
         pending = _submission(session, uploader.id, [(T.statmech, s2), (T.kinetics, k1)])
+        check_required_records(session, pending.id, curator)
+        check_required_records(session, correction.id, curator)
         session.commit()
         world.update(
             {

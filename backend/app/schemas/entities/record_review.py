@@ -149,6 +149,25 @@ class RecordReviewSetStatusRequest(SchemaBase):
     note: str | None = Field(default=None)
 
 
+class RecordReviewCheckRequest(SchemaBase):
+    """Payload for a curator marking one record checked."""
+
+    note: str | None = Field(default=None)
+
+
+class RecordReviewCheckRead(SchemaBase):
+    """One ``checked`` event: the record, who marked it checked and when. The record's status is unchanged."""
+
+    record_type: SubmissionRecordType
+    record_id: int
+    record_ref: str | None = Field(
+        default=None,
+        description="The record's public ref; null for a record type that has none.",
+    )
+    checked_by: int
+    checked_at: datetime
+
+
 class ReviewQueueSubjectChemistry(SchemaBase):
     """Best-effort chemistry context for a review-queue subject block.
 

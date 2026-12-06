@@ -728,7 +728,8 @@ def stamp_evidence_basis(
     changed. A stored basis replaced by a different one appends a
     ``basis_change`` event with both values; a first stamp appends none. A gap
     list is replaced without an event, and an approved row's list is replaced
-    like any other: a gap never revokes an approval. The status is not written.
+    like any other: a gap never revokes an approval. ``gaps_changed_at`` moves only when the gap list differs from the
+    stored one. The status is not written.
 
     An ``approved`` row that holds an approvable basis and whose derived basis
     is not approvable is left exactly as it is. Given ``losses`` it is appended
@@ -781,7 +782,10 @@ def stamp_evidence_basis(
             )
             changed.append(row)
         row.evidence_basis = basis
-        row.evidence_gaps = [gap.value for gap in evidence.gaps]
+        gaps = [gap.value for gap in evidence.gaps]
+        if sorted(gaps) != sorted(row.evidence_gaps or []):
+            row.gaps_changed_at = now
+        row.evidence_gaps = gaps
         row.basis_checked_at = now
     session.flush()
     return changed

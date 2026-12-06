@@ -12,8 +12,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 
-from sqlalchemy import and_, select, tuple_
+from sqlalchemy import and_, func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.db.models.common import ScientificCheckOutcome, SubmissionRecordType
@@ -59,6 +60,7 @@ def _latest_check_rows(*conditions):
             RecordMachineReviewRow.check_code,
             RecordMachineReviewRow.reviewed_at,
             RecordMachineReviewRow.findings_json,
+            RecordMachineReviewRow.created_at,
         )
         .where(
             RecordMachineReviewRow.provider == SCIENTIFIC_CHECK_PROVIDER,
@@ -166,4 +168,71 @@ def flagged_keys(session: Session, *conditions) -> tuple[set[RecordKey], set[Rec
     return warned, found
 
 
-__all__ = ["RecordSignals", "flagged_keys", "is_flagged", "load_page_signals"]
+def flag_times(session: Session, keys: Iterable[RecordKey]) -> dict[RecordKey, datetime]:
+    """Each key among ``keys`` that the queue shows as flagged, with the time of its newest flagging signal.
+
+    Flagged is :func:`is_flagged` over the stored signals; a record with no review row carries none, as in the queue.
+    The time is the latest of: the creation of its newest current deposit warning, the creation of the row holding a
+    check's latest finding, and ``gaps_changed_at`` of its review row when it names an evidence gap, falling back to the review row's creation
+    when that is not stamped.
+    """
+    wanted = sorted(set(keys), key=lambda key: (key[0].value, key[1]))
+    if not wanted:
+        return {}
+    review_key = tuple_(RecordReview.record_type, RecordReview.record_id)
+    warned, found = flagged_keys(session, review_key.in_(wanted))
+    reviews = {
+        (row.record_type, row.record_id): row
+        for row in session.execute(
+            select(
+                RecordReview.record_type,
+                RecordReview.record_id,
+                RecordReview.evidence_gaps,
+                RecordReview.gaps_changed_at,
+                RecordReview.created_at,
+            ).where(review_key.in_(wanted))
+        )
+    }
+    flagged = [
+        key
+        for key in wanted
+        if is_flagged(key in warned, key in found, reviews[key].evidence_gaps if key in reviews else None)
+    ]
+    times: dict[RecordKey, list[datetime]] = {key: [] for key in flagged}
+    warned_flagged = [key for key in flagged if key in warned]
+    if warned_flagged:
+        for row in session.execute(
+            current_warnings(
+                select(DepositWarning.record_type, DepositWarning.record_id, func.max(DepositWarning.created_at))
+                .where(
+                    tuple_(DepositWarning.record_type, DepositWarning.record_id).in_(warned_flagged),
+                    DepositWarning.code.is_not(None),
+                )
+                .group_by(DepositWarning.record_type, DepositWarning.record_id)
+            )
+        ):
+            times[(row[0], row[1])].append(row[2])
+    found_flagged = [key for key in flagged if key in found]
+    if found_flagged:
+        latest = _latest_check_rows(
+            tuple_(RecordMachineReviewRow.record_type, RecordMachineReviewRow.record_id).in_(found_flagged)
+        ).subquery()
+        for row in session.execute(
+            select(latest.c.record_type, latest.c.record_id, func.max(latest.c.created_at))
+            .where(latest.c.check_outcome == ScientificCheckOutcome.finding)
+            .group_by(latest.c.record_type, latest.c.record_id)
+        ):
+            times[(row[0], row[1])].append(row[2])
+    for key in flagged:
+        review = reviews.get(key)
+        if review is not None and review.evidence_gaps:
+            times[key].append(review.gaps_changed_at or review.created_at)
+    return {key: max(values, default=datetime.min) for key, values in times.items()}
+
+
+def flagged_among(session: Session, keys: Iterable[RecordKey]) -> set[RecordKey]:
+    """The keys among ``keys`` that the queue shows as flagged: :func:`is_flagged` over their stored signals."""
+    return set(flag_times(session, keys))
+
+
+__all__ = ["RecordSignals", "flag_times", "flagged_among", "flagged_keys", "is_flagged", "load_page_signals"]

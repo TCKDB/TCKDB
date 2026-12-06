@@ -337,6 +337,7 @@ class RejectionCode(str, Enum):
     RECORD_NOT_FOUND = "record_not_found"
     RECORD_REF_NOT_SELECTABLE = "record_ref_not_selectable"
     RECORD_SELF_APPROVAL = "record_self_approval"
+    RECORD_SELF_CHECK = "record_self_check"
     RECORD_SUBJECT_MISMATCH = "record_subject_mismatch"
     RECORD_TYPE_NOT_REVIEWABLE = "record_type_not_reviewable"
     RECORD_TYPE_NOT_SELECTABLE = "record_type_not_selectable"
@@ -435,6 +436,7 @@ class RejectionCode(str, Enum):
     SUBMISSION_APPROVAL_BLOCKED = "submission_approval_blocked"
     SUBMISSION_HAS_NO_APPROVABLE_RECORD = "submission_has_no_approvable_record"
     SUBMISSION_REJECTION_BLOCKED = "submission_rejection_blocked"
+    SUBMISSION_REVIEW_INCOMPLETE = "submission_review_incomplete"
     SUBMISSION_SELF_APPROVAL = "submission_self_approval"
     SUBMISSION_SUPERSEDE_NOT_OWNER = "submission_supersede_not_owner"
     SUPERSEDED_RECORD_NOT_APPROVABLE = "superseded_record_not_approvable"
@@ -913,6 +915,7 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.SUBMISSION_APPROVAL_BLOCKED,
         RejectionCode.SUBMISSION_HAS_NO_APPROVABLE_RECORD,
         RejectionCode.SUBMISSION_REJECTION_BLOCKED,
+        RejectionCode.SUBMISSION_REVIEW_INCOMPLETE,
         RejectionCode.SUPERSEDED_RECORD_NOT_APPROVABLE,
         RejectionCode.UNIQUE_CONFLICT,
         RejectionCode.UNKNOWN_MANIFEST_SCHEMA,
@@ -1186,6 +1189,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.RECORD_NOT_FOUND: frozenset({404}),
     RejectionCode.RECORD_REF_NOT_SELECTABLE: frozenset({422}),
     RejectionCode.RECORD_SELF_APPROVAL: frozenset({403}),
+    RejectionCode.RECORD_SELF_CHECK: frozenset({403}),
     RejectionCode.RECORD_SUBJECT_MISMATCH: frozenset({422}),
     RejectionCode.RECORD_TYPE_NOT_REVIEWABLE: frozenset({422}),
     RejectionCode.RECORD_TYPE_NOT_SELECTABLE: frozenset({422}),
@@ -1284,6 +1288,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.SUBMISSION_APPROVAL_BLOCKED: frozenset({409}),
     RejectionCode.SUBMISSION_HAS_NO_APPROVABLE_RECORD: frozenset({409}),
     RejectionCode.SUBMISSION_REJECTION_BLOCKED: frozenset({409}),
+    RejectionCode.SUBMISSION_REVIEW_INCOMPLETE: frozenset({409}),
     RejectionCode.SUBMISSION_SELF_APPROVAL: frozenset({403}),
     RejectionCode.SUBMISSION_SUPERSEDE_NOT_OWNER: frozenset({403}),
     RejectionCode.SUPERSEDED_RECORD_NOT_APPROVABLE: frozenset({409}),

@@ -27,6 +27,7 @@ from app.services.record_deletion import (
     delete_scientific_record,
 )
 from app.services.record_review import ensure_record_review, set_record_review_status
+from tests._approval_sample import check_required_records
 from tests.api.test_api_admin_record_deletion import (
     _RT,
     _count,
@@ -480,6 +481,7 @@ def test_a_deleted_records_submission_still_reads_lists_the_rest_and_can_be_deci
     # What is left can be approved: the curator approves it and every remaining link moves to approved.
     back_submission(db_session, submission_id)  # approval needs every product record backed by logged calculations
     login_as(_api_curator_user)
+    check_required_records(db_session, submission_id, _api_curator_user)
     approved = client.post(f"/api/v1/submissions/{submission_id}/approve")
     assert approved.status_code == 200, approved.json()
     assert approved.json()["skipped_records"] == []

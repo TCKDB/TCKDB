@@ -2313,6 +2313,25 @@
         "title": "AppliedGroupAdditivityUploadPayload",
         "type": "object"
       },
+      "ApprovalSampleReason": {
+        "description": "Why one record had to be checked before a submission approval.",
+        "enum": [
+          "full_review",
+          "flagged",
+          "sampled"
+        ],
+        "title": "ApprovalSampleReason",
+        "type": "string"
+      },
+      "ApprovalSampleRule": {
+        "description": "Which review rule a submission approval was held to: every record, or the flagged ones and a fixed sample.",
+        "enum": [
+          "full_review",
+          "flagged_and_sample"
+        ],
+        "title": "ApprovalSampleRule",
+        "type": "string"
+      },
       "ArrheniusAUnits": {
         "enum": [
           "per_s",
@@ -47928,6 +47947,67 @@
         "title": "RecordReviewBadge",
         "type": "object"
       },
+      "RecordReviewCheckRead": {
+        "additionalProperties": false,
+        "description": "One ``checked`` event: the record, who marked it checked and when. The record's status is unchanged.",
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "checked_by": {
+            "title": "Checked By",
+            "type": "integer"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "integer"
+          },
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The record's public ref; null for a record type that has none.",
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          }
+        },
+        "required": [
+          "record_type",
+          "record_id",
+          "checked_by",
+          "checked_at"
+        ],
+        "title": "RecordReviewCheckRead",
+        "type": "object"
+      },
+      "RecordReviewCheckRequest": {
+        "additionalProperties": false,
+        "description": "Payload for a curator marking one record checked.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "RecordReviewCheckRequest",
+        "type": "object"
+      },
       "RecordReviewRead": {
         "description": "Read schema for one ``record_review`` row.",
         "properties": {
@@ -67383,6 +67463,151 @@
         ],
         "title": "SubmissionActorKind",
         "type": "string"
+      },
+      "SubmissionApprovalSampleRead": {
+        "additionalProperties": false,
+        "description": "The records a whole-submission approval requires checked, and the rule and seed that chose them.\n\n``recorded`` is false whenever no sample is stored: the submission is not yet approved, or it was approved before\nsamples were stored. The sample is then computed from the records as they stand. Once an approval has stored its\nsample, the stored rows are read back and ``recorded`` is true. ``sample_size`` is how many unflagged records were\nsampled; it is 0 under ``full_review``, where no sample is drawn and every record is required.",
+        "properties": {
+          "flagged_count": {
+            "title": "Flagged Count",
+            "type": "integer"
+          },
+          "full_review_below": {
+            "title": "Full Review Below",
+            "type": "integer"
+          },
+          "order_rule": {
+            "title": "Order Rule",
+            "type": "string"
+          },
+          "recorded": {
+            "title": "Recorded",
+            "type": "boolean"
+          },
+          "required_count": {
+            "title": "Required Count",
+            "type": "integer"
+          },
+          "required_records": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionApprovalSampleRequiredRecordRead"
+            },
+            "title": "Required Records",
+            "type": "array"
+          },
+          "reviewable_count": {
+            "title": "Reviewable Count",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/ApprovalSampleRule"
+          },
+          "sample_floor": {
+            "title": "Sample Floor",
+            "type": "integer"
+          },
+          "sample_size": {
+            "title": "Sample Size",
+            "type": "integer"
+          },
+          "seed_basis": {
+            "title": "Seed Basis",
+            "type": "string"
+          },
+          "submission_ref": {
+            "title": "Submission Ref",
+            "type": "string"
+          },
+          "unchecked_count": {
+            "title": "Unchecked Count",
+            "type": "integer"
+          },
+          "unflagged_count": {
+            "title": "Unflagged Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "submission_ref",
+          "recorded",
+          "rule",
+          "reviewable_count",
+          "flagged_count",
+          "unflagged_count",
+          "sample_size",
+          "full_review_below",
+          "sample_floor",
+          "seed_basis",
+          "order_rule",
+          "required_count",
+          "unchecked_count",
+          "required_records"
+        ],
+        "title": "SubmissionApprovalSampleRead",
+        "type": "object"
+      },
+      "SubmissionApprovalSampleRequiredRecordRead": {
+        "additionalProperties": false,
+        "description": "One record a whole-submission approval requires checked: why, and whether and by whom it is checked.",
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "checked_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ApprovalSampleReason"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "integer"
+          },
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The record's public ref; null for a record type that has none.",
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          }
+        },
+        "required": [
+          "record_type",
+          "record_id",
+          "reason",
+          "checked"
+        ],
+        "title": "SubmissionApprovalSampleRequiredRecordRead",
+        "type": "object"
       },
       "SubmissionApproveRead": {
         "description": "An approved submission, with the linked records the approval did not approve.\n\n``skipped_records`` lists each linked statmech, thermo, kinetics, transport\nor network solve record that is not backed by calculations with output\nfiles for every required role; its review status is unchanged.\n``approved_record_count`` is the number of linked records this approval\nmoved to ``approved``. It is 0 when every record that could be approved\nalready was, such as a submission of one approved species entry and an\nunbacked thermo record: the submission closes and nothing new is approved.\n``superseded_records_kept`` lists the approved records of a superseded\nsubmission that no record of this one replaces, when the approval skipped\na product record: they stay approved until a curator deprecates them.\n``calculations_left_in_place`` lists the calculations of a superseded\nsubmission whose review status does not allow ``deprecated`` (under\nreview); they keep it.",
@@ -97800,6 +98025,138 @@
         ]
       }
     },
+    "/api/v1/record-reviews/{record_type}/{record_id}/check": {
+      "post": {
+        "description": "Curator/admin: mark one record checked, for the whole-submission approval that requires it.\n\nAppends a ``checked`` event and changes no status; it approves nothing and counts for no other record. A\ncurator who deposited the record is refused (``record_self_check``, 403). An artifact takes no check\n(``record_type_not_reviewable``, 422) and a record that does not exist is a 404 (``record_not_found``).",
+        "operationId": "mark_checked_api_v1_record_reviews__record_type___record_id__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SubmissionRecordType"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TCKDB-Client-Version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tckdb-Client-Version"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RecordReviewCheckRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordReviewCheckRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Checked",
+        "tags": [
+          "record-reviews"
+        ]
+      }
+    },
     "/api/v1/releases": {
       "post": {
         "description": "Open a draft dataset release bound to a curation policy version.\n\n:raises HTTPException: 404 when the policy version is unknown; 409 when the\n    tag is taken.",
@@ -124954,9 +125311,84 @@
         ]
       }
     },
+    "/api/v1/submissions/{submission_id}/approval-sample": {
+      "get": {
+        "description": "Curator/admin: the records approving this submission requires checked, why, and which are checked.\n\nWhile no sample is stored (not yet approved, or approved before samples were stored) the records are judged as\nthey stand now and ``recorded`` is false; once an approval has stored one, the stored sample is returned.",
+        "operationId": "read_approval_sample_api_v1_submissions__submission_id__approval_sample_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "title": "Submission Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionApprovalSampleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Approval Sample",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
     "/api/v1/submissions/{submission_id}/approve": {
       "post": {
-        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.\n\nA linked statmech, thermo, kinetics, transport or network solve record that\nis not backed by calculations with output files for every required role is\nnot approved; it is left as it is and listed in ``skipped_records``, and\nevery other linked record is approved. When nothing the submission links\ncan be approved, the approval is refused: 409\n``submission_has_no_approvable_record``.\n\n``approved_record_count`` is the number of records this call moved to\n``approved``. A submission whose approvable records were all approved\nalready closes with 0: nothing new was approved.\n\nA submission that supersedes another deprecates a record of the earlier\none that no record of this one replaces only when the approval skipped no\nproduct record. Otherwise that record stays approved and is listed in\n``superseded_records_kept``; a curator deprecates it by hand once the\nreplacement is complete. A calculation of the earlier submission that is\nunder review is left as it is and listed in ``calculations_left_in_place``.",
+        "description": "Approve a submission. Curator/admin only; uploader cannot self-approve.\n\nWhen a linked record cannot move to ``approved``, or a record of the\nsubmission this one supersedes cannot move to ``deprecated``, the approval\nis refused: 409 ``submission_approval_blocked``, with the blocking records\nin ``context``.\n\nA linked statmech, thermo, kinetics, transport or network solve record that\nis not backed by calculations with output files for every required role is\nnot approved; it is left as it is and listed in ``skipped_records``, and\nevery other linked record is approved. When nothing the submission links\ncan be approved, the approval is refused: 409\n``submission_has_no_approvable_record``.\n\nWhile a record the approval requires checked is unchecked (every record\nbelow 20, otherwise every flagged record and a fixed sample of the rest),\nthe approval is refused: 409 ``submission_review_incomplete``, naming the\nunchecked records. ``GET /{submission_id}/approval-sample`` lists them.\n\n``approved_record_count`` is the number of records this call moved to\n``approved``. A submission whose approvable records were all approved\nalready closes with 0: nothing new was approved.\n\nA submission that supersedes another deprecates a record of the earlier\none that no record of this one replaces only when the approval skipped no\nproduct record. Otherwise that record stays approved and is listed in\n``superseded_records_kept``; a curator deprecates it by hand once the\nreplacement is complete. A calculation of the earlier submission that is\nunder review is left as it is and listed in ``calculations_left_in_place``.",
         "operationId": "approve_api_v1_submissions__submission_id__approve_post",
         "parameters": [
           {

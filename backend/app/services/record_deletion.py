@@ -534,8 +534,11 @@ HISTORY_LINKS: tuple[HistoryLink, ...] = (
 
 #: Tables with a ``SubmissionRecordType`` column that are not deleted with the record. Release selections refuse while
 #: standing in a draft or published release and are otherwise kept as release history; ``record_deletion`` is this
-#: audit. A lesson's ``record_type`` only says which kind of review it applies to; it names no record.
-POLYMORPHIC_NOT_DELETED: frozenset[str] = frozenset({"release_selection", "record_deletion", "machine_review_lesson"})
+#: audit. A lesson's ``record_type`` only says which kind of review it applies to; it names no record. An approval
+#: sample record is the history of what an approval required.
+POLYMORPHIC_NOT_DELETED: frozenset[str] = frozenset(
+    {"release_selection", "record_deletion", "machine_review_lesson", "submission_approval_sample_record"}
+)
 
 
 #: The code a read or a repeated deletion of a deleted record answers with (410).

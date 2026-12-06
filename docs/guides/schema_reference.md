@@ -3079,6 +3079,7 @@ the gap.
 | `evidence_basis` | EvidenceBasis (enum) | yes | — | — | `none`, `partial_calculations`, `calculations`, `calculations_with_outputs` | not documented |
 | `evidence_gaps` | TEXT[] | yes | — | — | — | not documented |
 | `basis_checked_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
+| `gaps_changed_at` | TIMESTAMP WITHOUT TIME ZONE | yes | — | — | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 
@@ -3101,7 +3102,7 @@ the gap.
 |---|---|---|---|---|---|---|
 | `id` | BIGINT | no | — | — | — | not documented |
 | `record_review_id` | BIGINT | no | — | record_review.id | — | not documented |
-| `event_kind` | RecordReviewEventKind (enum) | no | — | — | `created`, `status_change`, `basis_change` | not documented |
+| `event_kind` | RecordReviewEventKind (enum) | no | — | — | `created`, `status_change`, `basis_change`, `checked` | not documented |
 | `from_status` | RecordReviewStatus (enum) | yes | — | — | `not_reviewed`, `under_review`, `approved`, `rejected`, `deprecated` | not documented |
 | `to_status` | RecordReviewStatus (enum) | yes | — | — | `not_reviewed`, `under_review`, `approved`, `rejected`, `deprecated` | not documented |
 | `actor_user_id` | BIGINT | yes | — | app_user.id | — | not documented |
@@ -3607,6 +3608,54 @@ the gap.
 - `ck_submission_submission_approver_not_creator`: `(status <> 'approved') OR (approved_by IS NOT NULL AND approved_by <> created_by)`
 - `ck_submission_submission_rejected_requires_reason`: `(status <> 'rejected') OR (rejection_reason IS NOT NULL)`
 - `ck_submission_submission_rejecter_not_creator`: `(status <> 'rejected') OR (rejected_by IS NOT NULL AND rejected_by <> created_by)`
+
+### `submission_approval_sample`
+
+**Role:** role not stated on the model
+
+**Purpose:** The review rule one submission approval was held to, and the counts it was applied to.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `submission_id` | BIGINT | no | — | submission.id | — | not documented |
+| `audit_event_id` | BIGINT | no | — | submission_audit_event.id | — | not documented |
+| `rule` | ApprovalSampleRule (enum) | no | — | — | `full_review`, `flagged_and_sample` | not documented |
+| `reviewable_count` | INTEGER | no | — | — | — | not documented |
+| `flagged_count` | INTEGER | no | — | — | — | not documented |
+| `unflagged_count` | INTEGER | no | — | — | — | not documented |
+| `sample_size` | INTEGER | no | — | — | — | not documented |
+| `full_review_below` | INTEGER | no | — | — | — | not documented |
+| `sample_floor` | INTEGER | no | — | — | — | not documented |
+| `seed_basis` | TEXT | no | — | — | — | not documented |
+| `order_rule` | TEXT | no | — | — | — | not documented |
+| `approved_by` | BIGINT | no | — | app_user.id | — | not documented |
+| `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_submission_approval_sample_counts_add_up`: `reviewable_count = flagged_count + unflagged_count`
+- `ck_submission_approval_sample_counts_not_negative`: `reviewable_count >= 0 AND flagged_count >= 0 AND unflagged_count >= 0 AND sample_size >= 0 AND full_review_below >= 0 AND sample_floor >= 0`
+- `ck_submission_approval_sample_full_review_draws_no_sample`: `rule <> 'full_review' OR sample_size = 0`
+- `ck_submission_approval_sample_rule_matches_threshold`: `(rule = 'full_review') = (reviewable_count < full_review_below)`
+- `ck_submission_approval_sample_sample_within_unflagged`: `sample_size <= unflagged_count`
+
+### `submission_approval_sample_record`
+
+**Role:** role not stated on the model
+
+**Purpose:** One record the approval required checked, why, and who checked it when.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `id` | BIGINT | no | — | — | — | not documented |
+| `sample_id` | BIGINT | no | — | submission_approval_sample.id | — | not documented |
+| `record_type` | SubmissionRecordType (enum) | no | — | — | `species`, `species_entry`, `conformer_group`, `conformer_observation`, `reaction`, `reaction_entry`, `transition_state`, `transition_state_entry`, `calculation`, `statmech`, `thermo`, `kinetics`, `transport`, `network`, `network_solve`, `applied_energy_correction`, `artifact`, `molecular_property_observation` | not documented |
+| `record_id` | BIGINT | no | — | — | — | not documented |
+| `record_ref` | TEXT | yes | — | — | — | not documented |
+| `reason` | ApprovalSampleReason (enum) | no | — | — | `full_review`, `flagged`, `sampled` | not documented |
+| `checked_by` | BIGINT | no | — | app_user.id | — | not documented |
+| `checked_at` | TIMESTAMP WITHOUT TIME ZONE | no | — | — | — | not documented |
 
 ### `submission_audit_event`
 

@@ -27,6 +27,7 @@ from app.db.models.submission import (
 )
 from app.services.identity_dependents import identity_records_held_by
 from app.services.record_refs import resolve_record_public_refs
+from tests._approval_sample import check_required_as_logged_in_user
 from tests.api.test_api_kinetics_declarations import (
     CHEBYSHEV,
     _determination,
@@ -108,6 +109,7 @@ def _reject(client, submission_id: int):
 def _approve(client, submission_id: int):
     """Approve a deposit whose product records have the calculations and output logs approval needs."""
     back_submission(client._db_session, submission_id)
+    check_required_as_logged_in_user(client, client._db_session, submission_id)
     return client.post(f"/api/v1/submissions/{submission_id}/approve")
 
 
@@ -676,6 +678,7 @@ def test_a_blocking_record_is_named_before_the_absence_of_an_approvable_record(
     """The deposit has no calculations, so nothing in it could be approved either; the blocking record comes first."""
     first, second = _thermo_deposit_on_a_rejected_entry(client, login_as, _api_curator_user, _api_test_user)
 
+    check_required_as_logged_in_user(client, db_session, second["submission_id"])
     refused = client.post(f"/api/v1/submissions/{second['submission_id']}/approve")
 
     assert refused.status_code == 409, refused.text

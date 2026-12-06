@@ -47,6 +47,8 @@ from app.schemas.entities.submission import (
     RightsAttestationRead,
     SubmissionAIReviewFindingCounts,
     SubmissionAIReviewSummaryRead,
+    SubmissionApprovalSampleRead,
+    SubmissionApprovalSampleRequiredRecordRead,
     SubmissionApproveRead,
     SubmissionApproveRequest,
     SubmissionAuditEventRead,
@@ -88,6 +90,7 @@ from app.services.submission import (
     resolve_submission_ref,
     supersede_submission,
 )
+from app.services.submission_approval_sample import ApprovalSample, approval_sample, stored_sample
 
 router = APIRouter(route_class=ServerFaultRoute)
 
@@ -380,6 +383,54 @@ def read_record_links(
     return out
 
 
+def _approval_sample_read(sample: ApprovalSample) -> SubmissionApprovalSampleRead:
+    return SubmissionApprovalSampleRead(
+        submission_ref=sample.submission_ref,
+        recorded=sample.recorded,
+        rule=sample.rule,
+        reviewable_count=sample.reviewable_count,
+        flagged_count=sample.flagged_count,
+        unflagged_count=sample.unflagged_count,
+        sample_size=sample.sample_size,
+        full_review_below=sample.full_review_below,
+        sample_floor=sample.sample_floor,
+        seed_basis=sample.seed_basis,
+        order_rule=sample.order_rule,
+        required_count=len(sample.required),
+        unchecked_count=len(sample.unchecked),
+        required_records=[
+            SubmissionApprovalSampleRequiredRecordRead(
+                record_type=record.record_type,
+                record_id=record.record_id,
+                record_ref=record.record_ref,
+                reason=record.reason,
+                checked=record.checked,
+                checked_by=record.checked_by,
+                checked_at=record.checked_at,
+            )
+            for record in sample.required
+        ],
+    )
+
+
+@router.get(
+    "/{submission_id}/approval-sample",
+    response_model=SubmissionApprovalSampleRead,
+)
+def read_approval_sample(
+    submission_id: int,
+    session: Session = Depends(get_db),
+    _actor: AppUser = Depends(require_curator_or_admin),
+) -> SubmissionApprovalSampleRead:
+    """Curator/admin: the records approving this submission requires checked, why, and which are checked.
+
+    While no sample is stored (not yet approved, or approved before samples were stored) the records are judged as
+    they stand now and ``recorded`` is false; once an approval has stored one, the stored sample is returned.
+    """
+    submission = get_submission(session, submission_id)
+    return _approval_sample_read(stored_sample(session, submission) or approval_sample(session, submission))
+
+
 # ---------------------------------------------------------------------------
 # Curator actions
 # ---------------------------------------------------------------------------
@@ -409,6 +460,11 @@ def approve(
     every other linked record is approved. When nothing the submission links
     can be approved, the approval is refused: 409
     ``submission_has_no_approvable_record``.
+
+    While a record the approval requires checked is unchecked (every record
+    below 20, otherwise every flagged record and a fixed sample of the rest),
+    the approval is refused: 409 ``submission_review_incomplete``, naming the
+    unchecked records. ``GET /{submission_id}/approval-sample`` lists them.
 
     ``approved_record_count`` is the number of records this call moved to
     ``approved``. A submission whose approvable records were all approved

@@ -3035,6 +3035,28 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "with record_type, record_ref, evidence_basis and "
                 "evidence_gaps."
             )),
+    ApiCode("submission_review_incomplete", 409, Surface.message_prefix,
+            "backend/app/services/submission_approval_sample.py",
+            shape=Shape.relationship,
+            note=(
+                "POST /submissions/{id}/approve while a record the approval "
+                "requires checked is unchecked: every linked record when the "
+                "submission links fewer than 20, otherwise every flagged "
+                "record and a fixed sample of the unflagged ones. Raised after "
+                "submission_approval_blocked and "
+                "submission_has_no_approvable_record. Nothing is written. "
+                "context carries submission_ref, rule, required_count, "
+                "unchecked_count and unchecked_records, each with record_type, "
+                "record_ref (when the record has one) and reason."
+            )),
+    ApiCode("record_self_check", 403, Surface.message_prefix,
+            "backend/app/services/record_review.py",
+            shape=Shape.relationship,
+            note=(
+                "POST /record-reviews/{type}/{id}/check by a curator the "
+                "self-approval rule marks as a depositor of the record. "
+                "context carries record_type and record_ref."
+            )),
     ApiCode("superseded_record_not_approvable", 409, Surface.message_prefix,
             "backend/app/services/record_review.py",
             shape=Shape.relationship,

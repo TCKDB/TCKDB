@@ -20,6 +20,7 @@ from app.db.models.submission import SubmissionAuditEvent
 from app.services.artifact_persistence import persist_artifact_batch
 from app.services.record_review import ensure_record_review, get_record_review
 from app.services.submission import create_submission, link_record
+from tests._approval_sample import check_required_records
 from tests.api.test_api_reference_approval import _log, _queue, _stub_store  # noqa: F401
 from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
@@ -170,6 +171,7 @@ def test_submission_approval_skips_a_gapped_record(
         }
     ]
 
+    check_required_records(db_session, submission.id, _api_curator_user)
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
     assert resp.status_code == 200, resp.text
@@ -228,6 +230,7 @@ def test_an_approved_gapped_record_is_not_revoked_by_a_recheck_or_a_reapproval(
 
     # Approving it again through its submission leaves it as it is.
     submission = _submission(db_session, _api_test_user, [(T.thermo, thermo)])
+    check_required_records(db_session, submission.id, _api_curator_user)
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
     assert resp.status_code == 200, resp.text

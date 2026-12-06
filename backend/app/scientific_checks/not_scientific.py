@@ -62,6 +62,8 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'submission_approval_blocked': 'Review workflow: approving a submission would move a record its review status does not allow.',
     'submission_rejection_blocked': 'Review workflow: rejecting a submission would move a record its review status does not allow.',
     'submission_self_approval': 'Review workflow: who may approve a submission.',
+    'submission_review_incomplete': 'Review workflow: which records a submission approval requires checked first.',
+    'record_self_check': 'Review workflow: who may mark a record checked.',
     'account_not_allowlisted': _R04,
     'actor_outside_allowlist': _R04,
     'alembic_heads_ambiguous': _R05,

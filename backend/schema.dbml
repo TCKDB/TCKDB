@@ -13,6 +13,17 @@ enum AppliedCorrectionComponentKind {
   other
 }
 
+enum ApprovalSampleReason {
+  full_review
+  flagged
+  sampled
+}
+
+enum ApprovalSampleRule {
+  full_review
+  flagged_and_sample
+}
+
 enum ArrheniusAUnits {
   per_s
   cm3_mol_s
@@ -691,6 +702,7 @@ enum RecordReviewEventKind {
   created
   status_change
   basis_change
+  checked
 }
 
 enum RecordReviewStatus {
@@ -3941,6 +3953,7 @@ Table record_review {
   evidence_basis EvidenceBasis
   evidence_gaps array
   basis_checked_at timestamp
+  gaps_changed_at timestamp
   created_at timestamp [not null, default: 'now']
   created_by bigint [ref: > app_user.id]
 
@@ -4673,6 +4686,55 @@ Table submission {
   }
 
   Note: 'One user contribution event tracked for moderation and publication.'
+}
+
+Table submission_approval_sample {
+  id bigint [pk, not null]
+  submission_id bigint [not null, ref: > submission.id]
+  audit_event_id bigint [not null, ref: > submission_audit_event.id]
+  rule ApprovalSampleRule [not null]
+  reviewable_count int [not null]
+  flagged_count int [not null]
+  unflagged_count int [not null]
+  sample_size int [not null]
+  full_review_below int [not null]
+  sample_floor int [not null]
+  seed_basis text [not null]
+  order_rule text [not null]
+  approved_by bigint [not null, ref: > app_user.id]
+  created_at timestamp [not null, default: 'now']
+
+  indexes {
+    submission_id [name: 'ix_submission_approval_sample_submission_id']
+    audit_event_id [unique, name: 'uq_submission_approval_sample_audit_event_id']
+  }
+
+  checks {
+    `reviewable_count = flagged_count + unflagged_count` [name: 'ck_submission_approval_sample_counts_add_up']
+    `reviewable_count >= 0 AND flagged_count >= 0 AND unflagged_count >= 0 AND sample_size >= 0 AND full_review_below >= 0 AND sample_floor >= 0` [name: 'ck_submission_approval_sample_counts_not_negative']
+    `rule <> 'full_review' OR sample_size = 0` [name: 'ck_submission_approval_sample_full_review_draws_no_sample']
+    `(rule = 'full_review') = (reviewable_count < full_review_below)` [name: 'ck_submission_approval_sample_rule_matches_threshold']
+    `sample_size <= unflagged_count` [name: 'ck_submission_approval_sample_sample_within_unflagged']
+  }
+
+  Note: 'The review rule one submission approval was held to, and the counts it was applied to.'
+}
+
+Table submission_approval_sample_record {
+  id bigint [pk, not null]
+  sample_id bigint [not null, ref: > submission_approval_sample.id]
+  record_type SubmissionRecordType [not null]
+  record_id bigint [not null]
+  record_ref text
+  reason ApprovalSampleReason [not null]
+  checked_by bigint [not null, ref: > app_user.id]
+  checked_at timestamp [not null]
+
+  indexes {
+    (sample_id, record_type, record_id) [unique, name: 'uq_submission_approval_sample_record_sample_id']
+  }
+
+  Note: 'One record the approval required checked, why, and who checked it when.'
 }
 
 Table submission_audit_event {

@@ -48,7 +48,6 @@ def _insert(engine, entry: int, *, h298: float | None, reference: str | None = N
 
 def test_the_revision_follows_the_previous_head() -> None:
     assert script_directory().get_revision(REVISION).down_revision == PREVIOUS
-    assert script_directory().get_current_head() == REVISION
 
 
 def test_an_enthalpy_with_no_reference_is_refused_before_the_revision_and_stored_after_it(scratch_db) -> None:
