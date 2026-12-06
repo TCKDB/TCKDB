@@ -14,7 +14,13 @@ import yaml
 from sqlalchemy import text
 
 from app.chemistry.network_kinetics_eval import evaluate_chebyshev
-from app.db.models.common import ArrheniusAUnits, KineticsModelKind, RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import (
+    ArrheniusAUnits,
+    KineticsModelKind,
+    RecordReviewStatus,
+    SubmissionRecordType,
+    ThermoTargetKind,
+)
 from app.services.scientific_read.cantera_serialize import validate_cantera_mechanism
 from app.services.scientific_read.chemkin_serialize import validate_chemkin_mechanism
 from tests.services.scientific_read._cantera_support import load_chemkin, load_yaml
@@ -51,6 +57,7 @@ def _species(db_session, smiles: str, *, charge: int = 0, thermo: bool = True, t
     if thermo:
         row = make_thermo_scalar(db_session, species_entry=entry)
         row.phase, row.reference_pressure_bar = "gas", 1.01325
+        row.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
         attach_thermo_nasa(db_session, thermo=row)
         _approve(db_session, SubmissionRecordType.thermo, row)
     if transport:
@@ -563,6 +570,7 @@ def _unapproved_world(db_session):
         entry = make_species_entry(db_session, make_species(db_session, smiles=smiles, inchi_key=next_inchi_key("RF")))
         row = make_thermo_scalar(db_session, species_entry=entry)
         row.phase, row.reference_pressure_bar = "gas", 1.01325
+        row.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
         attach_thermo_nasa(db_session, thermo=row)
         entries.append(entry)
     reaction = make_reaction_entry(

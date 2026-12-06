@@ -23,7 +23,13 @@ from tckdb_schemas.thermo import ThermoNASACreate
 from app.api.error_contract import CodedValueError
 from app.chemistry.arrhenius import ArrheniusRangeError, a_at_unit_t0, arrhenius_k
 from app.chemistry.stereo import unrepresented_stereo_kinds
-from app.db.models.common import ArrheniusAUnits, KineticsModelKind, MoleculeKind
+from app.db.models.common import (
+    ArrheniusAUnits,
+    EnthalpyReferenceKind,
+    KineticsModelKind,
+    MoleculeKind,
+    ThermoTargetKind,
+)
 from app.services.reaction_orientation import Sides, effective_sides
 from app.services.scientific_read.export import (
     ExportGap,
@@ -52,6 +58,27 @@ CODE_EXPORT_NO_SPECIES_ENTRY = "export_no_species_entry"
 CODE_EXPORT_ENERGY_UNIT_UNKNOWN = "export_energy_unit_unknown"
 CODE_EXPORT_CHEMKIN_NAMING_POLICY = "export_chemkin_naming_policy_unsupported"
 CODE_EXPORT_CHEMKIN_SPECIES_NAME_TOO_LONG = "export_chemkin_species_name_too_long"
+
+#: Why a thermo record is left out of a mechanism file, as the ``reason_code`` of its ``thermo`` gap.
+CODE_THERMO_SINGLE_CONFORMER_NOT_EXPORTED = "thermo_single_conformer_not_exported"
+CODE_THERMO_TARGET_NOT_STATED = "thermo_target_not_stated"
+CODE_THERMO_ENTHALPY_REFERENCE_NOT_STATED = "thermo_enthalpy_reference_not_stated"
+
+#: The sentence a gap states for each reason code; it names no record, group or id.
+THERMO_OMISSION_MESSAGES: dict[str, str] = {
+    CODE_THERMO_SINGLE_CONFORMER_NOT_EXPORTED: (
+        "The thermo record describes one conformer, and a mechanism file holds the thermo of the species' "
+        "equilibrium ensemble."
+    ),
+    CODE_THERMO_TARGET_NOT_STATED: (
+        "The thermo record does not state whether it describes the species' equilibrium ensemble or one "
+        "conformer, and a mechanism file holds the thermo of the equilibrium ensemble."
+    ),
+    CODE_THERMO_ENTHALPY_REFERENCE_NOT_STATED: (
+        "The thermo record does not state the reference of its enthalpy, and a mechanism file holds an enthalpy "
+        "of formation from the elements."
+    ),
+}
 
 #: Request energy-unit token -> the one name the conversion, the CHEMKIN header and the Cantera units block use.
 ENERGY_UNITS = {
@@ -151,39 +178,59 @@ def refuse_export_without_reaction_line(export: MechanismExport) -> None:
 
 
 def refuse_export_without_species(
-    export: MechanismExport, *, floor: str | None = None, below_floor: Callable[[], int] | None = None
+    export: MechanismExport,
+    *,
+    floor: str | None = None,
+    below_floor: Callable[[], int] | None = None,
+    not_exportable: Callable[[], int] | None = None,
 ) -> None:
     """Refuse a file that would hold no species entry, which its format cannot load.
 
-    ``below_floor`` counts the selected species whose only thermo records are below the review ``floor``; it is
-    called only on a refusal. When it counts any, the refusal says so and names ``min_review_status``.
+    ``below_floor`` counts the selected species with no thermo in the set that have an equilibrium-ensemble,
+    formation-referenced record below the review ``floor``; it is called only on a refusal. When it counts any, the
+    refusal says so and names ``min_review_status``.
+    ``not_exportable`` counts the species whose thermo records were all left out as not describing the equilibrium
+    ensemble with a stated enthalpy reference, and that no lower floor would give a record; like ``below_floor`` it is
+    called only on a refusal, and the refusal then says so.
 
     :raises CodedValueError: ``export_no_species_entry`` (422).
     """
     if export.species_entries is None or export.species_entries:
         return
     hidden = below_floor() if floor is not None and below_floor is not None else 0
+    left_out = not_exportable() if not_exportable is not None else 0
     if hidden:
-        raise CodedValueError(
-            CODE_EXPORT_NO_SPECIES_ENTRY,
+        detail = (
             f"This export would hold no species: {hidden} of its {export.species} species "
             f"{'has' if hidden == 1 else 'have'} a thermo record, but none at or above the review floor "
-            f"'{floor}'. Set min_review_status lower to include records below it.",
-            context={
-                "species": export.species,
-                "species_entries": export.species_entries,
-                "min_review_status": floor,
-                "species_with_thermo_below_floor": hidden,
-            },
-            message_prefix=False,
+            f"'{floor}'. Set min_review_status lower to include records below it."
         )
-    raise CodedValueError(
-        CODE_EXPORT_NO_SPECIES_ENTRY,
+        context = {
+            "species": export.species,
+            "species_entries": export.species_entries,
+            "min_review_status": floor,
+            "species_with_thermo_below_floor": hidden,
+        }
+        if left_out:
+            detail += (
+                f" {left_out} more {'has' if left_out == 1 else 'have'} thermo records that do not "
+                "state the equilibrium ensemble with an enthalpy reference of formation from the elements."
+            )
+            context["species_with_thermo_not_exportable"] = left_out
+        raise CodedValueError(CODE_EXPORT_NO_SPECIES_ENTRY, detail, context=context, message_prefix=False)
+    detail = (
         f"This export would hold no species: none of its {export.species} species has a thermo record a species "
-        "entry can be written from, and a mechanism file with no species does not load.",
-        context={"species": export.species, "species_entries": export.species_entries},
-        message_prefix=False,
+        "entry can be written from, and a mechanism file with no species does not load."
     )
+    context: dict = {"species": export.species, "species_entries": export.species_entries}
+    if left_out:
+        detail += (
+            f" {left_out} of them {'has' if left_out == 1 else 'have'} thermo records that do not state "
+            "the equilibrium ensemble with an enthalpy reference of formation from the elements; the gaps list "
+            "each."
+        )
+        context["species_with_thermo_not_exportable"] = left_out
+    raise CodedValueError(CODE_EXPORT_NO_SPECIES_ENTRY, detail, context=context, message_prefix=False)
 
 
 # ---------------------------------------------------------------------------
@@ -474,6 +521,64 @@ def thermo_state_incompatibilities(thermo) -> list[str]:
             "a mechanism file requires reference_pressure_bar=1.01325 (1 atm); no pressure conversion is performed"
         )
     return reasons
+
+
+def thermo_mechanism_omission_codes(thermo) -> list[str]:
+    """Why a thermo record is not the equilibrium-ensemble thermo of a mechanism file, as codes in a fixed order.
+
+    The target comes first: a record that is one conformer, or states no target, then a record that states no
+    enthalpy reference. Empty when the record states the equilibrium ensemble and the formation reference.
+    """
+    codes = []
+    target = thermo.thermodynamic_target_kind
+    if target is None:
+        codes.append(CODE_THERMO_TARGET_NOT_STATED)
+    elif target is not ThermoTargetKind.equilibrium_ensemble:
+        codes.append(CODE_THERMO_SINGLE_CONFORMER_NOT_EXPORTED)
+    if thermo.enthalpy_reference_kind is not EnthalpyReferenceKind.formation_298k:
+        codes.append(CODE_THERMO_ENTHALPY_REFERENCE_NOT_STATED)
+    return codes
+
+
+@dataclass(frozen=True)
+class LeftOutThermo:
+    """What :func:`leave_out_thermo_outside_mechanism` removed."""
+
+    thermo_refs: frozenset[str] = frozenset()
+    #: Species entries that had a thermo record and now have none.
+    emptied_species_entry_ids: frozenset[int] = frozenset()
+
+
+def leave_out_thermo_outside_mechanism(record_set: ExportRecordSet) -> LeftOutThermo:
+    """Drop every thermo record a mechanism file cannot hold from the set, and list each as a ``thermo`` gap.
+
+    Runs before the one-record-per-species choice, so that choice is among the records the file can hold; a record
+    the request names is left out like any other. A species left with none is then planned as a species with no
+    thermo record.
+    """
+    refs: set[str] = set()
+    emptied: set[int] = set()
+    for sr in record_set.species_records:
+        kept = []
+        for selected in sr.thermos:
+            codes = thermo_mechanism_omission_codes(selected.thermo)
+            if not codes:
+                kept.append(selected)
+                continue
+            refs.add(selected.thermo.public_ref)
+            record_set.gaps.append(
+                ExportGap(
+                    kind="thermo",
+                    ref=sr.species_entry.public_ref,
+                    thermo_ref=selected.thermo.public_ref,
+                    reason_code=codes[0],
+                    detail="; ".join(THERMO_OMISSION_MESSAGES[code] for code in codes),
+                )
+            )
+        if sr.thermos and not kept:
+            emptied.add(sr.species_entry.id)
+        sr.thermos = kept
+    return LeftOutThermo(frozenset(refs), frozenset(emptied))
 
 
 def nasa7_incompatibility(nasa) -> str | None:
@@ -1103,7 +1208,12 @@ __all__ = [
     "CODE_EXPORT_ENERGY_UNIT_UNKNOWN",
     "CODE_EXPORT_NO_REACTION_DIRECTION",
     "CODE_EXPORT_NO_SPECIES_ENTRY",
+    "CODE_THERMO_ENTHALPY_REFERENCE_NOT_STATED",
+    "CODE_THERMO_SINGLE_CONFORMER_NOT_EXPORTED",
+    "CODE_THERMO_TARGET_NOT_STATED",
     "ENERGY_UNITS",
+    "THERMO_OMISSION_MESSAGES",
+    "LeftOutThermo",
     "MechanismExport",
     "MechanismOptions",
     "RatePlan",
@@ -1113,6 +1223,7 @@ __all__ = [
     "canonical_energy_unit",
     "chebyshev_rows_mol_cm_s",
     "is_simple_third_body",
+    "leave_out_thermo_outside_mechanism",
     "plan_rates",
     "plan_species",
     "plan_species_transport",
@@ -1126,6 +1237,7 @@ __all__ = [
     "species_compositions",
     "structure_comment",
     "thermo_chemkin_incompatibilities",
+    "thermo_mechanism_omission_codes",
     "thermo_state_incompatibilities",
     "transport_not_written",
 ]

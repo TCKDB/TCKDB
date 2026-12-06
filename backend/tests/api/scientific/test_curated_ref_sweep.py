@@ -290,6 +290,8 @@ KEEPS_THE_RECORD_FLOOR: dict[tuple[str, str], tuple[set[str], str]] = {
     ("GET", "/api/v1/scientific/network-solves/search"): ({'tse'}, SERVICE_FLOOR),
     ("GET", "/api/v1/scientific/networks/search"): ({'calc', 'nsolve', 'tse'}, SERVICE_FLOOR),
     ("POST", "/api/v1/scientific/energy-correction-schemes/search"): ({'calc', 'tse'}, DERIVED),
+    ("POST", "/api/v1/scientific/export/cantera"): ({'thm'}, EXPORTED_RECORDS),
+    ("POST", "/api/v1/scientific/export/chemkin"): ({'thm'}, EXPORTED_RECORDS),
     ("POST", "/api/v1/scientific/frequency-scale-factors/search"): ({'sm', 'tse'}, DERIVED),
     ("POST", "/api/v1/scientific/level-of-theories/search"): ({'calc'}, DERIVED),
     ("POST", "/api/v1/scientific/networks/{network_ref_or_id}/kinetics/evaluate"): ({'nkin', 'nsolve'}, SERVICE_FLOOR),

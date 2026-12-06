@@ -9,7 +9,7 @@ import zipfile
 import pytest
 import yaml
 
-from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import RecordReviewStatus, SubmissionRecordType, ThermoTargetKind
 from tests.api.scientific.test_export_endpoints import _seed_reaction
 from tests.api.scientific.test_export_never_picks import _reaction, _two_transports
 from tests.services.scientific_read._factories import (
@@ -351,6 +351,7 @@ def _upload_h_recombination(client, db_session, falloff: dict):
         thermo = make_thermo_scalar(db_session, species_entry=species_entry)
         thermo.phase = "gas"
         thermo.reference_pressure_bar = 1.01325
+        thermo.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
         attach_thermo_nasa(db_session, thermo=thermo)
         set_review(
             db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=RecordReviewStatus.approved
@@ -406,6 +407,7 @@ def _balanced_reaction(db_session):
         thermo = make_thermo_scalar(db_session, species_entry=entry)
         thermo.phase = "gas"
         thermo.reference_pressure_bar = 1.01325
+        thermo.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
         attach_thermo_nasa(db_session, thermo=thermo)
         transport = make_transport(db_session, species_entry=entry, dipole_debye=1.5)
         for record_type, row in ((SubmissionRecordType.thermo, thermo), (SubmissionRecordType.transport, transport)):

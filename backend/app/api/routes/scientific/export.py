@@ -39,13 +39,13 @@ from collections.abc import Callable
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_curator_or_admin
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.app_user import AppUser
-from app.db.models.common import RecordReviewStatus
+from app.db.models.common import EnthalpyReferenceKind, RecordReviewStatus, ThermoTargetKind
 from app.db.models.thermo import Thermo
 from app.schemas.reads.removed_parameters import RemovedParameters
 from app.services.scientific_read import ref_guard
@@ -65,6 +65,7 @@ from app.services.scientific_read.export import (
 from app.services.scientific_read.mechanism_plan import (
     MechanismExport,
     canonical_energy_unit,
+    leave_out_thermo_outside_mechanism,
     refuse_export_without_species,
 )
 from app.services.scientific_read.ml_dataset import (
@@ -287,6 +288,9 @@ def mechanism_export(
 ) -> tuple[ExportRecordSet, MechanismExport]:
     """The record set of a mechanism request and the files ``serialize`` writes from it, or the request's refusal.
 
+    Thermo that is not the equilibrium ensemble with a stated enthalpy reference is left out and listed as a gap
+    before the one-record-per-species choice, so that choice is among the records the file can hold.
+
     :raises CodedValueError: 422 ``export_energy_unit_unknown``, ``export_selection_ambiguous``,
         ``export_ref_unmatched``, ``export_no_reaction_direction``, ``export_no_species_entry``, and for CHEMKIN
         ``export_chemkin_naming_policy_unsupported`` or ``export_chemkin_species_name_too_long``.
@@ -303,12 +307,14 @@ def mechanism_export(
         seed=seed,
         min_review_status=body.min_review_status,
     )
+    left_out = leave_out_thermo_outside_mechanism(record_set)
     resolve_single_records(
         record_set,
         thermo_refs=body.thermo_refs,
         transport_refs=body.transport_refs,
         kinetics_refs=body.kinetics_refs,
         include_transport=body.include_transport,
+        left_out_thermo_refs=left_out.thermo_refs,
     )
     options = caller_input(
         options_type,
@@ -319,17 +325,46 @@ def mechanism_export(
     result = serialize(record_set, options=options)
     refuse_export_without_reaction_line(result)
 
-    def below_floor() -> int:
-        """Selected species that have a thermo record, none of it at or above the floor."""
-        without = [r.species_entry.id for r in record_set.species_records if not r.thermos]
-        if not without:
-            return 0
-        return session.scalar(
-            select(func.count(func.distinct(Thermo.species_entry_id))).where(Thermo.species_entry_id.in_(without))
-        )
-
     floor = body.min_review_status
-    refuse_export_without_species(result, floor=floor.value if floor is not None else None, below_floor=below_floor)
+    exportable_below_floor: set[int] | None = None
+
+    def species_exportable_below_floor() -> set[int]:
+        """Selected species with no thermo in the set that have a record the file could hold, below the floor."""
+        nonlocal exportable_below_floor
+        if exportable_below_floor is None:
+            without = [r.species_entry.id for r in record_set.species_records if not r.thermos]
+            exportable_below_floor = (
+                set(
+                    session.scalars(
+                        select(Thermo.species_entry_id)
+                        .where(
+                            Thermo.species_entry_id.in_(without),
+                            Thermo.thermodynamic_target_kind == ThermoTargetKind.equilibrium_ensemble,
+                            Thermo.enthalpy_reference_kind == EnthalpyReferenceKind.formation_298k,
+                        )
+                        .distinct()
+                    )
+                )
+                if without
+                else set()
+            )
+        return exportable_below_floor
+
+    def below_floor() -> int:
+        """Selected species with a record the file could hold, none of it at or above the floor."""
+        return len(species_exportable_below_floor())
+
+    def not_exportable() -> int:
+        """Selected species whose thermo records the file cannot hold, and that no lower floor would give one."""
+        emptied = left_out.emptied_species_entry_ids
+        return len(emptied - species_exportable_below_floor()) if floor is not None else len(emptied)
+
+    refuse_export_without_species(
+        result,
+        floor=floor.value if floor is not None else None,
+        below_floor=below_floor,
+        not_exportable=not_exportable,
+    )
     return record_set, result
 
 

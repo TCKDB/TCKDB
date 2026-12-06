@@ -10,7 +10,7 @@ import io
 import json
 import zipfile
 
-from app.db.models.common import PhaseKind, RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import PhaseKind, RecordReviewStatus, SubmissionRecordType, ThermoTargetKind
 from tests.services.scientific_read._factories import (
     attach_thermo_nasa,
     make_chem_reaction,
@@ -31,6 +31,7 @@ def _approved_thermo(db_session, species_entry, h298=-12.3):
     thermo = make_thermo_scalar(db_session, species_entry=species_entry, h298_kj_mol=h298)
     thermo.phase = PhaseKind.gas
     thermo.reference_pressure_bar = 1.01325
+    thermo.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
     attach_thermo_nasa(db_session, thermo=thermo)
     set_review(
         db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=RecordReviewStatus.approved

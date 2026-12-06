@@ -15,6 +15,7 @@ from app.db.models.common import (
     ReadProfile,
     RecordReviewStatus,
     SubmissionRecordType,
+    ThermoTargetKind,
 )
 from app.db.models.kinetics import Kinetics
 from app.services.scientific_read.profile import resolve_read_profile
@@ -59,6 +60,7 @@ def _approved_species(db_session, smiles: str, tag: str):
     thermo = make_thermo_scalar(db_session, species_entry=entry)
     thermo.phase = "gas"
     thermo.reference_pressure_bar = 1.01325
+    thermo.thermodynamic_target_kind = ThermoTargetKind.equilibrium_ensemble
     attach_thermo_nasa(db_session, thermo=thermo)
     set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id, status=RecordReviewStatus.approved)
     return entry

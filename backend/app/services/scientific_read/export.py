@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -189,9 +189,17 @@ class ExportGap:
     kind: str
     ref: str  # public ref of the species_entry / reaction_entry
     detail: str
+    #: Why a record was left out, as a code; set with ``thermo_ref`` on a thermo record a mechanism file cannot hold.
+    reason_code: str | None = None
+    thermo_ref: str | None = None  # public ref of the thermo record left out
 
     def to_dict(self) -> dict:
-        return {"kind": self.kind, "ref": self.ref, "detail": self.detail}
+        out = {"kind": self.kind, "ref": self.ref, "detail": self.detail}
+        if self.thermo_ref is not None:
+            out["thermo_ref"] = self.thermo_ref
+        if self.reason_code is not None:
+            out["reason_code"] = self.reason_code
+        return out
 
 
 @dataclass
@@ -1328,6 +1336,7 @@ def resolve_single_records(
     transport_refs: list[str] | None = None,
     kinetics_refs: list[str] | None = None,
     include_transport: bool = True,
+    left_out_thermo_refs: Collection[str] = (),
 ) -> None:
     """Reduce a record set to at most one thermo, transport and kinetics record per subject, WITHOUT picking.
 
@@ -1336,6 +1345,9 @@ def resolve_single_records(
     candidates is named, the subject is ambiguous. Every ambiguous subject, and every named ref that is a candidate of
     nothing in the set, is collected and refused together in ONE structured 422, so the caller can resolve all of it in
     one round trip. A named ref that matches nothing is refused because a typo must not look like a successful pick.
+
+    ``left_out_thermo_refs`` are thermo records already removed from the set. They are not candidates, and naming one
+    is not an unmatched ref.
 
     ``include_transport=False`` leaves transport out entirely: the transport file is not written, so transport
     candidates are neither resolved nor can they make the export refuse (and named transport refs are not checked).
@@ -1348,7 +1360,7 @@ def resolve_single_records(
         "transport": set(transport_refs or []) if include_transport else set(),
         "kinetics": set(kinetics_refs or []),
     }
-    used: dict[str, set[str]] = {"thermo": set(), "transport": set(), "kinetics": set()}
+    used: dict[str, set[str]] = {"thermo": set(left_out_thermo_refs), "transport": set(), "kinetics": set()}
     ambiguous: list[dict] = []
 
     def reduce(kind: str, subject_ref: str, subject_kind: str, items: list, ref_of) -> list:
