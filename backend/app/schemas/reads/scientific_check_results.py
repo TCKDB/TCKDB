@@ -24,7 +24,11 @@ SCIENTIFIC_CHECK_MESSAGES: dict[str, str] = {
         "This conformer group has no fully optimised structure, so its basin shape was not judged."
     ),
     "geometry_declares_isotope_entry_is_protium": (
-        "A geometry of this species entry's calculations declares an isotope, and the entry is the protium one."
+        "A geometry of this species entry's calculations declares a non-standard isotope, but the entry declares "
+        "none."
+    ),
+    "no_geometry_not_judged": (
+        "This species entry has no calculation geometry, so its isotope identity was not judged."
     ),
     "no_conflict_found": (
         "No geometry of this species entry's calculations declares an isotope the entry does not."
@@ -33,15 +37,16 @@ SCIENTIFIC_CHECK_MESSAGES: dict[str, str] = {
         "This species entry declares isotopes of its own, so its geometries were not compared with it."
     ),
     "gibbs_point_identity_broken": (
-        "A stored Gibbs energy of this thermo record differs from its own enthalpy minus temperature times entropy "
-        "by more than floating-point rounding."
+        "A stored Gibbs energy of this thermo record differs from the enthalpy minus temperature times the entropy "
+        "stored in the same row by more than floating-point rounding."
     ),
     "gibbs_point_identity_holds": (
-        "Every stored Gibbs energy of this thermo record equals its own enthalpy minus temperature times entropy "
-        "to floating-point precision."
+        "Every stored Gibbs energy of this thermo record equals the enthalpy minus temperature times the entropy "
+        "stored in the same row, to floating-point precision."
     ),
     "gibbs_point_identity_not_assessable": (
-        "The Gibbs energies of this thermo record could not be compared with its own enthalpy and entropy."
+        "Not every Gibbs energy of this thermo record could be compared with the enthalpy and entropy stored in "
+        "the same row, and none differs, so the identity was not judged."
     ),
     "no_stored_gibbs_values": "This thermo record stores no Gibbs energy, so there was nothing to compare.",
     "check_engine_unavailable": "The check could not run because the engine it needs is not available on this server.",

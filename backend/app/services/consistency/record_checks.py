@@ -19,10 +19,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 from tckdb_schemas.fragments.version import VersionRef
 
+from app.db.models.calculation import Calculation, CalculationInputGeometry, CalculationOutputGeometry
 from app.db.models.common import ScientificCheckOutcome, SubmissionRecordType
+from app.db.models.geometry import Geometry
 from app.db.models.species import ConformerGroup, SpeciesEntry
 from app.db.models.thermo import Thermo
 from app.services.consistency import gibbs, isotope_identity, wide_basin
@@ -57,6 +60,20 @@ class RecordCheck:
     rubric: Any
     #: Resolved on the module at call time, so the comparison a test or a later version replaces is the one that runs.
     compare: Callable[[Any], AdvisoryResult]
+    #: Loader options for the relationships the comparison reads, so its cost is a fixed number of statements.
+    options: tuple[Any, ...] = ()
+
+
+_ISOTOPE_LOAD = (
+    selectinload(SpeciesEntry.calculations).options(
+        selectinload(Calculation.input_geometries)
+        .selectinload(CalculationInputGeometry.geometry)
+        .selectinload(Geometry.atoms),
+        selectinload(Calculation.output_geometries)
+        .selectinload(CalculationOutputGeometry.geometry)
+        .selectinload(Geometry.atoms),
+    ),
+)
 
 
 RECORD_CHECKS: dict[SubmissionRecordType, tuple[RecordCheck, ...]] = {
@@ -67,6 +84,7 @@ RECORD_CHECKS: dict[SubmissionRecordType, tuple[RecordCheck, ...]] = {
             SpeciesEntry,
             ISOTOPE_IDENTITY_CONSISTENCY,
             lambda record: isotope_identity.compare_isotope_identity(record),
+            _ISOTOPE_LOAD,
         ),
     ),
     T.conformer_group: (
@@ -107,12 +125,20 @@ def _gibbs_outcome(payloads: list[Mapping[str, Any]]) -> Outcome:
     if any(p.get("reason") == gibbs.NO_STORED_GIBBS_VALUES for p in payloads):
         return O.not_judged, "no_stored_gibbs_values"
     # Only the point source is an identity; every other source reports a residual and no verdict.
-    flags = [p["within_float_precision"] for p in payloads if p.get("within_float_precision") is not None]
+    flags = [p.get("within_float_precision") for p in payloads if p.get("source") == "point"]
     if any(flag is False for flag in flags):
         return O.finding, "gibbs_point_identity_broken"
-    if flags:
+    # A pass needs every stored point judged; one that could not be compared leaves the record not judged.
+    if flags and all(flag is True for flag in flags):
         return O.passed, "gibbs_point_identity_holds"
     return O.not_judged, "gibbs_point_identity_not_assessable"
+
+
+def _isotope_outcome(payload: Mapping[str, Any]) -> Outcome:
+    # No geometry examined means nothing was compared, which is not agreement.
+    if payload["reason"] == isotope_identity.NO_CONFLICT_FOUND and not payload.get("geometries_examined"):
+        return O.not_judged, "no_geometry_not_judged"
+    return _REASONS[isotope_identity.RUNNER][payload["reason"]]
 
 
 def outcome_of(runner: str, payloads: Iterable[Mapping[str, Any]]) -> Outcome:
@@ -121,7 +147,8 @@ def outcome_of(runner: str, payloads: Iterable[Mapping[str, Any]]) -> Outcome:
     if runner == gibbs.RUNNER:
         return _gibbs_outcome(payloads)
     table = _REASONS[runner]
-    outcomes = [table[payload["reason"]] for payload in payloads]
+    outcomes = [_isotope_outcome(payload) if runner == isotope_identity.RUNNER else table[payload["reason"]]
+                for payload in payloads]
     if not outcomes:
         raise ValueError(f"{runner} stated no finding")
     return min(outcomes, key=lambda found: _RANK[found[0]])
@@ -196,7 +223,9 @@ def _run_one(session: Session, check: RecordCheck, record_id: int) -> None:
     record_ref: str | None = None
     try:
         with session.begin_nested(), session.no_autoflush:
-            record = session.get(check.model, record_id)
+            record = session.scalars(
+                select(check.model).where(check.model.id == record_id).options(*check.options)
+            ).one_or_none()
             if record is None:
                 return
             record_ref = record.public_ref

@@ -126,7 +126,15 @@ def test_a_record_type_with_no_check_is_skipped(db_session):
     ],
 )
 def test_outcome_of_maps_each_reason(runner, reasons, expected):
-    assert outcome_of(runner, [{"reason": reason} for reason in reasons]) == expected
+    # A check that examined something; the zero-geometry reading is its own test below.
+    assert outcome_of(runner, [{"reason": reason, "geometries_examined": 1} for reason in reasons]) == expected
+
+
+def test_an_isotope_check_that_examined_no_geometry_is_not_judged_never_passed():
+    nothing = {"reason": isotope_identity.NO_CONFLICT_FOUND, "geometries_examined": 0}
+    assert outcome_of(isotope_identity.RUNNER, [nothing]) == (O.not_judged, "no_geometry_not_judged")
+    examined = {"reason": isotope_identity.NO_CONFLICT_FOUND, "geometries_examined": 2}
+    assert outcome_of(isotope_identity.RUNNER, [examined]) == (O.passed, "no_conflict_found")
 
 
 def test_outcome_of_gibbs_reads_the_point_identity_flag():
@@ -135,6 +143,9 @@ def test_outcome_of_gibbs_reads_the_point_identity_flag():
     fit_only = {"source": "nasa7", "within_float_precision": None, "reason": None}
     unjudged = {"source": "point", "within_float_precision": None, "reason": "charged_species_out_of_scope"}
     assert outcome_of(gibbs.RUNNER, [holds, fit_only]) == (O.passed, "gibbs_point_identity_holds")
+    # A stored point that could not be compared leaves the record not judged, not verified.
+    assert outcome_of(gibbs.RUNNER, [holds, unjudged]) == (O.not_judged, "gibbs_point_identity_not_assessable")
+    assert outcome_of(gibbs.RUNNER, [unjudged, broken]) == (O.finding, "gibbs_point_identity_broken")
     assert outcome_of(gibbs.RUNNER, [holds, broken]) == (O.finding, "gibbs_point_identity_broken")
     assert outcome_of(gibbs.RUNNER, [fit_only]) == (O.not_judged, "gibbs_point_identity_not_assessable")
     assert outcome_of(gibbs.RUNNER, [unjudged]) == (O.not_judged, "gibbs_point_identity_not_assessable")
@@ -144,6 +155,7 @@ def test_every_code_a_check_can_store_has_a_sentence():
     emitted = {
         "wide_basin", "all_defining_members_within_tolerance", "no_defining_member_not_judged",
         "geometry_declares_isotope_entry_is_protium", "no_conflict_found", "entry_declares_isotopes_not_judged",
+        "no_geometry_not_judged",
         "no_stored_gibbs_values", "gibbs_point_identity_broken", "gibbs_point_identity_holds",
         "gibbs_point_identity_not_assessable", "check_failed", "check_refused_input", "check_engine_unavailable",
         "never_run",
@@ -152,3 +164,50 @@ def test_every_code_a_check_can_store_has_a_sentence():
     assert {spec.runner for specs in RECORD_CHECKS.values() for spec in specs} == {
         gibbs.RUNNER, isotope_identity.RUNNER, wide_basin.RUNNER,
     }
+
+
+def _entry_with_calculations(session, n: int):
+    from tests.services.scientific_read._factories import (
+        attach_geometry_atoms,
+        attach_input_geometry,
+        attach_output_geometry,
+        make_calculation,
+        make_geometry,
+        make_species,
+        make_species_entry,
+    )
+
+    entry = make_species_entry(session, make_species(session))
+    for _ in range(n):
+        calculation = make_calculation(session, species_entry_id=entry.id)
+        for attach in (attach_input_geometry, attach_output_geometry):
+            geometry = make_geometry(session, natoms=2)
+            attach_geometry_atoms(session, geometry=geometry, symbols=["H", "H"], coords=[[0, 0, 0], [0, 0, 0.74]])
+            attach(session, calculation=calculation, geometry=geometry)
+    session.flush()
+    return entry
+
+
+def _statements_of_one_run(session, entry) -> int:
+    from sqlalchemy import event
+
+    statements = 0
+
+    def _count(*args):
+        nonlocal statements
+        statements += 1
+
+    session.expire_all()
+    engine = session.connection().engine
+    event.listen(engine, "before_cursor_execute", _count)
+    try:
+        run_record_checks(session, [(T.species_entry, entry.id)])
+    finally:
+        event.remove(engine, "before_cursor_execute", _count)
+    return statements
+
+
+def test_the_isotope_check_costs_the_same_statements_for_any_number_of_calculations(db_session):
+    small = _entry_with_calculations(db_session, 1)
+    large = _entry_with_calculations(db_session, 6)
+    assert _statements_of_one_run(db_session, large) == _statements_of_one_run(db_session, small)
