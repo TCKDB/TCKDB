@@ -146,8 +146,11 @@ class AdvisoryResult:
         return active_rubric(self.rubric)
 
 
-def record_result(session, result):
-    """Append exactly one review; transaction ownership stays with the caller."""
+def record_result(session, result, *, outcome=None):
+    """Append exactly one review; transaction ownership stays with the caller.
+
+    ``outcome`` is the check's ``(ScientificCheckOutcome, code)`` when it states one.
+    """
     target = result.target
     review = RecordMachineReview(
         record_type=target.__tablename__, record_ref=target.public_ref, record_id=target.id,
@@ -159,6 +162,7 @@ def record_result(session, result):
     return create_record_machine_review_row(
         session, record_type=target.__tablename__, record_id=target.id, review=review,
         context_digest=result.digest, prompt=result.prompt, rubric=result.rubric_ref,
+        check_outcome=outcome[0] if outcome else None, check_code=outcome[1] if outcome else None,
     )
 
 

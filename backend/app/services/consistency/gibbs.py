@@ -18,8 +18,8 @@ H and S at that point's temperature, and the residual is
 
 H and S are never mixed across representations. Only the point source (the
 same row's own h and s) is an identity, so only it gets a float-precision
-flag; every other source reports its residual and nothing else. Advisory
-only: no threshold, no status, selection, trust or approval effect.
+flag; every other source reports its residual and nothing else. Run on request and whenever a deposit is
+stored. Advisory only: no threshold, no status, selection, trust or approval effect.
 """
 import sys
 from math import isfinite

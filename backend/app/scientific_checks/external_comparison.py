@@ -1,7 +1,8 @@
 """Register the ``review``-tier checks: comparisons against external or independently derived data.
 
-Each runs only from an explicit admin or CLI trigger, never from the upload path, produces no
-error-envelope code, and has no approval effect.
+Each is run on request by an admin or the CLI, produces no error-envelope code, and has no approval effect. The
+single-record checks among them (Gibbs self-consistency) are also run when a deposit is stored; see
+``app.services.consistency.record_checks``.
 """
 
 from __future__ import annotations

@@ -447,7 +447,8 @@ def store_deposit_warnings(
     mark_checked: bool = True,
     written_by: int | None = None,
 ) -> None:
-    """Store the warnings, then retire warnings the deposit's calculations make untrue; retirement failures raise."""
+    """Store the warnings, retire warnings the deposit's calculations make untrue (a failure raises), then run the
+    scientific checks on the records the deposit touched (a failure never raises)."""
     warnings = list(warnings)
     noted: dict[int, list[_Target]] = session.info.get(_TARGETS_KEY, {})
     if targets is None:
@@ -469,6 +470,17 @@ def store_deposit_warnings(
             writer = session.scalar(select(Submission.created_by).where(Submission.id == submission_id))
         recheck_owner_opts_after_single_points(session, calculation_ids, written_by=writer)
         retire_hessian_not_stored_where_stored(session, calculation_ids, written_by=writer)
+    _run_deposit_checks(session, seen)
+
+
+def _run_deposit_checks(session: Session, seen: list[_Target]) -> None:
+    """Run the single-record scientific checks on the records the deposit created or reused; never raises."""
+    try:
+        from app.services.consistency.record_checks import RECORD_CHECKS, run_record_checks
+
+        run_record_checks(session, [(t.record_type, t.record_id) for t in seen if t.record_type in RECORD_CHECKS])
+    except Exception:
+        logger.exception("the scientific checks of a deposit did not run; the deposit stands")
 
 
 def insert_record_warning(

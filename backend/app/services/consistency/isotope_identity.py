@@ -11,8 +11,8 @@ number computed from the geometry describes an isotopologue under a protium
 label.
 
 This check finds them. It is advisory -- one append-only
-``record_machine_review`` row a curator may read, no status, selection, trust
-or approval effect, and no rewriting of anything.
+``record_machine_review`` row a curator may read (written on request and whenever a deposit is stored), no status,
+selection, trust or approval effect, and no rewriting of anything.
 
 What is read: every geometry linked as an input or output of a calculation owned
 by the entry. For each atom the declared nuclide is its stored mass number or,
