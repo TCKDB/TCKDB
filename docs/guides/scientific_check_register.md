@@ -1743,7 +1743,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## Integral approximations on one electron
 
-### 97. A one-electron participant's Hartree-Fock energy accepted for a declared correlated level that was computed with an RI or chain-of-spheres approximation is told so: for one electron the exact energy is the Hartree-Fock one, and such an approximation leaves a spurious self-interaction.
+### 97. A one-electron participant's Hartree-Fock energy accepted for a declared correlated level that was computed with Coulomb fitting and no matching exchange fit (RI-J, or chain-of-spheres exchange) is told so: for one electron the exact energy is the Hartree-Fock one, and such an approximation leaves a spurious self-interaction.
 
 | Field | Value |
 | --- | --- |

@@ -2,7 +2,7 @@
 
 ## 0.204.0 - 2026-12-07
 
-- No model changes. New warning code `one_electron_hf_ri_approximation`: a one-electron Hartree-Fock energy accepted for a declared correlated level states the same RI approximation as that level. The one-electron Hartree-Fock rule accepts an energy that leaves the RI approximation (or states `none`), the auxiliary basis or the CABS basis unstated where the declared level states them; a stated value must equal the declared one.
+- No model changes. New warning code `one_electron_hf_ri_approximation`: a one-electron Hartree-Fock energy accepted for a declared correlated level states the same Coulomb-fitting approximation (`rij`, `rijonx` or `rijcosx`; not `rijk`, which is exact for one electron) as that level. The one-electron Hartree-Fock rule accepts an energy that leaves the RI approximation (or states `none`), the auxiliary basis or the CABS basis unstated where the declared level states them; a stated value must equal the declared one.
 
 ## 0.203.0 - 2026-12-06
 

@@ -1812,8 +1812,9 @@ CHECK_A_ONE_ELECTRON_HARTREE_FOCK_ENERGY_STATES_ITS_INTEGRAL_APPROXIMATION = Sci
     code=calculation_levels.W_ONE_ELECTRON_HF_RI_APPROXIMATION,
     asserts=(
         "A one-electron participant's Hartree-Fock energy accepted for a declared correlated level that was "
-        "computed with an RI or chain-of-spheres approximation is told so: for one electron the exact energy is "
-        "the Hartree-Fock one, and such an approximation leaves a spurious self-interaction."
+        "computed with Coulomb fitting and no matching exchange fit (RI-J, or chain-of-spheres exchange) is told "
+        "so: for one electron the exact energy is the Hartree-Fock one, and such an approximation leaves a "
+        "spurious self-interaction."
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,

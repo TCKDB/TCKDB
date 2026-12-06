@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.203.0 - 2026-12-06
 
-- No model changes. New warning code `one_electron_hf_ri_approximation`: a one-electron Hartree-Fock energy accepted for a declared correlated level states the same RI approximation as that level. The one-electron Hartree-Fock rule accepts an energy that leaves the RI approximation (or states `none`), the auxiliary basis or the CABS basis unstated where the declared level states them; a stated value must equal the declared one.
+- No model changes. New warning code `one_electron_hf_ri_approximation`: a one-electron Hartree-Fock energy accepted for a declared correlated level states the same Coulomb-fitting approximation (`rij`, `rijonx` or `rijcosx`; not `rijk`, which is exact for one electron) as that level. The one-electron Hartree-Fock rule accepts an energy that leaves the RI approximation (or states `none`), the auxiliary basis or the CABS basis unstated where the declared level states them; a stated value must equal the declared one.
 
 ### 0.202.0 - 2026-12-06
 
@@ -434,7 +434,7 @@ Same check as [`is_one_electron_hf_substitute`](#k-is-one-electron-hf-substitute
 
 `app.services.calculation_levels:one_electron_hf_warnings`. warn; codes `one_electron_hf_ri_approximation` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
-A one-electron participant's Hartree-Fock energy accepted for a declared correlated level that was computed with an RI or chain-of-spheres approximation is told so: for one electron the exact energy is the Hartree-Fock one, and such an approximation leaves a spurious self-interaction.
+A one-electron participant's Hartree-Fock energy accepted for a declared correlated level that was computed with Coulomb fitting and no matching exchange fit (RI-J, or chain-of-spheres exchange) is told so: for one electron the exact energy is the Hartree-Fock one, and such an approximation leaves a spurious self-interaction.
 
 If your chemistry is legitimate: The deposit is accepted; rerun the one-electron Hartree-Fock single point with exact integrals and link it.
 

@@ -3,7 +3,10 @@
 ORCA refuses every correlated method for one electron, and for one electron every correlation term is zero. A kinetics
 energy link matches a declared correlated level when the participant has exactly one electron (stored SMILES and
 charge), its method is Hartree-Fock in any spin form, and every other identity field but PNO truncation and core
-treatment equals the declared level's.
+treatment equals the declared level's. The exceptions run one way: the Hartree-Fock level may omit the RI
+approximation, the auxiliary basis and the CABS basis the declared level states (exact integrals), never add or change
+one. An RI approximation it shares with the declared level is accepted and reported as
+``one_electron_hf_ri_approximation``.
 The substitution is reported as ``one_electron_hf_substitution``. Each test names the condition it protects.
 """
 
@@ -693,7 +696,7 @@ def test_an_hf_atom_stating_a_basis_the_declared_level_lacks_is_refused(client, 
     _assert_refused(resp)
 
 
-@pytest.mark.parametrize("ri", ["rij", "rijcosx", "rijk", "rijonx"])
+@pytest.mark.parametrize("ri", ["rij", "rijcosx", "rijonx"])
 def test_the_same_ri_approximation_on_the_hf_atom_is_accepted_and_warned(client, ri):
     declared = {**_F12, "ri_approximation": ri}
     resp = client.post(
@@ -707,6 +710,50 @@ def test_the_same_ri_approximation_on_the_hf_atom_is_accepted_and_warned(client,
     assert len(warning["context"]["energy_calculation_refs"]) == 1
     assert warning["context"]["declared_level_of_theory_ref"].startswith("lot_")
     assert "self-interaction" in warning["message"] and "exact integrals" in warning["message"]
+
+
+def test_rijk_on_the_hf_atom_is_accepted_without_the_ri_warning(client):
+    """RI-JK fits Coulomb and exchange with one basis, so it is exact for one electron."""
+    declared = {**_F12, "ri_approximation": "rijk"}
+    resp = client.post(
+        _REACTION,
+        json=_bundle(declared, left_level={**_HF, "ri_approximation": "rijk"}, product_level=declared),
+    )
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    assert _ri_hf_codes(resp) == []
+
+
+def test_standalone_the_same_ri_approximation_on_the_hf_atom_is_warned(client):
+    """Kills: the RI warning dropped from the ``/uploads/kinetics`` call site."""
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    _deposit(client, "[H]", 2, {**_HF, "ri_approximation": "rijcosx"})
+    _deposit(client, "[H][H]", 1, declared)
+    resp = client.post(_STANDALONE, json=_standalone(declared))
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    (warning,) = _ri_hf_codes(resp)
+    assert warning["field"] == "energy_level_of_theory"
+    assert warning["context"]["ri_approximation"] == "rijcosx"
+
+
+def test_the_thermo_of_an_exact_integral_hf_atom_is_stored_without_one_electron_codes(client):
+    """Thermo and statmech never apply the substitution: the atom's own HF level is its level."""
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    bundle = _bundle(declared, left_level=dict(_HF), product_level=declared)
+    bundle["species"][0]["thermo"] = {
+        "scientific_origin": "computed",
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
+        "h298_kj_mol": 218.0,
+        "energy_level_of_theory": dict(_HF),
+    }
+    resp = client.post(_REACTION, json=bundle)
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    thermo_warnings = [w for w in resp.json()["warnings"] if "thermo" in w["field"]]
+    assert thermo_warnings, "the thermo was not part of the deposit"
+    assert [w["code"] for w in thermo_warnings if w["code"].startswith("one_electron_")] == []
 
 
 def test_a_two_electron_participant_at_exact_integral_hf_under_a_ri_level_is_refused(client):
@@ -754,6 +801,26 @@ def test_standalone_prefers_the_exact_integral_hf_atom_over_the_ri_one(client, d
         if db_session.get(LevelOfTheory, i).method.lower() == "hf"
     }
     assert hf_ri == {None}
+
+
+def test_standalone_the_exact_integral_atom_at_another_spin_does_not_hide_the_ri_one(client):
+    """Kills: the exact-integral preference applied before the spin filter."""
+    declared = {**_F12, "ri_approximation": "rijcosx", "spin_treatment": "unrestricted"}
+    payload = {
+        "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2},
+        "geometry": {"xyz_text": _XYZ["[H]"]},
+        "calculation": {
+            **_sp({**_HF, "ri_approximation": "rijcosx"}, 2),
+        },
+        "additional_calculations": [
+            {**_sp(_HF, 2), "level_of_theory": {**_HF, "spin_treatment": "restricted_open"}}
+        ],
+    }
+    assert client.post("/api/v1/uploads/conformers", json=payload).status_code == 201
+    _deposit(client, "[H][H]", 1, {**declared, "spin_treatment": "restricted"})
+    resp = client.post(_STANDALONE, json=_standalone(declared))
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_ri_hf_codes(resp)) == 1
 
 
 def test_standalone_a_two_electron_exact_integral_hf_molecule_is_not_found(client):

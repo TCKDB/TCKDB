@@ -28,7 +28,7 @@ dataset must never require a code release.
 ## A one-electron Hartree-Fock energy may state no RI approximation (Unreleased)
 
 - A kinetics record's declared correlated energy level accepts a one-electron participant's Hartree-Fock energy that states no RI approximation (or `none`), no auxiliary basis or no CABS basis where the declared level states them: the energy was computed with exact integrals. One way only: an energy that states an RI approximation the declared level does not, or a different one, is still refused with `kinetics_energy_level_contradiction`. `/uploads/kinetics` prefers the exact-integral single point when an atom has both.
-- New warning `one_electron_hf_ri_approximation` (entry 97 of the scientific check register) when the accepted energy states the same RI approximation as the declared level; the approximation leaves a spurious self-interaction for one electron. The warning is added on `/uploads/computed-reaction`, `/uploads/kinetics`, bundle import and the jobs.
+- New warning `one_electron_hf_ri_approximation` (entry 97 of the scientific check register) when the accepted energy states the same Coulomb-fitting approximation as the declared level (`rij`, `rijonx` or `rijcosx`); fitting Coulomb without a matching exchange fit leaves a spurious self-interaction for one electron. `rijk` fits both with one basis and is not warned. The warning is added on `/uploads/computed-reaction`, `/uploads/kinetics`, bundle import and the jobs.
 - Schema and migration: none. No new environment variable. `tckdb-schemas` 0.204.0 and `tckdb-client` 0.248.0 (its window).
 
 ## Whole-submission approval needs the flagged records and a fixed sample checked (Unreleased)

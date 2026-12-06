@@ -1372,13 +1372,17 @@ def kinetics_one_electron_hf_substitutions(
     return [] if len(exempt) == len(energies) else exempt
 
 
+_COULOMB_FIT_WITHOUT_EXCHANGE_FIT = frozenset({"rij", "rijonx", "rijcosx"})
+
+
 def one_electron_hf_warnings(
     substitutions: Sequence[Calculation], declared: LevelOfTheory, *, field: str
 ) -> list[UploadWarning]:
     """The informational warnings for linked one-electron Hartree-Fock energies accepted under ``declared``.
 
-    The substitution itself, and one ``one_electron_hf_ri_approximation`` per RI approximation a substituted energy
-    states (after the rule, the declared level's own): RI leaves a spurious self-interaction for one electron.
+    The substitution itself, and one ``one_electron_hf_ri_approximation`` per Coulomb-fitting approximation a
+    substituted energy states (after the rule, the declared level's own): Coulomb fitting without a matching exchange
+    fit leaves a spurious self-interaction for one electron. RI-JK fits both with one basis and is exact there.
     """
     if not substitutions:
         return []
@@ -1397,7 +1401,7 @@ def one_electron_hf_warnings(
     by_ri: dict[str, set[str]] = {}
     for calc in substitutions:
         ri = getattr(calc.lot.ri_approximation, "value", calc.lot.ri_approximation)
-        if ri not in (None, "none"):
+        if ri in _COULOMB_FIT_WITHOUT_EXCHANGE_FIT:
             by_ri.setdefault(ri, set()).add(calc.public_ref)
     for ri, ri_refs in sorted(by_ri.items()):
         warnings.append(

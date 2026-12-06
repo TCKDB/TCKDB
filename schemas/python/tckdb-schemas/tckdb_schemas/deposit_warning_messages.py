@@ -386,9 +386,10 @@ RENDERED: dict[str, str] = {
     ),
     "one_electron_hf_ri_approximation": (
         "The Hartree-Fock energy of a one-electron participant linked to this record was computed with the same "
-        "integral approximation as the declared level. For one electron, an RI or chain-of-spheres approximation "
-        "leaves a spurious self-interaction that exact integrals cancel: about 0.7 mEh for a hydrogen atom with "
-        "RIJCOSX in a triple-zeta F12 basis. Exact integrals are recommended for a one-electron Hartree-Fock energy."
+        "integral approximation as the declared level. For one electron, fitting the Coulomb integrals without a "
+        "matching exchange fit (RI-J, or chain-of-spheres exchange) leaves a spurious self-interaction that exact "
+        "integrals cancel: about 0.7 mEh for a hydrogen atom with RIJCOSX in a triple-zeta F12 basis, and less "
+        "for RI-J with exact exchange. Exact integrals are recommended for a one-electron Hartree-Fock energy."
     ),
     "applied_energy_correction_note_not_stored": (
         "A correction for this entry, scheme and role was already recorded, so this deposit was linked to it "
@@ -1625,22 +1626,23 @@ def _one_electron_hf(context: Mapping[str, Any]) -> str | None:
     return sentence
 
 
-_RI_TOKENS = frozenset({"rij", "rijcosx", "rijk", "rijonx"})
+_COULOMB_FIT_TOKENS = frozenset({"rij", "rijcosx", "rijonx"})
 
 
 def _one_electron_hf_ri(context: Mapping[str, Any]) -> str | None:
     refs = context.get("energy_calculation_refs")
     ri = context.get("ri_approximation")
-    if not isinstance(refs, list) or not refs or ri not in _RI_TOKENS:
+    if not isinstance(refs, list) or not refs or ri not in _COULOMB_FIT_TOKENS:
         return None
     one = len(refs) == 1
     subject = "a one-electron participant" if one else f"{len(refs)} one-electron participants"
     return (
         f"The Hartree-Fock {'energy' if one else 'energies'} of {subject} "
         f"linked to this record {'was' if one else 'were'} computed with the integral approximation {ri}, which the "
-        "declared level also states. For one electron, an RI or chain-of-spheres approximation leaves a spurious "
-        "self-interaction that exact integrals cancel: about 0.7 mEh for a hydrogen atom with RIJCOSX in a "
-        "triple-zeta F12 basis. Exact integrals are recommended for a one-electron Hartree-Fock energy."
+        "declared level also states. For one electron, fitting the Coulomb integrals without a matching exchange fit "
+        "(RI-J, or chain-of-spheres exchange) leaves a spurious self-interaction that exact integrals cancel: about "
+        "0.7 mEh for a hydrogen atom with RIJCOSX in a triple-zeta F12 basis, and less for RI-J with exact exchange. "
+        "Exact integrals are recommended for a one-electron Hartree-Fock energy."
     )
 
 
@@ -2344,7 +2346,7 @@ def _closed_values(key: str, code: str) -> Any:
         "tunneling_model": frozenset({"wigner", "eckart", "sct", "other"}),
         "program": _OUTPUT_LOG_PROGRAM,
         "not_read": frozenset(OUTPUT_LOG_NOT_READ),
-        "ri_approximation": _RI_TOKENS,
+        "ri_approximation": _COULOMB_FIT_TOKENS,
     }
     if key in static:
         return static[key]
