@@ -35,7 +35,7 @@ def _canonical(rows):
 
 @cache
 def _arc_logs() -> tuple[str, ...]:
-    """Every output log embedded in one ARC run payload (Gaussian 09 Rev D.01 and ORCA 6.0.0)."""
+    """Every output log embedded in one ARC run payload (Gaussian 16 Rev C.02 and ORCA 6.0.0)."""
     found: list[str] = []
 
     def walk(node):
@@ -112,7 +112,7 @@ def test_orca_600_defgrid3_log():
 
 def test_orca_600_default_grid_log_reports_the_grid_the_input_never_names():
     """No DEFGRID keyword in the echoed input; the log still prints IntAcc 4.388 / Lebedev-302."""
-    text = _arc_log("Program Version 6.0.0", "IntAcc      ... 4.388")
+    text = _read("orca/sp_hf_default_grid_orca.out")
     assert "defgrid" not in text.split("****END OF INPUT****")[0].lower()
     assert _canonical(parse_orca_reported(text))["grid.angular_max"] == "302"
 
@@ -164,7 +164,8 @@ def test_gaussian_other_versions_use_the_same_lines(fixture, expect_grid):
 
 def test_gaussian_default_grid_log_prints_a_different_code_without_a_name():
     """A G09 log whose route names no grid prints `IRadAn= 0`: stored raw, never labelled."""
-    text = _arc_log("Entering Gaussian System", "IRadAn=           0 IRanWt")
+    text = _read("gaussian/opt_default_grid_g09.log")
+    assert "IRadAn=           0 IRanWt" in text
     row = _by_key(parse_gaussian_reported(text))["IRadAn"]
     assert row["raw_value"] == "0" and row["canonical_value"] is None
 
@@ -184,7 +185,7 @@ def test_gaussian_composite_with_several_internal_steps_reports_only_what_every_
 def test_a_gaussian_log_holding_two_jobs_reports_nothing():
     """Synthetic: two real single-job logs end to end (a log of a `--Link1--` file, which no fixture is)."""
     five = _arc_log("Entering Gaussian System", "IRadAn=           5 IRanWt")
-    zero = _arc_log("Entering Gaussian System", "IRadAn=           0 IRanWt")
+    zero = _read("gaussian/opt_default_grid_g09.log")
     assert parse_gaussian_reported(five)  # the single job reports...
     assert parse_gaussian_reported(five + zero) == []  # ...two of them bind to no one calculation
     assert parse_gaussian_reported(five + five) == []

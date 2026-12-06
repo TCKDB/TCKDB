@@ -4,10 +4,10 @@ Two defects, checked on the real ARC run fixtures under
 ``tests/fixtures/arc_runs``:
 
 * ``statmech_has_rotational_structure`` must not call a statmech block an
-  atom when it carries no rotational constants and no torsions. 26 of the 45
+  atom when it carries no rotational constants and no torsions. 23 of the 45
   polyatomic blocks in the fixtures carry neither, so a polyatomic with no
-  ``freq`` source (rotor_scan_7's ``C[C](S)O``, opt only) must draw
-  ``missing_statmech_frequency_source``.
+  ``freq`` source (rotor_scan_7's methane, its ``freq`` source removed) must
+  draw ``missing_statmech_frequency_source``.
 * The real ARC O atom (rotor_scan_10, scan_1) deposits S(298 K) =
   152.44 J/mol/K, translation plus R ln 3: spin multiplicity only. With the
   3P fine structure (J = 2, 1, 0 at 0, 158.265, 226.977 cm^-1) it is 161.06.
@@ -56,12 +56,7 @@ O_SOC_HARTREE = -77.97 / 219474.63
 
 
 def _load(scenario: str) -> dict:
-    # Five real payloads carry a false zero TS bac_total and are refused on
-    # purpose. Where a trimmed copy
-    # exists it is the same run with only that entry removed; the species are
-    # untouched, and they are the subject here.
-    trimmed = ARC / scenario / "tckdb_payloads_trimmed_264" / "computed_reaction"
-    root = trimmed if trimmed.exists() else ARC / scenario / "tckdb_payloads" / "computed_reaction"
+    root = ARC / scenario / "tckdb_payloads" / "computed_reaction"
     (path,) = sorted(root.glob("*.payload.json"))
     return json.loads(path.read_text())
 
@@ -389,11 +384,12 @@ def test_standalone_statmech_for_an_atom_warns_without_levels_and_not_with(clien
 
 
 def test_polyatomic_without_constants_or_freq_warns(client):
-    """rotor_scan_7's C[C](S)O: opt source only, no rotational constants."""
+    """rotor_scan_7's methane with its ``freq`` source removed: no rotational constants, no frequency source."""
     payload = _load("rotor_scan_7")
-    sp = _species(payload, "C[C](S)O")
+    sp = _species(payload, "C")
     assert not any(k.startswith("rotational_constant") for k in sp["statmech"])
-    assert {s["role"] for s in sp["statmech"]["source_calculations"]} == {"opt"}
+    sp["statmech"]["source_calculations"] = [s for s in sp["statmech"]["source_calculations"] if s["role"] != "freq"]
+    assert {s["role"] for s in sp["statmech"]["source_calculations"]} == {"opt", "sp"}
 
     pairs = _pairs(_post(client, payload))
     assert (f"species['{sp['key']}'].statmech.source_calculations", FREQ_CODE) in pairs
@@ -418,8 +414,9 @@ def test_atoms_still_do_not_get_the_frequency_source_warning(client, scenario, s
 def test_declared_atom_geometry_outranks_an_absent_constant_heuristic(client):
     """Evidence is the geometry, not what the depositor left out."""
     payload = _load("rotor_scan_7")
-    sp = _species(payload, "C[C](S)O")
-    sp["statmech"]["rigid_rotor_kind"] = "atom"  # a wrong claim; the geometry has 9 atoms
+    sp = _species(payload, "C")
+    sp["statmech"]["source_calculations"] = [s for s in sp["statmech"]["source_calculations"] if s["role"] != "freq"]
+    sp["statmech"]["rigid_rotor_kind"] = "atom"  # a wrong claim; the geometry has 5 atoms
     pairs = _pairs(_post(client, payload))
     assert (f"species['{sp['key']}'].statmech.source_calculations", FREQ_CODE) in pairs
 
