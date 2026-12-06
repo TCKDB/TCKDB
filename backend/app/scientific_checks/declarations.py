@@ -115,7 +115,6 @@ from tckdb_schemas.thermo_declarations import (
     W_THERMO_DECLARED_BY_TARGET_INCOHERENT,
     W_THERMO_TARGET_NOT_STATED,
     _declared_by_record_error,
-    thermo_declaration_error,
     thermo_target_error,
 )
 
@@ -1540,11 +1539,7 @@ CHECK_A_THERMO_RECORD_STATES_ITS_THERMODYNAMIC_TARGET = ScientificCheck(
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,
-    enforced_by=(
-        PythonCheck(thermo_declaration_error),
-        PythonCheck(thermo_declaration_resolution.thermo_declaration_warnings),
-        PythonCheck(thermo_declaration_resolution.assert_thermo_declaration_columns),
-    ),
+    enforced_by=(PythonCheck(thermo_declaration_resolution.thermo_declaration_warnings),),
     escape_hatch="State equilibrium_ensemble or single_conformer.",
 )
 

@@ -817,16 +817,6 @@ Same check as [`assert_statmech_owned_by`](#k-assert-statmech-owned-by).
 
 Same check as [`assert_statmech_owned_by`](#k-assert-statmech-owned-by).
 
-<a id="k-assert-thermo-declaration-columns"></a>
-
-### `assert_thermo_declaration_columns`
-
-`app.services.thermo_declaration_resolution:assert_thermo_declaration_columns`. warn; codes `thermo_target_not_stated` (advisory check flag, not a refusal code). Applied on: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`ContributionBundle`](#s-contributionbundle).
-
-A thermo record states what its values describe, the species' thermally equilibrated conformer ensemble or one named conformer, and the target is never defaulted or inferred.
-
-If your chemistry is legitimate: State equilibrium_ensemble or single_conformer.
-
 <a id="k-thermo-declaration-warnings"></a>
 
 ### `thermo_declaration_warnings`
@@ -835,7 +825,8 @@ If your chemistry is legitimate: State equilibrium_ensemble or single_conformer.
 
 - **warn; codes `thermo_enthalpy_reference_not_stated` (advisory check flag, not a refusal code).** A thermo record that carries enthalpy values states which enthalpy reference they use, and the reference is never defaulted or inferred.
   If your chemistry is legitimate: State ``formation_298k`` when the source states that convention.
-- **warn; codes `thermo_target_not_stated` (advisory check flag, not a refusal code).** Same check as [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns).
+- **warn; codes `thermo_target_not_stated` (advisory check flag, not a refusal code).** A thermo record states what its values describe, the species' thermally equilibrated conformer ensemble or one named conformer, and the target is never defaulted or inferred.
+  If your chemistry is legitimate: State equilibrium_ensemble or single_conformer.
 
 <a id="k-assert-energy-sources-are-comparable"></a>
 
@@ -2228,7 +2219,6 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
-- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (warn)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
 - [`_assert_energy_sources_are_comparable`](#k-assert-energy-sources-are-comparable) (block)
 - [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence) (warn/block)
@@ -2470,7 +2460,6 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 - [`collect_frequency_scale_factor_software_mismatch_warnings`](#k-collect-frequency-scale-factor-software-mismatch-warnings) (warn)
 - [`_mismatch`](#k-app-services-structure-determination-resolution-mismatch) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
-- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (warn)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
 - [`term_symbol_warnings`](#k-term-symbol-warnings) (warn)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)
@@ -3910,7 +3899,6 @@ Nested models (80; fields and rules in the [model reference](#model-reference)):
 - [`assert_geometry_composition_matches_identity`](#k-assert-geometry-composition-matches-identity) (block)
 - [`assert_geometry_isotopes_match_identity`](#k-assert-geometry-isotopes-match-identity) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
-- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (warn)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
 - [`term_symbol_warnings`](#k-term-symbol-warnings) (warn)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)
@@ -4655,7 +4643,6 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 - [`assert_geometry_composition_matches_identity`](#k-assert-geometry-composition-matches-identity) (block)
 - [`assert_geometry_isotopes_match_identity`](#k-assert-geometry-isotopes-match-identity) (block)
 - [`_resolve_protocol`](#k-resolve-protocol) (block)
-- [`assert_thermo_declaration_columns`](#k-assert-thermo-declaration-columns) (warn)
 - [`thermo_declaration_warnings`](#k-thermo-declaration-warnings) (warn)
 - [`term_symbol_warnings`](#k-term-symbol-warnings) (warn)
 - [`collect_wavefunction_reliability_warnings`](#k-collect-wavefunction-reliability-warnings) (warn)

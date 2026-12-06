@@ -1667,9 +1667,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Enforced at.**
 
-- `thermo_declaration_error` — `schemas/python/tckdb-schemas/tckdb_schemas/thermo_declarations.py::thermo_declaration_error`
 - `thermo_declaration_warnings` — `backend/app/services/thermo_declaration_resolution.py::thermo_declaration_warnings`
-- `assert_thermo_declaration_columns` — `backend/app/services/thermo_declaration_resolution.py::assert_thermo_declaration_columns`
 
 **Escape hatch.** State equilibrium_ensemble or single_conformer.
 
