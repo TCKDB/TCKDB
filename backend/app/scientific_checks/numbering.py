@@ -60,6 +60,7 @@ READING_ORDER: tuple[str, ...] = (
     "Thermodynamic target of a record",
     "Enthalpy reference of a record",
     "Comparison with other stored values",
+    "Integral approximations on one electron",
 )
 
 

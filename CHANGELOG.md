@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A one-electron Hartree-Fock energy may state no RI approximation (Unreleased)
+
+- A kinetics record's declared correlated energy level accepts a one-electron participant's Hartree-Fock energy that states no RI approximation (or `none`), no auxiliary basis or no CABS basis where the declared level states them: the energy was computed with exact integrals. One way only: an energy that states an RI approximation the declared level does not, or a different one, is still refused with `kinetics_energy_level_contradiction`. `/uploads/kinetics` prefers the exact-integral single point when an atom has both.
+- New warning `one_electron_hf_ri_approximation` (entry 97 of the scientific check register) when the accepted energy states the same Coulomb-fitting approximation as the declared level (`rij`, `rijonx` or `rijcosx`); fitting Coulomb without a matching exchange fit leaves a spurious self-interaction for one electron. `rijk` fits both with one basis and is not warned. The warning is added on `/uploads/computed-reaction`, `/uploads/kinetics`, bundle import and the jobs.
+- Schema and migration: none. No new environment variable. `tckdb-schemas` 0.204.0 and `tckdb-client` 0.248.0 (its window).
+
 ## Whole-submission approval needs the flagged records and a fixed sample checked (Unreleased)
 
 - `POST /submissions/{id}/approve` is refused with `submission_review_incomplete` (409) while a required record is unchecked. A submission of fewer than 20 reviewable records (its distinct linked records other than artifacts) requires every record checked. From 20 records it requires every flagged record (the review queue's `flagged`) and a sample of the unflagged ones: `min(U, max(5, ceil(sqrt(U))))` of the `U` unflagged records, the first by sha256 of the submission ref, record type and record key. The same submission always requires the same sample. The refusal names the unchecked records by public ref and reason; it comes after `submission_approval_blocked` and `submission_has_no_approvable_record`.

@@ -3,7 +3,10 @@
 ORCA refuses every correlated method for one electron, and for one electron every correlation term is zero. A kinetics
 energy link matches a declared correlated level when the participant has exactly one electron (stored SMILES and
 charge), its method is Hartree-Fock in any spin form, and every other identity field but PNO truncation and core
-treatment equals the declared level's.
+treatment equals the declared level's. The exceptions run one way: the Hartree-Fock level may omit the RI
+approximation, the auxiliary basis and the CABS basis the declared level states (exact integrals), never add or change
+one. An RI approximation it shares with the declared level is accepted and reported as
+``one_electron_hf_ri_approximation``.
 The substitution is reported as ``one_electron_hf_substitution``. Each test names the condition it protects.
 """
 
@@ -623,10 +626,256 @@ def test_a_hydrogen_atom_at_hf_differing_in_ri_or_relativistic_is_still_refused(
     _assert_refused(resp)
 
 
-def test_a_declared_ri_approximation_missing_on_the_hf_atom_is_still_refused(client):
-    declared = {**_F12, **_PNO, "ri_approximation": "rij"}
+def _ri_hf_codes(resp) -> list[dict]:
+    return [w for w in resp.json()["warnings"] if w["code"] == "one_electron_hf_ri_approximation"]
+
+
+@pytest.mark.parametrize("declared_ri", ["rij", "rijcosx"])
+def test_a_declared_ri_approximation_missing_on_the_hf_atom_is_accepted(client, declared_ri):
+    """The HF atom ran with exact integrals: the declared RI is not a difference, and nothing is warned about RI."""
+    declared = {**_F12, **_PNO, "ri_approximation": declared_ri}
+    resp = client.post(_REACTION, json=_bundle(declared, left_level=dict(_HF), product_level=declared))
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    assert _ri_hf_codes(resp) == []
+
+
+def test_the_real_f12_case_accepts_an_exact_integral_hf_atom(client):
+    declared = {**_F12, "pno_truncation": "tight", "ri_approximation": "rijcosx"}
+    resp = client.post(_REACTION, json=_bundle(declared, left_level=dict(_HF), product_level=declared))
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    assert _ri_hf_codes(resp) == []
+
+
+def test_an_hf_atom_stating_ri_none_is_exact_integrals(client):
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    resp = client.post(
+        _REACTION, json=_bundle(declared, left_level={**_HF, "ri_approximation": "none"}, product_level=declared)
+    )
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    assert _ri_hf_codes(resp) == []
+
+
+@pytest.mark.parametrize("declared_ri", [None, "rijcosx"])
+def test_an_hf_atom_may_omit_the_aux_and_cabs_basis(client, declared_ri):
+    """Exact-integral HF uses neither the /C fitting basis nor the CABS basis."""
+    declared = {**_F12, **({"ri_approximation": declared_ri} if declared_ri else {})}
+    atom = {"method": "hf", "basis": "cc-pVTZ-F12"}
+    resp = client.post(_REACTION, json=_bundle(declared, left_level=atom, product_level=declared))
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+
+
+@pytest.mark.parametrize("declared_ri", [None, "none"])
+def test_a_hydrogen_atom_stating_ri_the_declared_level_lacks_is_refused(client, declared_ri):
+    """Kills: the omission made two-way. An HF run with RI under a declared level without it is a difference."""
+    declared = {**_F12, **({"ri_approximation": declared_ri} if declared_ri else {})}
+    resp = client.post(
+        _REACTION,
+        json=_bundle(declared, left_level={**_HF, "ri_approximation": "rijcosx"}, product_level=declared),
+    )
+    _assert_refused(resp)
+
+
+@pytest.mark.parametrize(("declared_ri", "atom_ri"), [("rij", "rijcosx"), ("rijcosx", "rij"), ("rijk", "rijcosx")])
+def test_a_different_ri_approximation_on_the_hf_atom_is_refused(client, declared_ri, atom_ri):
+    declared = {**_F12, "ri_approximation": declared_ri}
+    resp = client.post(
+        _REACTION, json=_bundle(declared, left_level={**_HF, "ri_approximation": atom_ri}, product_level=declared)
+    )
+    _assert_refused(resp)
+
+
+@pytest.mark.parametrize("field", ["aux_basis", "cabs_basis"])
+def test_an_hf_atom_stating_a_basis_the_declared_level_lacks_is_refused(client, field):
+    """Kills: aux and cabs omission made two-way."""
+    declared = {k: v for k, v in _F12.items() if k != field}
     resp = client.post(_REACTION, json=_bundle(declared, left_level=dict(_HF), product_level=declared))
     _assert_refused(resp)
+
+
+@pytest.mark.parametrize("ri", ["rij", "rijcosx", "rijonx"])
+def test_the_same_ri_approximation_on_the_hf_atom_is_accepted_and_warned(client, ri):
+    declared = {**_F12, "ri_approximation": ri}
+    resp = client.post(
+        _REACTION, json=_bundle(declared, left_level={**_HF, "ri_approximation": ri}, product_level=declared)
+    )
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    (warning,) = _ri_hf_codes(resp)
+    assert warning["field"] == "kinetics[0].energy_level_of_theory"
+    assert warning["context"]["ri_approximation"] == ri
+    assert len(warning["context"]["energy_calculation_refs"]) == 1
+    assert warning["context"]["declared_level_of_theory_ref"].startswith("lot_")
+    assert "self-interaction" in warning["message"] and "exact integrals" in warning["message"]
+
+
+def test_rijk_on_the_hf_atom_is_accepted_without_the_ri_warning(client):
+    """RI-JK fits Coulomb and exchange with one basis, so it is exact for one electron."""
+    declared = {**_F12, "ri_approximation": "rijk"}
+    resp = client.post(
+        _REACTION,
+        json=_bundle(declared, left_level={**_HF, "ri_approximation": "rijk"}, product_level=declared),
+    )
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    assert _ri_hf_codes(resp) == []
+
+
+def test_standalone_the_same_ri_approximation_on_the_hf_atom_is_warned(client):
+    """Kills: the RI warning dropped from the ``/uploads/kinetics`` call site."""
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    _deposit(client, "[H]", 2, {**_HF, "ri_approximation": "rijcosx"})
+    _deposit(client, "[H][H]", 1, declared)
+    resp = client.post(_STANDALONE, json=_standalone(declared))
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    (warning,) = _ri_hf_codes(resp)
+    assert warning["field"] == "energy_level_of_theory"
+    assert warning["context"]["ri_approximation"] == "rijcosx"
+
+
+def test_the_thermo_of_an_exact_integral_hf_atom_is_stored_without_one_electron_codes(client):
+    """Thermo and statmech never apply the substitution: the atom's own HF level is its level."""
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    bundle = _bundle(declared, left_level=dict(_HF), product_level=declared)
+    bundle["species"][0]["thermo"] = {
+        "scientific_origin": "computed",
+        "enthalpy_reference_kind": "formation_298k",
+        "thermodynamic_target": {"kind": "equilibrium_ensemble"},
+        "h298_kj_mol": 218.0,
+        "energy_level_of_theory": dict(_HF),
+    }
+    resp = client.post(_REACTION, json=bundle)
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    thermo_warnings = [w for w in resp.json()["warnings"] if "thermo" in w["field"]]
+    assert thermo_warnings, "the thermo was not part of the deposit"
+    assert [w["code"] for w in thermo_warnings if w["code"].startswith("one_electron_")] == []
+
+
+def test_a_two_electron_participant_at_exact_integral_hf_under_a_ri_level_is_refused(client):
+    """Kills: the one-electron condition dropped from the exemption. H2 at HF without RI is not the exact energy."""
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    resp = client.post(
+        _REACTION, json=_bundle(declared, left_level=dict(declared), product_level=dict(_HF))
+    )
+    _assert_refused(resp)
+
+
+def test_standalone_exact_integral_hf_atom_is_found_under_a_ri_declared_level(client, db_session):
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    _deposit(client, "[H]", 2, _HF)
+    _deposit(client, "[H][H]", 1, declared)
+    resp = client.post(_STANDALONE, json=_standalone(declared))
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    assert _ri_hf_codes(resp) == []
+
+
+def test_standalone_prefers_the_exact_integral_hf_atom_over_the_ri_one(client, db_session):
+    """Kills: both HF single points matching and the lookup refusing as ambiguous (or linking the RI one)."""
+    from sqlalchemy import select
+
+    from app.db.models.calculation import Calculation
+    from app.db.models.kinetics import KineticsSourceCalculation
+    from app.db.models.level_of_theory import LevelOfTheory
+
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    _deposit(client, "[H]", 2, {**_HF, "ri_approximation": "rijcosx"}, also=_HF)
+    _deposit(client, "[H][H]", 1, declared)
+    resp = client.post(_STANDALONE, json=_standalone(declared))
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_hf_codes(resp)) == 1
+    assert _ri_hf_codes(resp) == []
+    lot_ids = db_session.scalars(
+        select(Calculation.lot_id)
+        .join(KineticsSourceCalculation, KineticsSourceCalculation.calculation_id == Calculation.id)
+        .where(KineticsSourceCalculation.kinetics_id == resp.json()["id"])
+    ).all()
+    hf_ri = {
+        db_session.get(LevelOfTheory, i).ri_approximation
+        for i in lot_ids
+        if db_session.get(LevelOfTheory, i).method.lower() == "hf"
+    }
+    assert hf_ri == {None}
+
+
+def test_standalone_the_exact_integral_atom_at_another_spin_does_not_hide_the_ri_one(client):
+    """Kills: the exact-integral preference applied before the spin filter."""
+    declared = {**_F12, "ri_approximation": "rijcosx", "spin_treatment": "unrestricted"}
+    payload = {
+        "species_entry": {"smiles": "[H]", "charge": 0, "multiplicity": 2},
+        "geometry": {"xyz_text": _XYZ["[H]"]},
+        "calculation": {
+            **_sp({**_HF, "ri_approximation": "rijcosx"}, 2),
+        },
+        "additional_calculations": [
+            {**_sp(_HF, 2), "level_of_theory": {**_HF, "spin_treatment": "restricted_open"}}
+        ],
+    }
+    assert client.post("/api/v1/uploads/conformers", json=payload).status_code == 201
+    _deposit(client, "[H][H]", 1, {**declared, "spin_treatment": "restricted"})
+    resp = client.post(_STANDALONE, json=_standalone(declared))
+    assert resp.status_code == 201, resp.text[:800]
+    assert len(_ri_hf_codes(resp)) == 1
+
+
+def test_standalone_a_two_electron_exact_integral_hf_molecule_is_not_found(client):
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    _deposit(client, "[H]", 2, declared)
+    _deposit(client, "[H][H]", 1, _HF)
+    resp = client.post(_STANDALONE, json=_standalone(declared))
+    assert resp.status_code == 422
+    assert "No SP calculation found" in resp.text
+
+
+def test_a_bundle_import_relinks_an_exact_integral_hf_atom(client, db_session):
+    """The record linked through the omission survives export and re-import with every link."""
+    from tests.api.test_api_kinetics_declared_energy_level import _import_warnings, _latest, _source_links
+
+    declared = {**_F12, "ri_approximation": "rijcosx"}
+    resp = client.post(_REACTION, json=_bundle(declared, left_level=dict(_HF), product_level=declared))
+    assert resp.status_code == 201, resp.text[:800]
+    original = _latest(db_session)
+    linked = _source_links(db_session, original.id)
+    assert linked >= 2
+    row, warnings = _import_warnings(db_session, original.id)
+    assert _source_links(db_session, row.id) == linked
+    codes = {w.code for w in warnings}
+    assert "one_electron_hf_substitution" in codes
+    assert "energy_level_stored_without_source_calculations" not in codes
+
+
+def test_ri_and_basis_omission_is_one_way(db_session):
+    from app.db.models.common import RiApproximation
+    from app.services.calculation_levels import is_one_electron_hf_substitute
+
+    hf = {**_DECLARED_ROW, "method": "hf"}
+    declared_ri = _level(db_session, "1", **_DECLARED_ROW, ri_approximation=RiApproximation.rijcosx)
+    declared_plain = _level(db_session, "2", **_DECLARED_ROW)
+    declared_none = _level(db_session, "3", **_DECLARED_ROW, ri_approximation=RiApproximation.none)
+    declared_rij = _level(db_session, "4", **_DECLARED_ROW, ri_approximation=RiApproximation.rij)
+    hf_plain = _level(db_session, "5", **hf)
+    hf_none = _level(db_session, "6", **hf, ri_approximation=RiApproximation.none)
+    hf_cosx = _level(db_session, "7", **hf, ri_approximation=RiApproximation.rijcosx)
+    assert is_one_electron_hf_substitute(declared_ri, hf_plain) is True
+    assert is_one_electron_hf_substitute(declared_ri, hf_none) is True
+    assert is_one_electron_hf_substitute(declared_ri, hf_cosx) is True
+    assert is_one_electron_hf_substitute(declared_plain, hf_none) is True
+    assert is_one_electron_hf_substitute(declared_plain, hf_cosx) is False
+    assert is_one_electron_hf_substitute(declared_none, hf_cosx) is False
+    assert is_one_electron_hf_substitute(declared_rij, hf_cosx) is False
+
+    declared_aux = _level(db_session, "8", **_DECLARED_ROW, aux_basis="aug-cc-pvtz/c", cabs_basis="cc-pvtz-f12-cabs")
+    hf_aux = _level(db_session, "9", **hf, aux_basis="aug-cc-pvtz/c", cabs_basis="cc-pvtz-f12-cabs")
+    hf_other_cabs = _level(db_session, "a", **hf, aux_basis="aug-cc-pvtz/c", cabs_basis="cc-pvdz-f12-cabs")
+    assert is_one_electron_hf_substitute(declared_aux, hf_plain) is True
+    assert is_one_electron_hf_substitute(declared_aux, hf_aux) is True
+    assert is_one_electron_hf_substitute(declared_aux, hf_other_cabs) is False
+    assert is_one_electron_hf_substitute(declared_plain, hf_aux) is False
 
 
 def test_ri_and_relativistic_differences_are_not_substitutes(db_session):
@@ -652,3 +901,15 @@ def test_a_two_electron_participant_at_hf_without_pno_is_still_refused(client):
     declared = {**_F12, **_PNO}
     resp = client.post(_REACTION, json=_bundle(declared, left_level=dict(declared), product_level=dict(_HF)))
     _assert_refused(resp)
+
+
+def test_the_ri_warning_sentence_uses_only_the_token_and_the_count():
+    from tckdb_schemas.deposit_warning_messages import RENDERED, render_message
+
+    ref = "calc_" + "a" * 12
+    code = "one_electron_hf_ri_approximation"
+    one = render_message(code, {"ri_approximation": "rijcosx", "energy_calculation_refs": [ref]})
+    two = render_message(code, {"ri_approximation": "rij", "energy_calculation_refs": [ref, ref + "b"]})
+    assert "rijcosx" in one and "was computed" in one and "self-interaction" in one
+    assert "energies of 2 one-electron participants" in two and "were computed" in two
+    assert render_message(code, {"ri_approximation": "rijcosx"}) == RENDERED[code]

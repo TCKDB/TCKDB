@@ -37,22 +37,22 @@ time, and anchors name the function rather than a line.
 | Tier | Entries | Meaning |
 | --- | --- | --- |
 | `block` | 48 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
-| `warn` | 30 | Accepts the payload and records a machine-readable warning. |
+| `warn` | 31 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 10 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **96** | |
+| **total** | **97** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
 | `error_envelope` | 49 | the `code` field of the 422 error body — a client can branch on it |
-| `upload_warning` | 31 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+| `upload_warning` | 32 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 13 | *nothing carries a code* |
-| **total** | **96** | |
+| **total** | **97** | |
 
 ## Recorded divergences
 
@@ -1499,7 +1499,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## One-electron participants
 
-### 83. A kinetics record's declared correlated energy level is accepted for a one-electron participant's Hartree-Fock energy in the same basis, because with one electron every correlation term is zero.
+### 83. A kinetics record's declared correlated energy level is accepted for a one-electron participant's Hartree-Fock energy in the same basis, because with one electron every correlation term is zero, and that energy may leave the RI approximation, the auxiliary basis and the CABS basis unstated where the declared level states them but may not state one the declared level does not, or a different one.
 
 | Field | Value |
 | --- | --- |
@@ -1740,6 +1740,22 @@ Checks whose guarantee is narrower than their name suggests.
 **Escape hatch.** None.
 
 *(No machine-readable code reaches a client for this entry.)*
+
+## Integral approximations on one electron
+
+### 97. A one-electron participant's Hartree-Fock energy accepted for a declared correlated level that was computed with Coulomb fitting and no matching exchange fit (RI-J, or chain-of-spheres exchange) is told so: for one electron the exact energy is the Hartree-Fock one, and such an approximation leaves a spurious self-interaction.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `warn` |
+| **Code** | `one_electron_hf_ri_approximation` |
+| **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+
+**Enforced at.**
+
+- `one_electron_hf_warnings` — `backend/app/services/calculation_levels.py::one_electron_hf_warnings`
+
+**Escape hatch.** The deposit is accepted; rerun the one-electron Hartree-Fock single point with exact integrals and link it.
 
 ---
 

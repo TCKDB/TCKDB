@@ -166,6 +166,8 @@ W_THERMO_ENERGY_LEVEL_CONTRADICTION = "thermo_energy_level_contradiction"
 #: transition-state energy calculation.
 W_KINETICS_ENERGY_LEVEL_CONTRADICTION = "kinetics_energy_level_contradiction"
 W_ONE_ELECTRON_HF_SUBSTITUTION = "one_electron_hf_substitution"
+#: A one-electron Hartree-Fock energy accepted at a level that states the same RI approximation as the declared one.
+W_ONE_ELECTRON_HF_RI_APPROXIMATION = "one_electron_hf_ri_approximation"
 
 #: Two or more linked 'sp's (or 'composite's) disagree on level of theory, so
 #: "the energy level" has no single answer (R2').
@@ -1246,6 +1248,9 @@ HARTREE_FOCK_METHOD_KEYS = frozenset({"hf"})
 #: Level qualifiers that act only on the correlation step; a Hartree-Fock energy does not depend on them.
 CORRELATION_ONLY_QUALIFIERS = ("pno_truncation", "core_treatment")
 
+#: Level fields a Hartree-Fock energy with exact integrals does not use; the HF level may leave them unstated.
+HF_OMISSIBLE_FIELDS = ("ri_approximation", "aux_basis", "cabs_basis")
+
 
 def _method_key(level: LevelOfTheory) -> str:
     from app.chemistry.dispersion_names import level_identity_keys
@@ -1259,8 +1264,10 @@ def is_one_electron_hf_substitute(declared: LevelOfTheory, linked: LevelOfTheory
     ``linked`` has method key ``hf``; ``declared`` is classified ``wavefunction`` or ``multireference`` and is not
     ``hf`` (a density functional, a composite recipe or an unclassified method gets no exemption); every other
     identity field but spin treatment, PNO truncation and core treatment agrees (neither qualifier changes a
-    Hartree-Fock energy). The caller adds the one-electron condition: with one electron every correlation term is zero,
-    and ORCA refuses correlated methods there (ORCA 6 "no electrons to correlate").
+    Hartree-Fock energy). One way only: ``linked`` may leave the RI approximation (or state ``none``), the auxiliary
+    basis and the CABS basis unstated where ``declared`` states them (exact integrals), but a value it states must
+    equal the declared one. The caller adds the one-electron condition: with one electron every correlation term is
+    zero, and ORCA refuses correlated methods there (ORCA 6 "no electrons to correlate").
     """
     from app.chemistry.method_families import MethodFamily, classify_method
     from app.services.calculation_resolution import spin_agnostic_level_key
@@ -1274,6 +1281,10 @@ def is_one_electron_hf_substitute(declared: LevelOfTheory, linked: LevelOfTheory
     for key in ("method", *CORRELATION_ONLY_QUALIFIERS):
         declared_key.pop(key, None)
         linked_key.pop(key, None)
+    for key in HF_OMISSIBLE_FIELDS:
+        if linked_key.get(key) is None or (key == "ri_approximation" and linked_key[key] == "none"):
+            declared_key.pop(key, None)
+            linked_key.pop(key, None)
     return declared_key == linked_key
 
 
@@ -1361,18 +1372,50 @@ def kinetics_one_electron_hf_substitutions(
     return [] if len(exempt) == len(energies) else exempt
 
 
-def one_electron_hf_warning(
+_COULOMB_FIT_WITHOUT_EXCHANGE_FIT = frozenset({"rij", "rijonx", "rijcosx"})
+
+
+def one_electron_hf_warnings(
     substitutions: Sequence[Calculation], declared: LevelOfTheory, *, field: str
-) -> UploadWarning | None:
-    """The informational warning for linked one-electron Hartree-Fock energies accepted under ``declared``."""
+) -> list[UploadWarning]:
+    """The informational warnings for linked one-electron Hartree-Fock energies accepted under ``declared``.
+
+    The substitution itself, and one ``one_electron_hf_ri_approximation`` per Coulomb-fitting approximation a
+    substituted energy states (after the rule, the declared level's own): Coulomb fitting without a matching exchange
+    fit leaves a spurious self-interaction for one electron. RI-JK fits both with one basis and is exact there.
+    """
     if not substitutions:
-        return None
-    context: dict[str, object] = {
-        "declared_level_of_theory_ref": declared.public_ref,
-        "energy_calculation_refs": sorted({c.public_ref for c in substitutions}),
-        "cabs_singles_absent": "f12" in _method_key(declared),
-    }
-    return UploadWarning.from_code(field=field, code=W_ONE_ELECTRON_HF_SUBSTITUTION, context=context)
+        return []
+    refs = sorted({c.public_ref for c in substitutions})
+    warnings = [
+        UploadWarning.from_code(
+            field=field,
+            code=W_ONE_ELECTRON_HF_SUBSTITUTION,
+            context={
+                "declared_level_of_theory_ref": declared.public_ref,
+                "energy_calculation_refs": refs,
+                "cabs_singles_absent": "f12" in _method_key(declared),
+            },
+        )
+    ]
+    by_ri: dict[str, set[str]] = {}
+    for calc in substitutions:
+        ri = getattr(calc.lot.ri_approximation, "value", calc.lot.ri_approximation)
+        if ri in _COULOMB_FIT_WITHOUT_EXCHANGE_FIT:
+            by_ri.setdefault(ri, set()).add(calc.public_ref)
+    for ri, ri_refs in sorted(by_ri.items()):
+        warnings.append(
+            UploadWarning.from_code(
+                field=field,
+                code=W_ONE_ELECTRON_HF_RI_APPROXIMATION,
+                context={
+                    "declared_level_of_theory_ref": declared.public_ref,
+                    "energy_calculation_refs": sorted(ri_refs),
+                    "ri_approximation": ri,
+                },
+            )
+        )
+    return warnings
 
 
 #: ``reason`` values on a spin-treatment ``kinetics_energy_level_contradiction`` (closed; no depositor text).
@@ -1569,9 +1612,11 @@ def assert_kinetics_energy_level_consistency(
 
 __all__ = [
     "CORRELATION_ONLY_QUALIFIERS",
+    "HF_OMISSIBLE_FIELDS",
     "W_COMPOSITE_FREQUENCY_LEVEL_DIFFERS",
     "W_COMPOSITE_ROLE_ON_NON_COMPOSITE",
     "W_KINETICS_ENERGY_LEVEL_CONTRADICTION",
+    "W_ONE_ELECTRON_HF_RI_APPROXIMATION",
     "W_ONE_ELECTRON_HF_SUBSTITUTION",
     "W_STATMECH_ENERGY_LEVEL_AMBIGUOUS",
     "W_STATMECH_ENERGY_LEVEL_CONTRADICTION",
@@ -1603,6 +1648,6 @@ __all__ = [
     "kinetics_spin_facts",
     "level_spin_value",
     "one_electron_calculation_ids",
-    "one_electron_hf_warning",
+    "one_electron_hf_warnings",
     "role_calc_infos",
 ]

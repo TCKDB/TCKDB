@@ -154,6 +154,7 @@ REGISTER_ENTRY: dict[str, int] = {
     "scf_stability_source_level_mismatch": 80,
     "hessian_method_refined": 82,
     "one_electron_hf_substitution": 83,
+    "one_electron_hf_ri_approximation": 97,
     "conformer_basin_wide": 84,
     "output_log_not_fully_read": 85,
     "network_solve_energy_grid_not_stated": 89,

@@ -20,6 +20,7 @@ from app.db.models.common import (
     CalculationType,
     KineticsCalculationRole,
     ReactionRole,
+    RiApproximation,
     ScientificOriginKind,
     SubmissionRecordType,
 )
@@ -60,7 +61,7 @@ from app.services.calculation_levels import (
     kinetics_spin_facts,
     level_spin_value,
     one_electron_calculation_ids,
-    one_electron_hf_warning,
+    one_electron_hf_warnings,
 )
 from app.services.calculation_ownership import (
     W_KINETICS_INTERPRETATION_CONFORMER_SELECTION_OWNER_MISMATCH,
@@ -149,7 +150,8 @@ def _calculations_at_declared_level(
     ).all()
     scheme_ids = declared_scheme_level_ids(session, [lot_id, *{c.lot_id for c in candidates}])
     matching = [c for c in candidates if kinetics_level_fields_match(declared, c.lot, scheme_ids=scheme_ids)]
-    if not matching:
+    substituted = not matching
+    if substituted:
         # A one-electron species' Hartree-Fock calculation stands in only when nothing matches exactly.
         one_electron = one_electron_calculation_ids(session, [c.id for c in candidates])
         matching = [
@@ -158,9 +160,17 @@ def _calculations_at_declared_level(
             if c.id in one_electron
             and kinetics_level_fields_match(declared, c.lot, scheme_ids=scheme_ids, one_electron=True)
         ]
+
+    def prefer_exact_integrals(calcs: list[Calculation]) -> list[Calculation]:
+        # Exact integrals are preferred to an RI approximation on one electron, among the spin-eligible.
+        if not substituted:
+            return calcs
+        exact_integrals = [c for c in calcs if c.lot.ri_approximation in (None, RiApproximation.none)]
+        return exact_integrals or calcs
+
     spin = level_spin_value(declared)
     if spin is None:
-        return [c for c in matching if c.lot_id == lot_id] or matching
+        return prefer_exact_integrals([c for c in matching if c.lot_id == lot_id] or matching)
     facts = kinetics_spin_facts(session, [c.id for c in matching])
     exact = [c for c in matching if level_spin_value(c.lot) == spin]
     eligible = [
@@ -168,7 +178,7 @@ def _calculations_at_declared_level(
         for c in matching
         if c in exact or kinetics_closed_shell_exempt(*_exempt_args(c, facts))
     ]
-    return exact or eligible
+    return prefer_exact_integrals(exact or eligible)
 
 
 def _exempt_args(calc: Calculation, facts: dict) -> tuple[int | None, str | None, float | None]:
@@ -1195,13 +1205,13 @@ def persist_kinetics_upload(
                     raise violation
                 unlinked_reason = "contradiction"
             else:
-                substitution = one_electron_hf_warning(
-                    kinetics_one_electron_hf_substitutions([calc for calc, _role in links], lot),
-                    lot,
-                    field="energy_level_of_theory",
+                warning_sink.extend(
+                    one_electron_hf_warnings(
+                        kinetics_one_electron_hf_substitutions([calc for calc, _role in links], lot),
+                        lot,
+                        field="energy_level_of_theory",
+                    )
                 )
-                if substitution is not None:
-                    warning_sink.append(substitution)
         if unlinked_reason is not None:
             links = []
             warning_sink.append(

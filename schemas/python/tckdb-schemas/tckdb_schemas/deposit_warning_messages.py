@@ -384,6 +384,13 @@ RENDERED: dict[str, str] = {
         "level was accepted for it. If the declared level is an F12 method, the CABS singles correction that F12 "
         "methods add to the reference energy is absent from that participant's energy."
     ),
+    "one_electron_hf_ri_approximation": (
+        "The Hartree-Fock energy of a one-electron participant linked to this record was computed with the same "
+        "integral approximation as the declared level. For one electron, fitting the Coulomb integrals without a "
+        "matching exchange fit (RI-J, or chain-of-spheres exchange) leaves a spurious self-interaction that exact "
+        "integrals cancel: about 0.7 mEh for a hydrogen atom with RIJCOSX in a triple-zeta F12 basis, and less "
+        "for RI-J with exact exchange. Exact integrals are recommended for a one-electron Hartree-Fock energy."
+    ),
     "applied_energy_correction_note_not_stored": (
         "A correction for this entry, scheme and role was already recorded, so this deposit was linked to it "
         "and the note sent with it was not stored. The stored note, if any, was kept."
@@ -1619,6 +1626,26 @@ def _one_electron_hf(context: Mapping[str, Any]) -> str | None:
     return sentence
 
 
+_COULOMB_FIT_TOKENS = frozenset({"rij", "rijcosx", "rijonx"})
+
+
+def _one_electron_hf_ri(context: Mapping[str, Any]) -> str | None:
+    refs = context.get("energy_calculation_refs")
+    ri = context.get("ri_approximation")
+    if not isinstance(refs, list) or not refs or ri not in _COULOMB_FIT_TOKENS:
+        return None
+    one = len(refs) == 1
+    subject = "a one-electron participant" if one else f"{len(refs)} one-electron participants"
+    return (
+        f"The Hartree-Fock {'energy' if one else 'energies'} of {subject} "
+        f"linked to this record {'was' if one else 'were'} computed with the integral approximation {ri}, which the "
+        "declared level also states. For one electron, fitting the Coulomb integrals without a matching exchange fit "
+        "(RI-J, or chain-of-spheres exchange) leaves a spurious self-interaction that exact integrals cancel: about "
+        "0.7 mEh for a hydrogen atom with RIJCOSX in a triple-zeta F12 basis, and less for RI-J with exact exchange. "
+        "Exact integrals are recommended for a one-electron Hartree-Fock energy."
+    )
+
+
 def _lennard_jones_not_linked(context: Mapping[str, Any]) -> str | None:
     count = _int(context.get("species_not_linked"))
     if count is None or count < 1:
@@ -2194,6 +2221,7 @@ _WITH_CONTEXT: dict[str, Any] = {
     "literature_year_mismatch": _literature_year,
     "energy_level_stored_without_source_calculations": _level_without_sources,
     "one_electron_hf_substitution": _one_electron_hf,
+    "one_electron_hf_ri_approximation": _one_electron_hf_ri,
     "missing_tunneling_application_evidence": _tunneling,
     "missing_energy_correction_scheme_software": _scheme_software,
     "level_of_theory_method_names_correction_table": _method_table,
@@ -2318,6 +2346,7 @@ def _closed_values(key: str, code: str) -> Any:
         "tunneling_model": frozenset({"wigner", "eckart", "sct", "other"}),
         "program": _OUTPUT_LOG_PROGRAM,
         "not_read": frozenset(OUTPUT_LOG_NOT_READ),
+        "ri_approximation": _COULOMB_FIT_TOKENS,
     }
     if key in static:
         return static[key]
