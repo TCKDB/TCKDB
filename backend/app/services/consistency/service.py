@@ -10,6 +10,7 @@ from app.services.consistency.hess import compare_hess
 from app.services.consistency.isotope_identity import compare_isotope_identity
 from app.services.consistency.kinetics import compare_kinetics
 from app.services.consistency.kirchhoff import compare_kirchhoff
+from app.services.consistency.record_checks import outcome_of_result
 from app.services.consistency.thermo import compare_thermo
 from app.services.consistency.wide_basin import compare_wide_basin
 
@@ -86,7 +87,7 @@ def compare(session, *, check, target_ref, comparison_thermo_ref=None, reverse_k
 def invoke(session, *, commit=False, **request):
     """Dry-run by default; commit=True stages one append for caller transaction control."""
     result = compare(session, **request)
-    row = record_result(session, result) if commit else None
+    row = record_result(session, result, outcome=outcome_of_result(result)) if commit else None
     return result, row
 
 

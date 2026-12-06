@@ -20,6 +20,8 @@ const CASES: Array<[string, Record<string, unknown>]> = [
     ["SubmissionMachineReviewOverviewRead", fx.overviewRow()],
     ["ReviewQueueRecordRead", fx.reviewQueueRecord()],
     ["ReviewQueueMachineFindingsRead", fx.machineFindings()],
+    ["ReviewQueueDepositWarningRead", fx.depositWarning()],
+    ["ScientificCheckResultRead", fx.scientificCheck()],
     ["MachineReviewRecordSummary", fx.summary()],
     ["SubmissionMachineReviewLatestRunRead", (fx.overviewRow().machine_review as { latest_run: Record<string, unknown> }).latest_run],
     ["SubmissionMachineReviewStateRead", fx.overviewRow().machine_review as Record<string, unknown>],

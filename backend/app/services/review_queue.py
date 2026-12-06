@@ -105,7 +105,8 @@ scan of the table) and resolving all of their containers in the same
 grouped-by-type batches :func:`app.services.record_containers.
 resolve_record_containers` already uses elsewhere on this route. The one
 step bounded by the FULL filtered set rather than the page is that resolve;
-the formula/facet lookup below it only ever touches the page's own subjects.
+the formula/facet lookup below it only ever touches the page's own subjects. ``order=flagged_first`` adds two
+key-only statements over the same filtered set.
 Measured against the seed data this module's tests build (dozens of rows
 across a dozen distinct types), the whole call resolves in a small, fixed
 number of grouped queries -- see
@@ -128,6 +129,7 @@ from app.api.error_contract import CodedValueError
 from app.db.models.common import (
     ReactionRole,
     RecordReviewStatus,
+    ReviewQueueOrder,
     SpeciesEntryStateKind,
     StationaryPointKind,
     StereoResolution,
@@ -144,6 +146,7 @@ from app.db.models.transition_state import TransitionStateEntry
 from app.services.evidence_basis import APPROVABLE_BASES, PRODUCT_RECORD_TYPES
 from app.services.record_containers import RecordContainer, resolve_record_containers
 from app.services.record_refs import resolve_record_public_refs
+from app.services.review_queue_signals import flagged_keys, is_flagged
 from app.services.scientific_read.common import molecular_formula_expr
 from app.services.scientific_read.species_identity import (
     ENTRY_FACET_COLUMNS,
@@ -479,6 +482,21 @@ def _resolve_reaction_entry_chemistry(
     return result
 
 
+def _flagged_first(
+    groups: "OrderedDict[SubjectKey, list[RecordReview]]",
+    flags: tuple[set[tuple[SubmissionRecordType, int]], set[tuple[SubmissionRecordType, int]]],
+) -> "OrderedDict[SubjectKey, list[RecordReview]]":
+    """``groups`` with each subject's flagged rows first and the flagged subjects first; both sorts are stable."""
+    warned, found = flags
+
+    def flagged(row: RecordReview) -> bool:
+        key = (row.record_type, row.record_id)
+        return is_flagged(key in warned, key in found, row.evidence_gaps)
+
+    ordered = OrderedDict((key, sorted(rows, key=lambda row: not flagged(row))) for key, rows in groups.items())
+    return OrderedDict(sorted(ordered.items(), key=lambda item: not any(flagged(row) for row in item[1])))
+
+
 def list_review_queue(
     session: Session,
     *,
@@ -488,6 +506,7 @@ def list_review_queue(
     record_type: Optional[SubmissionRecordType] = None,
     submission_id: Optional[int] = None,
     reference: bool = False,
+    order: ReviewQueueOrder = ReviewQueueOrder.default,
 ) -> ReviewQueueResult:
     """Page the review queue by subject.
 
@@ -499,6 +518,10 @@ def list_review_queue(
     ``limit``/``offset`` count SUBJECTS, never records -- a caller asking
     for subjects 0-9 gets every record under all ten, however many that is.
     A page never splits one subject's records across its own boundary.
+
+    ``order=flagged_first`` lists the subjects that have a flagged record first, and a subject's flagged records
+    first, keeping the default order within each group; the totals do not change. A record is flagged by
+    :func:`app.services.review_queue_signals.is_flagged`.
 
     **What this does NOT promise: that paging is a stable walk.** The
     subject order is recomputed fresh on every call from whatever matches
@@ -576,6 +599,9 @@ def list_review_queue(
     for row in all_rows:
         key = _subject_key_for(row, refs=refs, containers=containers)
         groups.setdefault(key, []).append(row)
+
+    if order is ReviewQueueOrder.flagged_first:
+        groups = _flagged_first(groups, flagged_keys(session, *filters, is_reference if reference else not_(is_reference)))
 
     subject_total = len(groups)
     record_total = len(all_rows)

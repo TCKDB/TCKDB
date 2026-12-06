@@ -6,8 +6,8 @@ splits it, because any automatic cut would put back either an arbitrary threshol
 deposition.
 
 This check is how the report reaches a curator. It is advisory -- one append-only
-``record_machine_review`` row a curator may read, no status, selection, trust or approval effect, nothing rewritten.
-It reads only what the group stores about itself (``basin_is_clique``, ``basin_span_deg``), which the upload path and
+``record_machine_review`` row a curator may read (written on request and whenever a deposit is stored), no status,
+selection, trust or approval effect, nothing rewritten. It reads only what the group stores about itself (``basin_is_clique``, ``basin_span_deg``), which the upload path and
 the recompute derive from the group's defining members; it does not compare structures again.
 
 What is judged: a group with at least one defining member (``basin_is_clique`` not NULL). A group of partly

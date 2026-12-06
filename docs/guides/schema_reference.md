@@ -3002,6 +3002,8 @@ the gap.
 | `findings_json` | JSONB | no | []'::jsonb | — | — | not documented |
 | `model` | VARCHAR(128) | yes | — | — | — | not documented |
 | `provider` | VARCHAR(128) | yes | — | — | — | not documented |
+| `check_outcome` | ScientificCheckOutcome (enum) | yes | — | — | `passed`, `finding`, `not_judged`, `not_run` | not documented |
+| `check_code` | TEXT | yes | — | — | — | not documented |
 | `context_hash` | VARCHAR(64) | no | — | — | — | not documented |
 | `context_schema_version` | INTEGER | no | — | — | — | not documented |
 | `prompt_name` | VARCHAR(128) | no | — | — | — | not documented |
@@ -3015,6 +3017,8 @@ the gap.
 
 **Check constraints:**
 
+- `ck_record_machine_review_check_outcome_from_scientific_check`: `check_outcome IS NULL OR provider = 'tckdb.scientific_checks'`
+- `ck_record_machine_review_check_outcome_with_code`: `(check_outcome IS NULL) = (check_code IS NULL)`
 - `ck_record_machine_review_context_hash_len`: `char_length(context_hash) = 64`
 - `ck_record_machine_review_findings_json_is_array`: `jsonb_typeof(findings_json) = 'array'`
 - `ck_record_machine_review_versions_in_range`: `context_schema_version >= 1 AND prompt_version >= 0 AND rubric_version >= 0`

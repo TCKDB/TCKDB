@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.201.0 - 2026-12-06
+
+- No model changes. The review queue read gains `deposit_warnings`, `scientific_checks` and `flagged` per record and an `order` option; no producer field changed.
+
 ## 0.200.0 - 2026-12-06
 
 - No model changes. `RotorFacts.rotor_scans` counts only the succeeded rotor scans the deposit carries for the species; a failed or skipped scan does not count, and `delocalised_scans` counts within those.

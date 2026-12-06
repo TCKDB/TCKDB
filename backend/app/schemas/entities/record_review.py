@@ -21,6 +21,7 @@ from app.schemas.common import (
     TimestampedCreatedByReadSchema,
 )
 from app.schemas.reads.evidence_gaps import EvidenceGapRead, evidence_gap_reads
+from app.schemas.reads.scientific_check_results import ScientificCheckResultRead
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
 
 
@@ -252,10 +253,42 @@ class ReviewQueueMachineFindingsRead(SchemaBase):
     open_task_ids: list[int] = Field(default_factory=list)
 
 
+class ReviewQueueDepositWarningRead(SchemaBase):
+    """One deposit warning on a queue record, in TCKDB's words: rendered from the code, never the depositor's text."""
+
+    code: str = Field(description="The warning's machine-readable code. Match on this, never on message.")
+    message: str = Field(description="TCKDB's sentence for the code and the values that triggered it.")
+    field: str = Field(
+        description="The payload path the warning is about, with every depositor key replaced by [*]."
+    )
+    register_entry: int | None = Field(
+        default=None, description="The scientific check register entry number of the code, when it has one."
+    )
+
+
 class ReviewQueueRecordRead(RecordReviewRead):
-    """A queue record: the review row plus its machine-review summary."""
+    """A queue record: the review row plus its machine-review summary, deposit warnings and check results."""
 
     machine_findings: ReviewQueueMachineFindingsRead
+    deposit_warnings: list[ReviewQueueDepositWarningRead] = Field(
+        description=(
+            "The deposit warnings that are current on this record, each in TCKDB's words. Empty for a record "
+            "with none. A warning has no severity: every current one counts."
+        )
+    )
+    scientific_checks: list[ScientificCheckResultRead] = Field(
+        description=(
+            "The latest result of each single-record scientific check that applies to this record's type. A "
+            "check that has no stored result reads not_run with code never_run. Empty for a record type no "
+            "check applies to."
+        )
+    )
+    flagged: bool = Field(
+        description=(
+            "True when the record has a current deposit warning, a scientific check that found a disagreement, "
+            "or a named evidence gap. It is what order=flagged_first lists first."
+        )
+    )
 
 
 class ReviewQueueSubjectRead(SchemaBase):

@@ -373,6 +373,7 @@ def recheck_records(
     reviews = lock_reviews(session, keys)
     before = {review.id: review.evidence_basis for review in reviews}
     changed = stamp_evidence_basis(session, reviews, losses=losses)
+    _run_record_checks(session, keys)
     if transitions is not None:
         transitions.extend(
             BasisTransition(review.record_type, review.record_id, before[review.id], review.evidence_basis)
@@ -380,6 +381,16 @@ def recheck_records(
             if review.evidence_basis is not before[review.id]
         )
     return changed
+
+
+def _run_record_checks(session: Session, keys: list[tuple[SubmissionRecordType, int]]) -> None:
+    """Run the single-record scientific checks on the rechecked records; never raises."""
+    try:
+        from app.services.consistency.record_checks import run_record_checks
+
+        run_record_checks(session, keys)
+    except Exception:
+        logger.exception("the scientific checks of a recheck did not run; the recheck stands")
 
 
 def keep_rechecked_basis(session: Session) -> None:
