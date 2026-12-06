@@ -82,7 +82,8 @@ def _scalar(engine, sql: str, **params):
 
 def _stopped_world(engine, *, cited: bool = False) -> dict:
     """A network and a never-approved computed solve as the revision before ``e8c4a2f6d1b7`` stored it."""
-    # The application writes the world and reads the review column a later revision adds; it is dropped again below.
+    # Stands in for the release before the evidence-gaps revision, which wrote this world: the application now reads
+    # ``record_review.evidence_gaps``, a column only a later revision adds, so it is added here and dropped again below.
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE record_review ADD COLUMN evidence_gaps text[]"))
     with Session(engine) as session, session.begin():

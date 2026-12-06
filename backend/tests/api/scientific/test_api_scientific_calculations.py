@@ -204,6 +204,7 @@ def test_detail_default_response_carries_summaries_and_review(
         record_type=SubmissionRecordType.calculation,
         record_id=calc.id,
         status=RecordReviewStatus.approved,
+        store_energy=False,
     )
 
     resp = client.get(f"/api/v1/scientific/calculations/{calc.public_ref}")
