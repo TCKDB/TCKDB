@@ -424,8 +424,8 @@ def read_approval_sample(
 ) -> SubmissionApprovalSampleRead:
     """Curator/admin: the records approving this submission requires checked, why, and which are checked.
 
-    Before an approval has stored its sample the records are judged as they stand now and ``recorded`` is false;
-    afterwards the stored sample is returned.
+    While no sample is stored (not yet approved, or approved before samples were stored) the records are judged as
+    they stand now and ``recorded`` is false; once an approval has stored one, the stored sample is returned.
     """
     submission = get_submission(session, submission_id)
     return _approval_sample_read(stored_sample(session, submission) or approval_sample(session, submission))

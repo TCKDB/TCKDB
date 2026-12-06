@@ -3,7 +3,9 @@
 A submission of fewer than :data:`FULL_REVIEW_BELOW` records is reviewed in full. A larger one needs every flagged
 record checked, and a fixed sample of the rest: ``min(U, max(SAMPLE_FLOOR, ceil(sqrt(U))))`` of the ``U`` unflagged
 records, the first ones by :func:`order_key`. Flagged is :func:`app.services.review_queue_signals.is_flagged`, the
-queue's own rule. A record is checked by :func:`app.services.record_review.mark_record_checked`.
+queue's own rule. A record is checked by :func:`app.services.record_review.mark_record_checked`; a flagged record
+counts as checked only when its latest check is not older than its newest flagging signal
+(:func:`app.services.review_queue_signals.flag_times`).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from app.db.models.submission import Submission, SubmissionAuditEvent
 from app.db.models.submission_approval_sample import SubmissionApprovalSample, SubmissionApprovalSampleRecord
 from app.services.record_refs import resolve_record_public_refs
 from app.services.record_review import latest_checks
-from app.services.review_queue_signals import flagged_among
+from app.services.review_queue_signals import flag_times
 
 #: A submission with fewer reviewable records than this is reviewed in full.
 FULL_REVIEW_BELOW = 20
@@ -101,10 +103,16 @@ class ApprovalSample:
 def choose_required(
     submission_ref: str, candidates: list[Candidate]
 ) -> tuple[ApprovalSampleRule, list[tuple[Candidate, ApprovalSampleReason]]]:
-    """The rule that applies to ``candidates`` and the records it requires, flagged first and then in sample order."""
+    """The rule that applies to ``candidates`` and the records it requires, flagged first and then in sample order.
+
+    Below :data:`FULL_REVIEW_BELOW` every record is required, in type and key order; a flagged one keeps the reason
+    ``flagged``.
+    """
     if len(candidates) < FULL_REVIEW_BELOW:
         ordered = sorted(candidates, key=lambda c: (c.record_type.value, c.record_key))
-        return ApprovalSampleRule.full_review, [(c, ApprovalSampleReason.full_review) for c in ordered]
+        return ApprovalSampleRule.full_review, [
+            (c, ApprovalSampleReason.flagged if c.flagged else ApprovalSampleReason.full_review) for c in ordered
+        ]
     flagged = sorted((c for c in candidates if c.flagged), key=lambda c: (c.record_type.value, c.record_key))
     unflagged = sorted(
         (c for c in candidates if not c.flagged),
@@ -125,20 +133,17 @@ def approval_sample(session: Session, submission: Submission) -> ApprovalSample:
         )
     )
     refs = resolve_record_public_refs(session, keys)
-    flagged = flagged_among(session, keys)
+    flagged = flag_times(session, keys)
     candidates = [Candidate(key[0], key[1], refs.get(key), key in flagged) for key in keys]
     rule, chosen = choose_required(submission.public_ref, candidates)
     checks = latest_checks(session, [(c.record_type, c.record_id) for c, _ in chosen])
-    required = [
-        RequiredRecord(
-            c.record_type,
-            c.record_id,
-            c.record_ref,
-            reason,
-            *checks.get((c.record_type, c.record_id), (None, None)),
-        )
-        for c, reason in chosen
-    ]
+    required = []
+    for c, reason in chosen:
+        key = (c.record_type, c.record_id)
+        checked_by, checked_at = checks.get(key, (None, None))
+        if checked_at is not None and key in flagged and checked_at < flagged[key]:
+            checked_by = checked_at = None
+        required.append(RequiredRecord(c.record_type, c.record_id, c.record_ref, reason, checked_by, checked_at))
     return ApprovalSample(
         submission_ref=submission.public_ref,
         recorded=False,
@@ -146,7 +151,7 @@ def approval_sample(session: Session, submission: Submission) -> ApprovalSample:
         reviewable_count=len(candidates),
         flagged_count=len(flagged),
         unflagged_count=len(candidates) - len(flagged),
-        sample_size=sample_size(len(candidates) - len(flagged)),
+        sample_size=sample_size(len(candidates) - len(flagged)) if rule is ApprovalSampleRule.flagged_and_sample else 0,
         full_review_below=FULL_REVIEW_BELOW,
         sample_floor=SAMPLE_FLOOR,
         seed_basis=submission.public_ref,

@@ -67466,7 +67466,7 @@
       },
       "SubmissionApprovalSampleRead": {
         "additionalProperties": false,
-        "description": "The records a whole-submission approval requires checked, and the rule and seed that chose them.\n\n``recorded`` is false while the submission is not yet approved: the sample is computed from the records as they\nstand. Once an approval has stored its sample, the stored rows are read back and ``recorded`` is true.",
+        "description": "The records a whole-submission approval requires checked, and the rule and seed that chose them.\n\n``recorded`` is false whenever no sample is stored: the submission is not yet approved, or it was approved before\nsamples were stored. The sample is then computed from the records as they stand. Once an approval has stored its\nsample, the stored rows are read back and ``recorded`` is true. ``sample_size`` is how many unflagged records were\nsampled; it is 0 under ``full_review``, where no sample is drawn and every record is required.",
         "properties": {
           "flagged_count": {
             "title": "Flagged Count",
@@ -125313,7 +125313,7 @@
     },
     "/api/v1/submissions/{submission_id}/approval-sample": {
       "get": {
-        "description": "Curator/admin: the records approving this submission requires checked, why, and which are checked.\n\nBefore an approval has stored its sample the records are judged as they stand now and ``recorded`` is false;\nafterwards the stored sample is returned.",
+        "description": "Curator/admin: the records approving this submission requires checked, why, and which are checked.\n\nWhile no sample is stored (not yet approved, or approved before samples were stored) the records are judged as\nthey stand now and ``recorded`` is false; once an approval has stored one, the stored sample is returned.",
         "operationId": "read_approval_sample_api_v1_submissions__submission_id__approval_sample_get",
         "parameters": [
           {

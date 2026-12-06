@@ -3635,6 +3635,7 @@ the gap.
 
 - `ck_submission_approval_sample_counts_add_up`: `reviewable_count = flagged_count + unflagged_count`
 - `ck_submission_approval_sample_counts_not_negative`: `reviewable_count >= 0 AND flagged_count >= 0 AND unflagged_count >= 0 AND sample_size >= 0 AND full_review_below >= 0 AND sample_floor >= 0`
+- `ck_submission_approval_sample_full_review_draws_no_sample`: `rule <> 'full_review' OR sample_size = 0`
 - `ck_submission_approval_sample_rule_matches_threshold`: `(rule = 'full_review') = (reviewable_count < full_review_below)`
 - `ck_submission_approval_sample_sample_within_unflagged`: `sample_size <= unflagged_count`
 

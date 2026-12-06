@@ -347,8 +347,10 @@ class SubmissionApprovalSampleRequiredRecordRead(SchemaBase):
 class SubmissionApprovalSampleRead(SchemaBase):
     """The records a whole-submission approval requires checked, and the rule and seed that chose them.
 
-    ``recorded`` is false while the submission is not yet approved: the sample is computed from the records as they
-    stand. Once an approval has stored its sample, the stored rows are read back and ``recorded`` is true.
+    ``recorded`` is false whenever no sample is stored: the submission is not yet approved, or it was approved before
+    samples were stored. The sample is then computed from the records as they stand. Once an approval has stored its
+    sample, the stored rows are read back and ``recorded`` is true. ``sample_size`` is how many unflagged records were
+    sampled; it is 0 under ``full_review``, where no sample is drawn and every record is required.
     """
 
     submission_ref: str

@@ -140,6 +140,39 @@ def test_a_sample_whose_counts_disagree_is_refused(scratch_db):
         )
 
 
+def test_a_full_review_sample_that_states_a_sample_size_is_refused(scratch_db):
+    engine, env = scratch_db
+    _alembic("upgrade", REVISION, env)
+    with engine.begin() as conn:
+        user = conn.execute(text("INSERT INTO app_user (username, role) VALUES ('u', 'curator') RETURNING id")).scalar_one()
+        submission = conn.execute(
+            text(
+                "INSERT INTO submission (submission_kind, status, created_by, title) "
+                "VALUES ('thermo', 'pending', :u, 't') RETURNING id"
+            ),
+            {"u": user},
+        ).scalar_one()
+        events = [
+            conn.execute(
+                text(
+                    "INSERT INTO submission_audit_event (submission_id, event_kind, actor_kind) "
+                    "VALUES (:s, 'curator_approved', 'curator') RETURNING id"
+                ),
+                {"s": submission},
+            ).scalar_one()
+            for _ in range(2)
+        ]
+    insert = (
+        "INSERT INTO submission_approval_sample (submission_id, audit_event_id, rule, reviewable_count, "
+        "flagged_count, unflagged_count, sample_size, full_review_below, sample_floor, seed_basis, order_rule, "
+        "approved_by) VALUES (:s, :e, 'full_review', 5, 0, 5, :n, 20, 5, 'x', 'y', :u)"
+    )
+    with pytest.raises(DBAPIError, match="full_review_draws_no_sample"), engine.begin() as conn:
+        conn.execute(text(insert), {"s": submission, "e": events[0], "u": user, "n": 5})
+    with engine.begin() as conn:
+        conn.execute(text(insert), {"s": submission, "e": events[1], "u": user, "n": 0})
+
+
 def test_downgrade_stops_while_a_checked_event_exists(scratch_db):
     engine, env = scratch_db
     _alembic("upgrade", REVISION, env)

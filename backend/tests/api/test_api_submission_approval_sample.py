@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
@@ -10,14 +12,17 @@ from tckdb_schemas.upload_warning import UploadWarning
 from app.db.models.common import (
     RecordReviewEventKind,
     RecordReviewStatus,
+    ScientificCheckOutcome,
     SubmissionAuditEventKind,
     SubmissionKind,
     SubmissionRecordType,
 )
+from app.db.models.record_machine_review import RecordMachineReviewRow
 from app.db.models.record_review import RecordReview, RecordReviewEvent
 from app.db.models.submission import Submission, SubmissionAuditEvent
 from app.db.models.submission_approval_sample import SubmissionApprovalSample, SubmissionApprovalSampleRecord
 from app.services.deposit_warnings import insert_record_warning
+from app.services.machine_review.query import SCIENTIFIC_CHECK_PROVIDER
 from app.services.record_review import ensure_record_review
 from app.services.submission import create_submission, link_record
 from tests.api.test_api_gapped_approval import _gapped_thermo, _submission
@@ -344,3 +349,123 @@ def test_a_refusal_entry_carries_only_type_ref_and_reason(
 
     assert refused.status_code == 409
     assert set(refused.json()["context"]["unchecked_records"][0]) == {"record_type", "record_ref", "reason"}
+
+
+def _finding(session, record_type, record_id) -> None:
+    session.add(RecordMachineReviewRow(
+        record_type=record_type, record_id=record_id, status="machine_screened_pass", findings_json=[],
+        model="gibbs_self_consistency", provider=SCIENTIFIC_CHECK_PROVIDER, context_hash="0" * 64,
+        context_schema_version=1, prompt_name="gibbs_self_consistency", prompt_version=1,
+        rubric_name="gibbs_self_consistency", rubric_version=1, reviewed_at=datetime(2026, 1, 1),
+        check_outcome=ScientificCheckOutcome.finding, check_code="gibbs_point_identity_broken",
+    ))
+    session.flush()
+
+
+def _thermo_submission(session, uploader_id: int, count: int, *, warned=(), found=(), gapped=()):
+    """A submission of ``count`` thermo records; the indexes in ``warned``, ``found`` and ``gapped`` carry that signal."""
+    submission = create_submission(session, created_by=uploader_id, submission_kind=SubmissionKind.thermo, title="t")
+    session.flush()
+    records = []
+    for index in range(count):
+        entry = make_species_entry(session, make_species(session))
+        thermo = (
+            make_thermo_scalar(session, species_entry=entry, thermodynamic_target_kind=None)
+            if index in gapped
+            else make_thermo_scalar(session, species_entry=entry)
+        )
+        ensure_record_review(session, record_type=T.thermo, record_id=thermo.id, submission_id=submission.id)
+        link_record(session, submission=submission, record_type=T.thermo, record_id=thermo.id)
+        session.flush()
+        if index in warned:
+            assert insert_record_warning(
+                session, submission_id=submission.id, record_type=T.thermo, record_id=thermo.id,
+                warning=UploadWarning.from_code(field="thermo", code="reaction_atom_map_absent"), written_by=uploader_id,
+            )
+        if index in found:
+            _finding(session, T.thermo, thermo.id)
+        records.append(thermo)
+    return submission, records
+
+
+def test_a_check_older_than_the_flag_is_refused_until_the_record_is_checked_again(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    submission, species = _species_submission(db_session, _api_test_user, 2)
+    for item in species:
+        review = db_session.scalar(
+            select(RecordReview).where(RecordReview.record_type == T.species, RecordReview.record_id == item.id)
+        )
+        db_session.add(RecordReviewEvent(
+            record_review_id=review.id, event_kind=RecordReviewEventKind.checked, actor_user_id=_api_curator_user,
+            created_at=datetime(2000, 1, 1),
+        ))
+    db_session.flush()
+    _warn(db_session, submission, species[0], _api_test_user)
+    login_as(_api_curator_user)
+
+    read = _sample(client, submission)
+    assert {e["record_ref"]: (e["reason"], e["checked"]) for e in read["required_records"]} == {
+        species[0].public_ref: ("flagged", False), species[1].public_ref: ("full_review", True),
+    }
+    refused = _approve(client, submission)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["context"]["unchecked_records"] == [
+        {"record_type": "species", "record_ref": species[0].public_ref, "reason": "flagged"}
+    ]
+
+    assert _check(client, "species", species[0].id).status_code == 200
+
+    assert _approve(client, submission).status_code == 200
+
+
+@pytest.mark.parametrize("count", [6, 24])
+def test_the_sample_read_flags_what_the_queue_flags(
+    client, db_session, login_as, _api_curator_user, _api_test_user, count
+):
+    submission, records = _thermo_submission(
+        db_session, _api_test_user, count, warned={0}, found={1}, gapped={2}
+    )
+    login_as(_api_curator_user)
+    queue = client.get("/api/v1/record-reviews/queue", params={"limit": 200, "include_reference": "true"})
+    assert queue.status_code == 200, queue.text
+    body = queue.json()
+    queued = {
+        r["record_id"]: r["flagged"]
+        for subject in [*body["subjects"], *(body["reference_subjects"] or [])]
+        for r in subject["records"]
+        if r["record_type"] == "thermo"
+    }
+    assert {records[0].id, records[1].id, records[2].id} == {i for i, flagged in queued.items() if flagged}
+    assert set(queued) == {r.id for r in records}
+
+    read = _sample(client, submission)
+
+    required = {e["record_id"]: e["reason"] for e in read["required_records"]}
+    assert {i for i, reason in required.items() if reason == "flagged"} == {i for i, flagged in queued.items() if flagged}
+    for record_id, reason in required.items():
+        assert (reason == "flagged") is queued[record_id]
+    assert read["flagged_count"] == 3
+    assert read["rule"] == ("full_review" if count < 20 else "flagged_and_sample")
+    if count >= 20:
+        assert read["sample_size"] == 5
+        assert sorted(set(required.values())) == ["flagged", "sampled"]
+    else:
+        assert read["sample_size"] == 0
+        assert sorted(set(required.values())) == ["flagged", "full_review"]
+
+
+def test_a_check_finding_alone_flags_a_record_of_a_large_submission(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    submission, records = _thermo_submission(db_session, _api_test_user, 22, found={7})
+    login_as(_api_curator_user)
+
+    read = _sample(client, submission)
+
+    assert (read["rule"], read["reviewable_count"], read["flagged_count"], read["unflagged_count"]) == (
+        "flagged_and_sample", 22, 1, 21,
+    )
+    assert read["required_records"][0]["record_ref"] == records[7].public_ref
+    assert read["required_records"][0]["reason"] == "flagged"
+    assert [e["reason"] for e in read["required_records"][1:]] == ["sampled"] * 5

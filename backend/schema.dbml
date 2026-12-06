@@ -4711,6 +4711,7 @@ Table submission_approval_sample {
   checks {
     `reviewable_count = flagged_count + unflagged_count` [name: 'ck_submission_approval_sample_counts_add_up']
     `reviewable_count >= 0 AND flagged_count >= 0 AND unflagged_count >= 0 AND sample_size >= 0 AND full_review_below >= 0 AND sample_floor >= 0` [name: 'ck_submission_approval_sample_counts_not_negative']
+    `rule <> 'full_review' OR sample_size = 0` [name: 'ck_submission_approval_sample_full_review_draws_no_sample']
     `(rule = 'full_review') = (reviewable_count < full_review_below)` [name: 'ck_submission_approval_sample_rule_matches_threshold']
     `sample_size <= unflagged_count` [name: 'ck_submission_approval_sample_sample_within_unflagged']
   }

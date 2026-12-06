@@ -79,6 +79,10 @@ def upgrade() -> None:
             "sample_size <= unflagged_count", name=op.f("ck_submission_approval_sample_sample_within_unflagged")
         ),
         sa.CheckConstraint(
+            "rule <> 'full_review' OR sample_size = 0",
+            name=op.f("ck_submission_approval_sample_full_review_draws_no_sample"),
+        ),
+        sa.CheckConstraint(
             "(rule = 'full_review') = (reviewable_count < full_review_below)",
             name=op.f("ck_submission_approval_sample_rule_matches_threshold"),
         ),

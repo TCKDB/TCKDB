@@ -31,6 +31,7 @@ class SubmissionApprovalSample(Base):
         ),
         CheckConstraint("reviewable_count = flagged_count + unflagged_count", name="counts_add_up"),
         CheckConstraint("sample_size <= unflagged_count", name="sample_within_unflagged"),
+        CheckConstraint("rule <> 'full_review' OR sample_size = 0", name="full_review_draws_no_sample"),
         CheckConstraint("(rule = 'full_review') = (reviewable_count < full_review_below)", name="rule_matches_threshold"),
         Index("ix_submission_approval_sample_submission_id", "submission_id"),
     )

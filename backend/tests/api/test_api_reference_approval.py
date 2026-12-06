@@ -16,6 +16,7 @@ from app.db.models.calculation import Calculation
 from app.db.models.common import (
     CalculationType,
     EvidenceBasis,
+    RecordReviewEventKind,
     RecordReviewStatus,
     StatmechCalculationRole,
     SubmissionAuditEventKind,
@@ -24,7 +25,9 @@ from app.db.models.common import (
     SubmissionStatus,
     ThermoTargetKind,
 )
+from app.db.models.record_review import RecordReviewEvent
 from app.db.models.submission import SubmissionAuditEvent
+from app.db.models.submission_approval_sample import SubmissionApprovalSample
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services.artifact_persistence import persist_artifact_batch
 from app.services.record_review import (
@@ -436,8 +439,6 @@ def test_submission_approval_is_409_when_nothing_it_links_is_approvable_and_writ
     submission = _submission(db_session, _api_test_user, [(T.statmech, no_output), (T.thermo, no_calculation)])
     status_before = submission.status
 
-    check_required_as_logged_in_user(client, client._db_session, submission.id)
-
     resp = client.post(f"/api/v1/submissions/{submission.id}/approve")
 
     assert resp.status_code == 409, resp.text
@@ -473,6 +474,8 @@ def test_submission_approval_is_409_when_nothing_it_links_is_approvable_and_writ
         )
         is None
     )
+    assert db_session.scalar(select(SubmissionApprovalSample.id)) is None
+    assert db_session.scalar(select(RecordReviewEvent.id).where(RecordReviewEvent.event_kind == RecordReviewEventKind.checked)) is None
 
 
 def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_was_left_out(
