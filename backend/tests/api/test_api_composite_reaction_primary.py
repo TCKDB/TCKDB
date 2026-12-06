@@ -32,7 +32,16 @@ def _composite_atom_payload() -> dict:
     calc["type"] = "composite"
     calc["level_of_theory"] = {"method": "CBS-QB3"}
     calc["composite_result"] = {"assembly": "program_run", "electronic_energy_hartree": energy}
-    atom["statmech"]["source_calculations"] = [{"calculation_key": calc["key"], "role": "composite"}]
+    # Every link that cited the single point cites the composite it became, and the energy level the atom's
+    # statmech and thermo declare is the level that composite ran at.
+    for block in ("statmech", "thermo"):
+        atom[block]["source_calculations"] = [{"calculation_key": calc["key"], "role": "composite"}]
+        atom[block]["energy_level_of_theory"] = dict(calc["level_of_theory"])
+    # The kinetics declare the level its energy calculations ran at, which the composite no longer shares.
+    for kinetics in payload["kinetics"]:
+        kinetics["source_calculations"] = [
+            link for link in kinetics["source_calculations"] if link["calculation_key"] != calc["key"]
+        ]
     return payload
 
 

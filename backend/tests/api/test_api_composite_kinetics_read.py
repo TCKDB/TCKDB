@@ -28,6 +28,15 @@ def _bundle(*, composite: bool) -> dict:
         ts_sp["level_of_theory"] = {"method": "CBS-QB3"}
         ts_sp["composite_result"] = {"assembly": "program_run", "electronic_energy_hartree": energy}
         ts_sp.pop("artifacts", None)
+        # The kinetics declare the level its energies ran at, which the reactants' and products' single points do not
+        # share with the composite: only the TS energy is cited.
+        for kinetics in payload["kinetics"]:
+            kinetics["energy_level_of_theory"] = dict(ts_sp["level_of_theory"])
+            kinetics["source_calculations"] = [
+                link
+                for link in kinetics["source_calculations"]
+                if link["role"] not in ("reactant_energy", "product_energy")
+            ]
     return payload
 
 

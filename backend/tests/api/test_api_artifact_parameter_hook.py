@@ -384,12 +384,21 @@ def test_a_link1_log_in_a_reaction_bundle_binds_and_the_artifacts_are_saved_in_t
     )
 
     payload = _reshape_reaction_atom_to_sp_only(_reaction_payload("rotor_scan_5"))
-    (conformer,) = _h_species(payload)["conformers"]
+    atom = _h_species(payload)
+    (conformer,) = atom["conformers"]
     conformer["calculation"].update(
         software_release={"name": "Gaussian", "version": "16"},
         level_of_theory={"method": "wB97XD", "basis": "def2-SVP"},
         artifacts=_link1_artifacts(log_first=True),
     )
+    # The atom's thermo and statmech declare the level its single point now ran at; the kinetics, whose energies
+    # all ran at the declared level of the other calculations, no longer cite it.
+    for block in ("statmech", "thermo"):
+        atom[block]["energy_level_of_theory"] = dict(conformer["calculation"]["level_of_theory"])
+    for kinetics in payload["kinetics"]:
+        kinetics["source_calculations"] = [
+            link for link in kinetics["source_calculations"] if link["calculation_key"] != conformer["calculation"]["key"]
+        ]
     resp = client.post("/api/v1/uploads/computed-reaction", json=payload)
     assert resp.status_code == 201, resp.text[:800]
     ids = {a.filename: a for a in db_session.scalars(select(CalculationArtifact))}
