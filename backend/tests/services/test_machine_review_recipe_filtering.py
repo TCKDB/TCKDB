@@ -20,7 +20,16 @@ from datetime import datetime
 import pytest
 from tckdb_schemas.fragments.version import VersionRef
 
-from app.services.consistency import gibbs, hess, isotope_identity, kinetics, kirchhoff, wide_basin
+from app.services.consistency import (
+    gibbs,
+    hess,
+    isotope_identity,
+    kinetics,
+    kinetics_outlier,
+    kirchhoff,
+    thermo_outlier,
+    wide_basin,
+)
 from app.services.consistency import thermo as thermo_check
 from app.services.consistency.core import AdvisoryResult, currency
 from app.services.consistency.service import invoke
@@ -51,10 +60,12 @@ from app.services.trust.rubrics import (
     GIBBS_SELF_CONSISTENCY,
     HESS_CONSISTENCY,
     ISOTOPE_IDENTITY_CONSISTENCY,
+    KINETICS_OUTLIER_COMPARISON,
     KIRCHHOFF_CONSISTENCY,
     RUBRICS,
     THERMO_CONSISTENCY,
     THERMO_KINETICS_CONSISTENCY,
+    THERMO_OUTLIER_COMPARISON,
     WIDE_BASIN_CONSISTENCY,
 )
 from tests.services._rubric_registry import bump, register_unrelated
@@ -89,6 +100,8 @@ _ADVISORY_RECIPES = {
     (kirchhoff.RUNNER, KIRCHHOFF_CONSISTENCY): VersionRef(name="kirchhoff_consistency", version=1),
     (wide_basin.RUNNER, WIDE_BASIN_CONSISTENCY): VersionRef(name="wide_basin_consistency", version=1),
     (cp.RUNNER, EXTERNAL_CP_COMPARISON): VersionRef(name="external_cp_comparison", version=1),
+    (thermo_outlier.RUNNER, THERMO_OUTLIER_COMPARISON): VersionRef(name="thermo_outlier_comparison", version=1),
+    (kinetics_outlier.RUNNER, KINETICS_OUTLIER_COMPARISON): VersionRef(name="kinetics_outlier_comparison", version=1),
 }
 
 
