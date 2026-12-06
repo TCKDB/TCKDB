@@ -267,6 +267,10 @@ PROFILE_ENTRIES = (
     "an energy profile is listed per transition-state ENTRY and per kinetics record citing an energy, records of the read, "
     "so the record floor decides which it lists; the calculations behind a point are evidence (badged, and withheld only when rejected or deprecated)"
 )
+USAGE_RECORDS = (
+    "the usage of a conformer lists the thermo records that state a target, which are records of the read, so the record "
+    "floor decides which it lists"
+)
 COMPARED_RECORDS = (
     "a relative-energy request compares conformer GROUPS, which are records, so the record floor decides the compared set; "
     "the observations and calculations inside a group are evidence and follow the evidence rule (step 5)"
@@ -283,6 +287,7 @@ KEEPS_THE_RECORD_FLOOR: dict[tuple[str, str], tuple[set[str], str]] = {
     ("GET", "/api/v1/scientific/export/ml/species.ndjson"): ({'calc', 'thm'}, ML_ENERGY_ROWS),
     ("GET", "/api/v1/scientific/export/ndjson"): ({'kin', 'thm', 'trn'}, EXPORTED_RECORDS),
     ("GET", "/api/v1/scientific/frequency-scale-factors/search"): ({'sm', 'tse'}, DERIVED),
+    ("GET", "/api/v1/scientific/species-entries/{species_entry_ref}/conformer-usage"): ({'thm'}, USAGE_RECORDS),
     ("GET", "/api/v1/scientific/reaction-entries/{reaction_entry_ref}/energy-profile"): ({'kin', 'tse'}, PROFILE_ENTRIES),
     ("GET", "/api/v1/scientific/level-of-theories/browse"): ({'calc'}, DERIVED),
     ("GET", "/api/v1/scientific/level-of-theories/search"): ({'calc'}, DERIVED),

@@ -199,7 +199,7 @@ def skew(db_session, rows, specs, *, set_created: Callable[[Any, datetime], None
 def review(db_session, seeded: Seeded) -> None:
     for (record_type, record_id), (status, _age) in zip(seeded.review_targets, seeded.specs, strict=True):
         if status is not RecordReviewStatus.not_reviewed:
-            set_review(db_session, record_type=record_type, record_id=record_id, status=status)
+            set_review(db_session, record_type=record_type, record_id=record_id, status=status, store_energy=False)
 
 
 def _value(seeded: Seeded, index: int, key: str) -> Any:

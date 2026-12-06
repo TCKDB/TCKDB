@@ -372,7 +372,13 @@ class World:
     def settle(self, *, entry: bool = True) -> None:
         """Apply the review statuses chosen so far (call after every child row of a calculation exists)."""
         for calc_id, status in list(self.pending.items()):
-            set_review(self.session, record_type=SubmissionRecordType.calculation, record_id=calc_id, status=status)
+            set_review(
+                self.session,
+                record_type=SubmissionRecordType.calculation,
+                record_id=calc_id,
+                status=status,
+                store_energy=False,
+            )
         self.pending.clear()
         if entry and self.entry_status is not None:
             set_review(

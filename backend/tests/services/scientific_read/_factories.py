@@ -434,6 +434,7 @@ def set_review(
     reviewed_by: int | None = None,
     note: str | None = None,
     log_approved_calculation: bool = True,
+    store_energy: bool = True,
 ) -> RecordReview:
     """Set a polymorphic RecordReview row for a record.
 
@@ -447,7 +448,8 @@ def set_review(
     ``log_approved_calculation`` attaches an output log to a calculation before
     it is approved, because an approved calculation is frozen and a product
     record approved after it could not be given one. Pass ``False`` for a
-    world that needs an approved calculation with no output log.
+    world that needs an approved calculation with no output log. ``store_energy=False`` leaves the calculation
+    without an energy it does not state, so a world that needs a null energy keeps it.
     """
     from tests.services.scientific_read._backing import (
         back_with_outputs,
@@ -465,7 +467,7 @@ def set_review(
         and status is RecordReviewStatus.approved
         and record_type is SubmissionRecordType.calculation
     ):
-        log_calculations(session, [record_id], energies=False)
+        log_calculations(session, [record_id], energies=store_energy)
     basis = stamped_basis(session, record_type, record_id)
 
     now = datetime.now(timezone.utc)
