@@ -1,6 +1,6 @@
 adaptive_levels: null
 arc_aec_yml_sha256: null
-arc_git_commit: 0743a9273186640a067e1540a8e693aad1a00636
+arc_git_commit: df24175bbc762d172917973f2c0d793c80b14097
 arc_version: 1.1.0
 arkane_git_commit: e6f47b425c9dc37ee65c072fac46c932aa265603
 arkane_level_of_theory:
@@ -99,16 +99,16 @@ cost_metrics:
       job_count: 1
       jobs_missing_time: 0
     orca:
-      core_hours: 1.3142
-      execution_time_hrs: 0.1103
-      job_count: 6
+      core_hours: 1.3275
+      execution_time_hrs: 0.1114
+      job_count: 7
       jobs_missing_time: 0
-  total_core_hours: 9.6748
-  total_execution_time_hrs: 0.7703
-  total_job_count: 47
-  wall_time_hrs: 0.5059
-datetime_completed: 2026-12-06 02:47
-datetime_started: 2026-12-06 02:17
+  total_core_hours: 9.6881
+  total_execution_time_hrs: 0.7714
+  total_job_count: 48
+  wall_time_hrs: 0.0753
+datetime_completed: 2026-12-06 22:32
+datetime_started: 2026-12-06 22:28
 freq_level:
   basis: def2tzvp
   method: wb97xd
@@ -129,30 +129,17 @@ opt_level:
   method_type: dft
   software: gaussian
 parser_evidence:
-  document_id: 48ca9583be5e43a7930b7345c1555839
+  document_id: 22175c7ece8144d69fd29de80018eacd
   path: parser_evidence.json
   schema_name: arc-parser-evidence
   schema_version: '1.0'
 project: rxn_210
 reactions:
-- atom_map:
-  - 3
-  - 2
-  - 1
-  - 7
-  - 8
-  - 5
-  - 4
-  - 6
-  - 0
-  atom_map_method: 'arc.mapping.driver.map_reaction (family: H_Abstraction)'
-  atom_map_product_labels:
-  - rxn_210_[H][H]
-  - rxn_210_C[CH2]
-  atom_map_reactant_labels:
-  - rxn_210_CC
-  - rxn_210_[H]
-  atom_map_source: inferred
+- atom_map: null
+  atom_map_method: null
+  atom_map_product_labels: null
+  atom_map_reactant_labels: null
+  atom_map_source: null
   family: H_Abstraction
   family_candidates:
   - dropped_by: null
@@ -161,21 +148,21 @@ reactions:
   family_tie: null
   identity_reaction: false
   kinetics:
-    A: 676699.0
+    A: 618772.0
     A_units: cm^3/(mol*s)
-    Ea: 26.6998
+    Ea: 28.4468
     Ea_units: kJ/mol
     T0_k: 1.0
     Tmax_k: 3000.0
     Tmin_k: 300.0
     atom_corrections_applied: true
-    comment: Fitted to 50 data points; dA = *|/ 1.48068, dn = +|- 0.0511239, dEa =
-      +|- 0.292363 kJ/mol
-    dA: 1.48068
-    dEa: 0.292363
+    comment: Fitted to 50 data points; dA = *|/ 1.49476, dn = +|- 0.0523562, dEa =
+      +|- 0.299411 kJ/mol
+    dA: 1.49476
+    dEa: 0.299411
     dEa_units: kJ/mol
-    dn: 0.0511239
-    n: 2.66141
+    dn: 0.0523562
+    n: 2.67244
     n_data_points: 50
     ts_validation: null
     tunneling: Eckart
@@ -2959,7 +2946,7 @@ species:
     freq: null
     opt: null
     sp: |-
-      !uHF hf cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno rijcosx defgrid3 uno tightscf
+      !uHF hf cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno defgrid3 uno tightscf
       !sp
       %scf
       MaxIter 999
@@ -3007,7 +2994,6 @@ species:
         keyword:
           dlpno_threshold: tightpno
           grid: defgrid3
-          rijcosx: rijcosx
           uno: uno
       auxiliary_basis: aug-cc-pvtz/c
       basis: cc-pvtz-f12
@@ -3025,15 +3011,15 @@ species:
   opt_converged: false
   opt_dipole_moment_debye: null
   opt_dipole_moment_density: null
-  opt_final_energy_hartree: -0.499243217697
+  opt_final_energy_hartree: -0.4999455685340001
   opt_final_settings: null
   opt_input: null
   opt_input_xyz: null
   opt_input_xyz_isotopes: null
-  opt_log: calcs/Species/rxn_210_[H]/sp_a3686/input.log
+  opt_log: calcs/Species/rxn_210_[H]/sp_a4323/input.log
   opt_n_steps: null
-  opt_route: uhf hf cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno rijcosx defgrid3
-    uno tightscf sp
+  opt_route: uhf hf cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno defgrid3 uno
+    tightscf sp
   original_label: null
   rotor_scans: []
   scf_reference:
@@ -3054,14 +3040,14 @@ species:
     MaxIter 999
     end
   sp_constraints: []
-  sp_energy_hartree: -0.499243217697
+  sp_energy_hartree: -0.4999455685340001
   sp_final_settings: null
-  sp_input: calcs/Species/rxn_210_[H]/sp_a3686/input.in
-  sp_log: calcs/Species/rxn_210_[H]/sp_a3686/input.log
-  sp_route: uhf hf cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno rijcosx defgrid3
-    uno tightscf sp
+  sp_input: calcs/Species/rxn_210_[H]/sp_a4323/input.in
+  sp_log: calcs/Species/rxn_210_[H]/sp_a4323/input.log
+  sp_route: uhf hf cc-pvtz-f12 aug-cc-pvtz/c cc-pvtz-f12-cabs tightpno defgrid3 uno
+    tightscf sp
   sp_spin_diagnostic:
-    log: calcs/Species/rxn_210_[H]/sp_a3686/input.log
+    log: calcs/Species/rxn_210_[H]/sp_a4323/input.log
     s_squared: 0.75
     s_squared_expected: 0.75
   sp_t1_diagnostic: null
@@ -3083,7 +3069,7 @@ species:
       method_type: wavefunction
       software: orca
     bond_corrections_applied: true
-    h298_kj_mol: 219.98575520860007
+    h298_kj_mol: 218.14160531900006
     nasa_high:
       coeffs:
       - 2.5
@@ -3091,7 +3077,7 @@ species:
       - -5.76228e-18
       - 2.40807e-21
       - -3.49383e-25
-      - 25712.8
+      - 25491.0
       - -0.461287
       tmax_k: 3000.0
       tmin_k: 814.225
@@ -3102,7 +3088,7 @@ species:
       - -3.97172e-18
       - 6.84608e-21
       - -3.52482e-24
-      - 25712.8
+      - 25491.0
       - -0.461287
       tmax_k: 814.225
       tmin_k: 10.0
@@ -3110,48 +3096,48 @@ species:
     standard_state_pressure_pa: 101325.0
     thermo_points:
     - cp_j_mol_k: 20.786180000000048
-      g_kj_mol: 185.60686223552432
-      h_kj_mol: 220.0242096416001
+      g_kj_mol: 183.7627123459243
+      h_kj_mol: 218.1800597520001
       s_j_mol_k: 114.7244913535859
       temperature_k: 300.0
     - cp_j_mol_k: 20.786179999999906
-      g_kj_mol: 173.8211065638634
-      h_kj_mol: 222.10282764160007
+      g_kj_mol: 171.9769566742634
+      h_kj_mol: 220.25867775200007
       s_j_mol_k: 120.70430269434165
       temperature_k: 400.0
     - cp_j_mol_k: 20.7861799999999
-      g_kj_mol: 161.51014328270102
-      h_kj_mol: 224.18144564160005
+      g_kj_mol: 159.66599339310102
+      h_kj_mol: 222.33729575200007
       s_j_mol_k: 125.34260471779804
       temperature_k: 500.0
     - cp_j_mol_k: 20.786180000000048
-      g_kj_mol: 148.78063959248158
-      h_kj_mol: 226.26006364160003
+      g_kj_mol: 146.93648970288157
+      h_kj_mol: 224.41591375200002
       s_j_mol_k: 129.1323734151974
       temperature_k: 600.0
     - cp_j_mol_k: 20.78618000000059
-      g_kj_mol: 122.3275518368375
-      h_kj_mol: 230.4172996416001
+      g_kj_mol: 120.48340194723754
+      h_kj_mol: 228.57314975200012
       s_j_mol_k: 135.11218475595322
       temperature_k: 800.0
     - cp_j_mol_k: 20.786180000015566
-      g_kj_mol: 94.82404886217435
-      h_kj_mol: 234.57453564161162
+      g_kj_mol: 92.97989897257439
+      h_kj_mol: 232.73038575201164
       s_j_mol_k: 139.75048677943727
       temperature_k: 1000.0
     - cp_j_mol_k: 20.786180000014607
-      g_kj_mol: 22.699789391170373
-      h_kj_mol: 244.96762564161918
+      g_kj_mol: 20.855639501570376
+      h_kj_mol: 243.12347575201917
       s_j_mol_k: 148.1785575002992
       temperature_k: 1500.0
     - cp_j_mol_k: 20.786180000014774
-      g_kj_mol: -52.95602204049184
-      h_kj_mol: 255.36071564162643
+      g_kj_mol: -54.80017193009181
+      h_kj_mol: 253.51656575202645
       s_j_mol_k: 154.15836884105912
       temperature_k: 2000.0
     - cp_j_mol_k: 20.7861800000157
-      g_kj_mol: -115.4003424506745
-      h_kj_mol: 263.67518764163253
+      g_kj_mol: -117.24449234027448
+      h_kj_mol: 261.83103775203256
       s_j_mol_k: 157.94813753846125
       temperature_k: 2400.0
     tmax_k: null
