@@ -153,8 +153,7 @@ def reproducibility_rubric_for(target: Any) -> ReproducibilityRubric:
     return SHARED
 
 
-#: Maximum output bytes fetched during one verification (50 MiB, matching the
-#: repository's per-artifact upload ceiling).
+#: Maximum output bytes fetched during one verification (50 MiB; an output log above it is stored but not verified).
 MAX_ARTIFACT_VERIFICATION_BYTES = 50 * 1024 * 1024
 MAX_ARTIFACT_VERIFICATION_COUNT = 8
 MAX_ARTIFACT_VERIFICATION_TOTAL_BYTES = 50 * 1024 * 1024

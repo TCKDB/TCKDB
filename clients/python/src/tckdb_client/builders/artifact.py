@@ -41,8 +41,8 @@ __all__ = [
     "INLINE_PRIORITY_KINDS",
 ]
 
-#: The server's per-artifact cap: 50 MiB decoded.
-MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
+#: The server's per-artifact cap: 64 MiB decoded.
+MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 
 #: Decoded bytes of files one upload request may carry inline (about 89 MB once encoded).
 INLINE_TOTAL_BUDGET_BYTES = 64 * 1024 * 1024

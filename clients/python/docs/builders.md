@@ -235,10 +235,10 @@ afterwards, so the deposit is not told "no artifact" about a calculation
 whose log is in the same upload. The files must exist when `to_payload()`
 runs.
 
-Size rules (the server caps one artifact at 50 MiB and one upload at 200 MB
+Size rules (the server caps one artifact at 64 MiB and one upload at 200 MB
 of decoded files):
 
-- A file over 50 MiB is refused when the payload is built, naming the file.
+- A file over 64 MiB is refused when the payload is built, naming the file.
 - Inline files total at most 64 MiB decoded per upload (about 89 MB
   base64-encoded). `output_log` and `input` files are admitted first. Files
   past the budget are left out of the payload and returned by

@@ -22,6 +22,7 @@ from app.api.proxy_body_limit import (
     UPLOAD_ROUTE_MAX_BYTES,
     proxy_refusal_body,
 )
+from app.services.artifact_storage import MAX_ARTIFACT_BYTES, MAX_ENCODED_ARTIFACT_LEN
 
 NGINX_CONF = Path(__file__).resolve().parents[3] / "frontend" / "nginx.conf"
 
@@ -130,3 +131,16 @@ def test_the_message_is_built_from_the_code_and_the_limit_only() -> None:
 def test_the_code_is_catalogued_at_413() -> None:
     entries = [e for e in CATALOGUE if e.code == CODE_REQUEST_BODY_TOO_LARGE]
     assert [e.status for e in entries] == [413]
+
+
+# JSON around one artifact (filename, kind, request fields) and the largest edge limit in front of the API (bytes).
+_ENVELOPE_ALLOWANCE = 64 * 1024
+_EDGE_LIMIT = 100_000_000
+
+
+def test_one_cap_sized_artifact_fits_the_upload_route_body() -> None:
+    encoded = ((MAX_ARTIFACT_BYTES + 2) // 3) * 4
+    assert MAX_ARTIFACT_BYTES >= 56_383_482  # the largest real log deposited so far
+    assert encoded <= MAX_ENCODED_ARTIFACT_LEN
+    assert MAX_ENCODED_ARTIFACT_LEN + _ENVELOPE_ALLOWANCE <= UPLOAD_ROUTE_MAX_BYTES
+    assert MAX_ENCODED_ARTIFACT_LEN + _ENVELOPE_ALLOWANCE <= _EDGE_LIMIT

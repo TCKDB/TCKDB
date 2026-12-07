@@ -124,9 +124,9 @@ consumer can branch on it without parsing prose:
 {
   "component": "artifact_storage",
   "code": "artifact_storage_headroom_low",
-  "summary": "artifact storage has 41,943,040 bytes of headroom, less than the 52,428,800-byte artifact TCKDB will accept, so a full-size upload may be refused. The limit is the bucket quota (104,857,600 bytes) minus what TCKDB has deposited (62,914,560 bytes); raise the quota or reclaim orphaned objects.",
+  "summary": "artifact storage has 41,943,040 bytes of headroom, less than the 67,108,864-byte artifact TCKDB will accept, so a full-size upload may be refused. The limit is the bucket quota (104,857,600 bytes) minus what TCKDB has deposited (62,914,560 bytes); raise the quota or reclaim orphaned objects.",
   "headroom_bytes": 41943040,
-  "max_artifact_bytes": 52428800,
+  "max_artifact_bytes": 67108864,
   "source": "bucket_quota",
   "measured_at": "2026-08-22T09:41:07.123456+00:00",
   "quota_bytes": 104857600,

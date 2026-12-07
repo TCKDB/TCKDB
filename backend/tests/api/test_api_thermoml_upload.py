@@ -476,6 +476,32 @@ class TestCodedRefusals:
         assert body["context"]["max_bytes"] == 10
         assert body["context"]["given_bytes"] > 10
 
+    def test_size_edge_exactly_the_cap_is_not_a_size_refusal(
+        self, client, monkeypatch
+    ) -> None:
+        xml = BENZENE_XML.read_bytes()
+        monkeypatch.setattr("app.api.routes.uploads.MAX_THERMOML_UPLOAD_BYTES", len(xml))
+        at_cap = client.post(
+            "/api/v1/uploads/thermoml",
+            json=_payload_bytes(xml),
+            headers=_headers("size-edge-at"),
+        )
+        assert at_cap.status_code == 201, at_cap.text
+        over = client.post(
+            "/api/v1/uploads/thermoml",
+            json=_payload_bytes(xml + b" "),
+            headers=_headers("size-edge-over"),
+        )
+        assert over.status_code == 422, over.text
+        assert over.json()["code"] == "thermoml_file_too_large"
+        assert over.json()["context"]["max_bytes"] == len(xml)
+
+    def test_thermoml_cap_is_the_artifact_cap(self) -> None:
+        from app.api.routes import uploads
+        from app.services.artifact_storage import MAX_ARTIFACT_BYTES
+
+        assert uploads.MAX_THERMOML_UPLOAD_BYTES == MAX_ARTIFACT_BYTES
+
     def test_doi_conflicting_with_the_files_own_sdoi_is_refused(
         self, client
     ) -> None:
