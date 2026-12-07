@@ -232,7 +232,7 @@ enforces), `docs/guides/api_vocabulary.md` (every code and token).
 
 The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verbatim. Every entry ships beside this file as `CHANGELOG.md`; `python -m tckdb_schemas.contract --since <version>` prints the ones newer than the version your adapter targets.
 
-### 0.207.0
+### 0.207.0 - 2026-12-08
 
 - The reproducibility assessment routes address a record by `{record_handle}`: its public ref, or its row id. The response carries `record_ref`, and omits the row ids when the deployment hides internal ids.
 

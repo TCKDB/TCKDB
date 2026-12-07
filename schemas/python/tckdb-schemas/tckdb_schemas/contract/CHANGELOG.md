@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.207.0
+## 0.207.0 - 2026-12-08
 
 - The reproducibility assessment routes address a record by `{record_handle}`: its public ref, or its row id. The response carries `record_ref`, and omits the row ids when the deployment hides internal ids.
 
