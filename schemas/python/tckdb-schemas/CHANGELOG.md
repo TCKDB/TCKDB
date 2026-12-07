@@ -2,8 +2,8 @@
 
 ## 0.205.0 - 2026-12-07
 
-- A pressure-dependent network upload accepts a tabulated k(T,P): a `channel_kinetics` entry with `model_kind: tabulated` and a `tabulated` block of points (`temperature_k`, `pressure_bar`, `rate_value`), with `rate_units`. A table alone is accepted. In a determination with fits it is what TCKDB measures each fit against.
-- New refusal codes `network_table_point_not_positive_finite`, `network_table_point_outside_stated_range`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin` and `network_table_origin_refit` (all 422).
+- A network upload accepts a k(T,P) table (`model_kind: tabulated`); TCKDB measures each fit of its determination against it.
+- Seven `network_table_*` refusal codes (422) for a malformed table.
 - New warning codes `network_fit_error_not_computed` and `network_fit_error_disagrees_with_stated`.
 
 ## 0.204.0 - 2026-12-07

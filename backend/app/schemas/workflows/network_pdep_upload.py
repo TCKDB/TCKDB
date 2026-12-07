@@ -1225,8 +1225,7 @@ class NetworkKineticsIn(SchemaBase):
     :param chebyshev: Chebyshev coefficients (required when
         ``model_kind == chebyshev``).
     :param plog: PLOG entries (required when ``model_kind == plog``).
-    :param tabulated: The table (required when ``model_kind == tabulated``); it needs ``rate_units`` and its points
-        are in K and bar. A table in a determination with fits is what each fit's error is measured against.
+    :param tabulated: The table (required when ``model_kind == tabulated``), in K and bar, with ``rate_units``.
     :param tmin_k: Minimum temperature of validity in K.
     :param tmax_k: Maximum temperature of validity in K.
     :param pmin_bar: Minimum pressure of validity in bar.
@@ -2176,8 +2175,8 @@ class NetworkPDepUploadRequest(SchemaBase):
 
     @model_validator(mode="after")
     def validate_tabulated_kinetics(self) -> Self:
-        """A table's points are positive and finite, unique and inside any range it states, its rate units are stated and agree with the order
-        of the channel's source state, its axes are the bar and kelvin its points are in, and it is not a refit."""
+        """A table's points are positive, finite, unique and in its stated range, in bar and kelvin, with rate
+        units of its channel's order; a table is not a refit."""
         solve = self.solve
         if solve is None:
             return self

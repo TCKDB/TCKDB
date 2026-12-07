@@ -1773,7 +1773,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Escape hatch.** Correct the table, or deposit the fits without it.
 
-### 99. The error of each complete fit of a determination against its complete table is computed by TCKDB over the table points inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum relative error), and a fit with fewer than six such points, a PLOG fit with no stated temperature range, a fit or table that is not a complete representation, or a fit whose units or axes cannot be matched to the table, is told so; a stated fit error that differs from the computed one by more than 0.05 (in log10 units, a relative error as log10(1 + e)) is told so and kept as stated.
+### 99. TCKDB computes each complete fit's error against the complete table of its determination at the table points in the fit's range; a fit it cannot measure, or a stated error more than 0.05 log10 units from the computed one, is warned about, and the stated error is kept.
 
 | Field | Value |
 | --- | --- |

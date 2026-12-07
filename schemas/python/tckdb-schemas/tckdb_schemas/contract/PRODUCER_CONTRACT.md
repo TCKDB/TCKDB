@@ -234,8 +234,8 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.205.0 - 2026-12-07
 
-- A pressure-dependent network upload accepts a tabulated k(T,P): a `channel_kinetics` entry with `model_kind: tabulated` and a `tabulated` block of points (`temperature_k`, `pressure_bar`, `rate_value`), with `rate_units`. A table alone is accepted. In a determination with fits it is what TCKDB measures each fit against.
-- New refusal codes `network_table_point_not_positive_finite`, `network_table_point_outside_stated_range`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin` and `network_table_origin_refit` (all 422).
+- A network upload accepts a k(T,P) table (`model_kind: tabulated`); TCKDB measures each fit of its determination against it.
+- Seven `network_table_*` refusal codes (422) for a malformed table.
 - New warning codes `network_fit_error_not_computed` and `network_fit_error_disagrees_with_stated`.
 
 ### 0.204.0 - 2026-12-07
@@ -3179,8 +3179,8 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 
 - **NetworkPDepUploadRequest.validate_tabulated_kinetics** (model, after):
 
-  A table's points are positive and finite, unique and inside any range it states, its rate units are stated and agree with the order
-  of the channel's source state, its axes are the bar and kelvin its points are in, and it is not a refit.
+  A table's points are positive, finite, unique and in its stated range, in bar and kelvin, with rate
+  units of its channel's order; a table is not a refit.
 
 - **NetworkPDepUploadRequest.validate_network_declarations** (model, after; can refuse):
 
@@ -3282,7 +3282,7 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 - **`app.services.network_energy_sources:collect_state_energy_source_warnings`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `transition_state_energy_ordering_not_compared`, `network_state_energy_sum_not_compared`, `network_energy_zpe_source_absent`, `network_state_energy_sources_partial`): same check as [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence)
 - **`app.services.network_energy_sources:collect_zpe_source_absent_warnings`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `transition_state_energy_ordering_not_compared`, `network_state_energy_sum_not_compared`, `network_energy_zpe_source_absent`, `network_state_energy_sources_partial`): same check as [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence)
 - **`app.services.network_energy_sources:compare_state_energy_sums`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `ts_energy_ordering_stated_energy_mismatch`, `network_state_energy_sum_mismatch`): same check as [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence)
-- **`app.services.network_fit_error:persist_fit_errors`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `network_fit_error_not_computed`, `network_fit_error_disagrees_with_stated`): The error of each complete fit of a determination against its complete table is computed by TCKDB over the table points inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum relative error), and a fit with fewer than six such points, a PLOG fit with no stated temperature range, a fit or table that is not a complete representation, or a fit whose units or axes cannot be matched to the table, is told so; a stated fit error that differs from the computed one by more than 0.05 (in log10 units, a relative error as log10(1 + e)) is told so and kept as stated.
+- **`app.services.network_fit_error:persist_fit_errors`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `network_fit_error_not_computed`, `network_fit_error_disagrees_with_stated`): TCKDB computes each complete fit's error against the complete table of its determination at the table points in the fit's range; a fit it cannot measure, or a stated error more than 0.05 log10 units from the computed one, is warned about, and the stated error is kept.
 - **`app.services.network_solve_links:assert_high_pressure_limit_rate_of`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_channel_ilt_kinetics_required`, `network_channel_high_pressure_kinetics_without_ilt`, `network_channel_ilt_kinetics_reaction_mismatch`, `network_channel_ilt_kinetics_not_high_pressure_limit`): A path treated by inverse Laplace transform cites a stored kinetics record of the path's own reaction whose pressure context is the high-pressure limit, and no other treatment cites one.
 - **`app.services.network_solve_links:assert_lennard_jones_of_species`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_solve_transport_species_mismatch`, `network_solve_transport_no_lennard_jones`, `network_solve_transport_species_outside_solve`): A transport record a solve cites for a species is a record of that species entry, holds a Lennard-Jones sigma and epsilon, and the species is a participant of a state of the network or a bath gas of the solve.
 - **`app.services.network_solve_links:persist_solve_channel_treatments`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_channel_treatment_inconsistent`): Two channel paths of a solve that are the same elementary reaction through the same transition state (or both barrierless) state the same rate treatment and cite the same high-pressure-limit rate.
@@ -7872,7 +7872,7 @@ Unknown keys are refused.
 | `model_kind` | `NetworkKineticsModelKind` | yes |  |  | `chebyshev`, `plog`, `tabulated` | Parameterization kind (``chebyshev``, ``plog`` or ``tabulated``).
 | `chebyshev` | [`ChebyshevKineticsIn`](#m-chebyshevkineticsin) \| null | no |  |  |  | Chebyshev coefficients (required when ``model_kind == chebyshev``).
 | `plog` | [`PlogKineticsIn`](#m-plogkineticsin) \| null | no |  |  |  | PLOG entries (required when ``model_kind == plog``).
-| `tabulated` | [`TabulatedKineticsIn`](#m-tabulatedkineticsin) \| null | no |  |  |  | The table (required when ``model_kind == tabulated``); it needs ``rate_units`` and its points are in K and bar. A table in a determination with fits is what each fit's error is measured against.
+| `tabulated` | [`TabulatedKineticsIn`](#m-tabulatedkineticsin) \| null | no |  |  |  | The table (required when ``model_kind == tabulated``), in K and bar, with ``rate_units``.
 | `tmin_k` | number \| null | no |  | K | > 0 | Minimum temperature of validity in K.
 | `tmax_k` | number \| null | no |  | K | > 0 | Maximum temperature of validity in K.
 | `pmin_bar` | number \| null | no |  | bar | > 0 | Minimum pressure of validity in bar.
