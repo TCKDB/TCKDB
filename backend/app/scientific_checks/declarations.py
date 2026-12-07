@@ -1833,6 +1833,7 @@ CHECK_A_TABLE_OF_NETWORK_RATES_IS_WELL_FORMED = ScientificCheck(
     sort_key=1,
     code=(
         network_pdep_upload.W_NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE,
+        network_pdep_upload.W_NETWORK_TABLE_POINT_OUTSIDE_STATED_RANGE,
         network_pdep_upload.W_NETWORK_TABLE_POINT_DUPLICATE,
         network_pdep_upload.W_NETWORK_TABLE_RATE_UNITS_MISSING,
         network_pdep_upload.W_NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER,
@@ -1841,7 +1842,7 @@ CHECK_A_TABLE_OF_NETWORK_RATES_IS_WELL_FORMED = ScientificCheck(
     ),
     asserts=(
         "A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each "
-        "temperature and pressure, states rate units of the order of its channel's source state, states no axis "
+        "temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis "
         "units but bar and kelvin, and is not declared a refit."
     ),
     tier=CheckTier.block,
@@ -1858,9 +1859,10 @@ CHECK_A_FIT_IS_MEASURED_AGAINST_THE_TABLE_OF_ITS_DETERMINATION = ScientificCheck
         network_fit_error.W_NETWORK_FIT_ERROR_DISAGREES_WITH_STATED,
     ),
     asserts=(
-        "The error of each fit of a determination against its table is computed by TCKDB over the table points "
-        "inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum relative "
-        "error), and a fit with fewer than six such points, or whose units or axes cannot be matched to the "
+        "The error of each complete fit of a determination against its complete table is computed by TCKDB over the "
+        "table points inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum "
+        "relative error), and a fit with fewer than six such points, a PLOG fit with no stated temperature range, a fit or "
+        "table that is not a complete representation, or a fit whose units or axes cannot be matched to the "
         "table, is told so; a stated fit error that differs from the computed one by more than 0.05 is told so and "
         "kept as stated."
     ),

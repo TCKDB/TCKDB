@@ -303,6 +303,7 @@ class RejectionCode(str, Enum):
     NETWORK_TABLE_ORIGIN_REFIT = "network_table_origin_refit"
     NETWORK_TABLE_POINT_DUPLICATE = "network_table_point_duplicate"
     NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE = "network_table_point_not_positive_finite"
+    NETWORK_TABLE_POINT_OUTSIDE_STATED_RANGE = "network_table_point_outside_stated_range"
     NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER = "network_table_rate_units_contradict_order"
     NETWORK_TABLE_RATE_UNITS_MISSING = "network_table_rate_units_missing"
     NETWORK_WELL_NOT_SINGLE_SPECIES = "network_well_not_single_species"
@@ -713,6 +714,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.NETWORK_TABLE_ORIGIN_REFIT,
         RejectionCode.NETWORK_TABLE_POINT_DUPLICATE,
         RejectionCode.NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE,
+        RejectionCode.NETWORK_TABLE_POINT_OUTSIDE_STATED_RANGE,
         RejectionCode.NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER,
         RejectionCode.NETWORK_TABLE_RATE_UNITS_MISSING,
         RejectionCode.NETWORK_WELL_NOT_SINGLE_SPECIES,
@@ -1167,6 +1169,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.NETWORK_TABLE_ORIGIN_REFIT: frozenset({422}),
     RejectionCode.NETWORK_TABLE_POINT_DUPLICATE: frozenset({422}),
     RejectionCode.NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE: frozenset({422}),
+    RejectionCode.NETWORK_TABLE_POINT_OUTSIDE_STATED_RANGE: frozenset({422}),
     RejectionCode.NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER: frozenset({422}),
     RejectionCode.NETWORK_TABLE_RATE_UNITS_MISSING: frozenset({422}),
     RejectionCode.NETWORK_WELL_NOT_SINGLE_SPECIES: frozenset({422}),

@@ -145,6 +145,8 @@ W_NETWORK_CHANNEL_ILT_KINETICS_REQUIRED = "network_channel_ilt_kinetics_required
 W_NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT = "network_channel_high_pressure_kinetics_without_ilt"
 #: A tabulated point has a temperature, pressure or rate that is not finite and greater than zero.
 W_NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE = "network_table_point_not_positive_finite"
+#: A point of a table lies outside the temperature or pressure range the table states for itself.
+W_NETWORK_TABLE_POINT_OUTSIDE_STATED_RANGE = "network_table_point_outside_stated_range"
 #: Two points of one table share a temperature and a pressure.
 W_NETWORK_TABLE_POINT_DUPLICATE = "network_table_point_duplicate"
 #: A table states no ``rate_units``.
@@ -2174,7 +2176,7 @@ class NetworkPDepUploadRequest(SchemaBase):
 
     @model_validator(mode="after")
     def validate_tabulated_kinetics(self) -> Self:
-        """A table's points are positive and finite and unique, its rate units are stated and agree with the order
+        """A table's points are positive and finite, unique and inside any range it states, its rate units are stated and agree with the order
         of the channel's source state, its axes are the bar and kelvin its points are in, and it is not a refit."""
         solve = self.solve
         if solve is None:
@@ -2202,6 +2204,18 @@ class NetworkPDepUploadRequest(SchemaBase):
                             W_NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE,
                             point_field,
                             f"{name} of a tabulated point must be finite and greater than zero.",
+                        )
+                for value, low, high in (
+                    (point.temperature_k, fit.tmin_k, fit.tmax_k),
+                    (point.pressure_bar, fit.pmin_bar, fit.pmax_bar),
+                ):
+                    if (low is not None and value < low and not math.isclose(value, low, rel_tol=1e-9)) or (
+                        high is not None and value > high and not math.isclose(value, high, rel_tol=1e-9)
+                    ):
+                        raise refuse(
+                            W_NETWORK_TABLE_POINT_OUTSIDE_STATED_RANGE,
+                            point_field,
+                            "a point of a table lies outside the temperature and pressure range the table states.",
                         )
                 if (point.temperature_k, point.pressure_bar) in seen:
                     raise refuse(

@@ -1686,6 +1686,11 @@ _FIT_ERROR_NOT_COMPUTED_WHY = {
     "fit_not_evaluable": "the fit could not be evaluated at the table points inside its range",
     "axis_units_not_bar_kelvin": "the fit states axis units other than bar and kelvin",
     "rate_units_unusable": "the rate units of the fit and of the table could not be put in the same units",
+    "not_a_complete_representation": (
+        "the fit or the table is not a complete representation of its determination, so it is not the whole rate "
+        "the other holds"
+    ),
+    "temperature_validity_not_declared": "the PLOG fit states no temperature range to compare it over",
 }
 
 

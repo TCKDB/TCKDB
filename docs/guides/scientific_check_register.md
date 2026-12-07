@@ -1759,12 +1759,12 @@ Checks whose guarantee is narrower than their name suggests.
 
 ## Tabulated rates of a network
 
-### 98. A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
+### 98. A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
 
 | Field | Value |
 | --- | --- |
 | **Tier** | `block` |
-| **Code** | `network_table_point_not_positive_finite`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin`, `network_table_origin_refit` |
+| **Code** | `network_table_point_not_positive_finite`, `network_table_point_outside_stated_range`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin`, `network_table_origin_refit` |
 | **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
 
 **Enforced at.**
@@ -1773,7 +1773,7 @@ Checks whose guarantee is narrower than their name suggests.
 
 **Escape hatch.** Correct the table, or deposit the fits without it.
 
-### 99. The error of each fit of a determination against its table is computed by TCKDB over the table points inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum relative error), and a fit with fewer than six such points, or whose units or axes cannot be matched to the table, is told so; a stated fit error that differs from the computed one by more than 0.05 is told so and kept as stated.
+### 99. The error of each complete fit of a determination against its complete table is computed by TCKDB over the table points inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum relative error), and a fit with fewer than six such points, a PLOG fit with no stated temperature range, a fit or table that is not a complete representation, or a fit whose units or axes cannot be matched to the table, is told so; a stated fit error that differs from the computed one by more than 0.05 is told so and kept as stated.
 
 | Field | Value |
 | --- | --- |

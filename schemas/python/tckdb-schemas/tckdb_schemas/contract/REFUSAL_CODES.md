@@ -1267,7 +1267,7 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - The body's `context` names the things involved.
 - Message: not found by the static search.
 - Note: context.field names the pressure_units or temperature_units that is not bar or kelvin.
-- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
+- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
 - If your chemistry is legitimate: Correct the table, or deposit the fits without it.
 
 <a id="c-network-table-origin-refit"></a>
@@ -1278,7 +1278,7 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - The body's `context` names the things involved.
 - Message: not found by the static search.
 - Note: A tabulated record declares fit_origin refit.
-- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
+- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
 - If your chemistry is legitimate: Correct the table, or deposit the fits without it.
 
 <a id="c-network-table-point-duplicate"></a>
@@ -1289,7 +1289,7 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - The body's `context` names the things involved.
 - Message: not found by the static search.
 - Note: context.field names the repeated point.
-- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
+- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
 - If your chemistry is legitimate: Correct the table, or deposit the fits without it.
 
 <a id="c-network-table-point-not-positive-finite"></a>
@@ -1300,7 +1300,18 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - The body's `context` names the things involved.
 - Message: not found by the static search.
 - Note: context.field names the point whose temperature, pressure or rate is not finite and above zero.
-- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
+- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
+- If your chemistry is legitimate: Correct the table, or deposit the fits without it.
+
+<a id="c-network-table-point-outside-stated-range"></a>
+
+#### `network_table_point_outside_stated_range`
+
+- Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/schemas/workflows/network_pdep_upload.py`.
+- The body's `context` names the things involved.
+- Message: not found by the static search.
+- Note: context.field names the point outside the temperature or pressure range the table states.
+- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
 - If your chemistry is legitimate: Correct the table, or deposit the fits without it.
 
 <a id="c-network-table-rate-units-contradict-order"></a>
@@ -1311,7 +1322,7 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - The body's `context` names the things involved.
 - Message: not found by the static search.
 - Note: The table's rate units are of another order than the source state of its channel.
-- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
+- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
 - If your chemistry is legitimate: Correct the table, or deposit the fits without it.
 
 <a id="c-network-table-rate-units-missing"></a>
@@ -1321,7 +1332,7 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 - Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/schemas/workflows/network_pdep_upload.py`.
 - The body's `context` names the things involved.
 - Message: not found by the static search.
-- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
+- Scientific check (block): A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
 - If your chemistry is legitimate: Correct the table, or deposit the fits without it.
 
 <a id="c-network-well-not-single-species"></a>

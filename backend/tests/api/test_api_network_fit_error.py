@@ -131,6 +131,11 @@ def _duplicate_point(fit: dict) -> dict:
     return fit
 
 
+def _outside_own_range(fit: dict) -> dict:
+    fit["tmin_k"], fit["tmax_k"] = 500.0, 2000.0
+    return fit
+
+
 def _atm(fit: dict) -> dict:
     fit["pressure_units"] = "atm"
     return fit
@@ -145,6 +150,11 @@ def _refit(fit: dict) -> dict:
     ("code", "fit", "field"),
     [
         ("network_table_point_duplicate", _duplicate_point(_table()), "solve.channel_kinetics[0].tabulated.points[12]"),
+        (
+            "network_table_point_outside_stated_range",
+            _outside_own_range(_table()),
+            "solve.channel_kinetics[0].tabulated.points[0]",
+        ),
         ("network_table_rate_units_missing", _table(units=None), "solve.channel_kinetics[0].rate_units"),
         ("network_table_rate_units_contradict_order", _table(units="per_s"), "solve.channel_kinetics[0].rate_units"),
         ("network_table_axis_units_not_bar_kelvin", _atm(_table()), "solve.channel_kinetics[0].pressure_units"),

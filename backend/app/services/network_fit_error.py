@@ -2,7 +2,9 @@
 
 A table and the fits of one determination are representations of one coefficient, so a fit's error is a comparison
 inside the determination. The error is computed here from the stored values, never taken from a depositor: a fit
-needs a table of its determination, a unit it can be put in the table's units by, axes in bar and kelvin, and at least
+needs a table of its determination, both of them a complete representation of it (a term of a sum or an overlapping
+part is not the whole rate the table holds), a unit it can be put in the table's units by, axes in bar and kelvin, a
+stated temperature range when it is a PLOG fit, and at least
 :data:`~app.chemistry.network_fit_error.MIN_POINTS_IN_RANGE` table points inside its range. A fit that fails one of
 these is stored as deposited and the upload says so; nothing is refused. A fit error the depositor stated in the
 solve's ``representation_validation`` evidence is kept as stated and compared with the computed one.
@@ -28,7 +30,7 @@ from app.chemistry.network_fit_error import (
 )
 from app.chemistry.network_kinetics_eval import PlogEntry, evaluate_chebyshev, evaluate_plog
 from app.chemistry.units import _A_UNITS_BY_ORDER
-from app.db.models.common import ArrheniusAUnits, NetworkKineticsModelKind, PressureUnit
+from app.db.models.common import ArrheniusAUnits, NetworkKineticsModelKind, NetworkRepresentationRole, PressureUnit
 from app.db.models.network_pdep import NetworkKinetics, NetworkKineticsFitError
 from app.services.scientific_read.mechanism_plan import _a_to_mol_cm_s
 
@@ -90,6 +92,8 @@ def _evaluator(fit: Any) -> tuple[Callable[[float, float], float], FitBounds]:
             ).k
 
         return chebyshev, FitBounds(fit.tmin_k, fit.tmax_k, fit.pmin_bar, fit.pmax_bar)
+    if fit.tmin_k is None or fit.tmax_k is None:
+        raise _Unusable("temperature_validity_not_declared")
     entries = [
         PlogEntry(
             pressure_bar=e.pressure_bar,
@@ -111,7 +115,13 @@ def _evaluator(fit: Any) -> tuple[Callable[[float, float], float], FitBounds]:
     return plog, FitBounds(fit.tmin_k, fit.tmax_k, low, high)
 
 
+def _is_complete(payload: Any) -> bool:
+    return payload.determination.representation_role.value == NetworkRepresentationRole.complete.value
+
+
 def _compare(fit: Any, table: Any) -> FitError | FitErrorNotComputed:
+    if not (_is_complete(fit) and _is_complete(table)):
+        return FitErrorNotComputed("not_a_complete_representation")
     try:
         evaluate, bounds = _evaluator(fit)
         fit_units, table_units = _units_of(fit), table.rate_units

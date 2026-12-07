@@ -1410,6 +1410,7 @@ PROVED_IN: dict[str, str] = {
     "network_well_not_single_species": "workflows/test_network_pdep_surface.py",
     "network_table_point_not_positive_finite": "api/test_api_network_fit_error.py",
     "network_table_point_duplicate": "api/test_api_network_fit_error.py",
+    "network_table_point_outside_stated_range": "api/test_api_network_fit_error.py",
     "network_table_rate_units_missing": "api/test_api_network_fit_error.py",
     "network_table_rate_units_contradict_order": "api/test_api_network_fit_error.py",
     "network_table_axis_units_not_bar_kelvin": "api/test_api_network_fit_error.py",

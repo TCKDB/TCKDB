@@ -60,21 +60,27 @@ the table as one more representation of the determination, beside the fits:
   `refit`.
 - Refused (422): a temperature, pressure or rate that is not finite and above zero
   (`network_table_point_not_positive_finite`), a repeated temperature and pressure (`network_table_point_duplicate`),
-  no `rate_units` (`network_table_rate_units_missing`), rate units of another order
+  a point outside the `tmin_k`..`tmax_k` or `pmin_bar`..`pmax_bar` the table states itself
+  (`network_table_point_outside_stated_range`), no `rate_units` (`network_table_rate_units_missing`), rate units of another order
   (`network_table_rate_units_contradict_order`), other axis units (`network_table_axis_units_not_bar_kelvin`) and
   `fit_origin: refit` (`network_table_origin_refit`). `context.field` names the point or field.
 - When a determination holds a table and fits, TCKDB measures each Chebyshev and PLOG fit against the table at the
   table points inside the fit's `tmin_k`..`tmax_k` and `pmin_bar`..`pmax_bar` (a PLOG fit also only between its own
-  pressures; a bound it does not state excludes nothing). It stores `max_log10_error` and `rms_log10_error` (of
+  pressures; a bound it does not state excludes nothing, except that a PLOG fit needs both `tmin_k` and `tmax_k`).
+  Only `complete` representations are compared: an `additive_component` or `overlapping_contribution` fit, or
+  such a table, is not the whole rate the other holds. A table and a fit are compared only inside a declared
+  determination. It stores `max_log10_error` and `rms_log10_error` (of
   `log10(k_fit / k_table)`), `max_relative_error` (of `|k_fit / k_table - 1|`), the points used and the points
   outside the range, and reads them back as `fit_errors` on the fit, marked `computed_by_tckdb`. Rates are compared
   in common units.
-- Fewer than 6 points inside the range, a fit that cannot be evaluated there, axes other than bar and kelvin or rate
-  units that cannot be matched to the table's: the upload is accepted with `network_fit_error_not_computed` and no
+- Fewer than 6 points inside the range, a fit that cannot be evaluated there, axes other than bar and kelvin, rate
+  units that cannot be matched to the table's, a PLOG fit with no stated temperature range or a representation that
+  is not `complete`: the upload is accepted with `network_fit_error_not_computed` and no
   error is stored.
 - A fit error you state in `validation` (`representation_validation` with `max_log10_error`, `rms_log10_error` or
   `max_relative_error`) is kept as stated. If it differs by more than 0.05 from the computed error of every fit of
   its channels (over the entry's `domain`), the upload is accepted with `network_fit_error_disagrees_with_stated`.
+  A stated error that names no channel is compared with every fit of the solve.
 
 ## The target
 

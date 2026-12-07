@@ -235,7 +235,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 ### 0.205.0 - 2026-12-07
 
 - A pressure-dependent network upload accepts a tabulated k(T,P): a `channel_kinetics` entry with `model_kind: tabulated` and a `tabulated` block of points (`temperature_k`, `pressure_bar`, `rate_value`), with `rate_units`. A table alone is accepted. In a determination with fits it is what TCKDB measures each fit against.
-- New refusal codes `network_table_point_not_positive_finite`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin` and `network_table_origin_refit` (all 422).
+- New refusal codes `network_table_point_not_positive_finite`, `network_table_point_outside_stated_range`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin` and `network_table_origin_refit` (all 422).
 - New warning codes `network_fit_error_not_computed` and `network_fit_error_disagrees_with_stated`.
 
 ### 0.204.0 - 2026-12-07
@@ -3179,7 +3179,7 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 
 - **NetworkPDepUploadRequest.validate_tabulated_kinetics** (model, after):
 
-  A table's points are positive and finite and unique, its rate units are stated and agree with the order
+  A table's points are positive and finite, unique and inside any range it states, its rate units are stated and agree with the order
   of the channel's source state, its axes are the bar and kelvin its points are in, and it is not a refit.
 
 - **NetworkPDepUploadRequest.validate_network_declarations** (model, after; can refuse):
@@ -3282,7 +3282,7 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 - **`app.services.network_energy_sources:collect_state_energy_source_warnings`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `transition_state_energy_ordering_not_compared`, `network_state_energy_sum_not_compared`, `network_energy_zpe_source_absent`, `network_state_energy_sources_partial`): same check as [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence)
 - **`app.services.network_energy_sources:collect_zpe_source_absent_warnings`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `transition_state_energy_ordering_not_compared`, `network_state_energy_sum_not_compared`, `network_energy_zpe_source_absent`, `network_state_energy_sources_partial`): same check as [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence)
 - **`app.services.network_energy_sources:compare_state_energy_sums`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `ts_energy_ordering_stated_energy_mismatch`, `network_state_energy_sum_mismatch`): same check as [`persist_transition_state_validation_evidence`](#k-persist-transition-state-validation-evidence)
-- **`app.services.network_fit_error:persist_fit_errors`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `network_fit_error_not_computed`, `network_fit_error_disagrees_with_stated`): The error of each fit of a determination against its table is computed by TCKDB over the table points inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum relative error), and a fit with fewer than six such points, or whose units or axes cannot be matched to the table, is told so; a stated fit error that differs from the computed one by more than 0.05 is told so and kept as stated.
+- **`app.services.network_fit_error:persist_fit_errors`** (reached from `POST /api/v1/uploads/networks/pdep`; warn; `network_fit_error_not_computed`, `network_fit_error_disagrees_with_stated`): The error of each complete fit of a determination against its complete table is computed by TCKDB over the table points inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum relative error), and a fit with fewer than six such points, a PLOG fit with no stated temperature range, a fit or table that is not a complete representation, or a fit whose units or axes cannot be matched to the table, is told so; a stated fit error that differs from the computed one by more than 0.05 is told so and kept as stated.
 - **`app.services.network_solve_links:assert_high_pressure_limit_rate_of`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_channel_ilt_kinetics_required`, `network_channel_high_pressure_kinetics_without_ilt`, `network_channel_ilt_kinetics_reaction_mismatch`, `network_channel_ilt_kinetics_not_high_pressure_limit`): A path treated by inverse Laplace transform cites a stored kinetics record of the path's own reaction whose pressure context is the high-pressure limit, and no other treatment cites one.
 - **`app.services.network_solve_links:assert_lennard_jones_of_species`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_solve_transport_species_mismatch`, `network_solve_transport_no_lennard_jones`, `network_solve_transport_species_outside_solve`): A transport record a solve cites for a species is a record of that species entry, holds a Lennard-Jones sigma and epsilon, and the species is a participant of a state of the network or a bath gas of the solve.
 - **`app.services.network_solve_links:persist_solve_channel_treatments`** (reached from `POST /api/v1/uploads/networks/pdep`; block; `network_channel_treatment_inconsistent`): Two channel paths of a solve that are the same elementary reaction through the same transition state (or both barrierless) state the same rate treatment and cite the same high-pressure-limit rate.
@@ -3358,6 +3358,7 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 | [`network_table_origin_refit`](REFUSAL_CODES.md#c-network-table-origin-refit) | 422 | payload validation; route handler |
 | [`network_table_point_duplicate`](REFUSAL_CODES.md#c-network-table-point-duplicate) | 422 | payload validation; route handler |
 | [`network_table_point_not_positive_finite`](REFUSAL_CODES.md#c-network-table-point-not-positive-finite) | 422 | payload validation; route handler |
+| [`network_table_point_outside_stated_range`](REFUSAL_CODES.md#c-network-table-point-outside-stated-range) | 422 | payload validation; route handler |
 | [`network_table_rate_units_contradict_order`](REFUSAL_CODES.md#c-network-table-rate-units-contradict-order) | 422 | payload validation; route handler |
 | [`network_table_rate_units_missing`](REFUSAL_CODES.md#c-network-table-rate-units-missing) | 422 | payload validation; route handler |
 | [`network_well_not_single_species`](REFUSAL_CODES.md#c-network-well-not-single-species) | 422 | route handler |
@@ -10244,7 +10245,7 @@ Enums with more than 8 values, linked from the fields that take them.
 
 ## Refusal code reference
 
-The per-code reference (259 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
+The per-code reference (260 codes) is its own file, `REFUSAL_CODES.md`, beside this one in the installed package. Every code in a table above links to its entry there. Each entry gives the code's HTTP status, how it arrives, where it is defined, the sentence written beside it at its raise site, and the scientific check behind it; the file ends with the client-facing codes no producer route was traced to. Find it with `python -m tckdb_schemas.contract --codes` (prints the path) or `tckdb_schemas.contract.refusal_codes_path()`; read it with `refusal_codes_markdown()`.
 
 ## Write routes that are not producer surfaces
 

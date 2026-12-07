@@ -90,6 +90,8 @@ def _flat_plog(*, rep: str = "plog", det: str = "d_assoc") -> dict:
                 for p in (1.0, 10.0)
             ]
         },
+        "tmin_k": 300.0,
+        "tmax_k": 2000.0,
         "rate_units": "cm3_mol_s",
     }
     return _declare(fit, det=det, rep=rep, order=2)
@@ -166,6 +168,29 @@ def test_a_temperature_or_pressure_that_is_not_positive_and_finite_is_refused(na
     assert code == "network_table_point_not_positive_finite"
     assert field == "solve.channel_kinetics[0].tabulated.points[0]"
     assert name in message
+
+
+@pytest.mark.parametrize(
+    ("bounds", "index"),
+    [
+        ({"tmin_k": 500.0}, 0),
+        ({"tmax_k": 900.0}, 6),
+        ({"pmin_bar": 0.5}, 0),
+        ({"pmax_bar": 5.0}, 2),
+    ],
+)
+def test_a_point_outside_the_range_the_table_states_is_refused(bounds: dict, index: int) -> None:
+    table = _table()
+    table.update(bounds)
+    code, field, _ = _refusal(_payload(table))
+    assert code == "network_table_point_outside_stated_range"
+    assert field == f"solve.channel_kinetics[0].tabulated.points[{index}]"
+
+
+def test_a_table_whose_points_all_lie_inside_its_stated_range_is_accepted() -> None:
+    table = _table()
+    table.update({"tmin_k": 300.0, "tmax_k": 2000.0, "pmin_bar": 0.1, "pmax_bar": 10.0})
+    NetworkPDepUploadRequest(**_payload(table))
 
 
 def test_a_repeated_temperature_and_pressure_is_refused() -> None:
@@ -332,6 +357,43 @@ def test_a_fit_without_rate_units_is_a_warning_and_no_error(db_conn) -> None:
     assert session.scalars(select(NetworkKineticsFitError)).all() == []
     (warning,) = [w for w in sink if w.code == NOT_COMPUTED]
     assert warning.context["reason"] == "rate_units_unusable"
+
+
+@pytest.mark.parametrize("role", ["additive_component", "overlapping_contribution"])
+def test_a_fit_that_is_not_a_complete_representation_is_not_measured_against_the_table(db_conn, role: str) -> None:
+    fit = _flat_chebyshev()
+    fit["determination"]["representation_role"] = role
+    sink, _, session = _persist(db_conn, _payload(_table(), fit, _flat_plog()))
+    assert set(_errors(session)) == {"plog"}
+    (warning,) = [w for w in sink if w.code == NOT_COMPUTED]
+    assert warning.context["reason"] == "not_a_complete_representation"
+    assert warning.field == "solve.channel_kinetics[1]"
+
+
+def test_a_table_that_is_not_a_complete_representation_is_not_compared_with_any_fit(db_conn) -> None:
+    table = _table()
+    table["determination"]["representation_role"] = "additive_component"
+    sink, _, session = _persist(db_conn, _payload(table, _flat_chebyshev()))
+    assert session.scalars(select(NetworkKineticsFitError)).all() == []
+    (warning,) = [w for w in sink if w.code == NOT_COMPUTED]
+    assert warning.context["reason"] == "not_a_complete_representation"
+
+
+def test_a_plog_fit_without_a_stated_temperature_range_is_not_measured(db_conn) -> None:
+    plog = _flat_plog()
+    del plog["tmin_k"], plog["tmax_k"]
+    sink, _, session = _persist(db_conn, _payload(_table(), plog))
+    assert session.scalars(select(NetworkKineticsFitError)).all() == []
+    (warning,) = [w for w in sink if w.code == NOT_COMPUTED]
+    assert warning.context["reason"] == "temperature_validity_not_declared"
+
+
+def test_a_plog_fit_with_one_temperature_bound_is_not_measured(db_conn) -> None:
+    plog = _flat_plog()
+    del plog["tmax_k"]
+    sink, _, session = _persist(db_conn, _payload(_table(), plog))
+    assert session.scalars(select(NetworkKineticsFitError)).all() == []
+    assert [w.context["reason"] for w in sink if w.code == NOT_COMPUTED] == ["temperature_validity_not_declared"]
 
 
 def _stated(metric: str, value: float, **extra) -> dict:
