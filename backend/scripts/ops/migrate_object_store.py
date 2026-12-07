@@ -139,8 +139,8 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_NOT_VERIFIED = 2
 
-#: Read and write in pieces this size. Artifacts are capped at 50 MB on
-#: upload, but nothing stops an operator's bucket holding larger objects, so
+#: Read and write in pieces this size. Artifacts are capped at MAX_ARTIFACT_BYTES
+#: on upload, but nothing stops an operator's bucket holding larger objects, so
 #: nothing here may hold a whole object in memory.
 CHUNK_BYTES = 8 * 1024 * 1024
 

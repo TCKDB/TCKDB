@@ -179,12 +179,25 @@ def _id_keys(payload, path="") -> list[str]:
     found: list[str] = []
     if isinstance(payload, dict):
         for key, value in payload.items():
-            if key in {"id", "record_id", "created_by"} or key.endswith(("_id", "_ids")):
+            if value is not None and (key in {"id", "record_id", "created_by"} or key.endswith(("_id", "_ids"))):
                 found.append(f"{path}.{key}")
             found.extend(_id_keys(value, f"{path}.{key}"))
     elif isinstance(payload, list):
         for index, item in enumerate(payload):
             found.extend(_id_keys(item, f"{path}[{index}]"))
+    return found
+
+
+def _digit_keys(payload, path="") -> list[str]:
+    found: list[str] = []
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            if key.isdigit():
+                found.append(f"{path}.{key}")
+            found.extend(_digit_keys(value, f"{path}.{key}"))
+    elif isinstance(payload, list):
+        for index, item in enumerate(payload):
+            found.extend(_digit_keys(item, f"{path}[{index}]"))
     return found
 
 
@@ -220,16 +233,57 @@ def test_no_integer_ids_under_hosted_public(
         body = response.json()
         assert _id_keys(body) == []
         assert body["record_ref"] == calculation.public_ref
-        assert body["assessment_ref"].startswith("rpa_") or body["assessment_ref"]
+        assert body["assessment_ref"].startswith("rpa_")
+        assert _digit_keys(body) == []
+        assert list(body["context_json"]["calculation_evidence"]) == [calculation.public_ref]
     assert latest.json()["context_json"], "the evaluated context is still returned"
 
 
-def test_applied_energy_correction_integer_handle(client, db_session, login_as, _api_curator_user) -> None:
-    login_as(_api_curator_user)
-    base = _assessment_url("applied_energy_correction", 987654321)
+def test_null_id_fields_are_kept_under_hosted_public(
+    client, db_session, login_as, _api_curator_user, monkeypatch
+) -> None:
+    from tests.services.scientific_read._factories import make_calculation, make_species, make_species_entry
 
-    integer = client.get(base + "/latest")
+    monkeypatch.setattr(settings, "deployment_mode", "hosted_public")
+    monkeypatch.setattr(settings, "allow_public_internal_ids", False)
+    entry = make_species_entry(db_session, make_species(db_session))
+    calculation = make_calculation(db_session, type=CalculationType.opt, species_entry_id=entry.id)
+    login_as(_api_curator_user)
+
+    body = client.post(_assessment_url("calculation", calculation.public_ref) + "/evaluate").json()
+
+    assert body["context_json"]["target"]["columns"]["lot_id"] is None
+    assert body["context_json"]["target"]["columns"]["software_release_id"] is None
+    assert "species_entry_id" not in body["context_json"]["target"]["columns"]
+    attribution = next(c for c in body["context_json"]["checks"] if c["name"] == "source_attribution")
+    assert attribution["evidence"] == {
+        "literature_id": None,
+        "software_release_id": None,
+        "level_of_theory_id": None,
+    }
+
+
+def test_applied_energy_correction_takes_only_its_integer_handle(
+    client, db_session, login_as, _api_curator_user
+) -> None:
+    from tests.services.scientific_read._factories import (
+        make_applied_energy_correction,
+        make_energy_correction_scheme,
+        make_species,
+        make_species_entry,
+    )
+
+    entry = make_species_entry(db_session, make_species(db_session))
+    correction = make_applied_energy_correction(
+        db_session, target_species_entry=entry, scheme=make_energy_correction_scheme(db_session)
+    )
+    login_as(_api_curator_user)
+
+    created = client.post(_assessment_url("applied_energy_correction", correction.id) + "/evaluate")
+    latest = client.get(_assessment_url("applied_energy_correction", correction.id) + "/latest")
     ref_shaped = client.get(_assessment_url("applied_energy_correction", "aec_" + "a" * 26) + "/latest")
 
-    assert integer.status_code == 404, integer.text
+    assert created.status_code == 201, created.text
+    assert latest.status_code == 200, latest.text
     assert ref_shaped.status_code == 422, ref_shaped.text
+    assert ref_shaped.json()["code"] == "handle_type_mismatch"

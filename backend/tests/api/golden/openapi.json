@@ -90350,7 +90350,7 @@
     },
     "/api/v1/curation/reproducibility-assessments/{record_type}/{record_handle}/evaluate": {
       "post": {
-        "description": "Derive and append the current system-owned assessment.",
+        "description": "Derive and append the current system-owned assessment.\n\nA merged-away species, species entry or reaction is assessed as its survivor; `record_ref` names the record assessed.",
         "operationId": "evaluate_reproducibility_api_v1_curation_reproducibility_assessments__record_type___record_handle__evaluate_post",
         "parameters": [
           {
@@ -90469,7 +90469,7 @@
     },
     "/api/v1/curation/reproducibility-assessments/{record_type}/{record_handle}/latest": {
       "get": {
-        "description": "Return the latest immutable assessment for one record.",
+        "description": "Return the latest immutable assessment for one record.\n\nA merged-away species, species entry or reaction answers with its survivor's; `record_ref` names the record read.",
         "operationId": "read_latest_reproducibility_assessment_api_v1_curation_reproducibility_assessments__record_type___record_handle__latest_get",
         "parameters": [
           {

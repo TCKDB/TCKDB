@@ -2179,6 +2179,19 @@ describe("ReviewQueuePage reproducibility detail", () => {
         expect(toggles[0]).not.toHaveAttribute("aria-controls")
     })
 
+    it("addresses the latest assessment by the row's public ref when it has one", async () => {
+        meIs(curator)
+        queueIs([subject([record({ id: 11, record_type: "thermo", record_id: 987654, record_public_ref: "thm_x" })])])
+        const asked: string[] = []
+        server.use(http.get("/api/v1/curation/reproducibility-assessments/:type/:id/latest", ({ params }) => {
+            asked.push(`${String(params.type)}/${String(params.id)}`)
+            return HttpResponse.json({ detail: "none" }, { status: 404 })
+        }))
+        renderPage()
+        await userEvent.click(await screen.findByRole("button", { name: "Reproducibility…" }))
+        await waitFor(() => expect(asked).toEqual(["thermo/thm_x"]))
+    })
+
     it("names the panel region from the record type, never from the depositor note", async () => {
         meIs(curator)
         queueIs([subject([record({ id: 11, record_type: "thermo", record_id: 987654, record_public_ref: null, note: "free text from a depositor" })])])

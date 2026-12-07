@@ -35,7 +35,7 @@ from app.services.scientific_read.handles import (
     parse_handle,
     resolve_path_handle,
 )
-from app.services.scientific_read.internal_ids import strip_internal_ids
+from app.services.scientific_read.internal_ids import is_internal_id_key
 from app.services.scientific_record_supersession import supersede_scientific_record
 from app.services.species_name_curation import SpeciesNameDuplicate, add_species_name, retire_species_name
 from app.services.structure_evidence_finding import (
@@ -65,13 +65,37 @@ def _record_id_from_handle(session: Session, record_type: SubmissionRecordType, 
     return resolve_path_handle(session, RECORD_MODELS[record_type], handle, kind_label=record_type.value)
 
 
+def _strip_set_ids(value: Any) -> Any:
+    """Drop id-named keys that hold a value; a null id stays, since the absence is the finding."""
+    if isinstance(value, dict):
+        return {
+            key: _strip_set_ids(item)
+            for key, item in value.items()
+            if not (is_internal_id_key(key) and item is not None)
+        }
+    if isinstance(value, list):
+        return [_strip_set_ids(item) for item in value]
+    return value
+
+
+def _key_evidence_by_ref(payload: dict[str, Any]) -> None:
+    """Key each calculation snapshot by its public ref instead of its row id."""
+    evidence = (payload.get("context_json") or {}).get("calculation_evidence")
+    if isinstance(evidence, dict):
+        payload["context_json"]["calculation_evidence"] = {
+            snapshot["columns"]["public_ref"]: snapshot for snapshot in evidence.values()
+        }
+
+
 def _assessment_response(session: Session, row: Any) -> ReproducibilityAssessmentRead | JSONResponse:
     """The assessment, without integer ids unless the deployment allows them."""
     model = ReproducibilityAssessmentRead.model_validate(row)
     model.record_ref = resolve_record_public_ref(session, record_type=model.record_type, record_id=row.record_id)
     if settings.allow_public_internal_ids:
         return model
-    return JSONResponse(strip_internal_ids(model.model_dump(mode="json")))
+    payload = model.model_dump(mode="json")
+    _key_evidence_by_ref(payload)
+    return JSONResponse(_strip_set_ids(payload))
 
 
 @router.post(
@@ -86,7 +110,10 @@ def evaluate_reproducibility(
     session: Session = Depends(get_write_db, scope="function"),
     _actor: AppUser = Depends(require_curator_or_admin),
 ) -> Any:
-    """Derive and append the current system-owned assessment."""
+    """Derive and append the current system-owned assessment.
+
+    A merged-away species, species entry or reaction is assessed as its survivor; `record_ref` names the record assessed.
+    """
     row = evaluate_and_append_reproducibility(
         session,
         record_type=record_type,
@@ -108,7 +135,10 @@ def read_latest_reproducibility_assessment(
     session: Session = Depends(get_db),
     _actor: AppUser = Depends(require_curator_or_admin),
 ) -> Any:
-    """Return the latest immutable assessment for one record."""
+    """Return the latest immutable assessment for one record.
+
+    A merged-away species, species entry or reaction answers with its survivor's; `record_ref` names the record read.
+    """
     row = get_latest_reproducibility_assessment(
         session,
         record_type=record_type,
