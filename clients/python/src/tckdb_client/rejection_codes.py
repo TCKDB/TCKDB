@@ -299,6 +299,12 @@ class RejectionCode(str, Enum):
     NETWORK_STATE_KEY_UNDECLARED = "network_state_key_undeclared"
     NETWORK_STATE_SURFACE_MISMATCH = "network_state_surface_mismatch"
     NETWORK_STATE_SURFACE_UNDETERMINED = "network_state_surface_undetermined"
+    NETWORK_TABLE_AXIS_UNITS_NOT_BAR_KELVIN = "network_table_axis_units_not_bar_kelvin"
+    NETWORK_TABLE_ORIGIN_REFIT = "network_table_origin_refit"
+    NETWORK_TABLE_POINT_DUPLICATE = "network_table_point_duplicate"
+    NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE = "network_table_point_not_positive_finite"
+    NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER = "network_table_rate_units_contradict_order"
+    NETWORK_TABLE_RATE_UNITS_MISSING = "network_table_rate_units_missing"
     NETWORK_WELL_NOT_SINGLE_SPECIES = "network_well_not_single_species"
     NON_FINITE_VALUE = "non_finite_value"
     OBSERVATION_IDENTITY_ALREADY_SET = "observation_identity_already_set"
@@ -703,6 +709,12 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.NETWORK_STATE_KEY_UNDECLARED,
         RejectionCode.NETWORK_STATE_SURFACE_MISMATCH,
         RejectionCode.NETWORK_STATE_SURFACE_UNDETERMINED,
+        RejectionCode.NETWORK_TABLE_AXIS_UNITS_NOT_BAR_KELVIN,
+        RejectionCode.NETWORK_TABLE_ORIGIN_REFIT,
+        RejectionCode.NETWORK_TABLE_POINT_DUPLICATE,
+        RejectionCode.NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE,
+        RejectionCode.NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER,
+        RejectionCode.NETWORK_TABLE_RATE_UNITS_MISSING,
         RejectionCode.NETWORK_WELL_NOT_SINGLE_SPECIES,
         RejectionCode.NON_FINITE_VALUE,
         RejectionCode.OBSERVATION_IDENTITY_ALREADY_SET,
@@ -1151,6 +1163,12 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.NETWORK_STATE_KEY_UNDECLARED: frozenset({422}),
     RejectionCode.NETWORK_STATE_SURFACE_MISMATCH: frozenset({422}),
     RejectionCode.NETWORK_STATE_SURFACE_UNDETERMINED: frozenset({422}),
+    RejectionCode.NETWORK_TABLE_AXIS_UNITS_NOT_BAR_KELVIN: frozenset({422}),
+    RejectionCode.NETWORK_TABLE_ORIGIN_REFIT: frozenset({422}),
+    RejectionCode.NETWORK_TABLE_POINT_DUPLICATE: frozenset({422}),
+    RejectionCode.NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE: frozenset({422}),
+    RejectionCode.NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER: frozenset({422}),
+    RejectionCode.NETWORK_TABLE_RATE_UNITS_MISSING: frozenset({422}),
     RejectionCode.NETWORK_WELL_NOT_SINGLE_SPECIES: frozenset({422}),
     RejectionCode.NON_FINITE_VALUE: frozenset({422}),
     RejectionCode.OBSERVATION_IDENTITY_ALREADY_SET: frozenset({422}),

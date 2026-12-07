@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 436 | `backend/app/api/code_catalogue.py` |
-| **total** | **777** | |
+| Refusal codes a caller can receive | 442 | `backend/app/api/code_catalogue.py` |
+| **total** | **783** | |
 
 ## How a record is named
 
@@ -846,7 +846,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (338 codes)
+### HTTP 422 (344 codes)
 
 | Code | Names |
 | --- | --- |
@@ -1029,6 +1029,12 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_state_key_undeclared` | a thing |
 | `network_state_surface_mismatch` | a relationship — read `context` |
 | `network_state_surface_undetermined` | a relationship — read `context` |
+| `network_table_axis_units_not_bar_kelvin` | a relationship — read `context` |
+| `network_table_origin_refit` | a relationship — read `context` |
+| `network_table_point_duplicate` | a relationship — read `context` |
+| `network_table_point_not_positive_finite` | a relationship — read `context` |
+| `network_table_rate_units_contradict_order` | a relationship — read `context` |
+| `network_table_rate_units_missing` | a relationship — read `context` |
 | `network_well_not_single_species` | a relationship — read `context` |
 | `non_finite_value` | a thing |
 | `observation_identity_already_set` | a thing |

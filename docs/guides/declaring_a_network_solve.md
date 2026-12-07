@@ -39,6 +39,43 @@ are two representations of one determination, and they are not independent evide
 - `representation_role`: `complete` (a whole representation), `additive_component` (one term of a sum) or
   `overlapping_contribution` (contains part of what another fit contains, never summed).
 
+## A table of rates and the error of its fits
+
+A master-equation solve produces k at a grid of temperatures and pressures; a fit is made from that table. Deposit
+the table as one more representation of the determination, beside the fits:
+
+```json
+{
+  "channel_key": "association_path",
+  "model_kind": "tabulated",
+  "tabulated": {"points": [{"temperature_k": 300.0, "pressure_bar": 1.0, "rate_value": 1.2e12}, ...]},
+  "rate_units": "cm3_mol_s",
+  "determination": {"key": "assoc", ...},
+  "representation": {"version": 1, "key": "table", "fit_origin": "solver_output"}
+}
+```
+
+- A table alone is accepted. Its points are in K and bar, so `pressure_units` and `temperature_units` may be left out
+  (or state `bar` and `kelvin`). It needs `rate_units`, of the order of the channel's source state, and it is not a
+  `refit`.
+- Refused (422): a temperature, pressure or rate that is not finite and above zero
+  (`network_table_point_not_positive_finite`), a repeated temperature and pressure (`network_table_point_duplicate`),
+  no `rate_units` (`network_table_rate_units_missing`), rate units of another order
+  (`network_table_rate_units_contradict_order`), other axis units (`network_table_axis_units_not_bar_kelvin`) and
+  `fit_origin: refit` (`network_table_origin_refit`). `context.field` names the point or field.
+- When a determination holds a table and fits, TCKDB measures each Chebyshev and PLOG fit against the table at the
+  table points inside the fit's `tmin_k`..`tmax_k` and `pmin_bar`..`pmax_bar` (a PLOG fit also only between its own
+  pressures; a bound it does not state excludes nothing). It stores `max_log10_error` and `rms_log10_error` (of
+  `log10(k_fit / k_table)`), `max_relative_error` (of `|k_fit / k_table - 1|`), the points used and the points
+  outside the range, and reads them back as `fit_errors` on the fit, marked `computed_by_tckdb`. Rates are compared
+  in common units.
+- Fewer than 6 points inside the range, a fit that cannot be evaluated there, axes other than bar and kelvin or rate
+  units that cannot be matched to the table's: the upload is accepted with `network_fit_error_not_computed` and no
+  error is stored.
+- A fit error you state in `validation` (`representation_validation` with `max_log10_error`, `rms_log10_error` or
+  `max_relative_error`) is kept as stated. If it differs by more than 0.05 from the computed error of every fit of
+  its channels (over the entry's `domain`), the upload is accepted with `network_fit_error_disagrees_with_stated`.
+
 ## The target
 
 States are named by your local `key`; what is stored is each state's composition hash. A stated partition places

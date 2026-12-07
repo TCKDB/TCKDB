@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.205.0 - 2026-12-07
+
+- A pressure-dependent network upload accepts a tabulated k(T,P): a `channel_kinetics` entry with `model_kind: tabulated` and a `tabulated` block of points (`temperature_k`, `pressure_bar`, `rate_value`), with `rate_units`. A table alone is accepted. In a determination with fits it is what TCKDB measures each fit against.
+- New refusal codes `network_table_point_not_positive_finite`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin` and `network_table_origin_refit` (all 422).
+- New warning codes `network_fit_error_not_computed` and `network_fit_error_disagrees_with_stated`.
+
 ## 0.204.0 - 2026-12-07
 
 - No model changes. New warning code `one_electron_hf_ri_approximation`: a one-electron Hartree-Fock energy accepted for a declared correlated level states the same Coulomb-fitting approximation (`rij`, `rijonx` or `rijcosx`; not `rijk`, which is exact for one electron) as that level. The one-electron Hartree-Fock rule accepts an energy that leaves the RI approximation (or states `none`), the auxiliary basis or the CABS basis unstated where the declared level states them; a stated value must equal the declared one.

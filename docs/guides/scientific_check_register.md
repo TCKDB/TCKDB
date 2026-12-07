@@ -36,23 +36,23 @@ time, and anchors name the function rather than a line.
 
 | Tier | Entries | Meaning |
 | --- | --- | --- |
-| `block` | 48 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
-| `warn` | 31 | Accepts the payload and records a machine-readable warning. |
+| `block` | 49 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
+| `warn` | 32 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
 | `review` | 10 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **97** | |
+| **total** | **99** | |
 
 ## Where a check's code reaches a client
 
 | Channel | Entries | What a consumer can do with it |
 | --- | --- | --- |
-| `error_envelope` | 49 | the `code` field of the 422 error body — a client can branch on it |
-| `upload_warning` | 32 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+| `error_envelope` | 50 | the `code` field of the 422 error body — a client can branch on it |
+| `upload_warning` | 33 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
 | `none` | 13 | *nothing carries a code* |
-| **total** | **97** | |
+| **total** | **99** | |
 
 ## Recorded divergences
 
@@ -1756,6 +1756,36 @@ Checks whose guarantee is narrower than their name suggests.
 - `one_electron_hf_warnings` — `backend/app/services/calculation_levels.py::one_electron_hf_warnings`
 
 **Escape hatch.** The deposit is accepted; rerun the one-electron Hartree-Fock single point with exact integrals and link it.
+
+## Tabulated rates of a network
+
+### 98. A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each temperature and pressure, states rate units of the order of its channel's source state, states no axis units but bar and kelvin, and is not declared a refit.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `block` |
+| **Code** | `network_table_point_not_positive_finite`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin`, `network_table_origin_refit` |
+| **Code reaches a client via** | the `code` field of the 422 error body — a client can branch on it |
+
+**Enforced at.**
+
+- `NetworkPDepUploadRequest.validate_tabulated_kinetics` — `backend/app/schemas/workflows/network_pdep_upload.py::NetworkPDepUploadRequest.validate_tabulated_kinetics`
+
+**Escape hatch.** Correct the table, or deposit the fits without it.
+
+### 99. The error of each fit of a determination against its table is computed by TCKDB over the table points inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum relative error), and a fit with fewer than six such points, or whose units or axes cannot be matched to the table, is told so; a stated fit error that differs from the computed one by more than 0.05 is told so and kept as stated.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `warn` |
+| **Code** | `network_fit_error_not_computed`, `network_fit_error_disagrees_with_stated` |
+| **Code reaches a client via** | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
+
+**Enforced at.**
+
+- `persist_fit_errors` — `backend/app/services/network_fit_error.py::persist_fit_errors`
+
+**Escape hatch.** The deposit is accepted and no error is stored for a fit that could not be measured.
 
 ---
 

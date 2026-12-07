@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.249.0 - 2026-12-07
+
+The `tckdb-schemas` window moves to `>=0.204,<0.206`. The generated refusal codes gain `network_table_point_not_positive_finite`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin` and `network_table_origin_refit`.
+
 ## 0.248.0 - 2026-12-07
 
 The `tckdb-schemas` window moves to `>=0.203,<0.205`. No client behaviour changed.
