@@ -275,7 +275,7 @@ Public refs currently fit `String(40)`. The longest observed prefix (`nsolve`, 6
 
 ## Operator scripts
 
-The two `ops` scripts read the same `DB_*` environment variables as the API, dry-run by default, and refuse `--apply` on a database whose name is not `tckdb_test*` unless `--i-know-this-is-deployed` is also passed. Take a `pg_dump` first.
+The `ops` scripts below read the same `DB_*` environment variables as the API, dry-run by default, and refuse `--apply` on a database whose name is not `tckdb_test*` unless `--i-know-this-is-deployed` is also passed. Take a `pg_dump` first.
 
 **`backend/scripts/ops/backfill_assumed_tau.py`** judges `calc_freq_result` rows whose `imaginary_mode_tau_cm1` is NULL, the way the upload path does: from the calculation's recorded parameters, then from the assumed Hessian method for its software and level of theory. It writes only `imaginary_mode_tau_cm1` and `imaginary_mode_tau_basis`, is idempotent, and prints counts only.
 
@@ -291,6 +291,19 @@ python backend/scripts/ops/reresolve_literature_titles.py                 # dry 
 python backend/scripts/ops/reresolve_literature_titles.py --apply         # write the upgrades
 python backend/scripts/ops/reresolve_literature_titles.py --limit 50 --since 2026-10-01
 ```
+
+**`backend/scripts/ops/compress_stored_artifacts.py`** stores the artifacts uploaded before the storage-encoding revision zstd-compressed (level 19). New uploads are compressed by the upload worker (the `TCKDB_INLINE_WORKER` thread or the worker service) shortly after they commit, so the worker must run for them to shrink. Every reader still gets the original bytes and every object keeps its SHA-256 identity.
+
+```bash
+python backend/scripts/ops/compress_stored_artifacts.py                 # dry run: prints the target and what it would convert, writes nothing
+python backend/scripts/ops/compress_stored_artifacts.py --apply --i-know-this-is-deployed   # convert; safe to interrupt and repeat
+python backend/scripts/ops/compress_stored_artifacts.py --apply --i-know-this-is-deployed --limit 100
+```
+
+- Back up the database and the object store first.
+- Each compressed object is read back and must decompress to the original digest before its rows are switched; the raw object is deleted last. Disk is freed in the object store only after its own compaction (SeaweedFS volume vacuum, MinIO scanner).
+- A digest whose stored object does not match its SHA-256 is left as it is, recorded as an integrity finding, and makes the run exit 1.
+- Before a downgrade past this revision run it with `--to-raw --apply --i-know-this-is-deployed`; the downgrade refuses while any row is stored compressed.
 
 **`backend/scripts/check_evidence_basis.py --approval-preflight`** prints what revision `c9f3b7a1e5d2` will do to this database and writes nothing: how many review rows of statmech, thermo, kinetics, transport and network solve records get their evidence basis stamped, and how many approved rows return to `not_reviewed` because the record is not backed by calculations with an output log for every required role. `--list` names each by public ref. Run it before upgrading. It also prints:
 

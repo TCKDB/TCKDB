@@ -20,6 +20,7 @@ from app.db.models.calculation import ArtifactIntegrityEvent
 from app.db.models.common import (
     ArtifactIntegrityDetectionContext,
     ArtifactIntegrityFinding,
+    ArtifactStorageEncoding,
 )
 from app.services.artifact_integrity import (
     digests_with_recorded_breaks,
@@ -117,7 +118,7 @@ def test_digest_mismatch_error_carries_structured_fields() -> None:
     sha = hashlib.sha256(content).hexdigest()
 
     with pytest.raises(ArtifactIntegrityError) as caught:
-        load_artifact_bytes(sha, client=_ReadClient(b"not those bytes"))
+        load_artifact_bytes(sha, encoding=ArtifactStorageEncoding.identity, client=_ReadClient(b"not those bytes"))
 
     error = caught.value
     assert error.finding is ArtifactIntegrityFinding.digest_mismatch
@@ -133,7 +134,7 @@ def test_size_mismatch_error_is_a_distinct_finding() -> None:
 
     with pytest.raises(ArtifactIntegrityError) as caught:
         load_artifact_bytes(
-            sha, expected_bytes=len(content) + 100, client=_ReadClient(content)
+            sha, encoding=ArtifactStorageEncoding.identity, expected_bytes=len(content) + 100, client=_ReadClient(content)
         )
 
     assert caught.value.finding is ArtifactIntegrityFinding.size_mismatch
@@ -159,7 +160,10 @@ def test_detection_produces_a_row_carrying_expected_versus_observed(
 
     with pytest.raises(ArtifactIntegrityError) as caught:
         load_artifact_bytes(
-            sha, expected_bytes=len(content), client=_ReadClient(b"swapped")
+            sha,
+            encoding=ArtifactStorageEncoding.identity,
+            expected_bytes=len(content),
+            client=_ReadClient(b"swapped"),
         )
 
     record_from_error(
@@ -574,11 +578,11 @@ def test_missing_key_and_unreachable_store_are_distinguishable() -> None:
             raise EndpointConnectionError(endpoint_url="http://127.0.0.1:9000")
 
     with pytest.raises(ArtifactStorageUnavailable) as missing:
-        load_artifact_bytes("a" * 64, client=_MissingClient())
+        load_artifact_bytes("a" * 64, encoding=ArtifactStorageEncoding.identity, client=_MissingClient())
     assert missing.value.missing is True
 
     with pytest.raises(ArtifactStorageUnavailable) as unreachable:
-        load_artifact_bytes("a" * 64, client=_UnreachableClient())
+        load_artifact_bytes("a" * 64, encoding=ArtifactStorageEncoding.identity, client=_UnreachableClient())
     assert unreachable.value.missing is False
 
 
@@ -599,7 +603,7 @@ def test_endpoint_connection_error_is_wrapped_not_leaked() -> None:
             raise EndpointConnectionError(endpoint_url="http://127.0.0.1:9000")
 
     with pytest.raises(ArtifactStorageUnavailable, match="127.0.0.1:9000"):
-        load_artifact_bytes("a" * 64, client=_UnreachableClient())
+        load_artifact_bytes("a" * 64, encoding=ArtifactStorageEncoding.identity, client=_UnreachableClient())
 
 
 # ---------------------------------------------------------------------------

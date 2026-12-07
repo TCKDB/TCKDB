@@ -735,12 +735,25 @@ def _process_one_cycle() -> bool:
     return True
 
 
+def _compact_one_cycle() -> bool:
+    """Store one queued artifact object compressed. Returns True if one was finished."""
+    from app.services.artifact_compression import CompactionOutcome, compact_next_queued
+
+    result = compact_next_queued(session_factory=SessionLocal)
+    return result is not None and result.outcome in (CompactionOutcome.converted, CompactionOutcome.nothing_to_do)
+
+
+def _run_cycle() -> bool:
+    """One upload job if there is one, else one object to compress. Returns True if any work was done."""
+    return _process_one_cycle() or _compact_one_cycle()
+
+
 def worker_loop(poll_interval: float = _IDLE_SLEEP) -> None:
     """Run the worker loop forever. Blocks the calling thread."""
     logger.info("Upload worker started (poll_interval=%.1fs)", poll_interval)
     while True:
         try:
-            did_work = _process_one_cycle()
+            did_work = _run_cycle()
         except Exception:
             logger.exception("Unexpected error in worker cycle -- sleeping before retry")
             did_work = False

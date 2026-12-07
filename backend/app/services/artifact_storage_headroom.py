@@ -175,7 +175,18 @@ _quota_cache_lock = threading.Lock()
 #: digest — which the schema permits and integrity checking exists to
 #: catch — cannot inflate the total. A digest is one object; picking the
 #: smaller claim keeps this a lower bound on purpose.
+#:
+#: Counts what the store holds: a compressed object by its stored size, and one
+#: digest held both ways (mid-conversion) once per object.
 _LEDGER_SQL = text(
+    "SELECT COALESCE(SUM(b), 0) FROM ("
+    "  SELECT sha256, storage_encoding, MIN(COALESCE(stored_bytes, bytes)) AS b"
+    "  FROM calculation_artifact GROUP BY sha256, storage_encoding"
+    ") AS distinct_objects"
+)
+
+#: The same digests at their raw size, whatever the encoding.
+_RAW_LEDGER_SQL = text(
     "SELECT COALESCE(SUM(b), 0) FROM ("
     "  SELECT sha256, MIN(bytes) AS b FROM calculation_artifact GROUP BY sha256"
     ") AS distinct_objects"
@@ -214,6 +225,8 @@ class Headroom:
     #: figure are both read fresh — so it is reported rather than averaged
     #: into a single "as of".
     quota_age_seconds: Optional[float]
+    #: What the ledger's digests add up to uncompressed. ``None`` when not read.
+    ledger_raw_bytes: Optional[int] = None
 
     @property
     def is_low(self) -> bool:
@@ -243,6 +256,19 @@ def deposited_bytes(
             return int(session.execute(_LEDGER_SQL).scalar_one() or 0)
     except Exception as exc:
         logger.debug("artifact ledger sum failed (%s); no usage opinion", type(exc).__name__)
+        return None
+
+
+def deposited_raw_bytes(
+    session_factory: Optional[Callable[[], Session]] = None,
+) -> Optional[int]:
+    """The ledger's distinct digests at their uncompressed size; ``None`` on any database failure."""
+    factory = session_factory or _default_session_factory()
+    try:
+        with factory() as session:
+            return int(session.execute(_RAW_LEDGER_SQL).scalar_one() or 0)
+    except Exception as exc:
+        logger.debug("artifact raw ledger sum failed (%s)", type(exc).__name__)
         return None
 
 
@@ -311,6 +337,7 @@ def current_headroom(
     quota_bytes: Optional[int] = None
     quota_age: Optional[float] = None
     ledger_bytes: Optional[int] = None
+    ledger_raw_bytes: Optional[int] = None
     free_bytes: Optional[int] = None
     slot_bytes: Optional[int] = None
     try:
@@ -323,6 +350,7 @@ def current_headroom(
         )
         if quota_bytes is not None:
             ledger_bytes = deposited_bytes(session_factory)
+            ledger_raw_bytes = deposited_raw_bytes(session_factory)
         free_bytes = artifact_storage_admin.report_free_bytes(
             endpoint_url=endpoint_url,
             access_key=access_key,
@@ -376,6 +404,7 @@ def current_headroom(
         free_bytes=free_bytes,
         volume_slot_bytes=slot_bytes,
         quota_age_seconds=quota_age,
+        ledger_raw_bytes=ledger_raw_bytes,
     )
 
 
@@ -384,4 +413,5 @@ __all__ = [
     "clear_quota_cache",
     "current_headroom",
     "deposited_bytes",
+    "deposited_raw_bytes",
 ]

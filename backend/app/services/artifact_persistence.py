@@ -51,6 +51,8 @@ from app.db.models.common import (
 )
 from app.db.models.submission import Submission, SubmissionRecordLink
 from app.schemas.fragments.artifact import ArtifactIn
+from app.services.artifact_compression import enqueue as enqueue_for_compression
+from app.services.artifact_compression import lock_digest_for_reference
 from app.services.artifact_integrity import record_from_error
 from app.services.artifact_storage import (
     ArtifactIntegrityError,
@@ -246,6 +248,8 @@ def _store_and_record(
     decoded: _DecodedArtifact,
     created_by: int | None,
 ) -> CalculationArtifact:
+    # Held to the end of the transaction: the compactor deletes a raw object only when it can take the exclusive lock.
+    lock_digest_for_reference(session, decoded.computed_sha256)
     try:
         uri = store_artifact(decoded.content, decoded.computed_sha256)
     except ArtifactValidationError:
@@ -296,6 +300,7 @@ def _store_and_record(
         created_by=created_by,
     )
     session.add(artifact)
+    enqueue_for_compression(session, decoded.computed_sha256)
     return artifact
 
 

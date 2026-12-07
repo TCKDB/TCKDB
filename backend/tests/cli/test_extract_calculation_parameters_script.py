@@ -70,7 +70,7 @@ def stub_load_artifact_bytes(monkeypatch) -> dict[str, bytes]:
     """
     store: dict[str, bytes] = {}
 
-    def _fake_load(sha256: str, *, client=None, bucket=None) -> bytes:
+    def _fake_load(sha256: str, *, encoding=None, client=None, bucket=None) -> bytes:
         try:
             return store[sha256]
         except KeyError as exc:

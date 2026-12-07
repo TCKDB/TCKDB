@@ -108,6 +108,8 @@ UNCHANGED_DEFAULTS: dict[tuple[str, str], Any] = {
 #:   what the log reports as used. Same reasoning as ``artifact_kind``: the row's own columns are already hashed.
 #: * ``network.surface_key`` is the summed composition and charge of the network's states, whose participants are
 #:   already hashed.
+#: * ``calculation_artifact.storage_encoding`` / ``stored_bytes`` say how the object behind the row is held; the row's
+#:   ``sha256`` and ``bytes`` (already hashed) describe the content, which compression does not change.
 #: * ``merged_into_*``: forwarding bookkeeping of a row that was merged into another, written only
 #:   by a migration; the row's own review history stays on it and does not restale.
 DERIVED_COLUMNS: frozenset[tuple[str, str]] = frozenset(
@@ -123,6 +125,8 @@ DERIVED_COLUMNS: frozenset[tuple[str, str]] = frozenset(
         ("species", "merged_into_species_id"),
         ("chem_reaction", "merged_into_chem_reaction_id"),
         ("network", "surface_key"),
+        ("calculation_artifact", "storage_encoding"),
+        ("calculation_artifact", "stored_bytes"),
     }
 )
 

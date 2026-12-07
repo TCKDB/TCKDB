@@ -48,7 +48,7 @@ from tckdb_schemas.fragments.version import VersionRef
 
 import app.db.models  # noqa: F401 -- register the complete mapper graph
 from app.db.base import Base
-from app.db.models.common import ArtifactIntegrityDetectionContext
+from app.db.models.common import ArtifactIntegrityDetectionContext, ArtifactStorageEncoding
 from app.db.types import RDKitMol
 from app.services.archive.registry import (
     EXCLUDED_COLUMNS,
@@ -58,6 +58,8 @@ from app.services.archive.registry import (
     included_column_names,
     included_tables_in_fk_order,
 )
+from app.services.artifact_compression import enqueue as enqueue_for_compression
+from app.services.artifact_compression import lock_digest_for_reference
 from app.services.artifact_integrity import record_from_error
 from app.services.artifact_storage import (
     ArtifactIntegrityError,
@@ -333,12 +335,18 @@ def _write_rows(session: Session, tables) -> tuple[BinaryIO, dict[str, int], str
 def _load_blob_spools(session: Session) -> list[_BlobSpool]:
     artifact = Base.metadata.tables["calculation_artifact"]
     persisted: dict[str, int] = {}
-    for sha256, size in session.execute(
-        select(artifact.c.sha256, artifact.c.bytes).distinct().order_by(artifact.c.sha256, artifact.c.bytes)
+    encodings: dict[str, ArtifactStorageEncoding] = {}
+    for sha256, size, encoding in session.execute(
+        select(artifact.c.sha256, artifact.c.bytes, artifact.c.storage_encoding)
+        .distinct()
+        .order_by(artifact.c.sha256, artifact.c.bytes)
     ):
         prior = persisted.setdefault(sha256, size)
         if prior != size:
             raise ArchiveIntegrityError(f"Artifact rows disagree on byte count for sha256={sha256}")
+        # A digest held both ways has both objects; either reads back the same content.
+        if encodings.get(sha256) is not ArtifactStorageEncoding.zstd:
+            encodings[sha256] = ArtifactStorageEncoding(encoding)
 
     spools: list[_BlobSpool] = []
     try:
@@ -346,7 +354,7 @@ def _load_blob_spools(session: Session) -> list[_BlobSpool]:
             if not _SHA256_RE.fullmatch(sha256):
                 raise ArchiveIntegrityError(f"Malformed artifact sha256: {sha256!r}")
             try:
-                content = load_artifact_bytes(sha256, expected_bytes=expected_size)
+                content = load_artifact_bytes(sha256, encoding=encodings[sha256], expected_bytes=expected_size)
             except ArtifactIntegrityError as exc:
                 # An archive export already re-reads and re-verifies every
                 # stored object — it has been a full verification pass all
@@ -970,6 +978,7 @@ def restore_archive(
 
     artifact_uris: dict[str, str] = {}
     for sha256, content in sorted(blobs.items()):
+        lock_digest_for_reference(session, sha256)
         try:
             artifact_uris[sha256] = store_artifact(content, sha256)
         except ArtifactIntegrityError as exc:
@@ -1000,6 +1009,8 @@ def restore_archive(
                 continue
             if table.name == "calculation_artifact":
                 rows = [{**row, "uri": artifact_uris[row["sha256"]]} for row in rows]
+                for sha256 in sorted({row["sha256"] for row in rows}):
+                    enqueue_for_compression(session, sha256)
             if table.name == "structure_determination_source":
                 # A source is pinned when its determination is created; the restore creates the determinations (an
                 # earlier table in this loop) and their sources in this one transaction, so it says so for exactly

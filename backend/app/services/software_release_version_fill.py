@@ -234,7 +234,7 @@ def _is_accepted(session: Session, calculation: Calculation) -> bool:
 def _observe_banner(
     session: Session,
     calculation: Calculation,
-    load_bytes: Callable[[str], bytes] | None,
+    load_bytes: Callable[..., bytes] | None,
 ) -> tuple[dict | None, str | None, str | None]:
     """The calculation's banner as ``(parsed_software, program, failure)``.
 
@@ -267,7 +267,7 @@ def _observe_banner(
     found: list[tuple[dict, str | None]] = []
     for artifact in artifacts:
         try:
-            text = load(artifact.sha256).decode("utf-8", errors="replace")
+            text = load(artifact.sha256, encoding=artifact.storage_encoding).decode("utf-8", errors="replace")
         except Exception:  # storage down, object missing, digest mismatch
             return None, None, "unreadable"
         parsed, program = observe_software_banner(text)
@@ -288,7 +288,7 @@ def plan_release_fill(
     session: Session,
     release: SoftwareRelease,
     *,
-    load_bytes: Callable[[str], bytes] | None = None,
+    load_bytes: Callable[..., bytes] | None = None,
 ) -> ReleaseFillPlan:
     """Read the evidence for every calculation citing *release*. Writes nothing.
 
@@ -443,7 +443,7 @@ def apply_release_fill(
     session: Session,
     release: SoftwareRelease,
     *,
-    load_bytes: Callable[[str], bytes] | None = None,
+    load_bytes: Callable[..., bytes] | None = None,
 ) -> tuple[ReleaseFillPlan, dict[str, str]]:
     """Re-point every ``fillable`` calculation at its evidenced release.
 
@@ -530,7 +530,7 @@ def plan_attestation(
     release: SoftwareRelease,
     attestation: Attestation,
     *,
-    load_bytes: Callable[[str], bytes] | None = None,
+    load_bytes: Callable[..., bytes] | None = None,
 ) -> AttestationPlan:
     """Classify every calculation citing *release* for an attestation. Writes nothing.
 
@@ -668,7 +668,7 @@ def apply_attestation(
     release: SoftwareRelease,
     attestation: Attestation,
     *,
-    load_bytes: Callable[[str], bytes] | None = None,
+    load_bytes: Callable[..., bytes] | None = None,
 ) -> tuple[AttestationPlan, dict[str, str]]:
     """Record the attestation and re-point every ``fillable`` calculation.
 

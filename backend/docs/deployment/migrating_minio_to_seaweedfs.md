@@ -24,6 +24,10 @@ it rebuilds the key from the digest and reads the bucket named by
 2. prove the copy is complete and byte-identical;
 3. point `S3_ENDPOINT_URL` at SeaweedFS.
 
+Artifacts compressed by `compress_stored_artifacts.py` sit at `<sha256[:2]>/<sha256>.zst`
+(and `reclaimed/<sha256>.zst`); the tool copies them like any other key and verifies
+them by their decompressed digest. The `uri` columns are unchanged.
+
 **No database row changes.** The bucket can also hold objects that no row
 points at, and they are copied too: the reclaim hold (`reclaimed/<digest>`,
 see `backend/scripts/ops/verify_artifact_integrity.py`), and orphans left

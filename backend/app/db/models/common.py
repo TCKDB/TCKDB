@@ -531,6 +531,16 @@ class ArtifactKind(str, Enum):
     ancillary = "ancillary"
 
 
+class ArtifactStorageEncoding(str, Enum):
+    """How an artifact's bytes are held in the object store.
+
+    The object's identity is always the SHA-256 of the raw bytes; the encoding only says what the stored object holds.
+    """
+
+    identity = "identity"
+    zstd = "zstd"
+
+
 class ArtifactIntegrityFinding(str, Enum):
     """What was observed when stored bytes were checked against their digest.
 

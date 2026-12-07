@@ -68,6 +68,11 @@ enum ArtifactStorageCapacityObservation {
   operator_clear
 }
 
+enum ArtifactStorageEncoding {
+  identity
+  zstd
+}
+
 enum AtomMapSource {
   declared
   inferred
@@ -1287,6 +1292,21 @@ Table applied_group_additivity_component {
   Note: 'Per-Benson-group contribution within one applied GA estimation.'
 }
 
+Table artifact_compression_queue {
+  sha256 varchar(64) [pk, not null]
+  enqueued_at timestamp [not null, default: 'now']
+  next_attempt_at timestamp [not null, default: 'now']
+  attempts int [not null, default: '0']
+  last_error text
+
+  checks {
+    `attempts >= 0` [name: 'ck_artifact_compression_queue_attempts_not_negative']
+    `sha256 ~ '^[0-9a-f]{64}$'` [name: 'ck_artifact_compression_queue_sha256_lower_hex']
+  }
+
+  Note: 'One content digest awaiting compression.'
+}
+
 Table artifact_integrity_event {
   id bigint [pk, not null]
   sha256 varchar(64) [not null]
@@ -1918,6 +1938,8 @@ Table calculation_artifact {
   bytes bigint [not null]
   filename text [not null]
   note text
+  storage_encoding ArtifactStorageEncoding [not null, default: 'identity']
+  stored_bytes bigint
   created_at timestamp [not null, default: 'now']
   created_by bigint [ref: > app_user.id]
   public_ref string [not null]
@@ -1932,6 +1954,7 @@ Table calculation_artifact {
   checks {
     `bytes > 0` [name: 'ck_calculation_artifact_bytes_gt_0']
     `sha256 ~ '^[0-9a-f]{64}$'` [name: 'ck_calculation_artifact_sha256_lower_hex']
+    `(storage_encoding = 'identity' AND stored_bytes IS NULL) OR (storage_encoding = 'zstd' AND stored_bytes IS NOT NULL AND stored_bytes > 0)` [name: 'ck_calculation_artifact_storage_encoding_shape']
   }
 
   Note: 'Append-only artifact metadata: bytes-on-S3 plus minimal upload context.'

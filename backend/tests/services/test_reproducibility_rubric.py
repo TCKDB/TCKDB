@@ -90,7 +90,7 @@ def _verified_loader(objects: dict[str, bytes]):
     and is simulated explicitly where it is the subject.
     """
 
-    def load(sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def load(sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         if sha256 not in objects:
             raise ArtifactStorageUnavailable("mocked store did not answer")
         content = objects[sha256]
@@ -475,7 +475,7 @@ def test_artifact_verification_failure_fails_closed(
         objects=objects,
     )
 
-    def failing_loader(_sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def failing_loader(_sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         del expected_bytes
         if failure == "unavailable":
             raise ArtifactStorageUnavailable("mock unavailable")
@@ -651,7 +651,7 @@ def test_a_store_that_says_gone_is_not_a_store_that_says_nothing(
     artifact = _output_artifact(calculation)
     sound = _verified_loader(objects)
 
-    def loader(sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def loader(sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         if sha256 == artifact.sha256:
             if store == "unreachable":
                 raise ArtifactStorageUnavailable("mocked store did not answer")
@@ -723,7 +723,7 @@ def test_recording_the_disappearance_reaches_the_trust_layer(
     artifact = _output_artifact(calculation)
     assert _detect_calculation_hard_fail(calculation) is None
 
-    def loader(sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def loader(sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         del expected_bytes
         raise ArtifactStorageUnavailable("no such key", missing=True)
 
@@ -861,7 +861,7 @@ def test_oversized_output_fails_closed_without_loading(
     db_session.flush()
     calls = 0
 
-    def loader(_sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def loader(_sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         nonlocal calls
         calls += 1
         raise AssertionError(expected_bytes)
@@ -904,7 +904,7 @@ def test_multiple_outputs_respect_count_budget_and_keep_auditable(
     db_session.flush()
     calls: list[int] = []
 
-    def loader(_sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def loader(_sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         calls.append(expected_bytes or 0)
         return b"verified"
 
@@ -947,7 +947,7 @@ def test_multiple_outputs_respect_aggregate_byte_budget(
     db_session.flush()
     calls: list[int] = []
 
-    def loader(_sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def loader(_sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         calls.append(expected_bytes or 0)
         return b"verified"
 
@@ -993,7 +993,7 @@ def test_non_calculation_is_capped_at_described_and_preserves_source_roles(
 
     calls = 0
 
-    def loader(_sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def loader(_sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         nonlocal calls
         calls += 1
         raise AssertionError(expected_bytes)

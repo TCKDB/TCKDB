@@ -76,6 +76,7 @@ DATA_STEP = "data step"
 RESTORE = "restore"
 OTHER_TABLES = "other tables"
 SEED = "seed"
+STORAGE = "storage columns"
 
 #: The tables the derivation reads. A table it starts to read fails until it is added and its writers are listed.
 DERIVATION_TABLES = frozenset(
@@ -137,6 +138,12 @@ WRITERS: dict[str, tuple[str, frozenset[str], str]] = {
         frozenset({"calculation_artifact"}),
         "the one place a calculation_artifact row is created, for the artifact route and for every deposit workflow, "
         "bundle and worker job that carries artifacts inline",
+    ),
+    "app/services/artifact_compression.py": (
+        STORAGE,
+        frozenset({"calculation_artifact"}),
+        "switches how an existing artifact's object is stored (storage_encoding, stored_bytes); creates no row and "
+        "changes no column a basis reads",
     ),
     "app/services/conformer_basin_store.py": (
         RECHECK,
@@ -1029,6 +1036,34 @@ def test_a_writer_of_other_tables_names_no_read_table():
             if isinstance(node, ast.Constant) and isinstance(node.value, str)
         }
         assert named & DERIVATION_TABLES == set(), module
+
+
+def test_a_storage_writer_updates_only_the_storage_columns_of_existing_rows():
+    modules = _modules()
+    storage = [module for module, (cover, _, _) in WRITERS.items() if cover == STORAGE]
+    assert storage == ["app/services/artifact_compression.py"]
+    allowed = {"storage_encoding", "stored_bytes"}
+    for module in storage:
+        tree = ast.parse(modules[module])
+        updated = 0
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+                continue
+            if node.func.id in {"insert", "pg_insert"} and node.args and _model_name(node.args[0]) == "CalculationArtifact":
+                raise AssertionError(f"{module} creates a calculation_artifact row")
+            if node.func.id == "CalculationArtifact":
+                raise AssertionError(f"{module} constructs a calculation_artifact row")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "values":
+                chain = ast.dump(node.func.value)
+                if "CalculationArtifact" in chain and "'update'" in chain:
+                    updated += 1
+                    assert {keyword.arg for keyword in node.keywords} <= allowed, module
+        assert updated >= 2, "the scan found too few updates to be trusted"
+
+
+def _model_name(node: ast.AST) -> str | None:
+    return node.id if isinstance(node, ast.Name) else None
 
 
 def test_a_seed_is_a_script_that_creates_no_review_row():

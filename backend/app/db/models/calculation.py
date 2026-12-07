@@ -30,6 +30,7 @@ from app.db.models.common import (
     ArtifactIntegrityDetectionContext,
     ArtifactIntegrityFinding,
     ArtifactKind,
+    ArtifactStorageEncoding,
     CalculationDependencyRole,
     CalculationGeometryRole,
     CalculationInputGeometrySource,
@@ -1543,6 +1544,16 @@ class CalculationArtifact(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
     # created_by from CreatedByMixin (nullable FK to app_user.id)
     # created_at from TimestampMixin
 
+    #: What the object at this row's ``(sha256, encoding)`` key holds. ``sha256``, ``bytes`` and ``uri`` always
+    #: describe the raw content, whatever the encoding.
+    storage_encoding: Mapped[ArtifactStorageEncoding] = mapped_column(
+        SAEnum(ArtifactStorageEncoding, name="artifact_storage_encoding"),
+        nullable=False,
+        server_default=ArtifactStorageEncoding.identity.value,
+    )
+    #: Size of the stored object; NULL while it is held uncompressed.
+    stored_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+
     calculation: Mapped["Calculation"] = relationship(back_populates="artifacts")
 
     #: Recorded custody breaks for the *object* this row points at.
@@ -1588,6 +1599,11 @@ class CalculationArtifact(Base, TimestampMixin, CreatedByMixin, PublicRefMixin):
             name="sha256_lower_hex",
         ),
         CheckConstraint("bytes > 0", name="bytes_gt_0"),
+        CheckConstraint(
+            "(storage_encoding = 'identity' AND stored_bytes IS NULL) "
+            "OR (storage_encoding = 'zstd' AND stored_bytes IS NOT NULL AND stored_bytes > 0)",
+            name="storage_encoding_shape",
+        ),
     )
 
 

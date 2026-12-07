@@ -853,6 +853,8 @@ Notes:
 - `uri`
 - `sha256`
 - `bytes`
+- `storage_encoding` (`identity` or `zstd`; names which object key holds the bytes)
+- `stored_bytes` (size of the stored object; NULL when `identity`)
 - `created_at`
 
 Notes:
@@ -864,6 +866,7 @@ Notes:
 - One raw token may emit multiple canonical observations. Gaussian `IOp(5/13=1)` (instructs the SCF to continue when convergence fails) is stored as three rows: a generic `internal_option.iop` row plus two specialized canonicals — `scf.convergence_failure_ignored = true` and `scf.convergence_failure_action = continue`. This is a calculation **trust** flag, not SCF wavefunction stability evidence; it must not populate `calc_scf_stability`. Future high-severity trust flags may be promoted into a dedicated `calculation_diagnostic_flag` / read-warning surface.
 - `calculation_constraint` uses `(calculation_id, constraint_index)` as its composite primary key
 - constraint-arity checks enforce valid atom usage for cartesian, bond, angle, and dihedral/improper constraints
+- `sha256`, `bytes` and `uri` always describe the raw bytes. `storage_encoding = 'zstd'` means the object is `<sha256[:2]>/<sha256>.zst`, a zstd frame that decompresses to those bytes; a check ties `stored_bytes` to the encoding. `artifact_compression_queue` (`sha256` primary key, `enqueued_at`, `attempts`, `last_error`) lists digests the worker has still to compress
 - `calculation_dependency` prevents self-edges
 - selected dependency roles enforce one-parent-per-child semantics through filtered unique indexes in PostgreSQL; DBML can only show the named indexes, not their predicates
 

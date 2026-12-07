@@ -555,7 +555,7 @@ def _artifact_bytes(session: Session, artifact: CalculationArtifact, client_box:
             client_box = []
         if not client_box:
             client_box.append(_short_timeout_client())
-        content = load_artifact_bytes(artifact.sha256, client=client_box[0])
+        content = load_artifact_bytes(artifact.sha256, encoding=artifact.storage_encoding, client=client_box[0])
     return content
 
 
@@ -755,7 +755,7 @@ def try_extract_parameters_from_input_artifact_row(
         )
         return None
     try:
-        content = load_artifact_bytes(artifact.sha256)
+        content = load_artifact_bytes(artifact.sha256, encoding=artifact.storage_encoding)
     except ArtifactStorageUnavailable as exc:
         logger.warning(
             "calculation_parameter extraction skipped: storage read "

@@ -150,7 +150,7 @@ def test_approved_artifact_download_returns_verified_bytes(
         db_session, status=RecordReviewStatus.approved
     )
 
-    def fake_load(sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def fake_load(sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         assert sha256 == artifact.sha256
         assert expected_bytes == len(content)
         return content
@@ -347,7 +347,7 @@ def test_owner_download_still_verifies_stored_bytes(
     )
     observed = hashlib.sha256(b"tampered").hexdigest()
 
-    def fake_load(sha256: str, *, expected_bytes: int | None = None) -> bytes:
+    def fake_load(sha256: str, *, expected_bytes: int | None = None, **_unused) -> bytes:
         # The verification that runs on the approved path runs here too:
         # the route hands the store the expected size, and the store's
         # digest check is what raises.

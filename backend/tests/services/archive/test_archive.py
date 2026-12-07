@@ -364,7 +364,7 @@ def test_archive_round_trip_preserves_rows_and_artifact_bytes(db_session, monkey
     monkeypatch.setattr(
         archive_core,
         "load_artifact_bytes",
-        lambda sha256, *, expected_bytes=None: BACKING_LOGS.get(sha256, artifact_content),
+        lambda sha256, *, expected_bytes=None, **_k: BACKING_LOGS.get(sha256, artifact_content),
     )
     first = io.BytesIO()
     second = io.BytesIO()
@@ -695,7 +695,7 @@ def test_archive_round_trip_preserves_stage2_pdep_and_kinetics_evidence(
     }
 
     monkeypatch.setattr(
-        archive_core, "load_artifact_bytes", lambda sha256, *, expected_bytes=None: b""
+        archive_core, "load_artifact_bytes", lambda sha256, *, expected_bytes=None, **_k: b""
     )
     buffer = io.BytesIO()
     write_archive(db_session, buffer)
@@ -828,7 +828,7 @@ def test_restore_records_a_corrupt_twin_in_the_destination_store(
     monkeypatch.setattr(
         archive_core,
         "load_artifact_bytes",
-        lambda sha256, *, expected_bytes=None: content,
+        lambda sha256, *, expected_bytes=None, **_k: content,
     )
     archive_file = io.BytesIO()
     write_archive(db_session, archive_file)
