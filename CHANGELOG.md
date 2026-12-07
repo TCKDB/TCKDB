@@ -25,9 +25,17 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A Gaussian log is downloaded with its timing masked (Unreleased)
+
+- `GET /scientific/artifacts/{sha256}/download` replaces the timing values of a Gaussian output log with `<masked>`: the `Leave Link` timestamp, `cpu:` and `elap:` values, `Job cpu time`, `Elapsed time`, `Time for triples` and the `Normal`/`Error termination` timestamp. Labels and line count are kept. Detection is by the `Entering Gaussian System` banner. Any other file is served as stored.
+- Stored objects, `calculation_artifact.sha256` and every internal reader are unchanged; the record digest is still the SHA-256 of the stored bytes. The archive export still holds the stored bytes.
+- Headers: `X-TCKDB-Artifact-SHA256` (stored digest), `X-TCKDB-Served-SHA256` (digest of the body, also the `ETag`) and `X-TCKDB-Masking` (`none` or `gaussian_timing; version=1`). `X-Content-SHA256` is removed.
+- `tckdb-client` 0.250.0: `download_artifact_with_digests`; `tckdb download artifact` checks a masked body against the served digest. Earlier clients refuse a masked log with a digest mismatch. `tckdb-schemas` 0.206.0 rewords the `artifact_integrity_failed` check.
+- No migration and no new environment variable.
+
 ## Uploaded artifacts are stored zstd-compressed (Unreleased)
 
-- Each artifact an upload deposits is stored raw first, then compressed to zstd level 19 by the upload worker (the inline worker thread or the worker service); no request compresses. Small logs shrink about 3x and large ORCA logs 10x to 19x. The SHA-256 of the raw bytes stays the identity: `calculation_artifact.uri`, `sha256` and `bytes`, deduplication, the download `ETag`, `X-Content-SHA256` and `Content-Length`, the upload limits and every digest are unchanged. The compressed object is `aa/<sha256>.zst`; the raw object is deleted once every row of that digest points at the compressed one.
+- Each artifact an upload deposits is stored raw first, then compressed to zstd level 19 by the upload worker (the inline worker thread or the worker service); no request compresses. Small logs shrink about 3x and large ORCA logs 10x to 19x. The SHA-256 of the raw bytes stays the identity: `calculation_artifact.uri`, `sha256` and `bytes`, deduplication, the upload limits and every stored digest are unchanged. The compressed object is `aa/<sha256>.zst`; the raw object is deleted once every row of that digest points at the compressed one.
 - Every reader (download, parameter and geometry extraction, version fill, the reproducibility rubric, archive export, the integrity sweep, the object-store copy tool) decompresses first, and the integrity check hashes the decompressed bytes. A reader that finds the object under the other encoding's key, because a conversion switched the row after it was read, reads that one. A compressed object that does not decompress, or decompresses to another digest or length, is an `artifact_integrity_failed` finding like a damaged raw one.
 - `/status` and the storage headroom count stored (compressed) bytes in `ledger_bytes`; the new `ledger_raw_bytes` is the uncompressed size.
 - New `backend/scripts/ops/compress_stored_artifacts.py` converts existing objects (dry run by default, `--apply`, `--limit`, `--sha256`, `--to-raw`; `--apply` on a database not named `tckdb_test*` needs `--i-know-this-is-deployed`); see `backend/docs/deployment/migrations.md`.

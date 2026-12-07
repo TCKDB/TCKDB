@@ -899,7 +899,7 @@ def _cmd_download_artifact(args: argparse.Namespace) -> int:
         return EXIT_FAILURES
 
     try:
-        payload = client.download_artifact(args.sha256)
+        downloaded = client.download_artifact_with_digests(args.sha256)
     except TCKDBConnectionError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_FAILURES
@@ -915,21 +915,34 @@ def _cmd_download_artifact(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_FAILURES
 
-    # The store is content-addressed, so the digest asked for is a
-    # checkable claim about the bytes received -- and checking it here is
-    # not redundant with the server's own verification. The server proves
-    # the bytes match what it stored; this proves they match what was
-    # ASKED for, which also covers a proxy or cache serving the wrong
-    # object. Verified BEFORE writing, so a mismatch never lands on disk
-    # under a name asserting a digest it does not have.
+    # The store is content-addressed, so the digests are checkable claims
+    # about the bytes received. The record digest the server states must be
+    # the one asked for (a proxy or cache serving the wrong object shows
+    # here). An unmasked body must hash to the digest asked for, which is
+    # also what an older server, stating no headers, sends; a masked body
+    # must hash to the served digest. Verified BEFORE writing, so a mismatch
+    # never lands on disk.
+    payload = downloaded.content
     received = hashlib.sha256(payload).hexdigest()
-    if received != args.sha256:
+    expected = downloaded.served_sha256 if downloaded.masking else args.sha256
+    if downloaded.original_sha256 not in (None, args.sha256) or received != expected:
         print(
             f"error: digest mismatch -- asked for {args.sha256}, received "
             f"bytes hashing to {received}. Nothing was written.",
             file=sys.stderr,
         )
         return EXIT_FAILURES
+    if downloaded.masking:
+        print(f"note: server masked values in this file ({downloaded.masking}).", file=sys.stderr)
+        # A name that is the requested digest would assert bytes this file does not hold.
+        if default_name == args.sha256 and downloaded.served_sha256 and target is not None:
+            target = _resolve_download_target(args.output, downloaded.served_sha256)
+            if target is not None and target.exists() and not args.force:
+                print(
+                    f"error: {target} already exists (pass --force to overwrite)",
+                    file=sys.stderr,
+                )
+                return EXIT_FAILURES
 
     if target is None:
         sys.stdout.buffer.write(payload)

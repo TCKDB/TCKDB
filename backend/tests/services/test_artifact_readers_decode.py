@@ -22,6 +22,7 @@ from app.db.models.common import ArtifactIntegrityFinding, ArtifactKind, Artifac
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services import artifact_compression as compression
 from app.services import artifact_storage
+from app.services.artifact_egress import mask_for_egress
 from app.services.artifact_persistence import persist_artifact_batch
 from app.services.artifact_storage import stored_object_key
 from tests._fakes.s3 import FakeS3
@@ -70,10 +71,13 @@ def world(db_session, monkeypatch) -> SimpleNamespace:
 def _download(client, world) -> bytes:
     response = client.get(f"/api/v1/scientific/artifacts/{SHA}/download")
     assert response.status_code == 200, response.text
-    assert response.headers["x-content-sha256"] == SHA
-    assert response.headers["etag"] == f'"{SHA}"'
-    assert int(response.headers["content-length"]) == len(LOG)
-    return response.content
+    served = mask_for_egress(LOG)[0]
+    assert response.headers["x-tckdb-artifact-sha256"] == SHA
+    assert response.headers["x-tckdb-served-sha256"] == hashlib.sha256(served).hexdigest()
+    assert response.headers["etag"] == f'"{hashlib.sha256(served).hexdigest()}"'
+    assert int(response.headers["content-length"]) == len(served)
+    assert response.content == served
+    return LOG
 
 
 def _parameter_reader(client, world) -> bytes:
@@ -298,7 +302,7 @@ def test_a_download_after_a_concurrent_conversion_is_not_a_custody_break(client,
 
     assert converted == [compression.CompactionOutcome.converted], "the conversion never ran"
     assert response.status_code == 200, response.text
-    assert response.content == LOG
+    assert response.content == mask_for_egress(LOG)[0]
     assert db_session.scalars(select(ArtifactIntegrityEvent)).all() == []
 
 
@@ -354,7 +358,7 @@ def test_old_uncompressed_rows_still_read_and_download(client, db_session, monke
 
     response = client.get(f"/api/v1/scientific/artifacts/{SHA}/download")
 
-    assert response.status_code == 200 and response.content == LOG
+    assert response.status_code == 200 and response.content == mask_for_egress(LOG)[0]
 
 
 # ---------------------------------------------------------------------------

@@ -104,7 +104,9 @@ Search never includes file contents or a presigned URL. The download route
 `GET /api/v1/scientific/artifacts/{sha256}/download` takes only a canonical
 digest, requires an approved owning calculation, and checks the SHA-256 and
 byte length before returning anything. It never accepts a storage URI from
-the caller.
+the caller. A Gaussian output log is served with its timing values replaced by
+`<masked>`; `X-TCKDB-Artifact-SHA256` is the stored digest and
+`X-TCKDB-Served-SHA256` the digest of the body.
 
 - **Keep the bucket private:** no anonymous read, no public bucket policy.
   The `uri` names an object; it stops being harmless if the bucket is

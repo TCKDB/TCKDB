@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.206.0 - 2026-12-07
+
+- No model changes. The `artifact_integrity_failed` check states that stored bytes are verified before any copy is served; a Gaussian output log is served with its timing values masked.
+
 ## 0.205.0 - 2026-12-07
 
 - A network upload accepts a k(T,P) table (`model_kind: tabulated`); TCKDB measures each fit of its determination against it.

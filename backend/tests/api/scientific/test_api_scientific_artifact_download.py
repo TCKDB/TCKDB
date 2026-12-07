@@ -86,6 +86,7 @@ def _downloadable_artifact(
     *,
     status: RecordReviewStatus,
     deposited_by: int | None = None,
+    content: bytes = b"curator-approved artifact bytes",
 ):
     """One artifact with a real digest, at a given review status.
 
@@ -94,7 +95,6 @@ def _downloadable_artifact(
     nobody, which is what makes the approved-artifact tests below a
     genuine test of the *approval* path rather than of ownership.
     """
-    content = b"curator-approved artifact bytes"
     sha256 = hashlib.sha256(content).hexdigest()
     _, _, calculation = _make_species_owned_calc(db_session)
     calculation.created_by = deposited_by
@@ -156,7 +156,7 @@ def test_approved_artifact_download_returns_verified_bytes(
         return content
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
     response = client.get(
         f"/api/v1/scientific/artifacts/{artifact.sha256}/download"
@@ -164,10 +164,93 @@ def test_approved_artifact_download_returns_verified_bytes(
 
     assert response.status_code == 200
     assert response.content == content
-    assert response.headers["x-content-sha256"] == artifact.sha256
+    assert response.headers["x-tckdb-artifact-sha256"] == artifact.sha256
     assert response.headers["etag"] == f'"{artifact.sha256}"'
     # Authenticated PII-bearing bytes must not be retained by shared caches.
     assert response.headers["cache-control"] == "private, no-store"
+
+
+def _gaussian_artifact(db_session):
+    """An artifact whose stored bytes are a real Gaussian log with timing lines."""
+    from pathlib import Path
+
+    content = (Path(__file__).resolve().parents[2] / "fixtures/gaussian/sp_ub3lyp_g16.log").read_bytes()
+    return _downloadable_artifact(db_session, status=RecordReviewStatus.approved, content=content)
+
+
+def test_a_gaussian_log_is_served_masked_with_both_digests(client, db_session, monkeypatch) -> None:
+    from app.services.artifact_egress import mask_for_egress
+
+    artifact, content = _gaussian_artifact(db_session)
+    monkeypatch.setattr("app.services.artifact_egress.load_artifact_bytes", lambda *_a, **_k: content)
+
+    response = client.get(f"/api/v1/scientific/artifacts/{artifact.sha256}/download")
+
+    assert response.status_code == 200, response.text
+    expected = mask_for_egress(content)[0]
+    assert expected != content
+    assert response.content == expected
+    served = hashlib.sha256(expected).hexdigest()
+    assert response.headers["x-tckdb-artifact-sha256"] == artifact.sha256
+    assert response.headers["x-tckdb-served-sha256"] == served != artifact.sha256
+    assert response.headers["x-tckdb-masking"] == "gaussian_timing; version=1"
+    assert response.headers["etag"] == f'"{served}"'
+    assert int(response.headers["content-length"]) == len(expected)
+    assert "x-content-sha256" not in response.headers
+
+
+def test_non_gaussian_download_reports_no_masking(client, db_session, monkeypatch) -> None:
+    artifact, content = _downloadable_artifact(db_session, status=RecordReviewStatus.approved)
+    monkeypatch.setattr("app.services.artifact_egress.load_artifact_bytes", lambda *_a, **_k: content)
+
+    response = client.get(f"/api/v1/scientific/artifacts/{artifact.sha256}/download")
+
+    assert response.status_code == 200, response.text
+    assert response.content == content
+    assert response.headers["x-tckdb-masking"] == "none"
+    assert response.headers["x-tckdb-served-sha256"] == artifact.sha256
+    assert response.headers["etag"] == f'"{artifact.sha256}"'
+
+
+def test_a_gaussian_log_without_timing_lines_reports_no_masking(client, db_session, monkeypatch) -> None:
+    from pathlib import Path
+
+    content = (Path(__file__).resolve().parents[2] / "fixtures/xtb/g98_gfn2_ethanol.out").read_bytes()
+    artifact, content = _downloadable_artifact(db_session, status=RecordReviewStatus.approved, content=content)
+    monkeypatch.setattr("app.services.artifact_egress.load_artifact_bytes", lambda *_a, **_k: content)
+
+    response = client.get(f"/api/v1/scientific/artifacts/{artifact.sha256}/download")
+
+    assert response.status_code == 200, response.text
+    assert response.content == content
+    assert response.headers["x-tckdb-masking"] == "none"
+    assert response.headers["x-tckdb-served-sha256"] == artifact.sha256
+    assert response.headers["etag"] == f'"{artifact.sha256}"'
+
+
+def test_integrity_failure_is_recorded_before_any_masking(client, db_session, monkeypatch) -> None:
+    artifact, content = _gaussian_artifact(db_session)
+    masked: list[bytes] = []
+
+    def fake_load(sha256, **_kw):
+        raise ArtifactIntegrityError(
+            "corrupt",
+            finding=ArtifactIntegrityFinding.digest_mismatch,
+            sha256=sha256,
+            observed_sha256="1" * 64,
+            expected_bytes=len(content),
+        )
+
+    monkeypatch.setattr("app.services.artifact_egress.load_artifact_bytes", fake_load)
+    monkeypatch.setattr("app.services.artifact_egress.mask_for_egress", lambda c: masked.append(c) or (c, None))
+    _record_into(monkeypatch, db_session)
+
+    response = client.get(f"/api/v1/scientific/artifacts/{artifact.sha256}/download")
+
+    assert response.status_code == 502, response.text
+    assert response.json()["code"] == "artifact_integrity_failed"
+    assert len(_events_for(db_session, artifact.sha256)) == 1
+    assert masked == []
 
 
 def test_an_unapproved_artifact_is_downloadable_by_any_authenticated_caller(
@@ -193,7 +276,7 @@ def test_an_unapproved_artifact_is_downloadable_by_any_authenticated_caller(
         deposited_by=_api_other_user,
     )
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes",
+        "app.services.artifact_egress.load_artifact_bytes",
         lambda *_a, **_k: content,
     )
 
@@ -235,7 +318,7 @@ def test_depositor_downloads_their_own_unapproved_artifact(
         deposited_by=_api_test_user,
     )
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes",
+        "app.services.artifact_egress.load_artifact_bytes",
         lambda *_a, **_k: content,
     )
 
@@ -245,7 +328,7 @@ def test_depositor_downloads_their_own_unapproved_artifact(
 
     assert response.status_code == 200, response.text
     assert response.content == content
-    assert response.headers["x-content-sha256"] == artifact.sha256
+    assert response.headers["x-tckdb-artifact-sha256"] == artifact.sha256
     assert response.headers["cache-control"] == "private, no-store"
 
 
@@ -273,7 +356,7 @@ def test_submission_owner_downloads_a_deposit_they_did_not_write(
         owner_id=_api_test_user,
     )
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes",
+        "app.services.artifact_egress.load_artifact_bytes",
         lambda *_a, **_k: content,
     )
 
@@ -319,7 +402,7 @@ def test_a_retired_submission_does_not_change_a_download(
     submission.rejected_by = curator.id
     db_session.flush()
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes",
+        "app.services.artifact_egress.load_artifact_bytes",
         lambda *_a, **_k: content,
     )
 
@@ -361,7 +444,7 @@ def test_owner_download_still_verifies_stored_bytes(
         )
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
     _record_into(monkeypatch, db_session)
 
@@ -392,7 +475,7 @@ def test_artifact_download_maps_integrity_failure_to_502(
         )
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
     _record_into(monkeypatch, db_session)
     response = client.get(
@@ -439,7 +522,7 @@ def test_artifact_download_maps_storage_outage_to_503(
         )
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
     response = client.get(
         f"/api/v1/scientific/artifacts/{artifact.sha256}/download"
@@ -484,7 +567,7 @@ def test_artifact_download_logs_why_integrity_verification_failed(
         )
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
     _record_into(monkeypatch, db_session)
     response = client.get(
@@ -525,7 +608,7 @@ def test_integrity_502_writes_a_durable_record_not_just_a_log(
         )
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
     _record_into(monkeypatch, db_session)
 
@@ -571,7 +654,7 @@ def test_store_reporting_no_such_key_is_recorded_as_a_missing_object(
         )
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
     _record_into(monkeypatch, db_session)
 
@@ -615,7 +698,7 @@ def test_unreachable_store_records_nothing(client, db_session, monkeypatch) -> N
         )
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
     _record_into(monkeypatch, db_session)
 
@@ -662,13 +745,13 @@ def test_the_two_storage_failures_do_not_answer_the_same_way(
         return fake_load
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes",
+        "app.services.artifact_egress.load_artifact_bytes",
         raising(missing=True),
     )
     gone = client.get(url)
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", raising()
+        "app.services.artifact_egress.load_artifact_bytes", raising()
     )
     outage = client.get(url)
 
@@ -701,7 +784,7 @@ def test_a_failing_recorder_does_not_turn_the_502_into_a_500(
         raise RuntimeError("database is on fire")
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
     monkeypatch.setattr(
         "app.services.artifact_integrity.head_artifact_object", lambda *a, **k: None
@@ -740,7 +823,7 @@ def test_anonymous_artifact_download_returns_401(db_session, monkeypatch) -> Non
         return b"must not be returned"
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
 
     app = create_app()
@@ -777,7 +860,7 @@ def test_authenticated_user_can_download_approved_artifact(
     ), "actor must not own this deposit, or the test proves nothing about approval"
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes",
+        "app.services.artifact_egress.load_artifact_bytes",
         lambda *_a, **_k: content,
     )
     response = client.get(
@@ -817,7 +900,7 @@ def test_anonymous_is_refused_even_bytes_it_would_own_if_it_authenticated(
         return b"must not be returned"
 
     monkeypatch.setattr(
-        "app.api.routes.scientific.artifacts.load_artifact_bytes", fake_load
+        "app.services.artifact_egress.load_artifact_bytes", fake_load
     )
 
     app = create_app()

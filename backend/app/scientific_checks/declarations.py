@@ -733,8 +733,8 @@ CHECK_STORED_ARTIFACT_BYTES_MATCH_THEIR_DIGEST = ScientificCheck(
     sort_key=1,
     code="artifact_integrity_failed",
     asserts=(
-        "The bytes TCKDB serves for a stored artifact are the bytes it stored, and a record "
-        "whose evidence is known not to be is labelled at read time."
+        "The stored bytes of an artifact are verified against their recorded digest before any copy "
+        "is served, and a record whose evidence is known not to match is labelled at read time."
     ),
     tier=CheckTier.label,
     channel=CodeChannel.trust_label,
@@ -761,7 +761,8 @@ CHECK_STORED_ARTIFACT_BYTES_MATCH_THEIR_DIGEST = ScientificCheck(
     ),
     escape_hatch=(
         "Restore the object, or re-upload the original bytes under the same digest so a later "
-        "verification supersedes the break."
+        "verification supersedes the break (a Gaussian log downloaded from TCKDB is the masked copy "
+        "and can do neither, so keep the original)."
     ),
 )
 

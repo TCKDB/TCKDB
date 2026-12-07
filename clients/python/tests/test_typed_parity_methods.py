@@ -1044,6 +1044,32 @@ class TestArtifactDownload:
         )
         assert seen[0].headers["accept"] == "application/octet-stream"
 
+    def test_with_digests_returns_the_stated_digests(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                content=b"masked body",
+                headers={
+                    "X-TCKDB-Artifact-SHA256": "a" * 64,
+                    "X-TCKDB-Served-SHA256": "b" * 64,
+                    "X-TCKDB-Masking": "gaussian_timing; version=1",
+                },
+            )
+
+        client, _ = make_client(handler)
+        got = client.download_artifact_with_digests("a" * 64)
+
+        assert got.content == b"masked body"
+        assert (got.original_sha256, got.served_sha256) == ("a" * 64, "b" * 64)
+        assert got.masking == "gaussian_timing; version=1"
+
+    def test_with_digests_treats_none_and_absent_headers_as_unmasked(self):
+        client, _ = make_client(lambda r: httpx.Response(200, content=b"x", headers={"X-TCKDB-Masking": "none"}))
+        assert client.download_artifact_with_digests("a" * 64).masking is None
+        client, _ = make_client(lambda r: httpx.Response(200, content=b"x"))
+        got = client.download_artifact_with_digests("a" * 64)
+        assert (got.original_sha256, got.served_sha256, got.masking) == (None, None, None)
+
     def test_rejects_an_empty_digest(self):
         client, _ = make_client(lambda request: _ok({}))
         with pytest.raises(ValueError, match="sha256"):

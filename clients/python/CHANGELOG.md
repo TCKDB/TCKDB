@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.250.0 - 2026-12-07
+
+The `tckdb-schemas` window moves to `>=0.204,<0.207`. `TCKDBClient.download_artifact_with_digests` returns the body with the digests the server states (`DownloadedArtifact`); `download_artifact` still returns the bytes. A Gaussian output log is served with its timing values masked, so `tckdb download artifact` checks a masked body against the served digest and any other body against the digest asked for.
 ## 0.249.0 - 2026-12-07
 
 The `tckdb-schemas` window moves to `>=0.204,<0.206`. The generated refusal codes gain `network_table_point_not_positive_finite`, `network_table_point_outside_stated_range`, `network_table_point_duplicate`, `network_table_rate_units_missing`, `network_table_rate_units_contradict_order`, `network_table_axis_units_not_bar_kelvin` and `network_table_origin_refit`.

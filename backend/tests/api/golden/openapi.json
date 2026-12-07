@@ -101955,7 +101955,7 @@
     },
     "/api/v1/scientific/artifacts/{sha256}/download": {
       "get": {
-        "description": "Download stored artifact bytes by content digest.\n\nUnlike the metadata search endpoints, which are part of the public\nread surface, raw-artifact bytes are served only to authenticated\ncallers (any valid API key or session): unredacted logs may embed\nproducer-side scratch paths, usernames, and cluster hostnames that\nmust never reach anonymous clients. This gate is unconditional (no\nopt-out flag) so no deployment can accidentally re-expose the bytes.\nAny authenticated caller may fetch any stored artifact; review status\nand ownership do not narrow the result. Anonymous callers get 401.\n\nThe digest is re-verified against the stored bytes below, on every\nrequest, because integrity is a claim about the store, not about who\nis asking.\n\nWhen that verification fails, this route does more than answer: it\nwrites an ``artifact_integrity_event``, which hard-fails the owning\ncalculation at read time for every subsequent reader. A 502 here is\ntherefore not a private incident between one caller and the store —\nit is a recorded break in TCKDB's custody of the evidence.\n\nAn unknown digest is 404.",
+        "description": "Download stored artifact bytes by content digest.\n\nUnlike the metadata search endpoints, which are part of the public\nread surface, raw-artifact bytes are served only to authenticated\ncallers (any valid API key or session): unredacted logs may embed\nproducer-side scratch paths, usernames, and cluster hostnames that\nmust never reach anonymous clients. This gate is unconditional (no\nopt-out flag) so no deployment can accidentally re-expose the bytes.\nAny authenticated caller may fetch any stored artifact; review status\nand ownership do not narrow the result. Anonymous callers get 401.\n\nThe digest is re-verified against the stored bytes below, on every\nrequest, because integrity is a claim about the store, not about who\nis asking.\n\nA Gaussian output log is served with its timing values replaced by a\nfixed placeholder; every other byte is unchanged and stored bytes are\nnever altered. ``X-TCKDB-Artifact-SHA256`` is the stored digest,\n``X-TCKDB-Served-SHA256`` (and ``ETag``) the digest of the body, and\n``X-TCKDB-Masking`` names the rule or ``none``. The masked copy cannot\nrestore or re-deposit the record under its digest; keep the original.\n\nWhen that verification fails, this route does more than answer: it\nwrites an ``artifact_integrity_event``, which hard-fails the owning\ncalculation at read time for every subsequent reader. A 502 here is\ntherefore not a private incident between one caller and the store —\nit is a recorded break in TCKDB's custody of the evidence.\n\nAn unknown digest is 404.",
         "operationId": "download_approved_artifact_api_v1_scientific_artifacts__sha256__download_get",
         "parameters": [
           {
@@ -102035,7 +102035,27 @@
             "content": {
               "application/octet-stream": {}
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-TCKDB-Artifact-SHA256": {
+                "description": "SHA-256 of the stored bytes: the record identity and the digest in the URL.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TCKDB-Masking": {
+                "description": "`none`, or `<rule>; version=<n>` when values were replaced with a fixed placeholder (a Gaussian output log has its timing values masked).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TCKDB-Served-SHA256": {
+                "description": "SHA-256 of the bytes in this response body; `ETag` carries the same digest.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "description": "Authentication required."
