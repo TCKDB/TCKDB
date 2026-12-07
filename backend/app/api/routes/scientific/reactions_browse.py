@@ -69,7 +69,11 @@ def _drop_blank_smiles(values: list[str] | None) -> list[str]:
     return [v for v in values if v.strip()]
 
 
-@router.get("/browse", response_model=ScientificReactionSearchResponse, dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))])
+@router.get(
+    "/browse",
+    response_model=ScientificReactionSearchResponse,
+    dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))],
+)
 def scientific_reactions_browse(
     session: Session = Depends(get_db),
     family: str | None = Query(

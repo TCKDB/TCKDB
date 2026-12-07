@@ -12,6 +12,15 @@ from urllib.parse import quote
 import pytest
 
 from app.api.query_parameters import LENIENT_GET_PATHS, allowed_query_keys
+from app.db.models.common import CalculationType, RecordReviewStatus, SubmissionRecordType
+from tests.services.scientific_read._factories import (
+    make_calculation,
+    make_lot,
+    make_species,
+    make_species_entry,
+    next_inchi_key,
+    set_review,
+)
 
 CODE = "unknown_query_parameter"
 STRAY = "zz_not_a_param"
@@ -137,7 +146,10 @@ def test_allowed_set_equals_the_documented_set(client):
     [
         ("/api/v1/scientific/calculations/search", {"species_entry_ref": "spe_x", "has_result": "true", "limit": "5"}),
         ("/api/v1/scientific/artifacts/search", {"artifact_kind": "output_log", "limit": "5", "offset": "0", "profile": "curated"}),
-        ("/api/v1/calculations", {"skip": "0", "limit": "5", "include_rejected": "true"}),
+        (
+            "/api/v1/calculations",
+            {"skip": "0", "limit": "5", "include_rejected": "true", "species_entry_id": "1", "profile": "curated"},
+        ),
     ],
 )
 def test_the_named_routes_refuse_a_typo_and_accept_documented_keys(client, path, documented):
@@ -146,6 +158,28 @@ def test_the_named_routes_refuse_a_typo_and_accept_documented_keys(client, path,
     assert typo.status_code == 422 and _code(typo) == CODE and "has_resutl" in typo.text
     ok = client.get(path, params=documented)
     assert _code(ok) != CODE, ok.text
+
+
+def test_documented_keys_return_the_calculation_they_name(client, db_session):
+    """Kills: a documented key answered 200 while the guard or the filter drops the record it names."""
+    entry = make_species_entry(db_session, make_species(db_session, smiles="C=O", inchi_key=next_inchi_key("UQ")))
+    calc = make_calculation(db_session, type=CalculationType.sp, species_entry_id=entry.id, lot_id=make_lot(db_session).id)
+    set_review(
+        db_session, record_type=SubmissionRecordType.calculation, record_id=calc.id, status=RecordReviewStatus.approved
+    )
+
+    searched = client.get(
+        "/api/v1/scientific/calculations/search",
+        params={"species_entry_ref": entry.public_ref, "calculation_type": "sp", "limit": "5"},
+    )
+    assert searched.status_code == 200, searched.text
+    assert [r["calculation"]["calculation_ref"] for r in searched.json()["records"]] == [calc.public_ref], searched.text
+
+    listed = client.get(
+        "/api/v1/calculations", params={"species_entry_id": entry.id, "type": "sp", "skip": "0", "limit": "5"}
+    )
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()["items"]] == [calc.id]
 
 
 def test_lenient_routes_have_reasons_and_accept_extras(client):

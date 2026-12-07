@@ -495,11 +495,10 @@ export function splitSmilesList(value: string): string[] {
  * reactant_smiles, product_smiles, orientation, has_kinetics,
  * has_transition_state, min_review_status, include_rejected,
  * include_deprecated, offset, limit`).
- * Sending an inapplicable param would not 422 (the route ignores unknown
- * query keys) but would silently do nothing, which is the same "looks
- * active while doing nothing" failure `clearInapplicableFilters` exists to
- * prevent for the FORM -- this function is the matching guarantee for the
- * REQUEST.
+ * The route refuses an undeclared key with 422 `unknown_query_parameter`,
+ * so this builder sends only the keys the route declares -- the matching
+ * guarantee for the REQUEST of what `clearInapplicableFilters` ensures for
+ * the FORM.
  *
  * `reactant_smiles`/`product_smiles` are sent as REPEATED params, one per
  * comma-separated token in the filter's own text value (`splitSmilesList`

@@ -35,15 +35,25 @@ def _golden() -> dict[str, Any]:
     raise AssertionError("the OpenAPI golden was not found; this test must not pass vacuously")
 
 
-def _declared_gets(spec: dict[str, Any]) -> list[tuple[re.Pattern[str], set[str]]]:
+def _declared_gets(spec: dict[str, Any]) -> list[tuple[re.Pattern[str], int, set[str]]]:
     return [
         (
             re.compile("^" + re.sub(r"\\\{[^}]*\\\}", "[^/]+", re.escape(path)) + "$"),
+            path.count("{"),
             {p["name"] for p in item["get"].get("parameters", []) if p["in"] == "query"},
         )
         for path, item in spec["paths"].items()
         if "get" in item
     ]
+
+
+def _keys_for(declared: list[tuple[re.Pattern[str], int, set[str]]], path: str) -> set[str] | None:
+    """The keys of the operation a literal path names: a template-free path wins over a ``{param}`` sibling."""
+    matches = [(templates, keys) for pattern, templates, keys in declared if pattern.match(path)]
+    if not matches:
+        return None
+    fewest = min(templates for templates, _ in matches)
+    return set().union(*(keys for templates, keys in matches if templates == fewest))
 
 
 def _sample(schema: dict[str, Any]) -> Any:
@@ -117,9 +127,23 @@ def test_mcp_get_tools_send_only_declared_query_keys():
     declared = _declared_gets(_golden())
     stray: list[str] = []
     for name, path, keys in _tool_gets():
-        routes = [allowed for pattern, allowed in declared if pattern.match(path)]
-        assert routes, f"{name} sent GET {path}, which the OpenAPI golden does not declare"
-        extra = keys - set().union(*routes)
+        allowed = _keys_for(declared, path)
+        assert allowed is not None, f"{name} sent GET {path}, which the OpenAPI golden does not declare"
+        extra = keys - allowed
         if extra:
             stray.append(f"{name}: GET {path} sent {sorted(extra)}")
     assert stray == []
+
+
+_DECLARED_FIXTURE = [
+    (re.compile("^/x/search$"), 0, {"a"}),
+    (re.compile("^/x/[^/]+$"), 1, {"a", "only_sibling"}),
+]
+
+
+def test_a_literal_path_is_judged_by_its_own_operation_not_a_template_sibling():
+    """Kills: a key declared only on the ``{param}`` sibling being accepted for the literal ``/x/search`` path."""
+    declared = _DECLARED_FIXTURE
+    assert _keys_for(declared, "/x/search") == {"a"}
+    assert _keys_for(declared, "/x/other") == {"a", "only_sibling"}
+    assert _keys_for(declared, "/y") is None

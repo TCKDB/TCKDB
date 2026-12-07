@@ -25,7 +25,11 @@ from app.services.scientific_read.reactions import search_reactions
 router = APIRouter(route_class=ServerFaultRoute, prefix="/reactions")
 
 
-@router.get("/search", response_model=ScientificReactionSearchResponse, dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))])
+@router.get(
+    "/search",
+    response_model=ScientificReactionSearchResponse,
+    dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))],
+)
 def reaction_search_get(
     session: Session = Depends(get_db),
     reactants: list[str] | None = Query(None),

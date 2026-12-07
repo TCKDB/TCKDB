@@ -30,14 +30,24 @@ def _golden() -> dict:
     return dict(load_openapi(path))
 
 
-def _declared(spec: dict) -> dict[re.Pattern[str], set[str]]:
-    declared: dict[re.Pattern[str], set[str]] = {}
+def _declared(spec: dict) -> list[tuple[re.Pattern[str], int, set[str]]]:
+    declared = []
     for path, item in spec["paths"].items():
         if "get" not in item:
             continue
         pattern = re.compile("^" + re.sub(r"\\\{[^}]*\\\}", "[^/]+", re.escape(path)) + "$")
-        declared[pattern] = {p["name"] for p in item["get"].get("parameters", []) if p["in"] == "query"}
+        keys = {p["name"] for p in item["get"].get("parameters", []) if p["in"] == "query"}
+        declared.append((pattern, path.count("{"), keys))
     return declared
+
+
+def _keys_for(declared: list[tuple[re.Pattern[str], int, set[str]]], path: str) -> set[str] | None:
+    """The keys of the operation a literal path names: a template-free path wins over a ``{param}`` sibling."""
+    matches = [(templates, keys) for pattern, templates, keys in declared if pattern.match(path)]
+    if not matches:
+        return None
+    fewest = min(templates for templates, _ in matches)
+    return set().union(*(keys for templates, keys in matches if templates == fewest))
 
 
 def _sample(parameter: inspect.Parameter):
@@ -117,10 +127,24 @@ def test_typed_get_methods_send_only_declared_query_keys():
             url = urlsplit(str(request.url))
             path = unquote(url.path)
             keys = {k for k, _ in httpx.QueryParams(url.query).multi_items()}
-            routes = [keys_ for pattern, keys_ in declared.items() if pattern.match(path)]
-            assert routes, f"{name} sent GET {path}, which the OpenAPI golden does not declare"
-            extra = keys - set().union(*routes)
+            allowed = _keys_for(declared, path)
+            assert allowed is not None, f"{name} sent GET {path}, which the OpenAPI golden does not declare"
+            extra = keys - allowed
             if extra:
                 stray.append(f"{name}: GET {path} sent {sorted(extra)}")
     assert stray == []
     assert exercised / len(_TYPED_GETS) >= _MIN_EXERCISED, f"only {exercised} of {len(_TYPED_GETS)} methods were driven"
+
+
+_DECLARED_FIXTURE = [
+    (re.compile("^/x/search$"), 0, {"a"}),
+    (re.compile("^/x/[^/]+$"), 1, {"a", "only_sibling"}),
+]
+
+
+def test_a_literal_path_is_judged_by_its_own_operation_not_a_template_sibling():
+    """Kills: a key declared only on the ``{param}`` sibling being accepted for the literal ``/x/search`` path."""
+    declared = _DECLARED_FIXTURE
+    assert _keys_for(declared, "/x/search") == {"a"}
+    assert _keys_for(declared, "/x/other") == {"a", "only_sibling"}
+    assert _keys_for(declared, "/y") is None

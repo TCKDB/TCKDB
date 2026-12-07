@@ -32,7 +32,11 @@ from app.services.scientific_read.species import search_species
 router = APIRouter(route_class=ServerFaultRoute, prefix="/species")
 
 
-@router.get("/search", response_model=ScientificSpeciesSearchResponse, dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))])
+@router.get(
+    "/search",
+    response_model=ScientificSpeciesSearchResponse,
+    dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))],
+)
 def species_search(
     session: Session = Depends(get_db),
     smiles: str | None = Query(None),
