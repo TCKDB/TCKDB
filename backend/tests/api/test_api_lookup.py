@@ -380,6 +380,32 @@ class TestThermoLookup:
         assert "thermo_exists" in data["match"]["detail_codes"]
         thermo_items = [r for r in data["results"] if r["resource_type"] == "thermo"]
         assert thermo_items[0]["summary"]["h298_kj_mol"] == 0.0
+        assert thermo_items[0]["summary"]["enthalpy_reference_kind"] == "formation_298k"
+        assert thermo_items[0]["summary"]["thermodynamic_target_kind"] == "equilibrium_ensemble"
+
+    def test_undeclared_thermo_reports_null_reference_next_to_h298(self, client):
+        client.post("/api/v1/uploads/conformers", json=_h2_conformer_payload())
+        payload = _thermo_payload()
+        del payload["enthalpy_reference_kind"], payload["thermodynamic_target"]
+        assert client.post("/api/v1/uploads/thermo", json=payload).status_code == 201
+
+        sp_resp = client.get(
+            "/api/v1/lookup/species",
+            params={"smiles": "[H][H]", "charge": 0, "multiplicity": 1},
+        )
+        entry_id = next(
+            r for r in sp_resp.json()["results"]
+            if r["resource_type"] == "species_entry"
+        )["id"]
+
+        resp = client.get("/api/v1/lookup/thermo", params={"species_entry_id": entry_id})
+        (item,) = [r for r in resp.json()["results"] if r["resource_type"] == "thermo"]
+        summary = item["summary"]
+        assert summary["h298_kj_mol"] == 0.0
+        assert "enthalpy_reference_kind" in summary
+        assert "thermodynamic_target_kind" in summary
+        assert summary["enthalpy_reference_kind"] is None
+        assert summary["thermodynamic_target_kind"] is None
 
 
 # ---------------------------------------------------------------------------

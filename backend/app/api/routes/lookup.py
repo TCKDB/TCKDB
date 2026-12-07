@@ -1171,6 +1171,12 @@ def lookup_thermo(
             }
             if thermo.h298_kj_mol is not None:
                 summary["h298_kj_mol"] = thermo.h298_kj_mol
+                summary["enthalpy_reference_kind"] = (
+                    thermo.enthalpy_reference_kind.value if thermo.enthalpy_reference_kind is not None else None
+                )
+                summary["thermodynamic_target_kind"] = (
+                    thermo.thermodynamic_target_kind.value if thermo.thermodynamic_target_kind is not None else None
+                )
             if thermo.s298_j_mol_k is not None:
                 summary["s298_j_mol_k"] = thermo.s298_j_mol_k
             if thermo.tmin_k is not None:
