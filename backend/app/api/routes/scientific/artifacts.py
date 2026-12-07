@@ -41,11 +41,11 @@ from app.schemas.reads.scientific_artifact_search import (
     ScientificArtifactSearchRequest,
     ScientificArtifactSearchResponse,
 )
+from app.services.artifact_egress import serve_artifact_bytes
 from app.services.artifact_integrity import (
     record_from_error,
     record_integrity_observation,
 )
-from app.services.artifact_egress import serve_artifact_bytes
 from app.services.artifact_storage import (
     ArtifactIntegrityError,
     ArtifactStorageUnavailable,

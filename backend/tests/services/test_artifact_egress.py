@@ -223,7 +223,7 @@ def test_serve_artifact_bytes_propagates_integrity_errors_before_masking(monkeyp
     from app.services.artifact_storage import ArtifactIntegrityError
 
     def failing(*_a, **_k):
-        raise ArtifactIntegrityError("digest mismatch", finding=list(ArtifactIntegrityFinding)[0], sha256="a" * 64)
+        raise ArtifactIntegrityError("digest mismatch", finding=next(iter(ArtifactIntegrityFinding)), sha256="a" * 64)
 
     def forbidden(*_a, **_k):
         raise AssertionError("masking ran after a failed integrity check")
