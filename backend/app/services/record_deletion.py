@@ -222,6 +222,7 @@ def _network_solve_owned() -> tuple[OwnedTable, ...]:
     return (
         *direct,
         _via("network_kinetics_chebyshev", "network_kinetics_id", fit),
+        _via("network_kinetics_fit_error", "fit_kinetics_id", fit),
         _via("network_kinetics_plog", "network_kinetics_id", fit),
         _via("network_kinetics_point", "network_kinetics_id", fit),
     )
