@@ -25,6 +25,7 @@
 #   project            ARC project name from output.yml
 #   reaction_family    primary reaction family for the run
 #   feature_focus      what this scenario stresses in the upload path
+#   generated_with     the generator for this scenario, when not the top-level one
 
 extracted_on: 2026-12-06
 extracted_by: TCKDB maintainers
@@ -76,6 +77,7 @@ scenarios:
     source_path: rxn_210_hfix
     arc_version: 1.1.0
     arc_git_commit: df24175bbc762d172917973f2c0d793c80b14097
+    generated_with: tckdb-arc 0.15.26 (tckdb-adapters 7467eca69ae1400d40d4eacf3dab8484eec819f8)
     project: rxn_210
     reaction_family: H_Abstraction
     feature_focus: H atom + ethane (monatomic species + simple alkane)
@@ -92,6 +94,7 @@ scenarios:
     source_path: rxn_30_hfix
     arc_version: 1.1.0
     arc_git_commit: df24175bbc762d172917973f2c0d793c80b14097
+    generated_with: tckdb-arc 0.15.26 (tckdb-adapters 7467eca69ae1400d40d4eacf3dab8484eec819f8)
     project: rxn_30
     reaction_family: H_Abstraction
     feature_focus: isobutyraldehyde + H (carbonyl + H atom)
@@ -116,6 +119,7 @@ scenarios:
     source_path: rxn_682_hfix
     arc_version: 1.1.0
     arc_git_commit: df24175bbc762d172917973f2c0d793c80b14097
+    generated_with: tckdb-arc 0.15.26 (tckdb-adapters 7467eca69ae1400d40d4eacf3dab8484eec819f8)
     project: rxn_682
     reaction_family: H_Abstraction
     feature_focus: methylamine + H (nitrogen + H atom)
