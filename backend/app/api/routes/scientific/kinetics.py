@@ -8,12 +8,13 @@ compatibility with OpenAPI consumers.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._actor import publish_read_actor
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     KINETICS_RECORD_SECTIONS,
     SEARCH_SCOPE,
@@ -26,7 +27,6 @@ from app.api.server_faults import ServerFaultRoute, caller_input
 from app.chemistry.method_families import MethodFamily
 from app.db.models.common import KineticsModelKind, RecordReviewStatus, ScientificOriginKind
 from app.schemas.reads.removed_parameters import KINETICS as _REMOVED_PARAMETERS
-from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_kinetics import (
     KineticsReadRequest,
     ScientificReactionKineticsResponse,
@@ -43,10 +43,9 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/reaction-entries")
 @router.get(
     "/{reaction_entry_id}/kinetics",
     response_model=ScientificReactionKineticsResponse,
-    dependencies=[Depends(publish_read_actor)],
+    dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS)), Depends(publish_read_actor)],
 )
 def reaction_kinetics(
-    http_request: Request,
     reaction_entry_id: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
     coverage_temperature_min_k: float | None = Query(None),
@@ -104,7 +103,6 @@ def reaction_kinetics(
     # the resource handle, so a malformed request is rejected with 422
     # regardless of whether the reaction entry exists (request validation
     # precedes resource lookup).
-    reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     request = caller_input(
         KineticsReadRequest,
         coverage_temperature_min_k=coverage_temperature_min_k,

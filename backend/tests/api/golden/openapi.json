@@ -10993,6 +10993,7 @@
         "type": "object"
       },
       "CalculationsSearchRequest": {
+        "additionalProperties": false,
         "description": "Service-layer request for /scientific/calculations/search (MVP).\n\nFilters AND-combine. At least one meaningful filter is required —\nrequests with only pagination / include / review knobs are rejected\nwith 422 ``missing_filter`` to avoid accidental public table scans.",
         "properties": {
           "artifact_kind": {
@@ -52945,6 +52946,7 @@
         "type": "object"
       },
       "ScientificArtifactSearchRequest": {
+        "additionalProperties": false,
         "description": "Service-layer request for /scientific/artifacts/search.\n\nFilters AND-combine. At least one meaningful filter is required —\npure pagination / include / review knobs are rejected with 422\n``missing_filter`` to avoid accidental public table scans.",
         "properties": {
           "artifact_kind": {
@@ -83128,7 +83130,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Artifact Storage Capacity",
@@ -83602,7 +83604,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Curator Tasks",
@@ -83816,7 +83818,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Curator Task",
@@ -84435,7 +84437,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Lessons",
@@ -84986,7 +84988,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Settings",
@@ -85346,7 +85348,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Record Deletions",
@@ -85561,7 +85563,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Record Deletion",
@@ -85668,7 +85670,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Inspect Submission Machine Review",
@@ -85805,7 +85807,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Users",
@@ -86143,7 +86145,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Applied Energy Corrections",
@@ -86254,7 +86256,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Applied Energy Correction",
@@ -86307,7 +86309,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Keys",
@@ -86564,7 +86566,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Me",
@@ -87155,7 +87157,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Calculations",
@@ -87266,7 +87268,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Calculation",
@@ -87373,7 +87375,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Artifacts",
@@ -87480,7 +87482,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Constraints",
@@ -87587,7 +87589,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Dependencies",
@@ -87690,7 +87692,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Freq Result",
@@ -87794,7 +87796,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Geometry Validation",
@@ -87898,7 +87900,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Hessian",
@@ -88005,7 +88007,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Input Geometries",
@@ -88112,7 +88114,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Irc Points",
@@ -88215,7 +88217,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Irc Result",
@@ -88318,7 +88320,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Opt Result",
@@ -88425,7 +88427,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Output Geometries",
@@ -88532,7 +88534,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Parameters",
@@ -88639,7 +88641,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Path Search Points",
@@ -88742,7 +88744,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Path Search Result",
@@ -88849,7 +88851,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Scan Coordinates",
@@ -88956,7 +88958,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Scan Points",
@@ -89059,7 +89061,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Scan Result",
@@ -89163,7 +89165,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Scf Stability",
@@ -89266,7 +89268,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Sp Result",
@@ -89370,7 +89372,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Wavefunction Diagnostic",
@@ -89678,7 +89680,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Conformer Groups",
@@ -89931,7 +89933,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Conformer Group",
@@ -90039,7 +90041,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Conformer Group Selections",
@@ -90228,7 +90230,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Conformer Observations",
@@ -90339,7 +90341,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Conformer Observation",
@@ -90545,7 +90547,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Read Latest Reproducibility Assessment",
@@ -90984,7 +90986,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Structure Evidence Findings",
@@ -91271,7 +91273,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Energy Correction Schemes",
@@ -91374,7 +91376,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Energy Correction Scheme",
@@ -91571,7 +91573,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Frequency Scale Factors",
@@ -91674,7 +91676,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Frequency Scale Factor",
@@ -91824,7 +91826,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Geometries",
@@ -91927,7 +91929,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Geometry",
@@ -93132,7 +93134,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Job Status",
@@ -93353,7 +93355,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Kinetics",
@@ -93464,7 +93466,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Kinetics",
@@ -93725,7 +93727,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Levels Of Theory",
@@ -93828,7 +93830,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Level Of Theory",
@@ -94041,7 +94043,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Literature",
@@ -94144,7 +94146,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Literature",
@@ -94329,7 +94331,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Calculations",
@@ -94427,7 +94429,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Geometry",
@@ -94543,7 +94545,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Kinetics",
@@ -94644,7 +94646,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Network",
@@ -94863,7 +94865,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Reaction",
@@ -95100,7 +95102,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Reaction Kinetics",
@@ -95221,7 +95223,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Species",
@@ -95415,7 +95417,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Species Calculation",
@@ -95513,7 +95515,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Statmech",
@@ -95611,7 +95613,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Thermo",
@@ -95709,7 +95711,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Lookup Transport",
@@ -95809,7 +95811,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Submission Jobs",
@@ -96003,7 +96005,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Job Progress",
@@ -96286,7 +96288,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Providers",
@@ -96311,6 +96313,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Meta",
@@ -96451,7 +96463,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Networks",
@@ -96586,7 +96598,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Network",
@@ -96750,7 +96762,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Channel Kinetics",
@@ -96889,7 +96901,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Network Solves",
@@ -97009,7 +97021,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Network Solve",
@@ -97112,7 +97124,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Reaction Entry",
@@ -97251,7 +97263,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Kinetics For Entry",
@@ -97390,7 +97402,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Transition States For Entry",
@@ -97559,7 +97571,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Reactions",
@@ -97662,7 +97674,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Reaction",
@@ -97823,7 +97835,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Reviews",
@@ -97983,7 +97995,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Review Queue Page",
@@ -98066,7 +98078,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Read Review",
@@ -99714,7 +99726,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Calculation Analytics",
@@ -100283,7 +100295,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Kinetics Analytics",
@@ -100754,7 +100766,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Statmech Analytics",
@@ -101209,7 +101221,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Thermo Analytics",
@@ -101408,7 +101420,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Artifact Integrity Search",
@@ -101926,7 +101938,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Artifacts Search Get",
@@ -102124,7 +102136,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           },
           "502": {
             "description": "A recorded break in custody, and retrying will not clear either: `artifact_integrity_failed` when stored bytes failed verification, `artifact_object_missing` when the store answered and the object is not at its key."
@@ -102279,7 +102291,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Artifact Integrity Detail",
@@ -102379,7 +102391,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Basis Sets Browse",
@@ -102453,7 +102465,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Basis Set Detail",
@@ -103198,7 +103210,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Calculations Search Get",
@@ -103394,7 +103406,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Calculation Detail",
@@ -103557,7 +103569,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Calculation Irc",
@@ -103720,7 +103732,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Calculation Path Search",
@@ -103883,7 +103895,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Calculation Scan",
@@ -103976,7 +103988,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Composite Scheme Detail",
@@ -104069,7 +104081,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Conformer Group Detail",
@@ -104194,7 +104206,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Conformer Observation Detail",
@@ -104771,7 +104783,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Conformers Search Get",
@@ -105212,7 +105224,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Energy Correction Scheme Search Get",
@@ -105376,7 +105388,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Energy Correction Scheme Detail",
@@ -105799,7 +105811,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Export Ml Reactions",
@@ -106023,7 +106035,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Export Ml Species",
@@ -106203,7 +106215,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Export Ndjson",
@@ -106573,7 +106585,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Frequency Scale Factor Search Get",
@@ -106737,7 +106749,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Frequency Scale Factor Detail",
@@ -106862,7 +106874,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Geometry Detail",
@@ -107469,7 +107481,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Kinetics Search Get",
@@ -107981,7 +107993,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Level Of Theory Browse",
@@ -108422,7 +108434,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Level Of Theory Search Get",
@@ -108586,7 +108598,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Level Of Theory Detail",
@@ -108679,7 +108691,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Literature Detail",
@@ -108868,7 +108880,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Literature Records",
@@ -108933,7 +108945,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Basis Sets",
@@ -108998,7 +109010,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Methods",
@@ -109063,7 +109075,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Reaction Families",
@@ -109144,7 +109156,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Software",
@@ -109225,7 +109237,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Software Versions",
@@ -109306,7 +109318,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Workflow Tool Versions",
@@ -109387,7 +109399,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Workflow Tools",
@@ -109486,7 +109498,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Methods Browse",
@@ -109560,7 +109572,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Method Detail",
@@ -110102,7 +110114,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Network Kinetics Search Get",
@@ -110266,7 +110278,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Network Kinetics Detail",
@@ -110368,7 +110380,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Network Kinetics Evaluate",
@@ -110882,7 +110894,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Network Solves Search Get",
@@ -111078,7 +111090,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Network Solve Detail",
@@ -111676,7 +111688,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Networks Browse",
@@ -112274,7 +112286,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Networks Search Get",
@@ -112470,7 +112482,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Network Detail",
@@ -112992,7 +113004,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Reaction Full",
@@ -113512,7 +113524,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Reaction Kinetics",
@@ -113622,7 +113634,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Electronic-energy profiles of a reaction entry, one level of theory (up to spin treatment) and one program each",
@@ -114043,7 +114055,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Reactions Browse",
@@ -114363,7 +114375,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Reaction Search Get",
@@ -114557,7 +114569,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Releases",
@@ -114631,7 +114643,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Release Detail",
@@ -114714,7 +114726,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Release Artifact",
@@ -114788,7 +114800,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Release Manifest",
@@ -114916,7 +114928,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Release Selections",
@@ -115512,7 +115524,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Species Calculations Search Get",
@@ -115820,7 +115832,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Species Observations",
@@ -116009,7 +116021,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Species Statmech",
@@ -116489,7 +116501,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Species Thermo",
@@ -116678,7 +116690,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Species Transport",
@@ -116956,7 +116968,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Which thermo and kinetics records use each conformer group of a species entry",
@@ -118183,7 +118195,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Species Browse",
@@ -118278,7 +118290,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Find species by name (exact or prefix), alphabetical and not ranked",
@@ -118616,7 +118628,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Species Search",
@@ -118916,7 +118928,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Species Structure Search Get",
@@ -119469,7 +119481,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Statmech Search Get",
@@ -119811,7 +119823,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Statmech Detail",
@@ -120396,7 +120408,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Thermo Search Get",
@@ -120592,7 +120604,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Transition State Entry Detail",
@@ -121308,7 +121320,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Transition States Browse",
@@ -121920,7 +121932,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Transition States Search Get",
@@ -122116,7 +122128,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Transition State Detail",
@@ -122534,7 +122546,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Transport Search Get",
@@ -122730,7 +122742,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Scientific Transport Detail",
@@ -122863,7 +122875,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Software",
@@ -123044,7 +123056,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Software Releases",
@@ -123147,7 +123159,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Software Release",
@@ -123250,7 +123262,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Software",
@@ -123447,7 +123459,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Species",
@@ -123575,7 +123587,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Species Entry",
@@ -123711,7 +123723,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Conformer Groups For Entry",
@@ -123850,7 +123862,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Conformers For Entry",
@@ -123989,7 +124001,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Statmech For Entry",
@@ -124128,7 +124140,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Thermo For Entry",
@@ -124267,7 +124279,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Transport For Entry",
@@ -124375,7 +124387,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Species Entry Reviews Endpoint",
@@ -124593,7 +124605,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Species",
@@ -124846,7 +124858,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Statmech",
@@ -124957,7 +124969,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Statmech",
@@ -125089,7 +125101,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List For Review",
@@ -125229,7 +125241,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Machine Review Overview",
@@ -125341,7 +125353,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Mine",
@@ -125416,7 +125428,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Read Submission",
@@ -125499,7 +125511,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Read Ai Review Summary",
@@ -125574,7 +125586,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Read Approval Sample",
@@ -125800,7 +125812,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Read Audit Events",
@@ -125902,7 +125914,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Read Record Links",
@@ -126098,7 +126110,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Read Rights Attestations",
@@ -126543,7 +126555,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Thermo",
@@ -126654,7 +126666,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Thermo",
@@ -126827,7 +126839,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Transition States",
@@ -126938,7 +126950,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Transition State Entry",
@@ -127073,7 +127085,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Transition State",
@@ -127294,7 +127306,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Transport",
@@ -127405,7 +127417,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Transport",
@@ -129065,7 +129077,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Workflow Tool Releases",
@@ -129168,7 +129180,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Workflow Tool Release",
@@ -129303,7 +129315,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "List Workflow Tools",
@@ -129406,7 +129418,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
           }
         },
         "summary": "Get Workflow Tool",

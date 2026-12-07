@@ -8,12 +8,13 @@ compatibility with OpenAPI consumers.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._actor import publish_read_actor
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     THERMO_RECORD_SECTIONS,
     omit_trust_unless_requested,
@@ -25,7 +26,6 @@ from app.api.server_faults import ServerFaultRoute, caller_input
 from app.chemistry.method_families import MethodFamily
 from app.db.models.common import RecordReviewStatus, ScientificOriginKind
 from app.schemas.reads.removed_parameters import THERMO as _REMOVED_PARAMETERS
-from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_thermo import (
     ScientificSpeciesThermoResponse,
     ThermoModelKindQuery,
@@ -43,10 +43,9 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/species-entries")
 @router.get(
     "/{species_entry_id}/thermo",
     response_model=ScientificSpeciesThermoResponse,
-    dependencies=[Depends(publish_read_actor)],
+    dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS)), Depends(publish_read_actor)],
 )
 def species_thermo(
-    http_request: Request,
     species_entry_id: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
     coverage_temperature_min_k: float | None = Query(None),
@@ -89,7 +88,6 @@ def species_thermo(
     ``species.id`` (or any other prefix) returns 422 / 404.
     ``sort=`` is rejected (v0).
     """
-    reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     resolved_species_entry_id = resolve_species_entry_handle(session, species_entry_id)
     request = caller_input(
         ThermoReadRequest,

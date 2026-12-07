@@ -60,16 +60,10 @@ search_router = APIRouter(route_class=ServerFaultRoute, prefix="/conformers")
 _POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
 
 
-# GET: every declared search field plus the profile keys. Derived from the request model so a new filter cannot be
-# refused here by oversight, and a misspelt one is refused rather than ignored.
-_GET_ALLOWED_QS_KEYS: set[str] = set(ConformersSearchRequest.model_fields) | set(PROFILE_QUERY_KEYS)
-
-
 @search_router.get(
     "/search", response_model=ScientificConformersSearchResponse
 )
 def scientific_conformers_search_get(
-    request: Request,
     session: Session = Depends(get_db),
     species_ref: str | None = Query(None),
     species_entry_ref: str | None = Query(None),
@@ -120,16 +114,6 @@ def scientific_conformers_search_get(
     one meaningful filter is required; pure pagination / include /
     review knobs are not enough.
     """
-    unknown = set(request.query_params.keys()) - _GET_ALLOWED_QS_KEYS
-    if unknown:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                "unknown_query_parameter: query-string keys "
-                f"{sorted(unknown)!r} are not conformer search filters; "
-                "an unrecognised key is refused rather than ignored."
-            ),
-        )
     request_obj = caller_input(
         ConformersSearchRequest,
         species_ref=species_ref,

@@ -57,17 +57,12 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/statmech")
 # rejected rather than silently ignored.
 _POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
 
-# GET: every declared search field plus the profile keys. Derived from the
-# request model so a new filter cannot be refused here by oversight.
-_GET_ALLOWED_QS_KEYS: set[str] = set(StatmechSearchRequest.model_fields) | set(PROFILE_QUERY_KEYS)
-
 
 @router.get(
     "/search", response_model=ScientificStatmechSearchResponse,
     dependencies=[Depends(refuse_check_inputs)],
 )
 def scientific_statmech_search_get(
-    request: Request,
     session: Session = Depends(get_db),
     species_ref: str | None = Query(None),
     species_entry_ref: str | None = Query(None),
@@ -104,16 +99,6 @@ def scientific_statmech_search_get(
     filter is required; explicit ``False`` bool filter values count
     as meaningful.
     """
-    unknown = set(request.query_params.keys()) - _GET_ALLOWED_QS_KEYS
-    if unknown:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                "unknown_query_parameter: query-string keys "
-                f"{sorted(unknown)!r} are not statmech search filters; "
-                "an unrecognised key is refused rather than ignored."
-            ),
-        )
     request_obj = caller_input(
         StatmechSearchRequest,
         species_ref=species_ref,

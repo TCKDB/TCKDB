@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A GET refuses a query key it does not declare (Unreleased)
+
+- Every `GET` under `/api/v1` answers 422 `unknown_query_parameter`, naming the keys, when the query string holds a key the operation does not declare. Before, a misspelt or removed filter (`has_resutl=true`) was dropped and the unfiltered records came back with a 200. The check covers calculation search, artifact search, `GET /calculations` and the rest of the read surface; `/health`, `/readyz` and `/status` stay lenient.
+- Keys that every operation declares stay accepted: `profile` and `release` on the scientific, lookup and legacy routers, `skip` and `limit` on paged lists, `include_rejected` and `include_deprecated` on the legacy lists. `collapse`, `selection_policy`, `check_inputs` and the renamed `temperature_min`, `temperature_max` and `direction` keep their own codes (`browse_parameter_removed`, `check_inputs_not_supported`, `parameter_renamed`).
+- `POST /scientific/calculations/search` and `POST /scientific/artifacts/search` refuse an unknown body field (`extra_forbidden`), as the statmech search does. A query string on either POST still answers `post_search_fields_must_be_in_body`.
+- The 422 of each such operation says so in the OpenAPI document. `tckdb-client` and `tckdb-mcp` send only declared keys (pinned by a test each); `search_calculations(**filters)` and `search_artifacts(**filters)` pass a misspelt filter through, and the backend now refuses it.
+- No migration and no new environment variable. No package version changes.
+
 ## One artifact may be 64 MiB, and reproducibility routes take a public ref (Unreleased)
 
 - The per-artifact cap is 64 MiB (was 50 MiB). An artifact is sent base64-encoded inside JSON, so one cap-sized artifact is 89,478,488 characters, which fits the 100 MB upload-route body limit with room for the JSON around it. `/uploads/thermoml` follows the same cap; the reproducibility rubric still verifies at most 50 MiB of output per record.

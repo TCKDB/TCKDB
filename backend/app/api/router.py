@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.client_version import require_supported_tckdb_client
 from app.api.deps import require_auth_for_legacy_reads
+from app.api.query_parameters import refuse_unknown_query_parameters
 from app.api.routes import (
     admin,
     auth,
@@ -49,7 +50,8 @@ from app.api.routes.scientific import scientific_router
 from app.api.routes.scientific._profile import resolve_profile_dependency
 from app.api.server_faults import ServerFaultRoute
 
-api_router = APIRouter(route_class=ServerFaultRoute)
+# Every GET under /api/v1 refuses a query key its operation does not declare.
+api_router = APIRouter(route_class=ServerFaultRoute, dependencies=[Depends(refuse_unknown_query_parameters)])
 
 # Write/upload routers are gated on tckdb-client compatibility. A
 # request that identifies itself as ``tckdb-client`` via the

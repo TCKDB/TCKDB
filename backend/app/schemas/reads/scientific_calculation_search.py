@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.models.common import (
     ArtifactKind,
@@ -74,6 +74,8 @@ class CalculationsSearchRequest(BaseModel):
     requests with only pagination / include / review knobs are rejected
     with 422 ``missing_filter`` to avoid accidental public table scans.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     # --- owner filters ----------------------------------------------------
     species_entry_ref: str | None = Field(

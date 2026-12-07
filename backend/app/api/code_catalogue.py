@@ -3520,11 +3520,12 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/upload_reference.py",
             note="A solve's transport_sources[].transport_ref names no transport record."),
     ApiCode("unknown_query_parameter", 422, Surface.message_prefix,
-            "backend/app/api/routes/scientific/statmech.py",
+            "backend/app/api/query_parameters.py",
             note=(
-                "GET /scientific/statmech/search refuses a query key that is not a declared "
-                "filter (or a profile key) instead of ignoring it, so a misspelled filter "
-                "cannot quietly broaden the result. The POST analogue is the pydantic "
+                "Every GET under /api/v1 except the health probes refuses a query key its operation "
+                "does not declare instead of ignoring it, so a misspelled filter cannot quietly "
+                "broaden the result. A key a more specific guard refuses (collapse, check_inputs, a "
+                "renamed key) keeps that guard's code. The POST analogue is the pydantic "
                 "extra_forbidden on the request body; POST query strings keep "
                 "post_search_fields_must_be_in_body."
             )),
