@@ -251,6 +251,7 @@ EXCLUDED_TABLES: Mapping[str, str] = {
     "accepted_science_repair": "deployment-local repair record keyed on a cluster transaction id",
     "accepted_science_repair_change": "deployment-local repair record keyed on a cluster transaction id",
     "api_key": "authentication credential state",
+    "artifact_compression_queue": "deployment-local queue of objects awaiting compression",
     "artifact_storage_capacity_event": (
         "deployment-local account of one object store's capacity; restoring it "
         "would import a storage incident the restoring cluster never had"
@@ -269,6 +270,10 @@ EXCLUDED_TABLES: Mapping[str, str] = {
 EXCLUDED_COLUMNS: Mapping[str, Mapping[str, str]] = {
     "app_user": {
         "password_hash": "authentication credential state",
+    },
+    "calculation_artifact": {
+        "storage_encoding": "how this deployment stores the object; a restore writes it uncompressed",
+        "stored_bytes": "size of this deployment's stored object",
     },
     "submission": {
         "upload_job_id": "references excluded ephemeral worker queue state",

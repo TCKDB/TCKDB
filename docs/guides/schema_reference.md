@@ -1183,6 +1183,24 @@ the gap.
 
 - `ck_applied_group_additivity_component_count_ge_1`: `count >= 1`
 
+### `artifact_compression_queue`
+
+**Role:** role not stated on the model
+
+**Purpose:** One content digest awaiting compression.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `sha256` | CHAR(64) | no | — | — | — | not documented |
+| `enqueued_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+| `attempts` | INTEGER | no | 0 | — | — | not documented |
+| `last_error` | TEXT | yes | — | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_artifact_compression_queue_attempts_not_negative`: `attempts >= 0`
+- `ck_artifact_compression_queue_sha256_lower_hex`: `sha256 ~ '^[0-9a-f]{64}$'`
+
 ### `artifact_integrity_event`
 
 **Role:** role not stated on the model
@@ -1686,6 +1704,8 @@ the gap.
 | `bytes` | BIGINT | no | — | — | — | not documented |
 | `filename` | TEXT | no | — | — | — | not documented |
 | `note` | TEXT | yes | — | — | — | not documented |
+| `storage_encoding` | ArtifactStorageEncoding (enum) | no | identity | — | `identity`, `zstd` | not documented |
+| `stored_bytes` | BIGINT | yes | — | — | — | not documented |
 | `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `created_by` | BIGINT | yes | — | app_user.id | — | not documented |
 | `public_ref` | VARCHAR(40) | no | — | — | — | not documented |
@@ -1694,6 +1714,7 @@ the gap.
 
 - `ck_calculation_artifact_bytes_gt_0`: `bytes > 0`
 - `ck_calculation_artifact_sha256_lower_hex`: `sha256 ~ '^[0-9a-f]{64}$'`
+- `ck_calculation_artifact_storage_encoding_shape`: `(storage_encoding = 'identity' AND stored_bytes IS NULL) OR (storage_encoding = 'zstd' AND stored_bytes IS NOT NULL AND stored_bytes > 0)`
 
 ### `calculation_constraint`
 
