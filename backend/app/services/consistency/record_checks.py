@@ -6,9 +6,9 @@ deposit. The result is appended with the check's outcome and code on the ``recor
 inputs are the ones the latest row was made from appends nothing.
 
 Only the checks whose own reading is a plain yes or no are run here: the wide basin, the isotope identity, the Gibbs
-point identity, the comparison of a formation enthalpy at 0 K with the one at 298.15 K, and the comparison of a computed
-formation enthalpy and rate with the other calculation-backed values of its entry. The checks that report residuals without a tolerance, and those that need an explicit mapping or outside
-data, are run on request only.
+point identity, the comparison of a formation enthalpy at 0 K with the one at 298.15 K, and the comparison of a
+computed formation enthalpy and rate with the other calculation-backed values of its entry. The checks that report
+residuals without a tolerance, and those that need an explicit mapping or outside data, are run on request only.
 """
 
 from __future__ import annotations

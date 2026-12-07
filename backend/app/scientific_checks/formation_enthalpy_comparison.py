@@ -30,7 +30,11 @@ CHECK_FORMATION_0K_AGREES_WITH_FORMATION_298K = ScientificCheck(
             name="formation_0k_298k_tolerance",
             value=formation_0k.TOLERANCE_KJ_MOL,
             unit="kJ/mol",
-            rationale="The harmonic sum and the rounding of reported values stay near 0.1 kJ/mol, while the smallest convention error it catches, one hydrogen atom's element increment, is 4.2 kJ/mol.",
+            rationale=(
+                "The rigid-rotor harmonic sum is within about 0.5 kJ/mol of tabulated increments for small molecules, "
+                "light hydrides included, and rounding of reported values adds about 0.1, while the smallest "
+                "convention error it catches, one hydrogen atom's element increment, is 4.2 kJ/mol."
+            ),
         ),
     ),
     enforced_by=(PythonCheck(compare_formation_0k),),

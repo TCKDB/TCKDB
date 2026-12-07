@@ -8,8 +8,9 @@ Cited values:
 * ATcT ver. 1.228 (Ruscic and Bross), kJ/mol: CH4(g) dfH(0 K) = -66.531, dfH(298.15 K) = -74.500;
   H2O(g) dfH(0 K) = -238.895, dfH(298.15 K) = -241.798.
 * Observed fundamentals (cm^-1), NIST CCCBDB: CH4 2917, 1534 x2, 3019 x3, 1306 x3; H2O 3657, 1595, 3756.
-* Element increments H(298.15) - H(0), NIST-JANAF Thermochemical Tables (Chase 1998), kJ/mol:
-  H2(g) 8.467, C(graphite) 1.051, O2(g) 8.683.
+* Element increments H(298.15) - H(0), CODATA Key Values for Thermodynamics (Cox, Wagman and Medvedev 1989), kJ/mol:
+  H2(g) 8.468, C(graphite) 1.050, O2(g) 8.680, N2(g) 8.670, F2(g) 8.825, Cl2(g) 9.181, Br2(l) 24.52, I2(cr) 13.196,
+  S(rhombic) 4.412, Si(cr) 3.217, P(white) 5.360, noble gases 6.197.
 """
 
 from __future__ import annotations
@@ -50,8 +51,8 @@ T = 298.15
 CH4_MODES = [2917.0, 1534.0, 1534.0, 3019.0, 3019.0, 3019.0, 1306.0, 1306.0, 1306.0]
 H2O_MODES = [3657.0, 1595.0, 3756.0]
 
-# JANAF increments used by the hand formulas below.
-H2_INC, C_INC, O2_INC = 8.467, 1.051, 8.683
+# CODATA increments used by the hand formulas below.
+H2_INC, C_INC, O2_INC = 8.468, 1.050, 8.680
 
 
 def vib_term(modes, scale=1.0, zpe=False):
@@ -128,14 +129,16 @@ def skipped(payload, reason, detail=None):
 
 @pytest.mark.parametrize(
     ("element", "per_formula_unit", "atoms"),
-    [("H", 8.467, 2), ("C", 1.051, 1), ("N", 8.670, 2), ("O", 8.683, 2), ("F", 8.825, 2), ("Cl", 9.181, 2),
-     ("Br", 24.509, 2), ("I", 13.198, 2), ("S", 4.412, 1), ("Si", 3.218, 1), ("P", 5.360, 1), ("Ar", 6.197, 1)],
+    [("H", 8.468, 2), ("He", 6.197, 1), ("Li", 4.632, 1), ("Be", 1.950, 1), ("B", 1.222, 1), ("C", 1.050, 1),
+     ("N", 8.670, 2), ("O", 8.680, 2), ("F", 8.825, 2), ("Ne", 6.197, 1), ("Na", 6.460, 1), ("Mg", 4.998, 1),
+     ("Al", 4.540, 1), ("Si", 3.217, 1), ("P", 5.360, 1), ("S", 4.412, 1), ("Cl", 9.181, 2), ("Ar", 6.197, 1),
+     ("Br", 24.520, 2), ("I", 13.196, 2)],
 )
 def test_the_element_table_holds_the_cited_values(element, per_formula_unit, atoms):
     row = elements.ELEMENT_REFERENCE_ENTHALPY[element]
     assert (row.increment_kj_mol, row.atoms_per_formula_unit) == (per_formula_unit, atoms)
     assert elements.increment_per_atom_kj_mol(element) == pytest.approx(per_formula_unit / atoms)
-    assert "JANAF" in elements.SOURCE
+    assert "CODATA" in elements.SOURCE
 
 
 def test_an_element_outside_the_table_has_no_increment():
@@ -212,7 +215,49 @@ def test_the_stored_frequency_scale_factor_is_applied_and_stated(db_session):
 
 def test_without_a_scale_factor_the_modes_are_unscaled_and_the_payload_says_so(db_session):
     payload = one(run(db_session, build(db_session)))
-    assert payload["frequency_scale"] == {"applied": False, "value": None, "kind": None}
+    assert payload["frequency_scale"] == {"applied": False, "value": None, "kind": None, "decided_by": None}
+
+
+def _declare_recipe(db_session, thermo, recipe):
+    import hashlib
+
+    from app.db.models.common import StatmechModelScopeKind
+    from app.db.models.statmech_declaration import StatmechModelDeclaration
+    from tests.services.scientific_read._factories import make_literature
+
+    db_session.add(StatmechModelDeclaration(
+        statmech_id=thermo.statmech_id, schema_version=1, scope_kind=StatmechModelScopeKind.atom,
+        literature_id=make_literature(db_session).id, recipe=recipe,
+        content_hash=hashlib.sha256(repr(recipe).encode()).hexdigest()))
+    db_session.flush()
+    db_session.expire_all()
+
+
+@pytest.mark.parametrize(
+    ("recipe", "applied"),
+    [
+        ({"scale_application": "not_applied"}, False),
+        ({"scale_application": "applied", "scale_contributions": ["zero_point_energy"]}, False),
+        ({"scale_application": "applied", "scale_contributions": ["vibrational_entropy"]}, False),
+        ({"scale_application": "applied", "scale_contributions": ["vibrational_enthalpy"]}, True),
+        ({"scale_application": "applied", "scale_contributions": ["fundamental"]}, True),
+        ({"scale_application": "unknown"}, True),
+        ({}, True),
+    ],
+)
+def test_the_declared_recipe_decides_whether_the_scale_factor_was_applied(db_session, recipe, applied):
+    from tests.services.scientific_read._factories import make_frequency_scale_factor, make_lot
+
+    lot = make_lot(db_session, method="b3lyp", basis="6-31g")
+    factor = make_frequency_scale_factor(db_session, lot=lot, value=0.97)
+    thermo = build(db_session, scale=factor.id)
+    _declare_recipe(db_session, thermo, recipe)
+    payload = one(run(db_session, thermo))
+    assert payload["frequency_scale"]["applied"] is applied
+    assert payload["species_increment_kj_mol"]["vibration"] == pytest.approx(
+        vib_term(CH4_MODES, 0.97 if applied else 1.0), abs=1e-9)
+    assert payload["frequency_scale"]["decided_by"] == ("recipe" if recipe.get("scale_application") in
+                                                         {"applied", "not_applied"} else "factor_kind")
 
 
 # -- disagreement ----------------------------------------------------------------------
@@ -269,7 +314,9 @@ def test_an_undeclared_enthalpy_reference_is_not_judged(db_session):
     skipped(one(run(db_session, build(db_session, reference=None))), "enthalpy_reference_not_stated_not_judged")
 
 
-@pytest.mark.parametrize(("phase", "detail"), [(None, "phase_not_recorded"), (PhaseKind.liquid, "non_gas_phase_unsupported")])
+@pytest.mark.parametrize(
+    ("phase", "detail"), [(None, "phase_not_recorded"), (PhaseKind.liquid, "non_gas_phase_unsupported")]
+)
 def test_a_record_not_stated_as_gas_is_not_judged(db_session, phase, detail):
     skipped(one(run(db_session, build(db_session, phase=phase))), "phase_not_gas_not_judged", detail)
 
@@ -296,7 +343,7 @@ def test_ions_and_labelled_species_are_not_judged(db_session, smiles, expected):
     db_session.expire_all()
     payload = one(run(db_session, thermo))
     skipped(payload, "species_out_of_scope_not_judged")
-    assert payload["detail"] in {expected, "unusable_species_composition"}
+    assert payload["detail"] == expected
 
 
 @pytest.mark.parametrize(

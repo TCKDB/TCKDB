@@ -1804,7 +1804,7 @@ Checks whose guarantee is narrower than their name suggests.
 **Thresholds.**
 
 - `formation_0k_298k_tolerance` = **1 kJ/mol** — a constant fixed in code.
-  The harmonic sum and the rounding of reported values stay near 0.1 kJ/mol, while the smallest convention error it catches, one hydrogen atom's element increment, is 4.2 kJ/mol.
+  The rigid-rotor harmonic sum is within about 0.5 kJ/mol of tabulated increments for small molecules, light hydrides included, and rounding of reported values adds about 0.1, while the smallest convention error it catches, one hydrogen atom's element increment, is 4.2 kJ/mol.
 
 **Escape hatch.** None.
 

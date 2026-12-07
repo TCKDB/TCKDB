@@ -82,7 +82,8 @@ SCIENTIFIC_CHECK_MESSAGES: dict[str, str] = {
         "thermal enthalpy increments of its species and of its elements."
     ),
     "formation_298k_absent_not_judged": (
-        "This thermo record stores no formation enthalpy at 298.15 K, so its two formation enthalpies were not compared."
+        "This thermo record stores no formation enthalpy at 298.15 K, so its two formation enthalpies were not "
+        "compared."
     ),
     "formation_0k_absent_not_judged": (
         "This thermo record stores no formation enthalpy at 0 K, so its two formation enthalpies were not compared."

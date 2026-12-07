@@ -40,7 +40,7 @@ def thermal_increment(
     electronic_levels: Sequence[tuple[float, int]] = (),
     temperature_k: float = T298_K,
 ) -> ThermalIncrement:
-    """``shape`` is ``atom``, ``linear`` or ``nonlinear``; every frequency is positive; levels are (cm^-1, degeneracy)."""
+    """``shape`` is ``atom``, ``linear`` or ``nonlinear``; every frequency is positive; levels are (cm^-1, g)."""
     rt = GAS_CONSTANT_KJ_MOL_K * temperature_k
     rotation = {ATOM: 0.0, LINEAR: 1.0, NONLINEAR: 1.5}[shape] * rt
     vibration = 0.0

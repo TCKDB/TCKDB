@@ -66,8 +66,9 @@ IMAGINARY_MODE = "imaginary_mode"
 NONPOSITIVE_FREQUENCY = "nonpositive_frequency"
 MODE_COUNT_MISMATCH = "mode_count_mismatch"
 
-#: Increments of 1 kJ/mol and under are within the model error of the harmonic sum and the rounding of reported values;
-#: the smallest convention error this check exists to catch is one H atom's element increment, 4.2 kJ/mol.
+#: Residuals of 1 kJ/mol and under are within the rigid-rotor harmonic sum's distance from tabulated increments (about
+#: 0.5 kJ/mol for small molecules, light hydrides included) plus rounding of reported values (about 0.1); the smallest
+#: convention error this check exists to catch is one H atom's element increment, 4.2 kJ/mol.
 TOLERANCE_KJ_MOL = 1.0
 
 RELATION = "dfH(298) = dfH(0) + [H(298) - H(0)]_species - sum_e nu_e [H(298) - H(0)]_e"
@@ -77,6 +78,9 @@ SUMMARY, ELEMENT = "summary", "element"
 #: Scale factors of these kinds are the ones that scale the frequencies of a thermal sum.
 _THERMAL_SCALE_KINDS = frozenset({FrequencyScaleKind.fundamental, FrequencyScaleKind.enthalpy})
 
+#: Recipe contributions a factor scales when it moves the thermal sum.
+_THERMAL_CONTRIBUTIONS = frozenset({"fundamental", "vibrational_enthalpy"})
+
 
 def _payload(thermo, reason, detail=None, **figures):
     payload = {
@@ -85,9 +89,9 @@ def _payload(thermo, reason, detail=None, **figures):
         "h298_uncertainty_kj_mol": thermo.h298_uncertainty_kj_mol,
         "h0_uncertainty_kj_mol": thermo.enthalpy_formation_0k_uncertainty_kj_mol,
         "tolerance_kj_mol": TOLERANCE_KJ_MOL, "element_source": elements.SOURCE_LABEL,
-        "species_increment_kj_mol": None, "element_increment_kj_mol": None, "elements_outside_table": None, "predicted_h298_kj_mol": None, "residual_kj_mol": None,
-        "within_tolerance": None, "frequency_scale": None, "statmech": None, "mode_count": None,
-        "expected_mode_count": None,
+        "species_increment_kj_mol": None, "element_increment_kj_mol": None, "elements_outside_table": None,
+        "predicted_h298_kj_mol": None, "residual_kj_mol": None, "within_tolerance": None, "frequency_scale": None,
+        "statmech": None, "mode_count": None, "expected_mode_count": None,
     }
     payload.update(figures)
     return payload
@@ -118,13 +122,15 @@ def _shape(statmech, atom_count):
     """The rotor shape the statmech states, or the detail token that says it cannot."""
     kind, linear = statmech.rigid_rotor_kind, statmech.is_linear
     if atom_count == 1:
-        return (ATOM, None) if kind in (None, RigidRotorKind.atom) and not linear else (None, ROTOR_KIND_CONTRADICTS_STRUCTURE)
+        if kind in (None, RigidRotorKind.atom) and not linear:
+            return ATOM, None
+        return None, ROTOR_KIND_CONTRADICTS_STRUCTURE
     if kind is None and linear is None:
         return None, ROTOR_KIND_NOT_STATED
-    if kind is RigidRotorKind.atom or (kind is not None and linear is not None and (kind is RigidRotorKind.linear) != linear):
+    kind_is_linear = None if kind is None else kind is RigidRotorKind.linear
+    if kind is RigidRotorKind.atom or (kind_is_linear is not None and linear is not None and kind_is_linear != linear):
         return None, ROTOR_KIND_CONTRADICTS_STRUCTURE
-    is_linear = (kind is RigidRotorKind.linear) if kind is not None else linear
-    return (LINEAR if is_linear else NONLINEAR), None
+    return (LINEAR if (linear if kind_is_linear is None else kind_is_linear) else NONLINEAR), None
 
 
 def _modes(session, statmech):
@@ -142,12 +148,27 @@ def _modes(session, statmech):
     return [(index, frequency, imaginary) for index, frequency, imaginary in rows], None
 
 
+def _recipe_applies_scale(statmech):
+    """Whether the declared recipe says the factor scaled the thermal sum; None when it does not say."""
+    recipe = (statmech.model_declaration.recipe if statmech.model_declaration is not None else None) or {}
+    application, contributions = recipe.get("scale_application"), recipe.get("scale_contributions") or []
+    if application == "not_applied":
+        return False
+    if application == "applied" and contributions:
+        return bool(_THERMAL_CONTRIBUTIONS & set(contributions))
+    return None
+
+
 def _scale(statmech):
+    """The factor applied to the modes and what was decided: the recipe where it states one, else the factor's kind."""
     factor = statmech.frequency_scale_factor
     if factor is None:
-        return 1.0, {"applied": False, "value": None, "kind": None}
-    applied = factor.scale_kind in _THERMAL_SCALE_KINDS
-    return (factor.value if applied else 1.0), {"applied": applied, "value": factor.value, "kind": factor.scale_kind.value}
+        return 1.0, {"applied": False, "value": None, "kind": None, "decided_by": None}
+    declared = _recipe_applies_scale(statmech)
+    applied = factor.scale_kind in _THERMAL_SCALE_KINDS if declared is None else declared
+    scale = {"applied": applied, "value": factor.value, "kind": factor.scale_kind.value,
+             "decided_by": "factor_kind" if declared is None else "recipe"}
+    return (factor.value if applied else 1.0), scale
 
 
 def _increment(thermo, statmech, atom_count):
