@@ -17,8 +17,8 @@ afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 const FINDINGS = "/api/v1/curation/structure-evidence-findings"
-const LATEST = "/api/v1/curation/reproducibility-assessments/calculation/42/latest"
-const EVALUATE = "/api/v1/curation/reproducibility-assessments/calculation/42/evaluate"
+const LATEST = "/api/v1/curation/reproducibility-assessments/calculation/calc_abc/latest"
+const EVALUATE = "/api/v1/curation/reproducibility-assessments/calculation/calc_abc/evaluate"
 
 describe("listStructureFindings", () => {
     it("encodes subject, scope, skip and limit and sends credentials", async () => {
@@ -91,19 +91,25 @@ describe("appendStructureFinding", () => {
 describe("reproducibility", () => {
     it("returns null for a record nobody has assessed", async () => {
         server.use(http.get(LATEST, () => HttpResponse.json({ detail: "none" }, { status: 404 })))
-        await expect(loadLatestReproducibility("calculation", 42)).resolves.toBeNull()
+        await expect(loadLatestReproducibility("calculation", "calc_abc")).resolves.toBeNull()
+    })
+
+    it("addresses a record by its row id text when it has no ref", async () => {
+        server.use(http.get("/api/v1/curation/reproducibility-assessments/applied_energy_correction/42/latest", () => HttpResponse.json(assessmentRead())))
+        const row = await loadLatestReproducibility("applied_energy_correction", "42")
+        expect(row?.grade).toBe("auditable")
     })
 
     it("returns the latest assessment", async () => {
         server.use(http.get(LATEST, () => HttpResponse.json(assessmentRead())))
-        const row = await loadLatestReproducibility("calculation", 42)
+        const row = await loadLatestReproducibility("calculation", "calc_abc")
         expect(row?.grade).toBe("auditable")
         expect(row?.passed).toHaveLength(3)
     })
 
     it("throws other failures with code and context", async () => {
         server.use(http.get(LATEST, () => HttpResponse.json({ code: "boom", detail: "x", context: { k: "v" } }, { status: 500 })))
-        const error = await loadLatestReproducibility("calculation", 42).catch((e: unknown) => e)
+        const error = await loadLatestReproducibility("calculation", "calc_abc").catch((e: unknown) => e)
         expect((error as AuthApiError).code).toBe("boom")
         expect((error as AuthApiError).context).toEqual({ k: "v" })
     })
@@ -114,13 +120,13 @@ describe("reproducibility", () => {
             method = request.method
             return HttpResponse.json(assessmentRead({ assessment_ref: "rpa_new" }), { status: 201 })
         }))
-        const row = await evaluateReproducibility("calculation", 42)
+        const row = await evaluateReproducibility("calculation", "calc_abc")
         expect(method).toBe("POST")
         expect(row.assessment_ref).toBe("rpa_new")
     })
 
     it("says the assessment was saved when a 2xx reply cannot be read", async () => {
         server.use(http.post(EVALUATE, () => HttpResponse.json({ nope: 1 }, { status: 201 })))
-        await expect(evaluateReproducibility("calculation", 42)).rejects.toBeInstanceOf(CurationResponseError)
+        await expect(evaluateReproducibility("calculation", "calc_abc")).rejects.toBeInstanceOf(CurationResponseError)
     })
 })

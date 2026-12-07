@@ -19,7 +19,7 @@ afterAll(() => server.close())
 const BASE = `/api/v1/curation/reproducibility-assessments/calculation/${SENTINEL.recordId}`
 
 function mount() {
-    return render(<ReproducibilityDetailPanel recordType="calculation" recordId={SENTINEL.recordId} recordLabel="this calculation" idBase="t1" />)
+    return render(<ReproducibilityDetailPanel recordType="calculation" recordHandle={String(SENTINEL.recordId)} recordLabel="this calculation" idBase="t1" />)
 }
 
 describe("ReproducibilityDetailPanel", () => {

@@ -58,9 +58,9 @@ function warningDetail(warning: ReproducibilityWarning): string | null {
     return parts.length > 0 ? parts.join(", ") : null
 }
 
-export function ReproducibilityDetailPanel({ recordType, recordId, recordLabel, idBase }: {
+export function ReproducibilityDetailPanel({ recordType, recordHandle, recordLabel, idBase }: {
     recordType: string
-    recordId: number
+    recordHandle: string
     recordLabel: string
     idBase: string
 }) {
@@ -75,7 +75,7 @@ export function ReproducibilityDetailPanel({ recordType, recordId, recordLabel, 
     useEffect(() => {
         mounted.current = true
         const abort = new AbortController()
-        loadLatestReproducibility(recordType, recordId, abort.signal)
+        loadLatestReproducibility(recordType, recordHandle, abort.signal)
             .then((row) => {
                 if (abort.signal.aborted) return
                 setAssessment(row)
@@ -91,7 +91,7 @@ export function ReproducibilityDetailPanel({ recordType, recordId, recordLabel, 
             mounted.current = false
             abort.abort()
         }
-    }, [recordType, recordId])
+    }, [recordType, recordHandle])
 
     const evaluate = useCallback(async () => {
         if (evaluatingRef.current) return
@@ -100,11 +100,11 @@ export function ReproducibilityDetailPanel({ recordType, recordId, recordLabel, 
         setError(null)
         let saved = false
         try {
-            const created = await evaluateReproducibility(recordType, recordId)
+            const created = await evaluateReproducibility(recordType, recordHandle)
             saved = true
             if (!mounted.current) return
             setAssessment(created)
-            const latest = await loadLatestReproducibility(recordType, recordId)
+            const latest = await loadLatestReproducibility(recordType, recordHandle)
             if (!mounted.current) return
             setAssessment(latest)
             announce("Reproducibility assessment updated.")
@@ -121,7 +121,7 @@ export function ReproducibilityDetailPanel({ recordType, recordId, recordLabel, 
             evaluatingRef.current = false
             if (mounted.current) setEvaluating(false)
         }
-    }, [recordType, recordId, announce])
+    }, [recordType, recordHandle, announce])
 
     const headingId = `repro-heading-${idBase}`
     const passed = assessment?.passed.filter((c) => c.outcome !== NOT_APPLICABLE) ?? []

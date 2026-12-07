@@ -1,8 +1,8 @@
 import { z } from "zod"
 
-// Read shape of the reproducibility routes (`backend/app/schemas/entities/reproducibility_assessment.py`). The row carries
+// Read shape of the reproducibility routes (`backend/app/schemas/entities/reproducibility_assessment.py`). The row may carry
 // internal ids (`id`, `record_id`, `assessor_user_id`, `source_submission_id`) and a context and evidence payload that hold
-// more of them; they are parsed through and never rendered.
+// more of them; a deployment that hides internal ids omits them. They are parsed through and never rendered.
 
 export const ReproducibilityCheckSchema = z.object({
     name: z.string(),
@@ -17,10 +17,11 @@ export const ReproducibilityWarningSchema = z.object({
 }).passthrough()
 
 export const ReproducibilityAssessmentReadSchema = z.object({
-    id: z.number(),
+    id: z.number().optional(),
     assessment_ref: z.string(),
     record_type: z.string(),
-    record_id: z.number(),
+    record_ref: z.string().nullable().optional(),
+    record_id: z.number().optional(),
     grade: z.string(),
     rubric_name: z.string(),
     rubric_version: z.number(),
@@ -30,8 +31,8 @@ export const ReproducibilityAssessmentReadSchema = z.object({
     missing: z.array(ReproducibilityCheckSchema),
     warnings: z.array(ReproducibilityWarningSchema),
     assessor_kind: z.string(),
-    assessor_user_id: z.number().nullable(),
-    source_submission_id: z.number().nullable(),
+    assessor_user_id: z.number().nullable().optional(),
+    source_submission_id: z.number().nullable().optional(),
     assessed_at: z.string(),
     created_at: z.string(),
 }).passthrough()

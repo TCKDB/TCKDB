@@ -9,7 +9,7 @@ apply mode: the transaction is opened READ ONLY. It never defaults to the config
 
 Add ``--list-stale`` to also print, for each transition-state-owned statmech whose latest assessment reads stale, its
 record id and assessment ref (operator-only: it carries identifiers). A curator can re-assess a chosen record through
-``POST /api/v1/curation/reproducibility-assessments/statmech/{record_id}/evaluate``; nothing here does.
+``POST /api/v1/curation/reproducibility-assessments/statmech/{record_handle}/evaluate``; nothing here does.
 
 Reading it:
 

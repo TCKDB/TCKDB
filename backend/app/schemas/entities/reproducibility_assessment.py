@@ -56,10 +56,11 @@ class ReproducibilityAssessmentAppend(SchemaBase):
 class ReproducibilityAssessmentRead(ORMBaseSchema):
     """Read projection for one immutable assessment row."""
 
-    id: int
+    id: int | None = None
     assessment_ref: str = Field(validation_alias="public_ref")
     record_type: SubmissionRecordType
-    record_id: int
+    record_ref: str | None = None
+    record_id: int | None = None
     grade: ReproducibilityGrade
     rubric_name: str
     rubric_version: int
@@ -69,7 +70,7 @@ class ReproducibilityAssessmentRead(ORMBaseSchema):
     missing: list[Any] = Field(validation_alias="missing_json")
     warnings: list[Any] = Field(validation_alias="warnings_json")
     assessor_kind: ReproducibilityAssessorKind
-    assessor_user_id: int | None
-    source_submission_id: int | None
+    assessor_user_id: int | None = None
+    source_submission_id: int | None = None
     assessed_at: datetime
     created_at: datetime

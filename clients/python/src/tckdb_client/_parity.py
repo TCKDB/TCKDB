@@ -976,12 +976,12 @@ _NOT_APPLICABLE: tuple[tuple[str, str, str], ...] = tuple(
         (
             "POST",
             "/api/v1/curation/reproducibility-assessments/{record_type}/"
-            "{record_id}/evaluate",
+            "{record_handle}/evaluate",
         ),
         (
             "GET",
             "/api/v1/curation/reproducibility-assessments/{record_type}/"
-            "{record_id}/latest",
+            "{record_handle}/latest",
         ),
         ("POST", "/api/v1/curation/scientific-record-supersessions"),
         ("POST", "/api/v1/curation/species-names"),

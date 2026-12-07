@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.client_version import require_supported_tckdb_client
+from app.api.config import settings
 from app.api.deps import PaginationParams, get_db, get_write_db, require_curator_or_admin
 from app.api.server_faults import ServerFaultRoute
 from app.db.models.app_user import AppUser
@@ -22,8 +26,16 @@ from app.schemas.entities.structure_evidence_finding import (
     StructureEvidenceFindingRead,
 )
 from app.schemas.reads.scientific_release import CuratorSummary
+from app.services.record_models import RECORD_MODELS
+from app.services.record_refs import REF_BEARING_RECORD_TYPES, resolve_record_public_ref
 from app.services.reproducibility_assessment import get_latest_reproducibility_assessment
 from app.services.reproducibility_rubric import evaluate_and_append_reproducibility
+from app.services.scientific_read.handles import (
+    handle_type_mismatch_error,
+    parse_handle,
+    resolve_path_handle,
+)
+from app.services.scientific_read.internal_ids import strip_internal_ids
 from app.services.scientific_record_supersession import supersede_scientific_record
 from app.services.species_name_curation import SpeciesNameDuplicate, add_species_name, retire_species_name
 from app.services.structure_evidence_finding import (
@@ -35,46 +47,76 @@ from app.services.structure_evidence_finding import (
 router = APIRouter(route_class=ServerFaultRoute)
 
 
+_RECORD_HANDLE = Path(
+    min_length=1,
+    max_length=64,
+    description="Public ref of a record of `record_type`, or its row id.",
+)
+
+
+def _record_id_from_handle(session: Session, record_type: SubmissionRecordType, handle: str) -> int:
+    """Resolve a record handle; a type with no public ref takes only its row id."""
+    if record_type not in REF_BEARING_RECORD_TYPES:
+        kind, parsed = parse_handle(handle)
+        if kind != "id":
+            prefix = handle.split("_", 1)[0]
+            raise handle_type_mismatch_error(record_type.value, "(row id only)", prefix, noun="handle")
+        return int(parsed)
+    return resolve_path_handle(session, RECORD_MODELS[record_type], handle, kind_label=record_type.value)
+
+
+def _assessment_response(session: Session, row: Any) -> ReproducibilityAssessmentRead | JSONResponse:
+    """The assessment, without integer ids unless the deployment allows them."""
+    model = ReproducibilityAssessmentRead.model_validate(row)
+    model.record_ref = resolve_record_public_ref(session, record_type=model.record_type, record_id=row.record_id)
+    if settings.allow_public_internal_ids:
+        return model
+    return JSONResponse(strip_internal_ids(model.model_dump(mode="json")))
+
+
 @router.post(
-    "/reproducibility-assessments/{record_type}/{record_id}/evaluate",
+    "/reproducibility-assessments/{record_type}/{record_handle}/evaluate",
     response_model=ReproducibilityAssessmentRead,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_supported_tckdb_client)],
 )
 def evaluate_reproducibility(
     record_type: SubmissionRecordType,
-    record_id: int,
+    record_handle: str = _RECORD_HANDLE,
     session: Session = Depends(get_write_db, scope="function"),
     _actor: AppUser = Depends(require_curator_or_admin),
-) -> ReproducibilityAssessmentRead:
+) -> Any:
     """Derive and append the current system-owned assessment."""
     row = evaluate_and_append_reproducibility(
         session,
         record_type=record_type,
-        record_id=record_id,
+        record_id=_record_id_from_handle(session, record_type, record_handle),
     )
-    return ReproducibilityAssessmentRead.model_validate(row)
+    response = _assessment_response(session, row)
+    if isinstance(response, JSONResponse):
+        response.status_code = status.HTTP_201_CREATED
+    return response
 
 
 @router.get(
-    "/reproducibility-assessments/{record_type}/{record_id}/latest",
+    "/reproducibility-assessments/{record_type}/{record_handle}/latest",
     response_model=ReproducibilityAssessmentRead,
 )
 def read_latest_reproducibility_assessment(
     record_type: SubmissionRecordType,
-    record_id: int,
+    record_handle: str = _RECORD_HANDLE,
     session: Session = Depends(get_db),
     _actor: AppUser = Depends(require_curator_or_admin),
-) -> ReproducibilityAssessmentRead:
+) -> Any:
     """Return the latest immutable assessment for one record."""
     row = get_latest_reproducibility_assessment(
         session,
         record_type=record_type,
-        record_id=record_id,
+        record_id=_record_id_from_handle(session, record_type, record_handle),
     )
     if row is None:
         raise HTTPException(status_code=404, detail="No reproducibility assessment found for this record.")
-    return ReproducibilityAssessmentRead.model_validate(row)
+    return _assessment_response(session, row)
 
 
 @router.post(
