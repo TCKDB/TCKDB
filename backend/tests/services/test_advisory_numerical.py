@@ -8,7 +8,7 @@ from math import exp, log
 
 import pytest
 
-from app.db.models.common import PhaseKind
+from app.db.models.common import EnthalpyReferenceKind, PhaseKind
 from app.db.models.kinetics import Kinetics
 from app.db.models.reaction import ReactionEntry, ReactionEntryStructureParticipant
 from app.db.models.species import Species, SpeciesEntry
@@ -28,7 +28,7 @@ def _thermo(key=1, *, cp_r=3.5, entropy_constant=2.0, pressure=1.0, smiles="[H][
     row = Thermo(
         id=key, public_ref=f"th_test_{key}", species_entry_id=key, species_entry=entry,
         scientific_origin="computed", phase="gas", reference_pressure_bar=pressure,
-        tmin_k=200.0, tmax_k=3000.0,
+        tmin_k=200.0, tmax_k=3000.0, enthalpy_reference_kind=EnthalpyReferenceKind.formation_298k,
     )
     coefficients = {f"{p}{i}": 0.0 for p in ("a", "b") for i in range(1, 8)}
     coefficients.update(a1=cp_r, b1=cp_r, a7=entropy_constant, b7=entropy_constant)

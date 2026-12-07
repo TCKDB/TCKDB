@@ -365,7 +365,7 @@ different quantity.
 Records deposited before the declaration existed carry no reference, and they
 are not rewritten. A read reports the reference as not recorded.
 
-Three of the advisory consistency checks read the declaration, because they
+Four of the advisory consistency checks read the declaration, because they
 compare enthalpies and an enthalpy means nothing without its reference:
 
 - **Gibbs self-consistency** checks each stored Gibbs value against the same
@@ -378,15 +378,19 @@ compare enthalpies and an enthalpy means nothing without its reference:
   enthalpies of the thermo records named for its participants. Every one of
   those thermo records must declare the same reference. (At 0 K it reads
   `enthalpy_formation_0k_kj_mol`, whose name already fixes its meaning.)
+- **Rates against thermo** compares a rate and its reverse with the
+  equilibrium constant built from the participants' thermo fits. Every
+  participant's thermo record must declare the same reference.
 
-A record without a declaration is excluded from all three and reported as
+A record without a declaration is excluded from all four and reported as
 `enthalpy_reference_unrecorded`. It is not assumed to be a formation
 enthalpy and it is not checked under a guessed convention. A record
 deposited without the declaration reads the same way and stays excluded until
 a deposit states it. The heat-capacity and entropy checks do not
-read the declaration, because neither quantity depends on it. The check of
-rates against thermo does not read it either; it uses the stored NASA
-coefficients as they are.
+read the declaration, because neither quantity depends on it.
+
+The thermo analytics `h298` range filter likewise leaves out a record that
+declares no reference.
 
 These checks are advisory. They record the differences they find and never
 change a record, its status, or whether it is selected.
