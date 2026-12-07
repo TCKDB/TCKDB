@@ -135,7 +135,7 @@ describe("IdentifierSearch chemistry-first results (species mode)", () => {
         const user = userEvent.setup(); page()
         await searchSpecies(user, "CH3")
 
-        const rows = screen.getAllByRole("listitem")
+        const rows = await screen.findAllByRole("listitem")
         expect(rows).toHaveLength(2)
 
         const methylRow = within(rows[0])
@@ -182,7 +182,7 @@ describe("IdentifierSearch chemistry-first results (species mode)", () => {
         const user = userEvent.setup(); page()
         await searchSpecies(user, "smiles:CCO")
 
-        const row = within(screen.getByRole("listitem"))
+        const row = within(await screen.findByRole("listitem"))
         expect(row.getByText("formula not available")).toBeVisible()
         expect(row.getByRole("link", { name: /^CCO formula not available/ })).toHaveAttribute(
             "href", "/species-entries/spe_ethanol0000000000000000000",

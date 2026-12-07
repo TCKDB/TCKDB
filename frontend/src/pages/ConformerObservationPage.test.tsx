@@ -238,12 +238,12 @@ describe("ConformerObservationPage", () => {
         const section = screen.getByRole("heading", { name: "Calculations and energies" }).closest("section") as HTMLElement
         const optEnergy = await within(section).findByText("−40.200000")
         expect(optEnergy.closest("li")).toHaveTextContent(/^−40\.200000 hartree \(final energy of the optimisation\)\s*Source Calculation$/)
-        const foundBy = within(section).getByText("Found by").closest("div") as HTMLElement
+        const foundBy = (await within(section).findByText("Found by")).closest("div") as HTMLElement
         const foundRow = foundBy.querySelector('a[href="/calculations/calc_opt"]')!.closest("li") as HTMLElement
         expect(foundRow).toHaveTextContent(/at b3lyp\/def2tzvp/)
         expect(within(foundRow).getByText("reviewed")).toBeVisible()
         // The single point is not under Found by, so its source line stays whole.
-        expect(within(section).getByText("−40.123457").closest("li")).toHaveTextContent(/Source Single-point energy · single-point · at ccsd\(t\)\/cc-pvtz · Molpro 2024 · Review of this record: approved/)
+        expect((await within(section).findByText("−40.123457")).closest("li")).toHaveTextContent(/Source Single-point energy · single-point · at ccsd\(t\)\/cc-pvtz · Molpro 2024 · Review of this record: approved/)
     })
 
     it("keeps an energy's level when its Found by row has none of its own", async () => {

@@ -66,10 +66,13 @@ describe("species entry neighbours", () => {
         render(map())
         act(() => observers[0].callback([{ isIntersecting: true }]))
         const list = await screen.findByRole("list", { name: "Connected records" })
-        await waitFor(() => expect(list.textContent).toContain("Reactions with this molecule"))
-        expect(list.textContent).toContain("The molecule")
-        expect(list.textContent).toContain("3 found")
-        expect(list.textContent).toContain("2 reaction entries")
+        // Each neighbour kind is its own read.
+        await waitFor(() => {
+            expect(list.textContent).toContain("Reactions with this molecule")
+            expect(list.textContent).toContain("The molecule")
+            expect(list.textContent).toContain("3 found")
+            expect(list.textContent).toContain("2 reaction entries")
+        })
         expect(list.textContent).not.toContain("Calculations")
         for (const link of screen.getAllByRole("link", { name: /^Networks/ })) expect(link).toHaveAttribute("href", "/networks/net_1")
         for (const link of screen.getAllByRole("link", { name: /^Reactions with this molecule/ })) {
@@ -111,9 +114,11 @@ describe("species entry neighbours", () => {
         render(map())
         act(() => observers[0].callback([{ isIntersecting: true }]))
         const list = await screen.findByRole("list", { name: "Connected records" })
-        await waitFor(() => expect(list.textContent).toContain("The molecule"))
-        expect(list.textContent).toContain("Conformer groups")
-        expect(list.textContent).toContain("Not available right now")
+        await waitFor(() => {
+            expect(list.textContent).toContain("The molecule")
+            expect(list.textContent).toContain("Conformer groups")
+            expect(list.textContent).toContain("Not available right now")
+        })
         expect(screen.queryAllByRole("link", { name: /Conformer groups/ })).toHaveLength(0)
     })
 

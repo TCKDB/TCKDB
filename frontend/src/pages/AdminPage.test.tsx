@@ -115,8 +115,8 @@ describe("changing a role", () => {
         // Both halves: the request carried the right id and role, AND the
         // rendered row moved. A test asserting only the select's value would
         // pass on a control that never called the server at all.
-        expect(patched).toEqual({ id: "2", body: { role: "curator" } })
-        expect(await screen.findByRole("combobox", { name: /^noah/  })).toHaveValue("curator")
+        await waitFor(() => expect(patched).toEqual({ id: "2", body: { role: "curator" } }))
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^noah/  })).toHaveValue("curator"))
     })
 
     it("shows the archive's own sentence when it refuses to remove the last admin", async () => {

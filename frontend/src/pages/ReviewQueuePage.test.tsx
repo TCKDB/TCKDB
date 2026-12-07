@@ -207,6 +207,13 @@ async function subjectFor(ref: string): Promise<HTMLElement> {
     return section as HTMLElement
 }
 
+/** The subject block as it is drawn now: a re-read replaces the block a test took earlier. */
+function currentSubject(ref: string): HTMLElement {
+    const section = screen.getByText(ref).closest(".review-subject")
+    if (section === null) throw new Error(`no subject block for ${ref}`)
+    return section as HTMLElement
+}
+
 /** The lone (uncollapsed) "Review..." button inside one subject's block. */
 function reviewButtonIn(section: HTMLElement): HTMLElement {
     return within(section).getByRole("button", { name: "Review…" })
@@ -316,9 +323,8 @@ describe("the page says which review this is", () => {
         queueIs([])
         renderPage()
 
-        await screen.findByRole("heading", { level: 1, name: "Record review" })
+        expect(await screen.findByText(/Machine findings is not/)).toBeInTheDocument()
         expect(screen.queryByRole("link", { name: "Machine findings" })).toBeNull()
-        expect(screen.getByText(/Machine findings is not/)).toBeInTheDocument()
     })
 
     it("defaults to the backlog: records nobody has judged", async () => {
@@ -1626,9 +1632,10 @@ describe("guarantees carried over from the flat queue", () => {
 
         await user.click(screen.getByRole("button", { name: "Older" }))
         await waitFor(() => expect(asked).toHaveLength(2))
-        await user.click(screen.getByRole("button", { name: "Older" }))
+        // The paging buttons are gone while a page is being read.
+        await user.click(await screen.findByRole("button", { name: "Older" }))
         await waitFor(() => expect(asked).toHaveLength(3))
-        await user.click(screen.getByRole("button", { name: "Newer" }))
+        await user.click(await screen.findByRole("button", { name: "Newer" }))
         await waitFor(() => expect(asked).toEqual(["0", "50", "100", "50"]))
     })
 
@@ -1682,9 +1689,9 @@ describe("guarantees carried over from the flat queue", () => {
         await user.type(screen.getByLabelText(/Why/), "first try")
         await user.click(screen.getByRole("button", { name: "Record this judgement" }))
 
-        await waitFor(() => expect(within(section).getByText("approved")).toBeInTheDocument())
-        const select = screen.getByLabelText(/New review state/) as HTMLSelectElement
-        expect(["under_review", "deprecated"]).toContain(select.value)
+        await waitFor(() => expect(within(currentSubject("spe_h2o")).getByText("approved")).toBeInTheDocument())
+        // The block is redrawn by the re-read, so the select is looked up again each time.
+        await waitFor(() => expect(["under_review", "deprecated"]).toContain((screen.getByLabelText(/New review state/) as HTMLSelectElement).value))
         expect(screen.queryByText(/judged this record wrong/i)).not.toBeInTheDocument()
     })
 
@@ -1822,7 +1829,7 @@ describe("guarantees carried over from the flat queue", () => {
         // Leaving the stale "not reviewed" on screen under a live control
         // invites the curator to try the same thing again against a state
         // the server has already left.
-        await waitFor(() => expect(within(section).getByText("approved")).toBeInTheDocument())
+        await waitFor(() => expect(within(currentSubject("spe_h2o")).getByText("approved")).toBeInTheDocument())
     })
 
     it("is gone once the same row succeeds and leaves the view", async () => {
