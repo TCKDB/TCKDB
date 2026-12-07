@@ -1295,6 +1295,7 @@ Table applied_group_additivity_component {
 Table artifact_compression_queue {
   sha256 varchar(64) [pk, not null]
   enqueued_at timestamp [not null, default: 'now']
+  next_attempt_at timestamp [not null, default: 'now']
   attempts int [not null, default: '0']
   last_error text
 

@@ -5,10 +5,11 @@ New uploads are compressed by the background worker. This converts what was stor
 converts back (required before downgrading past the storage-encoding revision).
 
 Take a database backup and an object-store backup first. By default nothing is written: the run prints the target
-and what it would convert. ``--apply`` converts.
+and what it would convert. ``--apply`` converts; on a database whose name is not ``tckdb_test*`` it also needs
+``--i-know-this-is-deployed``.
 
     python backend/scripts/ops/compress_stored_artifacts.py                  # dry run
-    python backend/scripts/ops/compress_stored_artifacts.py --apply
+    python backend/scripts/ops/compress_stored_artifacts.py --apply --i-know-this-is-deployed
     python backend/scripts/ops/compress_stored_artifacts.py --apply --limit 100
     python backend/scripts/ops/compress_stored_artifacts.py --to-raw --apply
 
@@ -26,6 +27,7 @@ Exit codes: 0 done (or dry run); 1 at least one object could not be converted.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -43,6 +45,9 @@ from app.services.artifact_compression import CompactionOutcome  # noqa: E402
 
 EXIT_OK = 0
 EXIT_FAILED = 1
+EXIT_REFUSED = 2
+
+_TEST_DB_NAME = re.compile(r"^tckdb_test(?:_[A-Za-z0-9_]+)?$")
 
 _FAILURES = (CompactionOutcome.source_corrupt, CompactionOutcome.source_missing)
 
@@ -119,15 +124,36 @@ def run(
     return EXIT_FAILED if failures else EXIT_OK
 
 
+def refusal(*, apply: bool, db_name: str, acknowledged: bool) -> str | None:
+    """Why ``--apply`` must not run against ``db_name``; ``None`` when it may."""
+    if apply and not acknowledged and not _TEST_DB_NAME.match(db_name):
+        return (
+            f"Refusing --apply: the configured database {db_name!r} does not match {_TEST_DB_NAME.pattern!r} "
+            "(a test database). If this is intentionally a deployed database, pass --i-know-this-is-deployed as well."
+        )
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--apply", action="store_true", help="convert; without it nothing is written")
+    parser.add_argument(
+        "--i-know-this-is-deployed",
+        action="store_true",
+        help="required alongside --apply on a database whose name does not match tckdb_test*",
+    )
     parser.add_argument("--to-raw", action="store_true", help="convert back to uncompressed objects")
     parser.add_argument("--limit", type=int, default=None, help="convert at most this many digests")
     parser.add_argument("--sha256", default=None, help="convert only this digest")
     args = parser.parse_args(argv)
 
+    from app.api.config import settings
     from app.api.deps import SessionLocal
+
+    reason = refusal(apply=args.apply, db_name=settings.db_name, acknowledged=args.i_know_this_is_deployed)
+    if reason:
+        print(reason, file=sys.stderr)
+        return EXIT_REFUSED
 
     engine = SessionLocal.kw["bind"]
     print(f"database={engine.url.render_as_string(hide_password=True)} endpoint={artifact_storage.S3_ENDPOINT_URL}")

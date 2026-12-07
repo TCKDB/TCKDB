@@ -25,10 +25,10 @@
       "2": "16decf15dc7321ca7798ec48fdef54420eef86175ce4354417ff90372e621af7"
     },
     "tckdb_reproducibility": {
-      "1": "e77413c35ecc8df7f79a16432c0fd2233e45c3ce87e333264fdf64e0105e8b8b"
+      "1": "5677cb8289c573ad24adc139e521900eec311d05e78ec93b33530f1a24c30deb"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "a76f23e92b4ae9c04fd3275a3d0d91368e29121f18cb9c61b4c27e991d792691"
+      "1": "35e26875e434cda98b84ad61971bd8eab2d7163ba82189757970b6212048c020"
     }
   },
   "unbumped_overrides": [
@@ -782,6 +782,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "artifact loader call passes the stored encoding"
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "artifact loader retries the other encoding's key when the row's key is absent"
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "artifact loader retries the other encoding's key when the row's key is absent"
     }
   ]
 }

@@ -296,14 +296,14 @@ python backend/scripts/ops/reresolve_literature_titles.py --limit 50 --since 202
 
 ```bash
 python backend/scripts/ops/compress_stored_artifacts.py                 # dry run: prints the target and what it would convert, writes nothing
-python backend/scripts/ops/compress_stored_artifacts.py --apply         # convert; safe to interrupt and repeat
-python backend/scripts/ops/compress_stored_artifacts.py --apply --limit 100
+python backend/scripts/ops/compress_stored_artifacts.py --apply --i-know-this-is-deployed   # convert; safe to interrupt and repeat
+python backend/scripts/ops/compress_stored_artifacts.py --apply --i-know-this-is-deployed --limit 100
 ```
 
 - Back up the database and the object store first.
 - Each compressed object is read back and must decompress to the original digest before its rows are switched; the raw object is deleted last. Disk is freed in the object store only after its own compaction (SeaweedFS volume vacuum, MinIO scanner).
 - A digest whose stored object does not match its SHA-256 is left as it is, recorded as an integrity finding, and makes the run exit 1.
-- Before a downgrade past this revision run it with `--to-raw --apply`; the downgrade refuses while any row is stored compressed.
+- Before a downgrade past this revision run it with `--to-raw --apply --i-know-this-is-deployed`; the downgrade refuses while any row is stored compressed.
 
 **`backend/scripts/check_evidence_basis.py --approval-preflight`** prints what revision `c9f3b7a1e5d2` will do to this database and writes nothing: how many review rows of statmech, thermo, kinetics, transport and network solve records get their evidence basis stamped, and how many approved rows return to `not_reviewed` because the record is not backed by calculations with an output log for every required role. `--list` names each by public ref. Run it before upgrading. It also prints:
 

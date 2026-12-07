@@ -60,6 +60,7 @@ def upgrade() -> None:
         "artifact_compression_queue",
         sa.Column("sha256", sa.CHAR(64), nullable=False),
         sa.Column("enqueued_at", sa.DateTime(), server_default=sa.text("now()"), nullable=False),
+        sa.Column("next_attempt_at", sa.DateTime(), server_default=sa.text("now()"), nullable=False),
         sa.Column("attempts", sa.Integer(), server_default="0", nullable=False),
         sa.Column("last_error", sa.Text(), nullable=True),
         sa.PrimaryKeyConstraint("sha256", name=op.f("pk_artifact_compression_queue")),

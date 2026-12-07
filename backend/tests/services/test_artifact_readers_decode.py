@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import dataclasses
 import hashlib
 import io
 from pathlib import Path
@@ -55,7 +56,15 @@ def world(db_session, monkeypatch) -> SimpleNamespace:
     db_session.refresh(row)
     assert row.storage_encoding is ZSTD
     assert set(store.buckets[BUCKET]) == {stored_object_key(SHA, ZSTD)}
-    return SimpleNamespace(store=store, session=db_session, row=row, calculation=calculation)
+    fetched: list[str] = []
+    fetch = store.get_object
+
+    def recording_get(Bucket, Key):
+        fetched.append(Key)
+        return fetch(Bucket=Bucket, Key=Key)
+
+    store.get_object = recording_get
+    return SimpleNamespace(store=store, session=db_session, row=row, calculation=calculation, fetched=fetched)
 
 
 def _download(client, world) -> bytes:
@@ -168,7 +177,47 @@ def _copy_tool_check(client, world) -> bytes:
     return LOG
 
 
+def _input_geometry_backfill(client, world) -> bytes:
+    from app.services import input_geometry_extraction as extraction
+
+    seen: list[bytes] = []
+    real = extraction.load_artifact_bytes
+
+    def load(sha256, **kwargs):
+        content = real(sha256, **kwargs)
+        seen.append(content)
+        return content
+
+    extraction.load_artifact_bytes = load
+    try:
+        extraction.extract_and_link_input_geometry_from_stored_artifacts(world.session, world.calculation)
+    finally:
+        extraction.load_artifact_bytes = real
+    assert seen, "the backfill never read the artifact"
+    return seen[0]
+
+
+def _reproducibility_rubric(client, world) -> bytes:
+    from app.services import reproducibility_rubric as rubric
+
+    seen: list[bytes] = []
+
+    def load(sha256, **kwargs):
+        content = rubric.load_artifact_bytes(sha256, **kwargs)
+        seen.append(content)
+        return content
+
+    snapshot, warning = rubric._verify_artifact(
+        world.row, artifact_loader=load, verify_output=True, custody=rubric._Custody(latest={})
+    )
+    assert warning is None, warning
+    assert snapshot["verification"] == rubric.ArtifactVerificationStatus.verified.value
+    return seen[0]
+
+
 PATHS = {
+    "input_geometry_backfill": _input_geometry_backfill,
+    "reproducibility_rubric": _reproducibility_rubric,
     "download": _download,
     "parameter_reader": _parameter_reader,
     "parameter_backfill": _parameter_backfill,
@@ -183,6 +232,74 @@ PATHS = {
 @pytest.mark.parametrize("path", sorted(PATHS))
 def test_a_reader_gets_the_original_bytes_of_a_compressed_artifact(client, world, path) -> None:
     assert PATHS[path](client, world) == LOG
+    assert stored_object_key(SHA, ArtifactStorageEncoding.identity) not in world.fetched, "read the row's wrong key"
+
+
+def test_a_reader_holding_a_stale_encoding_still_gets_the_bytes_and_records_nothing(client, world) -> None:
+    """The row was read as identity, then compaction switched it and deleted the raw object."""
+    stale = artifact_storage.load_artifact_bytes(
+        SHA, encoding=ArtifactStorageEncoding.identity, expected_bytes=len(LOG), client=world.store, bucket=BUCKET
+    )
+    assert stale == LOG
+    assert world.session.scalars(select(ArtifactIntegrityEvent)).all() == []
+
+
+def test_a_stale_identity_row_does_not_break_a_sweep_target(client, world) -> None:
+    import importlib.util
+    import sys
+
+    path = Path(__file__).parents[2] / "scripts" / "ops" / "verify_artifact_integrity.py"
+    spec = importlib.util.spec_from_file_location("verify_artifact_integrity_stale", path)
+    sweep = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = sweep
+    spec.loader.exec_module(sweep)
+    target = sweep._VerificationTarget.from_artifact(world.row)
+    stale = dataclasses.replace(target, encoding=ArtifactStorageEncoding.identity)
+
+    finding = sweep._verify_one(
+        _SessionProxy(world.session),
+        stale,
+        client=world.store,
+        bucket=BUCKET,
+        context=sweep.ArtifactIntegrityDetectionContext.verification_sweep,
+        previously_broken=frozenset(),
+    )
+
+    assert finding is None, finding
+    assert world.session.scalars(select(ArtifactIntegrityEvent)).all() == []
+
+
+def test_a_download_after_a_concurrent_conversion_is_not_a_custody_break(client, db_session, monkeypatch) -> None:
+    """The download route read the row as identity; the compactor converted it before the fetch."""
+    store = FakeS3({BUCKET: {}})
+    monkeypatch.setattr(artifact_storage, "_get_s3_client", lambda config=None: store)
+    _, _, calculation = _make_species_owned_calc(db_session)
+    (row,) = persist_artifact_batch(
+        db_session,
+        calculation_id=calculation.id,
+        artifacts=[
+            ArtifactIn(kind=ArtifactKind.output_log, filename="a.log", content_base64=base64.b64encode(LOG).decode())
+        ],
+    )
+    real_get = store.get_object
+    converted = []
+
+    def convert_then_get(Bucket, Key):
+        if not converted:
+            converted.append(None)
+            converted[0] = compression.compact_digest(
+                row.sha256, session_factory=_SessionProxy(db_session), client=store, bucket=BUCKET
+            )
+        return real_get(Bucket=Bucket, Key=Key)
+
+    store.get_object = convert_then_get
+    # The compactor itself reads through ``store.get_object``; only the first call converts.
+    response = client.get(f"/api/v1/scientific/artifacts/{SHA}/download")
+
+    assert converted == [compression.CompactionOutcome.converted], "the conversion never ran"
+    assert response.status_code == 200, response.text
+    assert response.content == LOG
+    assert db_session.scalars(select(ArtifactIntegrityEvent)).all() == []
 
 
 @pytest.mark.parametrize("path", sorted(set(PATHS) - {"copy_tool"}))

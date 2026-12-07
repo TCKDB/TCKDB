@@ -254,3 +254,32 @@ def test_to_raw_reverses_a_converted_store_and_dry_run_writes_nothing(world) -> 
         assert row.storage_encoding is IDENTITY and row.stored_bytes is None
     assert not any(key.endswith(".zst") for key in world.store.buckets[BUCKET])
     _every_row_reads(world, rows)
+
+
+@pytest.mark.parametrize(
+    ("apply", "db_name", "acknowledged", "refused"),
+    [
+        (True, "tckdb_dev", False, True),
+        (True, "tckdb_dev", True, False),
+        (True, "tckdb_test", False, False),
+        (True, "tckdb_test_zstd", False, False),
+        (True, "tckdb_testing", False, True),
+        (False, "tckdb_dev", False, False),
+    ],
+)
+def test_apply_on_a_deployed_database_needs_the_acknowledgement(apply, db_name, acknowledged, refused) -> None:
+    reason = tool.refusal(apply=apply, db_name=db_name, acknowledged=acknowledged)
+
+    assert (reason is not None) is refused
+
+
+def test_main_refuses_apply_on_a_deployed_database_before_touching_anything(monkeypatch, capsys) -> None:
+    from app.api.config import settings
+
+    monkeypatch.setattr(settings, "db_name", "tckdb_dev")
+    monkeypatch.setattr(artifact_storage, "_get_s3_client", lambda config=None: pytest.fail("touched the store"))
+
+    assert tool.main(["--apply"]) == tool.EXIT_REFUSED
+    assert "--i-know-this-is-deployed" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        tool.main(["--apply", "--bogus"])

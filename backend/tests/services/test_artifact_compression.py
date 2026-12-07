@@ -187,6 +187,74 @@ def test_a_corrupt_raw_object_is_reported_and_never_compressed(world) -> None:
     assert [e.finding for e in events] == [ArtifactIntegrityFinding.digest_mismatch]
 
 
+def _count_reads(world) -> list[str]:
+    reads: list[str] = []
+    real = world.store.get_object
+
+    def counting(Bucket, Key):
+        reads.append(Key)
+        return real(Bucket=Bucket, Key=Key)
+
+    world.store.get_object = counting
+    return reads
+
+
+@pytest.mark.parametrize("damage", ["corrupt", "missing"])
+def test_an_unreadable_raw_object_is_reported_once_and_leaves_the_queue(world, damage) -> None:
+    row = _upload(world, GAUSSIAN_LOG)
+    key = _key(row.sha256, IDENTITY)
+    if damage == "corrupt":
+        damaged = bytearray(world.store.buckets[BUCKET][key])
+        damaged[100] ^= 0xFF
+        world.store.buckets[BUCKET][key] = bytes(damaged)
+    else:
+        del world.store.buckets[BUCKET][key]
+    reads = _count_reads(world)
+
+    first = compact_next_queued(session_factory=world.factory, client=world.store, bucket=BUCKET)
+    reads_after_first = len(reads)
+    second = compact_next_queued(session_factory=world.factory, client=world.store, bucket=BUCKET)
+
+    assert first is not None and first.outcome in (CompactionOutcome.source_corrupt, CompactionOutcome.source_missing)
+    assert second is None
+    assert len(reads) == reads_after_first
+    assert world.session.scalars(select(ArtifactCompressionQueue)).all() == []
+    assert len(world.session.scalars(select(ArtifactIntegrityEvent)).all()) == 1
+
+
+def test_a_failing_digest_backs_off_instead_of_retrying_every_cycle(world) -> None:
+    row = _upload(world, GAUSSIAN_LOG)
+    writes: list[str] = []
+
+    def refuse(op, key):
+        if op == "upload_fileobj":
+            writes.append(key)
+            raise ArtifactStorageUnavailable("no room", full=True)
+
+    world.store.before_write = refuse
+    reads = _count_reads(world)
+
+    first = compact_next_queued(session_factory=world.factory, client=world.store, bucket=BUCKET)
+    reads_after_first = len(reads)
+    assert first is not None and first.error
+    for _ in range(3):
+        assert compact_next_queued(session_factory=world.factory, client=world.store, bucket=BUCKET) is None
+
+    assert len(writes) == 1 and len(reads) == reads_after_first
+    queued = world.session.get(ArtifactCompressionQueue, row.sha256)
+    assert queued.attempts == 1 and queued.next_attempt_at > queued.enqueued_at
+
+    # Once the wait is over the digest is tried again, and waits longer.
+    world.session.execute(
+        text("UPDATE artifact_compression_queue SET next_attempt_at = now() - interval '1 second'")
+    )
+    again = compact_next_queued(session_factory=world.factory, client=world.store, bucket=BUCKET)
+    assert again is not None and again.error
+    assert len(writes) == 2
+    world.session.refresh(queued)
+    assert queued.attempts == 2
+
+
 def test_a_missing_raw_object_is_reported(world) -> None:
     row = _upload(world, GAUSSIAN_LOG)
     del world.store.buckets[BUCKET][_key(row.sha256, IDENTITY)]

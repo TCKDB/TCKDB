@@ -88,13 +88,24 @@ def test_an_identity_object_that_looks_like_zstd_is_not_decoded(store: FakeS3) -
     assert load_artifact_bytes(sha, encoding=IDENTITY, expected_bytes=len(raw), client=store, bucket=BUCKET) == raw
 
 
-def test_the_encoding_decides_which_object_is_read(store: FakeS3) -> None:
+def test_the_encoding_decides_which_object_is_tried_first(store: FakeS3) -> None:
     raw = b"gaussian\n" * 100
     sha = _put(store, raw, IDENTITY)
+    fetched: list[str] = []
+    fetch = store.get_object
+    store.get_object = lambda Bucket, Key: (fetched.append(Key), fetch(Bucket=Bucket, Key=Key))[1]
 
-    with pytest.raises(ArtifactStorageUnavailable) as caught:
-        load_artifact_bytes(sha, encoding=ZSTD, client=store, bucket=BUCKET)
-    assert caught.value.missing
+    assert load_artifact_bytes(sha, encoding=ZSTD, client=store, bucket=BUCKET) == raw
+    assert fetched == [f"{sha[:2]}/{sha}.zst", f"{sha[:2]}/{sha}"]
+
+
+def test_an_artifact_stored_under_neither_key_is_missing(store: FakeS3) -> None:
+    sha = "ab" * 32
+
+    for encoding in (IDENTITY, ZSTD):
+        with pytest.raises(ArtifactStorageUnavailable) as caught:
+            load_artifact_bytes(sha, encoding=encoding, client=store, bucket=BUCKET)
+        assert caught.value.missing
 
 
 def _stored(store: FakeS3, sha: str) -> bytes:

@@ -935,7 +935,7 @@ def _decoded_body(
     """The raw content held by a stored object; the only place stored bytes are decoded.
 
     A zstd object that will not decompress, or that decompresses past the size it may have, is reported as a digest
-    mismatch carrying the digest of what was stored.
+    mismatch carrying the digest of what was stored and no byte count, since nothing was decoded to count.
     """
     if encoding is ArtifactStorageEncoding.identity:
         return stored
@@ -954,7 +954,7 @@ def _decoded_body(
             sha256=sha256,
             observed_sha256=hashlib.sha256(stored).hexdigest(),
             expected_bytes=expected_bytes,
-            observed_bytes=len(stored),
+            observed_bytes=None,
             encoding=encoding,
         ) from exc
 
@@ -978,7 +978,9 @@ def load_artifact_bytes(
     against the digest and, when given, the byte count.
 
     :param encoding: The artifact row's ``storage_encoding``; it names the
-        object key, and nothing is inferred from the bytes.
+        object key tried first, and nothing is inferred from the bytes. When
+        that key is absent the other encoding's key is tried, since the row may
+        have been switched after the caller read it.
     :param expected_bytes: Optional persisted byte count to verify on read.
     :raises ArtifactStorageUnavailable: When the object cannot be read
         (missing key, network error, etc.). Callers in opportunistic
@@ -989,28 +991,40 @@ def load_artifact_bytes(
     if client is None:
         client = _get_s3_client()
     bucket = bucket or S3_BUCKET
-    key = stored_object_key(sha256, encoding)
-    try:
-        response = client.get_object(Bucket=bucket, Key=key)
-        stored = response["Body"].read()
-    except ClientError as exc:
-        code = str(exc.response.get("Error", {}).get("Code", ""))
-        raise ArtifactStorageUnavailable(
-            f"Artifact storage read failed for sha={sha256}: "
-            f"{type(exc).__name__}: {exc}",
-            missing=code in _MISSING_OBJECT_CODES,
-        ) from exc
-    except BotoCoreError as exc:
-        # Not a ``ClientError``: ``EndpointConnectionError`` and friends
-        # descend from ``BotoCoreError`` only. Without this arm a real
-        # storage outage escaped this function raw, sailed past every
-        # ``except ArtifactStorageUnavailable`` handler downstream, and
-        # surfaced as an unexplained 500 on the download route — the
-        # opposite of the 503 that route documents.
-        raise ArtifactStorageUnavailable(
-            f"Artifact storage read failed for sha={sha256}: "
-            f"{type(exc).__name__}: {exc}"
-        ) from exc
+    other = (
+        ArtifactStorageEncoding.zstd
+        if encoding is ArtifactStorageEncoding.identity
+        else ArtifactStorageEncoding.identity
+    )
+    # A conversion may switch the row and delete the old object between the caller's read of the row and this
+    # fetch, so a missing key is retried under the other encoding's key; the digest check below still decides.
+    for attempt, candidate in enumerate((encoding, other)):
+        try:
+            response = client.get_object(Bucket=bucket, Key=stored_object_key(sha256, candidate))
+            stored = response["Body"].read()
+            encoding = candidate
+            break
+        except ClientError as exc:
+            code = str(exc.response.get("Error", {}).get("Code", ""))
+            missing = code in _MISSING_OBJECT_CODES
+            if missing and attempt == 0:
+                continue
+            raise ArtifactStorageUnavailable(
+                f"Artifact storage read failed for sha={sha256}: "
+                f"{type(exc).__name__}: {exc}",
+                missing=missing,
+            ) from exc
+        except BotoCoreError as exc:
+            # Not a ``ClientError``: ``EndpointConnectionError`` and friends
+            # descend from ``BotoCoreError`` only. Without this arm a real
+            # storage outage escaped this function raw, sailed past every
+            # ``except ArtifactStorageUnavailable`` handler downstream, and
+            # surfaced as an unexplained 500 on the download route — the
+            # opposite of the 503 that route documents.
+            raise ArtifactStorageUnavailable(
+                f"Artifact storage read failed for sha={sha256}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
 
     content = _decoded_body(
         stored, sha256=sha256, encoding=encoding, expected_bytes=expected_bytes

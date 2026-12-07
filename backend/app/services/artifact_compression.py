@@ -54,6 +54,8 @@ _READ_CHUNK = 1024 * 1024
 #: Compression input is spooled to memory up to this size, then to disk.
 _SPOOL_BYTES = 32 * 1024 * 1024
 _ERROR_LIMIT = 500
+_BACKOFF_BASE_SECONDS = 30
+_BACKOFF_CAP_SECONDS = 6 * 3600
 
 SessionFactory = Callable[[], Session]
 
@@ -92,10 +94,13 @@ def enqueue(session: Session, sha256: str) -> None:
         session.execute(pg_insert(ArtifactCompressionQueue).values(sha256=sha256).on_conflict_do_nothing())
 
 
-def queued_digests(session: Session, *, limit: int | None = None) -> list[str]:
+def queued_digests(session: Session, *, limit: int | None = None, due_only: bool = False) -> list[str]:
+    """Queued digests, least-attempted and oldest first; ``due_only`` leaves out those backing off after a failure."""
     statement = select(ArtifactCompressionQueue.sha256).order_by(
         ArtifactCompressionQueue.attempts, ArtifactCompressionQueue.enqueued_at, ArtifactCompressionQueue.sha256
     )
+    if due_only:
+        statement = statement.where(ArtifactCompressionQueue.next_attempt_at <= func.now())
     if limit is not None:
         statement = statement.limit(limit)
     return list(session.scalars(statement))
@@ -439,13 +444,27 @@ class QueuedResult:
 
 
 def _note_attempt(session_factory: SessionFactory, sha256: str, message: str) -> None:
+    """Count a failed attempt and hold the digest back for ``_BACKOFF_BASE_SECONDS * 2**attempts``, capped."""
+    delay = func.least(_BACKOFF_BASE_SECONDS * func.power(2, ArtifactCompressionQueue.attempts), _BACKOFF_CAP_SECONDS)
     with session_factory() as session:
         with session.begin():
             session.execute(
                 update(ArtifactCompressionQueue)
                 .where(ArtifactCompressionQueue.sha256 == sha256)
-                .values(attempts=ArtifactCompressionQueue.attempts + 1, last_error=message[:_ERROR_LIMIT])
+                .values(
+                    attempts=ArtifactCompressionQueue.attempts + 1,
+                    last_error=message[:_ERROR_LIMIT],
+                    next_attempt_at=func.now() + func.make_interval(0, 0, 0, 0, 0, 0, delay),
+                )
             )
+
+
+def _take_off_queue(session_factory: SessionFactory, sha256: str, message: str) -> None:
+    """Stop retrying a digest whose raw object cannot be compressed; ``compress_stored_artifacts.py`` still finds it."""
+    logger.warning("artifact compression parked for sha=%s: %s", sha256, message)
+    with session_factory() as session:
+        with session.begin():
+            session.execute(delete(ArtifactCompressionQueue).where(ArtifactCompressionQueue.sha256 == sha256))
 
 
 def compact_next_queued(
@@ -453,11 +472,12 @@ def compact_next_queued(
 ) -> QueuedResult | None:
     """Compress the oldest queued digest no other worker has claimed; ``None`` when there is nothing to claim.
 
-    A failure counts an attempt and records its message on the queue row; it does not raise.
+    A failure counts an attempt, records its message and backs the digest off; it does not raise. A digest whose raw
+    object is corrupt or missing is recorded once as an integrity finding and taken off the queue.
     """
     with session_factory() as claim:
         with claim.begin():
-            for sha256 in queued_digests(claim, limit=candidates):
+            for sha256 in queued_digests(claim, limit=candidates, due_only=True):
                 if not _try_claim(claim, sha256):
                     continue
                 try:
@@ -468,6 +488,6 @@ def compact_next_queued(
                     _note_attempt(session_factory, sha256, message)
                     return QueuedResult(sha256, None, message)
                 if outcome in (CompactionOutcome.source_corrupt, CompactionOutcome.source_missing):
-                    _note_attempt(session_factory, sha256, outcome.value)
+                    _take_off_queue(session_factory, sha256, outcome.value)
                 return QueuedResult(sha256, outcome)
     return None
