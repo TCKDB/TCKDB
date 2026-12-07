@@ -87,6 +87,7 @@ from tckdb_schemas.network_declarations import (
     W_NETWORK_DECLARATION_INVALID,
     NetworkBarrierBasis,
     NetworkDeterminationDeclaration,
+    NetworkFitOrigin,
     NetworkProtocolDeclaration,
     NetworkReductionMethod,
     NetworkRepresentationDeclaration,
@@ -142,6 +143,18 @@ W_NETWORK_CHANNEL_TREATMENT_PATH_UNDECLARED = "network_channel_treatment_path_un
 W_NETWORK_CHANNEL_ILT_KINETICS_REQUIRED = "network_channel_ilt_kinetics_required"
 #: A treatment other than ``inverse_laplace_transform`` cites a ``high_pressure_kinetics_ref``.
 W_NETWORK_CHANNEL_HIGH_PRESSURE_KINETICS_WITHOUT_ILT = "network_channel_high_pressure_kinetics_without_ilt"
+#: A tabulated point has a temperature, pressure or rate that is not finite and greater than zero.
+W_NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE = "network_table_point_not_positive_finite"
+#: Two points of one table share a temperature and a pressure.
+W_NETWORK_TABLE_POINT_DUPLICATE = "network_table_point_duplicate"
+#: A table states no ``rate_units``.
+W_NETWORK_TABLE_RATE_UNITS_MISSING = "network_table_rate_units_missing"
+#: A table's ``rate_units`` are of another order than the channel's source state.
+W_NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER = "network_table_rate_units_contradict_order"
+#: A table states a pressure or temperature unit other than bar and kelvin, the units its points are in.
+W_NETWORK_TABLE_AXIS_UNITS_NOT_BAR_KELVIN = "network_table_axis_units_not_bar_kelvin"
+#: A table declares ``fit_origin: refit``; a table is not fitted.
+W_NETWORK_TABLE_ORIGIN_REFIT = "network_table_origin_refit"
 #: A computed solve names no ``software_release``, or one with no ``version``.
 W_NETWORK_SOLVE_SOFTWARE_MISSING = "network_solve_software_missing"
 #: A computed solve states no ``me_method``.
@@ -1173,19 +1186,45 @@ class PlogKineticsIn(SchemaBase):
         return self
 
 
-class NetworkKineticsIn(SchemaBase):
-    """Fitted phenomenological k(T,P) for one channel under this solve.
+class TabulatedPointIn(SchemaBase):
+    """One tabulated rate: the solver's k at one temperature and pressure.
 
-    Supports Chebyshev and PLOG fits. The channel is referenced by its
+    The values are checked by the request, which names the point in a refusal.
+
+    :param temperature_k: Temperature in K.
+    :param pressure_bar: Pressure in bar.
+    :param rate_value: The rate coefficient, in the record's ``rate_units``.
+    """
+
+    temperature_k: float
+    pressure_bar: float
+    rate_value: float
+
+
+class TabulatedKineticsIn(SchemaBase):
+    """A table of k(T,P), the raw output a fit is made from.
+
+    :param points: The table's points (at least one), unique by temperature and pressure.
+    """
+
+    points: list[TabulatedPointIn] = Field(min_length=1)
+
+
+class NetworkKineticsIn(SchemaBase):
+    """Fitted or tabulated phenomenological k(T,P) for one channel under this solve.
+
+    Supports Chebyshev and PLOG fits and a table of points. The channel is referenced by its
     ``(source_state_key, sink_state_key)`` state-key pair (channels carry no
     local key of their own).
 
     :param source_state_key: Local key of the referenced channel's source state.
     :param sink_state_key: Local key of the referenced channel's sink state.
-    :param model_kind: Parameterization kind (``chebyshev`` or ``plog``).
+    :param model_kind: Parameterization kind (``chebyshev``, ``plog`` or ``tabulated``).
     :param chebyshev: Chebyshev coefficients (required when
         ``model_kind == chebyshev``).
     :param plog: PLOG entries (required when ``model_kind == plog``).
+    :param tabulated: The table (required when ``model_kind == tabulated``); it needs ``rate_units`` and its points
+        are in K and bar. A table in a determination with fits is what each fit's error is measured against.
     :param tmin_k: Minimum temperature of validity in K.
     :param tmax_k: Maximum temperature of validity in K.
     :param pmin_bar: Minimum pressure of validity in bar.
@@ -1211,6 +1250,7 @@ class NetworkKineticsIn(SchemaBase):
 
     chebyshev: ChebyshevKineticsIn | None = None
     plog: PlogKineticsIn | None = None
+    tabulated: TabulatedKineticsIn | None = None
 
     tmin_k: float | None = Field(default=None, gt=0)
     tmax_k: float | None = Field(default=None, gt=0)
@@ -1253,12 +1293,9 @@ class NetworkKineticsIn(SchemaBase):
 
     @model_validator(mode="after")
     def validate_model_payload(self) -> Self:
-        """Chebyshev and PLOG are supported; tabulated is not yet.
-
-        Exactly one model sub-block must be present, matching ``model_kind``.
-        The tabulated (``network_kinetics_point``) write path is still
-        unimplemented; reject it explicitly.
-        """
+        """Exactly one model sub-block must be present, matching ``model_kind``."""
+        if self.tabulated is not None and self.model_kind != NetworkKineticsModelKind.tabulated:
+            raise ValueError("tabulated must be omitted unless model_kind == 'tabulated'.")
         if self.model_kind == NetworkKineticsModelKind.chebyshev:
             if self.chebyshev is None:
                 raise ValueError(
@@ -1310,10 +1347,12 @@ class NetworkKineticsIn(SchemaBase):
                     "(it is a Chebyshev-only concept)."
                 )
         else:
-            raise ValueError(
-                "Tabulated network kinetics upload not yet supported "
-                "(supported: chebyshev, plog)."
-            )
+            if self.tabulated is None:
+                raise ValueError("tabulated points are required when model_kind == 'tabulated'.")
+            if self.chebyshev is not None or self.plog is not None:
+                raise ValueError("chebyshev and plog must be omitted when model_kind == 'tabulated'.")
+            if self.stores_log10_k is not None:
+                raise ValueError("stores_log10_k must be omitted when model_kind == 'tabulated'.")
         return self
 
     @model_validator(mode="after")
@@ -2131,6 +2170,79 @@ class NetworkPDepUploadRequest(SchemaBase):
                 "channel_kinetics entries must be unique by (channel_key, model_kind, determination key, "
                 "representation key) within one payload."
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_tabulated_kinetics(self) -> Self:
+        """A table's points are positive and finite and unique, its rate units are stated and agree with the order
+        of the channel's source state, its axes are the bar and kelvin its points are in, and it is not a refit."""
+        solve = self.solve
+        if solve is None:
+            return self
+
+        def refuse(code: str, field: str, message: str) -> CodedValidationError:
+            return CodedValidationError(code, message, context={"field": field}, message_prefix=False)
+
+        channel_by_key = {channel.key: channel for channel in self.channels}
+        order_of_state = {state.key: sum(p.stoichiometry for p in state.participants) for state in self.states}
+        for index, fit in enumerate(solve.channel_kinetics):
+            if fit.tabulated is None:
+                continue
+            where = f"solve.channel_kinetics[{index}]"
+            seen: set[tuple[float, float]] = set()
+            for point_index, point in enumerate(fit.tabulated.points):
+                point_field = f"{where}.tabulated.points[{point_index}]"
+                for name, value in (
+                    ("temperature_k", point.temperature_k),
+                    ("pressure_bar", point.pressure_bar),
+                    ("rate_value", point.rate_value),
+                ):
+                    if not (math.isfinite(value) and value > 0):
+                        raise refuse(
+                            W_NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE,
+                            point_field,
+                            f"{name} of a tabulated point must be finite and greater than zero.",
+                        )
+                if (point.temperature_k, point.pressure_bar) in seen:
+                    raise refuse(
+                        W_NETWORK_TABLE_POINT_DUPLICATE,
+                        point_field,
+                        "a table has one point for each temperature and pressure.",
+                    )
+                seen.add((point.temperature_k, point.pressure_bar))
+            if fit.rate_units is None:
+                raise refuse(
+                    W_NETWORK_TABLE_RATE_UNITS_MISSING,
+                    f"{where}.rate_units",
+                    "a table states the units of its rate values in rate_units.",
+                )
+            source = fit.source_state_key
+            if source is None and fit.channel_key is not None and fit.channel_key in channel_by_key:
+                source = channel_by_key[fit.channel_key].source_state_key
+            expected = order_of_state.get(source) if source is not None else None
+            if expected is not None and _ORDER_BY_UNITS[fit.rate_units.value] != expected:
+                raise refuse(
+                    W_NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER,
+                    f"{where}.rate_units",
+                    f"rate_units {fit.rate_units.value} are of order {_ORDER_BY_UNITS[fit.rate_units.value]}; "
+                    f"the channel's source state has order {expected}.",
+                )
+            for name, unit, allowed in (
+                ("pressure_units", fit.pressure_units, PressureUnit.bar),
+                ("temperature_units", fit.temperature_units, TemperatureUnit.kelvin),
+            ):
+                if unit is not None and unit != allowed:
+                    raise refuse(
+                        W_NETWORK_TABLE_AXIS_UNITS_NOT_BAR_KELVIN,
+                        f"{where}.{name}",
+                        f"the points of a table are in bar and kelvin; {name} may be {allowed.value} or omitted.",
+                    )
+            if fit.representation is not None and fit.representation.fit_origin is NetworkFitOrigin.refit:
+                raise refuse(
+                    W_NETWORK_TABLE_ORIGIN_REFIT,
+                    f"{where}.representation",
+                    "a table is solver output or transcribed; it is not a refit.",
+                )
         return self
 
     @model_validator(mode="after")

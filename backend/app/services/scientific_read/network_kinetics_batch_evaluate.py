@@ -38,7 +38,7 @@ from sqlalchemy.orm import Session
 from app.api.config import settings
 from app.api.error_contract import CodedValueError
 from app.api.errors import DataIntegrityError, not_found
-from app.db.models.common import SubmissionRecordType
+from app.db.models.common import NetworkKineticsModelKind, SubmissionRecordType
 from app.db.models.network import Network
 from app.db.models.network_pdep import NetworkChannel, NetworkKinetics, NetworkSolve, NetworkState
 from app.schemas.reads.scientific_network_kinetics_batch_evaluate import (
@@ -205,7 +205,11 @@ def evaluate_network_kinetics_batch(
             NetworkKinetics.channel_id,
             NetworkKinetics.solve_id,
         )
-        .where(NetworkKinetics.solve_id.in_(solve_ids))
+        # A table is data, not a fit: there is nothing to evaluate.
+        .where(
+            NetworkKinetics.solve_id.in_(solve_ids),
+            NetworkKinetics.model_kind != NetworkKineticsModelKind.tabulated,
+        )
         .order_by(NetworkKinetics.id)
     ).all()
     if not nk_rows:

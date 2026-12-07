@@ -161,6 +161,8 @@ REGISTER_ENTRY: dict[str, int] = {
     "network_solve_lennard_jones_not_linked": 89,
     "network_solve_resolution_not_stated": 89,
     "network_channel_barrierless_treatment_not_stated": 89,
+    "network_fit_error_not_computed": 99,
+    "network_fit_error_disagrees_with_stated": 99,
     "thermo_target_not_stated": 93,
     "thermo_enthalpy_reference_not_stated": 94,
 }

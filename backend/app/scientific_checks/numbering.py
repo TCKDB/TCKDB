@@ -61,6 +61,7 @@ READING_ORDER: tuple[str, ...] = (
     "Enthalpy reference of a record",
     "Comparison with other stored values",
     "Integral approximations on one electron",
+    "Tabulated rates of a network",
 )
 
 

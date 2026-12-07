@@ -36472,6 +36472,51 @@
         "title": "NetworkKineticsChebyshevRead",
         "type": "object"
       },
+      "NetworkKineticsComputedFitError": {
+        "description": "The error of this fit against a table of its determination, measured by TCKDB when the table was deposited.\n\nComputed over the table points inside the fit's stated temperature and pressure range; ``points_outside_range``\ntable points were not used. It is TCKDB's own measurement (``origin``), never a value the depositor stated.\n\n:param table_representation_key: The key the table declared within the determination.",
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkKineticsFitErrorMetric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "origin": {
+            "const": "computed_by_tckdb",
+            "default": "computed_by_tckdb",
+            "title": "Origin",
+            "type": "string"
+          },
+          "points_outside_range": {
+            "title": "Points Outside Range",
+            "type": "integer"
+          },
+          "points_used": {
+            "title": "Points Used",
+            "type": "integer"
+          },
+          "table_representation_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Representation Key"
+          }
+        },
+        "required": [
+          "table_representation_key",
+          "points_used",
+          "points_outside_range",
+          "metrics"
+        ],
+        "title": "NetworkKineticsComputedFitError",
+        "type": "object"
+      },
       "NetworkKineticsCoreBlock": {
         "description": "Direct ``network_kinetics`` row metadata for the standalone surface.\n\nThe shape metadata (``chebyshev_shape``, ``plog_entry_count``,\n``point_count``) is computed from the per-parameterization child\ntables and is the same projection the embedded summary on the\nnetwork and network-solve surfaces uses — anti-drift tests assert\nparity for the shared subset.",
         "properties": {
@@ -36836,9 +36881,27 @@
         "title": "NetworkKineticsEvidenceSummary",
         "type": "object"
       },
+      "NetworkKineticsFitErrorMetric": {
+        "description": "One measure of a fit's distance from a table, and its value.\n\n``max_log10_error`` and ``rms_log10_error`` are the maximum and the root mean square of ``log10(k_fit / k_table)``\nin absolute value; ``max_relative_error`` is the maximum of ``|k_fit / k_table - 1|``.",
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/NetworkValidationMetric"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "value"
+        ],
+        "title": "NetworkKineticsFitErrorMetric",
+        "type": "object"
+      },
       "NetworkKineticsIn": {
         "additionalProperties": false,
-        "description": "Fitted phenomenological k(T,P) for one channel under this solve.\n\nSupports Chebyshev and PLOG fits. The channel is referenced by its\n``(source_state_key, sink_state_key)`` state-key pair (channels carry no\nlocal key of their own).\n\n:param source_state_key: Local key of the referenced channel's source state.\n:param sink_state_key: Local key of the referenced channel's sink state.\n:param model_kind: Parameterization kind (``chebyshev`` or ``plog``).\n:param chebyshev: Chebyshev coefficients (required when\n    ``model_kind == chebyshev``).\n:param plog: PLOG entries (required when ``model_kind == plog``).\n:param tmin_k: Minimum temperature of validity in K.\n:param tmax_k: Maximum temperature of validity in K.\n:param pmin_bar: Minimum pressure of validity in bar.\n:param pmax_bar: Maximum pressure of validity in bar.\n:param rate_units: Units of the fitted rate coefficient.\n:param pressure_units: Units the fit's pressure axis is expressed in.\n:param temperature_units: Units the fit's temperature axis is expressed in.\n:param stores_log10_k: Whether the coefficients fit ``log10(k)`` (Chebyshev\n    convention) rather than ``k`` directly.\n:param determination: Optional. The determination this fit is one representation of, and its role.\n    Fits stating the same ``key`` share one determination; a fit that states none has none, and\n    reads as unresolved. Send it with ``representation``.\n:param representation: Optional. This fit's own key within its determination, and where it came from.\n:param note: Optional free-text note.",
+        "description": "Fitted or tabulated phenomenological k(T,P) for one channel under this solve.\n\nSupports Chebyshev and PLOG fits and a table of points. The channel is referenced by its\n``(source_state_key, sink_state_key)`` state-key pair (channels carry no\nlocal key of their own).\n\n:param source_state_key: Local key of the referenced channel's source state.\n:param sink_state_key: Local key of the referenced channel's sink state.\n:param model_kind: Parameterization kind (``chebyshev``, ``plog`` or ``tabulated``).\n:param chebyshev: Chebyshev coefficients (required when\n    ``model_kind == chebyshev``).\n:param plog: PLOG entries (required when ``model_kind == plog``).\n:param tabulated: The table (required when ``model_kind == tabulated``); it needs ``rate_units`` and its points\n    are in K and bar. A table in a determination with fits is what each fit's error is measured against.\n:param tmin_k: Minimum temperature of validity in K.\n:param tmax_k: Maximum temperature of validity in K.\n:param pmin_bar: Minimum pressure of validity in bar.\n:param pmax_bar: Maximum pressure of validity in bar.\n:param rate_units: Units of the fitted rate coefficient.\n:param pressure_units: Units the fit's pressure axis is expressed in.\n:param temperature_units: Units the fit's temperature axis is expressed in.\n:param stores_log10_k: Whether the coefficients fit ``log10(k)`` (Chebyshev\n    convention) rather than ``k`` directly.\n:param determination: Optional. The determination this fit is one representation of, and its role.\n    Fits stating the same ``key`` share one determination; a fit that states none has none, and\n    reads as unresolved. Send it with ``representation``.\n:param representation: Optional. This fit's own key within its determination, and where it came from.\n:param note: Optional free-text note.",
         "properties": {
           "channel_key": {
             "anyOf": [
@@ -36984,6 +37047,16 @@
               }
             ],
             "title": "Stores Log10 K"
+          },
+          "tabulated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TabulatedKineticsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "temperature_units": {
             "anyOf": [
@@ -55593,6 +55666,13 @@
           "evidence_summary": {
             "$ref": "#/components/schemas/NetworkKineticsEvidenceSummary"
           },
+          "fit_errors": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkKineticsComputedFitError"
+            },
+            "title": "Fit Errors",
+            "type": "array"
+          },
           "network": {
             "anyOf": [
               {
@@ -69727,6 +69807,50 @@
           "products"
         ],
         "title": "TSReactionUpload",
+        "type": "object"
+      },
+      "TabulatedKineticsIn": {
+        "additionalProperties": false,
+        "description": "A table of k(T,P), the raw output a fit is made from.\n\n:param points: The table's points (at least one), unique by temperature and pressure.",
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/TabulatedPointIn"
+            },
+            "minItems": 1,
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "title": "TabulatedKineticsIn",
+        "type": "object"
+      },
+      "TabulatedPointIn": {
+        "additionalProperties": false,
+        "description": "One tabulated rate: the solver's k at one temperature and pressure.\n\nThe values are checked by the request, which names the point in a refusal.\n\n:param temperature_k: Temperature in K.\n:param pressure_bar: Pressure in bar.\n:param rate_value: The rate coefficient, in the record's ``rate_units``.",
+        "properties": {
+          "pressure_bar": {
+            "title": "Pressure Bar",
+            "type": "number"
+          },
+          "rate_value": {
+            "title": "Rate Value",
+            "type": "number"
+          },
+          "temperature_k": {
+            "title": "Temperature K",
+            "type": "number"
+          }
+        },
+        "required": [
+          "temperature_k",
+          "pressure_bar",
+          "rate_value"
+        ],
+        "title": "TabulatedPointIn",
         "type": "object"
       },
       "Task": {

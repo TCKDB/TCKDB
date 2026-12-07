@@ -16,9 +16,10 @@ their embedded summaries (shape metadata only).
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
-from tckdb_schemas.network_declarations import NetworkRepresentationDeclaration
+from tckdb_schemas.network_declarations import NetworkRepresentationDeclaration, NetworkValidationMetric
 
 from app.db.models.common import (
     ArrheniusAUnits,
@@ -201,6 +202,33 @@ class NetworkKineticsPointEntry(BaseModel):
     rate_value: float
 
 
+class NetworkKineticsFitErrorMetric(BaseModel):
+    """One measure of a fit's distance from a table, and its value.
+
+    ``max_log10_error`` and ``rms_log10_error`` are the maximum and the root mean square of ``log10(k_fit / k_table)``
+    in absolute value; ``max_relative_error`` is the maximum of ``|k_fit / k_table - 1|``.
+    """
+
+    metric: NetworkValidationMetric
+    value: float
+
+
+class NetworkKineticsComputedFitError(BaseModel):
+    """The error of this fit against a table of its determination, measured by TCKDB when the table was deposited.
+
+    Computed over the table points inside the fit's stated temperature and pressure range; ``points_outside_range``
+    table points were not used. It is TCKDB's own measurement (``origin``), never a value the depositor stated.
+
+    :param table_representation_key: The key the table declared within the determination.
+    """
+
+    origin: Literal["computed_by_tckdb"] = "computed_by_tckdb"
+    table_representation_key: str | None
+    points_used: int
+    points_outside_range: int
+    metrics: list[NetworkKineticsFitErrorMetric]
+
+
 # ---------------------------------------------------------------------------
 # Evidence + available sections
 # ---------------------------------------------------------------------------
@@ -282,6 +310,7 @@ class ScientificNetworkKineticsRecord(BaseModel):
     points_truncated: bool | None = None
     source_calculations: list[NetworkSourceCalculationSummary] | None = None
     review_history: list[NetworkReviewEntry] | None = None
+    fit_errors: list[NetworkKineticsComputedFitError] = Field(default_factory=list)
 
 
 class ScientificNetworkKineticsDetailResponse(ScientificResponse):
@@ -298,8 +327,10 @@ __all__ = [
     "NetworkKineticsChannelContext",
     "NetworkKineticsChebyshevCoefficient",
     "NetworkKineticsChebyshevPayload",
+    "NetworkKineticsComputedFitError",
     "NetworkKineticsCoreBlock",
     "NetworkKineticsEvidenceSummary",
+    "NetworkKineticsFitErrorMetric",
     "NetworkKineticsNetworkContext",
     "NetworkKineticsPLOGEntry",
     "NetworkKineticsPointEntry",

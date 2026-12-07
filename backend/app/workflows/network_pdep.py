@@ -41,7 +41,9 @@ from app.db.models.common import (
     NetworkChannelKind,
     NetworkSpeciesRole,
     NetworkStateKind,
+    PressureUnit,
     SubmissionRecordType,
+    TemperatureUnit,
 )
 from app.db.models.geometry import Geometry
 from app.db.models.network import Network, NetworkReaction, NetworkSpecies
@@ -51,6 +53,7 @@ from app.db.models.network_pdep import (
     NetworkKinetics,
     NetworkKineticsChebyshev,
     NetworkKineticsPlog,
+    NetworkKineticsPoint,
     NetworkSolve,
     NetworkSolveBathGas,
     NetworkSolveChannelBarrier,
@@ -132,6 +135,7 @@ from app.services.network_energy_sources import (
     compare_state_energy_sums,
     refuse_source_species_outside_state,
 )
+from app.services.network_fit_error import persist_fit_errors
 from app.services.network_solve_links import persist_solve_channel_treatments, persist_solve_transport_links
 from app.services.network_surface import StateSurface, SurfaceUndetermined, state_surface
 from app.services.provenance_warnings import (
@@ -1751,9 +1755,8 @@ def persist_network_pdep_upload(
                 )
             )
 
-        # Fitted phenomenological k(T,P) per channel. Schema validation
-        # guarantees exactly one model sub-block matching ``model_kind``
-        # (Chebyshev or PLOG); tabulated is rejected upstream.
+        # Phenomenological k(T,P) per channel. Schema validation guarantees exactly
+        # one model sub-block matching ``model_kind``.
         determinations = resolve_determinations(
             session,
             solve=solve,
@@ -1777,8 +1780,9 @@ def persist_network_pdep_upload(
                 pmin_bar=nk_in.pmin_bar,
                 pmax_bar=nk_in.pmax_bar,
                 rate_units=nk_in.rate_units,
-                pressure_units=nk_in.pressure_units,
-                temperature_units=nk_in.temperature_units,
+                # A table's points are in bar and kelvin by their field names.
+                pressure_units=PressureUnit.bar if nk_in.tabulated is not None else nk_in.pressure_units,
+                temperature_units=TemperatureUnit.kelvin if nk_in.tabulated is not None else nk_in.temperature_units,
                 stores_log10_k=nk_in.stores_log10_k,
                 note=nk_in.note,
             )
@@ -1797,6 +1801,17 @@ def persist_network_pdep_upload(
                         coefficients={"coeffs": cheb_in.coefficients},
                     )
                 )
+
+            if nk_in.tabulated is not None:
+                for point in nk_in.tabulated.points:
+                    session.add(
+                        NetworkKineticsPoint(
+                            network_kinetics_id=network_kinetics.id,
+                            temperature_k=point.temperature_k,
+                            pressure_bar=point.pressure_bar,
+                            rate_value=point.rate_value,
+                        )
+                    )
 
             # PLOG: one child row per pressure-indexed Arrhenius entry.
             # ``stores_log10_k`` stays None on the parent — PLOG carries a
@@ -1825,6 +1840,7 @@ def persist_network_pdep_upload(
             fit_rows=fit_rows,
             determinations=determinations,
         )
+        warning_sink.extend(persist_fit_errors(session, fit_rows=fit_rows, validation=solve_in.validation))
         session.flush()
 
     note_calculation_keys(session, calculation_key_to_id)

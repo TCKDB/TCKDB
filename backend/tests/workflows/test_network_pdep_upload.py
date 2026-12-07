@@ -1538,7 +1538,7 @@ def test_pdep_channel_kinetics_rejects_plog_without_sub_block() -> None:
 
 
 def test_pdep_channel_kinetics_rejects_tabulated_model_kind() -> None:
-    """Tabulated network kinetics upload is still not supported."""
+    """A tabulated entry without its points is refused."""
     payload = _full_payload(include_solve=True)
     payload["solve"]["channel_kinetics"] = [
         {
@@ -1547,7 +1547,7 @@ def test_pdep_channel_kinetics_rejects_tabulated_model_kind() -> None:
             "model_kind": "tabulated",
         }
     ]
-    with pytest.raises(ValueError, match="not yet supported"):
+    with pytest.raises(ValueError, match="tabulated points are required"):
         NetworkPDepUploadRequest(**payload)
 
 
