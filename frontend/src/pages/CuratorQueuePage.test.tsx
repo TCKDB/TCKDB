@@ -495,8 +495,7 @@ describe("the default view is the work, not the history", () => {
         // exact state becomes a query parameter. Sending `workflow_state=open`
         // would be a 422, and filtering client-side for a single state would
         // quietly drop work past the page limit.
-        // A view that is read twice before the choice is one read as far as this claim goes.
-        expect(asked.filter((state, index) => state !== asked[index - 1])).toEqual(["", "in_curator_review"])
+        expect(asked).toEqual(["", "in_curator_review"])
     })
 })
 
@@ -1172,8 +1171,7 @@ describe("the buttons say what is actually happening", () => {
         write.release()
         await waitFor(() => expect(screen.queryByRole("button", { name: "Close task" })).not.toBeInTheDocument())
         await waitFor(() => expect(rowButton("spc_vu7cuk4s37szxaudjpf355tqda", "Close…")).not.toHaveAttribute("aria-disabled", "true"))
-        // At least the first read and the re-read after the write; another read of the same view is not the claim.
-        await waitFor(() => expect(reads.reads).toBeGreaterThanOrEqual(2))
+        expect(reads.reads).toBe(2)
     })
 
     it("Close… is a disclosure, and says so to a screen reader", async () => {
@@ -1543,12 +1541,9 @@ describe("filters", () => {
         const seen = recordQueue([])
         renderPage(`/admin/curator-queue?submission=${fx.SUBMISSION_ID}&severity=critical&state=closed`)
         await screen.findByText(/No tasks match these filters/)
-        // The view may be read more than once while the page settles; the one it ends on is the claim.
-        await waitFor(() => {
-            expect(seen.at(-1)?.get("submission_id")).toBe(String(fx.SUBMISSION_ID))
-            expect(seen.at(-1)?.get("highest_severity")).toBe("critical")
-            expect(seen.at(-1)?.get("state_group")).toBe("terminal")
-        })
+        expect(seen[0].get("submission_id")).toBe(String(fx.SUBMISSION_ID))
+        expect(seen[0].get("highest_severity")).toBe("critical")
+        expect(seen[0].get("state_group")).toBe("terminal")
         expect(screen.getByLabelText("Severity")).toHaveValue("critical")
         expect(await screen.findByRole("combobox", { name: "Submission" })).toHaveValue(String(fx.SUBMISSION_ID))
     })

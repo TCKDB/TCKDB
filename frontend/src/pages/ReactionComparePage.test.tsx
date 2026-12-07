@@ -121,7 +121,7 @@ describe("reaction compare page", () => {
         await table()
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Compare rate coefficients for/)
-        await waitFor(() => expect(document.title).toMatch(/Compare · TCKDB$/))
+        await waitFor(() => expect(document.title).toBe("CH4 + HO = CH3 + H2O · Compare · TCKDB"))
         expect(titleHasKind(document.title, "/reactions/:ref/compare")).toBe(true)
         expect(screen.getByText(/nothing is filled in from another record/)).toBeInTheDocument()
         expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Reactions" })).toBeInTheDocument()

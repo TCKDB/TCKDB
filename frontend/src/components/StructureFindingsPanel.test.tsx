@@ -386,7 +386,7 @@ describe("several subjects", () => {
         await waitFor(() => expect(document.getElementById("finding-sef_for_geom")).not.toBeNull())
         await new Promise((r) => setTimeout(r, 250))
         expect(document.getElementById("finding-sef_for_calc")).toBeNull()
-        expect([...asked].sort()).toEqual(["calc_one", "geom_two"])
+        expect(asked).toEqual(["calc_one", "geom_two"])
     })
 
     it("drops a chosen correction target when the subject changes", async () => {
