@@ -157,6 +157,7 @@ from app.importers.thermoml.archive import ArticleBytes
 from app.importers.thermoml.mapping import map_document
 from app.importers.thermoml.parser import parse_thermoml_document
 from app.importers.thermoml.validate import validate_bytes
+from app.services.artifact_compression import lock_digest_for_reference
 from app.services.external_observation_identity import (
     IDENTITY_AMBIGUOUS,
     IDENTITY_NOT_FOUND,
@@ -481,6 +482,9 @@ def _get_or_create_custody(
     if existing is not None:
         return existing, False, False
 
+    if commit:
+        # The raw object is shared with artifact rows; keep the compactor from deleting it under this record.
+        lock_digest_for_reference(session, article.xml_sha256)
     raw_uri, would_store = _raw_uri_for(
         article, commit=commit, allow_member_path_fallback=allow_member_path_fallback
     )

@@ -17,6 +17,7 @@ from tckdb_schemas.rights import DepositRights
 from app.db.models.app_user import AppUser
 from app.db.models.common import (
     AppUserRole,
+    ArtifactStorageEncoding,
     MoleculeKind,
     RightsBasisKind,
     SpeciesEntryStateKind,
@@ -297,7 +298,7 @@ class TestDryRunVsCommit:
 
         article = _fluoroethane_article_with_nonce(uuid.uuid4().hex)
         sha256 = article.xml_sha256
-        assert head_artifact_object(sha256) is None, (
+        assert head_artifact_object(sha256, encoding=ArtifactStorageEncoding.identity) is None, (
             "unique nonce content already had an object in the local store "
             "-- this should be statistically impossible; investigate before "
             "trusting this test"
@@ -313,7 +314,7 @@ class TestDryRunVsCommit:
                 commit=False,
             )
 
-            assert head_artifact_object(sha256) is None, (
+            assert head_artifact_object(sha256, encoding=ArtifactStorageEncoding.identity) is None, (
                 "dry run wrote to the object store"
             )
 
@@ -333,7 +334,7 @@ class TestDryRunVsCommit:
             # ``hold_artifact_object`` may call this" contract: the key is
             # nonce-unique, no row references it, and the transaction has
             # been rolled back, so nothing can be orphaned by the delete.
-            delete_artifact_object(sha256)
+            delete_artifact_object(sha256, encoding=ArtifactStorageEncoding.identity)
 
     def test_commit_persists_rows_with_new_columns_populated(self, db_session, curator):
         result = import_thermoml_cp_article(
