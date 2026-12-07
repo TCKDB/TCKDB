@@ -22,6 +22,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from tckdb_schemas.network_declarations import NetworkValidationMetric
 
 from app.api.config import settings
 from app.api.error_contract import CodedValueError
@@ -43,6 +44,7 @@ from app.db.models.network_pdep import (
     NetworkChannel,
     NetworkKinetics,
     NetworkKineticsChebyshev,
+    NetworkKineticsFitError,
     NetworkKineticsPlog,
     NetworkKineticsPoint,
     NetworkSolve,
@@ -62,8 +64,10 @@ from app.schemas.reads.scientific_network_kinetics import (
     NetworkKineticsChannelContext,
     NetworkKineticsChebyshevCoefficient,
     NetworkKineticsChebyshevPayload,
+    NetworkKineticsComputedFitError,
     NetworkKineticsCoreBlock,
     NetworkKineticsEvidenceSummary,
+    NetworkKineticsFitErrorMetric,
     NetworkKineticsNetworkContext,
     NetworkKineticsPLOGEntry,
     NetworkKineticsPointEntry,
@@ -688,6 +692,7 @@ def _build_network_kinetics_record(
         review_block = _build_solve_review_history(session, solve.id)
 
     return ScientificNetworkKineticsRecord(
+        fit_errors=_build_fit_errors(session, nk.id),
         network_kinetics=core,
         network=network_ctx,
         network_solve=solve_ctx,
@@ -867,6 +872,31 @@ def _build_point_entries(
         ],
         truncated,
     )
+
+
+def _build_fit_errors(session: Session, network_kinetics_id: int) -> list[NetworkKineticsComputedFitError]:
+    """The error of this fit against each table of its determination, as TCKDB computed it at upload."""
+    rows = session.execute(
+        select(NetworkKineticsFitError, NetworkKinetics.representation_declaration)
+        .join(NetworkKinetics, NetworkKinetics.id == NetworkKineticsFitError.table_kinetics_id)
+        .where(NetworkKineticsFitError.fit_kinetics_id == network_kinetics_id)
+        .order_by(NetworkKineticsFitError.table_kinetics_id)
+    ).all()
+    out = []
+    for row, declaration in rows:
+        key = declaration.get("key") if isinstance(declaration, Mapping) else None
+        out.append(
+            NetworkKineticsComputedFitError(
+                table_representation_key=key if isinstance(key, str) else None,
+                points_used=row.points_used,
+                points_outside_range=row.points_outside_range,
+                metrics=[
+                    NetworkKineticsFitErrorMetric(metric=NetworkValidationMetric(name), value=getattr(row, name))
+                    for name in ("max_log10_error", "rms_log10_error", "max_relative_error")
+                ],
+            )
+        )
+    return out
 
 
 # ---------------------------------------------------------------------------

@@ -1672,13 +1672,25 @@ Notes:
 - `pressure_bar`
 - `rate_value`
 
+`network_kinetics_fit_error` fields:
+
+- `fit_kinetics_id`
+- `table_kinetics_id`
+- `points_used`
+- `points_outside_range`
+- `max_log10_error`
+- `rms_log10_error`
+- `max_relative_error`
+- `created_at`
+
 Notes:
 
 - `network_kinetics` carries the shared metadata for one channel/solve fit
 - temperature and pressure bounds must be positive when present and ordered
 - Chebyshev dimensions must be at least 1
 - PLOG pressure must be positive and `entry_index >= 1`
-- tabulated points require positive `temperature_k` and `pressure_bar`
+- tabulated points require positive `temperature_k` and `pressure_bar`; a table's points are in K and bar
+- `network_kinetics_fit_error` holds one row for each (fit, table) pair of a determination, computed by TCKDB at upload over the table points inside the fit's range; it is the fit's error, never a depositor's
 
 ### 9.4 Network solve declarations and fit determinations (2026-10-04)
 

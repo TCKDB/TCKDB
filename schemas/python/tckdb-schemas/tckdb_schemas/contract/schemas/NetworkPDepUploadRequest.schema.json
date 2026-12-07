@@ -3508,7 +3508,7 @@
     },
     "NetworkKineticsIn": {
       "additionalProperties": false,
-      "description": "Fitted phenomenological k(T,P) for one channel under this solve.\n\nSupports Chebyshev and PLOG fits. The channel is referenced by its\n``(source_state_key, sink_state_key)`` state-key pair (channels carry no\nlocal key of their own).\n\n:param source_state_key: Local key of the referenced channel's source state.\n:param sink_state_key: Local key of the referenced channel's sink state.\n:param model_kind: Parameterization kind (``chebyshev`` or ``plog``).\n:param chebyshev: Chebyshev coefficients (required when\n    ``model_kind == chebyshev``).\n:param plog: PLOG entries (required when ``model_kind == plog``).\n:param tmin_k: Minimum temperature of validity in K.\n:param tmax_k: Maximum temperature of validity in K.\n:param pmin_bar: Minimum pressure of validity in bar.\n:param pmax_bar: Maximum pressure of validity in bar.\n:param rate_units: Units of the fitted rate coefficient.\n:param pressure_units: Units the fit's pressure axis is expressed in.\n:param temperature_units: Units the fit's temperature axis is expressed in.\n:param stores_log10_k: Whether the coefficients fit ``log10(k)`` (Chebyshev\n    convention) rather than ``k`` directly.\n:param determination: Optional. The determination this fit is one representation of, and its role.\n    Fits stating the same ``key`` share one determination; a fit that states none has none, and\n    reads as unresolved. Send it with ``representation``.\n:param representation: Optional. This fit's own key within its determination, and where it came from.\n:param note: Optional free-text note.",
+      "description": "Fitted or tabulated phenomenological k(T,P) for one channel under this solve.\n\nSupports Chebyshev and PLOG fits and a table of points. The channel is referenced by its\n``(source_state_key, sink_state_key)`` state-key pair (channels carry no\nlocal key of their own).\n\n:param source_state_key: Local key of the referenced channel's source state.\n:param sink_state_key: Local key of the referenced channel's sink state.\n:param model_kind: Parameterization kind (``chebyshev``, ``plog`` or ``tabulated``).\n:param chebyshev: Chebyshev coefficients (required when\n    ``model_kind == chebyshev``).\n:param plog: PLOG entries (required when ``model_kind == plog``).\n:param tabulated: The table (required when ``model_kind == tabulated``), in K and bar, with ``rate_units``.\n:param tmin_k: Minimum temperature of validity in K.\n:param tmax_k: Maximum temperature of validity in K.\n:param pmin_bar: Minimum pressure of validity in bar.\n:param pmax_bar: Maximum pressure of validity in bar.\n:param rate_units: Units of the fitted rate coefficient.\n:param pressure_units: Units the fit's pressure axis is expressed in.\n:param temperature_units: Units the fit's temperature axis is expressed in.\n:param stores_log10_k: Whether the coefficients fit ``log10(k)`` (Chebyshev\n    convention) rather than ``k`` directly.\n:param determination: Optional. The determination this fit is one representation of, and its role.\n    Fits stating the same ``key`` share one determination; a fit that states none has none, and\n    reads as unresolved. Send it with ``representation``.\n:param representation: Optional. This fit's own key within its determination, and where it came from.\n:param note: Optional free-text note.",
       "properties": {
         "channel_key": {
           "anyOf": [
@@ -3667,6 +3667,17 @@
           ],
           "default": null,
           "title": "Stores Log10 K"
+        },
+        "tabulated": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TabulatedKineticsIn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "temperature_units": {
           "anyOf": [
@@ -6489,6 +6500,50 @@
       ],
       "title": "StereoKind",
       "type": "string"
+    },
+    "TabulatedKineticsIn": {
+      "additionalProperties": false,
+      "description": "A table of k(T,P), the raw output a fit is made from.\n\n:param points: The table's points (at least one), unique by temperature and pressure.",
+      "properties": {
+        "points": {
+          "items": {
+            "$ref": "#/$defs/TabulatedPointIn"
+          },
+          "minItems": 1,
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "points"
+      ],
+      "title": "TabulatedKineticsIn",
+      "type": "object"
+    },
+    "TabulatedPointIn": {
+      "additionalProperties": false,
+      "description": "One tabulated rate: the solver's k at one temperature and pressure.\n\nThe values are checked by the request, which names the point in a refusal.\n\n:param temperature_k: Temperature in K.\n:param pressure_bar: Pressure in bar.\n:param rate_value: The rate coefficient, in the record's ``rate_units``.",
+      "properties": {
+        "pressure_bar": {
+          "title": "Pressure Bar",
+          "type": "number"
+        },
+        "rate_value": {
+          "title": "Rate Value",
+          "type": "number"
+        },
+        "temperature_k": {
+          "title": "Temperature K",
+          "type": "number"
+        }
+      },
+      "required": [
+        "temperature_k",
+        "pressure_bar",
+        "rate_value"
+      ],
+      "title": "TabulatedPointIn",
+      "type": "object"
     },
     "TemperatureUnit": {
       "enum": [

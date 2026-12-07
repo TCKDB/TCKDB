@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.205.0 - 2026-12-07
+
+- A network upload accepts a k(T,P) table (`model_kind: tabulated`); TCKDB measures each fit of its determination against it.
+- Seven `network_table_*` refusal codes (422) for a malformed table.
+- New warning codes `network_fit_error_not_computed` and `network_fit_error_disagrees_with_stated`.
+
 ## 0.204.0 - 2026-12-07
 
 - No model changes. New warning code `one_electron_hf_ri_approximation`: a one-electron Hartree-Fock energy accepted for a declared correlated level states the same Coulomb-fitting approximation (`rij`, `rijonx` or `rijcosx`; not `rijk`, which is exact for one electron) as that level. The one-electron Hartree-Fock rule accepts an energy that leaves the RI approximation (or states `none`), the auxiliary basis or the CABS basis unstated where the declared level states them; a stated value must equal the declared one.

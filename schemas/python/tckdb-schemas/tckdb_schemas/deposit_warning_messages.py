@@ -525,6 +525,15 @@ RENDERED: dict[str, str] = {
         "obtained is not recorded. The solve is stored as deposited and no treatment is assumed. State one per "
         "path in channel_treatments."
     ),
+    "network_fit_error_not_computed": (
+        "The error of this fit against the table of its determination was not computed, so no fit error is stored "
+        "for it. The fit and the table are stored as deposited."
+    ),
+    "network_fit_error_disagrees_with_stated": (
+        "A fit error stated in the solve's validation evidence differs from the error TCKDB computed for the fits "
+        "of that channel against the deposited table. Both are kept: the stated value as stated, and the computed "
+        "one marked as computed by TCKDB."
+    ),
     # -- scans ---------------------------------------------------------------------------------------------------
     "scan_point_coordinate_disagrees_with_geometry": (
         "The coordinate values stored for a scan point do not match the coordinate measured on that point's own "
@@ -1671,6 +1680,48 @@ def _barrierless_treatment_not_stated(context: Mapping[str, Any]) -> str | None:
     )
 
 
+_FIT_ERROR_METRICS = ("max_log10_error", "rms_log10_error", "max_relative_error")
+_FIT_ERROR_NOT_COMPUTED_WHY = {
+    "too_few_points": "too few table points lie inside the range of the fit",
+    "fit_not_evaluable": "the fit could not be evaluated at the table points inside its range",
+    "axis_units_not_bar_kelvin": "the fit states axis units other than bar and kelvin",
+    "rate_units_unusable": "the rate units of the fit and of the table could not be put in the same units",
+    "not_a_complete_representation": (
+        "the fit or the table is not a complete representation of its determination, so it is not the whole rate "
+        "the other holds"
+    ),
+    "temperature_validity_not_declared": "the PLOG fit states no temperature range to compare it over",
+}
+
+
+def _fit_error_not_computed(context: Mapping[str, Any]) -> str | None:
+    reason = _token(context.get("reason"), frozenset(_FIT_ERROR_NOT_COMPUTED_WHY))
+    if reason is None:
+        return None
+    why = _FIT_ERROR_NOT_COMPUTED_WHY[reason]
+    if why is None:
+        return None
+    sentence = (
+        f"The error of this fit against the table of its determination was not computed: {why}. "
+    )
+    count, minimum = _int(context.get("points_in_range")), _int(context.get("minimum"))
+    if reason == "too_few_points" and count is not None and minimum is not None:
+        sentence += f"{_count(count, 'point lies', 'points lie')} inside its range and at least {minimum} are needed. "
+    return sentence + "The fit and the table are stored as deposited and no fit error is stored for it."
+
+
+def _fit_error_disagrees(context: Mapping[str, Any]) -> str | None:
+    metric = _token(context.get("metric"), frozenset(_FIT_ERROR_METRICS))
+    stated, computed = _num(context.get("stated")), _num(context.get("computed"))
+    if metric is None or stated is None or computed is None:
+        return None
+    return (
+        f"The solve states a {metric} of {stated:.3g} for the fits of a channel, and TCKDB computed {computed:.3g} "
+        "from them and the deposited table, which differs by more than 0.05. Both are kept: the stated value as "
+        "stated, and the computed one marked as computed by TCKDB."
+    )
+
+
 def _basin_wide(context: Mapping[str, Any]) -> str | None:
     count = _int(context.get("optimised_structures"))
     if count is None:
@@ -2235,6 +2286,8 @@ _WITH_CONTEXT: dict[str, Any] = {
     "spin_contamination_above_conventional_threshold": _spin_contamination,
     "spin_expected_contradicts_multiplicity": _spin_expected_contradicts,
     "conformer_basin_wide": _basin_wide,
+    "network_fit_error_not_computed": _fit_error_not_computed,
+    "network_fit_error_disagrees_with_stated": _fit_error_disagrees,
     "network_solve_lennard_jones_not_linked": _lennard_jones_not_linked,
     "network_channel_barrierless_treatment_not_stated": _barrierless_treatment_not_stated,
     "output_log_not_fully_read": _output_log_not_fully_read,
@@ -2347,6 +2400,7 @@ def _closed_values(key: str, code: str) -> Any:
         "program": _OUTPUT_LOG_PROGRAM,
         "not_read": frozenset(OUTPUT_LOG_NOT_READ),
         "ri_approximation": _COULOMB_FIT_TOKENS,
+        "metric": frozenset(_FIT_ERROR_METRICS),
     }
     if key in static:
         return static[key]
@@ -2372,6 +2426,7 @@ def _closed_values(key: str, code: str) -> Any:
         by_code: dict[str, frozenset[str]] = {
             "composite_total_unverifiable": frozenset(COMPOSITE_TOTAL_UNVERIFIABLE_REASONS),
             "energy_level_stored_without_source_calculations": frozenset({"none", "ambiguous", "contradiction"}),
+            "network_fit_error_not_computed": frozenset(_FIT_ERROR_NOT_COMPUTED_WHY),
         }
         if code.startswith("hessian_not_stored_"):
             return _HESSIAN_REASONS

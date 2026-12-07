@@ -154,6 +154,7 @@ from app.services import (
     hessian_method_deck_check,
     kinetics_declaration_resolution,
     network_energy_sources,
+    network_fit_error,
     network_solve_links,
     observation_identity_attach,
     output_log_coverage,
@@ -1820,6 +1821,52 @@ CHECK_A_ONE_ELECTRON_HARTREE_FOCK_ENERGY_STATES_ITS_INTEGRAL_APPROXIMATION = Sci
     channel=CodeChannel.upload_warning,
     enforced_by=(PythonCheck(calculation_levels.one_electron_hf_warnings),),
     escape_hatch="The deposit is accepted; rerun the one-electron Hartree-Fock single point with exact integrals and link it.",
+)
+
+
+# ---------------------------------------------------------------------------
+# Tabulated rates of a network
+# ---------------------------------------------------------------------------
+
+CHECK_A_TABLE_OF_NETWORK_RATES_IS_WELL_FORMED = ScientificCheck(
+    group="Tabulated rates of a network",
+    sort_key=1,
+    code=(
+        network_pdep_upload.W_NETWORK_TABLE_POINT_NOT_POSITIVE_FINITE,
+        network_pdep_upload.W_NETWORK_TABLE_POINT_OUTSIDE_STATED_RANGE,
+        network_pdep_upload.W_NETWORK_TABLE_POINT_DUPLICATE,
+        network_pdep_upload.W_NETWORK_TABLE_RATE_UNITS_MISSING,
+        network_pdep_upload.W_NETWORK_TABLE_RATE_UNITS_CONTRADICT_ORDER,
+        network_pdep_upload.W_NETWORK_TABLE_AXIS_UNITS_NOT_BAR_KELVIN,
+        network_pdep_upload.W_NETWORK_TABLE_ORIGIN_REFIT,
+    ),
+    asserts=(
+        "A table of k(T,P) holds finite, positive temperatures, pressures and rates with one point for each "
+        "temperature and pressure, none outside any range it states, states rate units of the order of its channel's source state, states no axis "
+        "units but bar and kelvin, and is not declared a refit."
+    ),
+    tier=CheckTier.block,
+    channel=CodeChannel.error_envelope,
+    enforced_by=(PythonCheck(network_pdep_upload.NetworkPDepUploadRequest.validate_tabulated_kinetics),),
+    escape_hatch="Correct the table, or deposit the fits without it.",
+)
+
+CHECK_A_FIT_IS_MEASURED_AGAINST_THE_TABLE_OF_ITS_DETERMINATION = ScientificCheck(
+    group="Tabulated rates of a network",
+    sort_key=2,
+    code=(
+        network_fit_error.W_NETWORK_FIT_ERROR_NOT_COMPUTED,
+        network_fit_error.W_NETWORK_FIT_ERROR_DISAGREES_WITH_STATED,
+    ),
+    asserts=(
+        "TCKDB computes each complete fit's error against the complete table of its determination at the table "
+        "points in the fit's range; a fit it cannot measure, or a stated error more than 0.05 log10 units from the "
+        "computed one, is warned about, and the stated error is kept."
+    ),
+    tier=CheckTier.warn,
+    channel=CodeChannel.upload_warning,
+    enforced_by=(PythonCheck(network_fit_error.persist_fit_errors),),
+    escape_hatch="The deposit is accepted and no error is stored for a fit that could not be measured.",
 )
 
 

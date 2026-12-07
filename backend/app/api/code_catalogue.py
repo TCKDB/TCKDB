@@ -2042,10 +2042,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("network_kinetics_evaluate_model_kind_not_supported", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/network_kinetics.py",
             note=(
-                "network_kinetics.model_kind is chebyshev or plog on every "
-                "row the write path currently accepts (tabulated/point "
-                "upload is rejected there), so this is a forward-compatible "
-                "guard, not a code any current row can trigger."
+                "network_kinetics.model_kind is tabulated: the record is a table, "
+                "which is read, not evaluated; evaluate a fit of its determination."
             )),
     ApiCode("network_kinetics_rate_units_missing", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/network_kinetics.py",
@@ -2156,6 +2154,33 @@ CATALOGUE: tuple[ApiCode, ...] = (
             shape=Shape.relationship),
     ApiCode("network_state_surface_undetermined", 422, Surface.coded_exception,
             "backend/app/workflows/network_pdep.py",
+            shape=Shape.relationship),
+    ApiCode("network_table_axis_units_not_bar_kelvin", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            shape=Shape.relationship,
+            note="context.field names the pressure_units or temperature_units that is not bar or kelvin."),
+    ApiCode("network_table_origin_refit", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            shape=Shape.relationship,
+            note="A tabulated record declares fit_origin refit."),
+    ApiCode("network_table_point_duplicate", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            shape=Shape.relationship,
+            note="context.field names the repeated point."),
+    ApiCode("network_table_point_outside_stated_range", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            shape=Shape.relationship,
+            note="context.field names the point outside the temperature or pressure range the table states."),
+    ApiCode("network_table_point_not_positive_finite", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            shape=Shape.relationship,
+            note="context.field names the point whose temperature, pressure or rate is not finite and above zero."),
+    ApiCode("network_table_rate_units_contradict_order", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
+            shape=Shape.relationship,
+            note="The table's rate units are of another order than the source state of its channel."),
+    ApiCode("network_table_rate_units_missing", 422, Surface.coded_exception,
+            "backend/app/schemas/workflows/network_pdep_upload.py",
             shape=Shape.relationship),
     ApiCode("network_well_not_single_species", 422, Surface.coded_exception,
             "backend/app/workflows/network_pdep.py",
