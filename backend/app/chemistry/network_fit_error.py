@@ -25,9 +25,9 @@ from app.chemistry.network_kinetics_eval import KineticsEvaluationError
 #: Fewest in-range table points an error is computed from (two temperatures at three pressures).
 MIN_POINTS_IN_RANGE = 6
 
-#: A stated error and the computed one agree when they differ by at most this much: 0.05 is a 12% rate in log10
-#: units and a five-point gap in a relative error, wider than the rounding an error is stated to and far narrower
-#: than the few-tenths errors a bad fit shows.
+#: A stated error and the computed one agree when their log10 values differ by at most this much (a 12% rate): wider
+#: than the rounding an error is stated to, far narrower than the few-tenths errors a bad fit shows. A relative error
+#: is compared as ``log10(1 + e)`` so a large one is held to the same ratio.
 STATED_ERROR_TOLERANCE = 0.05
 
 #: A bound is met to this relative tolerance, so a table grid written to a few digits is not split from its fit.
@@ -170,6 +170,15 @@ def computed_error_over(
     return _summarise(chosen, points_outside_range=0).value(metric)
 
 
+def errors_differ(metric: str, stated: float, computed: float) -> bool:
+    """Whether a stated error and a computed one of the same metric differ by more than the tolerance."""
+    return abs(_comparable(metric, stated) - _comparable(metric, computed)) > STATED_ERROR_TOLERANCE
+
+
+def _comparable(metric: str, value: float) -> float:
+    return math.log10(1.0 + max(value, 0.0)) if metric == "max_relative_error" else value
+
+
 def stated_error_disagrees(
     metric: str,
     stated: float,
@@ -183,4 +192,4 @@ def stated_error_disagrees(
     covers, so like is compared with like.
     """
     computed = computed_error_over(metric, residuals, domain)
-    return None if computed is None else abs(stated - computed) > STATED_ERROR_TOLERANCE
+    return None if computed is None else errors_differ(metric, stated, computed)

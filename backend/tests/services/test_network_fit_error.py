@@ -194,6 +194,16 @@ def test_a_stated_error_beyond_the_tolerance_disagrees() -> None:
     assert stated_error_disagrees("max_relative_error", 0.01, computed.residuals) is True
 
 
+def test_a_large_relative_error_is_compared_as_a_ratio_not_a_fixed_gap() -> None:
+    computed = _result(-math.log10(3.0))
+    assert computed.max_relative_error == pytest.approx(2.0)
+    assert stated_error_disagrees("max_relative_error", 2.1, computed.residuals) is False
+    assert stated_error_disagrees("max_relative_error", 2.5, computed.residuals) is True
+    small = _result(-math.log10(1.1))
+    assert stated_error_disagrees("max_relative_error", 0.14, small.residuals) is False
+    assert stated_error_disagrees("max_relative_error", 0.30, small.residuals) is True
+
+
 def test_a_stated_domain_restricts_the_points_the_computed_error_is_taken_over() -> None:
     table = _grid(IN_T, IN_P, 1.0e5)
     bad = [i for i, point in enumerate(table) if point.temperature_k == 2000.0]

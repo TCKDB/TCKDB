@@ -78,8 +78,8 @@ the table as one more representation of the determination, beside the fits:
   is not `complete`: the upload is accepted with `network_fit_error_not_computed` and no
   error is stored.
 - A fit error you state in `validation` (`representation_validation` with `max_log10_error`, `rms_log10_error` or
-  `max_relative_error`) is kept as stated. If it differs by more than 0.05 from the computed error of every fit of
-  its channels (over the entry's `domain`), the upload is accepted with `network_fit_error_disagrees_with_stated`.
+  `max_relative_error`) is kept as stated. If it differs by more than 0.05 (in log10 units; a relative error is compared as `log10(1 + e)`) from the computed
+  error of every fit of its channels (over the entry's `domain`), the upload is accepted with `network_fit_error_disagrees_with_stated`.
   A stated error that names no channel is compared with every fit of the solve.
 
 ## The target

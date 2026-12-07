@@ -20,13 +20,13 @@ from tckdb_schemas.upload_warning import UploadWarning
 
 from app.chemistry.network_fit_error import (
     MIN_POINTS_IN_RANGE,
-    STATED_ERROR_TOLERANCE,
     FitBounds,
     FitError,
     FitErrorNotComputed,
     TablePoint,
     compare_fit_to_table,
     computed_error_over,
+    errors_differ,
 )
 from app.chemistry.network_kinetics_eval import PlogEntry, evaluate_chebyshev, evaluate_plog
 from app.chemistry.units import _A_UNITS_BY_ORDER
@@ -163,7 +163,7 @@ def _stated_warnings(validation: Any, computed: Sequence[tuple[str | None, FitEr
         if not comparable:
             continue
         nearest = min(comparable, key=lambda v: abs(v - entry.value))
-        if all(abs(v - entry.value) > STATED_ERROR_TOLERANCE for v in comparable):
+        if all(errors_differ(metric, entry.value, v) for v in comparable):
             warnings.append(
                 UploadWarning.from_code(
                     field=f"solve.validation.entries[{index}]",

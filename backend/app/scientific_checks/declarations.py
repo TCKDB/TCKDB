@@ -1863,8 +1863,8 @@ CHECK_A_FIT_IS_MEASURED_AGAINST_THE_TABLE_OF_ITS_DETERMINATION = ScientificCheck
         "table points inside the fit's range (the maximum and root mean square of the log10 ratio, and the maximum "
         "relative error), and a fit with fewer than six such points, a PLOG fit with no stated temperature range, a fit or "
         "table that is not a complete representation, or a fit whose units or axes cannot be matched to the "
-        "table, is told so; a stated fit error that differs from the computed one by more than 0.05 is told so and "
-        "kept as stated."
+        "table, is told so; a stated fit error that differs from the computed one by more than 0.05 (in log10 units, a relative error as log10(1 + e)) is told so "
+        "and kept as stated."
     ),
     tier=CheckTier.warn,
     channel=CodeChannel.upload_warning,
