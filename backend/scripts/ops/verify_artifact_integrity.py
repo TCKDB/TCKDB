@@ -117,6 +117,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import re
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -136,7 +137,9 @@ from app.db.models.calculation import (  # noqa: E402
 from app.db.models.common import (  # noqa: E402
     ArtifactIntegrityDetectionContext,
     ArtifactIntegrityFinding,
+    ArtifactStorageEncoding,
 )
+from app.db.models.external_source import ExternalSourceRecord  # noqa: E402
 from app.services.artifact_integrity import (  # noqa: E402
     digests_with_recorded_breaks,
     record_integrity_observation,
@@ -145,16 +148,45 @@ from app.services.artifact_integrity import (  # noqa: E402
 from app.services.artifact_storage import (  # noqa: E402
     RECLAIM_HOLD_PREFIX,
     S3_BUCKET,
+    ZSTD_KEY_SUFFIX,
     ArtifactIntegrityError,
     ArtifactStorageUnavailable,
     _get_s3_client,
-    content_addressed_key,
     head_artifact_object,
     hold_artifact_object,
     load_artifact_bytes,
     purge_held_object,
     restore_held_object,
+    stored_object_key,
 )
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _object_id(sha256: str, encoding: ArtifactStorageEncoding) -> str:
+    """The name an object goes by in reports: the digest, plus ``.zst`` when it is stored compressed."""
+    return sha256 + ZSTD_KEY_SUFFIX if encoding is ArtifactStorageEncoding.zstd else sha256
+
+
+def _parse_object_id(name: str) -> tuple[str, ArtifactStorageEncoding] | None:
+    """``(digest, encoding)`` from a key's last segment or a report name; ``None`` if it names no artifact object."""
+    encoding = ArtifactStorageEncoding.identity
+    stem = name
+    if name.endswith(ZSTD_KEY_SUFFIX):
+        stem, encoding = name[: -len(ZSTD_KEY_SUFFIX)], ArtifactStorageEncoding.zstd
+    return (stem, encoding) if _SHA256_RE.fullmatch(stem) else None
+
+
+def _referenced_ids(session: Session, only: set[str] | None = None) -> set[str]:
+    """Object names a committed row points at: artifact rows by their encoding, ThermoML snapshots as raw."""
+    ids = {
+        _object_id(sha, ArtifactStorageEncoding(enc))
+        for sha, enc in session.execute(
+            select(CalculationArtifact.sha256, CalculationArtifact.storage_encoding).distinct()
+        )
+    }
+    ids.update(session.scalars(select(ExternalSourceRecord.content_sha256).distinct()).all())
+    return ids if only is None else ids & only
 
 
 @dataclass(frozen=True)
@@ -180,6 +212,7 @@ class _VerificationTarget:
     artifact_id: int | None
     artifact_recorded_at: datetime | None
     filename: str
+    encoding: ArtifactStorageEncoding = ArtifactStorageEncoding.identity
 
     @classmethod
     def from_artifact(cls, row: CalculationArtifact) -> "_VerificationTarget":
@@ -189,6 +222,7 @@ class _VerificationTarget:
             artifact_id=row.id,
             artifact_recorded_at=row.created_at,
             filename=row.filename,
+            encoding=ArtifactStorageEncoding(row.storage_encoding),
         )
 
 
@@ -392,6 +426,7 @@ def _verify_one(
     try:
         content = load_artifact_bytes(
             target.sha256,
+            encoding=target.encoding,
             expected_bytes=target.expected_bytes,
             client=client,
             bucket=bucket,
@@ -411,6 +446,7 @@ def _verify_one(
                 session_factory=session_factory,
                 storage_client=client,
                 bucket=bucket,
+                encoding=target.encoding,
             )
             return REPAIRED
         return None
@@ -428,6 +464,7 @@ def _verify_one(
             session_factory=session_factory,
             storage_client=client,
             bucket=bucket,
+            encoding=exc.encoding,
         )
         return exc.finding.value
     except ArtifactStorageUnavailable as exc:
@@ -450,6 +487,7 @@ def _verify_one(
             session_factory=session_factory,
             storage_client=client,
             bucket=bucket,
+            encoding=target.encoding,
         )
         return ArtifactIntegrityFinding.object_missing.value
 
@@ -469,7 +507,7 @@ def _find_orphans(
     still be in flight. An object nobody has referenced for a month is
     the second thing; an object written four seconds ago is not.
     """
-    referenced = set(session.scalars(select(CalculationArtifact.sha256)).all())
+    referenced = _referenced_ids(session)
     cutoff = datetime.now(timezone.utc) - timedelta(days=min_age_days)
     orphans: list[str] = []
     paginator = client.get_paginator("list_objects_v2")
@@ -479,7 +517,7 @@ def _find_orphans(
             if key.startswith(RECLAIM_HOLD_PREFIX):
                 continue
             digest = key.rsplit("/", 1)[-1]
-            if len(digest) != 64 or digest in referenced:
+            if _parse_object_id(digest) is None or digest in referenced:
                 continue
             if not _older_than(obj.get("LastModified"), cutoff):
                 continue
@@ -517,19 +555,14 @@ def _reclaim_orphans(
     if not orphans:
         return []
     with session_factory() as session:
-        referenced = set(
-            session.scalars(
-                select(CalculationArtifact.sha256).where(
-                    CalculationArtifact.sha256.in_(sorted(orphans))
-                )
-            ).all()
-        )
+        referenced = _referenced_ids(session, set(orphans))
     held: list[str] = []
     for digest in orphans:
         if digest in referenced:
             print(f"  ! skipping {digest}: referenced since the scan began")
             continue
-        if hold_artifact_object(digest, client=client, bucket=bucket):
+        sha, encoding = _parse_object_id(digest)  # type: ignore[misc]
+        if hold_artifact_object(sha, encoding=encoding, client=client, bucket=bucket):
             held.append(digest)
     return held
 
@@ -562,23 +595,25 @@ def _held_digests(client, bucket: str) -> list[str]:
     for page in paginator.paginate(Bucket=bucket, Prefix=RECLAIM_HOLD_PREFIX):
         for obj in page.get("Contents", []):
             digest = str(obj["Key"]).rsplit("/", 1)[-1]
-            if len(digest) == 64:
+            if _parse_object_id(digest) is not None:
                 digests.append(digest)
     return digests
 
 
 def _target_for_digest(session: Session, digest: str) -> _VerificationTarget:
     """The committed row's account of an object, for the record about it."""
+    sha, encoding = _parse_object_id(digest)  # type: ignore[misc]
     row = session.scalars(
         select(CalculationArtifact)
-        .where(CalculationArtifact.sha256 == digest)
+        .where(CalculationArtifact.sha256 == sha, CalculationArtifact.storage_encoding == encoding)
         .order_by(CalculationArtifact.id)
         .limit(1)
     ).first()
     if row is not None:
         return _VerificationTarget.from_artifact(row)
     return _VerificationTarget(  # pragma: no cover - caller filters on the row
-        sha256=digest,
+        sha256=sha,
+        encoding=encoding,
         expected_bytes=None,
         artifact_id=None,
         artifact_recorded_at=None,
@@ -632,18 +667,13 @@ def _restore_referenced_holds(
     held = _held_digests(client, bucket)
     if not held:
         return _RestoreOutcome([], [], [])
-    referenced = set(
-        session.scalars(
-            select(CalculationArtifact.sha256).where(
-                CalculationArtifact.sha256.in_(sorted(set(held)))
-            )
-        ).all()
-    )
+    referenced = _referenced_ids(session, set(held))
     outcome = _RestoreOutcome([], [], [])
     for digest in held:
         if digest not in referenced:
             continue
-        if head_artifact_object(digest, client=client, bucket=bucket):
+        sha, encoding = _parse_object_id(digest)  # type: ignore[misc]
+        if head_artifact_object(sha, encoding=encoding, client=client, bucket=bucket):
             # Somebody re-uploaded the same bytes, so the key is already
             # populated and every row is reading a byte-identical copy.
             # There is no wrong state to repair and nothing to record.
@@ -654,7 +684,7 @@ def _restore_referenced_holds(
             outcome.blocked.append(digest)
             continue
         try:
-            moved = restore_held_object(digest, client=client, bucket=bucket)
+            moved = restore_held_object(sha, encoding=encoding, client=client, bucket=bucket)
         except ArtifactStorageUnavailable as exc:
             print(f"  ! could not restore {digest}: {exc}")
             outcome.blocked.append(digest)
@@ -723,14 +753,15 @@ def _purge_hold(
     response to a failure of reasoning about an irreversible operation is
     still to keep the bytes and let a human look.
     """
-    referenced = set(session.scalars(select(CalculationArtifact.sha256)).all())
+    referenced = _referenced_ids(session)
     cutoff = datetime.now(timezone.utc) - timedelta(days=min_age_days)
     purged: list[str] = []
     paginator = client.get_paginator("list_objects_v2")
     for page in paginator.paginate(Bucket=bucket, Prefix=RECLAIM_HOLD_PREFIX):
         for obj in page.get("Contents", []):
             digest = str(obj["Key"]).rsplit("/", 1)[-1]
-            if len(digest) != 64:
+            parsed = _parse_object_id(digest)
+            if parsed is None:
                 continue
             if digest in referenced:
                 print(
@@ -740,7 +771,7 @@ def _purge_hold(
                 continue
             if not _older_than(obj.get("LastModified"), cutoff):
                 continue
-            purge_held_object(digest, client=client, bucket=bucket)
+            purge_held_object(parsed[0], encoding=parsed[1], client=client, bucket=bucket)
             purged.append(digest)
     return purged
 
@@ -755,19 +786,24 @@ def _restore_held(session: Session, digest: str, *, client, bucket: str) -> bool
     a no-op or would destroy the evidence of a genuine corruption, and
     this script never does the second one.
     """
-    if head_artifact_object(digest, client=client, bucket=bucket):
+    parsed = _parse_object_id(digest)
+    if parsed is None:
+        print(f"  ! {digest} is not an artifact digest")
+        return False
+    sha, encoding = parsed
+    if head_artifact_object(sha, encoding=encoding, client=client, bucket=bucket):
         print(
             f"  ! {digest} is already at its content-addressed key; leaving both "
             "copies alone"
         )
         return False
-    if not restore_held_object(digest, client=client, bucket=bucket):
+    if not restore_held_object(sha, encoding=encoding, client=client, bucket=bucket):
         print(f"  ! nothing held under {digest}")
         return False
     referenced = session.scalar(
         select(func.count())
         .select_from(CalculationArtifact)
-        .where(CalculationArtifact.sha256 == digest)
+        .where(CalculationArtifact.sha256 == sha, CalculationArtifact.storage_encoding == encoding)
     )
     print(f"  restored {digest} ({referenced or 0} row(s) reference it)")
     return True
@@ -988,7 +1024,7 @@ def main() -> int:
     print(f"bucket={bucket} digests_in_scope={len(targets)}")
     if args.dry_run:
         for target in targets:
-            print(f"  would read {content_addressed_key(target.sha256)}")
+            print(f"  would read {stored_object_key(target.sha256, target.encoding)}")
         # A dry run is a plan, and an empty plan for a named scope is the
         # cheapest place to find out the name was wrong.
         return EXIT_OK if targets else _refuse_empty_scope(args)

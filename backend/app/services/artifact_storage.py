@@ -34,13 +34,19 @@ import hmac
 import logging
 import os
 import time
-from typing import NoReturn
+from typing import IO, NoReturn
 
 import boto3
+import zstandard
+from boto3.s3.transfer import TransferConfig
 from botocore.exceptions import BotoCoreError, ClientError
 from tckdb_schemas.coded_error import CodedValidationError
 
-from app.db.models.common import ArtifactIntegrityFinding, ArtifactKind
+from app.db.models.common import (
+    ArtifactIntegrityFinding,
+    ArtifactKind,
+    ArtifactStorageEncoding,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +70,12 @@ S3_REGION = _env("S3_REGION", "us-east-1")
 #: Empty means "not a SeaweedFS TCKDB should ask about capacity": no request
 #: is made and ``InternalError`` stays unclassified.
 S3_SEAWEEDFS_MASTER_URL = _env("S3_SEAWEEDFS_MASTER_URL", "")
+
+#: zstd level artifacts are compressed at for storage.
+ZSTD_LEVEL = 19
+
+#: Suffix of the object key an artifact is stored under when it is held zstd-compressed.
+ZSTD_KEY_SUFFIX = ".zst"
 
 #: Maximum size for a single artifact (bytes).  50 MB.
 MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
@@ -321,6 +333,9 @@ class ArtifactIntegrityError(Exception):
         ``None`` only when nothing was retrieved.
     :param expected_bytes: Persisted byte count, when the caller knew one.
     :param observed_bytes: Length of what was retrieved.
+    :param encoding: How the object that was read is stored. When it is
+        ``zstd`` and the object would not decompress, ``observed_sha256``
+        is the digest of the stored bytes.
     """
 
     def __init__(
@@ -332,6 +347,7 @@ class ArtifactIntegrityError(Exception):
         observed_sha256: str | None = None,
         expected_bytes: int | None = None,
         observed_bytes: int | None = None,
+        encoding: ArtifactStorageEncoding = ArtifactStorageEncoding.identity,
     ) -> None:
         super().__init__(message)
         self.finding = finding
@@ -339,6 +355,7 @@ class ArtifactIntegrityError(Exception):
         self.observed_sha256 = observed_sha256
         self.expected_bytes = expected_bytes
         self.observed_bytes = observed_bytes
+        self.encoding = encoding
 
 
 # ---------------------------------------------------------------------------
@@ -773,6 +790,16 @@ def content_addressed_key(sha256: str) -> str:
     return f"{sha256[:2]}/{sha256}"
 
 
+def stored_object_key(sha256: str, encoding: ArtifactStorageEncoding) -> str:
+    """The object key an artifact is held under for a given encoding.
+
+    ``identity`` is :func:`content_addressed_key`; ``zstd`` adds :data:`ZSTD_KEY_SUFFIX`, so both can exist at once
+    while an object is being converted.
+    """
+    key = content_addressed_key(sha256)
+    return key + ZSTD_KEY_SUFFIX if encoding is ArtifactStorageEncoding.zstd else key
+
+
 def store_artifact(
     content: bytes,
     sha256: str,
@@ -842,6 +869,7 @@ def store_artifact(
         client.head_object(Bucket=bucket, Key=key)
         load_artifact_bytes(
             sha256,
+            encoding=ArtifactStorageEncoding.identity,
             expected_bytes=len(content),
             client=client,
             bucket=bucket,
@@ -897,9 +925,44 @@ def store_artifact(
     return f"s3://{bucket}/{key}"
 
 
+def _decoded_body(
+    stored: bytes,
+    *,
+    sha256: str,
+    encoding: ArtifactStorageEncoding,
+    expected_bytes: int | None,
+) -> bytes:
+    """The raw content held by a stored object; the only place stored bytes are decoded.
+
+    A zstd object that will not decompress, or that decompresses past the size it may have, is reported as a digest
+    mismatch carrying the digest of what was stored.
+    """
+    if encoding is ArtifactStorageEncoding.identity:
+        return stored
+    limit = (expected_bytes if expected_bytes is not None else MAX_ARTIFACT_BYTES) + 1
+    try:
+        # ``max_output_size`` is ignored for a frame that declares its size, so the declared size is checked first.
+        declared = zstandard.frame_content_size(stored)
+        if declared > limit:
+            raise zstandard.ZstdError(f"the frame declares {declared} bytes, more than the {limit - 1} allowed")
+        return zstandard.ZstdDecompressor().decompress(stored, max_output_size=limit)
+    except zstandard.ZstdError as exc:
+        raise ArtifactIntegrityError(
+            f"Artifact digest verification failed for sha={sha256}: "
+            f"the stored object does not decompress ({exc}).",
+            finding=ArtifactIntegrityFinding.digest_mismatch,
+            sha256=sha256,
+            observed_sha256=hashlib.sha256(stored).hexdigest(),
+            expected_bytes=expected_bytes,
+            observed_bytes=len(stored),
+            encoding=encoding,
+        ) from exc
+
+
 def load_artifact_bytes(
     sha256: str,
     *,
+    encoding: ArtifactStorageEncoding,
     expected_bytes: int | None = None,
     client=None,
     bucket: str | None = None,
@@ -911,6 +974,11 @@ def load_artifact_bytes(
     approved scientific download. The upload hook never calls this; it works
     from the decoded bytes already in memory to avoid a round-trip.
 
+    Always returns the raw content, whatever the stored encoding, verified
+    against the digest and, when given, the byte count.
+
+    :param encoding: The artifact row's ``storage_encoding``; it names the
+        object key, and nothing is inferred from the bytes.
     :param expected_bytes: Optional persisted byte count to verify on read.
     :raises ArtifactStorageUnavailable: When the object cannot be read
         (missing key, network error, etc.). Callers in opportunistic
@@ -921,10 +989,10 @@ def load_artifact_bytes(
     if client is None:
         client = _get_s3_client()
     bucket = bucket or S3_BUCKET
-    key = content_addressed_key(sha256)
+    key = stored_object_key(sha256, encoding)
     try:
         response = client.get_object(Bucket=bucket, Key=key)
-        content = response["Body"].read()
+        stored = response["Body"].read()
     except ClientError as exc:
         code = str(exc.response.get("Error", {}).get("Code", ""))
         raise ArtifactStorageUnavailable(
@@ -944,6 +1012,9 @@ def load_artifact_bytes(
             f"{type(exc).__name__}: {exc}"
         ) from exc
 
+    content = _decoded_body(
+        stored, sha256=sha256, encoding=encoding, expected_bytes=expected_bytes
+    )
     computed_sha256 = hashlib.sha256(content).hexdigest()
     if not hmac.compare_digest(computed_sha256, sha256):
         raise ArtifactIntegrityError(
@@ -954,6 +1025,7 @@ def load_artifact_bytes(
             observed_sha256=computed_sha256,
             expected_bytes=expected_bytes,
             observed_bytes=len(content),
+            encoding=encoding,
         )
     if expected_bytes is not None and len(content) != expected_bytes:
         raise ArtifactIntegrityError(
@@ -964,13 +1036,74 @@ def load_artifact_bytes(
             observed_sha256=computed_sha256,
             expected_bytes=expected_bytes,
             observed_bytes=len(content),
+            encoding=encoding,
         )
+    # Every reader's bytes leave here, verified and decoded.
     return content
+
+
+def put_stored_object(
+    fileobj: IO[bytes],
+    sha256: str,
+    *,
+    encoding: ArtifactStorageEncoding,
+    size: int,
+    client=None,
+    bucket: str | None = None,
+    session_factory=None,
+) -> str:
+    """Stream an object into the store under its ``(sha256, encoding)`` key.
+
+    For writers that hold the content in a file rather than in memory. A refusal is classified like any other write
+    refusal, with ``size`` as the attempted bytes. Returns the key.
+    """
+    if client is None:
+        client = _get_s3_client()
+    bucket = bucket or S3_BUCKET
+    key = stored_object_key(sha256, encoding)
+    try:
+        client.upload_fileobj(
+            fileobj,
+            bucket,
+            key,
+            ExtraArgs={"ContentType": "application/octet-stream"},
+            Config=_STREAM_TRANSFER,
+        )
+    except ClientError as exc:
+        _raise_write_refusal(
+            exc,
+            what="Artifact storage write failed",
+            sha256=sha256,
+            bucket=bucket,
+            attempted_bytes=size,
+            session_factory=session_factory,
+        )
+    except BotoCoreError as exc:
+        raise ArtifactStorageUnavailable(
+            f"Artifact storage write failed for sha={sha256}: "
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
+    from app.services.artifact_storage_capacity import note_successful_write
+
+    note_successful_write(accepted_bytes=size, session_factory=session_factory)
+    return key
+
+
+_STREAM_CHUNK_BYTES = 8 * 1024 * 1024
+
+#: Multipart above one chunk, at most four chunks buffered while streaming.
+_STREAM_TRANSFER = TransferConfig(
+    multipart_threshold=_STREAM_CHUNK_BYTES,
+    multipart_chunksize=_STREAM_CHUNK_BYTES,
+    max_concurrency=2,
+)
+_STREAM_TRANSFER.max_in_memory_upload_chunks = 4
 
 
 def head_artifact_object(
     sha256: str,
     *,
+    encoding: ArtifactStorageEncoding,
     client=None,
     bucket: str | None = None,
 ) -> dict[str, object] | None:
@@ -996,7 +1129,7 @@ def head_artifact_object(
         client = _get_s3_client()
     bucket = bucket or S3_BUCKET
     try:
-        return client.head_object(Bucket=bucket, Key=content_addressed_key(sha256))
+        return client.head_object(Bucket=bucket, Key=stored_object_key(sha256, encoding))
     except ClientError:
         return None
     except Exception:  # pragma: no cover - defensive; probe must never raise
@@ -1006,6 +1139,7 @@ def head_artifact_object(
 def delete_artifact_object(
     sha256: str,
     *,
+    encoding: ArtifactStorageEncoding,
     client=None,
     bucket: str | None = None,
 ) -> None:
@@ -1020,7 +1154,7 @@ def delete_artifact_object(
     if client is None:
         client = _get_s3_client()
     bucket = bucket or S3_BUCKET
-    key = content_addressed_key(sha256)
+    key = stored_object_key(sha256, encoding)
     try:
         client.delete_object(Bucket=bucket, Key=key)
     except ClientError:
@@ -1034,9 +1168,10 @@ def delete_artifact_object(
 RECLAIM_HOLD_PREFIX = "reclaimed/"
 
 
-def reclaim_hold_key(sha256: str) -> str:
+def reclaim_hold_key(sha256: str, encoding: ArtifactStorageEncoding) -> str:
     """The key an unreferenced object is moved to, never deleted from."""
-    return f"{RECLAIM_HOLD_PREFIX}{sha256}"
+    suffix = ZSTD_KEY_SUFFIX if encoding is ArtifactStorageEncoding.zstd else ""
+    return f"{RECLAIM_HOLD_PREFIX}{sha256}{suffix}"
 
 
 def _object_bytes(client, bucket: str, key: str) -> int | None:
@@ -1058,6 +1193,7 @@ def _object_bytes(client, bucket: str, key: str) -> int | None:
 def hold_artifact_object(
     sha256: str,
     *,
+    encoding: ArtifactStorageEncoding,
     client=None,
     bucket: str | None = None,
 ) -> bool:
@@ -1082,11 +1218,11 @@ def hold_artifact_object(
     if client is None:
         client = _get_s3_client()
     bucket = bucket or S3_BUCKET
-    source = content_addressed_key(sha256)
+    source = stored_object_key(sha256, encoding)
     try:
         client.copy_object(
             Bucket=bucket,
-            Key=reclaim_hold_key(sha256),
+            Key=reclaim_hold_key(sha256, encoding),
             CopySource={"Bucket": bucket, "Key": source},
         )
     except ClientError as exc:
@@ -1110,13 +1246,14 @@ def hold_artifact_object(
             f"Artifact storage copy failed for sha={sha256}: "
             f"{type(exc).__name__}: {exc}"
         ) from exc
-    delete_artifact_object(sha256, client=client, bucket=bucket)
+    delete_artifact_object(sha256, encoding=encoding, client=client, bucket=bucket)
     return True
 
 
 def restore_held_object(
     sha256: str,
     *,
+    encoding: ArtifactStorageEncoding,
     client=None,
     bucket: str | None = None,
 ) -> bool:
@@ -1141,8 +1278,8 @@ def restore_held_object(
     try:
         client.copy_object(
             Bucket=bucket,
-            Key=content_addressed_key(sha256),
-            CopySource={"Bucket": bucket, "Key": reclaim_hold_key(sha256)},
+            Key=stored_object_key(sha256, encoding),
+            CopySource={"Bucket": bucket, "Key": reclaim_hold_key(sha256, encoding)},
         )
     except ClientError as exc:
         code = _error_code(exc)
@@ -1153,20 +1290,21 @@ def restore_held_object(
             what="Artifact storage restore failed",
             sha256=sha256,
             bucket=bucket,
-            attempted_bytes=_object_bytes(client, bucket, reclaim_hold_key(sha256)),
+            attempted_bytes=_object_bytes(client, bucket, reclaim_hold_key(sha256, encoding)),
         )
     except BotoCoreError as exc:
         raise ArtifactStorageUnavailable(
             f"Artifact storage restore failed for sha={sha256}: "
             f"{type(exc).__name__}: {exc}"
         ) from exc
-    purge_held_object(sha256, client=client, bucket=bucket)
+    purge_held_object(sha256, encoding=encoding, client=client, bucket=bucket)
     return True
 
 
 def purge_held_object(
     sha256: str,
     *,
+    encoding: ArtifactStorageEncoding,
     client=None,
     bucket: str | None = None,
 ) -> None:
@@ -1192,6 +1330,6 @@ def purge_held_object(
         client = _get_s3_client()
     bucket = bucket or S3_BUCKET
     try:
-        client.delete_object(Bucket=bucket, Key=reclaim_hold_key(sha256))
+        client.delete_object(Bucket=bucket, Key=reclaim_hold_key(sha256, encoding))
     except ClientError:
         pass

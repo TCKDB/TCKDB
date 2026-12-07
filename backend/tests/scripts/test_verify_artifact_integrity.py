@@ -490,6 +490,9 @@ class _NullSession:
 
         return _Empty()
 
+    def execute(self, _statement):
+        return []
+
 
 class _SessionFactory:
     """Hand the reclaim re-check the test's own session."""

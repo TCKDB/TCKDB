@@ -690,7 +690,7 @@ def _verify_artifact(
             },
         )
     try:
-        content = artifact_loader(artifact.sha256, expected_bytes=artifact.bytes)
+        content = artifact_loader(artifact.sha256, encoding=artifact.storage_encoding, expected_bytes=artifact.bytes)
     except ArtifactStorageUnavailable as exc:
         if getattr(exc, "missing", False):
             # The store answered, and it said the object a live artifact row

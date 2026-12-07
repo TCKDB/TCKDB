@@ -118,17 +118,21 @@ from urllib.parse import urlsplit
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
+import zstandard  # noqa: E402
 from boto3.s3.transfer import TransferConfig  # noqa: E402
 from botocore.config import Config as BotoConfig  # noqa: E402
 from botocore.exceptions import BotoCoreError, ClientError  # noqa: E402
 
+from app.db.models.common import ArtifactStorageEncoding  # noqa: E402
 from app.services import artifact_storage  # noqa: E402
 from app.services.artifact_storage import (  # noqa: E402
     _MISSING_OBJECT_CODES,
     RECLAIM_HOLD_PREFIX,
+    ZSTD_KEY_SUFFIX,
     _error_code,
     build_s3_client,
     content_addressed_key,
+    stored_object_key,
 )
 
 EXIT_OK = 0
@@ -305,8 +309,15 @@ class ObjectMissing(Exception):
     """The store answered, and the key is not there."""
 
 
+#: What an undecodable compressed object reports in place of a digest; it equals no real one.
+UNDECODABLE = "undecodable"
+
+
 def stream_digest(client, bucket: str, key: str) -> tuple[str, int]:
-    """SHA-256 and length of one object, read in chunks, never whole."""
+    """SHA-256 and length of one object's content, read in chunks, never whole.
+
+    A key ending ``.zst`` holds a compressed object, and what is hashed is what it decompresses to.
+    """
     try:
         response = client.get_object(Bucket=bucket, Key=key)
     except ClientError as exc:
@@ -315,6 +326,15 @@ def stream_digest(client, bucket: str, key: str) -> tuple[str, int]:
         raise
     digest = hashlib.sha256()
     length = 0
+    if key.endswith(ZSTD_KEY_SUFFIX):
+        try:
+            reader = zstandard.ZstdDecompressor().stream_reader(response["Body"], read_across_frames=True)
+            while chunk := reader.read(CHUNK_BYTES):
+                digest.update(chunk)
+                length += len(chunk)
+        except zstandard.ZstdError:
+            return UNDECODABLE, length
+        return digest.hexdigest(), length
     for chunk in response["Body"].iter_chunks(chunk_size=CHUNK_BYTES):
         digest.update(chunk)
         length += len(chunk)
@@ -378,10 +398,12 @@ def digest_named_by_key(key: str) -> str | None:
     hold) both name their digest; any other key names nothing.
     """
     tail = key.rsplit("/", 1)[-1]
-    if len(tail) != 64 or any(c not in "0123456789abcdef" for c in tail):
+    suffix = ZSTD_KEY_SUFFIX if tail.endswith(ZSTD_KEY_SUFFIX) else ""
+    digest = tail[: len(tail) - len(suffix)]
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         return None
-    if key == content_addressed_key(tail) or key == f"{RECLAIM_HOLD_PREFIX}{tail}":
-        return tail
+    if key == content_addressed_key(digest) + suffix or key == f"{RECLAIM_HOLD_PREFIX}{digest}{suffix}":
+        return digest
     return None
 
 
@@ -467,6 +489,17 @@ def copy_one(
     if the destination does not read back as what was sent -- including a
     destination that has no object at all after the upload.
     """
+    # A compressed object is judged by what it decompresses to, so the source is checked before it is sent and the
+    # destination is compared with that, not with the hash of the stored bytes.
+    content_digest: tuple[str, int] | None = None
+    if key.endswith(ZSTD_KEY_SUFFIX):
+        try:
+            content_digest = stream_digest(src_client, source.bucket, key)
+        except ObjectMissing:
+            raise SourceVanished(key) from None
+        if expected_sha256 is not None and content_digest[0] != expected_sha256:
+            raise SourceDefect(key, expected_sha256, content_digest[0], content_digest[1])
+        expected_sha256 = None
     try:
         response = src_client.get_object(Bucket=source.bucket, Key=key)
     except ClientError as exc:
@@ -500,6 +533,13 @@ def copy_one(
         got_digest, got_bytes = stream_digest(dst_client, dest.bucket, key)
     except ObjectMissing:
         raise CopyMismatch("the destination has no object at this key after the upload") from None
+    if content_digest is not None:
+        if (got_digest, got_bytes) != content_digest:
+            raise CopyMismatch(
+                f"destination decompresses to sha256={got_digest} bytes={got_bytes}, "
+                f"source to sha256={content_digest[0]} bytes={content_digest[1]}"
+            )
+        return content_digest[0], sent_bytes
     if (got_digest, got_bytes) != (sent_digest, sent_bytes):
         raise CopyMismatch(
             f"destination reads back sha256={got_digest} bytes={got_bytes}, "
@@ -756,16 +796,16 @@ def parse_s3_uri(uri: str) -> tuple[str, str] | None:
 
 
 def build_expectations(
-    artifact_rows: Iterable[tuple[str, str, int]],
+    artifact_rows: Iterable[tuple[Any, ...]],
     custody_rows: Iterable[tuple[str, str, int]],
     *,
     bucket: str,
 ) -> ReferenceScan:
     """Turn raw rows into what verification must check. Pure.
 
-    ``artifact_rows`` are ``(uri, sha256, bytes)`` from
-    ``calculation_artifact``. The object that matters is the one the app
-    reads -- ``content_addressed_key(sha256)`` -- whatever the URI says; a
+    ``artifact_rows`` are ``(uri, sha256, bytes)`` or ``(uri, sha256, bytes,
+    storage_encoding)`` from ``calculation_artifact``. The object that matters
+    is the one the app reads -- ``stored_object_key(sha256, encoding)`` -- whatever the URI says; a
     URI that names another key or bucket is reported, not followed.
 
     ``custody_rows`` are ``(raw_uri, content_sha256, content_length)`` from
@@ -776,15 +816,17 @@ def build_expectations(
     counts: dict[tuple[str, str, str, int], int] = {}
 
     artifact_total = 0
-    for uri, sha256, nbytes in artifact_rows:
+    for uri, sha256, nbytes, *rest in artifact_rows:
         artifact_total += 1
-        key = content_addressed_key(sha256)
+        encoding = ArtifactStorageEncoding(rest[0]) if rest else ArtifactStorageEncoding.identity
+        key = stored_object_key(sha256, encoding)
         parsed = parse_s3_uri(uri)
         if parsed is None:
             scan.uri_disagreements.append(uri)
         else:
             scan.uri_buckets.add(parsed[0])
-            if parsed != (bucket, key):
+            # The row's uri is the content address, which is the raw key whatever the encoding.
+            if parsed != (bucket, content_addressed_key(sha256)):
                 scan.uri_disagreements.append(uri)
         ident = ("calculation_artifact", key, sha256, int(nbytes))
         counts[ident] = counts.get(ident, 0) + 1
@@ -831,7 +873,12 @@ def read_references(session, *, bucket: str) -> ReferenceScan:
     from app.db.models.external_source import ExternalSourceRecord
 
     artifact_rows = session.execute(
-        select(CalculationArtifact.uri, CalculationArtifact.sha256, CalculationArtifact.bytes)
+        select(
+            CalculationArtifact.uri,
+            CalculationArtifact.sha256,
+            CalculationArtifact.bytes,
+            CalculationArtifact.storage_encoding,
+        )
     ).tuples()
     custody_rows = session.execute(
         select(

@@ -511,6 +511,7 @@ def _headroom_warning() -> dict | None:
         "measured_at": headroom.measured_at.isoformat(),
         "quota_bytes": headroom.quota_bytes,
         "ledger_bytes": headroom.ledger_bytes,
+        "ledger_raw_bytes": headroom.ledger_raw_bytes,
         "free_bytes": headroom.free_bytes,
         "volume_slot_bytes": headroom.volume_slot_bytes,
         # The one stale number in the report, named as such. The ledger and

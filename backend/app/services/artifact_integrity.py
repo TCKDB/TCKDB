@@ -44,6 +44,7 @@ from app.db.models.calculation import ArtifactIntegrityEvent, CalculationArtifac
 from app.db.models.common import (
     ArtifactIntegrityDetectionContext,
     ArtifactIntegrityFinding,
+    ArtifactStorageEncoding,
 )
 from app.services.artifact_storage import (
     ArtifactIntegrityError,
@@ -73,9 +74,15 @@ def _naive(value: object) -> Optional[datetime]:
     return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def _probe_object(sha256: str, *, client=None, bucket: str | None = None) -> dict:
+def _probe_object(
+    sha256: str,
+    *,
+    encoding: ArtifactStorageEncoding = ArtifactStorageEncoding.identity,
+    client=None,
+    bucket: str | None = None,
+) -> dict:
     """Capture the store's own metadata for an object, best effort."""
-    head = head_artifact_object(sha256, client=client, bucket=bucket)
+    head = head_artifact_object(sha256, encoding=encoding, client=client, bucket=bucket)
     if not head:
         return {}
     etag = head.get("ETag")
@@ -101,6 +108,7 @@ def record_integrity_observation(
     session_factory: Optional[Callable[[], Session]] = None,
     storage_client=None,
     bucket: str | None = None,
+    encoding: ArtifactStorageEncoding = ArtifactStorageEncoding.identity,
 ) -> Optional[str]:
     """Write one ``artifact_integrity_event`` in its own transaction.
 
@@ -132,7 +140,7 @@ def record_integrity_observation(
         # Lazy: this service must not pull the app layer in at import time.
         from app.api.deps import SessionLocal as session_factory  # type: ignore
 
-    probe = _probe_object(sha256, client=storage_client, bucket=bucket)
+    probe = _probe_object(sha256, encoding=encoding, client=storage_client, bucket=bucket)
 
     try:
         with session_factory() as session:
@@ -224,6 +232,7 @@ def record_from_error(
         session_factory=session_factory,
         storage_client=storage_client,
         bucket=bucket,
+        encoding=error.encoding,
     )
 
 
@@ -239,6 +248,7 @@ def record_integrity_verified(
     session_factory: Optional[Callable[[], Session]] = None,
     storage_client=None,
     bucket: str | None = None,
+    encoding: ArtifactStorageEncoding = ArtifactStorageEncoding.identity,
 ) -> Optional[str]:
     """Record that a previously-broken object now reads back correctly.
 
@@ -267,6 +277,7 @@ def record_integrity_verified(
         session_factory=session_factory,
         storage_client=storage_client,
         bucket=bucket,
+        encoding=encoding,
     )
 
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from botocore.exceptions import ClientError
 
-from app.db.models.common import ArtifactKind
+from app.db.models.common import ArtifactKind, ArtifactStorageEncoding
 from app.services.artifact_storage import (
     MAX_ARTIFACT_BYTES,
     MAX_TOTAL_UPLOAD_BYTES,
@@ -159,6 +159,7 @@ def test_load_artifact_bytes_verifies_digest_and_size() -> None:
 
     loaded = load_artifact_bytes(
         sha256,
+        encoding=ArtifactStorageEncoding.identity,
         expected_bytes=len(content),
         client=_ReadClient(content),
         bucket=TEST_BUCKET,
@@ -171,6 +172,7 @@ def test_load_artifact_bytes_rejects_digest_mismatch() -> None:
     with pytest.raises(ArtifactIntegrityError, match="digest verification failed"):
         load_artifact_bytes(
             "a" * 64,
+            encoding=ArtifactStorageEncoding.identity,
             client=_ReadClient(b"corrupted bytes"),
             bucket=TEST_BUCKET,
         )
@@ -182,6 +184,7 @@ def test_load_artifact_bytes_rejects_size_mismatch() -> None:
     with pytest.raises(ArtifactIntegrityError, match="size verification failed"):
         load_artifact_bytes(
             sha256,
+            encoding=ArtifactStorageEncoding.identity,
             expected_bytes=len(content) + 1,
             client=_ReadClient(content),
             bucket=TEST_BUCKET,

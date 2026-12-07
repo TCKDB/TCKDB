@@ -26,6 +26,7 @@ from sqlalchemy import select
 from app.api.app import create_app
 from app.api.deps import get_db, get_write_db
 from app.db.models.common import (
+    ArtifactStorageEncoding,
     MoleculeKind,
     SpeciesEntryStateKind,
     StationaryPointKind,
@@ -400,7 +401,7 @@ class TestCodedRefusals:
             "literature": _count(Literature),
             "submission": _count(Submission),
         }
-        assert head_artifact_object(sha256) is None, (
+        assert head_artifact_object(sha256, encoding=ArtifactStorageEncoding.identity) is None, (
             "unique nonce content already had an object in the local "
             "store -- this should be statistically impossible; "
             "investigate before trusting this test"
@@ -424,7 +425,7 @@ class TestCodedRefusals:
             "submission": _count(Submission),
         }
         assert after == before, f"refused upload wrote rows: {before} -> {after}"
-        assert head_artifact_object(sha256) is None, (
+        assert head_artifact_object(sha256, encoding=ArtifactStorageEncoding.identity) is None, (
             "refused upload wrote to the object store"
         )
 

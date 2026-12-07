@@ -1152,7 +1152,7 @@ def extract_and_link_input_geometry_from_stored_artifacts(
     candidates: list[tuple[ArtifactKind, str]] = []
     for artifact in rows:
         try:
-            content = load_artifact_bytes(artifact.sha256)
+            content = load_artifact_bytes(artifact.sha256, encoding=artifact.storage_encoding)
         except ArtifactStorageUnavailable as exc:
             logger.warning(
                 "input_geometry backfill: storage read failed for artifact "

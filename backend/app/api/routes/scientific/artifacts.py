@@ -380,6 +380,7 @@ def download_approved_artifact(
     try:
         content = load_artifact_bytes(
             sha256,
+            encoding=artifact.storage_encoding,
             expected_bytes=artifact.bytes,
         )
     # Both are caught for their side effect and then **re-raised typed**, so

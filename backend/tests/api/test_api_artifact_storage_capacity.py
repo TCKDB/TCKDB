@@ -64,6 +64,7 @@ evidence that the store is well.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import io
 
@@ -75,6 +76,7 @@ from sqlalchemy.orm import sessionmaker
 from app.api import deps as api_deps
 from app.api.routes import health
 from app.db.models.artifact_storage_capacity import ArtifactStorageCapacityEvent
+from app.db.models.common import ArtifactStorageEncoding
 from app.services import artifact_storage
 from app.services import artifact_storage_capacity as capacity
 from app.services import artifact_storage_seaweedfs as seaweedfs
@@ -651,7 +653,7 @@ def test_a_full_store_refusing_a_server_side_copy_is_classified_too(
 
     with pytest.raises(artifact_storage.ArtifactStorageUnavailable) as caught:
         artifact_storage.hold_artifact_object(
-            _SHA256, client=_FullOnCopy(), bucket="b"
+            _SHA256, encoding=ArtifactStorageEncoding.identity, client=_FullOnCopy(), bucket="b"
         )
     assert caught.value.full is True
 
@@ -678,6 +680,11 @@ def test_the_typed_exception_survives_the_persistence_layer(
     )
 
     class _Session:
+        no_autoflush = contextlib.nullcontext()
+
+        def execute(self, *_a, **_k):
+            return None
+
         def add(self, _obj):
             raise AssertionError("no row may be added when the write failed")
 
@@ -1332,7 +1339,7 @@ class _InternalErrorOnCopy(_HealthyStore):
     ("operation", "source_key"),
     [
         (artifact_storage.hold_artifact_object, _KEY),
-        (artifact_storage.restore_held_object, artifact_storage.reclaim_hold_key(_SHA256)),
+        (artifact_storage.restore_held_object, artifact_storage.reclaim_hold_key(_SHA256, ArtifactStorageEncoding.identity)),
     ],
     ids=["hold", "restore"],
 )
@@ -1345,7 +1352,7 @@ def test_a_refused_copy_on_a_full_disk_is_sized_and_classified(
     seaweed_answers(_DISK_FULL)
     store = _InternalErrorOnCopy({source_key: b"z" * _HELD_BYTES})
     with pytest.raises(artifact_storage.ArtifactStorageUnavailable) as caught:
-        operation(_SHA256, client=store, bucket="b")
+        operation(_SHA256, encoding=ArtifactStorageEncoding.identity, client=store, bucket="b")
     assert caught.value.full is True
     observation = _outstanding(capacity_db)
     assert observation is not None
@@ -1359,7 +1366,7 @@ def test_a_refused_copy_whose_size_cannot_be_read_stays_unclassified(
     seaweed_answers(_DISK_FULL)
     store = _InternalErrorOnCopy({})  # HEAD of the source answers 404
     with pytest.raises(artifact_storage.ArtifactStorageUnavailable) as caught:
-        artifact_storage.hold_artifact_object(_SHA256, client=store, bucket="b")
+        artifact_storage.hold_artifact_object(_SHA256, encoding=ArtifactStorageEncoding.identity, client=store, bucket="b")
     assert caught.value.full is False
 
 
@@ -1367,7 +1374,7 @@ def test_a_refused_copy_whose_size_cannot_be_read_stays_unclassified(
     ("operation", "source_key"),
     [
         (artifact_storage.hold_artifact_object, _KEY),
-        (artifact_storage.restore_held_object, artifact_storage.reclaim_hold_key(_SHA256)),
+        (artifact_storage.restore_held_object, artifact_storage.reclaim_hold_key(_SHA256, ArtifactStorageEncoding.identity)),
     ],
     ids=["hold", "restore"],
 )
@@ -1394,7 +1401,7 @@ def test_a_refused_copy_asks_about_the_bucket_that_refused(
     monkeypatch.setattr(seaweedfs, "report_quota", _quota)
     store = _InternalErrorOnCopy({source_key: b"z" * _HELD_BYTES})
     with pytest.raises(artifact_storage.ArtifactStorageUnavailable) as caught:
-        operation(_SHA256, client=store, bucket="b")
+        operation(_SHA256, encoding=ArtifactStorageEncoding.identity, client=store, bucket="b")
 
     assert caught.value.s3_code == seaweedfs.QUOTA_EXCEEDED_CODE
     assert [call["bucket"] for call in room_asked] == ["b"]

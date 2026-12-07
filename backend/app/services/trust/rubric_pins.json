@@ -4,31 +4,31 @@
   "algorithm": 6,
   "pins": {
     "computed_calculation": {
-      "2": "af869e2d3ebf7a6b0db5e24838b898d94e1af2ef719561e753bcdb4cfd044cae"
+      "2": "c92cdf7954281a6c6bc396fc5a88cd0ea0d2bf0f03028b06923f412ccd359843"
     },
     "computed_kinetics": {
-      "2": "24e28b377fb2487e77874c21322dec30dd4ff20686f2a4057058f2c6d697b6f8"
+      "2": "3e6b2afcb6309a12008817e9cfedb34bd7c7b585d4b1ca579c7e38d509d9fa24"
     },
     "computed_statmech": {
-      "2": "a72dbb6166caf9bc4bc93e9d42f5743d8a1632fecc20f4fb447631f91cc91885"
+      "2": "12ed4d03ef4e72b1c23c1df605108d3f19948468175535410dbeb12b76e5aa5c"
     },
     "computed_thermo": {
-      "2": "648712b7a306dfb985464af004fadd93e98ede3d5956309460edfeff486a0848"
+      "2": "246d88074d68bd456a743bb8beeefd3a49ee14d1d2a08e548ae7700a37aebca7"
     },
     "computed_transition_state": {
-      "3": "ae0d5277ef2beaba567717bb734a196c412feaccbc3cb64a36997cbd29b04487"
+      "3": "0bc29f46d1ede3403ca427bbefe21de87be3edbd1d67a3dd05aa8cde62f43b4f"
     },
     "computed_transport": {
-      "2": "3363c2db5015f6dd70ccf2f6bdf17dc15617fb7e308653fc8209f9f2264b34c3"
+      "2": "68b38aaf3830d666acc3572322005521fb0fb602d5132ae6f2efc107efc33c52"
     },
     "computed_ts_statmech": {
-      "2": "79274c578925f76c280f986e4f787cd1f9ee27942c5461273a8260abaf381dce"
+      "2": "16decf15dc7321ca7798ec48fdef54420eef86175ce4354417ff90372e621af7"
     },
     "tckdb_reproducibility": {
-      "1": "ab4655ef355c6be083f7b1c8a8fb47025598a53cc14edca13c3823ac7e11224c"
+      "1": "e77413c35ecc8df7f79a16432c0fd2233e45c3ce87e333264fdf64e0105e8b8b"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "147195b7ff4fc93941a3d7dbde351f68a46436887a77c7834d5d9d77d6a4d800"
+      "1": "a76f23e92b4ae9c04fd3275a3d0d91368e29121f18cb9c61b4c27e991d792691"
     }
   },
   "unbumped_overrides": [
@@ -737,6 +737,51 @@
       "name": "computed_transition_state",
       "version": 3,
       "reason": "RecordReviewEventKind, which the rubric's fingerprint walk reaches as a whole class, gained the member checked. No code the rubric runs reads that member or branches on the event kind, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_calculation",
+      "version": 2,
+      "reason": "artifact loader call passes the stored encoding"
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "artifact loader call passes the stored encoding"
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "artifact loader call passes the stored encoding"
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "artifact loader call passes the stored encoding"
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "artifact loader call passes the stored encoding"
+    },
+    {
+      "name": "computed_transport",
+      "version": 2,
+      "reason": "artifact loader call passes the stored encoding"
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "artifact loader call passes the stored encoding"
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "artifact loader call passes the stored encoding"
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "artifact loader call passes the stored encoding"
     }
   ]
 }
