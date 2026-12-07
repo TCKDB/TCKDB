@@ -761,7 +761,8 @@ CHECK_STORED_ARTIFACT_BYTES_MATCH_THEIR_DIGEST = ScientificCheck(
     ),
     escape_hatch=(
         "Restore the object, or re-upload the original bytes under the same digest so a later "
-        "verification supersedes the break."
+        "verification supersedes the break (a Gaussian log downloaded from TCKDB is the masked copy "
+        "and can do neither, so keep the original)."
     ),
 )
 

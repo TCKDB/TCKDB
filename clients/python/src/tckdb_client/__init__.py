@@ -4,8 +4,8 @@ from importlib.metadata import PackageNotFoundError, version
 
 from tckdb_client.client import (
     ArtifactUploadBatchResult,
-    TCKDBClient,
     DownloadedArtifact,
+    TCKDBClient,
     TCKDBResponse,
     UPLOAD_ENDPOINTS,
 )

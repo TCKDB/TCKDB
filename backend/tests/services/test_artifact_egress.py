@@ -61,7 +61,7 @@ def test_masks_every_timing_value_in_gaussian_fixtures(path: Path) -> None:
     original = path.read_bytes()
     masked, applied = mask_for_egress(original)
 
-    assert applied is not None and applied.rule == "gaussian_timing"
+    assert (applied is None and masked is original) or (applied is not None and applied.rule == "gaussian_timing")
     assert not _DURATION.search(masked)
     assert not _CPU_ELAP_VALUE.search(masked)
     assert not _TRIPLES_VALUE.search(masked)
@@ -180,8 +180,7 @@ def test_a_gaussian_input_deck_is_served_unchanged() -> None:
 def test_banner_only_file_without_timing_is_unchanged() -> None:
     original = _read("xtb/g98_gfn2_ethanol.out")
     masked, applied = mask_for_egress(original)
-    assert masked == original
-    assert applied == MaskingApplied(rule="gaussian_timing", version=1, lines_masked=0)
+    assert masked is original and applied is None
 
 
 def test_banner_after_the_detection_window_is_not_gaussian() -> None:
@@ -244,6 +243,7 @@ def test_parsers_agree_on_masked_and_original(tmp_path: Path) -> None:
         parse_method_basis_jobs,
         parse_software_version,
     )
+    from app.services.input_geometry_extraction import parse_gaussian_log_input_geometry
     from app.services.reported_settings_parser import parse_gaussian_reported
 
     for path in GAUSSIAN:
@@ -256,6 +256,7 @@ def test_parsers_agree_on_masked_and_original(tmp_path: Path) -> None:
         assert parse_method_basis_jobs(o_text) == parse_method_basis_jobs(m_text), path
         assert parse_gaussian_reported(o_text) == parse_gaussian_reported(m_text), path
         assert read_gaussian_archive_hessian(o_text) == read_gaussian_archive_hessian(m_text), path
+        assert parse_gaussian_log_input_geometry(o_text) == parse_gaussian_log_input_geometry(m_text), path
         a, b = tmp_path / "orig.log", tmp_path / "masked.log"
         a.write_bytes(original)
         b.write_bytes(masked)

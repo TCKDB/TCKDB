@@ -122,6 +122,38 @@ def test_writes_a_masked_log_whose_body_matches_the_served_digest(monkeypatch, f
     assert "masked" in capsys.readouterr().err
 
 
+def test_a_masked_log_without_a_recorded_name_is_named_by_the_served_digest(
+    monkeypatch, fake_client, tmp_path, capsys
+):
+    monkeypatch.setattr(cli, "TCKDBClient", _serving(MASKED, served=MASKED_DIGEST, masking="gaussian_timing; version=1"))
+    monkeypatch.chdir(tmp_path)
+
+    assert cli.main_tckdb(["download", "artifact", DIGEST]) == cli.EXIT_OK
+
+    assert not (tmp_path / DIGEST).exists()
+    assert (tmp_path / MASKED_DIGEST).read_bytes() == MASKED
+
+
+def test_a_masked_log_into_a_directory_is_named_by_the_served_digest(monkeypatch, fake_client, tmp_path):
+    monkeypatch.setattr(cli, "TCKDBClient", _serving(MASKED, served=MASKED_DIGEST, masking="gaussian_timing; version=1"))
+
+    assert cli.main_tckdb(["download", "artifact", DIGEST, "-o", str(tmp_path)]) == cli.EXIT_OK
+
+    assert not (tmp_path / DIGEST).exists()
+    assert (tmp_path / MASKED_DIGEST).read_bytes() == MASKED
+
+
+def test_a_log_the_server_left_unchanged_keeps_the_requested_digest_name_and_prints_no_note(
+    monkeypatch, fake_client, tmp_path, capsys
+):
+    monkeypatch.setattr(cli, "TCKDBClient", _serving(PAYLOAD, served=DIGEST, masking=None))
+
+    assert cli.main_tckdb(["download", "artifact", DIGEST, "-o", str(tmp_path)]) == cli.EXIT_OK
+
+    assert (tmp_path / DIGEST).read_bytes() == PAYLOAD
+    assert "masked" not in capsys.readouterr().err
+
+
 def test_refuses_a_body_that_does_not_match_the_served_digest(monkeypatch, fake_client, tmp_path, capsys):
     monkeypatch.setattr(
         cli, "TCKDBClient", _serving(b"altered in transit", served=MASKED_DIGEST, masking="gaussian_timing; version=1")

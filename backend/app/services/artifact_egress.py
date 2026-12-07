@@ -111,11 +111,13 @@ def resolve_rule(name: str, version: int) -> MaskingRule:
 
 
 def mask_for_egress(content: bytes) -> tuple[bytes, MaskingApplied | None]:
-    """Return the bytes to serve and the masking applied, or the input untouched and ``None``."""
+    """Return the bytes to serve and the masking applied, or the input untouched and ``None`` when nothing changed."""
     for name, version in ACTIVE_RULE_VERSIONS.items():
         rule = resolve_rule(name, version)
         if rule.detect(content):
             masked, lines = rule.apply(content)
+            if not lines:
+                return content, None
             return masked, MaskingApplied(rule=rule.name, version=rule.version, lines_masked=lines)
     return content, None
 

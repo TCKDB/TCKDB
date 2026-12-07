@@ -934,6 +934,15 @@ def _cmd_download_artifact(args: argparse.Namespace) -> int:
         return EXIT_FAILURES
     if downloaded.masking:
         print(f"note: server masked values in this file ({downloaded.masking}).", file=sys.stderr)
+        # A name that is the requested digest would assert bytes this file does not hold.
+        if default_name == args.sha256 and downloaded.served_sha256 and target is not None:
+            target = _resolve_download_target(args.output, downloaded.served_sha256)
+            if target is not None and target.exists() and not args.force:
+                print(
+                    f"error: {target} already exists (pass --force to overwrite)",
+                    file=sys.stderr,
+                )
+                return EXIT_FAILURES
 
     if target is None:
         sys.stdout.buffer.write(payload)

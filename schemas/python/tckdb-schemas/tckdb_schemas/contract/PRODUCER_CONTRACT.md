@@ -353,7 +353,7 @@ Same check as [`_refuse_disagreement_past_the_cap`](#k-refuse-disagreement-past-
 
 The stored bytes of an artifact are verified against their recorded digest before any copy is served, and a record whose evidence is known not to match is labelled at read time.
 
-If your chemistry is legitimate: Restore the object, or re-upload the original bytes under the same digest so a later verification supersedes the break.
+If your chemistry is legitimate: Restore the object, or re-upload the original bytes under the same digest so a later verification supersedes the break (a Gaussian log downloaded from TCKDB is the masked copy and can do neither, so keep the original).
 
 <a id="k-load-artifact-bytes"></a>
 

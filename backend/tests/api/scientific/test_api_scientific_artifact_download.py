@@ -212,6 +212,22 @@ def test_non_gaussian_download_reports_no_masking(client, db_session, monkeypatc
     assert response.headers["etag"] == f'"{artifact.sha256}"'
 
 
+def test_a_gaussian_log_without_timing_lines_reports_no_masking(client, db_session, monkeypatch) -> None:
+    from pathlib import Path
+
+    content = (Path(__file__).resolve().parents[2] / "fixtures/xtb/g98_gfn2_ethanol.out").read_bytes()
+    artifact, content = _downloadable_artifact(db_session, status=RecordReviewStatus.approved, content=content)
+    monkeypatch.setattr("app.services.artifact_egress.load_artifact_bytes", lambda *_a, **_k: content)
+
+    response = client.get(f"/api/v1/scientific/artifacts/{artifact.sha256}/download")
+
+    assert response.status_code == 200, response.text
+    assert response.content == content
+    assert response.headers["x-tckdb-masking"] == "none"
+    assert response.headers["x-tckdb-served-sha256"] == artifact.sha256
+    assert response.headers["etag"] == f'"{artifact.sha256}"'
+
+
 def test_integrity_failure_is_recorded_before_any_masking(client, db_session, monkeypatch) -> None:
     artifact, content = _gaussian_artifact(db_session)
     masked: list[bytes] = []

@@ -385,7 +385,8 @@ def download_approved_artifact(
     fixed placeholder; every other byte is unchanged and stored bytes are
     never altered. ``X-TCKDB-Artifact-SHA256`` is the stored digest,
     ``X-TCKDB-Served-SHA256`` (and ``ETag``) the digest of the body, and
-    ``X-TCKDB-Masking`` names the rule or ``none``.
+    ``X-TCKDB-Masking`` names the rule or ``none``. The masked copy cannot
+    restore or re-deposit the record under its digest; keep the original.
 
     When that verification fails, this route does more than answer: it
     writes an ``artifact_integrity_event``, which hard-fails the owning

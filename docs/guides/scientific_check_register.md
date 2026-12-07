@@ -739,7 +739,7 @@ Checks whose guarantee is narrower than their name suggests.
 - `ck_artifact_integrity_event_verified_requires_matching_digest` (check on `artifact_integrity_event`)
   `finding <> 'verified' OR observed_sha256 = sha256`
 
-**Escape hatch.** Restore the object, or re-upload the original bytes under the same digest so a later verification supersedes the break.
+**Escape hatch.** Restore the object, or re-upload the original bytes under the same digest so a later verification supersedes the break (a Gaussian log downloaded from TCKDB is the masked copy and can do neither, so keep the original).
 
 ## Reproducibility
 
