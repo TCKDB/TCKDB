@@ -1165,6 +1165,8 @@ class ThermoAnalyticsRecord(TypedDict, total=False):
     phase: str | None
     reference_pressure_bar: float | None
     h298_kj_mol: float | None
+    enthalpy_reference_kind: str | None
+    thermodynamic_target_kind: str | None
     s298_j_mol_k: float | None
     enthalpy_formation_0k_kj_mol: float | None
     h298_uncertainty_kj_mol: float | None
