@@ -6,8 +6,8 @@ deposit. The result is appended with the check's outcome and code on the ``recor
 inputs are the ones the latest row was made from appends nothing.
 
 Only the checks whose own reading is a plain yes or no are run here: the wide basin, the isotope identity, the Gibbs
-point identity, and the comparison of a computed formation enthalpy and rate with the other calculation-backed values of
-its entry. The checks that report residuals without a tolerance, and those that need an explicit mapping or outside
+point identity, the comparison of a formation enthalpy at 0 K with the one at 298.15 K, and the comparison of a computed
+formation enthalpy and rate with the other calculation-backed values of its entry. The checks that report residuals without a tolerance, and those that need an explicit mapping or outside
 data, are run on request only.
 """
 
@@ -29,8 +29,9 @@ from app.db.models.common import ScientificCheckOutcome, SubmissionRecordType
 from app.db.models.geometry import Geometry
 from app.db.models.kinetics import Kinetics
 from app.db.models.species import ConformerGroup, SpeciesEntry
+from app.db.models.statmech import Statmech
 from app.db.models.thermo import Thermo, ThermoSourceCalculation
-from app.services.consistency import gibbs, isotope_identity, kinetics_outlier, thermo_outlier, wide_basin
+from app.services.consistency import formation_0k, gibbs, isotope_identity, kinetics_outlier, thermo_outlier, wide_basin
 from app.services.consistency.core import RUNNER_LOGIC_VERSION, AdvisoryResult, latest_recorded, record_result
 from app.services.consistency.engine import ConfigurationError
 from app.services.machine_review.context_hash import MachineReviewEvidenceContext, build_machine_review_context_hash
@@ -44,6 +45,7 @@ from app.services.machine_review.read_model import RecordMachineReview
 from app.services.machine_review.recipe import active_rubric
 from app.services.machine_review.schemas import MachineReviewStatus
 from app.services.trust.rubrics import (
+    FORMATION_0K_298K_CONSISTENCY,
     GIBBS_SELF_CONSISTENCY,
     ISOTOPE_IDENTITY_CONSISTENCY,
     KINETICS_OUTLIER_COMPARISON,
@@ -85,6 +87,17 @@ _ISOTOPE_LOAD = (
 
 _THERMO_OUTLIER_LOAD = (selectinload(Thermo.source_calculations).selectinload(ThermoSourceCalculation.calculation),)
 
+_FORMATION_0K_LOAD = (
+    selectinload(Thermo.species_entry).selectinload(SpeciesEntry.species),
+    selectinload(Thermo.statmech).options(
+        selectinload(Statmech.source_calculations),
+        selectinload(Statmech.electronic_levels),
+        selectinload(Statmech.torsions),
+        selectinload(Statmech.model_declaration),
+        selectinload(Statmech.frequency_scale_factor),
+    ),
+)
+
 _KINETICS_OUTLIER_LOAD = (
     selectinload(Kinetics.source_calculations),
     selectinload(Kinetics.plog_entries),
@@ -101,6 +114,13 @@ RECORD_CHECKS: dict[SubmissionRecordType, tuple[RecordCheck, ...]] = {
             THERMO_OUTLIER_COMPARISON,
             lambda record: thermo_outlier.compare_thermo_outlier(record),
             _THERMO_OUTLIER_LOAD,
+        ),
+        RecordCheck(
+            formation_0k.RUNNER,
+            Thermo,
+            FORMATION_0K_298K_CONSISTENCY,
+            lambda record: formation_0k.compare_formation_0k(record),
+            _FORMATION_0K_LOAD,
         ),
     ),
     T.kinetics: (
@@ -158,6 +178,18 @@ _REASONS: dict[str, dict[str, Outcome]] = {
         thermo_outlier.REFERENCE_NOT_STATED: (O.not_judged, thermo_outlier.REFERENCE_NOT_STATED),
         thermo_outlier.TARGET_NOT_STATED: (O.not_judged, thermo_outlier.TARGET_NOT_STATED),
     },
+    formation_0k.RUNNER: {
+        formation_0k.DISAGREE: (O.finding, formation_0k.DISAGREE),
+        formation_0k.AGREE: (O.passed, formation_0k.AGREE),
+        formation_0k.H298_ABSENT: (O.not_judged, formation_0k.H298_ABSENT),
+        formation_0k.H0_ABSENT: (O.not_judged, formation_0k.H0_ABSENT),
+        formation_0k.OUT_OF_SCOPE: (O.not_judged, formation_0k.OUT_OF_SCOPE),
+        formation_0k.REFERENCE_NOT_STATED: (O.not_judged, formation_0k.REFERENCE_NOT_STATED),
+        formation_0k.PHASE_NOT_GAS: (O.not_judged, formation_0k.PHASE_NOT_GAS),
+        formation_0k.ELEMENT_OUTSIDE_TABLE: (O.not_judged, formation_0k.ELEMENT_OUTSIDE_TABLE),
+        formation_0k.STATMECH_NOT_CITED: (O.not_judged, formation_0k.STATMECH_NOT_CITED),
+        formation_0k.INCREMENT_UNAVAILABLE: (O.not_judged, formation_0k.INCREMENT_UNAVAILABLE),
+    },
     kinetics_outlier.RUNNER: {
         kinetics_outlier.RATE_DIFFERS: (O.finding, kinetics_outlier.RATE_DIFFERS),
         kinetics_outlier.RATE_WITHIN_FACTOR: (O.passed, kinetics_outlier.RATE_WITHIN_FACTOR),
@@ -169,7 +201,7 @@ _REASONS: dict[str, dict[str, Outcome]] = {
 }
 
 #: The runners whose stored result is a summary finding with the figures beside it.
-_SUMMARISED = frozenset({thermo_outlier.RUNNER, kinetics_outlier.RUNNER})
+_SUMMARISED = frozenset({thermo_outlier.RUNNER, kinetics_outlier.RUNNER, formation_0k.RUNNER})
 
 #: A finding outranks agreement, and agreement outranks a record that was not judged.
 _RANK = {O.finding: 0, O.passed: 1, O.not_judged: 2}

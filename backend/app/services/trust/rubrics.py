@@ -3484,6 +3484,10 @@ WIDE_BASIN_CONSISTENCY = EvidenceRubric(
 THERMO_OUTLIER_COMPARISON = EvidenceRubric(
     name="thermo_outlier_comparison", version=1, record_type="thermo", checks=(),
 )
+# A thermo record's formation enthalpy at 0 K against its formation enthalpy at 298.15 K.
+FORMATION_0K_298K_CONSISTENCY = EvidenceRubric(
+    name="formation_0k_298k_consistency", version=1, record_type="thermo", checks=(),
+)
 # A computed rate coefficient against the other calculation-backed rates of its reaction entry.
 KINETICS_OUTLIER_COMPARISON = EvidenceRubric(
     name="kinetics_outlier_comparison", version=1, record_type="kinetics", checks=(),
@@ -3516,6 +3520,7 @@ for _rubric in (
     KIRCHHOFF_CONSISTENCY,
     WIDE_BASIN_CONSISTENCY,
     THERMO_OUTLIER_COMPARISON,
+    FORMATION_0K_298K_CONSISTENCY,
     KINETICS_OUTLIER_COMPARISON,
 ):
     RUBRICS.register(_rubric.name, _rubric.version, _rubric, current=True)

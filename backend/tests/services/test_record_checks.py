@@ -11,7 +11,7 @@ from app.db.models.record_machine_review import RecordMachineReviewRow
 from app.db.models.record_review import RecordReview
 from app.db.models.thermo import Thermo
 from app.schemas.reads.scientific_check_results import SCIENTIFIC_CHECK_MESSAGES
-from app.services.consistency import gibbs, isotope_identity, kinetics_outlier, thermo_outlier, wide_basin
+from app.services.consistency import formation_0k, gibbs, isotope_identity, kinetics_outlier, thermo_outlier, wide_basin
 from app.services.consistency.record_checks import RECORD_CHECKS, outcome_of, run_record_checks
 from app.services.evidence_basis_recheck import recheck_records
 from tests.services.scientific_read._backing import review_basis
@@ -155,6 +155,27 @@ def test_outcome_of_gibbs_reads_the_point_identity_flag():
     assert outcome_of(gibbs.RUNNER, [unjudged]) == (O.not_judged, "gibbs_point_identity_not_assessable")
 
 
+def formation_0k_codes():
+    return {
+        formation_0k.AGREE, formation_0k.DISAGREE, formation_0k.H298_ABSENT, formation_0k.H0_ABSENT,
+        formation_0k.OUT_OF_SCOPE, formation_0k.REFERENCE_NOT_STATED, formation_0k.PHASE_NOT_GAS,
+        formation_0k.ELEMENT_OUTSIDE_TABLE, formation_0k.STATMECH_NOT_CITED, formation_0k.INCREMENT_UNAVAILABLE,
+    }
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        (formation_0k.DISAGREE, O.finding),
+        (formation_0k.AGREE, O.passed),
+        *((reason, O.not_judged) for reason in formation_0k_codes() - {formation_0k.AGREE, formation_0k.DISAGREE}),
+    ],
+)
+def test_outcome_of_reads_the_summary_of_the_formation_0k_check(reason, expected):
+    element = {"part": "element", "element": "C", "reason": "ignored"}
+    assert outcome_of(formation_0k.RUNNER, [element, {"part": "summary", "reason": reason}]) == (expected, reason)
+
+
 def test_every_code_a_check_can_store_has_a_sentence():
     emitted = {
         "wide_basin", "all_defining_members_within_tolerance", "no_defining_member_not_judged",
@@ -169,10 +190,12 @@ def test_every_code_a_check_can_store_has_a_sentence():
         kinetics_outlier.RATE_DIFFERS, kinetics_outlier.RATE_WITHIN_FACTOR, kinetics_outlier.NO_OTHER_RATE,
         kinetics_outlier.NO_SHARED_TEMPERATURE, kinetics_outlier.RATE_NOT_EVALUABLE,
         kinetics_outlier.RECORD_NOT_CALCULATION_BACKED,
+        *formation_0k_codes(),
     }
     assert emitted <= set(SCIENTIFIC_CHECK_MESSAGES)
     assert {spec.runner for specs in RECORD_CHECKS.values() for spec in specs} == {
         gibbs.RUNNER, isotope_identity.RUNNER, wide_basin.RUNNER, thermo_outlier.RUNNER, kinetics_outlier.RUNNER,
+        formation_0k.RUNNER,
     }
 
 
