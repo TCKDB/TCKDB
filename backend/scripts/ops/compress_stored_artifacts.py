@@ -10,8 +10,8 @@ and what it would convert. ``--apply`` converts; on a database whose name is not
 
     python backend/scripts/ops/compress_stored_artifacts.py                  # dry run
     python backend/scripts/ops/compress_stored_artifacts.py --apply --i-know-this-is-deployed
-    python backend/scripts/ops/compress_stored_artifacts.py --apply --limit 100
-    python backend/scripts/ops/compress_stored_artifacts.py --to-raw --apply
+    python backend/scripts/ops/compress_stored_artifacts.py --apply --i-know-this-is-deployed --limit 100
+    python backend/scripts/ops/compress_stored_artifacts.py --to-raw --apply --i-know-this-is-deployed
 
 For each digest the compressed object is written beside the raw one and read back; it must decompress to the original
 SHA-256. Only then are the database rows switched, and only after that is the raw object deleted. Every committed row
@@ -108,7 +108,7 @@ def run(
                 with session_factory() as session:
                     with session.begin():
                         compression.enqueue(session, sha)
-                outcome = compression.compact_digest(
+                outcome = compression.compact_claimed(
                     sha, session_factory=session_factory, client=client, bucket=bucket
                 )
         except Exception as exc:  # one object's trouble must not stop the rest

@@ -10,7 +10,7 @@ from tests.db._migration_chain import script_directory
 from tests.db._resonance_seed import _alembic, _entry, _species, scratch_database
 
 REVISION = "a3f7c1e9b5d2"
-PREVIOUS = "e4a9c2d7b185"
+PREVIOUS = "f7b3d1a8c2e5"
 
 
 @pytest.fixture

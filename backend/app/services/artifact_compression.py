@@ -173,7 +173,18 @@ def _verified_zstd_length(client, bucket: str, sha256: str, raw_bytes: int) -> i
     return _object_length(client, bucket, stored_object_key(sha256, ArtifactStorageEncoding.zstd))
 
 
-def _record_source_break(sha256: str, finding, detail: str, session_factory, *, observed_sha256=None, observed_bytes=None, expected_bytes=None, client=None, bucket=None) -> None:
+def _record_source_break(
+    sha256: str,
+    finding,
+    detail: str,
+    session_factory,
+    *,
+    observed_sha256=None,
+    observed_bytes=None,
+    expected_bytes=None,
+    client=None,
+    bucket=None,
+) -> None:
     from app.services.artifact_integrity import record_integrity_observation
 
     record_integrity_observation(
@@ -203,8 +214,13 @@ def _write_zstd(
                 f"Artifact storage read failed for sha={sha256}: {type(exc).__name__}: {exc}"
             ) from exc
         _record_source_break(
-            sha256, ArtifactIntegrityFinding.object_missing, "raw object absent at compression",
-            session_factory, expected_bytes=raw_bytes, client=client, bucket=bucket,
+            sha256,
+            ArtifactIntegrityFinding.object_missing,
+            "raw object absent at compression",
+            session_factory,
+            expected_bytes=raw_bytes,
+            client=client,
+            bucket=bucket,
         )
         return CompactionOutcome.source_missing
     except BotoCoreError as exc:
@@ -228,9 +244,15 @@ def _write_zstd(
                 else ArtifactIntegrityFinding.size_mismatch
             )
             _record_source_break(
-                sha256, finding, "raw object does not match its digest at compression", session_factory,
-                observed_sha256=reader.hexdigest(), observed_bytes=reader.bytes_read,
-                expected_bytes=raw_bytes, client=client, bucket=bucket,
+                sha256,
+                finding,
+                "raw object does not match its digest at compression",
+                session_factory,
+                observed_sha256=reader.hexdigest(),
+                observed_bytes=reader.bytes_read,
+                expected_bytes=raw_bytes,
+                client=client,
+                bucket=bucket,
             )
             return CompactionOutcome.source_corrupt
         compressed.seek(0)
@@ -253,9 +275,7 @@ def _has_rows(session: Session, sha256: str, encoding: ArtifactStorageEncoding) 
     return bool(
         session.scalar(
             select(
-                exists().where(
-                    CalculationArtifact.sha256 == sha256, CalculationArtifact.storage_encoding == encoding
-                )
+                exists().where(CalculationArtifact.sha256 == sha256, CalculationArtifact.storage_encoding == encoding)
             )
         )
     )
@@ -272,9 +292,7 @@ def _finish(sha256: str, *, client, bucket: str, session_factory: SessionFactory
                 return CompactionOutcome.deferred
             if _has_rows(session, sha256, ArtifactStorageEncoding.identity):
                 return CompactionOutcome.deferred
-            referenced_elsewhere = session.scalar(
-                select(exists().where(ExternalSourceRecord.content_sha256 == sha256))
-            )
+            referenced_elsewhere = session.scalar(select(exists().where(ExternalSourceRecord.content_sha256 == sha256)))
             removed = False
             raw_key = stored_object_key(sha256, ArtifactStorageEncoding.identity)
             if _has_rows(session, sha256, ArtifactStorageEncoding.zstd) and not referenced_elsewhere:
@@ -313,9 +331,7 @@ def compact_digest(
 
     stored_bytes: int | CompactionOutcome | None = _verified_zstd_length(client, bucket, sha256, raw_bytes)
     if stored_bytes is None:
-        stored_bytes = _write_zstd(
-            sha256, raw_bytes, client=client, bucket=bucket, session_factory=session_factory
-        )
+        stored_bytes = _write_zstd(sha256, raw_bytes, client=client, bucket=bucket, session_factory=session_factory)
     if isinstance(stored_bytes, CompactionOutcome):
         return stored_bytes
 
@@ -349,14 +365,27 @@ def _raw_digest(client, bucket: str, sha256: str) -> tuple[str, int] | None:
     return reader.hexdigest(), reader.bytes_read
 
 
-def _write_raw(sha256: str, raw_bytes: int, *, client, bucket: str) -> bool:
-    """Decompress the ``.zst`` object into the raw key and verify it reads back; ``False`` if the source is unsound."""
+@dataclass(frozen=True)
+class _SourceBreak:
+    finding: ArtifactIntegrityFinding
+    observed_sha256: str | None = None
+    observed_bytes: int | None = None
+
+
+def _stored_object_digest(client, bucket: str, key: str) -> tuple[str, int]:
+    reader = _HashingReader(client.get_object(Bucket=bucket, Key=key)["Body"])
+    reader.drain()
+    return reader.hexdigest(), reader.bytes_read
+
+
+def _write_raw(sha256: str, raw_bytes: int, *, client, bucket: str) -> _SourceBreak | None:
+    """Decompress the ``.zst`` object into the raw key and verify it reads back; why it failed, else ``None``."""
     key = stored_object_key(sha256, ArtifactStorageEncoding.zstd)
     try:
         body = client.get_object(Bucket=bucket, Key=key)["Body"]
     except ClientError as exc:
         if _missing(exc):
-            return False
+            return _SourceBreak(ArtifactIntegrityFinding.object_missing)
         raise
     digest = hashlib.sha256()
     length = 0
@@ -368,16 +397,24 @@ def _write_raw(sha256: str, raw_bytes: int, *, client, bucket: str) -> bool:
                 length += len(chunk)
                 raw.write(chunk)
                 if length > artifact_storage.MAX_ARTIFACT_BYTES:
-                    return False
+                    break
         except zstandard.ZstdError:
-            return False
-        if (digest.hexdigest(), length) != (sha256, raw_bytes):
-            return False
+            observed, size = _stored_object_digest(client, bucket, key)
+            return _SourceBreak(ArtifactIntegrityFinding.digest_mismatch, observed, size)
+        if digest.hexdigest() != sha256:
+            return _SourceBreak(ArtifactIntegrityFinding.digest_mismatch, digest.hexdigest(), length)
+        if length != raw_bytes:
+            return _SourceBreak(ArtifactIntegrityFinding.size_mismatch, digest.hexdigest(), length)
         raw.seek(0)
         put_stored_object(
             raw, sha256, encoding=ArtifactStorageEncoding.identity, size=length, client=client, bucket=bucket
         )
-    return _raw_digest(client, bucket, sha256) == (sha256, raw_bytes)
+    written = _raw_digest(client, bucket, sha256)
+    if written is None:
+        return _SourceBreak(ArtifactIntegrityFinding.object_missing)
+    if written != (sha256, raw_bytes):
+        return _SourceBreak(ArtifactIntegrityFinding.digest_mismatch, written[0], written[1])
+    return None
 
 
 def expand_digest(
@@ -399,14 +436,22 @@ def expand_digest(
         )
     if raw_bytes is None:
         return CompactionOutcome.nothing_to_do
-    if _raw_digest(client, bucket, sha256) != (sha256, raw_bytes) and not _write_raw(
-        sha256, raw_bytes, client=client, bucket=bucket
-    ):
-        _record_source_break(
-            sha256, ArtifactIntegrityFinding.digest_mismatch, "compressed object unsound at expansion",
-            session_factory, expected_bytes=raw_bytes, client=client, bucket=bucket,
-        )
-        return CompactionOutcome.source_corrupt
+    if _raw_digest(client, bucket, sha256) != (sha256, raw_bytes):
+        broken = _write_raw(sha256, raw_bytes, client=client, bucket=bucket)
+        if broken is not None:
+            _record_source_break(
+                sha256,
+                broken.finding,
+                "compressed object unsound at expansion",
+                session_factory,
+                observed_sha256=broken.observed_sha256,
+                observed_bytes=broken.observed_bytes,
+                expected_bytes=raw_bytes,
+                client=client,
+                bucket=bucket,
+            )
+            missing = broken.finding is ArtifactIntegrityFinding.object_missing
+            return CompactionOutcome.source_missing if missing else CompactionOutcome.source_corrupt
     with session_factory() as session:
         with session.begin():
             session.execute(
@@ -434,6 +479,17 @@ def _try_claim(session: Session, sha256: str) -> bool:
     return bool(
         session.scalar(text("SELECT pg_try_advisory_xact_lock(:a, :b)"), {"a": _CLAIM_LOCK_NAMESPACE, "b": second})
     )
+
+
+def compact_claimed(
+    sha256: str, *, session_factory: SessionFactory, client=None, bucket: str | None = None
+) -> CompactionOutcome:
+    """:func:`compact_digest` under the worker's claim; ``deferred`` while a worker holds the digest."""
+    with session_factory() as claim:
+        with claim.begin():
+            if not _try_claim(claim, sha256):
+                return CompactionOutcome.deferred
+            return compact_digest(sha256, session_factory=session_factory, client=client, bucket=bucket)
 
 
 @dataclass(frozen=True)

@@ -12,8 +12,8 @@ import pytest
 from sqlalchemy import select
 
 from app.db.models.artifact_compression_queue import ArtifactCompressionQueue
-from app.db.models.calculation import CalculationArtifact
-from app.db.models.common import ArtifactKind, ArtifactStorageEncoding
+from app.db.models.calculation import ArtifactIntegrityEvent, CalculationArtifact
+from app.db.models.common import ArtifactIntegrityFinding, ArtifactKind, ArtifactStorageEncoding
 from app.schemas.fragments.artifact import ArtifactIn
 from app.services import artifact_compression as compression
 from app.services import artifact_storage
@@ -198,7 +198,9 @@ def _in_raw_delete(world, patch) -> None:
     world.store.before_write = before
 
 
-@pytest.mark.parametrize("interrupt", [_after_put, _after_flip, _in_raw_delete], ids=["after_put", "after_flip", "in_delete"])
+@pytest.mark.parametrize(
+    "interrupt", [_after_put, _after_flip, _in_raw_delete], ids=["after_put", "after_flip", "in_delete"]
+)
 def test_an_interrupted_run_leaves_every_row_readable_and_a_rerun_finishes(world, monkeypatch, interrupt) -> None:
     rows = _legacy(world)
     with monkeypatch.context() as patch:
@@ -253,6 +255,56 @@ def test_to_raw_reverses_a_converted_store_and_dry_run_writes_nothing(world) -> 
         world.session.refresh(row)
         assert row.storage_encoding is IDENTITY and row.stored_bytes is None
     assert not any(key.endswith(".zst") for key in world.store.buckets[BUCKET])
+    _every_row_reads(world, rows)
+
+
+def _events(world, sha256: str) -> list[ArtifactIntegrityEvent]:
+    return list(world.session.scalars(select(ArtifactIntegrityEvent).where(ArtifactIntegrityEvent.sha256 == sha256)))
+
+
+def test_to_raw_records_a_damaged_compressed_object(world) -> None:
+    rows = _legacy(world)
+    _run(world, apply=True, to_raw=False)
+    key = stored_object_key(rows[2].sha256, ZSTD)
+    damaged = bytearray(world.store.buckets[BUCKET][key])
+    damaged[len(damaged) // 2] ^= 0xFF
+    world.store.buckets[BUCKET][key] = bytes(damaged)
+
+    code, lines = _run(world, apply=True, to_raw=True)
+
+    assert code == 1
+    assert any(f"source_corrupt {rows[2].sha256}" in line for line in lines)
+    (event,) = _events(world, rows[2].sha256)
+    assert event.finding in (ArtifactIntegrityFinding.digest_mismatch, ArtifactIntegrityFinding.size_mismatch)
+    assert event.observed_sha256 is not None and event.observed_sha256 != rows[2].sha256
+    world.session.refresh(rows[2])
+    assert rows[2].storage_encoding is ZSTD
+
+
+def test_to_raw_records_a_missing_compressed_object_as_missing(world) -> None:
+    rows = _legacy(world)
+    _run(world, apply=True, to_raw=False)
+    del world.store.buckets[BUCKET][stored_object_key(rows[2].sha256, ZSTD)]
+
+    code, lines = _run(world, apply=True, to_raw=True)
+
+    assert code == 1
+    assert any(f"source_missing {rows[2].sha256}" in line for line in lines)
+    (event,) = _events(world, rows[2].sha256)
+    assert event.finding is ArtifactIntegrityFinding.object_missing
+    assert event.observed_sha256 is None
+
+
+def test_a_digest_a_worker_has_claimed_is_left_to_the_worker(world, monkeypatch) -> None:
+    rows = _legacy(world)
+    before = _snapshot(world)
+    monkeypatch.setattr(compression, "_try_claim", lambda session, sha256: False)
+
+    code, lines = _run(world, apply=True, to_raw=False)
+
+    assert code == 0
+    assert sum("deferred" in line for line in lines) == 2
+    assert _snapshot(world)[1] == before[1]
     _every_row_reads(world, rows)
 
 
