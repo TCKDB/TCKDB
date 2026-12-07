@@ -130,7 +130,8 @@ describe("RouteFocus with a #fragment", () => {
         const user = userEvent.setup()
         render(<Harness />)
         await user.click(screen.getByRole("link", { name: "to b" }))
-        expect(await screen.findByRole("heading", { name: "Page B" })).toHaveFocus()
+        const heading = await screen.findByRole("heading", { name: "Page B" })
+        await waitFor(() => expect(heading).toHaveFocus())
     })
 })
 

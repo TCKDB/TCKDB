@@ -460,7 +460,7 @@ describe("LevelOfTheoryPage: the real per-LOT record page", () => {
         expect(crumb.querySelector("[aria-current='page']")?.textContent).toBe("CCSD(T)/cc-pCVTZ")
         expect(document.body.textContent).not.toContain("core=all_electron")
         expect(screen.getByText("Core treatment").nextElementSibling).toHaveTextContent("all electron")
-        expect(document.title).toContain("CCSD(T)/cc-pCVTZ · all electron")
+        await waitFor(() => expect(document.title).toContain("CCSD(T)/cc-pCVTZ · all electron"))
     })
 
     it("states the qualifiers under the heading so levels with one method and basis do not read alike, and nothing when there are none", async () => {

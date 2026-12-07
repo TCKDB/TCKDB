@@ -622,6 +622,8 @@ describe("CalculationDetailPage", () => {
         expect(screen.getByText("Literature", { selector: "dt" })).toBeVisible() // the fixture reached the page
         expect(screen.getByText(/Title not verified/)).toBeVisible()
         expect(document.body.innerHTML).not.toContain("DEPOSITOR_SENTINEL")
+        // Wait for the loaded title first: the guard below says nothing while the loading title is still showing.
+        await waitFor(() => expect(document.title).toBe("Frequency calculation · Calculation · TCKDB"))
         expect(document.title).not.toContain("DEPOSITOR_SENTINEL")
     })
 
