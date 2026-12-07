@@ -1695,14 +1695,17 @@ _FIT_ERROR_NOT_COMPUTED_WHY = {
 
 
 def _fit_error_not_computed(context: Mapping[str, Any]) -> str | None:
-    why = _FIT_ERROR_NOT_COMPUTED_WHY.get(context.get("reason")) if isinstance(context.get("reason"), str) else None
+    reason = _token(context.get("reason"), frozenset(_FIT_ERROR_NOT_COMPUTED_WHY))
+    if reason is None:
+        return None
+    why = _FIT_ERROR_NOT_COMPUTED_WHY[reason]
     if why is None:
         return None
     sentence = (
         f"The error of this fit against the table of its determination was not computed: {why}. "
     )
     count, minimum = _int(context.get("points_in_range")), _int(context.get("minimum"))
-    if context.get("reason") == "too_few_points" and count is not None and minimum is not None:
+    if reason == "too_few_points" and count is not None and minimum is not None:
         sentence += f"{_count(count, 'point lies', 'points lie')} inside its range and at least {minimum} are needed. "
     return sentence + "The fit and the table are stored as deposited and no fit error is stored for it."
 
