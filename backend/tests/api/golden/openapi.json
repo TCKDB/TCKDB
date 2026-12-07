@@ -70069,6 +70069,16 @@
             ],
             "title": "Enthalpy Formation 0K Uncertainty Kj Mol"
           },
+          "enthalpy_reference_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnthalpyReferenceKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "h298_kj_mol": {
             "anyOf": [
               {
@@ -70179,6 +70189,16 @@
           "thermo_ref": {
             "title": "Thermo Ref",
             "type": "string"
+          },
+          "thermodynamic_target_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThermoTargetKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tmax_k": {
             "anyOf": [
@@ -100801,6 +100821,7 @@
             }
           },
           {
+            "description": "Inclusive bound on h298_kj_mol. Matches only records that declare enthalpy_reference_kind formation_298k; a record with no declared reference is left out of a range-filtered result.",
             "in": "query",
             "name": "h298_min_kj_mol",
             "required": false,
@@ -100813,10 +100834,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Inclusive bound on h298_kj_mol. Matches only records that declare enthalpy_reference_kind formation_298k; a record with no declared reference is left out of a range-filtered result.",
               "title": "H298 Min Kj Mol"
             }
           },
           {
+            "description": "Inclusive bound on h298_kj_mol. Matches only records that declare enthalpy_reference_kind formation_298k; a record with no declared reference is left out of a range-filtered result.",
             "in": "query",
             "name": "h298_max_kj_mol",
             "required": false,
@@ -100829,6 +100852,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Inclusive bound on h298_kj_mol. Matches only records that declare enthalpy_reference_kind formation_298k; a record with no declared reference is left out of a range-filtered result.",
               "title": "H298 Max Kj Mol"
             }
           },

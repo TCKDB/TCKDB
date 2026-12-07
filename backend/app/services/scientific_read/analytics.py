@@ -65,7 +65,7 @@ from app.db.models.calculation import (
     CalculationSPResult,
     CalculationWavefunctionDiagnostic,
 )
-from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import EnthalpyReferenceKind, RecordReviewStatus, SubmissionRecordType
 from app.db.models.kinetics import Kinetics, KineticsInterpretationAssignment
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.reaction import ReactionEntry
@@ -696,6 +696,9 @@ def search_thermo_analytics(
     stmt = _between(
         stmt, Thermo.h298_kj_mol, request.h298_min_kj_mol, request.h298_max_kj_mol
     )
+    if request.h298_min_kj_mol is not None or request.h298_max_kj_mol is not None:
+        # h298 is comparable across rows only under a declared formation reference.
+        stmt = stmt.where(Thermo.enthalpy_reference_kind == EnthalpyReferenceKind.formation_298k)
     stmt = _between(
         stmt, Thermo.s298_j_mol_k, request.s298_min_j_mol_k, request.s298_max_j_mol_k
     )
@@ -781,6 +784,8 @@ def _project_thermo(session: Session, page: _Page) -> list[ThermoAnalyticsRecord
             Thermo.phase,
             Thermo.reference_pressure_bar,
             Thermo.h298_kj_mol,
+            Thermo.enthalpy_reference_kind,
+            Thermo.thermodynamic_target_kind,
             Thermo.s298_j_mol_k,
             Thermo.enthalpy_formation_0k_kj_mol,
             Thermo.h298_uncertainty_kj_mol,
@@ -807,6 +812,8 @@ def _project_thermo(session: Session, page: _Page) -> list[ThermoAnalyticsRecord
             phase=row.phase,
             reference_pressure_bar=row.reference_pressure_bar,
             h298_kj_mol=row.h298_kj_mol,
+            enthalpy_reference_kind=row.enthalpy_reference_kind,
+            thermodynamic_target_kind=row.thermodynamic_target_kind,
             s298_j_mol_k=row.s298_j_mol_k,
             enthalpy_formation_0k_kj_mol=row.enthalpy_formation_0k_kj_mol,
             h298_uncertainty_kj_mol=row.h298_uncertainty_kj_mol,

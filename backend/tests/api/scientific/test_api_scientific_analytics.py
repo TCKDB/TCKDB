@@ -155,6 +155,21 @@ def thermo_corpus(db_session):
 
 
 @pytest.fixture
+def undeclared_thermo(db_session, thermo_corpus):
+    """A third thermo row that states neither an enthalpy reference nor a target."""
+    row = make_thermo_scalar(
+        db_session,
+        species_entry=thermo_corpus["cold"].species_entry,
+        h298_kj_mol=-300.0,
+        s298_j_mol_k=100.0,
+        thermodynamic_target_kind=None,
+    )
+    row.enthalpy_reference_kind = None
+    db_session.flush()
+    return row
+
+
+@pytest.fixture
 def statmech_corpus(db_session):
     """Two statmech records differing on symmetry, rotor and child rows."""
     entry = _entry(db_session)
@@ -341,6 +356,66 @@ def test_thermo_numeric_ranges(client, thermo_corpus):
         "&enthalpy_formation_0k_max_kj_mol=-200"
     ).json()
     assert _refs(body, "thermo_ref") == [thermo_corpus["cold"].public_ref]
+
+
+def test_thermo_records_carry_the_enthalpy_reference_and_target(client, thermo_corpus):
+    body = client.get(f"{THERMO}?h298_max_kj_mol=0").json()
+    (record,) = body["records"]
+    assert record["enthalpy_reference_kind"] == "formation_298k"
+    assert record["thermodynamic_target_kind"] == "equilibrium_ensemble"
+
+
+def test_unfiltered_thermo_lists_an_undeclared_record_with_null_reference(
+    client, thermo_corpus, undeclared_thermo
+):
+    body = client.get(THERMO).json()
+    by_ref = {r["thermo_ref"]: r for r in body["records"]}
+    record = by_ref[undeclared_thermo.public_ref]
+    assert "enthalpy_reference_kind" in record
+    assert "thermodynamic_target_kind" in record
+    assert record["enthalpy_reference_kind"] is None
+    assert record["thermodynamic_target_kind"] is None
+    assert record["h298_kj_mol"] == -300.0
+
+
+@pytest.mark.parametrize(
+    "query, expected",
+    [
+        ("h298_max_kj_mol=0", ["cold"]),
+        ("h298_min_kj_mol=-1000", ["cold", "hot"]),
+        ("h298_min_kj_mol=-1000&h298_max_kj_mol=1000", ["cold", "hot"]),
+    ],
+)
+def test_h298_range_leaves_out_an_undeclared_record(
+    client, thermo_corpus, undeclared_thermo, query, expected
+):
+    body = client.get(f"{THERMO}?{query}").json()
+    assert sorted(_refs(body, "thermo_ref")) == sorted(
+        thermo_corpus[name].public_ref for name in expected
+    )
+
+
+def test_other_thermo_ranges_still_match_an_undeclared_record(
+    client, thermo_corpus, undeclared_thermo
+):
+    body = client.get(f"{THERMO}?s298_max_j_mol_k=120").json()
+    assert _refs(body, "thermo_ref") == [undeclared_thermo.public_ref]
+
+    undeclared_thermo.enthalpy_formation_0k_kj_mol = -310.0
+    undeclared_thermo.h298_uncertainty_kj_mol = 0.5
+    body = client.get(
+        f"{THERMO}?enthalpy_formation_0k_max_kj_mol=-305"
+        "&h298_uncertainty_max_kj_mol=1"
+    ).json()
+    assert _refs(body, "thermo_ref") == [undeclared_thermo.public_ref]
+
+
+def test_h298_range_parameters_describe_the_exclusion(client):
+    parameters = client.get("/openapi.json").json()["paths"][THERMO]["get"]["parameters"]
+    described = {p["name"]: p.get("description", "") for p in parameters}
+    for name in ("h298_min_kj_mol", "h298_max_kj_mol"):
+        assert "formation_298k" in described[name], name
+        assert "no declared reference" in described[name], name
 
 
 def test_thermo_state_filters(client, thermo_corpus):
