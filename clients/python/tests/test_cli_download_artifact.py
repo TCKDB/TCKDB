@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tckdb_client import cli
+from tckdb_client import DownloadedArtifact, cli
 from tckdb_client.errors import TCKDBConnectionError, TCKDBHTTPError
 
 PAYLOAD = b"Gaussian 16 output, verbatim\n"
@@ -39,9 +39,9 @@ class _FakeClient:
         self.asked: list[str] = []
         _FakeClient.last = self
 
-    def download_artifact(self, sha256: str) -> bytes:
+    def download_artifact_with_digests(self, sha256: str) -> DownloadedArtifact:
         self.asked.append(sha256)
-        return PAYLOAD
+        return DownloadedArtifact(content=PAYLOAD, original_sha256=None, served_sha256=None, masking=None)
 
 
 @pytest.fixture
@@ -86,8 +86,8 @@ def test_a_digest_mismatch_is_refused_and_nothing_is_written(
     lands on disk under a name asserting a digest it does not have.
     """
     class _WrongBytes(_FakeClient):
-        def download_artifact(self, sha256: str) -> bytes:
-            return b"not the bytes you asked for"
+        def download_artifact_with_digests(self, sha256: str) -> DownloadedArtifact:
+            return DownloadedArtifact(b"not the bytes you asked for", None, None, None)
 
     monkeypatch.setattr(cli, "TCKDBClient", _WrongBytes)
     out = tmp_path / "job.log"
@@ -97,6 +97,61 @@ def test_a_digest_mismatch_is_refused_and_nothing_is_written(
     assert rc == cli.EXIT_FAILURES
     assert "digest mismatch" in capsys.readouterr().err
     assert not out.exists()
+
+
+MASKED = b"Gaussian 16 output, timing <masked>\n"
+MASKED_DIGEST = hashlib.sha256(MASKED).hexdigest()
+
+
+def _serving(content, *, original=DIGEST, served=None, masking=None):
+    class _Serving(_FakeClient):
+        def download_artifact_with_digests(self, sha256: str) -> DownloadedArtifact:
+            return DownloadedArtifact(content, original, served, masking)
+
+    return _Serving
+
+
+def test_writes_a_masked_log_whose_body_matches_the_served_digest(monkeypatch, fake_client, tmp_path, capsys):
+    monkeypatch.setattr(cli, "TCKDBClient", _serving(MASKED, served=MASKED_DIGEST, masking="gaussian_timing; version=1"))
+    out = tmp_path / "job.log"
+
+    rc = cli.main_tckdb(["download", "artifact", DIGEST, "-o", str(out)])
+
+    assert rc == cli.EXIT_OK
+    assert out.read_bytes() == MASKED
+    assert "masked" in capsys.readouterr().err
+
+
+def test_refuses_a_body_that_does_not_match_the_served_digest(monkeypatch, fake_client, tmp_path, capsys):
+    monkeypatch.setattr(
+        cli, "TCKDBClient", _serving(b"altered in transit", served=MASKED_DIGEST, masking="gaussian_timing; version=1")
+    )
+    out = tmp_path / "job.log"
+
+    assert cli.main_tckdb(["download", "artifact", DIGEST, "-o", str(out)]) == cli.EXIT_FAILURES
+    assert "digest mismatch" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_refuses_a_masked_body_that_states_no_served_digest(monkeypatch, fake_client, tmp_path):
+    monkeypatch.setattr(cli, "TCKDBClient", _serving(MASKED, masking="gaussian_timing; version=1"))
+    assert cli.main_tckdb(["download", "artifact", DIGEST, "-o", str(tmp_path / "x")]) == cli.EXIT_FAILURES
+
+
+def test_refuses_a_record_digest_that_is_not_the_one_asked_for(monkeypatch, fake_client, tmp_path):
+    monkeypatch.setattr(cli, "TCKDBClient", _serving(PAYLOAD, original="f" * 64, served=DIGEST))
+    assert cli.main_tckdb(["download", "artifact", DIGEST, "-o", str(tmp_path / "x")]) == cli.EXIT_FAILURES
+
+
+def test_an_unmasked_body_is_checked_against_the_digest_asked_for(monkeypatch, fake_client, tmp_path):
+    monkeypatch.setattr(cli, "TCKDBClient", _serving(b"other bytes", served=hashlib.sha256(b"other bytes").hexdigest()))
+    assert cli.main_tckdb(["download", "artifact", DIGEST, "-o", str(tmp_path / "x")]) == cli.EXIT_FAILURES
+
+
+def test_falls_back_to_the_requested_digest_without_headers(fake_client, tmp_path):
+    out = tmp_path / "job.log"
+    assert cli.main_tckdb(["download", "artifact", DIGEST, "-o", str(out)]) == cli.EXIT_OK
+    assert out.read_bytes() == PAYLOAD
 
 
 def test_it_will_not_clobber_an_existing_file_without_force(
@@ -143,7 +198,7 @@ def test_an_unreadable_artifact_exits_not_found_and_says_why(
     fake_client, monkeypatch, tmp_path, capsys
 ):
     class _NotFound(_FakeClient):
-        def download_artifact(self, sha256: str) -> bytes:
+        def download_artifact_with_digests(self, sha256: str) -> DownloadedArtifact:
             raise TCKDBHTTPError("404", status_code=404)
 
     monkeypatch.setattr(cli, "TCKDBClient", _NotFound)
@@ -161,7 +216,7 @@ def test_a_connection_failure_is_a_plain_failure(
     fake_client, monkeypatch, tmp_path, capsys
 ):
     class _Down(_FakeClient):
-        def download_artifact(self, sha256: str) -> bytes:
+        def download_artifact_with_digests(self, sha256: str) -> DownloadedArtifact:
             raise TCKDBConnectionError("connection refused")
 
     monkeypatch.setattr(cli, "TCKDBClient", _Down)

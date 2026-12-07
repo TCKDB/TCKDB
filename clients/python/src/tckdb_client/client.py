@@ -550,6 +550,23 @@ class ArtifactUploadBatchResult:
 
 
 @dataclass(frozen=True)
+class DownloadedArtifact:
+    """An artifact download with the digests the server states for it.
+
+    ``original_sha256`` is the stored record's digest (the one asked for);
+    ``served_sha256`` is the digest of ``content``, which differs when the
+    server replaced values in the file (``masking`` names the rule, e.g.
+    ``gaussian_timing; version=1``). Each is ``None`` when the server did not
+    state it (an older server serves the stored bytes unchanged).
+    """
+
+    content: bytes
+    original_sha256: str | None
+    served_sha256: str | None
+    masking: str | None
+
+
+@dataclass(frozen=True)
 class TCKDBResponse:
     """Lightweight wrapper exposing status, headers, JSON, and replay flag.
 
@@ -771,6 +788,29 @@ class TCKDBClient:
         authenticated: bool = False,
         refuse_html: bool = False,
     ) -> bytes:
+        """Return only the body of :meth:`_request_raw_response`."""
+
+        return self._request_raw_response(
+            method,
+            path,
+            json=json,
+            params=params,
+            accept=accept,
+            authenticated=authenticated,
+            refuse_html=refuse_html,
+        )[0]
+
+    def _request_raw_response(
+        self,
+        method: str,
+        path: str,
+        *,
+        json: Any = None,
+        params: Mapping[str, Any] | None = None,
+        accept: str = "application/octet-stream",
+        authenticated: bool = False,
+        refuse_html: bool = False,
+    ) -> tuple[bytes, httpx.Headers]:
         """Perform a request whose body is *not* JSON and return it verbatim.
 
         Artifact downloads and the Chemkin export return opaque bytes.
@@ -799,7 +839,7 @@ class TCKDBClient:
         if response.is_success:
             if refuse_html and _is_html(response):
                 raise _unexpected_response_error(response, self._base_url)
-            return response.content
+            return response.content, response.headers
         parsed: Any = None
         text: str | None = None
         try:
@@ -5315,19 +5355,38 @@ class TCKDBClient:
     ) -> bytes:
         """``GET /scientific/artifacts/{sha256}/download`` — the raw file.
 
-        Returns the bytes untouched. Artifacts are content-addressed, so
-        the caller can verify what it received against the digest it
-        asked for. A file whose owning record is not approved answers
-        403 ``artifact_not_approved``.
+        Returns the body as served. A Gaussian output log has its timing
+        values replaced by a fixed placeholder, so its digest differs from
+        the one asked for; :meth:`download_artifact_with_digests` returns the
+        digests the server states. Every other file is returned untouched and
+        hashes to the digest asked for.
+        """
+
+        return self.download_artifact_with_digests(sha256, profile=profile).content
+
+    def download_artifact_with_digests(
+        self, sha256: str, *, profile: str | None = None
+    ) -> DownloadedArtifact:
+        """``GET /scientific/artifacts/{sha256}/download`` with the stated digests.
+
+        ``served_sha256`` is what ``content`` should hash to; it equals
+        ``original_sha256`` unless ``masking`` is set.
         """
 
         digest = sha256.strip() if isinstance(sha256, str) else ""
         if not digest:
             raise ValueError("sha256 must be a non-empty content digest.")
-        return self._request_raw(
+        content, headers = self._request_raw_response(
             "GET",
             f"/scientific/artifacts/{digest}/download",
             params={"profile": profile},
+        )
+        masking = headers.get("X-TCKDB-Masking")
+        return DownloadedArtifact(
+            content=content,
+            original_sha256=headers.get("X-TCKDB-Artifact-SHA256"),
+            served_sha256=headers.get("X-TCKDB-Served-SHA256"),
+            masking=None if masking in (None, "none") else masking,
         )
 
     # ------------------------------------------------------------------

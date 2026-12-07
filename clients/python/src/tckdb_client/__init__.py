@@ -5,6 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 from tckdb_client.client import (
     ArtifactUploadBatchResult,
     TCKDBClient,
+    DownloadedArtifact,
     TCKDBResponse,
     UPLOAD_ENDPOINTS,
 )
@@ -180,6 +181,7 @@ __all__ = [
     "TransitionStateEvidenceSelectionRequest",
     "ArtifactUploadBatchResult",
     "TCKDBClient",
+    "DownloadedArtifact",
     "TCKDBResponse",
     "UPLOAD_ENDPOINTS",
     "TCKDBError",
