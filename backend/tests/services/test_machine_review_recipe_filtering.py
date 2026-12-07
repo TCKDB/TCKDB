@@ -93,7 +93,7 @@ _OWNER_SCOPED_REVIEWER_RECIPES = {
 #: What each scientific-check runner must store: exactly its own rubric.
 _ADVISORY_RECIPES = {
     (thermo_check.RUNNER, THERMO_CONSISTENCY): VersionRef(name="thermo_consistency", version=1),
-    (kinetics.RUNNER, THERMO_KINETICS_CONSISTENCY): VersionRef(name="thermo_kinetics_consistency", version=1),
+    (kinetics.RUNNER, THERMO_KINETICS_CONSISTENCY): VersionRef(name="thermo_kinetics_consistency", version=2),
     (gibbs.RUNNER, GIBBS_SELF_CONSISTENCY): VersionRef(name="gibbs_self_consistency", version=1),
     (hess.RUNNER, HESS_CONSISTENCY): VersionRef(name="hess_consistency", version=1),
     (isotope_identity.RUNNER, ISOTOPE_IDENTITY_CONSISTENCY): VersionRef(name="isotope_identity_consistency", version=1),

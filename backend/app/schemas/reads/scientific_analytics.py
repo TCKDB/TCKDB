@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 from app.db.models.common import (
     ArrheniusAUnits,
     CalculationType,
+    EnthalpyReferenceKind,
     KineticsDegeneracyConvention,
     KineticsDirection,
     KineticsModelKind,
@@ -42,6 +43,7 @@ from app.db.models.common import (
     ScientificOriginKind,
     StatmechTreatmentKind,
     ThermoModelKind,
+    ThermoTargetKind,
     TunnelingModel,
 )
 from app.schemas.fragments.rate_orientation import RateOrientation
@@ -264,6 +266,8 @@ class ThermoAnalyticsRecord(BaseModel):
     reference_pressure_bar: float | None = None
 
     h298_kj_mol: float | None = None
+    enthalpy_reference_kind: EnthalpyReferenceKind | None = None
+    thermodynamic_target_kind: ThermoTargetKind | None = None
     s298_j_mol_k: float | None = None
     enthalpy_formation_0k_kj_mol: float | None = None
 

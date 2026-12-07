@@ -2,11 +2,16 @@
 
 The two records are a pair when they are on the same live reaction and the sides the second runs between are the
 first's, swapped. They need not share a reaction entry.
+
+A participant set that does not declare one shared enthalpy reference is skipped
+(``enthalpy_reference_unrecorded`` / ``enthalpy_reference_mixed``); a basis is never inferred.
 """
 from collections import Counter
 from dataclasses import replace
 from itertools import product
 from math import isfinite, log
+
+from tckdb_schemas.enthalpy_reference import shared_enthalpy_reference
 
 from app.chemistry.arrhenius import ArrheniusRangeError, a_at_unit_t0
 from app.services.consistency import engine
@@ -170,6 +175,9 @@ def compare_kinetics(forward, reverse, thermo_by_entry, *, temperature_grid):
             if not is_balanced(*element_balance(slots, compositions, charges)):
                 reason = "unbalanced_stoichiometry"
     if reason is None:
+        # A participant with no usable fit is reported as missing_nasa_thermo below, not as a reference problem.
+        if thermo_items and all(engine.fit_names(t) for _, t in thermo_items):
+            reason = shared_enthalpy_reference(t.enthalpy_reference_kind for _, t in thermo_items)[1]
         for _, thermo in thermo_items:
             reason = reason or engine.gas_state_reason(thermo)
         if len({t.reference_pressure_bar for _, t in thermo_items}) != 1:

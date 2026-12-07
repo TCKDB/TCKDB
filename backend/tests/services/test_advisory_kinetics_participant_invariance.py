@@ -16,9 +16,10 @@ not, two things captured from the code before the extraction:
 The expected values are literals, not recomputed by production code, so
 any change to D3's reasons, their order or its hashed inputs goes red here.
 
-The context hash folds in the recipe version (``context_schema_version``), so the 42
-hashes change when that version changes. The reason sequences are pinned as literals;
-only the hash moves, and only for that one stated cause.
+The context hash folds in the recipe version (``context_schema_version``) and the D3 rubric
+version, so the 42 hashes change when either changes. The fixture thermo declares
+``formation_298k``, which is a hashed input. The reason sequences are pinned as literals;
+only the hash moves, and only for those stated causes.
 """
 import json
 
@@ -228,171 +229,171 @@ def _run(name):
 # isotope_key_* entries pin the D3 isotope result.
 EXPECTED = {
     "baseline_p1.01325_cm3_mol_s": (
-        "1a9fb79fb0d18e75aa449ef21ef2c67a32bf78732e53d3f43e66e72c70c55350",
+        "9f0238472469501c8ab6f435553624c61d778f6ff282e2abe17cb6ec56069078",
         ["-", "-", "-", "-", None, None, None],
     ),
     "baseline_p1.01325_cm3_molecule_s": (
-        "22aa0291b7487732e4b5feeb959aeece8592b5441babe3459d263bd6ffc5bff4",
+        "e6dabdc53e49f7df71dd5caeaa33793db518b4b6fffa1b66bd299932b5e7a545",
         ["-", "-", "-", "-", None, None, None],
     ),
     "baseline_p1.01325_m3_mol_s": (
-        "68a6e3edfd26878f07dd05a39381af8e4088314938605da219e943c7ad0a258d",
+        "59f2a2782cf2555f3b0ed9a0588c309e0045bf4acdad93e493358b5f40a3f0d5",
         ["-", "-", "-", "-", None, None, None],
     ),
     "baseline_p1.0_cm3_mol_s": (
-        "0ca26bcfd0bc9948618493bf3ff40414cbc8a0aa3058ff57b9c48ec43dc7a4bf",
+        "4b00071f23ad1a45a7c75f60bd4312800732864b06f40402376b1d443681c62b",
         ["-", "-", "-", "-", None, None, None],
     ),
     "baseline_p1.0_cm3_molecule_s": (
-        "f42f0f10d9bfa0a8030f768697d83e49a41a75fe06a1db19ef96b8a0cf8be072",
+        "9b4dc7010606a6f88b0f219359f5724ee5b699330ee49b806f8dc2fe8a4534e7",
         ["-", "-", "-", "-", None, None, None],
     ),
     "baseline_p1.0_m3_mol_s": (
-        "570add9d59fddf53e2de533e87ec35a33413d4ab7d1f68a5db55ec2f4a6acb12",
+        "246768ff11c8fbfe925c288fef68cda83b7667ab570a56bdd0d21ab5618a79a2",
         ["-", "-", "-", "-", None, None, None],
     ),
     "baseline_p2.5_cm3_mol_s": (
-        "5376551d50e5464f4b12f1bb0e094421ebef5b4c8094b2d191154e0cf634dace",
+        "9e1b4d837110a4ecd7b972a184e9cad84fea879574646a5e7ab5b4e214b6481e",
         ["-", "-", "-", "-", None, None, None],
     ),
     "baseline_p2.5_cm3_molecule_s": (
-        "4f81d2f1954099aa05d8da05d0ba8cb177995d0207b5ac25e8367e078686cfbd",
+        "fa597b34a22627d86915ae006d842911f404351a42e73388af67b9c024cf0007",
         ["-", "-", "-", "-", None, None, None],
     ),
     "baseline_p2.5_m3_mol_s": (
-        "eeca3c48fec49579992aeb9c56f7f43ee5ce224a5a6e6c27573c847ec4af4e6e",
+        "e67b66d1b2fa142c180501762e318ed8ce682db167bdbf700ced782bbd878d83",
         ["-", "-", "-", "-", None, None, None],
     ),
     "changed_uncertainty": (
-        "d8779532a5b492fda3af6bdeec22c4e7e56d7e6c3908b5ab0dfa698dea5954db",
+        "47c3576c69659dc73edd1664fe31e453f045a405206c78c4a8668bff9be68969",
         ["-", "-", "-", "-", None, None],
     ),
     "degeneracy_1": (
-        "77dacd1768ad55dbe5e78dcc591cbf254dd049d2c95ebd010a7d73ac59905165",
+        "b3127c6e0292138feab1dd8dbb069057be1d6931ae83d55f6fbcba25b0855792",
         ["-", "-", "-", "-", None],
     ),
     "degeneracy_2": (
-        "cdd286df602c387081a95b6078cf89567a631c94fa871ccae2be4de215e6ebc4",
+        "fd9382d450538ab80bcd17ce099cd5cdf8caf8f49e1b2f31e9c82da61313f38d",
         ["-", "-", "-", "-", None],
     ),
     "degeneracy_6": (
-        "d868b468cf098fcd27174391a629dfa94be89c23ef71239d310c094e29c3a379",
+        "941915ac7d2b99e3232ff3d7a906560f3917b40eb7c29836c4932afaaea84046",
         ["-", "-", "-", "-", None],
     ),
     "degeneracy_missing": (
-        "9325ef8faf1386ccef445a569c761df7398b238fc42a2d61aa0e5b7c1554914d",
+        "ec91481b94b367a3193124a100802017bd21ccfce26dc0129cef8914c02616af",
         ["-", "-", "-", "-", "missing_or_invalid_degeneracy"],
     ),
     "field_a_units": (
-        "7b7f91a5a2c89c9155eacd85215030511a0cc65d64d2d4ebec2b11650c6d5928",
+        "da939d7f0ae6f00f390ea5e21d2f5339615ef219f5e02f1dc2c2c291a9a337b0",
         ["-", "-", "-", "-", "incompatible_or_missing_rate_units"],
     ),
     "field_degeneracy_convention": (
-        "b2e56723ea3b6c4f9f3e37c5dcbb7434a1eb8ad4af94b0ab9fd68a5dfe330534",
+        "7211010684ff3826d43cd88bffddb6b706b518fc6336faa99438ba874527b715",
         ["-", "-", "-", "-", "ambiguous_degeneracy_convention"],
     ),
     "field_direction": (
-        "c2e9674cffd35245d62c0be220e6a02460d86c1acd8e0f7ef60d21388c7a1eb0",
+        "d9c22001df1cd8706bf9e0b053593d39530ac12a2a5cc829f1f3cfca888ee120",
         ["-", "-", "-", "-", "not_opposite_directions"],
     ),
     "field_pressure_context": (
-        "7e8ee074db8df5fb207ce9713daaf1379e8030aef03b821d2cf9cf802aa23226",
+        "18c8106e6f54143f2963bc616576340ff590bca4e4601adcbdb5bfdf114aba36",
         ["-", "-", "-", "-", "non_elementary_or_ambiguous_effective_rate"],
     ),
     "field_third_body": (
-        "ccd66e3031058e07a96fa6c38248249306dfae60061362cf00bd0bb829c867ca",
+        "04d52e29189762165f573d636a0022516a89f13a137c4f0bb2ad47177059a7b7",
         ["-", "-", "-", "-", "non_elementary_or_ambiguous_effective_rate"],
     ),
     "field_tmin": (
-        "19e78ee344205022d2452f4723fb43acd67afc2208163e992a3caf92feb6b9d6",
+        "d6ed25c1c733eafa0423af3f19e87f5fd6acba36f5aaba7c196a4efef04f8ca6",
         ["-", "-", "-", "-", "missing_or_invalid_rate_domain"],
     ),
     "incompatible_pressure": (
-        "70ee964d24b2bd38e2ae7e1a56441480d7dc549e692e9f3f62cf9139a4b532a4",
+        "078943da6ab11cd8f0728005cb9b31f0a4c811799433ba3921866062e3e283f1",
         ["-", "-", "-", "-", "incompatible_reference_pressures"],
     ),
     "inferred_collider": (
-        "8888955f94ad016bc6daff313c6fb0ebad5f4744c6fb85ff725c5594f273053a",
+        "7c6c33fa795e2218e2d7be8bbde107e9ccce0026c6c3f2644617d6e4d0636e75",
         ["-", "-", "-", "-", "inferred_third_body_unsupported"],
     ),
     "isotope_product": (
-        "f44fe59b1f9d6753d32fcb57a59bc825d191721e7909f601d7186c94dee76aa3",
+        "a6d07820635c75648b80a5480e63f01e92bc59fcd8b50c65fa60a3b8aebf1866",
         ["-", "-", "-", "-", "isotope_specific_equilibrium_unsupported"],
     ),
     "isotope_reactant": (
-        "4ed7311e8c61f6b98633820fbbb3ecdbcbabe6496db457f1a8c4413510335d7d",
+        "5413df8695d44489fc63e511d1aadb7add0cf3b5ab89df473f99e1aeca3abe34",
         ["-", "-", "-", "-", "isotope_specific_equilibrium_unsupported"],
     ),
     "isotope_then_unparseable": (
-        "f0cf5c60afdf21b5220f37718b3d5986d39e881cf617890f58f16f2cb9538558",
+        "16094d5f27e8116aa27ddec7e96d7950d3464a6650c5aa4abf62c3057fef2c7b",
         ["-", "-", "-", "-", "isotope_specific_equilibrium_unsupported"],
     ),
     "missing_mapping": (
-        "8f86cbbbccfd138e6e84bb243d5567712c44ee5e26b86958967b3a0ba106be02",
+        "6b41fdcab36a6b33463a7870c574e91c6b77cb1ee380cbbc1ad82bd9f4032896",
         ["-", "-", "-", "incomplete_or_incompatible_thermo_mapping"],
     ),
     "no_products": (
-        "835b681551a0f27dad64ad2294b3e5c795644a3fb02ef2bc999d8f69e068c1a9",
+        "ac18f6e2ab433749f3837e57647f083e961dab7dade7ba8dd19ca6164e4ff1dc",
         ["-", "-", "-", "-", "missing_or_unsupported_participants"],
     ),
     "outside_rate_domain": (
-        "993a171160bf64748fe3e8d84e7194103391d342fcf04f3956848852990d4c33",
+        "4da98fd372f2ba8f0152874536e9771dd036bf8d4227aa610ed755a1066a7e16",
         ["-", "-", "-", "-", "temperature_outside_rate_domain"],
     ),
     "reordered_sets": (
-        "a0a4081b85b90191b34b17ea458066c9565455290bd2ad5b2c4f0200799b3cc5",
+        "2533f67f754392927af656a7d1da5ebe2b7b1e72c80c908fb9249f50361b3e8f",
         ["-", "-", "-", "-", None, None],
     ),
     "reverse_scaled": (
-        "0d7051d7b29aa0712045bea24b1e90153d6434f46cbb91d9a55928e0c61eb5b0",
+        "8d0635127b3c8fcdf3f633c2bf7e2a2efbc47a1e17e8f5c4bb300352639a58fc",
         ["-", "-", "-", "-", None],
     ),
     "third_order_cm6": (
-        "7d6630bc3a40a874f41e89c4a0dbd3cde4a82538ca80eab132804b24deb14df5",
+        "18239dfa3a45e1b8347da597a2e026e1971db6e769be27e3f56ffc7e9550da6b",
         ["-", "-", "-", "-", "-", None, None],
     ),
     "third_order_m6": (
-        "6d558a8f63c514a9376213a69b4c6957c73d611495444dd6a2a9a0fc9cc58670",
+        "10f9245a1040cd7cf8c4359b558c86b7fe94b669a57b76cdeeb8029a4c6bca9c",
         ["-", "-", "-", "-", "-", None, None],
     ),
     "third_order_molecule": (
-        "1e92c02651266b5ed406815f5b6f35c9a712927ed7f6c960b36ee3b34d9dc167",
+        "8e58d224d15f1678e289bbdae729b80bc396e61f7ab273e197a81b43f8d8e210",
         ["-", "-", "-", "-", "-", None, None],
     ),
     "unbalanced_charge": (
-        "b38bb7fe388504abaf93d0e348c8cc968a419140916951080fbf4216290d85b2",
+        "4962874c74f885cf1665ecce1e1cd1b5a23672b0f973030b5039b3c21d54bd46",
         ["-", "-", "-", "-", "unbalanced_stoichiometry"],
     ),
     "unbalanced_elements": (
-        "64a6c2873b3ec173e53863dea2b484b241ff2dda8bba23dce1b44fad0f9e6272",
+        "3939dbc274e1814d3bff57252b086d34474be69a66d1b3e6156ee0f9ccd68574",
         ["-", "-", "-", "-", "unbalanced_stoichiometry"],
     ),
     "unknown_role": (
-        "8b403047f039e49fa4c6299b1e8eedc22de0617bb73a0797bff6fb6f05496f31",
+        "1c980171deb9e09ca51925fdea17049c7f730a948e553243cffb2371b67e6ac9",
         ["-", "-", "-", "-", "missing_or_unsupported_participants"],
     ),
     "unparseable_product": (
-        "39365a150771da2c049e9228e080affc7669cadaf13aaed1da77bbc2b96257e2",
+        "04d38f9b997156987811209ca56d134c18da88a063da11cf515df0292de91e1e",
         ["-", "-", "-", "-", "unusable_species_composition"],
     ),
     "unparseable_reactant": (
-        "473fd6f0d341ae58b0f2bccf3fb6c2a076bd69dc5f1edc73915ac72b2a3f8418",
+        "3b58f517c1f7083e282debb5a9d13a0471706339d3dbc23d18d88d8c1f3f2505",
         ["-", "-", "-", "-", "unusable_species_composition"],
     ),
     "unparseable_then_isotope": (
-        "6053964cf0b292bc3e4865992d65aa941399ab13e8259a3fe131551fce0940c3",
+        "a80c9f890b93b79e802af75a913b1539497b557c480db906eaf8957f76b42621",
         ["-", "-", "-", "-", "unusable_species_composition"],
     ),
     "unrecorded_pressure": (
-        "00cede8a285f4b16ea2421571c9ad1c360b08faa9dad2be3a0a2dc4e8ade15e7",
+        "cbea5b2d616eaf5679b051c252439112c0e6397a6ca5d83f0070e328267dbc77",
         ["-", "-", "-", "-", "missing_or_invalid_reference_pressure"],
     ),
     "isotope_key_product": (
-        "4797ab14ad3ec1f0615f68613623c47f490f7d564d4af2b0a908bd3c8597f609",
+        "cb993a366206a838c15a28630b8b781e9ca1ec76b42410385929090d3107080f",
         ["-", "-", "-", "-", "isotope_specific_equilibrium_unsupported"],
     ),
     "isotope_key_reactant": (
-        "32eedd326a1b5b6b1dc30d3a2809e3928a1efe6a318cd35b3cc6e779b37bfb33",
+        "10854858418d9fec954ba66e9420bea5c331d7cbe7ef3931780b027afda2753c",
         ["-", "-", "-", "-", "isotope_specific_equilibrium_unsupported"],
     ),
 }
@@ -404,11 +405,11 @@ EXPECTED = {
 #: the reasons changed. The other 40 pins are unchanged by the fix.
 ISOTOPE_KEY_BEFORE_FIX = {
     "isotope_key_product": (
-        "4797ab14ad3ec1f0615f68613623c47f490f7d564d4af2b0a908bd3c8597f609",
+        "cb993a366206a838c15a28630b8b781e9ca1ec76b42410385929090d3107080f",
         ["-", "-", "-", "-", None],
     ),
     "isotope_key_reactant": (
-        "32eedd326a1b5b6b1dc30d3a2809e3928a1efe6a318cd35b3cc6e779b37bfb33",
+        "10854858418d9fec954ba66e9420bea5c331d7cbe7ef3931780b027afda2753c",
         ["-", "-", "-", "-", None],
     ),
 }

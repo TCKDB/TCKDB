@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.251.0 - 2026-12-07
+
+`ThermoAnalyticsRecord` gains `enthalpy_reference_kind` and `thermodynamic_target_kind`, null for a record that declares none. An `h298` range in `search_thermo_analytics` matches only records that declare `formation_298k`. The `tckdb-schemas` window is unchanged.
+
 ## 0.250.0 - 2026-12-07
 
 The `tckdb-schemas` window moves to `>=0.204,<0.207`. `TCKDBClient.download_artifact_with_digests` returns the body with the digests the server states (`DownloadedArtifact`); `download_artifact` still returns the bytes. A Gaussian output log is served with its timing values masked, so `tckdb download artifact` checks a masked body against the served digest and any other body against the digest asked for.

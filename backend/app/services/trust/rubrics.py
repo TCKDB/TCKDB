@@ -3467,7 +3467,7 @@ def statmech_rubric_for(statmech: Statmech) -> str:
 EXTERNAL_CP_COMPARISON = EvidenceRubric(name="external_cp_comparison", version=1, record_type="thermo", checks=())
 THERMO_CONSISTENCY = EvidenceRubric(name="thermo_consistency", version=1, record_type="thermo", checks=())
 THERMO_KINETICS_CONSISTENCY = EvidenceRubric(
-    name="thermo_kinetics_consistency", version=1, record_type="kinetics", checks=(),
+    name="thermo_kinetics_consistency", version=2, record_type="kinetics", checks=(),
 )
 GIBBS_SELF_CONSISTENCY = EvidenceRubric(name="gibbs_self_consistency", version=1, record_type="thermo", checks=())
 HESS_CONSISTENCY = EvidenceRubric(name="hess_consistency", version=1, record_type="kinetics", checks=())

@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Readers no longer assume a thermo record declares its enthalpy reference (Unreleased)
+
+- The check of a rate and its reverse against thermo (D3) is skipped, with `enthalpy_reference_unrecorded` or `enthalpy_reference_mixed`, when the participants' thermo records do not all declare one shared `enthalpy_reference_kind`. A comparison is made only when they do. The check's rubric version is now 2, so a result stored under version 1 reads as stale. A participant with no NASA fit still reports `missing_nasa_thermo` first.
+- `GET /scientific/analytics/thermo` returns `enthalpy_reference_kind` and `thermodynamic_target_kind` with `h298_kj_mol`, null when the record declares none. An `h298_min_kj_mol` or `h298_max_kj_mol` range matches only records that declare `formation_298k`; a record with no declared reference is left out of a range-filtered result and still listed without one.
+- `GET /lookup/thermo` summaries that include `h298_kj_mol` also include `enthalpy_reference_kind` and `thermodynamic_target_kind`, null when the record declares none.
+- No migration and no new environment variable. `tckdb-client` 0.251.0 (`ThermoAnalyticsRecord`); the `tckdb-schemas` window is unchanged.
+
 ## A Gaussian log is downloaded with its timing masked (Unreleased)
 
 - `GET /scientific/artifacts/{sha256}/download` replaces the timing values of a Gaussian output log with `<masked>`: the `Leave Link` timestamp, `cpu:` and `elap:` values, `Job cpu time`, `Elapsed time`, `Time for triples` and the `Normal`/`Error termination` timestamp. Labels and line count are kept. Detection is by the `Entering Gaussian System` banner. Any other file is served as stored.

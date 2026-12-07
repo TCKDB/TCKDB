@@ -150,6 +150,12 @@ def kinetics_analytics(
     return apply_internal_ids_visibility(payload)
 
 
+_H298_RANGE_DESCRIPTION = (
+    "Inclusive bound on h298_kj_mol. Matches only records that declare enthalpy_reference_kind "
+    "formation_298k; a record with no declared reference is left out of a range-filtered result."
+)
+
+
 @router.get("/thermo", response_model=ThermoAnalyticsResponse)
 def thermo_analytics(
     session: Session = Depends(get_db),
@@ -158,8 +164,8 @@ def thermo_analytics(
     model_kind: ThermoModelKind | None = Query(None),
     reference_pressure_min_bar: float | None = Query(None),
     reference_pressure_max_bar: float | None = Query(None),
-    h298_min_kj_mol: float | None = Query(None),
-    h298_max_kj_mol: float | None = Query(None),
+    h298_min_kj_mol: float | None = Query(None, description=_H298_RANGE_DESCRIPTION),
+    h298_max_kj_mol: float | None = Query(None, description=_H298_RANGE_DESCRIPTION),
     s298_min_j_mol_k: float | None = Query(None),
     s298_max_j_mol_k: float | None = Query(None),
     enthalpy_formation_0k_min_kj_mol: float | None = Query(None),

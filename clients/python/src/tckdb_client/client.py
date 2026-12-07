@@ -4528,7 +4528,11 @@ class TCKDBClient:
         cursor: str | None = None,
         profile: str | None = None,
     ) -> ThermoAnalyticsResponse:
-        """``GET /scientific/analytics/thermo`` — flat thermo rows."""
+        """``GET /scientific/analytics/thermo`` — flat thermo rows.
+
+        An ``h298`` range matches only records that declare ``formation_298k``; a record with no
+        declared reference is left out of a range-filtered result.
+        """
 
         params = {
             "scientific_origin": scientific_origin,
