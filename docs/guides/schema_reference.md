@@ -1193,6 +1193,7 @@ the gap.
 |---|---|---|---|---|---|---|
 | `sha256` | CHAR(64) | no | — | — | — | not documented |
 | `enqueued_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+| `next_attempt_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
 | `attempts` | INTEGER | no | 0 | — | — | not documented |
 | `last_error` | TEXT | yes | — | — | — | not documented |
 
