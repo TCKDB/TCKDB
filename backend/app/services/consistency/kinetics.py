@@ -175,7 +175,8 @@ def compare_kinetics(forward, reverse, thermo_by_entry, *, temperature_grid):
             if not is_balanced(*element_balance(slots, compositions, charges)):
                 reason = "unbalanced_stoichiometry"
     if reason is None:
-        if thermo_items:
+        # A participant with no usable fit is reported as missing_nasa_thermo below, not as a reference problem.
+        if thermo_items and all(engine.fit_names(t) for _, t in thermo_items):
             reason = shared_enthalpy_reference(t.enthalpy_reference_kind for _, t in thermo_items)[1]
         for _, thermo in thermo_items:
             reason = reason or engine.gas_state_reason(thermo)

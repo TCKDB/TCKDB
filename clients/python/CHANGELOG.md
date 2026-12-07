@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.251.0
+## 0.251.0 - 2026-12-07
 
 `ThermoAnalyticsRecord` gains `enthalpy_reference_kind` and `thermodynamic_target_kind`, null for a record that declares none. An `h298` range in `search_thermo_analytics` matches only records that declare `formation_298k`. The `tckdb-schemas` window is unchanged.
 

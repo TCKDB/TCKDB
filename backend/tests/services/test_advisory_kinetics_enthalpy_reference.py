@@ -64,3 +64,12 @@ def test_reference_reason_precedence():
     _assert_skipped(
         compare_kinetics(forward, reverse, mapping, temperature_grid=GRID), "enthalpy_reference_unrecorded"
     )
+
+
+def test_a_participant_without_a_fit_reports_missing_nasa_thermo_before_the_reference():
+    declared = EnthalpyReferenceKind.formation_298k
+    forward, reverse, mapping, _ = _compare({1: declared, 2: None})
+    mapping[2].nasa = None
+    mapping[2].nasa9_intervals = []
+    mapping[2].wilhoit = None
+    _assert_skipped(compare_kinetics(forward, reverse, mapping, temperature_grid=GRID), "missing_nasa_thermo")
