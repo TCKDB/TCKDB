@@ -1,9 +1,9 @@
 {
   "base_url": "http://127.0.0.1:8000/api/v1",
   "bundle_format_version": "0",
-  "created_at": "2026-12-06T20:44:31Z",
+  "created_at": "2026-12-07T07:15:58Z",
   "endpoint": "/uploads/computed-reaction",
-  "idempotency_key": "arc:rxn_210:rxn_210_CC-rxn_210_-H-rxn_210_C-CH2-rxn_210_-H-H-:TS0:computed_reaction:1b46c12b2b2bf6c8",
+  "idempotency_key": "arc:rxn_210:rxn_210_CC-rxn_210_-H-rxn_210_C-CH2-rxn_210_-H-H-:TS0:computed_reaction:97a96da0087f30fc",
   "idempotency_replayed": null,
   "is_partial": false,
   "last_error": null,
@@ -151,16 +151,17 @@
       "message": "thermodynamic_target of species 'rxn_210_C[CH2]' is equilibrium_ensemble: TCKDB's thermo_target_from_structure gave equilibrium_ensemble (rotor scan used by the statmech), decided by producer_facts. The kind is TCKDB's own rule (tckdb_schemas.chemistry) applied to the species' SMILES and the rotor facts output.yml states, not a value ARC writes."
     },
     {
-      "code": "kinetics_energy_level_qualifiers_differ",
+      "code": "one_electron_hf_substitution",
       "context": {
-        "action": "energy_level_not_declared",
+        "action": "one_electron_hf_energy_accepted",
+        "cabs_singles_correction": "absent",
         "calculation_keys": [
           "r1_sp"
         ],
         "source": "tckdb_arc_self_check"
       },
       "field": "kinetics[0].energy_level_of_theory",
-      "message": "No energy level of theory was declared on the kinetics block: the energy levels of its links (calculations r1_sp) differ from the others' only in a typed level qualifier (pno_truncation, ri_approximation, relativistic_hamiltonian or core_treatment) that the deck of one job states and the other's does not. TCKDB resolves them as different levels and refuses a declared kinetics level that is not every link's (kinetics_energy_level_contradiction)."
+      "message": "The kinetics energy level is declared as the correlated level the other participants share; the energies of the one-electron participants (calculations r1_sp) were computed at Hartree-Fock in the same basis. Every correlation term vanishes for one electron, so HF with exact integrals equals the correlated energy in the same orbital basis; for an F12 level that HF energy lacks the F12 CABS singles correction, which is small: about 0.05 mEh for H in cc-pVTZ-F12 (an example for that basis, not a bound). The Hartree-Fock level states no ri_approximation where the declared level does; TCKDB accepts that for an energy computed with exact integrals, and only that way (a value the Hartree-Fock level states must equal the declared level's)."
     },
     {
       "code": "kinetics_reversible_read_from_arkane_output",

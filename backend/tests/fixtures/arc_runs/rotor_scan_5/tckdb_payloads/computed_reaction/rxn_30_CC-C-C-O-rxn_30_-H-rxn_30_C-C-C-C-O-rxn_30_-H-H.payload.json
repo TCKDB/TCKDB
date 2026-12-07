@@ -25,6 +25,15 @@
         "target_kind": "whole_reaction"
       },
       "direction": "forward",
+      "energy_level_of_theory": {
+        "aux_basis": "aug-cc-pvtz/c",
+        "basis": "cc-pvtz-f12",
+        "cabs_basis": "cc-pvtz-f12-cabs",
+        "method": "dlpno-ccsd(t)-f12",
+        "pno_truncation": "tight",
+        "ri_approximation": "rijcosx",
+        "spin_treatment": "unrestricted"
+      },
       "model_kind": "modified_arrhenius",
       "n": 2.41242,
       "n_uncertainty": 0.0234921,
