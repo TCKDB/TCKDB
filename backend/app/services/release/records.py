@@ -150,6 +150,7 @@ RECORD_VALUE_TABLES: dict[SubmissionRecordType, tuple[ChildTable, ...]] = {
             "solve_id",
             children=(
                 ChildTable("network_kinetics_chebyshev", "network_kinetics_id"),
+                ChildTable("network_kinetics_fit_error", "fit_kinetics_id"),
                 ChildTable("network_kinetics_plog", "network_kinetics_id"),
                 ChildTable("network_kinetics_point", "network_kinetics_id"),
             ),

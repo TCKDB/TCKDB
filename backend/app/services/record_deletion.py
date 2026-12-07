@@ -278,6 +278,7 @@ INTERNAL_LINKS: frozenset[tuple[str, str, str]] = frozenset(
         ("network_channel", "sink_state_id", "network_state"),
         ("network_channel", "source_state_id", "network_state"),
         ("network_kinetics", "determination_id", "network_kinetics_determination"),
+        ("network_kinetics_fit_error", "table_kinetics_id", "network_kinetics"),
         ("network_solve_state_energy_source", "solve_id", "network_solve_state_energy"),
         ("statmech_model_source", "declaration_id", "statmech_model_member"),
     }

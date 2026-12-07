@@ -1198,3 +1198,46 @@ class NetworkKineticsPoint(Base):
         CheckConstraint("temperature_k > 0", name="temperature_k_gt_0"),
         CheckConstraint("pressure_bar > 0", name="pressure_bar_gt_0"),
     )
+
+
+class NetworkKineticsFitError(Base, TimestampMixin):
+    """The error of one fit against one table of its determination, measured by TCKDB at upload.
+
+    One row for each (fit, table) pair with enough table points inside the fit's range. The metrics are
+    ``|log10(k_fit / k_table)|`` (maximum and root mean square) and ``|k_fit / k_table - 1|`` (maximum) over the points
+    used; points outside the fit's range are counted, not used. That the two records are a fit and a table of one
+    determination is enforced where the row is written.
+    """
+
+    __tablename__ = "network_kinetics_fit_error"
+
+    fit_kinetics_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("network_kinetics.id", deferrable=True, initially="IMMEDIATE", name="fk_nkfe_fit_kinetics_id"),
+        nullable=False,
+    )
+    table_kinetics_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("network_kinetics.id", deferrable=True, initially="IMMEDIATE", name="fk_nkfe_table_kinetics_id"),
+        nullable=False,
+        index=True,
+    )
+    points_used: Mapped[int] = mapped_column(Integer, nullable=False)
+    points_outside_range: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_log10_error: Mapped[float] = mapped_column(Double, nullable=False)
+    rms_log10_error: Mapped[float] = mapped_column(Double, nullable=False)
+    max_relative_error: Mapped[float] = mapped_column(Double, nullable=False)
+
+    fit: Mapped["NetworkKinetics"] = relationship(foreign_keys=[fit_kinetics_id])
+    table: Mapped["NetworkKinetics"] = relationship(foreign_keys=[table_kinetics_id])
+
+    __table_args__ = (
+        PrimaryKeyConstraint("fit_kinetics_id", "table_kinetics_id"),
+        CheckConstraint("fit_kinetics_id <> table_kinetics_id", name="fit_is_not_table"),
+        CheckConstraint("points_used >= 1", name="points_used_ge_1"),
+        CheckConstraint("points_outside_range >= 0", name="points_outside_range_ge_0"),
+        CheckConstraint(
+            "max_log10_error >= 0 AND rms_log10_error >= 0 AND max_relative_error >= 0",
+            name="errors_not_negative",
+        ),
+    )

@@ -3409,6 +3409,31 @@ Table network_kinetics_determination {
   Note: 'One complete determination of one channel\'s coefficient within one solve.'
 }
 
+Table network_kinetics_fit_error {
+  fit_kinetics_id bigint [not null, ref: > network_kinetics.id]
+  table_kinetics_id bigint [not null, ref: > network_kinetics.id]
+  points_used int [not null]
+  points_outside_range int [not null]
+  max_log10_error double [not null]
+  rms_log10_error double [not null]
+  max_relative_error double [not null]
+  created_at timestamp [not null, default: 'now']
+
+  indexes {
+    (fit_kinetics_id, table_kinetics_id) [pk]
+    table_kinetics_id [name: 'ix_network_kinetics_fit_error_table_kinetics_id']
+  }
+
+  checks {
+    `max_log10_error >= 0 AND rms_log10_error >= 0 AND max_relative_error >= 0` [name: 'ck_network_kinetics_fit_error_errors_not_negative']
+    `fit_kinetics_id <> table_kinetics_id` [name: 'ck_network_kinetics_fit_error_fit_is_not_table']
+    `points_outside_range >= 0` [name: 'ck_network_kinetics_fit_error_points_outside_range_ge_0']
+    `points_used >= 1` [name: 'ck_network_kinetics_fit_error_points_used_ge_1']
+  }
+
+  Note: 'The error of one fit against one table of its determination, measured by TCKDB at upload.'
+}
+
 Table network_kinetics_plog {
   network_kinetics_id bigint [not null, ref: > network_kinetics.id]
   pressure_bar double [not null]

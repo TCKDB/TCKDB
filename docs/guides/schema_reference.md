@@ -2612,6 +2612,30 @@ the gap.
 - `ck_network_kinetics_determination_key_bounded`: `length(btrim(determination_key)) > 0 AND length(determination_key) <= 128`
 - `ck_network_kinetics_determination_observable_versioned_object`: `jsonb_typeof(observable_declaration) = 'object' AND coalesce(jsonb_typeof(observable_declaration -> 'version'), '') = 'number'`
 
+### `network_kinetics_fit_error`
+
+**Role:** role not stated on the model
+
+**Purpose:** The error of one fit against one table of its determination, measured by TCKDB at upload.
+
+| Column | Type | Nullable | Default | Foreign key | Enum values | Meaning |
+|---|---|---|---|---|---|---|
+| `fit_kinetics_id` | BIGINT | no | — | network_kinetics.id | — | not documented |
+| `table_kinetics_id` | BIGINT | no | — | network_kinetics.id | — | not documented |
+| `points_used` | INTEGER | no | — | — | — | not documented |
+| `points_outside_range` | INTEGER | no | — | — | — | not documented |
+| `max_log10_error` | DOUBLE PRECISION | no | — | — | — | not documented |
+| `rms_log10_error` | DOUBLE PRECISION | no | — | — | — | not documented |
+| `max_relative_error` | DOUBLE PRECISION | no | — | — | — | not documented |
+| `created_at` | TIMESTAMP WITHOUT TIME ZONE | no | now() | — | — | not documented |
+
+**Check constraints:**
+
+- `ck_network_kinetics_fit_error_errors_not_negative`: `max_log10_error >= 0 AND rms_log10_error >= 0 AND max_relative_error >= 0`
+- `ck_network_kinetics_fit_error_fit_is_not_table`: `fit_kinetics_id <> table_kinetics_id`
+- `ck_network_kinetics_fit_error_points_outside_range_ge_0`: `points_outside_range >= 0`
+- `ck_network_kinetics_fit_error_points_used_ge_1`: `points_used >= 1`
+
 ### `network_kinetics_plog`
 
 **Role:** role not stated on the model
