@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## One artifact may be 64 MiB, and reproducibility routes take a public ref (Unreleased)
+
+- The per-artifact cap is 64 MiB (was 50 MiB). An artifact is sent base64-encoded inside JSON, so one cap-sized artifact is 89,478,488 characters, which fits the 100 MB upload-route body limit with room for the JSON around it. `/uploads/thermoml` follows the same cap; the reproducibility rubric still verifies at most 50 MiB of output per record.
+- `GET /curation/reproducibility-assessments/{record_type}/{record_handle}/latest` and `POST .../evaluate` take the record's public ref or its row id (`record_type=applied_energy_correction` has no ref and takes the row id). A wrong-kind ref is 422 `handle_type_mismatch`, an unknown one 404 `handle_not_found`. The response carries `record_ref` and, unless `ALLOW_PUBLIC_INTERNAL_IDS` is set, omits `id`, `record_id`, `assessor_user_id`, `source_submission_id` and every `*_id` key inside the stored context and evidence.
+- `tckdb-client` 0.252.0, `tckdb-schemas` 0.207.0. No migration and no new environment variable.
+
 ## Readers no longer assume a thermo record declares its enthalpy reference (Unreleased)
 
 - The check of a rate and its reverse against thermo (D3) is skipped, with `enthalpy_reference_unrecorded` or `enthalpy_reference_mixed`, when the participants' thermo records do not all declare one shared `enthalpy_reference_kind`. A comparison is made only when they do. The check's rubric version is now 2, so a result stored under version 1 reads as stale. A participant with no NASA fit still reports `missing_nasa_thermo` first.
