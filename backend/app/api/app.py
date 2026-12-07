@@ -170,6 +170,9 @@ def create_app() -> FastAPI:
                 "X-TCKDB-Hidden-By-Default",
                 "X-TCKDB-Reaction-Lines",
                 "X-TCKDB-Direction-Gaps",
+                "X-TCKDB-Artifact-SHA256",
+                "X-TCKDB-Served-SHA256",
+                "X-TCKDB-Masking",
             ],
         )
     app.add_middleware(RateLimitMiddleware)

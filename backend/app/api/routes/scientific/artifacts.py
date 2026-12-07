@@ -45,10 +45,10 @@ from app.services.artifact_integrity import (
     record_from_error,
     record_integrity_observation,
 )
+from app.services.artifact_egress import serve_artifact_bytes
 from app.services.artifact_storage import (
     ArtifactIntegrityError,
     ArtifactStorageUnavailable,
-    load_artifact_bytes,
 )
 from app.services.scientific_read.artifact_download import (
     resolve_downloadable_artifact_by_sha256,
@@ -321,7 +321,26 @@ def content_disposition_for(filename: str) -> str:
     summary="Download Artifact",
     response_class=Response,
     responses={
-        200: {"content": {"application/octet-stream": {}}},
+        200: {
+            "content": {"application/octet-stream": {}},
+            "headers": {
+                "X-TCKDB-Artifact-SHA256": {
+                    "description": "SHA-256 of the stored bytes: the record identity and the digest in the URL.",
+                    "schema": {"type": "string"},
+                },
+                "X-TCKDB-Served-SHA256": {
+                    "description": "SHA-256 of the bytes in this response body; `ETag` carries the same digest.",
+                    "schema": {"type": "string"},
+                },
+                "X-TCKDB-Masking": {
+                    "description": (
+                        "`none`, or `<rule>; version=<n>` when values were replaced with a fixed placeholder "
+                        "(a Gaussian output log has its timing values masked)."
+                    ),
+                    "schema": {"type": "string"},
+                },
+            },
+        },
         401: {"description": "Authentication required."},
         404: {
             "description": "No artifact with this digest is in the archive."
@@ -362,6 +381,12 @@ def download_approved_artifact(
     request, because integrity is a claim about the store, not about who
     is asking.
 
+    A Gaussian output log is served with its timing values replaced by a
+    fixed placeholder; every other byte is unchanged and stored bytes are
+    never altered. ``X-TCKDB-Artifact-SHA256`` is the stored digest,
+    ``X-TCKDB-Served-SHA256`` (and ``ETag``) the digest of the body, and
+    ``X-TCKDB-Masking`` names the rule or ``none``.
+
     When that verification fails, this route does more than answer: it
     writes an ``artifact_integrity_event``, which hard-fails the owning
     calculation at read time for every subsequent reader. A 502 here is
@@ -378,7 +403,7 @@ def download_approved_artifact(
         raise HTTPException(status_code=404, detail="No artifact with this digest is in the archive.")
 
     try:
-        content = load_artifact_bytes(
+        served = serve_artifact_bytes(
             sha256,
             encoding=artifact.storage_encoding,
             expected_bytes=artifact.bytes,
@@ -432,7 +457,7 @@ def download_approved_artifact(
     media_type = guess_type(artifact.filename)[0] or "application/octet-stream"
     content_disposition = content_disposition_for(artifact.filename)
     return Response(
-        content=content,
+        content=served.content,
         media_type=media_type,
         headers={
             # Authenticated, potentially PII-bearing bytes: forbid shared
@@ -449,8 +474,10 @@ def download_approved_artifact(
             # so the two clients disagreed -- which is what made it look
             # like a curl quirk rather than a missing half of the header.)
             "Content-Disposition": content_disposition,
-            "ETag": f'"{sha256}"',
-            "X-Content-SHA256": sha256,
+            "ETag": f'"{served.served_sha256}"',
+            "X-TCKDB-Artifact-SHA256": served.original_sha256,
+            "X-TCKDB-Served-SHA256": served.served_sha256,
+            "X-TCKDB-Masking": served.masking.header_value if served.masking else "none",
             "X-Content-Type-Options": "nosniff",
             # Raw bytes carry no JSON envelope, so the resolved read
             # profile is echoed as a header rather than being silently
