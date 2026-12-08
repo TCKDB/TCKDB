@@ -56,3 +56,18 @@ describe(".section-note uses --type-note-font, not a literal .8rem", () => {
     })
 })
 
+
+/** WCAG 2.2 target size: a stacked link is at least 24 CSS px tall. */
+describe("the produced and used-by links are at least 24px tall", () => {
+    const rule = () => extractRule(css, ".produced-list a,\n.used-by-list a")
+
+    it("is an inline-block box so min-height applies", () => {
+        expect(rule()).toMatch(/display:\s*inline-block/)
+    })
+
+    it("declares min-height of 1.5rem or more", () => {
+        const match = /min-height:\s*([\d.]+)rem/.exec(rule())
+        expect(match).not.toBeNull()
+        expect(Number(match?.[1])).toBeGreaterThanOrEqual(1.5)
+    })
+})

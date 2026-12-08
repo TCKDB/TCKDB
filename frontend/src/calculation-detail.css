@@ -140,6 +140,14 @@
     max-width: var(--measure-note);
 }
 
+/* Each stacked link is a 24px-tall target (WCAG 2.2 target size). */
+.produced-list a,
+.used-by-list a {
+    display: inline-block;
+    min-height: 1.5rem;
+    line-height: 1.5rem;
+}
+
 /* No mobile breakpoint override for `.record-context`/`.record-context--
    compact` needed: the canonical `.kv-list` (`design-system.css`) already
    uses `auto-fit, minmax(16rem, 1fr)`, which collapses to one column on
