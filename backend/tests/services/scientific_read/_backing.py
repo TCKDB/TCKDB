@@ -510,12 +510,16 @@ def _network_solve(session: Session, record_id: int) -> None:
     log_calculations(session, counted)
 
 
-def back_with_outputs(session: Session, record_type: SubmissionRecordType, record_id: int) -> EvidenceBasis:
+def back_with_outputs(
+    session: Session, record_type: SubmissionRecordType, record_id: int, *, expire: bool = True
+) -> EvidenceBasis:
     """Add what the record lacks to be backed by calculations with output logs for every required role.
 
     Call before the record is approved: a record that was ever approved is frozen.
 
     Evidence gaps are left as the record states them: a thermo with no target stays gapped, so a test can approve one.
+
+    ``expire`` expires every loaded object afterwards, so relationships read the added rows.
 
     :returns: the derived basis, always the top value.
     :raises AssertionError: the record cannot be backed, or is not at the top basis afterwards.
@@ -532,7 +536,9 @@ def back_with_outputs(session: Session, record_type: SubmissionRecordType, recor
             _kinetics(session, record_id)
         else:
             _network_solve(session, record_id)
-        session.expire_all()
+        if expire:
+            # ``expire=False`` keeps the objects a test holds loaded, so half-set pairs of columns do not flush early.
+            session.expire_all()
         ADDED.setdefault((record_type.value, record_id), []).extend(
             row[0] for row in _rows(session, "SELECT id FROM calculation WHERE id > :last ORDER BY id", last=last)
         )
@@ -661,3 +667,48 @@ def withhold_added_if_product(session: Session, record_type: SubmissionRecordTyp
     """Reject the calculations added to back an approved product record; other record types have none."""
     if record_type in PRODUCT_RECORD_TYPES:
         withhold_added(session, record_type, record_id)
+
+
+def back_deposited_records(session: Session) -> int:
+    """Back every product record in the database that is not calculation-backed yet, and re-derive its stored basis.
+
+    For a test that deposits through the API and then reads: a deposit with no output files is reference tier, which is
+    not what such a test is about. An approved record is left as it is. Returns how many records were backed.
+    """
+    from app.services.evidence_basis_recheck import recheck_records
+
+    session.flush()
+    rows = _rows(
+        session,
+        "SELECT record_type::text, record_id FROM record_review WHERE record_type IN "
+        "('statmech','thermo','kinetics','transport','network_solve') AND status <> 'approved' "
+        "AND evidence_basis IS DISTINCT FROM 'calculations_with_outputs' ORDER BY 1, 2",
+    )
+    by_type: dict[SubmissionRecordType, list[int]] = {}
+    for record_type, record_id in rows:
+        kind = SubmissionRecordType(record_type)
+        back_with_outputs(session, kind, record_id, expire=False)
+        by_type.setdefault(kind, []).append(record_id)
+    if by_type:
+        session.expire_all()
+        recheck_records(session, by_type)
+    return len(rows)
+
+
+def stamp_all_scientific(session: Session) -> int:
+    """Set the stored basis of every product record that is not approved to the scientific one, adding nothing.
+
+    For a test that builds its own evidence and reads it through the API: what it asserts is about that evidence, so
+    the records must not be left out as reference tier, and adding calculations would change what it counts. The
+    stored value then differs from the derived one, so a test of the stored basis does not use this.
+    """
+    session.flush()
+    result = session.execute(
+        text(
+            "UPDATE record_review SET evidence_basis = 'calculations_with_outputs' "
+            "WHERE record_type IN ('statmech','thermo','kinetics','transport','network_solve') "
+            "AND status <> 'approved' AND evidence_basis IS DISTINCT FROM 'calculations_with_outputs'"
+        )
+    )
+    session.expire_all()
+    return result.rowcount

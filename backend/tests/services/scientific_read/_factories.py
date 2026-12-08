@@ -471,6 +471,21 @@ def set_review(
     basis = stamped_basis(session, record_type, record_id)
 
     now = datetime.now(timezone.utc)
+    gaps = stamped_gaps(session, record_type, record_id)
+    review = session.scalar(
+        select(RecordReview).where(RecordReview.record_type == record_type, RecordReview.record_id == record_id)
+    )
+    if review is not None:
+        # A product record's factory already wrote its not-reviewed row.
+        review.status = status
+        review.reviewed_at = now
+        review.reviewed_by = reviewed_by
+        review.note = note
+        review.evidence_basis = basis
+        review.evidence_gaps = gaps
+        review.basis_checked_at = now if basis is not None else None
+        session.flush()
+        return review
     review = RecordReview(
         record_type=record_type,
         record_id=record_id,
@@ -479,12 +494,65 @@ def set_review(
         reviewed_by=reviewed_by,
         note=note,
         evidence_basis=basis,
-        evidence_gaps=stamped_gaps(session, record_type, record_id),
+        evidence_gaps=gaps,
         basis_checked_at=now if basis is not None else None,
     )
     session.add(review)
     session.flush()
     return review
+
+
+def stamp_not_reviewed(
+    session: Session, record_type: SubmissionRecordType, record_id: int, *, backed: bool = True
+) -> None:
+    """Give a product record the review row a deposit gives it: not reviewed, with its derived basis.
+
+    ``backed`` first adds the calculations and output logs the record needs to be calculation-backed. ``backed=False``
+    stamps the record as deposited (a reference tier basis unless the test already attached its own calculations).
+    ``backed=None`` writes no review row at all, for a test that writes its own.
+    """
+    from tests.services.scientific_read._backing import back_with_outputs, stamped_basis, stamped_gaps
+
+    if backed is None:
+        return
+    if backed:
+        back_with_outputs(session, record_type, record_id, expire=False)
+    basis = stamped_basis(session, record_type, record_id)
+    gaps = stamped_gaps(session, record_type, record_id)
+    existing = session.scalar(
+        select(RecordReview).where(RecordReview.record_type == record_type, RecordReview.record_id == record_id)
+    )
+    if existing is not None:
+        existing.evidence_basis, existing.evidence_gaps = basis, gaps
+        existing.basis_checked_at = datetime.now(timezone.utc)
+    else:
+        session.add(
+            RecordReview(
+                record_type=record_type,
+                record_id=record_id,
+                status=RecordReviewStatus.not_reviewed,
+                evidence_basis=basis,
+                evidence_gaps=gaps,
+                basis_checked_at=datetime.now(timezone.utc),
+            )
+        )
+    session.flush()
+
+
+def restamp(session: Session, record_type: SubmissionRecordType, record_id: int) -> None:
+    """Re-derive a product record's basis and gaps onto its review row (writing a not-reviewed one if it has none)."""
+    from tests.services.scientific_read._backing import stamped_basis, stamped_gaps
+
+    review = session.scalar(
+        select(RecordReview).where(RecordReview.record_type == record_type, RecordReview.record_id == record_id)
+    )
+    if review is None:
+        stamp_not_reviewed(session, record_type, record_id, backed=False)
+        return
+    review.evidence_basis = stamped_basis(session, record_type, record_id)
+    review.evidence_gaps = stamped_gaps(session, record_type, record_id)
+    review.basis_checked_at = datetime.now(timezone.utc)
+    session.flush()
 
 
 def make_lot(
@@ -738,8 +806,13 @@ def make_kinetics(
     a_uncertainty_kind=None,
     n_uncertainty: float | None = None,
     ea_uncertainty_kj_mol: float | None = None,
+    backed: bool = True,
 ) -> Kinetics:
-    """Create a Kinetics row attached to a reaction entry."""
+    """Create a Kinetics row attached to a reaction entry.
+
+    ``backed`` (the default) makes it calculation-backed with a not-reviewed review row, as a deposited scientific
+    record is; ``backed=False`` leaves the calculations to the test.
+    """
     k = Kinetics(
         reaction_entry_id=reaction_entry.id,
         scientific_origin=scientific_origin,
@@ -765,6 +838,7 @@ def make_kinetics(
     )
     session.add(k)
     session.flush()
+    stamp_not_reviewed(session, SubmissionRecordType.kinetics, k.id, backed=backed)
     return k
 
 
@@ -927,8 +1001,12 @@ def make_thermo_scalar(
     workflow_tool_release_id: int | None = None,
     statmech_id: int | None = None,
     thermodynamic_target_kind: ThermoTargetKind | None = ThermoTargetKind.equilibrium_ensemble,
+    backed: bool = True,
 ) -> Thermo:
     """Create a Thermo row with only scalar h298/s298 (no NASA, no points).
+
+    ``backed`` (the default) makes it calculation-backed with a not-reviewed review row, as a deposited scientific
+    record is; ``backed=False`` leaves the calculations to the test.
 
     It states the ``equilibrium_ensemble`` target so approval finds no gap; pass
     ``thermodynamic_target_kind=None`` for a row that states none and carries ``thermo_target_not_stated``.
@@ -952,6 +1030,7 @@ def make_thermo_scalar(
     )
     session.add(t)
     session.flush()
+    stamp_not_reviewed(session, SubmissionRecordType.thermo, t.id, backed=backed)
     return t
 
 
@@ -1590,8 +1669,9 @@ def make_statmech(
     workflow_tool_release_id: int | None = None,
     literature_id: int | None = None,
     note: str | None = None,
+    backed: bool = True,
 ) -> Statmech:
-    """Create a Statmech row attached to a species entry."""
+    """Create a Statmech row attached to a species entry (calculation-backed unless ``backed=False``)."""
     sm = Statmech(
         species_entry_id=species_entry.id,
         scientific_origin=scientific_origin,
@@ -1608,6 +1688,7 @@ def make_statmech(
     )
     session.add(sm)
     session.flush()
+    stamp_not_reviewed(session, SubmissionRecordType.statmech, sm.id, backed=backed)
     return sm
 
 
@@ -1705,8 +1786,9 @@ def make_transport(
     workflow_tool_release_id: int | None = None,
     literature_id: int | None = None,
     note: str | None = None,
+    backed: bool = True,
 ) -> Transport:
-    """Create a Transport row attached to a species entry.
+    """Create a Transport row attached to a species entry (calculation-backed unless ``backed=False``).
 
     Defaults populate the LJ pair (sigma + epsilon_over_k_k) so the
     schema's ``lj_pair_both_or_neither`` constraint is satisfied. Pass
@@ -1727,6 +1809,7 @@ def make_transport(
     )
     session.add(tr)
     session.flush()
+    stamp_not_reviewed(session, SubmissionRecordType.transport, tr.id, backed=backed)
     return tr
 
 
@@ -2022,6 +2105,7 @@ def make_network_solve(
     literature_id: int | None = None,
     note: str | None = None,
     kind=None,
+    backed: bool = True,
 ):
     from app.db.models.common import NetworkSolveKind, NetworkSolveMethod
     from app.db.models.network_pdep import NetworkSolve
@@ -2041,6 +2125,9 @@ def make_network_solve(
     )
     session.add(row)
     session.flush()
+    # A reported solve is a literature value: no calculation can back it.
+    reported = row.kind is NetworkSolveKind.reported
+    stamp_not_reviewed(session, SubmissionRecordType.network_solve, row.id, backed=backed and not reported)
     return row
 
 
@@ -2564,3 +2651,31 @@ def make_applied_energy_correction(
     if components:
         session.flush()
     return row
+
+
+def unbacked(factory):
+    """A factory that deposits the record as given, with no calculations or output logs added to back it.
+
+    For a test that attaches its own source calculations, or needs a record with none.
+    """
+
+    def wrapper(session, **kwargs):
+        kwargs.setdefault("backed", False)
+        return factory(session, **kwargs)
+
+    wrapper.__name__ = getattr(factory, "__name__", "unbacked")
+    return wrapper
+
+
+def bare(factory):
+    """A factory that writes the record alone: no calculations, no output logs and no review row.
+
+    For a test that writes the review rows itself.
+    """
+
+    def wrapper(session, **kwargs):
+        kwargs.setdefault("backed", None)
+        return factory(session, **kwargs)
+
+    wrapper.__name__ = getattr(factory, "__name__", "bare")
+    return wrapper

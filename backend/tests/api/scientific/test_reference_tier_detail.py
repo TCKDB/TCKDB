@@ -1,0 +1,77 @@
+"""A detail read of a reference-tier record answers 404 ``record_is_reference_tier`` unless the switch is on."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from tests.services.scientific_read._factories import set_review
+from tests.services.scientific_read._reference_world import build_reference_world
+
+BASE = "/api/v1/scientific"
+
+#: (kind, url template, name of the reference slot in the response).
+DETAIL_ROUTES = [
+    ("sm", f"{BASE}/statmech/{{handle}}"),
+    ("trn", f"{BASE}/transport/{{handle}}"),
+    ("nsolve", f"{BASE}/network-solves/{{handle}}"),
+    ("nkin", f"{BASE}/network-kinetics/{{handle}}"),
+    ("nkin", f"{BASE}/network-kinetics/{{handle}}/evaluate?temperature_k=500&pressure_bar=1"),
+]
+IDS = [f"{kind}:{'evaluate' if '/evaluate' in template else 'detail'}" for kind, template in DETAIL_ROUTES]
+CODE = "record_is_reference_tier"
+
+
+def _with(url: str, query: str) -> str:
+    return url + ("&" if "?" in url else "?") + query
+
+
+def _handle(world, key: str, by: str) -> str:
+    row = world.records[key]
+    return row.public_ref if by == "ref" else str(row.id)
+
+
+@pytest.mark.parametrize("by", ["ref", "id"])
+@pytest.mark.parametrize(("kind", "template"), DETAIL_ROUTES, ids=IDS)
+def test_a_reference_record_detail_is_404_without_the_switch(client, db_session, kind, template, by):
+    """Kills: removing the detail gate."""
+    world = build_reference_world(db_session)
+    response = client.get(template.format(handle=_handle(world, f"{kind}_r", by)))
+    assert response.status_code == 404, response.text
+    body = response.json()
+    assert body["code"] == CODE
+    assert set(body["context"]) == {"record_type", "include_with"}
+    assert body["context"]["include_with"] == "include_reference=true"
+
+
+@pytest.mark.parametrize(("kind", "template"), DETAIL_ROUTES[:4], ids=IDS[:4])
+def test_the_switch_serves_it_under_reference_record(client, db_session, kind, template):
+    world = build_reference_world(db_session)
+    ref = world.ref(f"{kind}_r")
+    response = client.get(_with(template.format(handle=ref), "include_reference=true"))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["record"] is None
+    assert ref in str(body["reference_record"])
+
+
+@pytest.mark.parametrize(("kind", "template"), DETAIL_ROUTES, ids=IDS)
+def test_a_scientific_record_is_served_under_record(client, db_session, kind, template):
+    world = build_reference_world(db_session)
+    ref = world.ref(f"{kind}_s")
+    response = client.get(template.format(handle=ref))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    if "record" in body and body["record"] is not None:
+        assert body.get("reference_record") is None
+    assert ref in response.text
+
+
+def test_the_switch_does_not_serve_a_reference_record_under_the_curated_profile_floor(client, db_session):
+    """Reference tier lifts for the switch only: a withheld (rejected) record is still the generic 404."""
+    world = build_reference_world(db_session)
+    row = world.records["sm_r"]
+    set_review(db_session, record_type=SubmissionRecordType.statmech, record_id=row.id, status=RecordReviewStatus.rejected)
+    response = client.get(f"{BASE}/statmech/{row.public_ref}?profile=curated&include_reference=true")
+    assert response.status_code == 404
+    assert response.json()["code"] != CODE
