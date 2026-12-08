@@ -73,11 +73,13 @@ import { dependencyChildSentenceTemplate, dependencyParentSentenceTemplate, spli
  *
  * The demoted `<ul>` below the SVG is the pre-existing sentence list, not
  * a duplicate: it is the text equivalent a screen reader (or Ctrl+F) uses
- * instead of the SVG, which carries `role="img"` and therefore hides its
- * own internals from assistive tech. Each node in the SVG is still a real
- * link for a sighted mouse/keyboard user (`aria-label` deliberately
- * differs from the bare ref text the list link uses, so the two never
- * collide as the same accessible name within this section).
+ * for the edge wording. The SVG is a named `role="group"`, not an `img`,
+ * because it holds real links (an `img` may not contain interactive
+ * content); its edge labels are `aria-hidden` so the wording is not heard
+ * twice. Each node in the SVG is a real link for a mouse, keyboard or
+ * screen-reader user (`aria-label` deliberately differs from the bare ref
+ * text the list link uses, so the two never collide as the same accessible
+ * name within this section).
  *
  * `centreSubject` (default `null`) answers the OTHER question a linked
  * centre node does not answer: WHOSE calculation it is. The type pill says
@@ -160,7 +162,7 @@ export function CalculationDependencyGraph({ dependencies, ownRef, ownType, cent
             <svg
                 className="dep-graph-svg"
                 viewBox={`0 0 ${layout.width} ${layout.height}`}
-                role="img"
+                role="group"
                 aria-label={`Dependency graph for this calculation: ${ariaLabel}`}
                 // `width: 100%` (calculation-dependency-graph.css) lets the
                 // graph fill its container UP TO this cap -- but `minWidth`
@@ -206,7 +208,7 @@ export function CalculationDependencyGraph({ dependencies, ownRef, ownType, cent
                     />
                 ))}
                 {layout.edges.map((edge) => (
-                    <g key={`label-${edge.role}-${edge.fromRef}-${edge.toRef}`} data-testid={`dep-edge-label-${edge.fromRef}-${edge.toRef}-${edge.role}`}>
+                    <g key={`label-${edge.role}-${edge.fromRef}-${edge.toRef}`} data-testid={`dep-edge-label-${edge.fromRef}-${edge.toRef}-${edge.role}`} aria-hidden="true">
                         <rect
                             x={edge.labelX - edge.labelWidth / 2}
                             y={edge.labelY - edge.labelHeight / 2}

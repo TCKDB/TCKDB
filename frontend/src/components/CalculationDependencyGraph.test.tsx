@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import axe from "axe-core"
 import { MemoryRouter } from "react-router-dom"
 import type { CalculationDependency } from "../api/calculationApi"
 import { buildDependencyGraphModel, CENTRE_H, CENTRE_PAD_TOP, centreContentHeight, computeNarrowLayout, computeWideLayout } from "../domain/dependencyGraphLayout"
@@ -38,6 +39,11 @@ function renderGraph(
             />
         </MemoryRouter>,
     )
+}
+
+/** The graph's SVG: a named group, since it holds links of its own. */
+function graphSvg(): HTMLElement {
+    return screen.getByRole("group", { name: /Dependency graph for this calculation/ })
 }
 
 describe("CalculationDependencyGraph — zero dependencies", () => {
@@ -266,7 +272,7 @@ describe("CalculationDependencyGraph — paint order (every path before every la
             { role: "freq_on", direction: "child", parent_calculation_ref: "calc_p2", child_calculation_ref: "calc_own_ref" },
             { role: "single_point_on", direction: "parent", parent_calculation_ref: "calc_own_ref", child_calculation_ref: "calc_c1" },
         ])
-        const svg = screen.getByRole("img")
+        const svg = graphSvg()
         const children = Array.from(svg.children)
         const lastPathIndex = children.map((el) => el.tagName.toLowerCase()).lastIndexOf("path")
         const firstLabelIndex = children.findIndex((el) => el.getAttribute("data-testid")?.startsWith("dep-edge-label-"))
@@ -315,13 +321,37 @@ describe("CalculationDependencyGraph — centre node type pill", () => {
 })
 
 describe("CalculationDependencyGraph — accessibility", () => {
-    it("gives the SVG role=img and an aria-label counting parents and children", () => {
+    const ONE_PARENT_ONE_CHILD: CalculationDependency[] = [
+        { role: "optimized_from", direction: "child", parent_calculation_ref: "calc_p1", child_calculation_ref: "calc_own_ref" },
+        { role: "freq_on", direction: "parent", parent_calculation_ref: "calc_own_ref", child_calculation_ref: "calc_c1" },
+    ]
+
+    it("holds links without being an img, so axe finds no nested interactive content", async () => {
+        const { container } = renderGraph(ONE_PARENT_ONE_CHILD, "calc_own_ref", "opt", true)
+        expect(container.querySelectorAll("svg a").length).toBeGreaterThan(0)
+        const result = await axe.run(container, { runOnly: ["nested-interactive"] })
+        expect(result.violations.map((v) => v.id)).toEqual([])
+    })
+
+    it("hides the edge labels from assistive tech, since the sentence list says the same", () => {
+        renderGraph(ONE_PARENT_ONE_CHILD)
+        for (const label of screen.getAllByTestId(/^dep-edge-label-/)) expect(label).toHaveAttribute("aria-hidden", "true")
+    })
+
+    it("keeps the node links named and focusable", () => {
+        renderGraph(ONE_PARENT_ONE_CHILD)
+        const links = within(graphSvg()).getAllByRole("link")
+        expect(links.length).toBeGreaterThanOrEqual(2)
+        for (const link of links) expect(link).toHaveAccessibleName()
+    })
+
+    it("gives the SVG role=group and an aria-label counting parents and children", () => {
         renderGraph([
             { role: "optimized_from", direction: "child", parent_calculation_ref: "calc_p1", child_calculation_ref: "calc_own_ref" },
             { role: "freq_on", direction: "child", parent_calculation_ref: "calc_p2", child_calculation_ref: "calc_own_ref" },
             { role: "single_point_on", direction: "parent", parent_calculation_ref: "calc_own_ref", child_calculation_ref: "calc_c1" },
         ])
-        const svg = screen.getByRole("img")
+        const svg = graphSvg()
         expect(svg.tagName.toLowerCase()).toBe("svg")
         expect(svg).toHaveAttribute("aria-label", expect.stringContaining("2 parents, 1 child"))
     })
@@ -330,8 +360,8 @@ describe("CalculationDependencyGraph — accessibility", () => {
         renderGraph([
             { role: "optimized_from", direction: "child", parent_calculation_ref: "calc_p1", child_calculation_ref: "calc_own_ref" },
         ])
-        expect(screen.getByRole("img")).toHaveAttribute("aria-label", expect.stringContaining("1 parent"))
-        expect(screen.getByRole("img").getAttribute("aria-label")).not.toMatch(/child/)
+        expect(graphSvg()).toHaveAttribute("aria-label", expect.stringContaining("1 parent"))
+        expect(graphSvg().getAttribute("aria-label")).not.toMatch(/child/)
     })
 
     it("keeps the sentence list in the DOM as the SVG's text equivalent, with dependencyWording.ts's exact wording", () => {
@@ -417,7 +447,7 @@ describe("CalculationDependencyGraph — responsive layout via ResizeObserver", 
     it("renders the wide layout before any measurement arrives (the documented fallback)", () => {
         renderGraph(DEPENDENCIES, "calc_own_ref_abcdefghijklmnopqrstuv")
         const { wide } = expectedLayouts()
-        expect(screen.getByRole("img")).toHaveAttribute("viewBox", `0 0 ${wide.width} ${wide.height}`)
+        expect(graphSvg()).toHaveAttribute("viewBox", `0 0 ${wide.width} ${wide.height}`)
     })
 
     it("switches to the narrow layout once the measured container is narrower than the wide layout's own width", async () => {
@@ -428,7 +458,7 @@ describe("CalculationDependencyGraph — responsive layout via ResizeObserver", 
         FakeResizeObserver.instances[0].trigger(wide.width - 50)
 
         await waitFor(() => {
-            expect(screen.getByRole("img")).toHaveAttribute("viewBox", `0 0 ${narrow.width} ${narrow.height}`)
+            expect(graphSvg()).toHaveAttribute("viewBox", `0 0 ${narrow.width} ${narrow.height}`)
         })
     })
 
@@ -440,7 +470,7 @@ describe("CalculationDependencyGraph — responsive layout via ResizeObserver", 
         FakeResizeObserver.instances[0].trigger(wide.width + 50)
 
         await waitFor(() => {
-            expect(screen.getByRole("img")).toHaveAttribute("viewBox", `0 0 ${wide.width} ${wide.height}`)
+            expect(graphSvg()).toHaveAttribute("viewBox", `0 0 ${wide.width} ${wide.height}`)
         })
     })
 
@@ -451,12 +481,12 @@ describe("CalculationDependencyGraph — responsive layout via ResizeObserver", 
 
         FakeResizeObserver.instances[0].trigger(wide.width - 50)
         await waitFor(() => {
-            expect(screen.getByRole("img")).toHaveAttribute("viewBox", `0 0 ${narrow.width} ${narrow.height}`)
+            expect(graphSvg()).toHaveAttribute("viewBox", `0 0 ${narrow.width} ${narrow.height}`)
         })
 
         FakeResizeObserver.instances[0].trigger(wide.width + 50)
         await waitFor(() => {
-            expect(screen.getByRole("img")).toHaveAttribute("viewBox", `0 0 ${wide.width} ${wide.height}`)
+            expect(graphSvg()).toHaveAttribute("viewBox", `0 0 ${wide.width} ${wide.height}`)
         })
     })
 
@@ -476,7 +506,7 @@ describe("CalculationDependencyGraph — responsive layout via ResizeObserver", 
             FakeResizeObserver.instances[0].trigger(containerWidth)
             const expected = containerWidth < wide.width ? narrow : wide
             await waitFor(() => {
-                const svg = screen.getByRole("img")
+                const svg = graphSvg()
                 expect(svg).toHaveAttribute("viewBox", `0 0 ${expected.width} ${expected.height}`)
                 expect(svg.style.minWidth).toBe(`${expected.width}px`)
                 expect(svg.style.maxWidth).toBe(`${expected.width}px`)
@@ -506,7 +536,7 @@ describe("CalculationDependencyGraph — responsive layout via ResizeObserver", 
         // node past `CENTRE_H` for 2+ lanes (`centreHeightFor`).
         FakeResizeObserver.instances[0].trigger(wide.width - 50)
         await waitFor(() => {
-            expect(screen.getByRole("img")).toHaveAttribute("viewBox", `0 0 ${narrow.width} ${narrow.height}`)
+            expect(graphSvg()).toHaveAttribute("viewBox", `0 0 ${narrow.width} ${narrow.height}`)
         })
 
         const centreNode = screen.getByTestId("dep-node-centre-calc_own_ref_abcdefghijklmnopqrstuv")
