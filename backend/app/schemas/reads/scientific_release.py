@@ -102,7 +102,7 @@ class DatasetReleaseSummary(BaseModel):
 
 
 class ReleaseManifestSummary(BaseModel):
-    """The frozen manifest: the document a citation resolves to."""
+    """The immutable manifest: the document a citation resolves to."""
 
     manifest_ref: str
     manifest_format: VersionRef
@@ -159,9 +159,9 @@ class ReleaseSelectionRecord(BaseModel):
 
 
 class ReleaseVerificationSummary(BaseModel):
-    """Integrity of the *frozen* release — stored bytes vs recorded digests.
+    """Integrity of the *immutable* release — stored bytes vs recorded digests.
 
-    Independent of the live corpus. ``verified: false`` means the frozen data
+    Independent of the live corpus. ``verified: false`` means the immutable data
     was tampered with, not that new science has been uploaded since; for that
     see :class:`ReleaseDivergenceSummary`.
     """

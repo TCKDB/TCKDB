@@ -938,7 +938,7 @@ def _assert_draft(release: DatasetRelease) -> None:
     if release.status is not DatasetReleaseStatus.draft:
         raise ReleaseStateConflict(
             "release_not_draft: selections may only be appended while a release "
-            "is a draft. A published release is frozen, checksummed and cited."
+            "is a draft. A published release is immutable, checksummed and cited."
         )
 
 

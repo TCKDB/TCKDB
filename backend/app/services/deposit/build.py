@@ -410,7 +410,7 @@ def collect_release_members(
     manifest = load_manifest(session, release)
     if manifest is None:
         raise ReleaseNotPublishableError(
-            f"release_not_frozen: release {release.tag!r} has no frozen manifest; publish it first"
+            f"release_not_frozen: release {release.tag!r} has no immutable manifest; publish it first"
         )
     try:
         report = verify_release(session, release)

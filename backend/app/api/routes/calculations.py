@@ -777,7 +777,7 @@ def upload_calculation_artifacts(
         raise HTTPException(
             status_code=409,
             detail=(
-                "Artifacts are frozen after calculation approval; publish a "
+                "Artifacts are immutable after calculation approval; publish a "
                 "corrected calculation instead of changing accepted evidence."
             ),
         )

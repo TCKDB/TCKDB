@@ -755,7 +755,7 @@ def _current_state(session: Session, calculation: Calculation) -> _CalculationGe
     approved (``record_review.first_approved_at`` set), the deployed
     accepted-science-immutability trigger
     (``tckdb_guard_accepted_child`` on ``calculation_input_geometry``) refuses any insert or update
-    against it -- "Artifacts are frozen after calculation approval;
+    against it -- "Artifacts are immutable after calculation approval;
     publish a corrected calculation instead of changing accepted
     evidence," the same rule the artifacts route enforces before this
     hook ever runs. Checking it here turns what would otherwise surface

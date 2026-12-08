@@ -654,7 +654,8 @@ class TestAuthorization:
             json={"artifacts": [_ancillary_artifact()]},
         )
         assert resp.status_code == 409
-        assert "frozen after calculation approval" in resp.json()["detail"]
+        assert "immutable after calculation approval" in resp.json()["detail"]
+        assert "frozen" not in resp.json()["detail"]
         assert stub_store_artifact == []
         assert _artifact_count_for(db_session, calc_id) == 0
 

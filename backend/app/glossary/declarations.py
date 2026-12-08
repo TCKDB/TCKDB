@@ -689,14 +689,14 @@ _RELEASE_STATUS = Vocabulary(
         Term(
             token="draft",
             means=(
-                "Being assembled. Selections may still be appended, no manifest "
-                "is frozen, and it is neither served under the curated profile "
+                "Being assembled. Selections may still be appended, no immutable "
+                "manifest exists yet, and it is neither served under the curated profile "
                 "nor citable."
             ),
         ),
         Term(
             token="published",
-            means="The manifest is frozen and checksummed. The release is citable and its bytes are reproducible.",
+            means="The manifest is immutable and checksummed. The release is citable and its bytes are reproducible.",
         ),
         Term(
             token="withdrawn",

@@ -372,7 +372,8 @@ def test_artifact_upload_freeze_applies_to_the_ref(client, db_session) -> None:
     db_session.flush()
     frozen = client.post(url, json=ARTIFACT)
     assert frozen.status_code == 409, frozen.text
-    assert "frozen after calculation approval" in frozen.json()["detail"]
+    assert "immutable after calculation approval" in frozen.json()["detail"]
+    assert "frozen" not in frozen.json()["detail"]
 
 
 @pytest.mark.parametrize("spelling", ["{id}", "0{id}", "+{id}", "999999999"])
