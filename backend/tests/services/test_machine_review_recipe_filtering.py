@@ -21,6 +21,7 @@ import pytest
 from tckdb_schemas.fragments.version import VersionRef
 
 from app.services.consistency import (
+    formation_0k,
     gibbs,
     hess,
     isotope_identity,
@@ -57,6 +58,7 @@ from app.services.machine_review.schemas import MachineReviewStatus
 from app.services.trust.models import TrustFragment
 from app.services.trust.rubrics import (
     EXTERNAL_CP_COMPARISON,
+    FORMATION_0K_298K_CONSISTENCY,
     GIBBS_SELF_CONSISTENCY,
     HESS_CONSISTENCY,
     ISOTOPE_IDENTITY_CONSISTENCY,
@@ -102,6 +104,7 @@ _ADVISORY_RECIPES = {
     (cp.RUNNER, EXTERNAL_CP_COMPARISON): VersionRef(name="external_cp_comparison", version=1),
     (thermo_outlier.RUNNER, THERMO_OUTLIER_COMPARISON): VersionRef(name="thermo_outlier_comparison", version=1),
     (kinetics_outlier.RUNNER, KINETICS_OUTLIER_COMPARISON): VersionRef(name="kinetics_outlier_comparison", version=1),
+    (formation_0k.RUNNER, FORMATION_0K_298K_CONSISTENCY): VersionRef(name="formation_0k_298k_consistency", version=1),
 }
 
 
