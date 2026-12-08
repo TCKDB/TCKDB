@@ -118,6 +118,15 @@ function recipeSourceNote(source: string | null | undefined, energy: ProductLeve
     )
 }
 
+/** A full-width row of a `dl.kv-list` that holds one note: a `dd` inside a `div`, the only shapes a `dl` allows. */
+function KvListNote({ children }: { children: ReactNode }) {
+    return (
+        <div className="kv-list--wide">
+            <dd className="kv-list-note">{children}</dd>
+        </div>
+    )
+}
+
 /** The muted legacy-shape annotation, or `null` when the record has none. */
 function LegacyShapeNote({ shape }: { shape: string | null | undefined }) {
     const text = legacyShapeText(shape)
@@ -131,8 +140,8 @@ function LegacyShapeNote({ shape }: { shape: string | null | undefined }) {
  * facts — Geometry/Frequencies/Energy — never collapsed to one, even when
  * all three agree; when they do agree AND at least one is actually
  * recorded, an optional muted note ("all at the same level") renders
- * under the block, on its own full-width row (`.kv-list--wide`,
- * `design-system.css`), rather than folding the three facts back into
+ * under the block, on its own full-width row (a `dd` in a
+ * `.kv-list--wide` `div`, `design-system.css`), rather than folding the three facts back into
  * one. A record with no levels recorded at all does NOT get this note —
  * "not recorded" three times over is not the same claim as "compared and
  * found equal".
@@ -176,7 +185,7 @@ export function ProductLevelsFact({ levels }: { levels: ProductLevels }) {
                 </dd>
             </div>
             {levels.legacy_composite_shape && (
-                <div className="kv-list--wide"><LegacyShapeNote shape={levels.legacy_composite_shape} /></div>
+                <KvListNote><LegacyShapeNote shape={levels.legacy_composite_shape} /></KvListNote>
             )}
             {/* `productLevelsAgree` alone treats all-three-`null` as
                 agreeing (one shared "not recorded" fact) -- correct for
@@ -190,9 +199,7 @@ export function ProductLevelsFact({ levels }: { levels: ProductLevels }) {
                 guard requires an actual recorded level before this note
                 is safe to show. */}
             {productLevelsAgree(levels) && levels.geometry != null && (
-                <div className="kv-list--wide">
-                    <div className="note">all at the same level</div>
-                </div>
+                <KvListNote><div className="note">all at the same level</div></KvListNote>
             )}
         </>
     )

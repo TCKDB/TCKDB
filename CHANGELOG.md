@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Web UI: no sideways scroll at 320 px, valid lists and graph, plain review wording (Unreleased)
+
+- Web UI: pages no longer scroll sideways in a 320 px window that has a scrollbar. The body no longer forces a 320 px minimum width.
+- Web UI: the level-of-theory notes inside key/value lists are definition-list items, the produced and used-by links are 24 px tall, and the calculation dependency graph is a labelled group rather than an image, so its links are reachable by assistive technology. None of these change what the page shows.
+- Web UI: the record review page reads `?status=` from its address (`all` or any review status) and keeps it up to date when the filter changes.
+- Web UI: the record review page says approving makes a record immutable, instead of "freezes".
+- No migration and no new environment variable.
+
 ## A thermo record's two formation enthalpies are compared (Unreleased)
 
 - New advisory check `formation_0k_298k_consistency`: when a thermo record stores both `h298_kj_mol` and `enthalpy_formation_0k_kj_mol`, it compares them through the thermal enthalpy increment of the species and of its elements, and records the residual against a 1 kJ/mol tolerance.

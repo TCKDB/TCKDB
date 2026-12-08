@@ -467,10 +467,10 @@ describe("ReactionEntryPage -- fallback levels derivation", () => {
 })
 
 describe("ReactionEntryPage -- transition-state dependency graph", () => {
-    it("renders the calculation dependency graph (role=img) when this TS entry's dependencies are non-empty", async () => {
+    it("renders the calculation dependency graph (role=group) when this TS entry's dependencies are non-empty", async () => {
         handleFull(mockFull())
         page()
-        expect(await screen.findByRole("img", { name: /Dependency graph for this calculation/ })).toBeInTheDocument()
+        expect(await screen.findByRole("group", { name: /Dependency graph for this calculation/ })).toBeInTheDocument()
     })
 
     it("renders a transition state whose owner is withheld (profile=curated): no owner ref, the entry still there", async () => {
