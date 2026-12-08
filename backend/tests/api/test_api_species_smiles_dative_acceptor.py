@@ -66,4 +66,29 @@ def test_a_bracketed_acceptor_is_stored_and_its_stored_text_is_read_again(client
 
     assert client.post("/api/v1/uploads/thermo", json=_thermo(smiles, charge, multiplicity)).status_code == 201
     stored = client.get("/api/v1/species", params={"smiles": smiles, "charge": charge}).json()["items"][0]["smiles"]
-    assert drawn_identity_mol_from_smiles(stored, stored=True).GetNumAtoms() > 0
+    assert drawn_identity_mol_from_smiles(stored).GetNumAtoms() > 0
+
+
+@pytest.mark.parametrize("adduct", ["N->[BH2]", "N->[CH3]"])
+def test_a_reaction_with_a_bracketed_acceptor_balances_from_its_stored_text(client, adduct: str) -> None:
+    acceptor = adduct.split("->")[1]
+    payload = {
+        "reaction": {
+            "reactants": [{"species_entry": {"smiles": adduct, "charge": 0, "multiplicity": 2}}],
+            "products": [
+                {"species_entry": {"smiles": "N", "charge": 0, "multiplicity": 1}},
+                {"species_entry": {"smiles": acceptor, "charge": 0, "multiplicity": 2}},
+            ],
+        },
+        "scientific_origin": "experimental",
+        "a": 1.0e13,
+        "a_units": "per_s",
+        "n": 0.0,
+        "reported_ea": 50.0,
+        "reported_ea_units": "kj_mol",
+        "tmin_k": 300.0,
+        "tmax_k": 1500.0,
+        "note": "dissociation",
+    }
+    assert client.post("/api/v1/uploads/kinetics", json=payload).status_code == 201
+    assert client.post("/api/v1/uploads/kinetics", json=payload).status_code == 201

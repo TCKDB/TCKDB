@@ -1028,13 +1028,12 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 
 ### Code group af2230
 
-6 codes on 13 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkUploadRequest`](#s-networkuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ReactionUploadRequest`](#s-reactionuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`TransportUploadRequest`](#s-transportuploadrequest), [`ContributionBundle`](#s-contributionbundle), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
+5 codes on 13 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkUploadRequest`](#s-networkuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ReactionUploadRequest`](#s-reactionuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`TransportUploadRequest`](#s-transportuploadrequest), [`ContributionBundle`](#s-contributionbundle), [`ArtifactsUploadRequest`](#s-artifactsuploadrequest).
 
 | Code | Status | Traced via |
 |---|---|---|
 | [`approved_record_basis_lost`](REFUSAL_CODES.md#c-approved-record-basis-lost) | 409 | route handler |
 | [`geometry_isotope_symbol_conflict`](REFUSAL_CODES.md#c-geometry-isotope-symbol-conflict) | 422 | route handler |
-| [`species_smiles_dative_acceptor_hydrogens`](REFUSAL_CODES.md#c-species-smiles-dative-acceptor-hydrogens) | 422 | route handler |
 | [`species_smiles_hydrogen_dative_donor`](REFUSAL_CODES.md#c-species-smiles-hydrogen-dative-donor) | 422 | route handler |
 | [`species_smiles_hydrogen_folded`](REFUSAL_CODES.md#c-species-smiles-hydrogen-folded) | 422 | route handler |
 | [`species_smiles_invalid`](REFUSAL_CODES.md#c-species-smiles-invalid) | 422 | payload validation (only on: ComputedReactionUploadRequest, ComputedSpeciesUploadRequest, ConformerUploadRequest, KineticsUploadRequest, NetworkUploadRequest, NetworkPDepUploadRequest, ReactionUploadRequest, StatmechUploadRequest, ThermoUploadRequest, TransitionStateUploadRequest, TransportUploadRequest, ContributionBundle); route handler |
@@ -1043,7 +1042,7 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 
 ### Code group 81aa34
 
-11 codes on 12 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkUploadRequest`](#s-networkuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ReactionUploadRequest`](#s-reactionuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`TransportUploadRequest`](#s-transportuploadrequest), [`ContributionBundle`](#s-contributionbundle).
+12 codes on 12 surfaces: [`ComputedReactionUploadRequest`](#s-computedreactionuploadrequest), [`ComputedSpeciesUploadRequest`](#s-computedspeciesuploadrequest), [`ConformerUploadRequest`](#s-conformeruploadrequest), [`KineticsUploadRequest`](#s-kineticsuploadrequest), [`NetworkUploadRequest`](#s-networkuploadrequest), [`NetworkPDepUploadRequest`](#s-networkpdepuploadrequest), [`ReactionUploadRequest`](#s-reactionuploadrequest), [`StatmechUploadRequest`](#s-statmechuploadrequest), [`ThermoUploadRequest`](#s-thermouploadrequest), [`TransitionStateUploadRequest`](#s-transitionstateuploadrequest), [`TransportUploadRequest`](#s-transportuploadrequest), [`ContributionBundle`](#s-contributionbundle).
 
 | Code | Status | Traced via |
 |---|---|---|
@@ -1054,6 +1053,7 @@ A refusal code that two or more surfaces can return is printed once, here, in a 
 | [`species_kind_conflict`](REFUSAL_CODES.md#c-species-kind-conflict) | 422 | route handler |
 | [`species_multiplicity_parity_mismatch`](REFUSAL_CODES.md#c-species-multiplicity-parity-mismatch) | 422 | route handler |
 | [`species_smiles_charge_mismatch`](REFUSAL_CODES.md#c-species-smiles-charge-mismatch) | 422 | route handler |
+| [`species_smiles_dative_acceptor_hydrogens`](REFUSAL_CODES.md#c-species-smiles-dative-acceptor-hydrogens) | 422 | route handler |
 | [`species_stereo_contradiction`](REFUSAL_CODES.md#c-species-stereo-contradiction) | 422 | route handler |
 | [`species_stereo_label_invalid`](REFUSAL_CODES.md#c-species-stereo-label-invalid) | 422 | route handler |
 | [`species_stereo_on_non_element_bond`](REFUSAL_CODES.md#c-species-stereo-on-non-element-bond) | 422 | route handler |
@@ -2249,8 +2249,8 @@ Nested models (110; fields and rules in the [model reference](#model-reference))
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
@@ -2491,8 +2491,8 @@ Nested models (94; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
@@ -2687,8 +2687,8 @@ Nested models (79; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group 94b4e9](#cg-94b4e9): 32 codes, returned on 9 surfaces
@@ -2915,8 +2915,8 @@ Nested models (26; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 6b005c](#cg-6b005c): 3 codes, returned on 8 surfaces
@@ -3038,8 +3038,8 @@ Nested models (9; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
 
 ### Minimal valid example
@@ -3370,8 +3370,8 @@ Nested models (98; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
@@ -3485,8 +3485,8 @@ Nested models (3; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
 - [Code group 31a411](#cg-31a411): 5 codes, returned on 7 surfaces
 
@@ -3707,8 +3707,8 @@ Nested models (68; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
@@ -3945,8 +3945,8 @@ Nested models (80; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
@@ -4272,8 +4272,8 @@ Nested models (75; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
@@ -4479,8 +4479,8 @@ Nested models (59; fields and rules in the [model reference](#model-reference)):
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
@@ -4694,8 +4694,8 @@ Nested models (105; fields and rules in the [model reference](#model-reference))
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
 - [Code group d9a7ea](#cg-d9a7ea): 4 codes, returned on 14 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
-- [Code group 81aa34](#cg-81aa34): 11 codes, returned on 12 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
+- [Code group 81aa34](#cg-81aa34): 12 codes, returned on 12 surfaces
 - [Code group 5b0b15](#cg-5b0b15): 7 codes, returned on 10 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group a9912f](#cg-a9912f): [`n_imag_contradicts_minimum`](REFUSAL_CODES.md#c-n-imag-contradicts-minimum), returned on 10 surfaces
@@ -4850,7 +4850,7 @@ The root model declares no validators.
 ### Refusal codes this surface can return
 
 - [Code group cf7c13](#cg-cf7c13): 3 codes, returned on 16 surfaces
-- [Code group af2230](#cg-af2230): 6 codes, returned on 13 surfaces
+- [Code group af2230](#cg-af2230): 5 codes, returned on 13 surfaces
 - [Code group 691678](#cg-691678): 2 codes, returned on 10 surfaces
 - [Code group f180df](#cg-f180df): 7 codes, returned on 4 surfaces
 - [Code group 89006a](#cg-89006a): 3 codes, returned on 2 surfaces

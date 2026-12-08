@@ -15,7 +15,7 @@ from app.chemistry.geometry import resolve_element_symbol
 from app.chemistry.identity_key import ELECTRON_IDENTITY_KEY, species_identity_key
 from app.chemistry.isotopes import normalize_isotope, validate_isotope
 from app.chemistry.resonance import resonance_representative
-from app.chemistry.smiles_reading import is_n_oxide_dative, mol_from_smiles
+from app.chemistry.smiles_reading import is_n_oxide_dative, mol_from_smiles, refuse_dative_acceptor_hydrogen_change
 from app.db.models.common import MoleculeKind, StereoKind
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.scientific_checks import (
@@ -156,14 +156,11 @@ def _dative_n_oxides_as_charges(mol: Chem.Mol) -> Chem.Mol:
     return out
 
 
-def drawn_identity_mol_from_smiles(smiles: str, *, stored: bool = False) -> Chem.Mol:
-    """The identity molecule exactly as drawn: :func:`identity_mol_from_smiles` before the display step.
-
-    ``stored`` marks text TCKDB wrote or kept, which is read without the depositor-only checks (see
-    :func:`app.chemistry.smiles_reading.mol_from_smiles`)."""
+def drawn_identity_mol_from_smiles(smiles: str) -> Chem.Mol:
+    """The identity molecule exactly as drawn: :func:`identity_mol_from_smiles` before the display step."""
 
     check_species_smiles(smiles)
-    mol = mol_from_smiles(smiles, stored=stored)
+    mol = mol_from_smiles(smiles)
     if mol is None:
         raise ValueError("RDKit failed to parse species_entry.smiles")
     check_no_wildcard_atom(mol)
@@ -186,7 +183,7 @@ def drawn_identity_mol_from_smiles(smiles: str, *, stored: bool = False) -> Chem
     return ident
 
 
-def identity_mol_from_smiles(smiles: str, *, stored: bool = False) -> Chem.Mol:
+def identity_mol_from_smiles(smiles: str) -> Chem.Mol:
     """Build a canonicalized identity molecule from SMILES.
 
     Isotope labels written in the SMILES (``[2H]``, ``[13C]``, ``[18O]``)
@@ -198,7 +195,6 @@ def identity_mol_from_smiles(smiles: str, *, stored: bool = False) -> Chem.Mol:
     away, so ``[1H]C([1H])([1H])[1H]`` and ``C`` are the same molecule.
 
     :param smiles: Input SMILES string for the uploaded species identity.
-    :param stored: ``True`` for text TCKDB wrote or kept rather than a depositor's.
     :returns: Sanitized RDKit molecule with atom maps removed, standard-isotope
         labels normalized away, non-isotopic hydrogens stripped, and drawn as its
         display form (:func:`app.chemistry.resonance.resonance_representative`).
@@ -206,7 +202,7 @@ def identity_mol_from_smiles(smiles: str, *, stored: bool = False) -> Chem.Mol:
         names an isotope that does not exist for its element.
     """
 
-    return resonance_representative(drawn_identity_mol_from_smiles(smiles, stored=stored))
+    return resonance_representative(drawn_identity_mol_from_smiles(smiles))
 
 
 def strip_isotopes(mol: Chem.Mol) -> Chem.Mol:
@@ -448,7 +444,7 @@ def species_stereo_kinds(display_smiles: str, multiplicity: int) -> tuple[str, .
 
     from app.chemistry import stereo_union
 
-    display = drawn_identity_mol_from_smiles(display_smiles, stored=True)
+    display = drawn_identity_mol_from_smiles(display_smiles)
     return tuple(e.kind for e in stereo_union.entry_frame(display, display, multiplicity).elements)
 
 
@@ -567,10 +563,10 @@ def species_identity_key_of(payload: SpeciesEntryIdentityPayload) -> str:
     return species_identity_key(stereo.constitution_mol(strip_isotopes(drawn_identity_mol_from_smiles(payload.smiles))))
 
 
-def display_identity(smiles: str, *, stored: bool = False) -> tuple[str, str]:
+def display_identity(smiles: str) -> tuple[str, str]:
     """``(display_smiles, inchi_key)`` of a drawing: its stereo-free, isotope-free display form and that form's InChIKey."""
 
-    constitution = stereo.constitution_mol(strip_isotopes(identity_mol_from_smiles(smiles, stored=stored)))
+    constitution = stereo.constitution_mol(strip_isotopes(identity_mol_from_smiles(smiles)))
     return Chem.MolToSmiles(constitution, canonical=True), inchi.MolToInchiKey(constitution)
 
 
@@ -614,6 +610,7 @@ def canonical_species_identity(
         return payload.smiles, PSEUDO_INCHI_KEY
 
     mol = identity_mol_from_smiles(payload.smiles)
+    refuse_dative_acceptor_hydrogen_change(payload.smiles)
     charge = formal_charge(mol)
 
     if charge != payload.charge:

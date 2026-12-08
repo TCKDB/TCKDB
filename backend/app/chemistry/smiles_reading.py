@@ -3,9 +3,10 @@
 RDKit's default reading removes hydrogens before it checks the text, so a charge, a dative or a double bond
 written on a hydrogen can vanish: ``C[H+]`` reads as methane. :func:`mol_from_smiles` reads the text the default
 way and refuses it when a second reading that keeps its hydrogens shows the default one lost something. It also
-refuses a dative bond donated by a hydrogen with no lone pair, a dative bond whose unbracketed acceptor reads with a
-different hydrogen count than it has without the bond (a depositor's text only, not text TCKDB wrote), and an isotopically labelled hydrogen whose isotope-free form (the one a species row
-stores) would be read with something lost.
+refuses a dative bond donated by a hydrogen with no lone pair, and an isotopically labelled hydrogen whose
+isotope-free form (the one a species row stores) would be read with something lost.
+:func:`refuse_dative_acceptor_hydrogen_change` is for a depositor's text only: RDKit writes stored text in the form it
+refuses.
 """
 
 from __future__ import annotations
@@ -169,7 +170,11 @@ def _acceptor_hydrogen_loss(mol: Chem.Mol) -> tuple[str, int, int] | None:
 
     dative = [bond for bond in mol.GetBonds() if bond.GetBondType() == Chem.BondType.DATIVE]
     acceptors = sorted(
-        {bond.GetEndAtomIdx() for bond in dative if not is_n_oxide_dative(bond) and not bond.GetEndAtom().GetNoImplicit()}
+        {
+            bond.GetEndAtomIdx()
+            for bond in dative
+            if not is_n_oxide_dative(bond) and not bond.GetEndAtom().GetNoImplicit()
+        }
     )
     if not acceptors:
         return None
@@ -224,23 +229,15 @@ def _folded_error(report: dict[str, Any], *, isotope_blind: bool) -> CodedValueE
     )
 
 
-def mol_from_smiles(smiles: str, *, stored: bool = False) -> Chem.Mol | None:
+def mol_from_smiles(smiles: str) -> Chem.Mol | None:
     """RDKit's default reading of *smiles*, or ``None`` when RDKit cannot read it.
-
-    ``stored`` marks text TCKDB wrote or kept (a species' display SMILES), not a depositor's: RDKit writes a
-    bracketed acceptor such as ``N->[BH2]`` as ``B<-N``, which a depositor's text is refused for, so the acceptor
-    check is skipped for it.
 
     :raises CodedValueError: ``species_smiles_hydrogen_folded`` when a reading that keeps explicit hydrogens shows
         the default one dropped a charge, a non-single bond or an atom on a hydrogen, or, with ``isotope_blind``
         true, when removing the hydrogen isotope labels does. The context holds ``readable_with_hydrogens``,
         ``hydrogen_charges``, ``hydrogen_bonds``, ``hydrogen_atoms_dropped`` and ``isotope_blind``.
         ``species_smiles_hydrogen_dative_donor`` when a hydrogen with charge 0 or above donates a dative bond; the
-        context holds ``hydrogen_donor_charges``. ``species_smiles_dative_acceptor_hydrogens`` when an unbracketed
-        dative acceptor other than an N-oxide oxygen has a different hydrogen count without the bond (never for
-        ``stored`` text); the context
-        holds ``acceptor_element``, ``acceptor_hydrogens`` and ``acceptor_hydrogens_without_dative``. The text is
-        never echoed.
+        context holds ``hydrogen_donor_charges``. The text is never echoed.
     """
 
     mol = Chem.MolFromSmiles(smiles)
@@ -259,7 +256,25 @@ def mol_from_smiles(smiles: str, *, stored: bool = False) -> Chem.Mol | None:
             context={"hydrogen_donor_charges": donors},
             message_prefix=False,
         )
-    loss = None if stored else _acceptor_hydrogen_loss(mol)
+    if any(atom.GetAtomicNum() == 1 and atom.GetIsotope() for atom in mol.GetAtoms()):
+        blind = _isotope_blind_report(smiles)
+        if blind is not None:
+            raise _folded_error(blind, isotope_blind=True)
+    return mol
+
+
+def refuse_dative_acceptor_hydrogen_change(smiles: str) -> None:
+    """Refuse a depositor's SMILES whose unbracketed dative acceptor reads with a different hydrogen count.
+
+    ``N->B`` reads as H3N-BH2, not ammonia borane. An N-oxide's oxygen is exempt. Never call it on stored text:
+    RDKit writes a bracketed acceptor such as ``N->[BH2]`` as ``B<-N``.
+
+    :raises CodedValueError: ``species_smiles_dative_acceptor_hydrogens``; the context holds ``acceptor_element``,
+        ``acceptor_hydrogens`` and ``acceptor_hydrogens_without_dative``. The text is never echoed.
+    """
+
+    mol = Chem.MolFromSmiles(smiles)
+    loss = None if mol is None else _acceptor_hydrogen_loss(mol)
     if loss is not None:
         element, have, without = loss
         raise CodedValueError(
@@ -276,8 +291,3 @@ def mol_from_smiles(smiles: str, *, stored: bool = False) -> Chem.Mol | None:
             },
             message_prefix=False,
         )
-    if any(atom.GetAtomicNum() == 1 and atom.GetIsotope() for atom in mol.GetAtoms()):
-        blind = _isotope_blind_report(smiles)
-        if blind is not None:
-            raise _folded_error(blind, isotope_blind=True)
-    return mol

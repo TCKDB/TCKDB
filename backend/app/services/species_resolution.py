@@ -14,7 +14,7 @@ from app.chemistry import resonance, stereo, stereo_union
 from app.chemistry.geometry import parse_xyz, resolve_element_symbol
 from app.chemistry.isotopes import render_isotope_substitutions
 from app.chemistry.resonance import resonance_representative
-from app.chemistry.smiles_reading import mol_from_smiles
+from app.chemistry.smiles_reading import mol_from_smiles, refuse_dative_acceptor_hydrogen_change
 from app.chemistry.species import (
     canonical_isotope_key,
     canonical_species_identity,
@@ -550,7 +550,7 @@ def _refuse_label_on_other_resonance_form(representative: Chem.Mol, label: str) 
 
 def _display_mol(payload: SpeciesEntryIdentityPayload, display_smiles: str | None) -> Chem.Mol:
     """The species' stored drawing; the drawing a new species of this deposit would store."""
-    return drawn_identity_mol_from_smiles(display_smiles or canonical_species_identity(payload)[0], stored=True)
+    return drawn_identity_mol_from_smiles(display_smiles or canonical_species_identity(payload)[0])
 
 
 def _entry_frame_of(
@@ -701,6 +701,7 @@ def resolve_species_entry(
     # A supplied label is stored as sent, so a fold in it is refused; an unreadable one stays accepted.
     if payload.unmapped_smiles is not None:
         mol_from_smiles(payload.unmapped_smiles)
+        refuse_dative_acceptor_hydrogen_change(payload.unmapped_smiles)
 
     species_entry = find_species_entry(session, species, payload, resolved_stereo)
     if species_entry is None:

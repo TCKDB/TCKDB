@@ -7,7 +7,11 @@ from collections import Counter
 import pytest
 
 from app.chemistry.identity_key import stored_identity_key
-from app.chemistry.smiles_reading import W_SMILES_DATIVE_ACCEPTOR_HYDROGENS, mol_from_smiles
+from app.chemistry.smiles_reading import (
+    W_SMILES_DATIVE_ACCEPTOR_HYDROGENS,
+    mol_from_smiles,
+    refuse_dative_acceptor_hydrogen_change,
+)
 from app.chemistry.species import (
     canonical_species_identity,
     drawn_identity_mol_from_smiles,
@@ -60,7 +64,7 @@ def _payload(smiles: str, charge: int, multiplicity: int) -> SpeciesEntryIdentit
 
 def _refusal(smiles: str):
     with pytest.raises(ValueError) as info:
-        mol_from_smiles(smiles)
+        refuse_dative_acceptor_hydrogen_change(smiles)
     assert info.value.code == W_SMILES_DATIVE_ACCEPTOR_HYDROGENS
     return info.value
 
@@ -94,6 +98,7 @@ def test_a_count_of_one_is_not_pluralised() -> None:
 
 @pytest.mark.parametrize("smiles", UNAFFECTED)
 def test_bracketed_acceptors_and_n_oxides_are_read(smiles: str) -> None:
+    refuse_dative_acceptor_hydrogen_change(smiles)
     assert mol_from_smiles(smiles) is not None
 
 
@@ -120,6 +125,13 @@ def test_the_text_stored_for_a_bracketed_acceptor_is_read_again(smiles: str, mul
     assert "[" not in stored
     _refusal(stored)
     assert species_stereo_kinds(stored, multiplicity) == ()
-    again = drawn_identity_mol_from_smiles(stored, stored=True)
+    again = drawn_identity_mol_from_smiles(stored)
     assert again.GetNumAtoms() == drawn_identity_mol_from_smiles(smiles).GetNumAtoms()
     assert stored_identity_key("molecule", stored) == species_identity_key_of(_payload(smiles, 0, multiplicity))
+    assert element_counts_from_smiles(stored) == element_counts_from_smiles(smiles)
+
+
+@pytest.mark.parametrize("smiles", REFUSED)
+def test_stored_readers_do_not_run_the_depositor_check(smiles: str) -> None:
+    assert mol_from_smiles(smiles) is not None
+    assert element_counts_from_smiles(smiles)

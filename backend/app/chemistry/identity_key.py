@@ -62,16 +62,13 @@ def species_identity_key(constitution: Chem.Mol) -> str:
     return key
 
 
-def identity_key_of_smiles(smiles: str, *, stored: bool = False) -> str:
-    """The identity key a SMILES resolves to, or ``""`` when it cannot be read: a query that matches nothing.
-
-    ``stored`` marks text TCKDB wrote or kept rather than a depositor's."""
+def identity_key_of_smiles(smiles: str) -> str:
+    """The identity key a SMILES resolves to, or ``""`` when it cannot be read: a query that matches nothing."""
 
     from app.chemistry.species import drawn_identity_mol_from_smiles, strip_isotopes
 
     try:
-        drawn = drawn_identity_mol_from_smiles(smiles, stored=stored)
-        return species_identity_key(stereo.constitution_mol(strip_isotopes(drawn)))
+        return species_identity_key(stereo.constitution_mol(strip_isotopes(drawn_identity_mol_from_smiles(smiles))))
     except ValueError:
         return ""
 
@@ -83,4 +80,4 @@ def stored_identity_key(kind: str, smiles: str) -> str:
         return ELECTRON_IDENTITY_KEY
     if kind != "molecule":
         return smiles
-    return identity_key_of_smiles(smiles, stored=True) or smiles
+    return identity_key_of_smiles(smiles) or smiles
