@@ -204,7 +204,8 @@ def mol_from_smiles(smiles: str) -> Chem.Mol | None:
         raise CodedValueError(
             W_SMILES_HYDROGEN_DATIVE_DONOR,
             "A dative bond in the SMILES is donated by a hydrogen atom with charge 0 or above, which has no lone "
-            "pair to donate. Write a bond to that hydrogen as a single bond.",
+            "pair to donate. Leave that hydrogen's contact with the acceptor out of the SMILES and let the geometry "
+            "record it; where that contact is the only link, the SMILES has two parts joined by a dot.",
             context={"hydrogen_donor_charges": donors},
             message_prefix=False,
         )

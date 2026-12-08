@@ -65,7 +65,7 @@ ACCEPTED = [
 ISOTOPE_REFOLDED = ["[2H+]C", "[3H+]C", "[2H+]O"]
 
 # A dative bond donated by a hydrogen with no lone pair.
-DATIVE_DONOR = ["[2H]->O", "[H]->[H]", "C[H]->O", "[3H]->O", "[2H+]->O"]
+DATIVE_DONOR = ["[2H]->O", "[H]->[H]", "C[H]->O", "[3H]->O", "[2H+]->O", "C[H]->[Fe]", "[H][H]->[W]"]
 
 UNREADABLE = ["C[H]O", "[H]=[H]", "[OH2]->[H+]", "C("]
 
@@ -171,6 +171,7 @@ def test_a_dative_bond_donated_by_a_hydrogen_is_refused(smiles: str) -> None:
     assert W_SMILES_HYDROGEN_DATIVE_DONOR == "species_smiles_hydrogen_dative_donor"
     assert error.context == {"hydrogen_donor_charges": [0 if "+" not in smiles else 1]}
     assert "[" not in error.detail
+    assert "single bond" not in error.detail
     assert smiles not in error.detail
     assert str(error) == error.detail
 
