@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -18,7 +19,7 @@ PREVIOUS = "e7a3c9d1b5f2"
 
 def _alembic(direction: str, revision: str, env: dict[str, str], *, check: bool = True):
     return subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "alembic", direction, revision],
+        [sys.executable, "-m", "alembic", direction, revision],
         cwd=REPO_BACKEND,
         env=env,
         check=check,

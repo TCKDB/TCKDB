@@ -182,7 +182,7 @@ def setup_db(fresh: bool = False):
         )
 
     result = _run_checked(
-        ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
         "Running Alembic migrations", db_env,
         cwd=str(Path(__file__).resolve().parent.parent),
     )

@@ -8,6 +8,7 @@ database on the real ``get_write_db`` session, so the transactions really are co
 from __future__ import annotations
 
 import subprocess
+import sys
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -42,7 +43,7 @@ def scratch_engine() -> Iterator:
     engine = None
     try:
         subprocess.run(
-            ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
             cwd=BACKEND_ROOT,
             env=conftest._db_env(db_name),
             check=True,

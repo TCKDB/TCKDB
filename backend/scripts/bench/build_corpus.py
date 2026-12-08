@@ -317,7 +317,7 @@ def create_database(db_name: str) -> None:
     env.update(_env())
     env["DB_NAME"] = db_name
     result = subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=REPO_ROOT,
         env=env,
         capture_output=True,

@@ -219,7 +219,8 @@ The example [backup unit and timer](../../examples/deployment/systemd/) run
 `/var/backups/tckdb/tckdb-YYYY-MM-DD.sql.gz` and delete dumps older than 30
 days. They expect the install at `/opt/tckdb` (the symlink from
 [Install](#install)) and run as `tckdb`; the service creates the backup
-directory for that user.
+directory for that user. The service also reads `/opt/tckdb/.env.db-admin` and
+dumps as its `DB_ADMIN_USER`.
 
 ```bash
 sudo cp examples/deployment/systemd/tckdb-backup.service /etc/systemd/system/

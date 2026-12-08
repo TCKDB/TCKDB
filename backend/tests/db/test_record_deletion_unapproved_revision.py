@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 
 import pytest
 from sqlalchemy import text
@@ -96,7 +97,7 @@ def test_upgrade_allows_a_null_approval_date_and_an_unapproved_audit_row(scratch
         assert conn.scalar(text("SELECT first_approved_at FROM record_deletion")) is None
     _alembic("upgrade", "head", env)
     check = subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "alembic", "check"],
+        [sys.executable, "-m", "alembic", "check"],
         cwd=REPO_BACKEND,
         env={**os.environ, **env},
         capture_output=True,

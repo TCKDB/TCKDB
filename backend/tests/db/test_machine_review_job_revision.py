@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,7 @@ ENUMS = {
 
 def _alembic(direction: str, revision: str, env: dict[str, str]) -> None:
     subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "alembic", direction, revision],
+        [sys.executable, "-m", "alembic", direction, revision],
         cwd=REPO_BACKEND,
         env=env,
         check=True,

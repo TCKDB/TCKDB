@@ -6,6 +6,7 @@ import re
 import secrets
 import socket
 import subprocess
+import sys
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1542,7 +1543,7 @@ def db_engine():
         _recreate_test_database(db_name)
         created = True
         subprocess.run(
-            ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
             cwd=REPO_ROOT,
             env=_db_env(db_name),
             check=True,

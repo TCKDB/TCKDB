@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -87,7 +88,7 @@ def scratch_engine() -> Iterator:
     engine = None
     try:
         subprocess.run(
-            ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
             cwd=BACKEND_ROOT,
             env=conftest._db_env(db_name),
             check=True,

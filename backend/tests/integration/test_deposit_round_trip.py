@@ -107,7 +107,7 @@ def scratch_db():
     db_name = scratch_database_name("deposit_round_trip")
     conftest._recreate_test_database(db_name)
     subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=BACKEND_ROOT,
         env=_subprocess_env(db_name),  # worktree first, so the migrations are this checkout's
         check=True,
