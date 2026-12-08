@@ -90,7 +90,7 @@ from sqlalchemy.orm import Session
 from tckdb_schemas.kinetics_declarations import StoredKineticsProtocolCalculationRef
 from tckdb_schemas.thermo_declarations import StoredThermoProtocolCalculationRef
 
-from app.db.models.common import ProfileRecommendation, RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import EvidenceBasis, ProfileRecommendation, RecordReviewStatus, SubmissionRecordType
 from app.db.models.kinetics import Kinetics
 from app.db.models.molecular_property_observation import MolecularPropertyObservation
 from app.db.models.record_review import RecordReview
@@ -189,11 +189,13 @@ from app.schemas.reads.scientific_transition_state import (
     TransitionStateValidationEvidenceSummary,
 )
 from app.schemas.reads.scientific_transport import TransportSourceCalculationSummary
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 from app.services.public_refs import PREFIXES
 from app.services.scientific_read import handles
 from app.services.scientific_read.common import evidence_withheld_under_profile
 from app.services.scientific_read.handles import status_hidden_under_profile
 from app.services.scientific_read.profile import ResolvedReadProfile, current_read_profile
+from app.services.scientific_read.reference_tier import is_reference_tier
 from app.services.trust.models import TransitionStateScopedAssessmentUnit
 
 logger = logging.getLogger(__name__)
@@ -437,6 +439,24 @@ class SubjectNotShown(RefGuardUnplaceable):
         self.ref_prefix = ref_prefix
 
 
+class ReferenceSubjectShown(SubjectNotShown):
+    """A reference-tier record was returned as the ANSWER of a read (``record`` or a row of ``records``).
+
+    The reference-tier wall is the service's population filter; a response that names such a record as its subject means
+    a service forgot it. Fails the request, under either profile.
+    """
+
+    def __init__(self, model_name: str, field_path: str, ref_prefix: str) -> None:
+        RuntimeError.__init__(
+            self,
+            f"a reference-tier {ref_prefix}_ record was returned as a result at {field_path} ({model_name}); "
+            "the service's reference-tier filter is missing",
+        )
+        self.model_name = model_name
+        self.field_path = field_path
+        self.ref_prefix = ref_prefix
+
+
 # ---------------------------------------------------------------------------
 # Request context
 # ---------------------------------------------------------------------------
@@ -461,6 +481,10 @@ class RefGuardContext:
     statuses: dict[str, RecordReviewStatus] = field(default_factory=dict)
     #: A legacy detail read under a floor: the review status of the record it served (``X-TCKDB-Review-Status``).
     served_review_status: str | None = None
+    #: Refs of reference-tier records a detail read served because the request said ``include_reference=true``.
+    reference_subject_refs: set[str] = field(default_factory=set)
+    #: A legacy detail read served a reference-tier record on request (``X-TCKDB-Record-Tier``).
+    served_record_tier: str | None = None
 
 
 _CURRENT_CONTEXT: ContextVar[RefGuardContext | None] = ContextVar("tckdb_ref_guard_context", default=None)
@@ -499,10 +523,11 @@ def guard_active(profile: ResolvedReadProfile) -> bool:
     )
 
 
-def _review_statuses(session: Session, refs: Collection[str]) -> dict[str, RecordReviewStatus]:
-    """The review status of every gated ref in ``refs`` that names a row. At most one statement; none for no gated ref.
+def _review_rows(session: Session, refs: Collection[str]) -> dict[str, tuple[RecordReviewStatus, EvidenceBasis | None]]:
+    """The review status and stored evidence basis of every gated ref in ``refs`` that names a row. At most one statement.
 
-    A record with no review row reads as ``not_reviewed``. A ref that names no row is absent from the result.
+    A record with no review row reads as ``not_reviewed`` with no basis. A ref that names no row is absent from the result.
+    A record reviewed through a parent (a network kinetics fit) reads its parent's.
     """
     by_prefix: dict[str, list[str]] = {}
     for ref in refs:
@@ -520,7 +545,7 @@ def _review_statuses(session: Session, refs: Collection[str]) -> dict[str, Recor
             join_id = getattr(model, gated.parent_fk)
             record_type = gated.parent_record_type or gated.record_type
         parts.append(
-            select(model.public_ref, RecordReview.status)
+            select(model.public_ref, RecordReview.status, RecordReview.evidence_basis)
             .select_from(model)
             .outerjoin(
                 RecordReview,
@@ -531,7 +556,20 @@ def _review_statuses(session: Session, refs: Collection[str]) -> dict[str, Recor
     if not parts:
         return {}
     stmt = parts[0] if len(parts) == 1 else union_all(*parts)
-    return {ref: (status if status is not None else RecordReviewStatus.not_reviewed) for ref, status in session.execute(stmt).all()}
+    return {
+        ref: (status if status is not None else RecordReviewStatus.not_reviewed, basis)
+        for ref, status, basis in session.execute(stmt).all()
+    }
+
+
+def _review_statuses(session: Session, refs: Collection[str]) -> dict[str, RecordReviewStatus]:
+    """The review status of every gated ref in ``refs`` that names a row (see :func:`_review_rows`)."""
+    return {ref: status for ref, (status, _basis) in _review_rows(session, refs).items()}
+
+
+def _is_product_ref(ref: str) -> bool:
+    gated = GATED_TYPES.get(ref.split("_", 1)[0])
+    return gated is not None and (gated.parent_record_type or gated.record_type) in PRODUCT_RECORD_TYPES
 
 
 def _gated_refs(refs: Collection[str]) -> set[str]:
@@ -547,6 +585,10 @@ class RefSets:
     #: The review status of every gated ref the lookup found (a missing review row reads as ``not_reviewed``). It is what the
     #: lookup fetched anyway: it feeds the badge map (:func:`attach_review_statuses`) without another statement.
     statuses: dict[str, RecordReviewStatus] = field(default_factory=dict)
+    #: Under the reference-tier wall: the subset of the gated refs that name a reference-tier product record.
+    reference: set[str] = field(default_factory=set)
+    #: ... and the subset of the asked-about subject refs among them.
+    subject_reference: set[str] = field(default_factory=set)
 
 
 def classify_refs(
@@ -571,22 +613,35 @@ def classify_refs(
     ``not_reviewed``). It is used only to fail loud when a response's subject is below the floor, a service that forgot
     its population filter; it never decides what a nested pointer does.
     """
-    if profile.review_floor is None or not refs:
+    floor = profile.review_floor is not None
+    if (not floor and not profile.reference_wall) or not refs:
         return RefSets(set(), set())
     gated = _gated_refs(refs)
-    statuses = _review_statuses(session, gated)
-    evidence = {ref for ref, status in statuses.items() if evidence_withheld_under_profile(status, profile=profile)}
+    if not floor:
+        gated = {ref for ref in gated if _is_product_ref(ref)}  # only the wall applies: no other ref needs a lookup
+    rows = _review_rows(session, gated)
+    statuses = {ref: status for ref, (status, _basis) in rows.items()}
+    evidence = (
+        {ref for ref, status in statuses.items() if evidence_withheld_under_profile(status, profile=profile)}
+        if floor
+        else set()
+    )
     below = {
         ref
         for ref in subject_refs
-        if ref in statuses and status_hidden_under_profile(statuses[ref], profile=profile)
+        if floor and ref in statuses and status_hidden_under_profile(statuses[ref], profile=profile)
     }
+    reference = (
+        {ref for ref, (_status, basis) in rows.items() if _is_product_ref(ref) and is_reference_tier(basis)}
+        if profile.reference_wall
+        else set()
+    )
     if unknown_is_hidden:
         evidence |= {ref for ref in gated if ref not in statuses}
     ctx = _CURRENT_CONTEXT.get()
     if ctx is not None:
         ctx.statuses.update(statuses)
-    return RefSets(evidence, below, dict(statuses))
+    return RefSets(evidence, below, dict(statuses), reference, {ref for ref in subject_refs if ref in reference})
 
 
 def withheld_evidence_refs(
@@ -1137,7 +1192,7 @@ def withhold_in_model(
     :class:`RefGuardUnplaceable` for a hidden ref that has nowhere safe to go, in either mode.
     """
     report = WithholdReport()
-    if not guard_active(profile):
+    if not (guard_active(profile) or profile.reference_wall):
         return report
     if not apply:
         # A dry run works on a copy, so what it reports (collapses included) is exactly what an applied run would do.
@@ -1150,15 +1205,21 @@ def withhold_in_model(
     # of a detail-by-ref read, which serves anything but the withheld set, so it is judged by that set.
     subject_refs = {ref for path, ref in sites if _is_subject_own_ref(path, ref) and not _is_detail_subject(path)}
     found = classify_refs(session, {ref for _, ref in sites}, profile=profile, subject_refs=subject_refs)
-    report.hidden = found.evidence
+    context = _CURRENT_CONTEXT.get()
+    served_reference = context.reference_subject_refs if context is not None else set()
+    # Reference-tier refs the wall withholds as nested pointers: not the ones a detail read served on request.
+    tier_hidden = found.reference - served_reference
+    report.hidden = found.evidence | tier_hidden
     report.statuses = found.statuses
     report.hidden |= {ref for _, ref in sites if ref == UNSETTLED_TEXT}
     # The safety net: a listed subject below the record floor, or a detail subject in the withheld set, means a service
     # forgot its population filter (or the detail gate), whatever its badge would say. Only the evidence set says what a
-    # nested pointer does.
+    # nested pointer does. A reference-tier subject is the same fault under either profile.
     for path, ref in sites:
         if not _is_subject_own_ref(path, ref):
             continue
+        if ref in found.reference:
+            raise ReferenceSubjectShown(type(path[-1][0]).__name__, _path_text(path), ref.split("_", 1)[0])
         if ref in (found.evidence if _is_detail_subject(path) else found.subject_below_floor):
             raise SubjectNotShown(type(path[-1][0]).__name__, _path_text(path), ref.split("_", 1)[0])
     if not report.hidden:
@@ -1167,6 +1228,8 @@ def withhold_in_model(
     for path, ref in sites:
         if ref not in report.hidden:
             continue
+        if ref in tier_hidden and ref not in found.evidence and path[0][1] == "reference_record":
+            continue  # the reference view of a record shows its own references
         actions, site = _plan_site(path, ref)
         report.sites.append(site)
         for action in actions:
@@ -1541,6 +1604,27 @@ def route_matches(route_path: str, prefixes: Collection[str]) -> bool:
     return any(route_path == p or route_path.startswith(p + "/") for p in prefixes)
 
 
+def place_reference_subject(payload: BaseModel) -> None:
+    """Move a served reference-tier ``record`` to ``reference_record``.
+
+    A detail read that served a reference-tier record on request (``include_reference=true``) registered its ref in the
+    request's context; the response carries it under ``reference_record`` and never under ``record``.
+    """
+    ctx = _CURRENT_CONTEXT.get()
+    if ctx is None or not ctx.reference_subject_refs or not hasattr(payload, "reference_record"):
+        return
+    record = getattr(payload, "record", None)
+    identity = SUBJECT_IDENTITY.get(type(record).__name__) if record is not None else None
+    if identity is None:
+        return
+    node: Any = record
+    for key in identity:
+        node = getattr(node, key, None)
+    if isinstance(node, str) and node in ctx.reference_subject_refs:
+        payload.reference_record = record
+        payload.record = None
+
+
 def withhold_for_current_request(payload: BaseModel) -> None:
     """The boundary hook: called by ``apply_internal_ids_visibility`` for every enveloped scientific response.
 
@@ -1552,7 +1636,7 @@ def withhold_for_current_request(payload: BaseModel) -> None:
         return
     ctx.reached += 1
     profile = current_read_profile()
-    if not guard_active(profile):
+    if not (guard_active(profile) or profile.reference_wall):
         return
     if route_matches(ctx.route_path, EXEMPT_ROUTE_PREFIXES):
         return
@@ -1589,6 +1673,7 @@ __all__ = [
     "RefGuardContext",
     "RefGuardUnplaceable",
     "RefSets",
+    "ReferenceSubjectShown",
     "SubjectNotShown",
     "WithheldSite",
     "WithholdReport",
@@ -1599,6 +1684,7 @@ __all__ = [
     "current_ref_guard_context",
     "guard_active",
     "is_withheld_token",
+    "place_reference_subject",
     "refs_present",
     "refuse_hidden_refs_in_text",
     "reset_ref_guard_context",

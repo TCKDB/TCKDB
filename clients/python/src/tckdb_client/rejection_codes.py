@@ -340,6 +340,7 @@ class RejectionCode(str, Enum):
     RECORD_HAS_EVIDENCE_GAPS = "record_has_evidence_gaps"
     RECORD_HAS_NO_SUBJECT = "record_has_no_subject"
     RECORD_IMMUTABLE = "record_immutable"
+    RECORD_IS_REFERENCE_TIER = "record_is_reference_tier"
     RECORD_NOT_APPROVED = "record_not_approved"
     RECORD_NOT_FOUND = "record_not_found"
     RECORD_REF_NOT_SELECTABLE = "record_ref_not_selectable"
@@ -1208,6 +1209,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.RECORD_HAS_EVIDENCE_GAPS: frozenset({422}),
     RejectionCode.RECORD_HAS_NO_SUBJECT: frozenset({422}),
     RejectionCode.RECORD_IMMUTABLE: frozenset({409}),
+    RejectionCode.RECORD_IS_REFERENCE_TIER: frozenset({404}),
     RejectionCode.RECORD_NOT_APPROVED: frozenset({422}),
     RejectionCode.RECORD_NOT_FOUND: frozenset({404}),
     RejectionCode.RECORD_REF_NOT_SELECTABLE: frozenset({422}),

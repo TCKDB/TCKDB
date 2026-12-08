@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.254.0
+
+`RejectionCode` gains `RECORD_IS_REFERENCE_TIER`. No client behaviour changed.
+
 ## 0.253.0
 
 `RejectionCode` gains `SPECIES_SMILES_DATIVE_ACCEPTOR_HYDROGENS`. No client behaviour changed.

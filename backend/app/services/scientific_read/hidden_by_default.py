@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.schemas.reads.scientific_common import HiddenByDefault, status_at_or_above
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.profile import current_read_profile
 
 #: The exclusions the default applies, with the request flag that lifts each.
@@ -162,12 +163,17 @@ def hidden_by_default_block(
         ids = list(ids)
         if not ids:
             return _block(statuses, {}, counted)
+    # A reference-tier record is not listed whatever its status, so the default exclusion does not count it.
+    scientific_only = (
+        [reference_tier.scientific_basis_clause(RecordReview)] if reference_tier.wall_active(record_type) else []
+    )
     rows = session.execute(
         select(RecordReview.status, func.count())
         .where(
             RecordReview.record_type == record_type,
             RecordReview.status.in_(statuses),
             RecordReview.record_id.in_(ids),
+            *scientific_only,
         )
         .group_by(RecordReview.status)
     ).all()
@@ -195,6 +201,28 @@ def hidden_by_default_from_statuses(
         if status in statuses:
             found[status] = found.get(status, 0) + 1
     return _block(statuses, found)
+
+
+def hidden_by_default_from_badges(
+    badges: Any,
+    ids: Any,
+    *,
+    record_type: SubmissionRecordType,
+    include_rejected: bool,
+    include_deprecated: bool,
+    min_review_status: RecordReviewStatus | None = None,
+) -> HiddenByDefault | None:
+    """The same block, counted from badges the read already loaded (no statement), over scientific records only.
+
+    A reference-tier record is not listed whatever its status, so the default exclusion does not count it.
+    """
+    wall = reference_tier.wall_active(record_type)
+    return hidden_by_default_from_statuses(
+        (badges[i].status for i in ids if not (wall and badges[i].reference_tier)),
+        include_rejected=include_rejected,
+        include_deprecated=include_deprecated,
+        min_review_status=min_review_status,
+    )
 
 
 def hidden_by_default_from_counts(
@@ -226,6 +254,7 @@ __all__ = [
     "DEFAULT_EXCLUSIONS",
     "excluded_by_default",
     "hidden_by_default_block",
+    "hidden_by_default_from_badges",
     "hidden_by_default_from_counts",
     "hidden_by_default_from_statuses",
     "record_hidden_by_default",

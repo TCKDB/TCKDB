@@ -50,6 +50,7 @@ from app.services.calculation_levels import (
     kinetics_spin_facts,
     level_spin_value,
 )
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
     evidence_usable_statuses,
     fetch_review_badges,
@@ -636,16 +637,18 @@ def build_cited_energies(
         min_review_status=min_review_status, include_rejected=include_rejected, include_deprecated=include_deprecated
     )
     kinetics = session.execute(
-        select(Kinetics.id, Kinetics.public_ref, RecordReview.status)
+        select(Kinetics.id, Kinetics.public_ref, RecordReview.status, RecordReview.evidence_basis)
         .outerjoin(
             RecordReview,
             (RecordReview.record_type == SubmissionRecordType.kinetics) & (RecordReview.record_id == Kinetics.id),
         )
         .where(Kinetics.reaction_entry_id == reaction_entry_id)
     ).all()
-    statuses = {kid: (status or RecordReviewStatus.not_reviewed) for kid, _ref, status in kinetics}
+    statuses = {kid: (status or RecordReviewStatus.not_reviewed) for kid, _ref, status, _basis in kinetics}
+    wall = reference_tier.wall_active(SubmissionRecordType.kinetics)
+    reference = {kid for kid, _ref, _status, basis in kinetics if wall and reference_tier.is_reference_tier(basis)}
     block = hidden_by_default_from_statuses(
-        statuses.values(),
+        (status for kid, status in statuses.items() if kid not in reference),
         include_rejected=include_rejected,
         include_deprecated=include_deprecated,
         min_review_status=min_review_status,
@@ -653,7 +656,14 @@ def build_cited_energies(
     record_hidden_by_default(block, scope=("energy_profile", reaction_entry_id))
     if block is not None:
         hidden_by_scope["kinetics_records"] = dict(block.counts)
-    shown = {kid: ref for kid, ref, _s in kinetics if statuses[kid] in visible}
+    if wall:
+        counted = reference_tier.count_statuses(
+            include_rejected=include_rejected, include_deprecated=include_deprecated, min_review_status=min_review_status
+        )
+        reference_tier.record_reference_count(
+            sum(1 for kid in reference if statuses[kid] in counted), scope=("energy_profile", reaction_entry_id)
+        )
+    shown = {kid: ref for kid, ref, _s, _b in kinetics if statuses[kid] in visible and kid not in reference}
     if not shown:
         return []
     cites = session.execute(

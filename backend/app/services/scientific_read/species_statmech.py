@@ -40,24 +40,27 @@ from app.schemas.reads.scientific_statmech_search import (
     RequestEcho,
     ScientificStatmechSearchResponse,
 )
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
     build_pagination,
     fetch_review_badges,
     reject_client_sort,
     review_summary,
     review_visibility_echo,
+    shown_in_list,
     validate_includes,
     validate_pagination,
     visible_statuses,
 )
 from app.services.scientific_read.hidden_by_default import (
-    hidden_by_default_from_statuses,
+    hidden_by_default_from_badges,
     record_hidden_by_default,
 )
 from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
 )
 from app.services.scientific_read.keyset import Paging
+from app.services.scientific_read.reference_tier import count_reference_from_badges
 from app.services.scientific_read.role_settings import attach_calculation_settings
 from app.services.scientific_read.statmech import (
     _DETAIL_LEGAL_INCLUDE_TOKENS,
@@ -144,16 +147,27 @@ def get_species_statmech(
         record_ids=candidate_ids,
     )
     record_hidden_by_default(
-        hidden_by_default_from_statuses(
-            (badges[cid].status for cid in candidate_ids),
+        hidden_by_default_from_badges(
+            badges,
+            candidate_ids,
+            record_type=SubmissionRecordType.statmech,
             include_rejected=include_rejected,
             include_deprecated=include_deprecated,
             min_review_status=min_review_status,
         ),
         scope=("statmech", species_entry_id),
     )
+    count_reference_from_badges(
+        badges,
+        candidate_ids,
+        record_type=SubmissionRecordType.statmech,
+        include_rejected=include_rejected,
+        include_deprecated=include_deprecated,
+        min_review_status=min_review_status,
+        scope=("statmech", species_entry_id),
+    )
     visible_ids = [
-        cid for cid in candidate_ids if badges[cid].status in visible
+        cid for cid in candidate_ids if shown_in_list(badges[cid], visible, SubmissionRecordType.statmech)
     ]
     if not visible_ids:
         return _empty_response(species_entry_ref, includes, offset, limit, visible)
@@ -248,6 +262,7 @@ def _empty_response(
     limit: int,
     visible: set[RecordReviewStatus],
 ) -> ScientificStatmechSearchResponse:
+    reference_tier.ensure_reference_count(SubmissionRecordType.statmech)
     return ScientificStatmechSearchResponse(
         request=_request_echo(species_entry_ref, includes, visible),
         review_summary=review_summary([]),

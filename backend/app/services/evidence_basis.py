@@ -105,6 +105,7 @@ __all__ = [
     "APPROVABLE_BASES",
     "BASIS_ARTIFACT_KINDS",
     "PRODUCT_RECORD_TYPES",
+    "SCIENTIFIC_RECORD_BASES",
     "ApprovedBasisLoss",
     "Evidence",
     "derive_basis",
@@ -122,6 +123,11 @@ _RANK: dict[EvidenceBasis, int] = {
 
 #: The bases a product record can be approved on.
 APPROVABLE_BASES: frozenset[EvidenceBasis] = frozenset({EvidenceBasis.calculations_with_outputs})
+
+
+#: The bases of a scientific record. A product record with any other basis, or with no review row, is reference tier:
+#: the read surfaces leave it out unless the request asks for it.
+SCIENTIFIC_RECORD_BASES: frozenset[EvidenceBasis] = APPROVABLE_BASES
 
 
 #: The artifact kinds a derivation reads; an artifact of any other kind changes no basis.

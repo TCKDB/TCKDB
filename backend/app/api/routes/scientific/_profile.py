@@ -14,6 +14,7 @@ the value travels via a context variable rather than 65 route signatures.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import AsyncIterator
 
 from fastapi import Depends, HTTPException, Query, Request
@@ -35,6 +36,7 @@ from app.services.scientific_read.ref_guard import (
     reset_ref_guard_context,
     set_ref_guard_context,
 )
+from app.services.scientific_read.reference_tier import reset_count_holder, set_count_holder, tier_exempt
 
 _PROFILE_DESCRIPTION = (
     "Read contract. 'exploratory' (default) returns every visible candidate "
@@ -59,10 +61,20 @@ _RELEASE_DESCRIPTION = (
 )
 
 
+_INCLUDE_REFERENCE_DESCRIPTION = (
+    "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored "
+    "evidence basis is not calculations with output files. Lists, searches and counts never include them; "
+    "request.reference_tier says how many were left out. A detail read of one answers 404 "
+    "record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports "
+    "and releases are not affected."
+)
+
+
 async def resolve_profile_dependency(
     request: Request,
     profile: ReadProfile = Query(ReadProfile.exploratory, description=_PROFILE_DESCRIPTION),
     release: str | None = Query(None, description=_RELEASE_DESCRIPTION),
+    include_reference: bool = Query(False, description=_INCLUDE_REFERENCE_DESCRIPTION),
     session: Session = Depends(get_db),
 ) -> AsyncIterator[ResolvedReadProfile]:
     """Resolve, publish, and afterwards unpublish the request's read profile.
@@ -83,21 +95,25 @@ async def resolve_profile_dependency(
     except UnknownReleaseError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    # ``scope["route"]`` is set by the router when it matches, before dependencies are solved.
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", request.url.path)
+    resolved = dataclasses.replace(
+        resolved, include_reference=include_reference, reference_wall=not tier_exempt(route_path)
+    )
     request.state.read_profile = resolved
     token = set_current_read_profile(resolved)
     holder_token = set_holder()
+    count_token = set_count_holder()
     paging_token = set_paging_holder()
-    # The curated-ref guard needs the route's own session and the route template; both are known here.
-    # ``scope["route"]`` is set by the router when it matches, before dependencies are solved.
-    route = request.scope.get("route")
-    guard_token = set_ref_guard_context(
-        RefGuardContext(session=session, route_path=getattr(route, "path", request.url.path))
-    )
+    # The ref guard needs the route's own session and the route template; both are known here.
+    guard_token = set_ref_guard_context(RefGuardContext(session=session, route_path=route_path))
     try:
         yield resolved
     finally:
         reset_ref_guard_context(guard_token)
         reset_paging_holder(paging_token)
+        reset_count_holder(count_token)
         reset_holder(holder_token)
         reset_current_read_profile(token)
 
@@ -106,7 +122,7 @@ async def resolve_profile_dependency(
 #: unknown query-string keys so a typo can't be silently ignored; they must
 #: allow these two through, since the router-level dependency puts them on
 #: every operation including the POSTs.
-PROFILE_QUERY_KEYS: frozenset[str] = frozenset({"profile", "release"})
+PROFILE_QUERY_KEYS: frozenset[str] = frozenset({"profile", "release", "include_reference"})
 
 
 __all__ = ["PROFILE_QUERY_KEYS", "resolve_profile_dependency"]

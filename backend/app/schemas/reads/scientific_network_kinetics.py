@@ -319,7 +319,10 @@ class ScientificNetworkKineticsDetailResponse(ScientificResponse):
 
     request: RequestEcho
     review_summary: ReviewStatusSummary
-    record: ScientificNetworkKineticsRecord
+    #: The record, unless it is reference tier: a reference-tier record is served only with
+    #: ``include_reference=true`` and then under ``reference_record``, never here.
+    record: ScientificNetworkKineticsRecord | None = None
+    reference_record: ScientificNetworkKineticsRecord | None = None
 
 
 __all__ = [

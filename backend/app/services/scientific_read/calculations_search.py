@@ -328,7 +328,7 @@ def search_calculations(
             review_rank_expr(review).label("review_rank"),
             review_status_expr(review).label("review_status"),
         )
-        .where(visible_review_filter(review, visible))
+        .where(visible_review_filter(review, visible, record_type=SubmissionRecordType.calculation))
         .subquery("visible_candidates")
     )
 

@@ -11,7 +11,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field, field_validator
 
 from app.chemistry.level_label import render_level_label
 from app.db.models.common import (
@@ -19,6 +19,7 @@ from app.db.models.common import (
     CompositeEnergyVerificationState,
     CompositeSchemeKind,
     CoreTreatment,
+    EvidenceBasis,
     LegacyCompositeShape,
     LiteratureTitleSource,
     PnoTruncation,
@@ -50,6 +51,19 @@ class HiddenByDefault(BaseModel):
     #: What ``counts`` counts, when it is not the records the list returns: a species list counts the species
     #: *entries* the default hid (``"species_entries"``). ``"records"`` means the listed records themselves.
     counted: str = "records"
+
+
+class ReferenceTierEcho(BaseModel):
+    """How many matched product records the reference-tier wall left out of this read, and how to ask for them.
+
+    A reference-tier record is a product record whose stored evidence basis says it is not backed by calculations with
+    output files. It is never in ``records``. Present under both profiles whenever the read counted them (zero
+    included); ``None`` on a read that counts none.
+    """
+
+    not_shown: int
+    include_with: Literal["include_reference=true"] = "include_reference=true"
+    counted: Literal["records"] = "records"
 
 
 class ScientificResponse(BaseModel):
@@ -101,6 +115,10 @@ class ProfiledRequestEcho(BaseModel):
     #: What the default visibility hid (exploratory only; see :class:`HiddenByDefault`). ``None`` when nothing was
     #: excluded by default, on every read that applies no default visibility, and always under ``curated``.
     hidden_by_default: HiddenByDefault | None = None
+    #: ``?include_reference`` as the request stated it.
+    include_reference: bool = False
+    #: The reference-tier records the read left out (see :class:`ReferenceTierEcho`); under both profiles.
+    reference_tier: ReferenceTierEcho | None = None
     #: Public refs this request named that belong to a species, species entry or reaction that was merged into another,
     #: each mapped to the ref of the row it stands for and whose results the response shows. Empty when
     #: no named ref was merged. A merged row keeps its ref, so a citation of it still resolves; this says that it did so
@@ -276,6 +294,24 @@ class RecordReviewBadge(BaseModel):
     @classmethod
     def _gap_codes(cls, value):
         return evidence_gap_reads(value) if value and isinstance(value[0], str) else (value or [])
+
+    #: The stored evidence basis of a product record, set where the badge is loaded and never serialized.
+    _evidence_basis: EvidenceBasis | None = PrivateAttr(default=None)
+
+    @property
+    def reference_tier(self) -> bool:
+        """Whether the record this badge belongs to is reference tier (a basis outside the scientific set, or none stored).
+
+        Meaningful for a product record; a badge built without a stored basis reads as reference tier.
+        """
+        from app.services.evidence_basis import SCIENTIFIC_RECORD_BASES
+
+        return self._evidence_basis not in SCIENTIFIC_RECORD_BASES
+
+    def with_basis(self, basis: EvidenceBasis | None) -> RecordReviewBadge:
+        """This badge carrying ``basis`` as the stored evidence basis of its record."""
+        self._evidence_basis = basis
+        return self
 
 
 # ---------------------------------------------------------------------------

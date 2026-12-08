@@ -49,10 +49,12 @@ from app.schemas.reads.scientific_common import (
     OrderEcho,
     OrderKeyEcho,
 )
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import evidence_visible_statuses, fetch_review_badges, visible_statuses
 from app.services.scientific_read.hidden_by_default import hidden_by_default_block
 from app.services.scientific_read.profile import current_read_profile
-from app.services.scientific_read.ref_guard import current_ref_guard_context
+from app.services.scientific_read.ref_guard import ReferenceSubjectShown, current_ref_guard_context
 from app.services.scientific_read.sql_review import join_review, visible_review_filter
 
 T = TypeVar("T")
@@ -125,7 +127,7 @@ class LegacyVisibility:
     def restrict(self, stmt: Any, id_column: Any, record_type: SubmissionRecordType) -> Any:
         """``stmt`` limited to the rows of ``record_type`` this request shows (a missing review row is ``not_reviewed``)."""
         stmt, review = join_review(stmt, id_column, record_type)
-        return stmt.where(visible_review_filter(review, self.statuses))
+        return stmt.where(visible_review_filter(review, self.statuses, record_type=record_type))
 
     def hidden(
         self, session: Session, record_type: SubmissionRecordType, ids: Any, *, counted: str = "records"
@@ -185,6 +187,10 @@ HIDDEN_HEADER = "X-TCKDB-Hidden-By-Default"
 #: on a detail whose path names no gated record.
 REVIEW_STATUS_HEADER = "X-TCKDB-Review-Status"
 
+#: Set to ``reference`` on a legacy detail read that served a reference-tier record because the request said
+#: ``include_reference=true``.
+RECORD_TIER_HEADER = "X-TCKDB-Record-Tier"
+
 #: The id a withheld record is replaced by before the route runs: it names no row, so the route answers for the withheld
 #: record exactly as it answers for an id that does not exist. Shared by the path-parameter gates and
 #: the id-typed filters.
@@ -196,6 +202,14 @@ REVIEW_STATUS_HEADER_SPEC = {
         "Under profile=curated, the review status (not_reviewed, under_review, approved, ...) of the single record this "
         "response serves. Absent under the default profile, on lists, and on any response that is not the single gated "
         "record itself (sub-resource lists, and single-object sub-resources such as /calculations/{id}/sp-result)."
+    ),
+    "schema": {"type": "string"},
+}
+RECORD_TIER_HEADER_SPEC = {
+    "description": (
+        "``reference`` when this response serves a reference-tier record (a product record whose stored evidence basis is not "
+        "calculations with output files) because the request said include_reference=true. Without that, such a record "
+        "answers 404 record_is_reference_tier. Absent otherwise."
     ),
     "schema": {"type": "string"},
 }
@@ -380,7 +394,8 @@ def _hidden_ids(session: Session, kind: SubmissionRecordType, ids: set[int], sta
         hidden_solves = _hidden_ids(session, T.network_solve, {s for s in solve_of.values() if s is not None}, statuses)
         return {i for i in ids if solve_of.get(i) is None or solve_of[i] in hidden_solves}
     badges = fetch_review_badges(session, record_type=kind, record_ids=ids)
-    hidden = {i for i in ids if badges[i].status not in statuses}
+    wall = reference_tier.wall_active(kind)
+    hidden = {i for i in ids if badges[i].status not in statuses or (wall and badges[i].reference_tier)}
     parent = PARENT_OF.get(kind)
     if parent is not None:
         model, fk, parent_type = parent
@@ -388,6 +403,11 @@ def _hidden_ids(session: Session, kind: SubmissionRecordType, ids: set[int], sta
         hidden_parents = _hidden_ids(session, parent_type, {p for p in parent_ids.values() if p is not None}, statuses)
         hidden |= {i for i, p in parent_ids.items() if p in hidden_parents}
     return hidden
+
+
+def _is_product_kind(kind: Any) -> bool:
+    """Whether the wall applies to ``kind``: a product record type, or a network kinetics fit (judged by its solve)."""
+    return kind is NETWORK_KINETICS or kind in PRODUCT_RECORD_TYPES
 
 
 def _is_required(model: type, name: str) -> bool:
@@ -486,13 +506,17 @@ def withhold_hidden_records(session: Session, payload: Any, *, request_statuses:
     records: dict = {}
     _collect(body, pointers, records)
     floor = current_read_profile().review_floor is not None
+    wall = reference_tier.wall_active()
     # Under a floor a nested pointer, and a record embedded in another (a group's observation), is linked
     # evidence. Only rejected and deprecated evidence is withheld; a not-reviewed one is named (these
     # payloads carry raw ids and no badge field). The floor still decides which TOP-LEVEL rows a list returns, in SQL.
+    # Under the reference-tier wall alone, only the product kinds are looked up: a reference-tier record is named nowhere.
     evidence_statuses = _evidence_statuses()
-    hidden_pointers = (
-        {kind: _hidden_ids(session, kind, ids, evidence_statuses) for kind, ids in pointers.items()} if floor else {}
-    )
+    hidden_pointers = {
+        kind: _hidden_ids(session, kind, ids, evidence_statuses)
+        for kind, ids in pointers.items()
+        if floor or (wall and _is_product_kind(kind))
+    }
     embedded_statuses = evidence_statuses if floor else request_statuses
     hidden_records = {kind: _hidden_ids(session, kind, ids, embedded_statuses) for kind, ids in records.items()}
     if not any(hidden_pointers.values()) and not any(hidden_records.values()):
@@ -520,6 +544,46 @@ def served_param_of(path: str, gates: dict[str, Gate]) -> str | None:
     return match.group(1) if match and match.group(1) in gates else None
 
 
+def _serve_or_refuse_reference(context: Any, gates: dict[str, Gate], kwargs: dict[str, Any]) -> None:
+    """A path id naming a reference-tier product record answers 404 ``record_is_reference_tier``, or with the switch is served.
+
+    Served: the wall is lifted for the rest of the request and the response says so in ``X-TCKDB-Record-Tier``.
+    """
+    import dataclasses
+
+    from app.services.scientific_read.profile import set_current_read_profile
+
+    for param, gate in gates.items():
+        value = kwargs.get(param)
+        if not isinstance(value, int) or not _is_product_kind(gate.record_type):
+            continue
+        if not _hidden_ids(context.session, gate.record_type, {value}, set(RecordReviewStatus)):
+            continue
+        if not reference_tier.include_reference():
+            raise reference_tier.reference_tier_not_found(
+                gate.record_type.value, ref=None, record_type=gate.record_type
+            )
+        set_current_read_profile(dataclasses.replace(current_read_profile(), reference_wall=False))
+        context.served_record_tier = "reference"
+        return
+
+
+def _refuse_reference_subjects(session: Session, result: Any) -> None:
+    """A legacy answer whose own rows or entity are reference tier means a read forgot the wall: fail the request."""
+    items = getattr(result, "items", None)
+    rows = items if isinstance(items, list) else result if isinstance(result, list) else [result]
+    by_kind: dict[Any, dict[int, str]] = {}
+    for row in rows:
+        kind = _record_kind(row)
+        if kind is not None and _is_product_kind(kind) and isinstance(getattr(row, "id", None), int):
+            by_kind.setdefault(kind, {})[row.id] = type(row).__name__
+    for kind, found in by_kind.items():
+        shown = _hidden_ids(session, kind, set(found), set(RecordReviewStatus))
+        if shown:
+            name = found[next(iter(shown))]
+            raise ReferenceSubjectShown(name, "id", kind if isinstance(kind, str) else kind.value)
+
+
 def _wrap(endpoint: Any, gates: dict[str, Gate], path_params: set[str], served_param: str | None = None) -> Any:
     """The endpoint, with the gates and the walk applied around it.
 
@@ -531,7 +595,10 @@ def _wrap(endpoint: Any, gates: dict[str, Gate], path_params: set[str], served_p
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         context = current_ref_guard_context()
         floor = current_read_profile().review_floor is not None
-        if context is not None and floor:
+        if context is not None and reference_tier.wall_active():
+            _serve_or_refuse_reference(context, gates, kwargs)
+        wall = reference_tier.wall_active()
+        if context is not None and (floor or wall):
             session = context.session
             for param, gate in gates.items():
                 value = kwargs.get(param)
@@ -539,7 +606,7 @@ def _wrap(endpoint: Any, gates: dict[str, Gate], path_params: set[str], served_p
                     # A withheld record is the id of nothing; see ``ABSENT_ID``.
                     kwargs[param] = ABSENT_ID
                     continue
-                if isinstance(value, int) and param == served_param:
+                if floor and isinstance(value, int) and param == served_param:
                     # The record this route serves states its own review status.
                     badge = fetch_review_badges(session, record_type=gate.record_type, record_ids=[value]).get(value)
                     if badge is not None:
@@ -554,6 +621,8 @@ def _wrap(endpoint: Any, gates: dict[str, Gate], path_params: set[str], served_p
         result = endpoint(*args, **kwargs)
         if context is None:
             return result
+        if reference_tier.wall_active():
+            _refuse_reference_subjects(context.session, result)
         visibility = kwargs.get("visibility")
         statuses = (
             visibility.statuses
@@ -582,6 +651,7 @@ def legacy_route_class(gates: dict[str, Gate] | None = None) -> type[APIRoute]:
                 headers: dict[str, Any] = {}
                 if served is not None:
                     headers[REVIEW_STATUS_HEADER] = REVIEW_STATUS_HEADER_SPEC
+                    headers[RECORD_TIER_HEADER] = RECORD_TIER_HEADER_SPEC
                 if "response" in inspect.signature(endpoint).parameters:
                     headers[HIDDEN_HEADER] = HIDDEN_HEADER_SPEC
                 if headers:
@@ -602,6 +672,8 @@ def legacy_route_class(gates: dict[str, Gate] | None = None) -> type[APIRoute]:
                 context = current_ref_guard_context()
                 if context is not None and context.served_review_status is not None:
                     response.headers[REVIEW_STATUS_HEADER] = context.served_review_status
+                if context is not None and context.served_record_tier is not None:
+                    response.headers[RECORD_TIER_HEADER] = context.served_record_tier
                 return response
 
             return with_review_status
@@ -621,6 +693,7 @@ __all__ = [
     "PARENT_OF",
     "POINTER_KINDS",
     "RECORD_MODELS",
+    "RECORD_TIER_HEADER",
     "REVIEW_STATUS_HEADER",
     "UNGATED_ID_FIELDS",
     "EntityListResponse",

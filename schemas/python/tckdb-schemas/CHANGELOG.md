@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.2 - 2026-12-08
+
+No schema changed. The refusal-code list gains `record_is_reference_tier` (404: a detail read by ref names a record that is not calculation-backed; `context` holds `record_type` and `include_with`, the switch that serves it). Every scientific, lookup and legacy read accepts `include_reference`, and its `request` echo gains `reference_tier` (`not_shown`, `include_with`, `counted`).
+
 ## 0.207.1 - 2026-12-08
 
 No schema changed. The refusal-code list gains `species_smiles_dative_acceptor_hydrogens` (422: the acceptor of a dative bond is written without brackets and its hydrogen count differs from the reading without the bond; `context` holds `acceptor_element`, `acceptor_hydrogens` and `acceptor_hydrogens_without_dative`). The message of `species_smiles_hydrogen_dative_donor` advises leaving the hydrogen's contact with the acceptor out of the SMILES.

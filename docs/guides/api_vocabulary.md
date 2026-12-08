@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 444 | `backend/app/api/code_catalogue.py` |
-| **total** | **785** | |
+| Refusal codes a caller can receive | 445 | `backend/app/api/code_catalogue.py` |
+| **total** | **786** | |
 
 ## How a record is named
 
@@ -277,7 +277,7 @@ A check name is an assertion, so read it together with its value: `"irc_evidence
 
 `kind` decides what a failure costs: **required** — failing it stops the record reaching `well_supported`, however good the ratio is; **optional** — contributes to completeness; its absence blocks no badge; **warning** — informational; carries zero weight. `weight` is that check's share of the completeness ratio.
 
-Which rubric applies is decided by the kind of record, and for a statmech record by what owns it (`computed_statmech` for a species entry, `computed_ts_statmech` for a transition-state entry): `computed_calculation` (v2), `computed_kinetics` (v2), `computed_statmech` (v2), `computed_thermo` (v2), `computed_transition_state` (v3), `computed_transport` (v2), `computed_ts_statmech` (v2).
+Which rubric applies is decided by the kind of record, and for a statmech record by what owns it (`computed_statmech` for a species entry, `computed_ts_statmech` for a transition-state entry): `computed_calculation` (v2), `computed_kinetics` (v3), `computed_statmech` (v2), `computed_thermo` (v2), `computed_transition_state` (v4), `computed_transport` (v2), `computed_ts_statmech` (v2).
 
 | Check | Rubric | Kind | Weight | What it asks |
 | --- | --- | --- | --- | --- |
@@ -742,7 +742,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `submission_self_approval` | a relationship — read `context` |
 | `submission_supersede_not_owner` | a thing |
 
-### HTTP 404 (33 codes)
+### HTTP 404 (34 codes)
 
 | Code | Names |
 | --- | --- |
@@ -755,6 +755,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `manifest_not_frozen` | a thing |
 | `owner_missing` | a thing |
 | `path_search_result_not_found` | a thing |
+| `record_is_reference_tier` | a thing |
 | `record_not_found` | a thing |
 | `scan_result_not_found` | a thing |
 | `structure_finding_reference_not_found` | a thing |

@@ -466,7 +466,10 @@ class ScientificStatmechDetailResponse(ScientificResponse):
     deposit_warnings: list[SubmissionWarnings] = Field(default_factory=list)
     request: RequestEcho
     review_summary: ReviewStatusSummary
-    record: ScientificStatmechRecord
+    #: The record, unless it is reference tier: a reference-tier record is served only with
+    #: ``include_reference=true`` and then under ``reference_record``, never here.
+    record: ScientificStatmechRecord | None = None
+    reference_record: ScientificStatmechRecord | None = None
 
 
 __all__ = [

@@ -109,6 +109,7 @@ from app.services.calculation_levels import RoleCalcInfo, derive_levels
 from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.reaction_orientation import rate_orientations
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
     build_pagination,
     detail_visible_statuses,
@@ -117,6 +118,7 @@ from app.services.scientific_read.common import (
     linked_evidence_predicate,
     reject_client_sort,
     review_summary,
+    shown_in_list,
     shown_predicate,
     temperature_coverage,
     validate_includes,
@@ -138,13 +140,14 @@ from app.services.scientific_read.handles import (
     reconcile_level_of_theory_pair,
 )
 from app.services.scientific_read.hidden_by_default import (
-    hidden_by_default_from_statuses,
+    hidden_by_default_from_badges,
     record_hidden_by_default,
 )
 from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
 )
 from app.services.scientific_read.keyset import Paging
+from app.services.scientific_read.reference_tier import count_reference_from_badges
 from app.services.scientific_read.supersession import fetch_supersession_notices
 from app.services.scientific_read.trust_floor import evaluate_shown_kinetics
 from app.services.selection_filters import filter_by_provenance, source_provenance_kwargs
@@ -482,15 +485,26 @@ def get_reaction_kinetics(
         include_deprecated=request.include_deprecated,
     )
     record_hidden_by_default(
-        hidden_by_default_from_statuses(
-            (badges[k.id].status for k in kinetics_rows),
+        hidden_by_default_from_badges(
+            badges,
+            [k.id for k in kinetics_rows],
+            record_type=SubmissionRecordType.kinetics,
             include_rejected=request.include_rejected,
             include_deprecated=request.include_deprecated,
             min_review_status=request.min_review_status,
         ),
         scope=("kinetics", reaction_entry_id),
     )
-    kinetics_rows = [k for k in kinetics_rows if badges[k.id].status in visible]
+    count_reference_from_badges(
+        badges,
+        [k.id for k in kinetics_rows],
+        record_type=SubmissionRecordType.kinetics,
+        include_rejected=request.include_rejected,
+        include_deprecated=request.include_deprecated,
+        min_review_status=request.min_review_status,
+        scope=("kinetics", reaction_entry_id),
+    )
+    kinetics_rows = [k for k in kinetics_rows if shown_in_list(badges[k.id], visible, SubmissionRecordType.kinetics)]
     kinetics_rows = paging.snapshot(kinetics_rows, id_of=lambda k: k.id)
     if not kinetics_rows:
         return _empty_response(reaction_entry_id, reaction_entry_ref, request, includes, offset, limit)
@@ -2099,6 +2113,7 @@ def _empty_response(
     offset: int,
     limit: int,
 ) -> ScientificReactionKineticsResponse:
+    reference_tier.ensure_reference_count(SubmissionRecordType.kinetics)
     return ScientificReactionKineticsResponse(
         request=RequestEcho(
             filter=_filter_echo(request),

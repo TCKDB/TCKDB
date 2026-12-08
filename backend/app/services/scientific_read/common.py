@@ -17,7 +17,7 @@ import logging
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sqlalchemy import Text, case, func, null, select
+from sqlalchemy import Text, and_, case, func, null, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.config import settings
@@ -35,6 +35,7 @@ from app.schemas.reads.scientific_common import (
     default_visible_statuses,
     status_at_or_above,
 )
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.profile import current_read_profile
 
 if TYPE_CHECKING:
@@ -485,7 +486,7 @@ def fetch_review_badges(
             reviewer_kind="human" if row.reviewed_by is not None else None,
             note=row.note,
             evidence_gaps=evidence_gap_reads(row.evidence_gaps or ()),
-        )
+        ).with_basis(row.evidence_basis)
         for row in rows
     }
     # Fill in defaults for records with no review row.
@@ -494,6 +495,17 @@ def fetch_review_badges(
             rid, RecordReviewBadge(status=RecordReviewStatus.not_reviewed)
         )
     return badges
+
+
+def shown_in_list(badge: RecordReviewBadge, visible: Iterable[RecordReviewStatus], record_type: SubmissionRecordType) -> bool:
+    """Whether a list shows the record behind ``badge``: its status is visible and it is not reference tier.
+
+    The reference-tier wall (a product record whose stored basis is not a scientific one, or that has no review row)
+    applies to the product record types, under either profile; every other record is judged by its status alone.
+    """
+    if badge.status not in visible:
+        return False
+    return not (reference_tier.wall_active(record_type) and badge.reference_tier)
 
 
 def review_summary(badges: Iterable[RecordReviewBadge]) -> ReviewStatusSummary:
@@ -657,12 +669,18 @@ def ids_below_review_floor(
     hidden and no query is made. Otherwise one statement.
     """
     ids = set(record_ids)
-    if not ids or current_read_profile().review_floor is None:
+    profile = current_read_profile()
+    wall = reference_tier.wall_active(record_type, profile=profile)
+    if not ids or (profile.review_floor is None and not wall):
         return set()
     from app.services.scientific_read.handles import status_hidden_under_profile
 
     badges = fetch_review_badges(session, record_type=record_type, record_ids=ids)
-    return {rid for rid, b in badges.items() if status_hidden_under_profile(b.status)}
+    return {
+        rid
+        for rid, b in badges.items()
+        if status_hidden_under_profile(b.status) or (wall and b.reference_tier)
+    }
 
 
 def review_floor_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
@@ -683,9 +701,18 @@ def review_floor_predicate(id_column: Any, record_type: SubmissionRecordType, *,
     from app.services.scientific_read.handles import status_hidden_under_profile
 
     profile = profile if profile is not None else current_read_profile()
+    tier = reference_tier.scientific_predicate(id_column, record_type, profile=profile)
+    floor = _floor_exists(id_column, record_type, profile=profile, hidden_of=status_hidden_under_profile)
+    parts = [part for part in (floor, tier) if part is not None]
+    if not parts:
+        return None
+    return parts[0] if len(parts) == 1 else and_(*parts)
+
+
+def _floor_exists(id_column: Any, record_type: SubmissionRecordType, *, profile: Any, hidden_of: Any) -> Any:
     if profile.review_floor is None:
         return None
-    hidden = [s for s in RecordReviewStatus if status_hidden_under_profile(s, profile=profile)]
+    hidden = [s for s in RecordReviewStatus if hidden_of(s, profile=profile)]
     if not hidden:
         return None
 
@@ -694,7 +721,7 @@ def review_floor_predicate(id_column: Any, record_type: SubmissionRecordType, *,
             RecordReview.record_type == record_type, RecordReview.record_id == id_column, *conditions
         )
 
-    if status_hidden_under_profile(RecordReviewStatus.not_reviewed, profile=profile):
+    if hidden_of(RecordReviewStatus.not_reviewed, profile=profile):
         return review_of(RecordReview.status.not_in(hidden)).exists()
     return ~review_of(RecordReview.status.in_(hidden)).exists()
 
@@ -864,17 +891,23 @@ def evidence_withheld_predicate(id_column: Any, record_type: SubmissionRecordTyp
     links are withheld without another statement. ``None`` when the profile has no floor (nothing is withheld).
     """
     profile = profile if profile is not None else current_read_profile()
-    if profile.review_floor is None:
-        return None
-    return (
-        select(RecordReview.id)
-        .where(
-            RecordReview.record_type == record_type,
-            RecordReview.record_id == id_column,
-            RecordReview.status.in_(WITHHELD_EVIDENCE_STATUSES),
+    parts = []
+    if profile.review_floor is not None:
+        parts.append(
+            select(RecordReview.id)
+            .where(
+                RecordReview.record_type == record_type,
+                RecordReview.record_id == id_column,
+                RecordReview.status.in_(WITHHELD_EVIDENCE_STATUSES),
+            )
+            .exists()
         )
-        .exists()
-    )
+    reference = reference_tier.reference_predicate(id_column, record_type, profile=profile)
+    if reference is not None:
+        parts.append(reference)
+    if not parts:
+        return None
+    return parts[0] if len(parts) == 1 else or_(*parts)
 
 
 def linked_evidence_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
@@ -901,13 +934,20 @@ def ids_withheld_as_evidence(
     """
     ids = set(record_ids)
     profile = profile if profile is not None else current_read_profile()
-    if not ids or profile.review_floor is None:
+    wall = reference_tier.wall_active(record_type, profile=profile)
+    if not ids or (profile.review_floor is None and not wall):
         return set()
-    rows = session.scalars(
-        select(RecordReview.record_id).where(
-            RecordReview.record_type == record_type,
-            RecordReview.record_id.in_(ids),
-            RecordReview.status.in_(WITHHELD_EVIDENCE_STATUSES),
+    withheld: set[int] = set()
+    if profile.review_floor is not None:
+        withheld |= set(
+            session.scalars(
+                select(RecordReview.record_id).where(
+                    RecordReview.record_type == record_type,
+                    RecordReview.record_id.in_(ids),
+                    RecordReview.status.in_(WITHHELD_EVIDENCE_STATUSES),
+                )
+            )
         )
-    )
-    return set(rows)
+    if wall:
+        withheld |= reference_tier.reference_ids(session, record_type=record_type, record_ids=ids, profile=profile)
+    return withheld

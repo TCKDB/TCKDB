@@ -114,6 +114,7 @@ from app.services.scientific_read.internal_ids import (
 )
 from app.services.scientific_read.keyset import Paging
 from app.services.scientific_read.lot_identity_filters import basis_matches, method_matches
+from app.services.scientific_read.reference_tier import count_reference_sql
 from app.services.scientific_read.sql_review import (
     join_review,
     review_rank_expr,
@@ -243,6 +244,14 @@ def _run_page(
             min_review_status=request.min_review_status,
         )
     )
+    count_reference_sql(
+        session,
+        record_type=record_type,
+        ids=select(candidates.c.id),
+        include_rejected=request.include_rejected,
+        include_deprecated=request.include_deprecated,
+        min_review_status=request.min_review_status,
+    )
     record_class = id_column.class_
     ranked_base = select(candidates.c.id, record_class.created_at.label("created_at")).join(
         record_class, record_class.id == candidates.c.id
@@ -253,7 +262,7 @@ def _run_page(
             review_rank_expr(review).label("review_rank"),
             review_status_expr(review).label("review_status"),
         )
-        .where(visible_review_filter(review, visible))
+        .where(visible_review_filter(review, visible, record_type=record_type))
         .subquery("analytics_visible")
     )
 

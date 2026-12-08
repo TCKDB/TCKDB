@@ -48,12 +48,14 @@ from app.schemas.reads.scientific_network_kinetics_search import (
     RequestEcho,
     ScientificNetworkKineticsSearchResponse,
 )
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
     build_pagination,
     fetch_review_badges,
     linked_evidence_predicate,
     reject_client_sort,
     review_summary,
+    shown_in_list,
     validate_includes,
     validate_pagination,
     visible_statuses,
@@ -61,7 +63,7 @@ from app.services.scientific_read.common import (
 )
 from app.services.scientific_read.handles import resolve_filter_ref
 from app.services.scientific_read.hidden_by_default import (
-    hidden_by_default_from_statuses,
+    hidden_by_default_from_badges,
     record_hidden_by_default,
 )
 from app.services.scientific_read.internal_ids import (
@@ -77,6 +79,7 @@ from app.services.scientific_read.network_kinetics import (
     _LEGAL_INCLUDE_TOKENS,
     build_network_kinetics_record,
 )
+from app.services.scientific_read.reference_tier import count_reference_from_badges
 from app.services.software_resolution import software_name_clause, workflow_tool_name_clause
 
 # Filters that satisfy the at-least-one-filter guard. Trust knobs
@@ -199,15 +202,25 @@ def search_network_kinetics(
         include_deprecated=request.include_deprecated,
     )
     record_hidden_by_default(
-        hidden_by_default_from_statuses(
-            (badges[cid].status for cid in candidate_ids),
+        hidden_by_default_from_badges(
+            badges,
+            candidate_ids,
+            record_type=SubmissionRecordType.network_solve,
             include_rejected=request.include_rejected,
             include_deprecated=request.include_deprecated,
             min_review_status=request.min_review_status,
         )
     )
+    count_reference_from_badges(
+        badges,
+        candidate_ids,
+        record_type=SubmissionRecordType.network_solve,
+        include_rejected=request.include_rejected,
+        include_deprecated=request.include_deprecated,
+        min_review_status=request.min_review_status,
+    )
     visible_ids = [
-        cid for cid in candidate_ids if badges[cid].status in visible
+        cid for cid in candidate_ids if shown_in_list(badges[cid], visible, SubmissionRecordType.network_solve)
     ]
     if not visible_ids:
         return _empty_response(request, includes, offset, limit)
@@ -480,6 +493,7 @@ def _empty_response(
     offset: int,
     limit: int,
 ) -> ScientificNetworkKineticsSearchResponse:
+    reference_tier.ensure_reference_count(SubmissionRecordType.network_solve)
     return ScientificNetworkKineticsSearchResponse(
         request=RequestEcho(
             filter=_request_filter_echo(request),

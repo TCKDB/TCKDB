@@ -239,7 +239,10 @@ class ScientificTransportDetailResponse(ScientificResponse):
     deposit_warnings: list[SubmissionWarnings] = Field(default_factory=list)
     request: RequestEcho
     review_summary: ReviewStatusSummary
-    record: ScientificTransportRecord
+    #: The record, unless it is reference tier: a reference-tier record is served only with
+    #: ``include_reference=true`` and then under ``reference_record``, never here.
+    record: ScientificTransportRecord | None = None
+    reference_record: ScientificTransportRecord | None = None
 
 
 __all__ = [
