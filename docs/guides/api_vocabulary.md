@@ -488,8 +488,8 @@ Lifecycle of a citable dataset release.
 
 | Token | What it means |
 | --- | --- |
-| `draft` | Being assembled. Selections may still be appended, no manifest is frozen, and it is neither served under the curated profile nor citable. |
-| `published` | The manifest is frozen and checksummed. The release is citable and its bytes are reproducible. |
+| `draft` | Being assembled. Selections may still be appended, no immutable manifest exists yet, and it is neither served under the curated profile nor citable. |
+| `published` | The manifest is immutable and checksummed. The release is citable and its bytes are reproducible. |
 | `withdrawn` | It was published and later retracted. The row and its manifest are **kept** so an existing citation never dangles; the status is how a consumer is told not to rely on it. |
 
 ### Release selection action

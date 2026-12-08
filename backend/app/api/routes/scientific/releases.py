@@ -103,11 +103,11 @@ def scientific_release_manifest(
     release_handle: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
 ):
-    """The frozen manifest, plus a live re-verification of every checksum.
+    """The immutable manifest, plus a live re-verification of every checksum.
 
-    :raises HTTPException: 404 when the release is unknown or has no frozen
+    :raises HTTPException: 404 when the release is unknown or has no immutable
         manifest (a draft release is not citable); 409 ``unknown_manifest_schema``
-        when it was frozen under a manifest format this build cannot render.
+        when it was published under a manifest format this build cannot render.
     """
     release = _release(session, release_handle)
     _claim_release_backing(release)
@@ -153,7 +153,7 @@ def scientific_release_artifact(
     artifact_path: str = Path(..., min_length=1, max_length=255),
     session: Session = Depends(get_db),
 ) -> Response:
-    """Serve one frozen release artifact, byte-for-byte as published.
+    """Serve one immutable release artifact, byte-for-byte as published.
 
     The bytes come from ``release_artifact.content``, written once at
     publication. Nothing that happened to the corpus afterwards — new uploads,
@@ -170,7 +170,7 @@ def scientific_release_artifact(
     ``X-TCKDB-Read-Profile`` — raw bytes have no JSON envelope, and the profile
     echo has to hold here too.
 
-    :raises HTTPException: 404 unknown release, unfrozen manifest, or unknown
+    :raises HTTPException: 404 unknown release, a release with no immutable manifest, or unknown
         artifact path; 500 only if the stored bytes fail their own digest,
         which means the row was tampered with.
     """

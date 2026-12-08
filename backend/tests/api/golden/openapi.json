@@ -18121,7 +18121,7 @@
         "type": "string"
       },
       "DatasetReleaseStatus": {
-        "description": "Lifecycle of a citable dataset release.\n\n``draft``      being assembled; selections may still be appended and no\n               manifest has been frozen. Not served under the curated\n               profile and not citable.\n``published``  the manifest is frozen and checksummed. The release is\n               citable and its bytes are reproducible.\n``withdrawn``  the release was published and later retracted. The row and\n               its manifest are **kept** (a citation must never dangle);\n               the status tells a consumer not to rely on it.",
+        "description": "Lifecycle of a citable dataset release.\n\n``draft``      being assembled; selections may still be appended and no\n               manifest has been made immutable. Not served under the curated\n               profile and not citable.\n``published``  the manifest is immutable and checksummed. The release is\n               citable and its bytes are reproducible.\n``withdrawn``  the release was published and later retracted. The row and\n               its manifest are **kept** (a citation must never dangle);\n               the status tells a consumer not to rely on it.",
         "enum": [
           "draft",
           "published",
@@ -50230,7 +50230,7 @@
         "type": "object"
       },
       "ReleaseManifestSummary": {
-        "description": "The frozen manifest: the document a citation resolves to.",
+        "description": "The immutable manifest: the document a citation resolves to.",
         "properties": {
           "artifacts": {
             "items": {
@@ -50449,7 +50449,7 @@
         "type": "object"
       },
       "ReleaseVerificationSummary": {
-        "description": "Integrity of the *frozen* release — stored bytes vs recorded digests.\n\nIndependent of the live corpus. ``verified: false`` means the frozen data\nwas tampered with, not that new science has been uploaded since; for that\nsee :class:`ReleaseDivergenceSummary`.",
+        "description": "Integrity of the *immutable* release — stored bytes vs recorded digests.\n\nIndependent of the live corpus. ``verified: false`` means the immutable data\nwas tampered with, not that new science has been uploaded since; for that\nsee :class:`ReleaseDivergenceSummary`.",
         "properties": {
           "artifacts_checked": {
             "title": "Artifacts Checked",
@@ -114654,7 +114654,7 @@
     },
     "/api/v1/scientific/releases/{release_handle}/artifacts/{artifact_path}": {
       "get": {
-        "description": "Serve one frozen release artifact, byte-for-byte as published.\n\nThe bytes come from ``release_artifact.content``, written once at\npublication. Nothing that happened to the corpus afterwards — new uploads,\nreview advancing, a DOI being attached — can change what this returns.\n\nIt deliberately does **not** re-render and compare: a single ordinary\nupload for a released species would make the citation stop resolving,\nbecause the candidate set legitimately grew and the file legitimately\ndiffers. Whether the live database still agrees is\nreported, non-fatally, by ``GET .../manifest`` under ``live_divergence``.\n\nThe response carries ``ETag`` and ``X-TCKDB-Content-SHA256`` so a client can\nverify the download against the manifest independently, plus\n``X-TCKDB-Read-Profile`` — raw bytes have no JSON envelope, and the profile\necho has to hold here too.\n\n:raises HTTPException: 404 unknown release, unfrozen manifest, or unknown\n    artifact path; 500 only if the stored bytes fail their own digest,\n    which means the row was tampered with.",
+        "description": "Serve one immutable release artifact, byte-for-byte as published.\n\nThe bytes come from ``release_artifact.content``, written once at\npublication. Nothing that happened to the corpus afterwards — new uploads,\nreview advancing, a DOI being attached — can change what this returns.\n\nIt deliberately does **not** re-render and compare: a single ordinary\nupload for a released species would make the citation stop resolving,\nbecause the candidate set legitimately grew and the file legitimately\ndiffers. Whether the live database still agrees is\nreported, non-fatally, by ``GET .../manifest`` under ``live_divergence``.\n\nThe response carries ``ETag`` and ``X-TCKDB-Content-SHA256`` so a client can\nverify the download against the manifest independently, plus\n``X-TCKDB-Read-Profile`` — raw bytes have no JSON envelope, and the profile\necho has to hold here too.\n\n:raises HTTPException: 404 unknown release, a release with no immutable manifest, or unknown\n    artifact path; 500 only if the stored bytes fail their own digest,\n    which means the row was tampered with.",
         "operationId": "scientific_release_artifact_api_v1_scientific_releases__release_handle__artifacts__artifact_path__get",
         "parameters": [
           {
@@ -114737,7 +114737,7 @@
     },
     "/api/v1/scientific/releases/{release_handle}/manifest": {
       "get": {
-        "description": "The frozen manifest, plus a live re-verification of every checksum.\n\n:raises HTTPException: 404 when the release is unknown or has no frozen\n    manifest (a draft release is not citable); 409 ``unknown_manifest_schema``\n    when it was frozen under a manifest format this build cannot render.",
+        "description": "The immutable manifest, plus a live re-verification of every checksum.\n\n:raises HTTPException: 404 when the release is unknown or has no immutable\n    manifest (a draft release is not citable); 409 ``unknown_manifest_schema``\n    when it was published under a manifest format this build cannot render.",
         "operationId": "scientific_release_manifest_api_v1_scientific_releases__release_handle__manifest_get",
         "parameters": [
           {

@@ -452,6 +452,26 @@ def test_a_draft_release_has_no_citable_manifest(
     assert "manifest_not_frozen" in response.text
 
 
+def test_a_draft_release_serves_no_artifact_and_says_why(
+    client, login_as, _api_curator_user, corpus
+):
+    """The refusal keeps its code prefix and says "immutable", not "frozen"."""
+    _entry, chosen, _other = corpus
+    _as_curator(client, login_as, _api_curator_user)
+    client.post("/api/v1/releases/policies", json=POLICY)
+    client.post("/api/v1/releases", json=RELEASE)
+    client.post(
+        f"/api/v1/releases/{RELEASE['tag']}/selections",
+        json={"record_ref": chosen.public_ref, "rationale": "Draft pick."},
+    )
+    response = client.get(f"/api/v1/scientific/releases/{RELEASE['tag']}/artifacts/species.ndjson")
+    assert response.status_code == 404
+    detail = response.json()["detail"]
+    assert detail.startswith("manifest_not_frozen:")
+    assert "immutable" in detail
+    assert "frozen" not in detail.removeprefix("manifest_not_frozen:")
+
+
 def test_withdrawn_release_stays_resolvable(
     client, login_as, _api_curator_user, corpus
 ):

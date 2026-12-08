@@ -2425,7 +2425,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/deposit/build.py",
             reach=Reach.guard,
             note=(
-                "A frozen release artifact re-hashed to a different digest than its manifest records. "
+                "An immutable release artifact re-hashed to a different digest than its manifest records. "
                 "Raised by the publication-deposit builder (backend/scripts/ops/build_publication_deposit.py) or the deposit service it wraps, an operator CLI with no HTTP route. No request can receive it. Catalogued so a client can import the spelling and so the closure guard checks it still exists; reclassify before exposing deposit building through an API."
             )),
     ApiCode("release_manifest_digest_differs", 422, Surface.message_prefix,
@@ -2438,7 +2438,7 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("release_not_draft", 409, Surface.message_prefix,
             "backend/app/services/release/curation.py",
             note=(
-                "A published release is frozen and cited; no corrected body makes a second publish or a late "
+                "A published release is immutable and cited; no corrected body makes a second publish or a late "
                 "selection succeed, so 409 rather than 422. It raises ReleaseStateConflict, and the route reads the "
                 "status off the class."
             )),
@@ -2453,14 +2453,14 @@ CATALOGUE: tuple[ApiCode, ...] = (
             "backend/app/services/deposit/build.py",
             reach=Reach.guard,
             note=(
-                "The release has no frozen manifest yet. "
+                "The release has no immutable manifest yet. "
                 "Raised by the publication-deposit builder (backend/scripts/ops/build_publication_deposit.py) or the deposit service it wraps, an operator CLI with no HTTP route. No request can receive it. Catalogued so a client can import the spelling and so the closure guard checks it still exists; reclassify before exposing deposit building through an API."
             )),
     ApiCode("release_not_published", 409, Surface.message_prefix,
             "backend/app/services/release/curation.py",
             note=(
                 "Raised from two modules: curation.py refuses to withdraw or attach a DOI to a release that was never "
-                "published, and manifest.py refuses to freeze one. Both state the same condition, so they share a "
+                "published, and manifest.py refuses to make one immutable. Both state the same condition, so they share a "
                 "code and a status; the curation.py literal is the one the drift guard checks."
             )),
     ApiCode("release_not_verified", 422, Surface.message_prefix,
@@ -3459,13 +3459,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("unknown_manifest_schema", 409, Surface.message_prefix,
             "backend/app/services/release/manifest.py",
             note=(
-                "A release manifest row stores the format tag it was frozen "
+                "A release manifest row stores the format tag it was published "
                 "under, and this build has no renderer registered for that "
                 "tag, so it refuses to render or verify the document rather "
                 "than guess a shape. 409 because the manifest operation is "
                 "forbidden by the stored state (the same class as "
                 "manifest_already_frozen), not because the request was "
-                "malformed. Releases frozen under the retired first "
+                "malformed. Releases published under the retired first "
                 "manifest tag stop verifying until the stored tags are "
                 "migrated."
             )),

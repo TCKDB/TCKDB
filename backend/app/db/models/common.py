@@ -2538,9 +2538,9 @@ class DatasetReleaseStatus(str, Enum):
     """Lifecycle of a citable dataset release.
 
     ``draft``      being assembled; selections may still be appended and no
-                   manifest has been frozen. Not served under the curated
+                   manifest has been made immutable. Not served under the curated
                    profile and not citable.
-    ``published``  the manifest is frozen and checksummed. The release is
+    ``published``  the manifest is immutable and checksummed. The release is
                    citable and its bytes are reproducible.
     ``withdrawn``  the release was published and later retracted. The row and
                    its manifest are **kept** (a citation must never dangle);

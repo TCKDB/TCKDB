@@ -238,7 +238,7 @@ def render_manifest_document(snapshot: ManifestSnapshot) -> dict[str, Any]:
     except UnknownVersion:
         raise ReleaseManifestStateConflict(
             "unknown_manifest_schema: this build has no renderer for the "
-            "manifest format the row was frozen under."
+            "manifest format the row was published under."
         ) from None
     return render(snapshot)
 
@@ -338,7 +338,7 @@ def freeze_manifest(
     """
     if release.status is not DatasetReleaseStatus.published:
         raise ReleaseManifestStateConflict(
-            "release_not_published: a manifest may only be frozen for a "
+            "release_not_published: a manifest may only be made immutable for a "
             "published release."
         )
     existing = session.scalars(
