@@ -9,6 +9,7 @@ append-only table has no other cleanup path.
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -45,7 +46,7 @@ def committed_engine():
     engine = create_engine(_database_url(db_name), pool_pre_ping=True)
     try:
         subprocess.run(
-            ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
             cwd=REPO_BACKEND,
             env=_db_env(db_name),
             check=True,

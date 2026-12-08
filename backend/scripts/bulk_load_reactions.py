@@ -78,7 +78,7 @@ def setup_db(fresh: bool = False):
 
     print("Running Alembic migrations...")
     result = subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
         env=db_env, capture_output=True, text=True,
         cwd=str(Path(__file__).resolve().parent.parent),
     )

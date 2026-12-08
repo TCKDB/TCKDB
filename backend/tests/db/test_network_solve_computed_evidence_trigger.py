@@ -16,6 +16,7 @@ Coverage (four state energies out of five) is not guaranteed here; that rule liv
 """
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,7 @@ REPO_BACKEND = Path(__file__).resolve().parents[2]
 
 def _alembic(direction: str, revision: str, env: dict[str, str], **kwargs):
     return subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "alembic", direction, revision],
+        [sys.executable, "-m", "alembic", direction, revision],
         cwd=REPO_BACKEND,
         env=env,
         **kwargs,

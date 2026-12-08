@@ -16,6 +16,7 @@ database that is dropped whole, as ``test_structure_select_real_database.py`` do
 from __future__ import annotations
 
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -50,7 +51,7 @@ def scratch_engine() -> Iterator:
     engine = None
     try:
         subprocess.run(
-            ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
             cwd=BACKEND_ROOT, env=conftest._db_env(db_name), check=True, capture_output=True, text=True,
         )
         engine = create_engine(conftest._database_url(db_name), pool_size=1, max_overflow=0)

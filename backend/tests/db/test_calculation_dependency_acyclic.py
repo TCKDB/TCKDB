@@ -10,6 +10,7 @@ two-connection race.
 from __future__ import annotations
 
 import itertools
+import sys
 import threading
 import time
 from pathlib import Path
@@ -241,7 +242,7 @@ def race_engine():
     engine = None
     try:
         subprocess.run(
-            ["conda", "run", "-n", "tckdb_env", "alembic", "upgrade", "head"],
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
             cwd=_BACKEND, env=_db_env(db_name), check=True,
         )
         engine = create_engine(_database_url(db_name), pool_pre_ping=True)

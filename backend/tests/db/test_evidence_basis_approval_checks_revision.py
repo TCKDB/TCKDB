@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 
 import pytest
 from sqlalchemy import text
@@ -524,7 +525,7 @@ def test_the_preflight_list_names_whether_each_records_cited_calculations_are_ap
         world = _calculation_world(conn)
 
     ran = subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "python", "scripts/check_evidence_basis.py", "--approval-preflight", "--list"],
+        [sys.executable, "scripts/check_evidence_basis.py", "--approval-preflight", "--list"],
         cwd=REPO_BACKEND,
         env=env,
         capture_output=True,
@@ -573,7 +574,7 @@ def test_the_preflight_prints_the_plan_and_writes_nothing(scratch_db):
     refs = world["refs"]
 
     ran = subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "python", "scripts/check_evidence_basis.py", "--approval-preflight", "--list"],
+        [sys.executable, "scripts/check_evidence_basis.py", "--approval-preflight", "--list"],
         cwd=REPO_BACKEND,
         env=env,
         capture_output=True,
@@ -676,7 +677,7 @@ def test_the_preflight_names_a_withdrawn_record_and_the_record_it_superseded_whi
         world = _superseding_world(conn)
 
     ran = subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "python", "scripts/check_evidence_basis.py", "--approval-preflight", "--list"],
+        [sys.executable, "scripts/check_evidence_basis.py", "--approval-preflight", "--list"],
         cwd=REPO_BACKEND,
         env=env,
         capture_output=True,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -29,7 +30,7 @@ NAMES = {f"ix_{table}_{column}" for table, column in INDEXED}
 
 def _alembic(direction: str, revision: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["conda", "run", "-n", "tckdb_env", "alembic", direction, revision],
+        [sys.executable, "-m", "alembic", direction, revision],
         cwd=REPO_BACKEND,
         env=env,
         capture_output=True,
@@ -177,7 +178,7 @@ def test_the_migration_does_not_hold_a_lock_that_blocks_writers(scratch_db, dire
         holder.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
     target = REVISION if direction == "upgrade" else PREVIOUS
     migration = subprocess.Popen(
-        ["conda", "run", "-n", "tckdb_env", "alembic", direction, target],
+        [sys.executable, "-m", "alembic", direction, target],
         cwd=REPO_BACKEND,
         env=env,
         stdout=subprocess.PIPE,
