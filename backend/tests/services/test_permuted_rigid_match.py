@@ -463,32 +463,103 @@ def _random_atoms(rng, n: int):
     return [("C" if k % 3 else "H", tuple(float(v) for v in rng.normal(scale=6.0, size=3))) for k in range(n)]
 
 
-def test_a_record_of_many_large_distinct_geometries_costs_a_bounded_amount(monkeypatch):
-    """40 distinct 200-atom geometries, 780 pairs: the gate answers each in O(n^2), no candidate table is built."""
+def _merge_costs(monkeypatch, geometries, *, same_structure=None):
+    """Run the record merge and count what it spent: pair comparisons, table sets built, and budget work and fits.
+
+    ``same_structure`` replaces the pair comparison, called as ``same_structure(a, b, budget, prepared)``.
+    """
+    from types import SimpleNamespace
+
     from app.services import calculation_levels as levels
 
-    spent: list = []
+    budgets: list = []
     real_budget = levels.SearchBudget
 
     def spying_budget():
-        budget = real_budget()
-        spent.append(budget)
-        return budget
+        budgets.append(real_budget())
+        return budgets[-1]
+
+    constructions: list = []
+
+    class CountingPreparedGeometry(levels.PreparedGeometry):
+        def __init__(self, *args, **kwargs):
+            constructions.append(1)
+            super().__init__(*args, **kwargs)
+
+    calls: list = []
+    comparison = same_structure or levels._same_polyatomic_structure
+
+    def counting(*args, **kwargs):
+        calls.append(1)
+        return comparison(*args, **kwargs)
 
     monkeypatch.setattr(levels, "SearchBudget", spying_budget)
-    rng = np.random.default_rng(0)
-    geometries = [_fake_geometry(g, _random_atoms(rng, 200)) for g in range(40)]
-    started = time.perf_counter()
+    monkeypatch.setattr(levels, "PreparedGeometry", CountingPreparedGeometry)
+    monkeypatch.setattr(levels, "_same_polyatomic_structure", counting)
     roots = levels._merge_rigidly_equal_geometries(geometries)
-    elapsed = time.perf_counter() - started
-    assert roots == {g.id: g.id for g in geometries}
-    budget = spent[0]
-    # The radius of gyration answers each pair first, so neither the O(n^2) gate nor the
-    # same-order Kabsch is reached (tests/services/test_same_order_kabsch_bound.py holds the bound).
-    gate_units = 780 * (200 * 199 // 2)
-    assert prm.MAX_WORK_PER_RECORD - budget.work_left <= gate_units, "at most the O(n^2) gate was charged"
-    assert budget.fits_left == prm.MAX_FITS_PER_RECORD
-    assert elapsed < 2.0, f"{elapsed:.2f} s for 40 x 200 atoms (main: well under 1 s; before the gate: 8 s)"
+    budget = budgets[0]
+    return SimpleNamespace(
+        roots=roots,
+        comparisons=len(calls),
+        constructions=len(constructions),
+        work=prm.MAX_WORK_PER_RECORD - budget.work_left,
+        fits_left=budget.fits_left,
+    )
+
+
+def _within_bound(costs, count: int, n_atoms: int) -> bool:
+    """Whether a record of ``count`` geometries of ``n_atoms`` each cost no more than the O(n^2) gate on every pair.
+
+    One comparison per pair, one set of distance tables per geometry, the gate (about n^2/2 units) at most once
+    per pair, and no rigid fit.
+    """
+    pairs = count * (count - 1) // 2
+    return (
+        costs.comparisons <= pairs
+        and costs.constructions <= count
+        and costs.work <= pairs * (n_atoms * (n_atoms - 1) // 2)
+        and costs.fits_left == prm.MAX_FITS_PER_RECORD
+    )
+
+
+_RECORD = (40, 200)
+
+
+def _record_of_distinct_geometries():
+    rng = np.random.default_rng(0)
+    return [_fake_geometry(g, _random_atoms(rng, _RECORD[1])) for g in range(_RECORD[0])]
+
+
+def test_a_record_of_many_large_distinct_geometries_costs_a_bounded_amount(monkeypatch):
+    """40 distinct 200-atom geometries, 780 pairs: each pair is answered once, in at most O(n^2), no fit is made.
+
+    The bound is counted in operations, so it does not move with the load on the machine.
+    """
+    geometries = _record_of_distinct_geometries()
+    costs = _merge_costs(monkeypatch, geometries)
+    assert costs.roots == {g.id: g.id for g in geometries}
+    assert _within_bound(costs, *_RECORD), costs
+
+
+@pytest.mark.parametrize("regression", ["per_pair_tables", "ungated_candidate_table"])
+def test_the_cost_bound_catches_a_combinatorial_regression(monkeypatch, regression):
+    """The bound fails for a comparison that rebuilds tables on every pair or builds a candidate table ungated."""
+    from app.services import calculation_levels as levels
+
+    n_atoms = _RECORD[1]
+
+    def per_pair_tables(a, b, budget=None, prepared=None):
+        levels.PreparedGeometry(a.coordinates, a.species)
+        levels.PreparedGeometry(b.coordinates, b.species)
+        return False
+
+    def ungated_candidate_table(a, b, budget=None, prepared=None):
+        budget.charge(n_atoms**3)
+        return False
+
+    regressed = {"per_pair_tables": per_pair_tables, "ungated_candidate_table": ungated_candidate_table}[regression]
+    costs = _merge_costs(monkeypatch, _record_of_distinct_geometries(), same_structure=regressed)
+    assert not _within_bound(costs, *_RECORD), costs
 
 
 def test_pairs_already_in_one_structure_are_not_compared_again(monkeypatch):
