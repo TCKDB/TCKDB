@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Link, Navigate, useNavigate } from "react-router-dom"
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom"
 import "../auth.css"
 import "../admin.css"
 import { AuthApiError } from "../api/authApi"
@@ -159,8 +159,8 @@ function subjectKeyOf(subject: ReviewQueueSubject, index: number): string {
  *
  * This is deliberately against the usual advice, which is that a page
  * should not decide how a link opens. It is made here because the queue is
- * **stateful in a way the URL does not capture**: the status filter, the
- * page offset, which rows have an open form, which subject blocks are
+ * **stateful in a way the URL does not capture**: the page
+ * offset, which rows have an open form, which subject blocks are
  * expanded, and -- the one that actually costs work -- a half-typed reason
  * in one of them. Every transition here requires a written reason, so
  * navigating away in the same tab can discard several sentences a curator
@@ -498,11 +498,32 @@ function recordRowMeta(row: RecordReview, signedInUserId: number | null): string
     return parts
 }
 
+const DEFAULT_STATUS_FILTER: RecordReviewStatus | "all" = "not_reviewed"
+
+/** The status named in `?status=`, or the default when it is absent or not one the queue knows. */
+function statusFromAddress(raw: string | null): RecordReviewStatus | "all" {
+    if (raw === "all") return "all"
+    return ALL_STATUSES.find((s) => s === raw) ?? DEFAULT_STATUS_FILTER
+}
+
 export default function ReviewQueuePage() {
     useDocumentTitle("Record review")
     const { state } = useAuth()
-    const [statusFilter, setStatusFilter] = useState<RecordReviewStatus | "all">(
-        "not_reviewed",
+    const [searchParams, setSearchParams] = useSearchParams()
+    const statusFilter = statusFromAddress(searchParams.get("status"))
+    const setStatusFilter = useCallback(
+        (next: RecordReviewStatus | "all") => {
+            setSearchParams(
+                (current) => {
+                    const params = new URLSearchParams(current)
+                    if (next === DEFAULT_STATUS_FILTER) params.delete("status")
+                    else params.set("status", next)
+                    return params
+                },
+                { replace: true },
+            )
+        },
+        [setSearchParams],
     )
     const [offset, setOffset] = useState(0)
     const [recordTypeFilter, setRecordTypeFilter] = useState("")
@@ -1126,9 +1147,9 @@ export default function ReviewQueuePage() {
                 A review row exists for each one from the moment it is deposited, so
                 this list needs nothing run to fill it. Approving here is{" "}
                 <strong>authoritative, and permanent in its effect on the data</strong>:
-                it changes what every reader is told to trust, and it freezes the
-                record against further edits. Moving the review back to under review
-                afterwards does not unfreeze it. That is what{" "}
+                it changes what every reader is told to trust, and it makes the
+                record immutable. Moving the review back to under review
+                afterwards does not make it editable again. That is what{" "}
                 {isAdmin ? <Link to="/admin/curator-queue">Machine findings</Link> : "Machine findings"} is not: it
                 triages what an automated reviewer raised, and endorses nothing.
                 Records are grouped below by the species or transition state they

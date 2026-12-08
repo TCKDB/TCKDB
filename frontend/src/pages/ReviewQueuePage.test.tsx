@@ -304,9 +304,10 @@ describe("the page says which review this is", () => {
         queueIs([])
         renderPage()
 
-        const lede = await screen.findByText(/freezes the record against further edits/i)
+        const lede = await screen.findByText(/makes the record immutable/i)
         expect(lede).toBeInTheDocument()
-        expect(lede).toHaveTextContent(/does not unfreeze it/i)
+        expect(lede).toHaveTextContent(/does not make it editable again/i)
+        expect(lede.textContent).not.toMatch(/freez|frozen/i)
     })
 
     it("links to the other queue for an administrator, so the two are not confused", async () => {
@@ -1447,6 +1448,75 @@ describe("the filter control", () => {
         await screen.findByText("spe_h2o")
 
         expect(limit).toBe("50")
+    })
+})
+
+describe("the status filter follows the address", () => {
+    function renderAt(search: string) {
+        function Where() {
+            return <p data-testid="where">{useLocation().search}</p>
+        }
+        return render(
+            <AuthProvider>
+                <MemoryRouter initialEntries={[`/review-queue${search}`]}>
+                    <Where />
+                    <ReviewQueuePage />
+                </MemoryRouter>
+            </AuthProvider>,
+        )
+    }
+
+    function recordAsked(): (string | null)[] {
+        const asked: (string | null)[] = []
+        server.use(
+            http.get(QUEUE, ({ request }) => {
+                asked.push(new URL(request.url).searchParams.get("status"))
+                return HttpResponse.json(queuePageBody([H2O]))
+            }),
+        )
+        return asked
+    }
+
+    it("?status=all selects every record and sends no status", async () => {
+        meIs(curator)
+        const asked = recordAsked()
+        renderAt("?status=all")
+        await screen.findByText("spe_h2o")
+        expect(screen.getByLabelText("Showing")).toHaveValue("all")
+        expect(asked).toEqual([null])
+    })
+
+    it("?status=approved selects that status and asks for it", async () => {
+        meIs(curator)
+        const asked = recordAsked()
+        renderAt("?status=approved")
+        await screen.findByText("spe_h2o")
+        expect(screen.getByLabelText("Showing")).toHaveValue("approved")
+        expect(asked).toEqual(["approved"])
+    })
+
+    it("an unknown status falls back to not reviewed", async () => {
+        meIs(curator)
+        const asked = recordAsked()
+        renderAt("?status=bogus")
+        await screen.findByText("spe_h2o")
+        expect(screen.getByLabelText("Showing")).toHaveValue("not_reviewed")
+        expect(asked).toEqual(["not_reviewed"])
+    })
+
+    it("choosing a status writes it to the address without adding a history entry, and the default leaves no parameter", async () => {
+        meIs(curator)
+        recordAsked()
+        const user = userEvent.setup()
+        renderAt("?submission=7")
+        await screen.findByText("spe_h2o")
+        expect(screen.getByTestId("where")).toHaveTextContent("?submission=7")
+
+        await user.selectOptions(screen.getByLabelText("Showing"), "approved")
+        await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("?submission=7&status=approved"))
+
+        await user.selectOptions(screen.getByLabelText("Showing"), "not_reviewed")
+        await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\?submission=7$/))
     })
 })
 
