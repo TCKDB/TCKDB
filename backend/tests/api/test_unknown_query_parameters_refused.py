@@ -124,6 +124,22 @@ def test_every_documented_key_is_accepted(client, db_session):
     assert failures == []
 
 
+def test_every_key_a_guard_reads_from_the_request_reaches_that_guard(client, db_session):
+    """Kills: a key read through ``request.query_params`` (a removed or renamed one) refused as unknown before its own guard."""
+    from app.schemas.reads.removed_parameters import PICKING_PARAMETERS
+
+    failures = []
+    for path, operation in _strict_operations(client):
+        if not path.startswith("/api/v1/scientific/"):
+            continue  # the picking guard sits on the scientific router
+        for key in PICKING_PARAMETERS:
+            response = client.get(_concrete_path(path, operation), params={**_declared_query(operation), key: "x"})
+            db_session.rollback()
+            if _code(response) == CODE and key in response.text:
+                failures.append((path, key))
+    assert failures == []
+
+
 def test_allowed_set_equals_the_documented_set(client):
     """Kills: the guard allowing a key the OpenAPI document does not declare (or omitting one it does)."""
     routes = {

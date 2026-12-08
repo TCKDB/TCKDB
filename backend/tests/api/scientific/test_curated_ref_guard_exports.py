@@ -54,6 +54,11 @@ def _query(w, **extra):
     return {"all": True, "species_ref": _export_species_refs(w), "min_review_status": "not_reviewed", **extra}
 
 
+def _reactions_query(w, **extra):
+    """The reaction stream declares no ``species_ref``, so its query omits it."""
+    return {k: v for k, v in _query(w, **extra).items() if k != "species_ref"}
+
+
 def _lines(text: str) -> list[dict]:
     return [json.loads(line) for line in text.splitlines() if line]
 
@@ -222,8 +227,8 @@ def test_ml_reactions_barrier_comes_from_shown_energies_and_a_hidden_owner_is_nu
     """
     w = world
     hidden = _hidden(w)
-    exploratory = _get(client, "/export/ml/reactions.ndjson", "exploratory", _query(w))
-    unlisted = _get(client, "/export/ml/reactions.ndjson", "curated", _query(w))
+    exploratory = _get(client, "/export/ml/reactions.ndjson", "exploratory", _reactions_query(w))
+    unlisted = _get(client, "/export/ml/reactions.ndjson", "curated", _reactions_query(w))
     owner = w.extra["reaction_entry_hidden_ts_owner"].public_ref
     visible_entry = w.visible["tse_xd"].public_ref
     blocks = _by(_lines(unlisted), "reaction_entry_ref", owner)["transition_states"]
@@ -234,7 +239,7 @@ def test_ml_reactions_barrier_comes_from_shown_energies_and_a_hidden_owner_is_nu
             assert ref not in unlisted, f"curated names the unlisted calculation {key}"  # calculations stay floored
 
     w.withhold_hidden(db_session)
-    curated = _get(client, "/export/ml/reactions.ndjson", "curated", _query(w))
+    curated = _get(client, "/export/ml/reactions.ndjson", "curated", _reactions_query(w))
     for key, ref in hidden.items():
         assert ref not in curated, f"curated names {key}"
     for key in ("calc_h_xts", "ts_h_x", "kin_h", "ts_hw"):
@@ -460,7 +465,7 @@ def _all_exports(client, w, profile):
         "ml_species": _normalise(
             _lines(_get(client, "/export/ml/species.ndjson", profile, {**_query(w), "include_hessian": True}))
         ),
-        "ml_reactions": _normalise(_lines(_get(client, "/export/ml/reactions.ndjson", profile, _query(w)))),
+        "ml_reactions": _normalise(_lines(_get(client, "/export/ml/reactions.ndjson", profile, _reactions_query(w)))),
     }
 
 
@@ -486,12 +491,12 @@ def test_one_visibility_statement_per_batch(client, world, monkeypatch):
 
     monkeypatch.setattr(ref_guard, "withhold_in_document", counting)
 
-    _get(client, "/export/ml/reactions.ndjson", "curated", _query(w))
+    _get(client, "/export/ml/reactions.ndjson", "curated", _reactions_query(w))
     n_records = sum(calls)
     assert n_records > 3 and calls == [n_records], "one batch of 200 holds the whole small stream"
     calls.clear()
     monkeypatch.setattr(export_withhold, "EXPORT_BATCH_SIZE", 2)
-    _get(client, "/export/ml/reactions.ndjson", "curated", _query(w))
+    _get(client, "/export/ml/reactions.ndjson", "curated", _reactions_query(w))
     assert sum(calls) == n_records and len(calls) == -(-n_records // 2) and max(calls) == 2
 
     # and each call is one statement: withheld_evidence_refs once per call
@@ -514,7 +519,7 @@ def test_one_visibility_statement_per_batch(client, world, monkeypatch):
     monkeypatch.setattr(ref_guard, "classify_refs", spying_hidden)
     monkeypatch.setattr(ref_guard, "withhold_in_document", wrapped)
     monkeypatch.setattr(export_withhold, "EXPORT_BATCH_SIZE", 200)
-    _get(client, "/export/ml/reactions.ndjson", "curated", _query(w))
+    _get(client, "/export/ml/reactions.ndjson", "curated", _reactions_query(w))
     assert len(statements) == 1
 
 
@@ -782,7 +787,7 @@ def test_the_reactant_energy_floor_moves_the_barrier(client, world):
     rx = w.extra["reaction_entry"].public_ref
 
     def barrier(profile, ts_calculation_ref):
-        lines = _lines(_get(client, "/export/ml/reactions.ndjson", profile, _query(w)))
+        lines = _lines(_get(client, "/export/ml/reactions.ndjson", profile, _reactions_query(w)))
         barriers = _by(lines, "reaction_entry_ref", rx)["barriers"]
         return next(b for b in barriers if b["ts_calculation_ref"] == ts_calculation_ref)["electronic_forward_kj_mol"]
 
@@ -855,7 +860,7 @@ def test_every_stream_issues_at_most_one_visibility_statement_per_batch(client, 
         "ml_species": lambda: _get(
             client, "/export/ml/species.ndjson", "curated", {**_query(w), "include_hessian": True}
         ),
-        "ml_reactions": lambda: _get(client, "/export/ml/reactions.ndjson", "curated", _query(w)),
+        "ml_reactions": lambda: _get(client, "/export/ml/reactions.ndjson", "curated", _reactions_query(w)),
         "chemkin": lambda: _chemkin(client, w, "curated"),
     }
     n_records = {name: len(_lines(streams[name]())) - 2 for name in streams if name != "chemkin"}

@@ -46,7 +46,9 @@ def test_post_pressure_rejects_nonfinite_json_numbers(client, field, value):
 def test_live_pressure_alias_comparison_is_exact(client, method, path):
     payload = {"pressure_bar": 1.0, "pressure": 1.0000000000005}
     if method == "get":
-        response = client.get(path, params={"reactants": "NO_MATCH", **payload})
+        # only the search route declares ``reactants``
+        extra = {"reactants": "NO_MATCH"} if path.endswith("/search") else {}
+        response = client.get(path, params={**extra, **payload})
     else:
         response = client.post(path, json={"reactants": ["NO_MATCH"], **payload})
 
