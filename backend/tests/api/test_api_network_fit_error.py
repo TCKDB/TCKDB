@@ -17,6 +17,8 @@ from tests.workflows.test_network_table import (
     _table,
 )
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 URL = "/api/v1/uploads/networks/pdep"
 
 

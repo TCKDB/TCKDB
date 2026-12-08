@@ -34,7 +34,10 @@ from tests.services.scientific_read._factories import (
     make_species_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_kinetics = unbacked(make_kinetics)
 
 _T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 

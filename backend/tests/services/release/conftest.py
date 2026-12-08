@@ -88,10 +88,10 @@ def thermo_candidates(db_session, species_entry, curator, attested_submission):
     its own test case (``test_release_rights.py``), not the default corpus.
     """
     first = make_thermo_scalar(
-        db_session, species_entry=species_entry, h298_kj_mol=-234.5, s298_j_mol_k=281.6
+        db_session, species_entry=species_entry, h298_kj_mol=-234.5, s298_j_mol_k=281.6, backed=None
     )
     second = make_thermo_scalar(
-        db_session, species_entry=species_entry, h298_kj_mol=-235.9, s298_j_mol_k=280.9
+        db_session, species_entry=species_entry, h298_kj_mol=-235.9, s298_j_mol_k=280.9, backed=None
     )
     logs_before = frozenset(BACKING_LOGS)
     for row in (first, second):

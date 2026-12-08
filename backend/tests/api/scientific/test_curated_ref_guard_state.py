@@ -11,11 +11,15 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+import pytest
+
 from app.services.scientific_read import internal_ids
 from tests.api.scientific._curated_sweep_analysis import fmt
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes
 from tests.api.scientific._curated_sweep_run import GuardSpy, install_spy, run_pass
 from tests.api.scientific._curated_sweep_world import build_sweep_world
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 #: The design's cost bound: one statement resolves every hidden ref in a response.
 EXPECTED_ENABLED_EXTRA_STATEMENTS = 1
@@ -115,9 +119,9 @@ def test_guard_leaves_exploratory_alone_and_costs_at_most_one_statement(client, 
     for entry in _differences(_bodies(exploratory_default), _bodies(exploratory_no_hook)):
         failures.append(f"exploratory: hook wired vs removed: wire output differs at {entry}")
 
-    # Exploratory pays nothing: no extra statement and no withholding.
+    # Exploratory pays only the reference-tier check (at most one statement), and withholds only a reference-tier record.
     for key, r in exploratory_default.items():
-        if r.statements != exploratory_no_hook[key].statements:
+        if r.statements - exploratory_no_hook[key].statements > EXPECTED_ENABLED_EXTRA_STATEMENTS:
             failures.append(
                 f"exploratory statement count changed with the guard wired in: {fmt(key[0], key[1])}\n"
                 + _statement_report(r, exploratory_no_hook[key])

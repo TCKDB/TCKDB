@@ -10,8 +10,14 @@ from __future__ import annotations
 from app.db.models.level_of_theory import LevelOfTheoryMerge
 from app.schemas.reads.scientific_kinetics import KineticsReadRequest
 from app.services.scientific_read.kinetics import get_reaction_kinetics
-from tests.services.scientific_read._factories import make_kinetics, make_lot
+from tests.services.scientific_read._factories import (
+    make_kinetics,
+    make_lot,
+    unbacked,
+)
 from tests.services.scientific_read.test_get_reaction_kinetics import _ts_backed_kinetics
+
+make_kinetics = unbacked(make_kinetics)
 
 
 def _read(db_session, entry):

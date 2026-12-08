@@ -26,7 +26,14 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_kinetics = unbacked(make_kinetics)
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 API = "/api/v1/scientific"
 
@@ -310,7 +317,7 @@ def test_statement_count_is_flat_in_the_number_of_groups(client, db_session):
     large, large_groups = count(build(6))
     assert (small_groups, large_groups) == (1, 6)
     assert small == large
-    assert large == 3, f"expected 3 statements (ref lookup + 2 bulk reads), got {large}"
+    assert large == 4, f"expected 4 statements (ref lookup + 2 bulk reads + the reference-tier pointer check), got {large}"
 
 
 def test_get_under_scientific_is_anon_read():

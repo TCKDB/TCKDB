@@ -55,7 +55,10 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     next_inchi_key,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.test_artifact_integrity import _SessionProxy
+
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 
 def _empty_archive_tables(session) -> None:
@@ -557,6 +560,7 @@ def test_archive_round_trip_preserves_stage2_pdep_and_kinetics_evidence(
         NetworkSolveStateEnergy,
     )
     from app.db.models.transition_state import TransitionStateValidationEvidence
+    from tests.services.scientific_read._factories import bare as _bare
     from tests.services.scientific_read._factories import (
         make_chem_reaction,
         make_kinetics,
@@ -569,6 +573,9 @@ def test_archive_round_trip_preserves_stage2_pdep_and_kinetics_evidence(
         make_transition_state,
         make_transition_state_entry,
     )
+    make_kinetics = _bare(make_kinetics)
+    make_network_solve = _bare(make_network_solve)
+    make_statmech = _bare(make_statmech)
 
     reactant = make_species(db_session, smiles="[CH3]", inchi_key=next_inchi_key("ARCS2A"))
     product = make_species(db_session, smiles="CO", inchi_key=next_inchi_key("ARCS2B"))

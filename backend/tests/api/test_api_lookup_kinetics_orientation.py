@@ -13,6 +13,8 @@ import pytest
 
 from app.db.models.species import SpeciesEntry
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 CH4 = {"smiles": "C", "charge": 0, "multiplicity": 1}
 OH = {"smiles": "[OH]", "charge": 0, "multiplicity": 2}
 CH3 = {"smiles": "[CH3]", "charge": 0, "multiplicity": 2}

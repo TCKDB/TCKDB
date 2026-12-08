@@ -43,6 +43,7 @@ from tests._approval_sample import check_required_records
 from tests.api import _machine_review_seed as _mr
 from tests.services.scientific_read._backing import back_with_outputs, review_basis
 from tests.services.scientific_read._factories import (
+    bare,
     make_applied_energy_correction,
     make_calculation,
     make_energy_correction_scheme,
@@ -51,6 +52,9 @@ from tests.services.scientific_read._factories import (
     make_statmech,
     make_thermo_scalar,
 )
+
+make_statmech = bare(make_statmech)
+make_thermo_scalar = bare(make_thermo_scalar)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 EXAMPLES_DIR = REPO_ROOT / "examples" / "bundles"

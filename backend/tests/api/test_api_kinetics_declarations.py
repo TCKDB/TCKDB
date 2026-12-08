@@ -43,6 +43,8 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
 )
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 KINETICS = "/api/v1/uploads/kinetics"
 BUNDLE = "/api/v1/uploads/computed-reaction"
 TOOL = {"name": "Arkane", "version": "3.2"}

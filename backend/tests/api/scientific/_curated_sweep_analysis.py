@@ -147,7 +147,10 @@ EVIDENCE_COUNT_KEYS = frozenset(
 #: removes (so they are "<=", not "==" there). Per route path, with the reason. Grow this only with a reason.
 RELAXED_UNLISTED: dict[str, dict[str, str]] = {
     **{
-        path: {"source_calculation_count": "a network's count adds up the source calculations of the solves that clear the floor"}
+        path: {
+            "source_calculation_count": "a network's count adds up the source calculations of the solves that clear the floor",
+            "has_source_calculations": "a network's flag rests on the source calculations of the solves that clear the floor",
+        }
         for path in (
             "/api/v1/scientific/networks/browse",
             "/api/v1/scientific/networks/search",
@@ -537,6 +540,8 @@ def withholding_violations(
                 return closest or [f"{path}[*]<element not in exploratory list>"]
             i += 1
         return []
+    if path.endswith(".absent_reason") and exp is None and isinstance(cur, str):
+        return []  # a calculation the profile withholds reads as absent, with the reason a slot gives for an absent one
     return [] if _same_modulo_placeholders(exp, cur) else [f"{path}<value changed>"]
 
 

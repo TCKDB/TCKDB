@@ -23,7 +23,10 @@ from tests.services.scientific_read._factories import (
     make_species_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_kinetics = unbacked(make_kinetics)
 
 
 def _setup_reaction_with_kinetics(db_session):

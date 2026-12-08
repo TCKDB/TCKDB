@@ -17,6 +17,7 @@ from app.db.models.kinetics import Kinetics
 from app.db.models.level_of_theory import LevelOfTheory, LevelOfTheoryMerge
 from app.db.models.statmech import Statmech
 from tests.scripts.test_merge_duplicate_levels_of_theory import _approve, _calc
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.scientific_read._factories import (
     make_chem_reaction,
     make_frequency_scale_factor,
@@ -24,6 +25,8 @@ from tests.services.scientific_read._factories import (
     make_reaction_entry,
 )
 from tests.services.test_mrci_level_merge import REVISION, _entry, _key_hash, _legacy_hash, _lot, _run
+
+make_kinetics = bare_factory(make_kinetics)
 
 #: Spellings of one group; the first of each is its own key, so it holds the group's hash.
 _GROUPS = {

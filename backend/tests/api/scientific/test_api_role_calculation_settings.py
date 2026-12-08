@@ -31,7 +31,13 @@ from tests.services.scientific_read._factories import (
     make_statmech,
     make_thermo_scalar,
     next_inchi_key,
+    unbacked,
 )
+
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 _PARAMS = "calculation_settings"
 

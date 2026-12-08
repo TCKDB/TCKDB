@@ -53,6 +53,10 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
     unique_smiles,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
+
+make_statmech = bare_factory(make_statmech)
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 FIXTURES = pathlib.Path(__file__).resolve().parents[1] / "fixtures"
 _SCRIPT = (

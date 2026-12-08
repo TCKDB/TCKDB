@@ -57,7 +57,14 @@ from tests.services.scientific_read._factories import (
     make_transport,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
+make_transport = unbacked(make_transport)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 BASE = "/api/v1/scientific"
 CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)

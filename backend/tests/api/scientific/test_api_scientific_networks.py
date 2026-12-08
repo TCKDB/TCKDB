@@ -58,7 +58,12 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_network_solve = unbacked(make_network_solve)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -2537,7 +2542,7 @@ def test_nkin_detail_available_sections_present(client, db_session):
     assert av["has_plog"] is False
     assert av["has_points"] is False
     assert av["has_source_calculations"] is True
-    assert av["has_review"] is False
+    assert av["has_review"] is True  # the factory stamps a not-reviewed row, as a deposit does
 
 
 def test_nkin_detail_review_badge_present(client, db_session):

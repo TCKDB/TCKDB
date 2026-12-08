@@ -19,6 +19,9 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     set_review,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
+
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 T = SubmissionRecordType
 _SCRIPT = Path(__file__).parents[2] / "scripts" / "ops" / "approval_gaps_preflight.py"

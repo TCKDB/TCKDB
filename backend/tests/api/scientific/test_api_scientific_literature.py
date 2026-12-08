@@ -39,7 +39,16 @@ from tests.services.scientific_read._factories import (
     make_transport,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_kinetics = unbacked(make_kinetics)
+make_network_solve = unbacked(make_network_solve)
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
+make_transport = unbacked(make_transport)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 # ---------------------------------------------------------------------------
 # Local fixtures

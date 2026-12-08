@@ -27,6 +27,10 @@ from tests.services.scientific_read._factories import (
     make_statmech,
     next_inchi_key,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
+
+make_kinetics = bare_factory(make_kinetics)
+make_statmech = bare_factory(make_statmech)
 
 _IMMUTABLE = "55000"
 

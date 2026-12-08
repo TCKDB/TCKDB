@@ -39,6 +39,8 @@ from tests.api.test_api_composite_program_run import (
     _statmech,
 )
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 # The levels returned (energy_source, energy, geometry_source, geometry, frequency_source, frequency, provenance level),
 # each level as (method, basis, composite scheme name). Recorded, not derived.
 MAIN_LEVELS = {

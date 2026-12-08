@@ -9,6 +9,8 @@ Covers:
 
 from __future__ import annotations
 
+import pytest
+
 from app.db.models.common import (
     CalculationType,
     RecordReviewStatus,
@@ -41,7 +43,12 @@ from tests.services.scientific_read._factories import (
     make_statmech,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_statmech = unbacked(make_statmech)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 # ---------------------------------------------------------------------------
 # Local fixtures

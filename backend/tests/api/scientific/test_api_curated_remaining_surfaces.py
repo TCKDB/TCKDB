@@ -49,16 +49,22 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 R = StatmechCalculationRole
 T = CalculationType
 APPROVED = RecordReviewStatus.approved
 BASE = "/api/v1/scientific"
 
-EXPECTED_THERMO_LIST_STATEMENTS = 22  # a thermo list read: 20 statements plus the two warning lookups (record_warnings, deposit_warnings)
+EXPECTED_THERMO_LIST_STATEMENTS = 24  # a thermo list read: 20 statements, the two warning lookups (record_warnings, deposit_warnings), and the two reference-tier checks
 # The statmech search conformers read, over n=8 approved records, each with the energy and frequency job it needs.
-EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS = 84
+EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS = 85  # includes the one reference-tier pointer check
 EXPECTED_CURATED_EXTRA_STATEMENTS = 0
 #: The central ref guard resolves every ref of a response in one batched statement (independent of the page size), on
 #: the route families it is enabled for.
@@ -611,4 +617,4 @@ def test_statmech_search_conformers_statement_count(client, db_session):
     exploratory = _count_statements(db_session, lambda: client.post(url + "?profile=exploratory", json=body))
     curated = _count_statements(db_session, lambda: client.post(url + "?profile=curated", json=body))
     assert exploratory == EXPECTED_STATMECH_SEARCH_CONFORMERS_STATEMENTS
-    assert curated == exploratory + EXPECTED_CURATED_EXTRA_STATEMENTS + EXPECTED_REF_GUARD_STATEMENTS
+    assert curated == exploratory + EXPECTED_CURATED_EXTRA_STATEMENTS

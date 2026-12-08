@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from app.db.models.common import (
     RecordReviewStatus,
     ScientificOriginKind,
@@ -30,7 +32,12 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_statmech = unbacked(make_statmech)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 SEARCH = "/api/v1/scientific/statmech/search"
 

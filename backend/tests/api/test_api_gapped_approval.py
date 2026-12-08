@@ -23,7 +23,14 @@ from app.services.submission import create_submission, link_record
 from tests._approval_sample import check_required_records
 from tests.api.test_api_reference_approval import _log, _queue, _stub_store  # noqa: F401
 from tests.services.scientific_read._backing import back_with_outputs
-from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
+from tests.services.scientific_read._factories import (
+    bare,
+    make_species,
+    make_species_entry,
+    make_thermo_scalar,
+)
+
+make_thermo_scalar = bare(make_thermo_scalar)
 
 T = SubmissionRecordType
 

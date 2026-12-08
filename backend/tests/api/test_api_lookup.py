@@ -6,6 +6,10 @@ and the machine-readable detail_codes across all lookup endpoints.
 
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 
 def _h2_conformer_payload() -> dict:
     """H2 conformer at wb97xd/def2tzvp."""

@@ -18,6 +18,8 @@ from sqlalchemy import select
 from app.db.models.common import ArrheniusAUnits
 from app.db.models.kinetics import Kinetics
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 _KINETICS = "/api/v1/uploads/kinetics"
 _BUNDLE = "/api/v1/uploads/computed-reaction"
 

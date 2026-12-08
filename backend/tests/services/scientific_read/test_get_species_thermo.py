@@ -25,7 +25,10 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_thermo_scalar = unbacked(make_thermo_scalar)
 
 
 def _entry_with_smiles(db_session, smiles: str | None = None):

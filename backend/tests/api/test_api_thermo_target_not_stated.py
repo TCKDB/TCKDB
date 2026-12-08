@@ -31,6 +31,8 @@ from tests.api._thermo_declaration_surfaces import (
 )
 from tests.services.scientific_read._factories import make_thermo_scalar
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 NOT_STATED = "thermo_target_not_stated"
 HYDROGEN = {"smiles": "[H]", "charge": 0, "multiplicity": 2}
 

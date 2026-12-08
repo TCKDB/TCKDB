@@ -23,11 +23,15 @@ can pass while the field was wrongly accepted.
 
 from __future__ import annotations
 
+import pytest
+
 from app.db.models.transition_state import TransitionStateEntry
 from tests.workflows.test_computed_reaction_upload import (
     _ch4_scan_result_payload,
     _payload_with_ts_irc,
 )
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 _BUNDLE = "/api/v1/uploads/computed-reaction"
 _STANDALONE = "/api/v1/uploads/transition-states"

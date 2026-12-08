@@ -46,6 +46,7 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
     unique_smiles,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.test_software_release_version_fill import (
     FIXTURES,
     _approve,
@@ -54,6 +55,9 @@ from tests.services.test_software_release_version_fill import (
     _Store,
     script,  # noqa: F401  (module-scoped fixture)
 )
+
+make_statmech = bare_factory(make_statmech)
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 ATTESTED_ON = datetime(2026, 9, 12)
 ORCA_STATEMENT = "ORCA 6 was used for all ORCA runs deposited by owner, attested 2026-09-12"

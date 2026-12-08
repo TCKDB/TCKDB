@@ -72,7 +72,7 @@ def test_no_response_about_a_stamped_record_carries_the_basis(
     assert review.evidence_basis is EvidenceBasis.calculations
 
     reads = [
-        f"/api/v1/statmech/{statmech_id}",
+        f"/api/v1/statmech/{statmech_id}?include_reference=true",
         f"/api/v1/record-reviews/statmech/{statmech_id}",
         "/api/v1/record-reviews?record_type=statmech",
         "/api/v1/record-reviews/queue",

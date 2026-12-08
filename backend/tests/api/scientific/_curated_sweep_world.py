@@ -73,6 +73,7 @@ from app.db.models.record_review import RecordReview
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_record_supersession import supersede_scientific_record
 from tests.api.scientific._curated_sweep_selection_world import extend_for_selection_documents
+from tests.api.scientific._unbacked import unbacked
 from tests.services.scientific_read._backing import ADDED, back_with_outputs, withhold_added
 from tests.services.scientific_read._factories import (
     attach_artifact,
@@ -121,9 +122,15 @@ from tests.services.scientific_read._factories import (
     make_transport,
     make_workflow_tool_release,
     next_inchi_key,
+    restamp,
     set_review,
 )
 from tests.services.scientific_read._factories import make_kinetics as _make_kinetics
+
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
+make_transport = unbacked(make_transport)
+make_network_solve = unbacked(make_network_solve)
 
 R = SubmissionRecordType
 APPROVED = RecordReviewStatus.approved
@@ -187,6 +194,7 @@ class SweepWorld:
 def make_kinetics(session, **kwargs):
     """A rate with a stated direction, so the CHEMKIN export of the world writes its reaction lines."""
     kwargs.setdefault("direction", KineticsDirection.forward)
+    kwargs.setdefault("backed", False)
     return _make_kinetics(session, **kwargs)
 
 
@@ -331,8 +339,9 @@ def _build_unlisted_world(session) -> SweepWorld:
     vis["thm_v"], vis["thm_v2"] = thm_v, thm_v2
     hid["thm_h"] = thm_h
     # thm_v2 declares the hidden conformer group as its target.
+    target_group_id = cg_h.id  # read first: the backing expired the session, and a load would flush half the pair
     thm_v2.thermodynamic_target_kind = ThermoTargetKind.single_conformer
-    thm_v2.target_conformer_group_id = cg_h.id
+    thm_v2.target_conformer_group_id = target_group_id
     session.flush()
 
     # Molecular-property observations (literature-linked).
@@ -424,7 +433,7 @@ def _build_unlisted_world(session) -> SweepWorld:
             kind=NetworkChannelKind.isomerization,
             channel_key=f"ch-{tag}",
         )
-        solve = make_network_solve(session, network=net, literature_id=lit.id)
+        solve = make_network_solve(session, network=net, literature_id=lit.id, backed=False)
         attach_network_solve_source_calculation(
             session, solve=solve, calculation=source_calc, role=NetworkSolveCalculationRole.fit_source
         )
@@ -598,6 +607,14 @@ def _build_unlisted_world(session) -> SweepWorld:
     # ---- the selection documents (thermo, kinetics, network, structure, statmech, relative energies) ------
     ext["session"] = session
     extend_for_selection_documents(session, w, lot=lot, lit=lit, sa=sa)
+
+    # ---- every product record rests on calculations with output logs, as a deposited scientific record does --------
+    for key, row in (*hid.items(), *vis.items()):
+        kind = key.split("_", 1)[0]
+        if kind in ("sm", "trn", "nsolve", "thm", "kin"):
+            record_type = {"sm": R.statmech, "trn": R.transport, "nsolve": R.network_solve, "thm": R.thermo, "kin": R.kinetics}[kind]
+            back_with_outputs(session, record_type, row.id, expire=False)
+            restamp(session, record_type, row.id)
 
     # ---- review states: hidden ones first (under_review for some), approvals last ---------------------------------
     under_review_keys = {"cg_h", "ts_h", "sm_h", "net_h", "kin_h", "tse_h", "nsolve_hsel"}
@@ -1617,7 +1634,7 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
 
     # A second visible solve of the visible network, with a fit, whose ONLY source calculation is hidden; and free text
     # on the visible solve and network that names hidden records.
-    nsolve_v2 = make_network_solve(session, network=net_v, literature_id=lit.id)
+    nsolve_v2 = make_network_solve(session, network=net_v, literature_id=lit.id, backed=False)
     nkin_v2 = make_network_kinetics(
         session,
         channel=channel_v,
@@ -1658,7 +1675,7 @@ def _extend_for_network_and_provenance_family(session, w: SweepWorld, *, lot, li
         kind=NetworkChannelKind.isomerization,
         channel_key="ch-hidden-solves-only",
     )
-    nsolve_h3 = make_network_solve(session, network=net_v3, literature_id=lit.id)
+    nsolve_h3 = make_network_solve(session, network=net_v3, literature_id=lit.id, backed=False)
     nkin_h3 = make_network_kinetics(
         session,
         channel=channel_v3,

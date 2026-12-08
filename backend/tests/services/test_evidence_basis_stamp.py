@@ -28,6 +28,11 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     make_transport,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
+
+make_statmech = bare_factory(make_statmech)
+make_thermo_scalar = bare_factory(make_thermo_scalar)
+make_transport = bare_factory(make_transport)
 
 
 def _apply(session, *targets: RecordRef, policy: ReviewPolicy | None = ReviewPolicy()):

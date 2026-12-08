@@ -39,11 +39,14 @@ from app.services.record_review import (
 from app.services.submission import approve_submission
 from tests._approval_sample import check_required_records
 from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
     make_thermo_scalar,
 )
+
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 
 def _user(session, username: str, role: AppUserRole) -> AppUser:

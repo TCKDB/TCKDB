@@ -18,7 +18,14 @@ from app.services.consistency import gibbs as gibbs_module
 from app.services.deposit_warnings import insert_record_warning
 from app.services.machine_review.query import SCIENTIFIC_CHECK_PROVIDER
 from app.services.record_review import ensure_record_review
-from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
+from tests.services.scientific_read._factories import (
+    bare,
+    make_species,
+    make_species_entry,
+    make_thermo_scalar,
+)
+
+make_thermo_scalar = bare(make_thermo_scalar)
 
 SECRET = "DEPOSITOR_SECRET_TEXT"
 QUEUE = "/api/v1/record-reviews/queue"

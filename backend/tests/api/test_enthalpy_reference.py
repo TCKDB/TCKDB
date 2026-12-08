@@ -9,6 +9,8 @@ from sqlalchemy import select
 from app.db.models.thermo import Thermo
 from tests.api.test_api_bundle_thermo_and_scf_provenance import _reaction_bundle, _species_bundle
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 REFERENCE = "formation_298k"
 NASA = {"t_low": 200, "t_mid": 1000, "t_high": 3000,
         **{f"{prefix}{i}": 1.0 for prefix in ("a", "b") for i in range(1, 8)}}

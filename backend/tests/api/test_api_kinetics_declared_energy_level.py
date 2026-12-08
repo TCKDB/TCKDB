@@ -34,6 +34,8 @@ from tests.api.test_api_composite_kinetics_energy_level import (
 from tests.api.test_api_kinetics_declarations import _round_trip
 from tests.api.test_api_provenance_warnings import _LOT as _LOT_A
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 _LOT_B = {"method": "wB97X-D", "basis": "def2-TZVP"}
 _SOFTWARE = {"name": "Gaussian", "version": "16"}
 _XYZ_H = "1\nH\nH 0.0 0.0 0.0"

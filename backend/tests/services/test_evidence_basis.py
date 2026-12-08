@@ -86,6 +86,13 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     make_transport,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
+
+make_kinetics = bare_factory(make_kinetics)
+make_network_solve = bare_factory(make_network_solve)
+make_statmech = bare_factory(make_statmech)
+make_thermo_scalar = bare_factory(make_thermo_scalar)
+make_transport = bare_factory(make_transport)
 
 WITH_OUTPUTS = EvidenceBasis.calculations_with_outputs
 CALCULATIONS = EvidenceBasis.calculations

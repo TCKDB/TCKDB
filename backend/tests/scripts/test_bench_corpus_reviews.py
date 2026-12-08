@@ -27,6 +27,10 @@ sys.path.insert(0, str(BACKEND / "scripts"))
 
 from bench import build_corpus
 
+from tests.services.scientific_read._factories import bare as bare_factory
+
+make_statmech = bare_factory(make_statmech)
+
 
 def _rows():
     reviewable = [(name, list(range(1, 201))) for name in ("species_entry", "calculation", "statmech", "thermo", "kinetics", "transport")]

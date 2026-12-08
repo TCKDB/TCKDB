@@ -7,10 +7,13 @@ deposited. No response may carry a database id inside a refusal.
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models.network_pdep import NetworkSolve
 from tests.workflows.test_network_declarations import _declared_payload
+
+pytestmark = pytest.mark.usefixtures("backed_deposits")
 
 _PDEP_URL = "/api/v1/uploads/networks/pdep"
 

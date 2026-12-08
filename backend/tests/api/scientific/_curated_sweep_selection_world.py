@@ -37,6 +37,7 @@ from app.db.models.common import (
 )
 from app.db.models.statmech_declaration import StatmechModelDeclaration, StatmechModelMember, StatmechModelSource
 from app.db.models.structure_determination import StructureDetermination, StructureDeterminationSource
+from tests.api.scientific._unbacked import unbacked
 from tests.services.network_selection._world import add_solve, build_world, fit_spec, validity
 from tests.services.scientific_read._factories import (
     attach_dependency,
@@ -54,6 +55,9 @@ from tests.services.scientific_read._factories import (
     make_workflow_tool_release,
 )
 from tests.services.statmech_selection._support import BASE_RECIPE
+
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
 
 
 def _hash(text_: str) -> str:

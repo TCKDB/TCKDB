@@ -26,6 +26,8 @@ from tests.api.artifact_urls import artifacts_url
 from tests.api.test_api_ts_contract_621 import _bundle, _irc_evidence, _ok, _post_bundle
 from tests.services.scientific_read._factories import make_calculation, make_species, make_species_entry, next_inchi_key
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 _MISSING_IRC = "transition_state_missing_irc_evidence"
 
 

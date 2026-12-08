@@ -31,7 +31,10 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_thermo_scalar = unbacked(make_thermo_scalar)
 
 _T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 

@@ -97,8 +97,11 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.test_artifact_integrity import _SessionProxy
 from tests.services.test_reproducibility_rubric import _integrity_seam, _MuteStoreProbe
+
+make_statmech = bare_factory(make_statmech)
 
 # ---------------------------------------------------------------------------
 # Normalisation
@@ -1161,6 +1164,11 @@ def test_smoke_a_species_row_appended_now_is_current_and_carries_the_original_ru
     assert (row.rubric_name, row.rubric_version) == ("tckdb_reproducibility", 1)
     assert row.context_json["rubric"] == {"name": "tckdb_reproducibility", "version": 1}
 
+    from tests.services.scientific_read._backing import stamp_all_scientific
+    from tests.services.scientific_read._factories import stamp_not_reviewed
+
+    stamp_not_reviewed(db_session, SubmissionRecordType.statmech, statmech.id, backed=False)
+    stamp_all_scientific(db_session)
     response = client.get(f"/api/v1/scientific/statmech/{statmech.public_ref}", params={"include": "assessments"})
     assert response.status_code == 200, response.text
     reproducibility = response.json()["record"]["assessments"]["reproducibility"]

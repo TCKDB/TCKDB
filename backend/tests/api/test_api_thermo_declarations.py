@@ -27,6 +27,8 @@ from app.workflows.contribution_bundle_submit import submit_contribution_bundle
 from tests.api.test_api_bundle_thermo_and_scf_provenance import _reaction_bundle, _species_bundle
 from tests.services.scientific_read._factories import make_conformer_group
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 THERMO = "/api/v1/uploads/thermo"
 SPECIES = "/api/v1/uploads/computed-species"
 REACTION = "/api/v1/uploads/computed-reaction"

@@ -32,11 +32,14 @@ resp.text`` is true even when the field was wrongly *accepted*. Only
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models.calculation import Calculation
 from app.db.models.energy_correction import AppliedEnergyCorrection
 from app.db.models.species import ConformerObservation
+
+pytestmark = pytest.mark.usefixtures("backed_deposits")
 
 _SOFTWARE = {"name": "Gaussian", "version": "16"}
 _LOT = {"method": "B3LYP", "basis": "6-31G(d)"}

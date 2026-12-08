@@ -23,6 +23,8 @@ from tests.api.test_api_kinetics_declarations import (
     _standalone,
 )
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 _APPARENT = {"pressure_context": "apparent_at_pressure", "pressure_bar": 1.0}
 
 

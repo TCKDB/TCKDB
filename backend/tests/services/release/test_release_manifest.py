@@ -319,7 +319,9 @@ def test_corpus_growth_after_publication_does_not_break_the_release(
     published = {row.path: bytes(row.content) for row in manifest.artifacts}
     assert verify_release(db_session, draft_release).ok
 
+    from tests.services.scientific_read._factories import bare as _bare
     from tests.services.scientific_read._factories import make_thermo_scalar
+    make_thermo_scalar = _bare(make_thermo_scalar)
 
     make_thermo_scalar(
         db_session, species_entry=species_entry, h298_kj_mol=-236.4, s298_j_mol_k=279.5
@@ -634,11 +636,13 @@ def test_a_withdrawn_selection_still_resolves_in_the_ledger(
     from app.services.record_review import set_record_review_status
     from app.services.release.curation import add_selection, withdraw_selection
     from app.services.release.manifest import freeze_manifest
+    from tests.services.scientific_read._factories import bare as _bare
     from tests.services.scientific_read._factories import (
         make_species,
         make_species_entry,
         make_thermo_scalar,
     )
+    make_thermo_scalar = _bare(make_thermo_scalar)
 
     chosen, _other = thermo_candidates
 
@@ -742,12 +746,14 @@ def test_artifact_lines_carry_chemical_identity_and_level_of_theory(
     from app.services.record_review import set_record_review_status
     from app.services.release.curation import add_selection
     from app.services.release.manifest import freeze_manifest
+    from tests.services.scientific_read._factories import bare as _bare
     from tests.services.scientific_read._factories import (
         make_calculation,
         make_lot,
         make_software,
         make_thermo_scalar,
     )
+    make_thermo_scalar = _bare(make_thermo_scalar)
 
     lot = make_lot(db_session, method="CCSD(T)-F12", basis="cc-pVTZ-F12")
     software = make_software(db_session, name="Molpro")
@@ -1026,6 +1032,8 @@ def test_network_structure_rows_name_their_channel_and_state(
         make_species,
         make_species_entry,
     )
+    from tests.services.scientific_read._factories import bare as _bare
+    make_network_solve = _bare(make_network_solve)
 
     network = make_network(db_session)
     state_a = make_network_state(
@@ -1127,6 +1135,7 @@ def test_a_released_solve_ships_each_participants_source_with_refs_only(db_sessi
     )
     from app.services.record_review import set_record_review_status
     from app.services.release.records import serialize_records
+    from tests.services.scientific_read._factories import bare as _bare
     from tests.services.scientific_read._factories import (
         make_calculation,
         make_network,
@@ -1135,6 +1144,7 @@ def test_a_released_solve_ships_each_participants_source_with_refs_only(db_sessi
         make_species,
         make_species_entry,
     )
+    make_network_solve = _bare(make_network_solve)
 
     network = make_network(db_session)
     state = make_network_state(

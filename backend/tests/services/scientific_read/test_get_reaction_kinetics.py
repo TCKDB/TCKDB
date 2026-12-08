@@ -44,7 +44,11 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_kinetics = unbacked(make_kinetics)
+make_statmech = unbacked(make_statmech)
 
 
 def _link(db_session, *, kinetics, calculation, role):

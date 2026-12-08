@@ -80,6 +80,7 @@ def _record(
         h298_kj_mol=h298,
         scientific_origin=origin,
         thermodynamic_target_kind=None if group is not None else target,
+        backed=False,
     )
     thermo.enthalpy_reference_kind = reference
     if group is not None:

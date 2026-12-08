@@ -6,9 +6,12 @@ shape, and a read-after-write round-trip against the transport read API.
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.app import create_app
+
+pytestmark = pytest.mark.usefixtures("backed_deposits")
 
 
 def _transport_payload(**overrides) -> dict:
