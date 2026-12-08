@@ -293,6 +293,62 @@ def test_429_envelope_shape(rate_limited_client):
 
 
 # ---------------------------------------------------------------------------
+# CORS wraps the limiter
+# ---------------------------------------------------------------------------
+
+_ALLOWED_ORIGIN = "https://app.tckdb.org"
+_PREFLIGHT_HEADERS = {"Origin": _ALLOWED_ORIGIN, "Access-Control-Request-Method": "POST"}
+
+
+@pytest.fixture
+def cors_rate_limited_client(monkeypatch, request):
+    """The rate-limited client, built with one CORS origin allowed."""
+    monkeypatch.setattr(settings, "cors_allow_origins", [_ALLOWED_ORIGIN])
+    return request.getfixturevalue("rate_limited_client")
+
+
+def test_a_cross_origin_429_carries_cors_headers_and_exposes_retry_after(cors_rate_limited_client):
+    """A browser on an allowed origin can read the 429 and its Retry-After."""
+    headers = {"Origin": _ALLOWED_ORIGIN}
+    for _ in range(settings.rate_limit_anon_read_per_minute):
+        cors_rate_limited_client.get(_SCIENTIFIC_GET_PATH, headers=headers)
+    blocked = cors_rate_limited_client.get(_SCIENTIFIC_GET_PATH, headers=headers)
+    assert blocked.status_code == 429
+    assert blocked.headers.get("access-control-allow-origin") == _ALLOWED_ORIGIN
+    exposed = {h.strip().lower() for h in blocked.headers.get("access-control-expose-headers", "").split(",")}
+    assert "retry-after" in exposed
+    assert blocked.headers.get("retry-after") is not None
+
+
+def test_a_preflight_is_answered_when_the_budget_is_spent(cors_rate_limited_client):
+    """A drained anonymous budget does not turn a preflight into a 429."""
+    for _ in range(settings.rate_limit_anon_other_per_minute):
+        cors_rate_limited_client.post(_ANON_MUTATING_PATH, json={})
+    assert cors_rate_limited_client.post(_ANON_MUTATING_PATH, json={}).status_code == 429
+    r = cors_rate_limited_client.options(_ANON_MUTATING_PATH, headers=_PREFLIGHT_HEADERS)
+    assert r.status_code == 200
+    assert r.headers.get("access-control-allow-origin") == _ALLOWED_ORIGIN
+
+
+def test_preflights_do_not_spend_the_anonymous_budget(cors_rate_limited_client):
+    """Preflights are answered by CORS before the limiter counts them."""
+    for _ in range(settings.rate_limit_anon_other_per_minute + 1):
+        cors_rate_limited_client.options(_ANON_MUTATING_PATH, headers=_PREFLIGHT_HEADERS)
+    r = cors_rate_limited_client.post(_ANON_MUTATING_PATH, json={})
+    assert r.status_code != 429
+
+
+def test_options_without_cors_still_counts_when_cors_is_off(rate_limited_client):
+    """With no CORS origins configured an OPTIONS request spends the anonymous budget as before."""
+    assert not settings.cors_allow_origins
+    for _ in range(settings.rate_limit_anon_other_per_minute):
+        rate_limited_client.options(_ANON_MUTATING_PATH)
+    blocked = rate_limited_client.post(_ANON_MUTATING_PATH, json={})
+    assert blocked.status_code == 429
+    assert blocked.json()["bucket"] == "anon_other"
+
+
+# ---------------------------------------------------------------------------
 # Default budgets (no monkeypatch)
 # ---------------------------------------------------------------------------
 

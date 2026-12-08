@@ -79,3 +79,24 @@ def test_unlisted_origin_is_not_permitted(_client_factory, monkeypatch):
     # Starlette returns the response but with no ACAO header, which the
     # browser then treats as a CORS denial.
     assert r.headers.get("access-control-allow-origin") in (None, "")
+
+
+def test_cors_wraps_the_rate_limiter(monkeypatch):
+    """CORS sits outside the limiter, so a 429 carries CORS headers; the request id stays outermost."""
+    from app.api.request_id import RequestIDMiddleware
+    from app.api.rate_limit import RateLimitMiddleware
+    from fastapi.middleware.cors import CORSMiddleware
+
+    monkeypatch.setattr(settings, "cors_allow_origins", ["https://app.tckdb.org"])
+    classes = [m.cls for m in create_app().user_middleware]  # outermost first
+    assert classes[0] is RequestIDMiddleware
+    assert classes.index(CORSMiddleware) < classes.index(RateLimitMiddleware)
+
+
+def test_cors_exposes_retry_after(monkeypatch):
+    """A browser may read the limiter's Retry-After."""
+    from fastapi.middleware.cors import CORSMiddleware
+
+    monkeypatch.setattr(settings, "cors_allow_origins", ["https://app.tckdb.org"])
+    cors = next(m for m in create_app().user_middleware if m.cls is CORSMiddleware)
+    assert "Retry-After" in cors.kwargs["expose_headers"]

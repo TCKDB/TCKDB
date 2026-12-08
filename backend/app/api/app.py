@@ -137,25 +137,23 @@ def create_app() -> FastAPI:
         lifespan=_lifespan,
         **docs_kwargs,
     )
-    # Middleware ordering. Starlette runs middleware in
-    # most-recently-added-first order, so the final inbound chain
-    # below is ``RequestID -> RateLimit -> CORS -> AnonymousBodyLimit -> NetworkExportBodyLimit -> BundleBodyLimit -> router``. The
-    # request id has to be set first so every downstream layer
-    # (rate-limit log lines, error envelopes, route handlers) can
-    # read it from ``request.state.request_id`` or the logging
-    # context.
-    # ``BundleBodyLimitMiddleware`` is added first so it is innermost: a
-    # rate-limited caller is refused before any of its body is counted, and
-    # its 413 still passes back out through CORS.
-    # ``NetworkExportBodyLimitMiddleware`` (the selected-export body cap) is added next, so it is
-    # innermost after the bundle cap and applies in the same order: rate limiting and CORS wrap it,
-    # and its 413 is refused before the manifest is parsed.
+    # Middleware ordering. Starlette runs the most recently added middleware first, so the inbound chain is
+    # ``RequestID -> CORS -> RateLimit -> AnonymousBodyLimit -> NetworkExportBodyLimit -> BundleBodyLimit ->
+    # CredentialVary -> router``. The request id is set first so every later layer (rate-limit log lines, error
+    # envelopes, route handlers) can read it from ``request.state.request_id`` or the logging context.
+    # CORS wraps the limiter, so a 429 carries CORS headers and a browser can read it, and a preflight is answered
+    # before it spends a rate-limit budget.
+    # ``BundleBodyLimitMiddleware`` is added first so it is innermost: a rate-limited caller is refused before any of
+    # its body is counted, and its 413 still passes back out through CORS.
+    # ``NetworkExportBodyLimitMiddleware`` (the selected-export body cap) is added next, so it applies in the same
+    # order: rate limiting and CORS wrap it, and its 413 is refused before the manifest is parsed.
     app.add_middleware(CredentialVaryMiddleware)  # innermost: marks a caller-dependent answer private on its way out
     app.add_middleware(BundleBodyLimitMiddleware)
     app.add_middleware(NetworkExportBodyLimitMiddleware)  # the selected-export body cap, before parsing
     # The anonymous-body allowance wraps both caps above: a caller with no valid credential is told to authenticate
     # before it is told its bundle is too large, and a credentialed caller reaches the route's own caps unchanged.
     app.add_middleware(AnonymousBodyLimitMiddleware)
+    app.add_middleware(RateLimitMiddleware)
     if settings.cors_allow_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -163,8 +161,8 @@ def create_app() -> FastAPI:
             allow_credentials=settings.cors_allow_credentials,
             allow_methods=settings.cors_allow_methods,
             allow_headers=settings.cors_allow_headers,
-            # Response headers a browser client may read: the served record's review status and the default-exclusion
-            # disclosure on bare-array lists (legacy reads).
+            # Response headers a browser client may read: the served record's review status, the default-exclusion
+            # disclosure on bare-array lists (legacy reads), and a 429's retry delay.
             expose_headers=[
                 "X-TCKDB-Review-Status",
                 "X-TCKDB-Hidden-By-Default",
@@ -173,9 +171,9 @@ def create_app() -> FastAPI:
                 "X-TCKDB-Artifact-SHA256",
                 "X-TCKDB-Served-SHA256",
                 "X-TCKDB-Masking",
+                "Retry-After",
             ],
         )
-    app.add_middleware(RateLimitMiddleware)
     app.add_middleware(RequestIDMiddleware)
     app.include_router(api_router, prefix="/api/v1")
     register_exception_handlers(app)

@@ -3,7 +3,7 @@
 Thin HTTP layer. Routes parse/authorize, then delegate to workflows
 (writes) or `services/scientific_read/` (reads). No business logic here.
 
-- `app.py` — app factory + middleware stack (`RequestID → RateLimit → CORS`).
+- `app.py` — app factory + middleware stack (`RequestID → CORS → RateLimit`).
 - `router.py` — composes one `api_router` mounted at `/api/v1`.
 - `routes/` — one module per resource.
 
