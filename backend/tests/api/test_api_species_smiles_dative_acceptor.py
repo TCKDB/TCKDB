@@ -15,6 +15,14 @@ ACCEPTED = [
     ("N->[BH3-]", -1, 2),
     ("C.[Fe]", 0, 1),
     ("[H][H].[W]", 0, 1),
+    ("[Fe]CC", 0, 2),
+]
+
+# Bracketed acceptors RDKit writes without brackets: (smiles, charge, multiplicity)
+BRACKETED_AS_WRITTEN = [
+    ("N->[BH2]", 0, 2),
+    ("N->[CH3]", 0, 2),
+    ("Cl->[BH2]", 0, 2),
 ]
 
 
@@ -50,3 +58,12 @@ def test_the_charge_separated_spelling_is_stored(client) -> None:
 @pytest.mark.parametrize(("smiles", "charge", "multiplicity"), ACCEPTED)
 def test_bracketed_acceptors_and_a_contact_left_out_are_accepted(client, smiles, charge, multiplicity) -> None:
     assert client.post("/api/v1/uploads/thermo", json=_thermo(smiles, charge, multiplicity)).status_code == 201
+
+
+@pytest.mark.parametrize(("smiles", "charge", "multiplicity"), BRACKETED_AS_WRITTEN)
+def test_a_bracketed_acceptor_is_stored_and_its_stored_text_is_read_again(client, smiles, charge, multiplicity) -> None:
+    from app.chemistry.species import drawn_identity_mol_from_smiles
+
+    assert client.post("/api/v1/uploads/thermo", json=_thermo(smiles, charge, multiplicity)).status_code == 201
+    stored = client.get("/api/v1/species", params={"smiles": smiles, "charge": charge}).json()["items"][0]["smiles"]
+    assert drawn_identity_mol_from_smiles(stored, stored=True).GetNumAtoms() > 0

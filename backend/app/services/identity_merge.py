@@ -422,9 +422,9 @@ def plan_species_identity_key(session: Session) -> ResonancePlan:
         if row.kind != "molecule":
             continue
         species_row = SpeciesRow(row.id, row.public_ref, row.smiles, row.charge, row.multiplicity)
-        key = identity_key_of_smiles(row.smiles)
+        key = identity_key_of_smiles(row.smiles, stored=True)
         try:
-            display, inchi_key = display_identity(row.smiles)
+            display, inchi_key = display_identity(row.smiles, stored=True)
         except ValueError:
             display, inchi_key = "", ""
         if not key or not display:
@@ -442,7 +442,7 @@ def plan_species_identity_key(session: Session) -> ResonancePlan:
         survivor = next((r for r in group if r.smiles == plan.new_key[r.id][1]), group[0])
         losers = tuple(r for r in group if r.id != survivor.id)
         display = plan.new_key[survivor.id][1]
-        kind = classify_stereo_kind(identity_mol_from_smiles(display), species_stereo_kinds(display, multiplicity))[0].value
+        kind = classify_stereo_kind(identity_mol_from_smiles(display, stored=True), species_stereo_kinds(display, multiplicity))[0].value
         plan.groups.append(SpeciesGroup(key, display, charge, multiplicity, kind, survivor, losers))
         grouped.update(r.id for r in group)
     for row_id, (_key, display, inchi_key) in plan.new_key.items():
@@ -535,14 +535,14 @@ def _plan_entries(session: Session, plan: ResonancePlan) -> None:
     displays: dict[str, Chem.Mol] = {}
     for row in rows:
         try:
-            drawn = drawn_identity_mol_from_smiles(row.mol_smiles)
+            drawn = drawn_identity_mol_from_smiles(row.mol_smiles, stored=True)
             representative = resonance_representative(drawn)
         except ValueError:
             logger.warning("species_entry %s: stored mol does not parse; left as stored", row.public_ref)
             continue
         display_smiles = display_of[row.species_id]
         if display_smiles not in displays:
-            displays[display_smiles] = drawn_identity_mol_from_smiles(display_smiles)
+            displays[display_smiles] = drawn_identity_mol_from_smiles(display_smiles, stored=True)
         plan.entries.append(_plan_entry(session, row, drawn, representative, displays[display_smiles]))
 
 
@@ -716,7 +716,7 @@ class _Merger:
             )
             self.report.species_merged += 1
         for row, smiles, key in plan.renames:
-            kind = classify_stereo_kind(identity_mol_from_smiles(smiles), species_stereo_kinds(smiles, row.multiplicity))[0].value
+            kind = classify_stereo_kind(identity_mol_from_smiles(smiles, stored=True), species_stereo_kinds(smiles, row.multiplicity))[0].value
             self.s.execute(
                 text(
                     "UPDATE species SET smiles = :smiles, inchi_key = :key, stereo_kind = CAST(:kind AS stereo_kind) "

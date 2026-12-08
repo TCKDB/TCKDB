@@ -1632,7 +1632,7 @@ Every code a producer route was traced to. `Message` is the sentence written bes
 
 - Status: 422; client-facing; arrives as: coded_exception; defined in `backend/app/chemistry/smiles_reading.py`.
 - The body's `context` names the things involved.
-- Message: "The acceptor of a dative bond, an unbracketed {element} atom, reads with {have} hydrogens, not the {without} it has without that bond: RDKit counts a dative bond toward the acceptor's valence. Write the bond as a single bond with the charges stated, as in [NH3+][BH3-] for ammonia borane, or write the acceptor in brackets with its hydrogens and charge stated."
+- Message: "The acceptor of a dative bond, an unbracketed {element} atom, reads with {have} {'hydrogen' if have == 1 else 'hydrogens'}, not the {without} it has without that bond: RDKit counts a dative bond toward the acceptor's valence. Write the bond as a single bond with the charges stated, as in [NH3+][BH3-] for ammonia borane, or, if the acceptor really has the count shown, write it in brackets with that count."
 - Note: Raised where a depositor's SMILES text becomes a molecule when the acceptor of a dative bond is written without brackets and its hydrogen count differs from the reading without the bond, since RDKit counts a dative bond toward the acceptor's valence.
 
 <a id="c-species-smiles-hydrogen-dative-donor"></a>

@@ -3,8 +3,8 @@
 RDKit's default reading removes hydrogens before it checks the text, so a charge, a dative or a double bond
 written on a hydrogen can vanish: ``C[H+]`` reads as methane. :func:`mol_from_smiles` reads the text the default
 way and refuses it when a second reading that keeps its hydrogens shows the default one lost something. It also
-refuses a dative bond donated by a hydrogen with no lone pair, a dative bond whose unbracketed acceptor loses
-implicit hydrogens to it, and an isotopically labelled hydrogen whose isotope-free form (the one a species row
+refuses a dative bond donated by a hydrogen with no lone pair, a dative bond whose unbracketed acceptor reads with a
+different hydrogen count than it has without the bond (a depositor's text only, not text TCKDB wrote), and an isotopically labelled hydrogen whose isotope-free form (the one a species row
 stores) would be read with something lost.
 """
 
@@ -24,7 +24,7 @@ W_SMILES_HYDROGEN_FOLDED = "species_smiles_hydrogen_folded"
 #: Raised when a dative bond's donor is a hydrogen atom with no lone pair (formal charge 0 or above).
 W_SMILES_HYDROGEN_DATIVE_DONOR = "species_smiles_hydrogen_dative_donor"
 
-#: Raised when an unbracketed dative acceptor has fewer hydrogens than it has without the dative bond.
+#: Raised when an unbracketed dative acceptor has a different hydrogen count than it has without the dative bond.
 W_SMILES_DATIVE_ACCEPTOR_HYDROGENS = "species_smiles_dative_acceptor_hydrogens"
 
 _CACHE_SIZE = 4096
@@ -162,8 +162,9 @@ def is_n_oxide_dative(bond: Chem.Bond) -> bool:
 def _acceptor_hydrogen_loss(mol: Chem.Mol) -> tuple[str, int, int] | None:
     """The first unbracketed dative acceptor whose hydrogens depend on the bond, as ``(element, with, without)``.
 
-    RDKit counts a dative bond toward the acceptor's valence, so an acceptor written without brackets gets fewer
-    implicit hydrogens than it has without the bond. An N-oxide's oxygen is exempt: it is stored as ``[N+][O-]``.
+    RDKit counts a dative bond toward the acceptor's valence, so an acceptor written without brackets gets a different
+    number of implicit hydrogens than it has without the bond. Only the acceptor's own hydrogens count: a hydride
+    donor is not one of them. An N-oxide's oxygen is exempt: it is stored as ``[N+][O-]``.
     """
 
     dative = [bond for bond in mol.GetBonds() if bond.GetBondType() == Chem.BondType.DATIVE]
@@ -179,8 +180,8 @@ def _acceptor_hydrogen_loss(mol: Chem.Mol) -> tuple[str, int, int] | None:
         atom.UpdatePropertyCache(strict=False)
     for idx in acceptors:
         acceptor = mol.GetAtomWithIdx(idx)
-        have = acceptor.GetTotalNumHs(includeNeighbors=True)
-        without = bare.GetAtomWithIdx(idx).GetTotalNumHs(includeNeighbors=True)
+        have = acceptor.GetTotalNumHs()
+        without = bare.GetAtomWithIdx(idx).GetTotalNumHs()
         if have != without:
             return acceptor.GetSymbol(), have, without
     return None
@@ -223,8 +224,12 @@ def _folded_error(report: dict[str, Any], *, isotope_blind: bool) -> CodedValueE
     )
 
 
-def mol_from_smiles(smiles: str) -> Chem.Mol | None:
+def mol_from_smiles(smiles: str, *, stored: bool = False) -> Chem.Mol | None:
     """RDKit's default reading of *smiles*, or ``None`` when RDKit cannot read it.
+
+    ``stored`` marks text TCKDB wrote or kept (a species' display SMILES), not a depositor's: RDKit writes a
+    bracketed acceptor such as ``N->[BH2]`` as ``B<-N``, which a depositor's text is refused for, so the acceptor
+    check is skipped for it.
 
     :raises CodedValueError: ``species_smiles_hydrogen_folded`` when a reading that keeps explicit hydrogens shows
         the default one dropped a charge, a non-single bond or an atom on a hydrogen, or, with ``isotope_blind``
@@ -232,7 +237,8 @@ def mol_from_smiles(smiles: str) -> Chem.Mol | None:
         ``hydrogen_charges``, ``hydrogen_bonds``, ``hydrogen_atoms_dropped`` and ``isotope_blind``.
         ``species_smiles_hydrogen_dative_donor`` when a hydrogen with charge 0 or above donates a dative bond; the
         context holds ``hydrogen_donor_charges``. ``species_smiles_dative_acceptor_hydrogens`` when an unbracketed
-        dative acceptor other than an N-oxide oxygen has a different hydrogen count without the bond; the context
+        dative acceptor other than an N-oxide oxygen has a different hydrogen count without the bond (never for
+        ``stored`` text); the context
         holds ``acceptor_element``, ``acceptor_hydrogens`` and ``acceptor_hydrogens_without_dative``. The text is
         never echoed.
     """
@@ -253,15 +259,16 @@ def mol_from_smiles(smiles: str) -> Chem.Mol | None:
             context={"hydrogen_donor_charges": donors},
             message_prefix=False,
         )
-    loss = _acceptor_hydrogen_loss(mol)
+    loss = None if stored else _acceptor_hydrogen_loss(mol)
     if loss is not None:
         element, have, without = loss
         raise CodedValueError(
             W_SMILES_DATIVE_ACCEPTOR_HYDROGENS,
-            f"The acceptor of a dative bond, an unbracketed {element} atom, reads with {have} hydrogens, not the "
-            f"{without} it has without that bond: RDKit counts a dative bond toward the acceptor's valence. Write "
-            "the bond as a single bond with the charges stated, as in [NH3+][BH3-] for ammonia borane, or write "
-            "the acceptor in brackets with its hydrogens and charge stated.",
+            f"The acceptor of a dative bond, an unbracketed {element} atom, reads with {have} "
+            f"{'hydrogen' if have == 1 else 'hydrogens'}, not the {without} it has without that bond: RDKit counts "
+            "a dative bond toward the acceptor's valence. Write the bond as a single bond with the charges stated, "
+            "as in [NH3+][BH3-] for ammonia borane, or, if the acceptor really has the count shown, write it in "
+            "brackets with that count.",
             context={
                 "acceptor_element": element,
                 "acceptor_hydrogens": have,

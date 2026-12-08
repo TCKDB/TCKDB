@@ -84,7 +84,7 @@ def _lost_letters(
     tokens = old.split(",") if old else []
     if not any(_is_letter(t) for t in tokens):
         return []
-    anchor = drawn_identity_mol_from_smiles(drawing)
+    anchor = drawn_identity_mol_from_smiles(drawing, stored=True)
     to_anchor, _capped = stereo_union._match_anchor(deposit, anchor)
     redrawn = None if to_anchor is None else stereo_union._apply_anchor(deposit, anchor, to_anchor)
     if redrawn is None:
@@ -135,8 +135,8 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
     ).all()
     for species in species_rows:
         try:
-            display = drawn_identity_mol_from_smiles(species.smiles)
-            ident = stereo.constitution_mol(strip_isotopes(identity_mol_from_smiles(species.smiles)))
+            display = drawn_identity_mol_from_smiles(species.smiles, stored=True)
+            ident = stereo.constitution_mol(strip_isotopes(identity_mol_from_smiles(species.smiles, stored=True)))
         except ValueError:
             continue
         # Only a derived kind follows the frame; a kind the depositor declared stays.
@@ -159,7 +159,7 @@ def plan_union_stereo(session: Session) -> UnionStereoPlan:
         for row in entries:
             descriptor = row.stereo_descriptor
             try:
-                deposit = drawn_identity_mol_from_smiles(row.mol_smiles)
+                deposit = drawn_identity_mol_from_smiles(row.mol_smiles, stored=True)
                 entry = stereo_union.entry_frame(deposit, display, species.multiplicity)
                 stereo_union.refuse_stray_marks(entry)
                 resolved = stereo.resolve_stereo(entry.frame, geometries=_entry_geometries(session, row.id))
@@ -256,7 +256,7 @@ def downgrade_blockers(session: Session) -> list[str]:
     ).all()
     for species in species_rows:
         try:
-            ident = stereo.constitution_mol(strip_isotopes(identity_mol_from_smiles(species.smiles)))
+            ident = stereo.constitution_mol(strip_isotopes(identity_mol_from_smiles(species.smiles, stored=True)))
         except ValueError:
             continue
         before = classify_stereo_kind(ident)[0].value

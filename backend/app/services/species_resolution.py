@@ -550,7 +550,7 @@ def _refuse_label_on_other_resonance_form(representative: Chem.Mol, label: str) 
 
 def _display_mol(payload: SpeciesEntryIdentityPayload, display_smiles: str | None) -> Chem.Mol:
     """The species' stored drawing; the drawing a new species of this deposit would store."""
-    return drawn_identity_mol_from_smiles(display_smiles or canonical_species_identity(payload)[0])
+    return drawn_identity_mol_from_smiles(display_smiles or canonical_species_identity(payload)[0], stored=True)
 
 
 def _entry_frame_of(

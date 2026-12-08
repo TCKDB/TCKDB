@@ -2705,7 +2705,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "Raised where a depositor's SMILES text becomes a molecule when the acceptor of a dative bond is "
                 "written without brackets and its hydrogen count differs from the reading without the bond, since "
                 "RDKit counts a dative bond toward the acceptor's valence. A dative N->O is exempt: it is stored "
-                "as [N+][O-]. context.acceptor_element, context.acceptor_hydrogens and "
+                "as [N+][O-]. Text TCKDB stored is read without this check, since RDKit writes N->[BH2] as B<-N. "
+                "context.acceptor_element, context.acceptor_hydrogens and "
                 "context.acceptor_hydrogens_without_dative describe the first such acceptor; the SMILES is never "
                 "echoed."
             )),
