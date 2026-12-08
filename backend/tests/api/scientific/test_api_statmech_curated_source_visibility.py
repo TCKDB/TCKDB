@@ -17,8 +17,6 @@ Each test names the mutation it kills.
 
 from __future__ import annotations
 
-import pytest
-
 from app.db.models.common import (
     CalculationType,
     RecordReviewStatus,
@@ -39,8 +37,6 @@ from tests.services.scientific_read._factories import (
 )
 
 make_statmech = unbacked(make_statmech)
-
-pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 R = StatmechCalculationRole
 URL = "/api/v1/scientific/statmech/"

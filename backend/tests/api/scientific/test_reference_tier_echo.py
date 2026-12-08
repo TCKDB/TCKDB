@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
-from tests.services.scientific_read._factories import set_review
+from tests.services.scientific_read._factories import make_literature, set_review
 from tests.services.scientific_read._reference_world import KINDS, build_reference_world
 
 BASE = "/api/v1/scientific"
@@ -69,6 +69,55 @@ def test_a_list_omits_reference_records_and_counts_them(client, db_session, labe
     assert world.ref(f"{kind}_s") in response.text, f"{label}: the scientific record is missing"
     assert world.ref(f"{kind}_r") not in response.text, f"{label}: the reference record is listed"
     assert body["request"]["reference_tier"] == {"not_shown": 1, **ECHO}, label
+
+
+#: Routes that aggregate or invert the product records rather than list them under one parent.
+ANALYTICS_ROUTES = [(f"analytics {kind}", f"{BASE}/analytics/{kind}") for kind in ("thermo", "kinetics", "statmech")]
+
+
+@pytest.mark.parametrize(("label", "url"), ANALYTICS_ROUTES, ids=[r[0] for r in ANALYTICS_ROUTES])
+@pytest.mark.parametrize("profile", ["exploratory", "curated"])
+def test_an_analytics_route_counts_the_reference_records_it_left_out(client, db_session, label, url, profile):
+    """Kills: an analytics route that aggregates reference records or reports no count."""
+    world = build_reference_world(db_session)
+    _approve_scientific(db_session, world)
+    response = client.get(url, params={"profile": profile})
+    assert response.status_code == 200, response.text
+    assert response.json()["request"]["reference_tier"] == {"not_shown": 1, **ECHO}, label
+    assert not any(ref in response.text for ref in world.reference_refs.values()), label
+
+
+@pytest.mark.parametrize("profile", ["exploratory", "curated"])
+def test_the_literature_inverse_list_counts_the_reference_records_it_left_out(client, db_session, profile):
+    """Kills: a record cited by a paper being listed, or going uncounted, because it is reference tier."""
+    world = build_reference_world(db_session)
+    paper = make_literature(db_session)
+    world.records["thm_s"].literature_id = paper.id
+    world.records["thm_r"].literature_id = paper.id
+    db_session.flush()
+    _approve_scientific(db_session, world)
+    response = client.get(f"{BASE}/literature/{paper.public_ref}/records", params={"profile": profile})
+    assert response.status_code == 200, response.text
+    assert world.ref("thm_s") in response.text
+    assert world.ref("thm_r") not in response.text
+    assert response.json()["request"]["reference_tier"] == {"not_shown": 1, **ECHO}
+
+
+@pytest.mark.parametrize(
+    ("kind", "path", "key"),
+    [("thm", "thermo", "species_entry_ref"), ("kin", "kinetics", "reaction_entry_ref")],
+)
+@pytest.mark.parametrize("profile", ["exploratory", "curated"])
+def test_a_post_search_omits_reference_records_and_counts_them(client, db_session, kind, path, key, profile):
+    """Kills: a POST search that skips the wall its GET twin applies."""
+    world = build_reference_world(db_session)
+    _approve_scientific(db_session, world)
+    entity = world.extra["species_entry" if key == "species_entry_ref" else "reaction_entry"]
+    response = client.post(f"{BASE}/{path}/search", params={"profile": profile}, json={key: entity.public_ref})
+    assert response.status_code == 200, response.text
+    assert world.ref(f"{kind}_s") in response.text
+    assert world.ref(f"{kind}_r") not in response.text
+    assert response.json()["request"]["reference_tier"] == {"not_shown": 1, **ECHO}
 
 
 @pytest.mark.parametrize(("label", "kind", "template"), LIST_ROUTES, ids=[r[0] for r in LIST_ROUTES])

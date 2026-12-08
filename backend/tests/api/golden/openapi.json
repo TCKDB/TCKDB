@@ -112791,7 +112791,15 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-TCKDB-Record-Tier": {
+                "description": "``reference`` when this response serves a reference-tier record (a product record whose stored evidence basis is not calculations with output files) because the request said include_reference=true. Without that, such a record answers 404 record_is_reference_tier. Absent otherwise.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {

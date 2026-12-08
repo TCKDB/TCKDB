@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from tests.services.scientific_read._factories import set_review
 from tests.services.scientific_read._reference_world import build_reference_world
 
 KINDS = [("thm", "thermo"), ("kin", "kinetics"), ("sm", "statmech"), ("trn", "transport")]
@@ -49,6 +51,34 @@ def test_a_legacy_detail_of_a_scientific_record_has_no_tier_header(client, db_se
     response = client.get(f"/api/v1/{path}/{world.records[f'{kind}_s'].id}")
     assert response.status_code == 200
     assert "x-tckdb-record-tier" not in response.headers
+
+
+@pytest.mark.parametrize("profile", ["exploratory", "curated"])
+@pytest.mark.parametrize("switch", ["", "&include_reference=true"])
+@pytest.mark.parametrize("path", ["thermo", "kinetics", "statmech", "transport", "networks/{network}/solves"])
+def test_a_legacy_detail_of_an_id_that_names_nothing_is_not_found(client, db_session, path, switch, profile):
+    """Kills: deciding reference tier for an id with no row (a missing review row reads as reference tier)."""
+    world = build_reference_world(db_session)
+    url = path.format(network=world.extra["network"].id)
+    response = client.get(f"/api/v1/{url}/99999999?profile={profile}{switch}")
+    assert response.status_code == 404
+    assert response.json()["code"] == "resource_not_found"
+
+
+@pytest.mark.parametrize(("kind", "path"), KINDS)
+def test_a_withheld_reference_record_keeps_the_generic_404_under_curated(client, db_session, kind, path):
+    """The withheld set has priority: a rejected reference record is not said to exist, with or without the switch."""
+    world = build_reference_world(db_session)
+    row = world.records[f"{kind}_r"]
+    record_type = {"thm": "thermo", "kin": "kinetics", "sm": "statmech", "trn": "transport"}[kind]
+    set_review(
+        db_session, record_type=SubmissionRecordType(record_type), record_id=row.id, status=RecordReviewStatus.rejected
+    )
+    missing = client.get(f"/api/v1/{path}/99999999?profile=curated").json()
+    for switch in ("", "&include_reference=true"):
+        response = client.get(f"/api/v1/{path}/{row.id}?profile=curated{switch}")
+        assert response.status_code == 404
+        assert response.json()["code"] == missing["code"] != "record_is_reference_tier"
 
 
 def test_a_legacy_network_solve_list_and_detail(client, db_session):

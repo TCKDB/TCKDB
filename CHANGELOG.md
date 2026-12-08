@@ -29,8 +29,9 @@ dataset must never require a code release.
 
 - Every scientific, lookup and legacy read accepts `include_reference` (default false). A thermo, kinetics, statmech, transport, network solve or network kinetics record whose stored evidence basis is not calculation-backed, or that has no review row, is left out of `records` in both profiles. The `request` echo carries `reference_tier` with `not_shown`, `include_with` and `counted`, zero included.
 - A detail read of such a record by ref is 404 `record_is_reference_tier`; with `include_reference=true` it is served under `reference_record`. Pointers from a shown record to such a record are withheld under both profiles. A product record that reaches a response through a route that did not filter it is a 500, not a leak.
-- The separate list of these records, selections, exports and releases are unchanged and not yet walled. A standalone `GET /transport/{id}` of such a record is a 404.
-- New refusal code `record_is_reference_tier` (404). `tckdb-schemas` 0.207.2 and `tckdb-client` 0.254.0. No migration and no new environment variable.
+- The separate list of these records, selections, exports and releases are unchanged and not yet walled. A standalone `GET /transport/{id}` of such a record is a 404. A legacy detail read of an id that names no record stays `resource_not_found` under both profiles, and under `curated` a withheld record answers the same generic 404.
+- A fit evaluated with `include_reference=true` that is reference tier is marked with the `X-TCKDB-Record-Tier: reference` header, since the evaluate body has no place for a tier field.
+- New refusal code `record_is_reference_tier` (404). `tckdb-schemas` 0.207.2 and `tckdb-client` 0.254.0. No migration and no new environment variable. The pins of the `computed_kinetics` (v2) and `computed_transition_state` (v3) rubrics moved without a version bump: no check or grade changes.
 
 ## A rate-limited browser request can read its 429 (Unreleased)
 

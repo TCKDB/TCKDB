@@ -39,6 +39,10 @@ def stamped_scientific(db_session):
     the records must not be left out as reference tier, and adding calculations would change what it counts. It stamps
     each review row as it is written (and writes the not-reviewed row a product record built without one lacks), so it
     adds no statement of its own. A test of the tier itself does not use it.
+
+    The stored basis then differs from what ``derive_basis`` returns for these records (they have no output logs), a state
+    the deposit writer never produces. Without it 30 of its former 32 users fail on records the wall leaves out, so a
+    test that can use a backed factory or ``back_with_outputs`` should, and a test of the stored basis must not use this.
     """
     from datetime import datetime, timezone
 

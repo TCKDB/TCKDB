@@ -75,3 +75,16 @@ def test_the_switch_does_not_serve_a_reference_record_under_the_curated_profile_
     response = client.get(f"{BASE}/statmech/{row.public_ref}?profile=curated&include_reference=true")
     assert response.status_code == 404
     assert response.json()["code"] != CODE
+
+
+def test_evaluating_a_reference_fit_on_request_says_so_in_a_header(client, db_session):
+    """The evaluate body has no place for a tier marker, so the header carries it; a scientific fit has none."""
+    world = build_reference_world(db_session)
+    query = "temperature_k=500&pressure_bar=1"
+    url = f"{BASE}/network-kinetics/{{ref}}/evaluate?{query}"
+    reference = client.get(_with(url.format(ref=world.ref("nkin_r")), "include_reference=true"))
+    assert reference.status_code == 200, reference.text
+    assert reference.headers["x-tckdb-record-tier"] == "reference"
+    scientific = client.get(url.format(ref=world.ref("nkin_s")))
+    assert scientific.status_code == 200, scientific.text
+    assert "x-tckdb-record-tier" not in scientific.headers

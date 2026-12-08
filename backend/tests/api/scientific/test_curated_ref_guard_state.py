@@ -11,15 +11,11 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-import pytest
-
 from app.services.scientific_read import internal_ids
 from tests.api.scientific._curated_sweep_analysis import fmt
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes
 from tests.api.scientific._curated_sweep_run import GuardSpy, install_spy, run_pass
 from tests.api.scientific._curated_sweep_world import build_sweep_world
-
-pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 #: The design's cost bound: one statement resolves every hidden ref in a response.
 EXPECTED_ENABLED_EXTRA_STATEMENTS = 1

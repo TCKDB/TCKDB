@@ -83,6 +83,7 @@ def build_reference_world(session: Session) -> ReferenceWorld:
 
     network = make_network(session, name=f"net-{next_inchi_key('RTN')}")
     attach_network_species(session, network=network, species_entry=entry, role=NetworkSpeciesRole.well)
+    attach_network_species(session, network=network, species_entry=other, role=NetworkSpeciesRole.well)
     state_a = make_network_state(
         session, network=network, kind=NetworkStateKind.well, composition_hash=_hash(f"a-{network.id}"), label="A"
     )
@@ -90,7 +91,7 @@ def build_reference_world(session: Session) -> ReferenceWorld:
         session, network=network, kind=NetworkStateKind.well, composition_hash=_hash(f"b-{network.id}"), label="B"
     )
     attach_network_state_participant(session, state=state_a, species_entry=entry, stoichiometry=1)
-    attach_network_state_participant(session, state=state_b, species_entry=entry, stoichiometry=1)
+    attach_network_state_participant(session, state=state_b, species_entry=other, stoichiometry=1)
     channel = make_network_channel(
         session, network=network, source_state=state_a, sink_state=state_b, kind=NetworkChannelKind.isomerization
     )
@@ -100,7 +101,7 @@ def build_reference_world(session: Session) -> ReferenceWorld:
         w.records[f"nsolve_{suffix}"] = solve
         kin = make_network_kinetics(
             session, channel=channel, solve=solve, model_kind=NetworkKineticsModelKind.chebyshev,
-            rate_units=ArrheniusAUnits.cm3_mol_s,
+            rate_units=ArrheniusAUnits.per_s,
         )
         attach_network_kinetics_chebyshev(session, kinetics=kin, n_temperature=6, n_pressure=4)
         w.records[f"nkin_{suffix}"] = kin

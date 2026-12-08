@@ -50,6 +50,7 @@ from app.schemas.reads.scientific_common import (
     OrderKeyEcho,
 )
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
+from app.services.record_models import RECORD_MODELS as RECORD_MODELS_BY_TYPE
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import evidence_visible_statuses, fetch_review_badges, visible_statuses
 from app.services.scientific_read.hidden_by_default import hidden_by_default_block
@@ -381,8 +382,18 @@ class LegacyPayloadUnplaceable(RuntimeError):
     """A hidden record is named where it can be neither blanked nor dropped. Fail closed."""
 
 
-def _hidden_ids(session: Session, kind: SubmissionRecordType, ids: set[int], statuses: set[RecordReviewStatus]) -> set[int]:
-    """The ``ids`` of ``kind`` whose review status is not in ``statuses`` (a missing review row is ``not_reviewed``)."""
+def _hidden_ids(
+    session: Session,
+    kind: SubmissionRecordType,
+    ids: set[int],
+    statuses: set[RecordReviewStatus],
+    *,
+    wall: bool | None = None,
+) -> set[int]:
+    """The ``ids`` of ``kind`` whose review status is not in ``statuses`` (a missing review row is ``not_reviewed``).
+
+    Reference-tier records are hidden too when the request's wall applies; ``wall=False`` judges by status alone.
+    """
     if not ids:
         return set()
     if kind is NETWORK_KINETICS:
@@ -391,16 +402,20 @@ def _hidden_ids(session: Session, kind: SubmissionRecordType, ids: set[int], sta
         solve_of = dict(
             session.execute(select(NetworkKinetics.id, NetworkKinetics.solve_id).where(NetworkKinetics.id.in_(ids))).all()
         )
-        hidden_solves = _hidden_ids(session, T.network_solve, {s for s in solve_of.values() if s is not None}, statuses)
+        hidden_solves = _hidden_ids(
+            session, T.network_solve, {s for s in solve_of.values() if s is not None}, statuses, wall=wall
+        )
         return {i for i in ids if solve_of.get(i) is None or solve_of[i] in hidden_solves}
     badges = fetch_review_badges(session, record_type=kind, record_ids=ids)
-    wall = reference_tier.wall_active(kind)
-    hidden = {i for i in ids if badges[i].status not in statuses or (wall and badges[i].reference_tier)}
+    walled = reference_tier.wall_active(kind) if wall is None else wall and reference_tier.wall_active(kind)
+    hidden = {i for i in ids if badges[i].status not in statuses or (walled and badges[i].reference_tier)}
     parent = PARENT_OF.get(kind)
     if parent is not None:
         model, fk, parent_type = parent
         parent_ids = dict(session.execute(select(model.id, getattr(model, fk)).where(model.id.in_(ids))).all())
-        hidden_parents = _hidden_ids(session, parent_type, {p for p in parent_ids.values() if p is not None}, statuses)
+        hidden_parents = _hidden_ids(
+            session, parent_type, {p for p in parent_ids.values() if p is not None}, statuses, wall=wall
+        )
         hidden |= {i for i, p in parent_ids.items() if p in hidden_parents}
     return hidden
 
@@ -557,6 +572,9 @@ def _serve_or_refuse_reference(context: Any, gates: dict[str, Gate], kwargs: dic
         value = kwargs.get(param)
         if not isinstance(value, int) or not _is_product_kind(gate.record_type):
             continue
+        # A path id that names no row is not reference tier: it answers as any unknown id does.
+        if context.session.get(RECORD_MODELS_BY_TYPE[gate.record_type], value) is None:
+            continue
         if not _hidden_ids(context.session, gate.record_type, {value}, set(RecordReviewStatus)):
             continue
         if not reference_tier.include_reference():
@@ -595,6 +613,14 @@ def _wrap(endpoint: Any, gates: dict[str, Gate], path_params: set[str], served_p
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         context = current_ref_guard_context()
         floor = current_read_profile().review_floor is not None
+        if context is not None and floor:
+            # A withheld record answers as an id that names nothing, before the tier gate can say it exists.
+            for param, gate in gates.items():
+                value = kwargs.get(param)
+                if isinstance(value, int) and _hidden_ids(
+                    context.session, gate.record_type, {value}, _evidence_statuses(), wall=False
+                ):
+                    kwargs[param] = ABSENT_ID
         if context is not None and reference_tier.wall_active():
             _serve_or_refuse_reference(context, gates, kwargs)
         wall = reference_tier.wall_active()

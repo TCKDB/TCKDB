@@ -806,12 +806,12 @@
     {
       "name": "computed_kinetics",
       "version": 2,
-      "reason": "The reference-tier wall adds a read-time population filter and withholds links to reference-tier records; no check or grade of a calculation-backed record changes, and stored assessments are made with the wall off."
+      "reason": "The reference-tier wall adds a read-time population filter and withholds links to reference-tier records. The rubric's closure reaches the wall only through calls typed as calculations, which the wall never applies to, so no check outcome or grade changes."
     },
     {
       "name": "computed_transition_state",
       "version": 3,
-      "reason": "The reference-tier wall adds a read-time population filter and withholds links to reference-tier records; no check or grade of a calculation-backed record changes, and stored assessments are made with the wall off."
+      "reason": "The reference-tier wall adds a read-time population filter and withholds links to reference-tier records. The rubric's closure reaches the wall only through calls typed as calculations, which the wall never applies to, so no check outcome or grade changes."
     }
   ]
 }
