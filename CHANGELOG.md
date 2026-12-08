@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A thermo record's two formation enthalpies are compared (Unreleased)
+
+- New advisory check `formation_0k_298k_consistency`: when a thermo record stores both `h298_kj_mol` and `enthalpy_formation_0k_kj_mol`, it compares them through the thermal enthalpy increment of the species and of its elements, and records the residual against a 1 kJ/mol tolerance.
+- The species increment is a rigid-rotor harmonic-oscillator sum from the cited statmech record and the modes of its one frequency calculation, with no zero-point term. Element increments are the CODATA 1989 key values for the reference states, held in one table. The thermal sum follows the statmech's declared scale application when it states one.
+- It runs on request (`--check formation-0k-298k`) and whenever a thermo deposit is stored. A record it cannot judge says why (no statmech, a statmech that is not plain rigid-rotor harmonic-oscillator, no frequency calculation, an element outside the table, an undeclared enthalpy reference, a non-gas phase) and has no residual.
+- It never writes either enthalpy and never fills one from the other. New rubric `formation_0k_298k_consistency` at version 1; scientific check register entry 100. No migration and no wire change.
+
 ## A GET refuses a query key it does not declare (Unreleased)
 
 - Every `GET` under `/api/v1` answers 422 `unknown_query_parameter`, naming the keys, when the query string holds a key the operation does not declare. Before, a misspelt or removed filter (`has_resutl=true`) was dropped and the unfiltered records came back with a 200. The check covers calculation search, artifact search, `GET /calculations` and the rest of the read surface; `/health`, `/readyz` and `/status` stay lenient.

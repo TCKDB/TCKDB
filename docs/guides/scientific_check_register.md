@@ -39,9 +39,9 @@ time, and anchors name the function rather than a line.
 | `block` | 49 | Refuses the payload. Reserved for a definition or a contract no correct calculation could violate. |
 | `warn` | 32 | Accepts the payload and records a machine-readable warning. |
 | `label` | 1 | Labels a stored record at read time without refusing anything, as a `HardFailReason` in the trust evaluator. |
-| `review` | 10 | Referred to `machine_review`. Every cross-check against external reference data is here. |
+| `review` | 11 | Referred to `machine_review`. Every cross-check against external reference data is here. |
 | `structural` | 7 | Enforced by the shape of the schema, so a record violating it cannot be represented. |
-| **total** | **99** | |
+| **total** | **100** | |
 
 ## Where a check's code reaches a client
 
@@ -51,8 +51,8 @@ time, and anchors name the function rather than a line.
 | `upload_warning` | 33 | the `code` field of an `UploadWarning` returned alongside the accepted upload, and stored with the record it concerns (or, when no one record could take it, with its submission), which shows it, in TCKDB's own wording, under `record_warnings` or `deposit_warnings` on that record's detail reads and on the per-parent kinetics and thermo reads |
 | `trust_label` | 1 | a read-time trust label (`HardFailReason`), not any refusal |
 | `database_constraint` | 2 | PostgreSQL only, so the refusal is a 409 rather than a 422 — named, where the constraint declares a rejection code |
-| `none` | 13 | *nothing carries a code* |
-| **total** | **99** | |
+| `none` | 14 | *nothing carries a code* |
+| **total** | **100** | |
 
 ## Recorded divergences
 
@@ -1786,6 +1786,29 @@ Checks whose guarantee is narrower than their name suggests.
 - `persist_fit_errors` — `backend/app/services/network_fit_error.py::persist_fit_errors`
 
 **Escape hatch.** The deposit is accepted and no error is stored for a fit that could not be measured.
+
+## Formation enthalpy at 0 K and 298 K
+
+### 100. A thermo record's formation enthalpy at 298.15 K is compared with its formation enthalpy at 0 K plus the thermal enthalpy increment of its species, from the statmech record it cites, less the increments of its elements in their reference states, and the residual is recorded.
+
+| Field | Value |
+| --- | --- |
+| **Tier** | `review` |
+| **Code** | *(none — prose only)* |
+| **Code reaches a client via** | *nothing carries a code* |
+
+**Enforced at.**
+
+- `compare_formation_0k` — `backend/app/services/consistency/formation_0k.py::compare_formation_0k`
+
+**Thresholds.**
+
+- `formation_0k_298k_tolerance` = **1 kJ/mol** — a constant fixed in code.
+  The rigid-rotor harmonic sum is within about 0.5 kJ/mol of tabulated increments for small molecules, light hydrides included, and rounding of reported values adds about 0.1, while the smallest convention error it catches, one hydrogen atom's element increment, is 4.2 kJ/mol.
+
+**Escape hatch.** None.
+
+*(No machine-readable code reaches a client for this entry.)*
 
 ---
 

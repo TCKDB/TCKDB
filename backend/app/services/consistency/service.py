@@ -5,6 +5,7 @@ from app.db.models.kinetics import Kinetics
 from app.db.models.species import ConformerGroup, SpeciesEntry
 from app.db.models.thermo import Thermo
 from app.services.consistency.core import AdvisoryResult, currency, record_result
+from app.services.consistency.formation_0k import compare_formation_0k
 from app.services.consistency.gibbs import compare_gibbs
 from app.services.consistency.hess import compare_hess
 from app.services.consistency.isotope_identity import compare_isotope_identity
@@ -69,6 +70,10 @@ def compare(session, *, check, target_ref, comparison_thermo_ref=None, reverse_k
             if comparison_thermo_ref is not None or temperature_grid:
                 raise ValueError("gibbs-self uses the target thermo's own stored Gibbs point temperatures")
             return compare_gibbs(thermo)
+        if check == "formation-0k-298k":
+            if comparison_thermo_ref is not None or temperature_grid:
+                raise ValueError("formation-0k-298k takes a thermo reference alone")
+            return compare_formation_0k(thermo)
         if check == "kirchhoff":
             neighbour = (_resolve(session, Thermo, comparison_thermo_ref, "thm_")
                          if comparison_thermo_ref is not None else None)

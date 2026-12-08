@@ -73,6 +73,40 @@ SCIENTIFIC_CHECK_MESSAGES: dict[str, str] = {
     "thermodynamic_target_not_stated_not_judged": (
         "This thermo record does not state the thermodynamic target of its values, so it was not compared."
     ),
+    "formation_0k_and_298k_disagree": (
+        "This thermo record's formation enthalpy at 0 K and at 298.15 K do not agree with the thermal enthalpy "
+        "increments of its species and of its elements by more than the tolerance."
+    ),
+    "formation_0k_and_298k_agree": (
+        "This thermo record's formation enthalpy at 0 K and at 298.15 K agree, within the tolerance, with the "
+        "thermal enthalpy increments of its species and of its elements."
+    ),
+    "formation_298k_absent_not_judged": (
+        "This thermo record stores no formation enthalpy at 298.15 K, so its two formation enthalpies were not "
+        "compared."
+    ),
+    "formation_0k_absent_not_judged": (
+        "This thermo record stores no formation enthalpy at 0 K, so its two formation enthalpies were not compared."
+    ),
+    "species_out_of_scope_not_judged": (
+        "This thermo record's species is charged, isotope-labelled or unreadable, so its two formation enthalpies "
+        "were not compared."
+    ),
+    "phase_not_gas_not_judged": (
+        "This thermo record is not stated as gas phase, so its two formation enthalpies were not compared."
+    ),
+    "element_outside_reference_table_not_judged": (
+        "This thermo record's species contains an element with no stored reference-state increment, so its two "
+        "formation enthalpies were not compared."
+    ),
+    "statmech_not_cited_not_judged": (
+        "This thermo record cites no statmech record to give its species' thermal enthalpy increment, so its two "
+        "formation enthalpies were not compared."
+    ),
+    "statmech_increment_unavailable_not_judged": (
+        "The statmech record this thermo record cites cannot give its species' thermal enthalpy increment, so its "
+        "two formation enthalpies were not compared."
+    ),
     "rate_differs_from_other_calculations": (
         "This record's computed rate coefficient differs from the median of the other calculation-backed rates of its "
         "reaction entry by more than the allowed factor."

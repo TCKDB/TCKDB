@@ -137,6 +137,7 @@ from app.scientific_checks import (
     collect_registered_checks,
 )
 from app.scientific_checks import external_comparison as external_comparison_checks
+from app.scientific_checks import formation_enthalpy_comparison as formation_enthalpy_comparison_checks
 from app.scientific_checks import outlier_comparison as outlier_comparison_checks
 from app.services import (
     atomic_electronic_warnings,
@@ -1884,6 +1885,7 @@ DECLARING_MODULES: tuple[ModuleType, ...] = (
     chemistry_units,
     charge_multiplicity_reconciliation,
     external_comparison_checks,
+    formation_enthalpy_comparison_checks,
     frequency_geometry_linearity,
     geometry_validation_service,
     outlier_comparison_checks,
