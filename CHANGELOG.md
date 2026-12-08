@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## The backup unit dumps as the database administrator (Unreleased)
+
+- `examples/deployment/systemd/tckdb-backup.service` loads `/opt/tckdb/.env.db-admin` and runs `pg_dump` as its `DB_ADMIN_USER`, as `tckdb_backup.sh` does, so the nightly dump does not depend on the runtime role's grants. The dump is unchanged in content.
+- The backend test fixtures migrate with the running interpreter (`python -m alembic`) instead of `conda run -n tckdb_env`, so the suite runs in an environment of any name; a test fails if a subprocess names that environment.
+- No migration and no new environment variable.
+
 ## Web UI: no sideways scroll at 320 px, valid lists and graph, plain review wording (Unreleased)
 
 - Web UI: pages no longer scroll sideways in a 320 px window that has a scrollbar. The body no longer forces a 320 px minimum width.

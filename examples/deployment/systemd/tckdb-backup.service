@@ -11,6 +11,8 @@ Type=oneshot
 User=tckdb
 Group=tckdb
 EnvironmentFile=/opt/tckdb/.env.selfhosted
+# Operator-only file; pg_dump runs as its DB_ADMIN_USER.
+EnvironmentFile=/opt/tckdb/.env.db-admin
 
 ExecStartPre=+/usr/bin/install -d -m 0700 -o tckdb -g tckdb /var/backups/tckdb
 
@@ -19,7 +21,7 @@ ExecStart=/bin/bash -c '\
     out=/var/backups/tckdb/tckdb-$$(date +%%Y-%%m-%%d).sql.gz; \
     /usr/bin/docker compose -f /opt/tckdb/docker-compose.yml \
         --env-file /opt/tckdb/.env.selfhosted \
-        exec -T db pg_dump -U "$$DB_USER" -d "$$DB_NAME" \
+        exec -T db pg_dump -U "$$DB_ADMIN_USER" -d "$$DB_NAME" \
         | gzip > "$$out"; \
     chmod 600 "$$out"; \
     /usr/bin/find /var/backups/tckdb -name "tckdb-*.sql.gz" -mtime +30 -delete \

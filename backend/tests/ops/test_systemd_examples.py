@@ -29,3 +29,14 @@ def test_the_backup_unit_creates_its_directory_as_root() -> None:
     pre = [value for key, value in directives if key == "ExecStartPre"]
     assert pre == ["+/usr/bin/install -d -m 0700 -o tckdb -g tckdb /var/backups/tckdb"]
     assert "mkdir" not in (UNITS / "tckdb-backup.service").read_text()
+
+
+def test_the_backup_unit_dumps_as_the_database_administrator() -> None:
+    """The dump does not depend on the runtime role's grants; the admin credentials come from the operator-only file."""
+    unit = UNITS / "tckdb-backup.service"
+    directives = _directives("tckdb-backup.service")
+    env_files = [value for key, value in directives if key == "EnvironmentFile"]
+    assert env_files == ["/opt/tckdb/.env.selfhosted", "/opt/tckdb/.env.db-admin"]
+    text = unit.read_text()
+    assert 'pg_dump -U "$$DB_ADMIN_USER" -d "$$DB_NAME"' in text
+    assert '-U "$$DB_USER"' not in text
