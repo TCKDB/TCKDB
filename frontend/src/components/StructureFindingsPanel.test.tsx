@@ -327,7 +327,7 @@ describe("the form", () => {
         expect(submit).toHaveAttribute("aria-busy", "true")
         const status = await screen.findByRole("status")
         expect(status).toHaveTextContent("Finding sef_made recorded.")
-        expect(status).toHaveFocus()
+        await waitFor(() => expect(status).toHaveFocus())
         expect(submit).not.toHaveAttribute("aria-disabled", "true")
         expect(submit).toHaveAttribute("aria-busy", "false")
         expect(body).toMatchObject({ scope: "calculation", subject_ref: "calc_freq_one", kind: "identity_incompatibility", rationale: "Different species." })

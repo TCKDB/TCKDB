@@ -12,6 +12,9 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
 afterEach(() => { server.resetHandlers(); cleanup() })
 afterAll(() => server.close())
 
+/** The page heading once the record has arrived: the loading notice is an h1 too. */
+const loadedHeading = () => screen.findByRole("heading", { level: 1, name: /^(?!Loading )/ })
+
 function page(ref = "ecs_bac") {
     return render(
         <MemoryRouter initialEntries={[`/methods/schemes/${ref}`]}>
@@ -121,7 +124,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
             literature: { literature_ref: "lit_one", title: "A BAC parameterisation study", title_source: "resolved_metadata", year: 2019, doi: null },
         }))))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await loadedHeading()
         expect(screen.getByText("Literature source")).toBeVisible()
         expect(screen.getByText("A BAC parameterisation study (2019)")).toBeVisible()
     })
@@ -134,7 +137,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
             },
         }))))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await loadedHeading()
         expect(screen.getByText("Literature source")).toBeVisible()
         expect(screen.getByText("Literature source").nextElementSibling?.textContent).toBe("lit_one (2019) · Title not verified")
         expect(document.body.innerHTML).not.toContain("DEPOSITOR_SENTINEL")
@@ -144,7 +147,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
     it("states a missing literature source plainly, as its own row, rather than omitting it", async () => {
         server.use(http.get("/api/v1/scientific/energy-correction-schemes/ecs_bac", () => HttpResponse.json(mockResponse({ literature: null }))))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await loadedHeading()
         const dt = screen.getByText("Literature source")
         expect(dt).toBeVisible()
         expect(dt.nextElementSibling).toHaveTextContent("not recorded")
@@ -156,7 +159,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
             workflow_tool_release: { workflow_tool_release_ref: "wfr_one", workflow_tool: "ARC", version: "1.1.0" },
         }))))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await loadedHeading()
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Petersson bond-additivity correction, Gaussian")
         expect(screen.queryByText("Software")).not.toBeInTheDocument()
         // Never a link -- `software_release_ref` is empty on this row.
@@ -187,7 +190,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
             ],
         }))))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await loadedHeading()
         const table = screen.getByRole("table", { name: "Applications of this correction scheme" })
         expect(within(table).getByRole("link", { name: "species entry" })).toHaveAttribute("href", "/species-entries/spe_one")
         expect(within(table).queryByRole("link", { name: "sm_one" })).not.toBeInTheDocument()
@@ -200,7 +203,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
     it("puts the level of theory in the breadcrumb and the document title", async () => {
         server.use(http.get("/api/v1/scientific/energy-correction-schemes/ecs_bac", () => HttpResponse.json(mockResponse())))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await loadedHeading()
         const crumb = screen.getByRole("navigation", { name: "Breadcrumb" })
         expect(within(crumb).getByRole("link", { name: "b3lyp/def2tzvp" })).toHaveAttribute("href", "/methods/lot_b3lyp")
         await waitFor(() => expect(document.title).toContain("b3lyp/def2tzvp"))
@@ -211,7 +214,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
             software_release: { software_release_ref: "swr_g16", software: "Gaussian", version: "16" },
         }))))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await loadedHeading()
         const refDt = screen.getByText("Software release ref")
         expect(refDt.nextElementSibling).toHaveTextContent("swr_g16")
         expect(screen.queryByRole("link", { name: /swr_g16/ })).not.toBeInTheDocument()
@@ -220,7 +223,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
     it("renders no 'Software release ref' row when the release ref is empty", async () => {
         server.use(http.get("/api/v1/scientific/energy-correction-schemes/ecs_bac", () => HttpResponse.json(mockResponse())))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await loadedHeading()
         expect(screen.queryByText("Software release ref")).not.toBeInTheDocument()
     })
 
@@ -240,7 +243,7 @@ describe("CorrectionSchemePage: the standalone scheme page", () => {
             literature: null,
         }))))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await loadedHeading()
         const toolDt = screen.getByText("Workflow-tool release")
         expect(toolDt).toBeVisible()
         expect(toolDt.nextElementSibling).toHaveTextContent("not recorded")

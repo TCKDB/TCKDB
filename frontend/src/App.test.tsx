@@ -223,8 +223,8 @@ describe("public archive shell", () => {
         // The structure-search endpoint never returns a formula: the
         // row leads with SMILES instead and says so honestly, rather than
         // leaving a blank or falling back to the ref.
-        expect(screen.getByText("formula not available")).toBeVisible()
         const result = await screen.findByRole("link", { name: /^CCO formula not available/ })
+        expect(screen.getByText("formula not available")).toBeVisible()
         expect(result).toHaveAttribute("href", `/species-entries/${entryRef}`)
         expect(screen.queryByText(entryRef)).not.toBeInTheDocument()
     })
@@ -590,13 +590,13 @@ describe("page title and focus on navigation", () => {
         window.history.replaceState({}, "", "/species")
         render(<App />)
         await screen.findByText(/have been deposited in this archive yet/)
-        expect(document.title).toBe("Molecules · TCKDB")
+        await waitFor(() => expect(document.title).toBe("Molecules · TCKDB"))
         // First load does not steal focus.
         expect(document.body).toHaveFocus()
         await user.click(screen.getByRole("link", { name: "Reactions" }))
         const heading = await screen.findByRole("heading", { name: "Browse reactions" })
         await waitFor(() => expect(heading).toHaveFocus())
-        expect(document.title).toBe("Reactions · TCKDB")
+        await waitFor(() => expect(document.title).toBe("Reactions · TCKDB"))
     })
 
     it("keeps the skip link, pointing at a main element that can take focus", async () => {

@@ -159,8 +159,9 @@ describe("no vocabulary option renders a count", () => {
         renderForm()
         await waitFor(() => expect(screen.getByLabelText("Method").querySelectorAll("option")).toHaveLength(METHODS.length + 1))
         for (const label of ["Method", "Basis", "Software", "Workflow tool"]) {
+            // Each vocabulary arrives in its own response.
+            await waitFor(() => expect(screen.getByLabelText(label).querySelectorAll("option").length).toBeGreaterThan(1))
             const texts = [...screen.getByLabelText(label).querySelectorAll("option")].map((o) => o.textContent ?? "")
-            expect(texts.length).toBeGreaterThan(1)
             for (const text of texts) expect(text).not.toMatch(/\s\(\d+\)$/)
         }
     })
@@ -338,6 +339,7 @@ describe("the version select's three states render DISTINCT copy", () => {
         expect(screen.queryByText("Choose a software first.")).not.toBeInTheDocument()
         expect(screen.queryByText(/No versions recorded/)).not.toBeInTheDocument()
 
+        await waitFor(() => expect(resolveVersions).toBeDefined())
         resolveVersions?.(HttpResponse.json({ results: GAUSSIAN_VERSIONS }))
         await waitFor(() => expect(screen.getByLabelText("Software version")).toBeEnabled())
     })

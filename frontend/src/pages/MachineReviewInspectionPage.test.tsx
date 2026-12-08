@@ -130,7 +130,7 @@ describe("who can open the page", () => {
         expect(requested.filter((path) => path.includes("curator-tasks"))).toEqual([])
         expect(screen.queryByRole("button", { name: "Build curator tasks for this submission" })).toBeNull()
         for (const link of screen.queryAllByRole("link")) expect(link.getAttribute("href") ?? "").not.toContain("/admin/curator-queue")
-        expect(screen.getByText("not named")).toBeInTheDocument()
+        expect(await screen.findByText("not named")).toBeInTheDocument()
     })
 
     it("an admin still has the builder and the task links", async () => {

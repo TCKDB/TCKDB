@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { StorageCapacityPanel } from "./StorageCapacityPanel"
 
@@ -139,8 +139,7 @@ describe("when the store refused a write", () => {
         await userEvent.type(await screen.findByLabelText(/what changed/i), "tried")
         await userEvent.click(screen.getByRole("button", { name: /record as resolved/i }))
 
-        const alerts = await screen.findAllByRole("alert")
-        expect(alerts.some((node) => /boom/i.test(node.textContent ?? ""))).toBe(true)
+        await waitFor(() => expect(screen.getAllByRole("alert").some((node) => /boom/i.test(node.textContent ?? ""))).toBe(true))
         // The condition is still outstanding; the panel must not imply otherwise.
         expect(screen.queryByRole("status")).not.toBeInTheDocument()
         expect(screen.getByText("QuotaExceeded")).toBeInTheDocument()

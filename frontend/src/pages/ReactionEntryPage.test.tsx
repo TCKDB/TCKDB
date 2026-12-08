@@ -1474,7 +1474,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
     it("reads the title as formulas when they tell the participants apart", async () => {
         handleFull(mockFull())
         page()
-        const h1 = await screen.findByRole("heading", { level: 1 })
+        const h1 = await screen.findByRole("heading", { level: 1, name: /^(?!Loading )/ })
         await screen.findAllByText("Model kind")
         expect(h1.textContent).not.toMatch(/\[CH3\]|\[OH\]/)
     })

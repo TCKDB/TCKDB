@@ -105,7 +105,7 @@ describe("FrequencyScaleFactorPage: wording and links", () => {
             ],
         }))))
         page()
-        await screen.findByRole("heading", { level: 1 })
+        await screen.findByRole("heading", { level: 1, name: /^(?!Loading )/ })
         const usageTable = screen.getByRole("table", { name: "Statmech records using this frequency scale factor" })
         const links = within(usageTable).getAllByRole("link")
         expect(links).toHaveLength(1)

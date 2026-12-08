@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { AuthProvider } from "./AuthProvider"
@@ -96,7 +96,7 @@ describe("logout", () => {
         // Both halves of the red-first criterion, in one place: the
         // endpoint was actually reached, AND the client's own state
         // reverted to signed-out (not just "no error was thrown").
-        expect(logoutCalls).toBe(1)
+        await waitFor(() => expect(logoutCalls).toBe(1))
         expect(await screen.findByRole("link", { name: "Sign in" })).toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Ada Example" })).not.toBeInTheDocument()
     })

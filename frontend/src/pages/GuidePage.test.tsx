@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { GUIDE_TOPICS } from "../domain/glossary"
@@ -50,9 +50,9 @@ describe("GuidePage", () => {
         expect([...linked].filter((id) => !ids.has(id))).toEqual([])
     })
 
-    it("sets the page title", () => {
+    it("sets the page title", async () => {
         render(<MemoryRouter><GuidePage /></MemoryRouter>)
-        expect(document.title).toBe("Guide · TCKDB")
+        await waitFor(() => expect(document.title).toBe("Guide · TCKDB"))
     })
 
     it("tabs through its links in reading order, each one a link to somewhere", async () => {

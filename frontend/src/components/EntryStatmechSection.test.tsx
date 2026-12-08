@@ -486,7 +486,9 @@ describe("EntryStatmechSection", () => {
         // `frequencies` now (every card's own `FrequenciesBlock` shows it
         // by default) -- `torsions` is not, it still waits for
         // its own disclosure to be opened.
-        await waitFor(() => expect(requestedIncludeSets).toEqual([["trust", "assessments"], ["source_calculations"], ["frequencies"], ["calculation_settings"]]))
+        // The reads leave together, so their order is not part of the claim.
+        const sorted = () => [...requestedIncludeSets].sort((a, b) => a.join().localeCompare(b.join()))
+        await waitFor(() => expect(sorted()).toEqual([["calculation_settings"], ["frequencies"], ["source_calculations"], ["trust", "assessments"]]))
 
         const section = screen.getByText("Torsions").closest("details") as HTMLDetailsElement
         expect(section.open).toBe(false)
@@ -494,7 +496,7 @@ describe("EntryStatmechSection", () => {
 
         fireEvent.click(screen.getByText("Torsions"))
         await within(section).findByText("Torsions loaded.")
-        expect(requestedIncludeSets).toEqual([["trust", "assessments"], ["source_calculations"], ["frequencies"], ["calculation_settings"], ["torsions"]])
+        expect(sorted()).toEqual([["calculation_settings"], ["frequencies"], ["source_calculations"], ["torsions"], ["trust", "assessments"]])
     })
 
     it("shares one fetch across every record's disclosure for the same token, and never merges one record's rows into another's", async () => {
@@ -1202,13 +1204,19 @@ describe("EntryStatmechSection: identical-value records group under one card", (
         expect(detail.contains(refsTable)).toBe(false)
 
         await waitFor(() => expect(refsTable.querySelectorAll('td[data-label="Opt calc"] a')).toHaveLength(3))
+        // Each link's words come from its own calculation read, so they are waited for too.
+        await waitFor(() => {
+            for (const index of [1, 2, 3]) {
+                const row = groupRow(refsTable, index)
+                expect(cellAt(row, "Opt calc")).toBe("Optimisation")
+                expect(cellAt(row, "Freq calc")).toBe("Frequency calculation")
+                expect(cellAt(row, "SP calc")).toBe("Single-point energy")
+                expect(cellAt(row, "Source freq calcs")).toBe("Frequency calculation")
+            }
+        })
         for (const [index, suffix] of ["g1", "g2", "g3"].entries()) {
             const ref = `sm_${suffix}`
             const row = groupRow(refsTable, index + 1)
-            expect(cellAt(row, "Opt calc")).toBe("Optimisation")
-            expect(cellAt(row, "Freq calc")).toBe("Frequency calculation")
-            expect(cellAt(row, "SP calc")).toBe("Single-point energy")
-            expect(cellAt(row, "Source freq calcs")).toBe("Frequency calculation")
             const hrefs = Array.from(row.querySelectorAll("a")).map((link) => link.getAttribute("href"))
             expect(hrefs).toEqual([`/calculations/calc_${ref}_opt`, `/calculations/calc_${ref}_freq`, `/calculations/calc_${ref}_sp`, `/calculations/calc_${ref}_freqcalc`])
             expect(row.textContent).not.toMatch(/calc_|sm_/)

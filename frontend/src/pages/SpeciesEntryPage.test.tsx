@@ -1554,8 +1554,6 @@ async function openEntry(options: HandlerOptions = {}, search = "") {
     await waitFor(() => expect(cardLabels()).toHaveLength(options.singleConformer ? 1 : 2))
 }
 
-const levelPicker = () => screen.getByRole("combobox", { name: "Level of theory" })
-
 describe("species-entry page: relative energies on the shape cards", () => {
     it("fills in the only level, says the first card is the reference only because it is listed first, and shows a signed value that links to its calculation", async () => {
         await openEntry()
@@ -1578,12 +1576,15 @@ describe("species-entry page: relative energies on the shape cards", () => {
     it("asks for no energies until the reader picks one of several levels, and then asks for that level alone", async () => {
         const user = userEvent.setup()
         await openEntry({ twoLevels: true })
+        // The picker appears only once both energy reads have settled, so the zero below is measured after that.
+        const picker = await screen.findByRole("combobox", { name: "Level of theory" })
+        expect(picker).toHaveValue("")
         expect(relativeEnergyBodies).toHaveLength(0)
         expect(within(cardFor("Conformer Group 2")).getByText("Not shown until you choose a level.")).toBeVisible()
-        await user.selectOptions(levelPicker(), "lot_b")
+        await user.selectOptions(picker, "lot_b")
         await waitFor(() => expect(relativeEnergyBodies).toHaveLength(1))
         expect(relativeEnergyBodies[0]).toMatchObject({ level: { level_of_theory_ref: "lot_b" } })
-        await user.selectOptions(levelPicker(), "lot_a")
+        await user.selectOptions(picker, "lot_a")
         await waitFor(() => expect(relativeEnergyBodies).toHaveLength(2))
         expect(relativeEnergyBodies[1]).toMatchObject({ level: { level_of_theory_ref: "lot_a" } })
     })
@@ -1788,8 +1789,10 @@ describe("species-entry page: failed energy reads, pictures and announcements", 
         await openEntry({ spEnergiesFail: true })
         const region = await screen.findByRole("region", { name: "Energies on this geometry" })
         await waitFor(() => expect(screen.getAllByText("The single-point energies could not be read.").length).toBeGreaterThan(0))
-        expect(within(region).queryAllByText("Energy not recorded")).toHaveLength(0)
-        expect(within(region).getAllByText("Could not be read").length).toBeGreaterThan(0)
+        await waitFor(() => {
+            expect(within(region).queryAllByText("Energy not recorded")).toHaveLength(0)
+            expect(within(region).getAllByText("Could not be read").length).toBeGreaterThan(0)
+        })
     })
 
     it("says the optimisation energies could not be read", async () => {

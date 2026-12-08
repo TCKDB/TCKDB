@@ -1541,7 +1541,7 @@ describe("TransitionStateEntryPage -- the redesigned page", () => {
         server.use(http.get(`/api/v1/scientific/reaction-entries/${REACTION_ENTRY_REF}/full`, () => HttpResponse.json({ detail: "x" }, { status: 500 })))
         page()
         expect(await screen.findByRole("heading", { level: 1, name: "Transition state of this reaction" })).toBeVisible()
-        expect(document.title).toBe("Transition state · TCKDB")
+        await waitFor(() => expect(document.title).toBe("Transition state · TCKDB"))
     })
 
     it("breadcrumbs run Reactions, the reaction, this deposited version, this transition state", async () => {

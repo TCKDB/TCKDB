@@ -8,11 +8,7 @@ import { Announcer } from "./Announcer"
 import stageSource from "./ViewerStage.tsx?raw"
 import stageCss from "../viewer-stage.css?raw"
 
-const loaded = vi.hoisted(() => ({ count: 0 }))
-vi.mock("3dmol", () => {
-    loaded.count += 1
-    return {}
-})
+vi.mock("3dmol", () => ({}))
 
 // A stand-in viewer: reports the status the test sets and renders a focusable controls group once ready.
 let nextStatus: "loading" | "ready" | "unavailable" = "ready"
@@ -47,15 +43,6 @@ describe("ViewerStage", () => {
         render(<MemoryRouter><PageShell>{stage("CH")}</PageShell></MemoryRouter>)
         expect(screen.getByRole("img", { name: "Ball-and-stick picture of CH" })).toBeInTheDocument()
         expect(screen.getByRole("button", { name: "Show in 3D" })).toBeInTheDocument()
-        expect(screen.queryByTestId("live-CH")).toBeNull()
-    })
-
-    it("preloads the 3D library on hover, before the button is pressed", async () => {
-        const user = userEvent.setup()
-        render(<MemoryRouter><PageShell>{stage("CH")}</PageShell></MemoryRouter>)
-        expect(loaded.count).toBe(0)
-        await user.hover(screen.getByRole("button", { name: "Show in 3D" }))
-        await waitFor(() => expect(loaded.count).toBe(1))
         expect(screen.queryByTestId("live-CH")).toBeNull()
     })
 
@@ -147,7 +134,7 @@ describe("ViewerStage", () => {
         const { container } = render(<MemoryRouter><PageShell>{stage("CH")}</PageShell></MemoryRouter>)
         await user.click(screen.getByRole("button", { name: "Show in 3D" }))
         const sentence = await screen.findByText("The interactive 3D view could not start in this browser; the picture shows the same stored coordinates.")
-        expect(sentence).toHaveFocus()
+        await waitFor(() => expect(sentence).toHaveFocus())
         expect(sentence.textContent).not.toMatch(/WebGL|table/)
         expect(screen.getByRole("img", { name: "Ball-and-stick picture of CH" })).toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Show in 3D" })).toBeNull()

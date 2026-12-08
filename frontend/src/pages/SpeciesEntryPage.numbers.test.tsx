@@ -222,7 +222,7 @@ describe("molecule page: header", () => {
         expect(document.querySelector(".record-lede")).toHaveTextContent(
             "Charge 0, doublet, ground state, an energy minimum.",
         )
-        expect(document.title).toBe("CH3 · Molecule · TCKDB")
+        await waitFor(() => expect(document.title).toBe("CH3 · Molecule · TCKDB"))
     })
 })
 
