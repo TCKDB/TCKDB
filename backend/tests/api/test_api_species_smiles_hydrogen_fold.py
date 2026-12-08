@@ -9,7 +9,7 @@ from tests.api.test_api_reads import _hydrogen_conformer_payload
 CODE = "species_smiles_hydrogen_folded"
 FOLDED = ["C[H+]", "[H+]C", "C([H+2])[H-2]", "[H]->[Fe]", "[H]->O"]
 ISOTOPE_REFOLDED = [("[2H+]C", 1, 2), ("[3H+]C", 1, 2), ("[2H+]O", 1, 1)]
-DATIVE_DONOR = ["[2H]->O", "[H]->[H]", "C[H]->O"]
+DATIVE_DONOR = ["[2H]->O", "[H]->[H]", "C[H]->O", "C[H]->[Fe]", "[H][H]->[W]"]
 DONOR_CODE = "species_smiles_hydrogen_dative_donor"
 
 # (smiles, charge, multiplicity, display smiles) as stored before the check existed.
@@ -196,6 +196,7 @@ def _assert_donor_refused(resp) -> None:
     body = resp.json()
     assert body["code"] == DONOR_CODE
     assert body["context"] == {"hydrogen_donor_charges": [0]}
+    assert "single bond" not in body["detail"]
 
 
 @pytest.mark.parametrize("smiles", DATIVE_DONOR)

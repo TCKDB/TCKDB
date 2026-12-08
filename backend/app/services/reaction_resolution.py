@@ -16,7 +16,7 @@ from tckdb_schemas.fragments.ts_validation_evidence import (
 
 from app.api.error_contract import CodedValueError
 from app.chemistry.geometry import resolve_element_symbol
-from app.chemistry.smiles_reading import mol_from_smiles
+from app.chemistry.smiles_reading import mol_from_smiles, refuse_dative_acceptor_hydrogen_change
 from app.chemistry.species import (
     electron_count_from_smiles,
     element_counts_from_smiles,
@@ -547,6 +547,7 @@ def validate_transition_state_composition(
     # The text is stored as sent, so a fold in it is refused whatever else is checked; an unreadable one is not.
     if transition_state_smiles is not None:
         mol_from_smiles(transition_state_smiles)
+        refuse_dative_acceptor_hydrogen_change(transition_state_smiles)
 
     reactants = session.scalars(
         select(Species)

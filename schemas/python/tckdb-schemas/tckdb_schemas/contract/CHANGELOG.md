@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.1 - 2026-12-08
+
+No schema changed. The refusal-code list gains `species_smiles_dative_acceptor_hydrogens` (422: the acceptor of a dative bond is written without brackets and its hydrogen count differs from the reading without the bond; `context` holds `acceptor_element`, `acceptor_hydrogens` and `acceptor_hydrogens_without_dative`). The message of `species_smiles_hydrogen_dative_donor` advises leaving the hydrogen's contact with the acceptor out of the SMILES.
+
 ## 0.207.0 - 2026-12-08
 
 - The reproducibility assessment routes address a record by `{record_handle}`: its public ref, or its row id. The response carries `record_ref`, and omits the row ids when the deployment hides internal ids.
