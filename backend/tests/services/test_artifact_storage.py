@@ -100,6 +100,12 @@ class TestOutputLogSignatureValidation:
         sha = validate_artifact(content, ArtifactKind.output_log)
         assert len(sha) == 64
 
+    def test_cap_admits_largest_real_deposit_log(self):
+        """A 56.4 MB Gaussian log (an H-abstraction deposit) is under the per-artifact cap."""
+        content = b"Entering Gaussian System\n" + b" " * (56_383_482 - len(b"Entering Gaussian System\n"))
+        assert len(content) == 56_383_482
+        assert len(validate_artifact(content, ArtifactKind.output_log)) == 64
+
     def test_non_xtb_dot_out_still_rejected(self):
         content = b"  some program\n  total energy -1.0 Eh\n" * 20
         with pytest.raises(ArtifactValidationError, match="does not match any known ESS"):

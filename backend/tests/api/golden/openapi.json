@@ -50611,8 +50611,15 @@
             "$ref": "#/components/schemas/ReproducibilityGrade"
           },
           "id": {
-            "title": "Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
           },
           "missing": {
             "items": {},
@@ -50625,8 +50632,26 @@
             "type": "array"
           },
           "record_id": {
-            "title": "Record Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Id"
+          },
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
           },
           "record_type": {
             "$ref": "#/components/schemas/SubmissionRecordType"
@@ -50657,10 +50682,8 @@
           }
         },
         "required": [
-          "id",
           "assessment_ref",
           "record_type",
-          "record_id",
           "grade",
           "rubric_name",
           "rubric_version",
@@ -50670,8 +50693,6 @@
           "missing",
           "warnings",
           "assessor_kind",
-          "assessor_user_id",
-          "source_submission_id",
           "assessed_at",
           "created_at"
         ],
@@ -90327,10 +90348,10 @@
         ]
       }
     },
-    "/api/v1/curation/reproducibility-assessments/{record_type}/{record_id}/evaluate": {
+    "/api/v1/curation/reproducibility-assessments/{record_type}/{record_handle}/evaluate": {
       "post": {
-        "description": "Derive and append the current system-owned assessment.",
-        "operationId": "evaluate_reproducibility_api_v1_curation_reproducibility_assessments__record_type___record_id__evaluate_post",
+        "description": "Derive and append the current system-owned assessment.\n\nA merged-away species, species entry or reaction is assessed as its survivor; `record_ref` names the record assessed.",
+        "operationId": "evaluate_reproducibility_api_v1_curation_reproducibility_assessments__record_type___record_handle__evaluate_post",
         "parameters": [
           {
             "in": "path",
@@ -90341,12 +90362,16 @@
             }
           },
           {
+            "description": "Public ref of a record of `record_type`, or its row id.",
             "in": "path",
-            "name": "record_id",
+            "name": "record_handle",
             "required": true,
             "schema": {
-              "title": "Record Id",
-              "type": "integer"
+              "description": "Public ref of a record of `record_type`, or its row id.",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Record Handle",
+              "type": "string"
             }
           },
           {
@@ -90442,10 +90467,10 @@
         ]
       }
     },
-    "/api/v1/curation/reproducibility-assessments/{record_type}/{record_id}/latest": {
+    "/api/v1/curation/reproducibility-assessments/{record_type}/{record_handle}/latest": {
       "get": {
-        "description": "Return the latest immutable assessment for one record.",
-        "operationId": "read_latest_reproducibility_assessment_api_v1_curation_reproducibility_assessments__record_type___record_id__latest_get",
+        "description": "Return the latest immutable assessment for one record.\n\nA merged-away species, species entry or reaction answers with its survivor's; `record_ref` names the record read.",
+        "operationId": "read_latest_reproducibility_assessment_api_v1_curation_reproducibility_assessments__record_type___record_handle__latest_get",
         "parameters": [
           {
             "in": "path",
@@ -90456,12 +90481,16 @@
             }
           },
           {
+            "description": "Public ref of a record of `record_type`, or its row id.",
             "in": "path",
-            "name": "record_id",
+            "name": "record_handle",
             "required": true,
             "schema": {
-              "title": "Record Id",
-              "type": "integer"
+              "description": "Public ref of a record of `record_type`, or its row id.",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Record Handle",
+              "type": "string"
             }
           },
           {

@@ -960,7 +960,7 @@ export default function ReviewQueuePage() {
                     <div id={`repro-${rowId}`} className="review-repro-panel">
                         <ReproducibilityDetailPanel
                             recordType={row.record_type}
-                            recordId={row.record_id}
+                            recordHandle={row.record_public_ref ?? String(row.record_id)}
                             recordLabel={`the ${recordTypeGroupLabel(row.record_type, 1).toLowerCase()} record${row.record_public_ref ? ` ${row.record_public_ref}` : ""}`}
                             idBase={`row-${rowId}`}
                         />

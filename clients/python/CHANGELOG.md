@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.252.0
+
+The `tckdb-schemas` window moves to `>=0.204,<0.208`. `MAX_ARTIFACT_BYTES` is 64 MiB, the server cap; a file over it is refused when the payload is built. The reproducibility assessment parity entries use `{record_handle}`.
+
 ## 0.251.0 - 2026-12-07
 
 `ThermoAnalyticsRecord` gains `enthalpy_reference_kind` and `thermodynamic_target_kind`, null for a record that declares none. An `h298` range in `search_thermo_analytics` matches only records that declare `formation_298k`. The `tckdb-schemas` window is unchanged.

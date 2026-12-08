@@ -12,14 +12,14 @@ each ``/status`` poll.
 What it reports, and what it deliberately does not
 --------------------------------------------------
 **It reports headroom in bytes, not a percentage.** "80 % full" invites an
-operator to read a store as safe when the next 50 MB write will fail. The
+operator to read a store as safe when the next largest write will fail. The
 predicate here is instead::
 
     headroom < MAX_ARTIFACT_BYTES
 
 — *the store no longer has room for the largest artifact TCKDB will
 accept*. That is a statement about the next real upload rather than about
-a ratio, and it is the same 50 MB ceiling the upload path enforces, so the
+a ratio, and it is the same ceiling the upload path enforces, so the
 warning and the refusal are talking about the same object.
 
 Three arms, any of which may have no opinion

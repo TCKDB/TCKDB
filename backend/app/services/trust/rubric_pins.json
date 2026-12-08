@@ -25,10 +25,10 @@
       "2": "16decf15dc7321ca7798ec48fdef54420eef86175ce4354417ff90372e621af7"
     },
     "tckdb_reproducibility": {
-      "1": "5677cb8289c573ad24adc139e521900eec311d05e78ec93b33530f1a24c30deb"
+      "1": "ea43433aa939220d9b6bdc5b86bddc73c5eb9e6e5f0fe7b2a5f99205b189e926"
     },
     "tckdb_reproducibility_ts_statmech": {
-      "1": "35e26875e434cda98b84ad61971bd8eab2d7163ba82189757970b6212048c020"
+      "1": "ebcdb4d5c22289e033c257af0920e743eb71d3469fbaa2e26884926ba0d58c72"
     }
   },
   "unbumped_overrides": [
@@ -792,6 +792,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "artifact loader retries the other encoding's key when the row's key is absent"
+    },
+    {
+      "name": "tckdb_reproducibility",
+      "version": 1,
+      "reason": "Verification passes the stored artifact's own byte count as its limit, so the raised upload cap decides no outcome."
+    },
+    {
+      "name": "tckdb_reproducibility_ts_statmech",
+      "version": 1,
+      "reason": "Verification passes the stored artifact's own byte count as its limit, so the raised upload cap decides no outcome."
     }
   ]
 }

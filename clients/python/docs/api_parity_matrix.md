@@ -386,8 +386,8 @@ Admin, auth, and curator-internal surface that a producer/consumer client is not
 |---|---|---|---|---|---|
 | `POST /api/v1/admin/observations/{observation_ref}/identity` | yes | — | — | — | — |
 | `POST /api/v1/conformer-groups/{conformer_group_id}/selections` | yes | — | — | — | — |
-| `POST /api/v1/curation/reproducibility-assessments/{record_type}/{record_id}/evaluate` | yes | — | — | — | — |
-| `GET /api/v1/curation/reproducibility-assessments/{record_type}/{record_id}/latest` | yes | — | — | — | — |
+| `POST /api/v1/curation/reproducibility-assessments/{record_type}/{record_handle}/evaluate` | yes | — | — | — | — |
+| `GET /api/v1/curation/reproducibility-assessments/{record_type}/{record_handle}/latest` | yes | — | — | — | — |
 | `POST /api/v1/curation/scientific-record-supersessions` | yes | — | — | — | — |
 | `POST /api/v1/curation/species-names` | yes | — | — | — | — |
 | `POST /api/v1/curation/species-names/{name_ref}/retire` | yes | — | — | — | — |

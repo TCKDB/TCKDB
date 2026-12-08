@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import logging
 import re
 from datetime import datetime, timezone
@@ -1036,6 +1037,60 @@ class TestValidation:
             artifacts_url(client, calc_id), json={"artifacts": []}
         )
         assert resp.status_code == 422
+
+
+class TestSizeEdges:
+    def test_cap_sized_artifact_body_is_admitted_by_route_limit(
+        self, client, db_session, stub_store_artifact
+    ) -> None:
+        """One real cap-sized artifact, in its base64-in-JSON form, fits the proxy body limit and is stored."""
+        from app.api.proxy_body_limit import UPLOAD_ROUTE_MAX_BYTES
+        from app.services.artifact_storage import MAX_ARTIFACT_BYTES
+
+        calc_id = _create_calc_via_conformer_upload(client)
+        body = json.dumps({"artifacts": [_ancillary_artifact(b"x" * MAX_ARTIFACT_BYTES)]}).encode()
+        assert len(body) <= UPLOAD_ROUTE_MAX_BYTES
+        resp = client.post(
+            artifacts_url(client, calc_id),
+            content=body,
+            headers={"Content-Type": "application/json"},
+        )
+        assert resp.status_code == 201, resp.text[:300]
+        assert resp.json()["artifacts"][0]["bytes"] == MAX_ARTIFACT_BYTES
+
+    def test_artifact_at_cap_accepted_and_cap_plus_one_refused(
+        self, client, db_session, stub_store_artifact, monkeypatch
+    ) -> None:
+        monkeypatch.setattr("app.services.artifact_storage.MAX_ARTIFACT_BYTES", 1024)
+        monkeypatch.setattr("app.services.artifact_storage.MAX_ENCODED_ARTIFACT_LEN", 10_000)
+        calc_id = _create_calc_via_conformer_upload(client)
+        ok = client.post(
+            artifacts_url(client, calc_id),
+            json={"artifacts": [_ancillary_artifact(b"x" * 1024)]},
+        )
+        assert ok.status_code == 201, ok.text
+        over = client.post(
+            artifacts_url(client, calc_id),
+            json={"artifacts": [_ancillary_artifact(b"y" * 1025)]},
+        )
+        assert over.status_code == 422, over.text
+        assert over.json()["code"] == "artifact_too_large"
+        assert over.json()["context"]["limit_bytes"] == 1024
+
+    def test_encoded_length_edge(
+        self, client, db_session, stub_store_artifact, monkeypatch
+    ) -> None:
+        monkeypatch.setattr("app.services.artifact_storage.MAX_ENCODED_ARTIFACT_LEN", 40)
+        calc_id = _create_calc_via_conformer_upload(client)
+        at_limit = _ancillary_artifact(b"z" * 30)  # 40 base64 chars
+        assert len(at_limit["content_base64"]) == 40
+        assert (
+            client.post(artifacts_url(client, calc_id), json={"artifacts": [at_limit]}).status_code == 201
+        )
+        over = _ancillary_artifact(b"w" * 31)  # 44 chars
+        resp = client.post(artifacts_url(client, calc_id), json={"artifacts": [over]})
+        assert resp.status_code == 422, resp.text
+        assert resp.json()["code"] == "artifact_encoded_payload_too_large"
 
 
 # ---------------------------------------------------------------------------

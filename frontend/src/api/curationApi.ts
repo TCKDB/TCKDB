@@ -84,13 +84,13 @@ export async function appendStructureFinding(input: NewStructureFinding): Promis
     return parsed.data
 }
 
-const assessmentPath = (recordType: string, recordId: number) =>
-    `${BASE}/reproducibility-assessments/${encodeURIComponent(recordType)}/${recordId}`
+const assessmentPath = (recordType: string, recordHandle: string) =>
+    `${BASE}/reproducibility-assessments/${encodeURIComponent(recordType)}/${encodeURIComponent(recordHandle)}`
 
-/** `null` when the record has never been assessed (the route answers 404). */
-export async function loadLatestReproducibility(recordType: string, recordId: number, signal?: AbortSignal): Promise<ReproducibilityAssessment | null> {
+/** `recordHandle` is the record's public ref, or its row id as text. `null` when the record has never been assessed (the route answers 404). */
+export async function loadLatestReproducibility(recordType: string, recordHandle: string, signal?: AbortSignal): Promise<ReproducibilityAssessment | null> {
     try {
-        const response = await request("GET", `${assessmentPath(recordType, recordId)}/latest`, undefined, signal)
+        const response = await request("GET", `${assessmentPath(recordType, recordHandle)}/latest`, undefined, signal)
         return ReproducibilityAssessmentReadSchema.parse(await response.json())
     } catch (error) {
         if (error instanceof AuthApiError && error.status === 404) return null
@@ -98,8 +98,8 @@ export async function loadLatestReproducibility(recordType: string, recordId: nu
     }
 }
 
-export async function evaluateReproducibility(recordType: string, recordId: number): Promise<ReproducibilityAssessment> {
-    const response = await request("POST", `${assessmentPath(recordType, recordId)}/evaluate`, {})
+export async function evaluateReproducibility(recordType: string, recordHandle: string): Promise<ReproducibilityAssessment> {
+    const response = await request("POST", `${assessmentPath(recordType, recordHandle)}/evaluate`, {})
     const parsed = ReproducibilityAssessmentReadSchema.safeParse(await response.json().catch(() => null))
     if (!parsed.success) throw new CurationResponseError("assessment")
     return parsed.data

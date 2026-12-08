@@ -77,15 +77,15 @@ ZSTD_LEVEL = 19
 #: Suffix of the object key an artifact is stored under when it is held zstd-compressed.
 ZSTD_KEY_SUFFIX = ".zst"
 
-#: Maximum size for a single artifact (bytes).  50 MB.
-MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
+#: Maximum size for a single artifact (bytes), 64 MiB; its base64 form fits the 100 MB upload-route body limit.
+MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 
 #: Maximum total upload size across all artifacts in one request (bytes). 200 MB.
 MAX_TOTAL_UPLOAD_BYTES = 200 * 1024 * 1024
 
 #: Maximum base64-encoded length for a single artifact.  Rejects oversized
 #: payloads BEFORE base64 decoding so a client cannot force the server to
-#: allocate 50 MB+ of memory by claiming a small ``bytes`` value while
+#: allocate cap-sized memory by claiming a small ``bytes`` value while
 #: sending a much larger ``content_base64`` string. Sized at the encoded
 #: ceiling for ``MAX_ARTIFACT_BYTES`` plus padding slack.
 MAX_ENCODED_ARTIFACT_LEN = ((MAX_ARTIFACT_BYTES + 2) // 3) * 4 + 4
@@ -199,11 +199,11 @@ _MISSING_OBJECT_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
 #: per-object ceiling", which is a fact about one object rather than about
 #: capacity: the store has room, and the identical request will fail on an
 #: empty store too. It is also unreachable from every TCKDB write path,
-#: because :data:`MAX_ARTIFACT_BYTES` (50 MB) is far below any
+#: because :data:`MAX_ARTIFACT_BYTES` is far below any
 #: S3-compatible single-``PUT`` ceiling, so admitting it would add an
 #: untriggerable branch whose message ("free space") would be wrong on the
 #: one configuration that could trigger it — a store deliberately capped
-#: below 50 MB, which is a deployment error and not a full disk.
+#: below the artifact cap, which is a deployment error and not a full disk.
 _STORAGE_FULL_CODES = frozenset(
     {
         "XMinioStorageFull",

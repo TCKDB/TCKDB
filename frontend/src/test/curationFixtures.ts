@@ -52,6 +52,7 @@ export function assessmentRead(overrides: Record<string, unknown> = {}) {
         id: SENTINEL.id,
         assessment_ref: "rpa_latest",
         record_type: "calculation",
+        record_ref: "calc_sentinel",
         record_id: SENTINEL.recordId,
         grade: "auditable",
         rubric_name: "tckdb_reproducibility",

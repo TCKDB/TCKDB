@@ -15,7 +15,7 @@ rolled back, and prints:
 * ``stops``: groups and schemes the migration would stop on, by public ref, each with its reason.
 
 The reproducibility assessment of a record whose level is merged or rehashed reads ``stale`` on a public read until it
-is evaluated again (``POST /reproducibility-assessments/{record_type}/{record_id}/evaluate``, curator or admin).
+is evaluated again (``POST /reproducibility-assessments/{record_type}/{record_handle}/evaluate``, curator or admin).
 
 It needs a database role that can write: the rolled-back transaction performs the changes. The report is the same after
 the upgrade as before it, so it can also be run on an upgraded database (it then finds nothing).

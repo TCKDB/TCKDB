@@ -364,7 +364,7 @@ def test_the_predicate_is_the_largest_artifact_tckdb_accepts(
     """``headroom < MAX_ARTIFACT_BYTES``, on the boundary.
 
     Not a percentage. "80 % full" invites an operator to read a store as
-    safe when the next 50 MB write will fail; this says exactly that the
+    safe when the next maximum-size write will fail; this says exactly that the
     store can or cannot take one more artifact of the maximum size the
     upload path will accept.
     """
@@ -571,7 +571,7 @@ def test_below_seaweedfs_minimum_free_the_warning_names_disk_not_slots(monkeypat
 
 def test_seaweedfs_usable_disk_excludes_the_minimum_free(monkeypatch) -> None:
     """On 500 GB writes stop at 5 GB free, so 5.04 GB "free" is 40 MB of
-    usable room: below the 50 MB artifact ceiling, so the warning fires.
+    usable room: below the artifact ceiling, so the warning fires.
     Reading raw free space, it would not fire until writes had stopped."""
     _arms(monkeypatch)
     monkeypatch.setattr(
