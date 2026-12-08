@@ -23,7 +23,9 @@ from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 
+from app.api.query_parameters import LENIENT_GET_PATHS
 from app.api.routes.scientific._response import INCLUDE_GATED_COMPONENTS
 from app.services.scientific_read.internal_ids import is_internal_id_key
 
@@ -157,6 +159,37 @@ def project_hosted_openapi(schema: dict[str, Any]) -> dict[str, Any]:
     return schema
 
 
+_UNKNOWN_QUERY_PARAMETER_422 = (
+    "Validation Error. A query key that is not one of this operation's parameters is refused with code "
+    "`unknown_query_parameter`."
+)
+
+
+def document_unknown_query_parameter(app: FastAPI, schema: dict[str, Any]) -> dict[str, Any]:
+    """Say on every GET that refuses an undeclared query key, in its 422 response, that it does."""
+    paths = schema.get("paths", {})
+    for route in app.routes:
+        if not isinstance(route, APIRoute) or "GET" not in route.methods or not route.include_in_schema:
+            continue
+        if route.path in LENIENT_GET_PATHS:
+            continue
+        operation = paths.get(route.path_format, {}).get("get")
+        if not isinstance(operation, dict):
+            continue
+        responses = operation.setdefault("responses", {})
+        response = responses.setdefault(
+            "422",
+            {
+                "description": "",
+                "content": {
+                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
+                },
+            },
+        )
+        response["description"] = _UNKNOWN_QUERY_PARAMETER_422
+    return schema
+
+
 def install_hosted_openapi(app: FastAPI) -> None:
     """Install one cached public-schema adapter on *app*."""
 
@@ -164,7 +197,7 @@ def install_hosted_openapi(app: FastAPI) -> None:
 
     def hosted_openapi() -> dict[str, Any]:
         if app.openapi_schema is None:
-            app.openapi_schema = project_hosted_openapi(generated_openapi())
+            app.openapi_schema = document_unknown_query_parameter(app, project_hosted_openapi(generated_openapi()))
         return app.openapi_schema
 
     app.openapi = hosted_openapi

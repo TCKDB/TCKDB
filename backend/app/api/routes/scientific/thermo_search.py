@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     ANYWHERE_SCOPE,
     THERMO_RECORD_SECTIONS,
@@ -25,7 +26,6 @@ from app.db.models.common import (
     StationaryPointKind,
 )
 from app.schemas.reads.removed_parameters import THERMO as _REMOVED_PARAMETERS
-from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_thermo import ThermoModelKindQuery
 from app.schemas.reads.scientific_thermo_search import (
     ScientificThermoSearchResponse,
@@ -45,9 +45,15 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/thermo")
 _POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
 
 
-@router.get("/search", response_model=ScientificThermoSearchResponse, dependencies=[Depends(refuse_check_inputs)])
+@router.get(
+    "/search",
+    response_model=ScientificThermoSearchResponse,
+    dependencies=[
+        Depends(removed_query_guard(_REMOVED_PARAMETERS)),
+        Depends(refuse_check_inputs),
+    ],
+)
 def thermo_search_get(
-    http_request: Request,
     session: Session = Depends(get_db),
     smiles: str | None = Query(None),
     inchi: str | None = Query(None),
@@ -93,7 +99,6 @@ def thermo_search_get(
     newest deposition, then id; ``collapse`` is refused (422) and
     ``POST /species-entries/{ref}/thermo/select`` answers "give me one".
     """
-    reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     request = caller_input(
         ThermoSearchRequest,
         smiles=smiles,

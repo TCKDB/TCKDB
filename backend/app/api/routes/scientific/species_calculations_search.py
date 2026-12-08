@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_optional_current_user
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     SEARCH_SCOPE,
     SPECIES_CALCULATIONS_SEARCH_SECTIONS,
@@ -24,7 +25,6 @@ from app.db.models.common import (
     StationaryPointKind,
 )
 from app.schemas.reads.removed_parameters import SPECIES_CALCULATIONS as _REMOVED_PARAMETERS
-from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_species_calculations import (
     CalculationRanking,
     ScientificSpeciesCalculationsSearchResponse,
@@ -47,10 +47,10 @@ _POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
 
 
 @router.get(
-    "/search", response_model=ScientificSpeciesCalculationsSearchResponse
+    "/search", response_model=ScientificSpeciesCalculationsSearchResponse,
+    dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))],
 )
 def species_calculations_search_get(
-    http_request: Request,
     session: Session = Depends(get_db),
     smiles: str | None = Query(None),
     inchi: str | None = Query(None),
@@ -98,7 +98,6 @@ def species_calculations_search_get(
     to an authenticated caller — see
     ``app.services.scientific_read.auth_visibility``.
     """
-    reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     request = caller_input(
         SpeciesCalculationsSearchRequest,
         smiles=smiles,

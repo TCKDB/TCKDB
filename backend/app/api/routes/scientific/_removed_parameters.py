@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from fastapi import Request
 
+from app.api.query_parameters import owns_query_keys
 from app.schemas.reads import removed_parameters as removed
 
 #: Path pattern -> what to say. First match wins; the last entry is the default (no select endpoint to point at).
@@ -36,6 +39,7 @@ def _spec_for(path: str) -> removed.RemovedParameters:
     return _DEFAULT
 
 
+@owns_query_keys(removed.PICKING_PARAMETERS)
 async def refuse_picking_parameters(request: Request) -> None:
     """Raise 422 ``browse_parameter_removed`` when the request names ``collapse`` or ``selection_policy`` anywhere."""
     names = set(request.query_params.keys())
@@ -52,3 +56,12 @@ async def refuse_picking_parameters(request: Request) -> None:
         select_endpoint=picking.select_endpoint, renamed={}, picking=True, pointer=picking.pointer
     )
     picking_only.check(names)
+
+
+def removed_query_guard(spec: removed.RemovedParameters) -> Callable[[Request], Coroutine[Any, Any, None]]:
+    """Route dependency: refuse the renamed or removed keys ``spec`` names, with ``spec``'s own codes."""
+
+    async def refuse_removed_query_parameters(request: Request) -> None:
+        spec.check(request.query_params.keys())
+
+    return owns_query_keys(spec.renamed)(refuse_removed_query_parameters)

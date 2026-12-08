@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     ANYWHERE_SCOPE,
     omit_trust_unless_requested,
@@ -23,7 +24,6 @@ from app.db.models.common import (
     ScientificOriginKind,
 )
 from app.schemas.reads.removed_parameters import KINETICS_SEARCH as _REMOVED_PARAMETERS
-from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_kinetics_search import (
     KineticsSearchRequest,
     ScientificKineticsSearchResponse,
@@ -45,9 +45,15 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/kinetics")
 _POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
 
 
-@router.get("/search", response_model=ScientificKineticsSearchResponse, dependencies=[Depends(refuse_check_inputs)])
+@router.get(
+    "/search",
+    response_model=ScientificKineticsSearchResponse,
+    dependencies=[
+        Depends(removed_query_guard(_REMOVED_PARAMETERS)),
+        Depends(refuse_check_inputs),
+    ],
+)
 def kinetics_search_get(
-    http_request: Request,
     session: Session = Depends(get_db),
     reactants: list[str] | None = Query(None),
     products: list[str] | None = Query(None),
@@ -108,7 +114,6 @@ def kinetics_search_get(
     (422); ``POST /reaction-entries/{ref}/kinetics/select`` answers
     "give me one".
     """
-    reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     request = caller_input(
         KineticsSearchRequest,
         reactants=reactants or [],

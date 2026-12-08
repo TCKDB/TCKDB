@@ -37,6 +37,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.error_contract import CodedValueError
+from app.api.query_parameters import owns_query_keys
 from app.services.scientific_read.internal_ids import apply_internal_ids_visibility
 
 AssessmentAttacher = Callable[..., Any]
@@ -703,6 +704,7 @@ def omit_unrequested_sections(
 MAX_CHECKED_ASSESSMENTS = 10
 
 
+@owns_query_keys(("check_inputs",))
 def refuse_check_inputs(request: Request) -> None:
     """Dependency for every route that serves ``include=assessments`` but does not compare inputs: refuse the query
     parameter rather than ignore it, so a caller never believes a check ran. A search body is refused by its request

@@ -80,27 +80,17 @@ def test_search_still_422s_missing_filter(client, db_session):
     assert "missing_filter" in resp.text
 
 
-def test_get_ignores_ref_query_params_it_does_not_declare(client, db_session):
-    """Owner/parent ref filters are not declared parameters here -- FastAPI
-    drops them. A TS entry that would never match a bogus ref on /search
-    still shows up here, because browse never reads that parameter at all.
-    """
-    _, rxe, ts, entries = _make_reaction_with_ts(db_session)
+def test_get_refuses_ref_query_params_it_does_not_declare(client, db_session):
+    """Owner/parent ref filters are not declared parameters here, so they are refused, not dropped."""
+    _make_reaction_with_ts(db_session)
 
     resp = client.get(
         _browse_url(reaction_entry_ref="rxe_this_matches_nothing_at_all")
     )
 
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    refs = {
-        r["transition_state_entry"]["transition_state_entry_ref"]
-        for r in body["records"]
-    }
-    assert entries[0].public_ref in refs
-    # And the ignored parameter must not even echo back as a filter --
-    # there is no field on TransitionStatesBrowseRequest to have carried it.
-    assert "reaction_entry_ref" not in body["request"]["filter"]
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["code"] == "unknown_query_parameter"
+    assert "reaction_entry_ref" in resp.json()["detail"]
 
 
 def test_get_rejects_client_supplied_sort(client, db_session):

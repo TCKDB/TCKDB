@@ -32,14 +32,8 @@ def test_get_with_no_query_params_returns_200_not_422(client, db_session):
     assert len(matching) == 1
 
 
-def test_get_ignores_identifier_query_params_it_does_not_declare(client, db_session):
-    """``smiles=`` is not a declared parameter here -- FastAPI drops it.
-
-    Asserts the *contract*, not just that the request doesn't error: a
-    species that would never match ``smiles=DOES_NOT_EXIST`` on
-    ``/search`` still shows up here, because browse never reads that
-    parameter at all.
-    """
+def test_get_refuses_identifier_query_params_it_does_not_declare(client, db_session):
+    """``smiles=`` is not a declared parameter here, so it is refused rather than dropped."""
     species = make_species(
         db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("APIBRIGN")
     )
@@ -49,13 +43,9 @@ def test_get_ignores_identifier_query_params_it_does_not_declare(client, db_sess
         "/api/v1/scientific/species/browse?smiles=THIS_SMILES_MATCHES_NOTHING"
     )
 
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    matching = [r for r in body["records"] if r["species_ref"] == species.public_ref]
-    assert len(matching) == 1
-    # And the ignored parameter must not even echo back as a filter --
-    # there is no field on SpeciesBrowseRequest to have carried it.
-    assert "smiles" not in body["request"]["filter"]
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["code"] == "unknown_query_parameter"
+    assert "smiles" in resp.json()["detail"]
 
 
 def test_species_ref_and_entry_ref_on_the_wire_are_bound_to_their_own_row(

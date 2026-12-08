@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.common import ReactionOrientationQuery, RecordReviewStatus
 from app.schemas.reads.removed_parameters import REACTIONS as _REMOVED_PARAMETERS
-from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_reactions import (
     ReactionMatchMode,
     ReactionSearchRequest,
@@ -25,9 +25,12 @@ from app.services.scientific_read.reactions import search_reactions
 router = APIRouter(route_class=ServerFaultRoute, prefix="/reactions")
 
 
-@router.get("/search", response_model=ScientificReactionSearchResponse)
+@router.get(
+    "/search",
+    response_model=ScientificReactionSearchResponse,
+    dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))],
+)
 def reaction_search_get(
-    http_request: Request,
     session: Session = Depends(get_db),
     reactants: list[str] | None = Query(None),
     products: list[str] | None = Query(None),
@@ -65,7 +68,6 @@ def reaction_search_get(
     leaves the product side unconstrained. ``match=exact`` asks for precisely
     one equation, both sides, counts included.
     """
-    reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     request = caller_input(
         ReactionSearchRequest,
         reactants=reactants or [],

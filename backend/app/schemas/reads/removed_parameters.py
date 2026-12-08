@@ -15,7 +15,7 @@ Two kinds:
   refusal names the new spelling. ``direction`` on the reaction searches is one: it chose how a reaction entry is
   written relative to the query, which is ``orientation``; forward and reverse are words for a rate.
 
-The same table guards a GET route (``reject_removed_query_params``, which looks at the raw query string) and a POST
+The same table guards a GET route (``removed_query_guard``, which looks at the raw query string) and a POST
 body (``RemovedParameters.guard_body``, a Pydantic ``mode="before"`` validator), so the two entry points cannot
 disagree about what is gone.
 """
@@ -91,11 +91,6 @@ class RemovedParameters:
         if isinstance(data, Mapping):
             self.check(data.keys())
         return data
-
-
-def reject_removed_query_params(request: Any, spec: RemovedParameters) -> None:
-    """Refuse a removed parameter on a GET route. ``request`` is the Starlette ``Request``."""
-    spec.check(request.query_params.keys())
 
 
 THERMO = RemovedParameters(

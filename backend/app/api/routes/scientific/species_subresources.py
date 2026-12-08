@@ -30,11 +30,12 @@ a public ref of the form ``spe_…`` (the template name stays
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     SEARCH_SCOPE,
     STATMECH_RECORD_SECTIONS,
@@ -48,7 +49,6 @@ from app.api.server_faults import ServerFaultRoute
 from app.db.models.common import RecordReviewStatus
 from app.schemas.reads.removed_parameters import STATMECH as _STATMECH_REMOVED
 from app.schemas.reads.removed_parameters import TRANSPORT as _TRANSPORT_REMOVED
-from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_observation import (
     ScientificSpeciesObservationsResponse,
 )
@@ -78,10 +78,9 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/species-entries")
 @router.get(
     "/{species_entry_id}/statmech",
     response_model=ScientificStatmechSearchResponse,
-    dependencies=[Depends(refuse_check_inputs)],
+    dependencies=[Depends(removed_query_guard(_STATMECH_REMOVED)), Depends(refuse_check_inputs)],
 )
 def species_statmech(
-    http_request: Request,
     species_entry_id: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
     min_review_status: RecordReviewStatus | None = Query(None),
@@ -109,7 +108,6 @@ def species_statmech(
     ``collapse`` and ``selection_policy`` are refused (422), and
     ``POST /statmech/select`` answers "give me one".
     """
-    reject_removed_query_params(http_request, _STATMECH_REMOVED)
     resolved_species_entry_id = resolve_species_entry_handle(
         session, species_entry_id
     )
@@ -140,10 +138,9 @@ def species_statmech(
 @router.get(
     "/{species_entry_id}/transport",
     response_model=ScientificTransportSearchResponse,
-    dependencies=[Depends(refuse_check_inputs)],
+    dependencies=[Depends(removed_query_guard(_TRANSPORT_REMOVED)), Depends(refuse_check_inputs)],
 )
 def species_transport(
-    http_request: Request,
     species_entry_id: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
     min_review_status: RecordReviewStatus | None = Query(None),
@@ -171,7 +168,6 @@ def species_transport(
     ``collapse`` and ``selection_policy`` are refused (422). There is no
     transport select endpoint yet.
     """
-    reject_removed_query_params(http_request, _TRANSPORT_REMOVED)
     resolved_species_entry_id = resolve_species_entry_handle(
         session, species_entry_id
     )

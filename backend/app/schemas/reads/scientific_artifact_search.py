@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.models.common import (
     ArtifactKind,
@@ -136,6 +136,8 @@ class ScientificArtifactSearchRequest(BaseModel):
     pure pagination / include / review knobs are rejected with 422
     ``missing_filter`` to avoid accidental public table scans.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     # --- artifact filters ------------------------------------------------
     artifact_kind: ArtifactKind | None = None

@@ -22,11 +22,12 @@ for the full contract.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     ANYWHERE_SCOPE,
     SPECIES_BROWSE_SECTIONS,
@@ -40,7 +41,6 @@ from app.db.models.common import (
     StationaryPointKind,
 )
 from app.schemas.reads.removed_parameters import SPECIES as _REMOVED_PARAMETERS
-from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_species import (
     ElementMatchMode,
     ScientificSpeciesBrowseResponse,
@@ -55,9 +55,12 @@ from app.services.scientific_read.species import browse_species
 router = APIRouter(route_class=ServerFaultRoute, prefix="/species")
 
 
-@router.get("/browse", response_model=ScientificSpeciesBrowseResponse)
+@router.get(
+    "/browse",
+    response_model=ScientificSpeciesBrowseResponse,
+    dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))],
+)
 def species_browse(
-    http_request: Request,
     session: Session = Depends(get_db),
     formula: str | None = Query(None),
     charge: int | None = Query(None),
@@ -207,7 +210,6 @@ def species_browse(
     rejected with 422 (``client_sort_not_supported``), matching the
     sibling endpoint.
     """
-    reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     request = caller_input(
         SpeciesBrowseRequest,
         formula=formula,

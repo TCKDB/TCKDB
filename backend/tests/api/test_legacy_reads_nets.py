@@ -126,6 +126,12 @@ def _exempt(path: str) -> bool:
     return any(path == p or path.startswith(p + "/") for p in EXEMPT_PREFIXES)
 
 
+def _declared(route, **params):
+    """The ``params`` the route declares: a GET refuses a key its operation does not declare."""
+    names = {q.name for q in get_flat_dependant(route.dependant).query_params}
+    return {k: v for k, v in params.items() if k in names}
+
+
 def _legacy(routes):
     return [r for r in routes if not _exempt(r.path)]
 
@@ -441,7 +447,7 @@ def test_no_legacy_payload_names_a_record_below_the_floor(routes, client, db_ses
             required_query = [q.name for q in route.dependant.query_params if q.field_info.is_required()]
             if not ok or required_query:
                 continue
-            response = client.get(path, params={"profile": "curated", "limit": 200})
+            response = client.get(path, params=_declared(route, profile="curated", limit=200))
             if response.status_code != 200:
                 continue
             called += 1
@@ -487,7 +493,9 @@ def test_every_legacy_list_serves_id_ascending_as_it_echoes(routes, client, db_s
     assert len(lists) >= 17, [r.path for r in lists]
     served_more_than_one = 0
     for route in lists:
-        body = client.get(route.path, params={"limit": 200, "include_rejected": "true", "include_deprecated": "true"}).json()
+        body = client.get(
+            route.path, params=_declared(route, limit=200, include_rejected="true", include_deprecated="true")
+        ).json()
         assert [(k["key"], k["direction"]) for k in body["order"]["keys"]] == [("id", "asc")], route.path
         ids = [item["id"] for item in body["items"]]
         assert ids == sorted(ids), (route.path, ids)

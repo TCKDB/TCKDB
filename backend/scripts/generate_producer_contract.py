@@ -147,6 +147,7 @@ from tckdb_schemas.producer_rule import is_producer_rule  # noqa: E402
 
 from app.api.app import create_app  # noqa: E402
 from app.api.code_catalogue import CATALOGUE, ApiCode, Shape  # noqa: E402
+from app.api.query_parameters import dependency_applies_to  # noqa: E402
 from app.db.models.common import AppUserRole  # noqa: E402
 from app.scientific_checks import DatabaseConstraint, PythonCheck, ScientificCheck  # noqa: E402
 from app.scientific_checks.declarations import register  # noqa: E402
@@ -514,7 +515,9 @@ def classify_route(route: APIRoute) -> RouteInfo:
     that left it out.
     """
     deps = _walk_dependencies(route.dependant)
-    callables = tuple(dep.call for dep in deps if dep.call is not None)
+    callables = tuple(
+        dep.call for dep in deps if dep.call is not None and dependency_applies_to(dep.call, route.methods)
+    )
     names = frozenset(getattr(call, "__name__", "") for call in callables)
     bodies = tuple(bp.field_info.annotation for bp in route.dependant.body_params)
     method = ",".join(sorted(route.methods & WRITE_METHODS)) or ",".join(sorted(route.methods))

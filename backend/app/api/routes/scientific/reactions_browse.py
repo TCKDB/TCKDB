@@ -31,18 +31,18 @@ that sibling's file.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery
+from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.common import ReactionOrientationQuery, RecordReviewStatus
 from app.schemas.reads._field_bounds import (
     MAX_PARTICIPANTS_PER_REACTION as _MAX_PARTICIPANTS_PER_REACTION,
 )
 from app.schemas.reads.removed_parameters import REACTIONS as _REMOVED_PARAMETERS
-from app.schemas.reads.removed_parameters import reject_removed_query_params
 from app.schemas.reads.scientific_reactions import (
     ReactionsBrowseRequest,
     ScientificReactionSearchResponse,
@@ -69,9 +69,12 @@ def _drop_blank_smiles(values: list[str] | None) -> list[str]:
     return [v for v in values if v.strip()]
 
 
-@router.get("/browse", response_model=ScientificReactionSearchResponse)
+@router.get(
+    "/browse",
+    response_model=ScientificReactionSearchResponse,
+    dependencies=[Depends(removed_query_guard(_REMOVED_PARAMETERS))],
+)
 def scientific_reactions_browse(
-    http_request: Request,
     session: Session = Depends(get_db),
     family: str | None = Query(
         None,
@@ -174,7 +177,6 @@ def scientific_reactions_browse(
     ``orientation`` defaults to ``as_queried`` when a side is given; ``entry_orientation`` on each record reports how
     the entry is written relative to the query, and is null when the query names neither side.
     """
-    reject_removed_query_params(http_request, _REMOVED_PARAMETERS)
     request = caller_input(
         ReactionsBrowseRequest,
         family=family,
