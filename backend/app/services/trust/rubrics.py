@@ -1840,7 +1840,7 @@ COMPUTED_CALCULATION: EvidenceRubric = EvidenceRubric(
 
 COMPUTED_KINETICS: EvidenceRubric = EvidenceRubric(
     name="computed_kinetics",
-    version=3,
+    version=2,
     record_type="kinetics",
     checks=(
         EvidenceCheckSpec(
@@ -3125,7 +3125,7 @@ def _check_ts_review_not_rejected_or_deprecated_if_applicable(
 # entry that declares a target.
 COMPUTED_TRANSITION_STATE: EvidenceRubric = EvidenceRubric(
     name="computed_transition_state",
-    version=4,
+    version=3,
     record_type="transition_state_entry",
     checks=(
         EvidenceCheckSpec(

@@ -7,7 +7,7 @@
       "2": "c92cdf7954281a6c6bc396fc5a88cd0ea0d2bf0f03028b06923f412ccd359843"
     },
     "computed_kinetics": {
-      "3": "700f4d4ceb2cc87b6e6fa9617118764126a185e0900022c4d7e4be9749185a7c"
+      "2": "700f4d4ceb2cc87b6e6fa9617118764126a185e0900022c4d7e4be9749185a7c"
     },
     "computed_statmech": {
       "2": "12ed4d03ef4e72b1c23c1df605108d3f19948468175535410dbeb12b76e5aa5c"
@@ -16,7 +16,7 @@
       "2": "246d88074d68bd456a743bb8beeefd3a49ee14d1d2a08e548ae7700a37aebca7"
     },
     "computed_transition_state": {
-      "4": "e7f9455036cf48967fc6b1198b4f12407f8d3cf016b56f8a52ab6f780dcab3e8"
+      "3": "e7f9455036cf48967fc6b1198b4f12407f8d3cf016b56f8a52ab6f780dcab3e8"
     },
     "computed_transport": {
       "2": "68b38aaf3830d666acc3572322005521fb0fb602d5132ae6f2efc107efc33c52"
@@ -802,6 +802,16 @@
       "name": "tckdb_reproducibility_ts_statmech",
       "version": 1,
       "reason": "Verification passes the stored artifact's own byte count as its limit, so the raised upload cap decides no outcome."
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "The reference-tier wall adds a read-time population filter and withholds links to reference-tier records; no check or grade of a calculation-backed record changes, and stored assessments are made with the wall off."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "The reference-tier wall adds a read-time population filter and withholds links to reference-tier records; no check or grade of a calculation-backed record changes, and stored assessments are made with the wall off."
     }
   ]
 }

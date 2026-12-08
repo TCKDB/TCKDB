@@ -187,6 +187,15 @@ def pytest_runtest_teardown(item) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _forget_backing_added_by_earlier_tests():
+    """Row ids repeat across rolled-back tests, so the calculations a factory added to a record must not outlive its test."""
+    from tests.services.scientific_read._backing import ADDED
+
+    ADDED.clear()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_warning_breaks_the_message_rule():
     """Fail the test that built a warning whose message or context broke the rule, even if a producer swallowed it."""
     warning_context_observer.drain()
