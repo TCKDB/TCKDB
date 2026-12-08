@@ -366,6 +366,11 @@
     grid-column: 1 / -1;
 }
 
+/* A note on its own full-width row: a `dd` with no `dt` before it, inside a `.kv-list--wide` div. */
+.kv-list dd.kv-list-note {
+    margin: 0;
+}
+
 /* ---------------------------------------------------------------------
  * Pill -- `.value-pill` is the site-wide convention for a categorical,
  * bounded-vocabulary value (entry kind, electronic state, review status,
