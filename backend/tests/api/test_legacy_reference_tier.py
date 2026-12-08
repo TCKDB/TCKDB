@@ -70,3 +70,31 @@ def test_a_fit_of_a_reference_solve_is_not_listed_under_its_channel(client, db_s
     solves = {row["solve_id"] for row in body}
     assert world.records["nsolve_s"].id in solves
     assert world.records["nsolve_r"].id not in solves
+
+
+def test_a_legacy_answer_that_returns_a_reference_record_fails_closed(db_session):
+    """Kills: removing the boundary check in the legacy response walk."""
+    import dataclasses
+
+    from app.api.routes import _legacy_reads
+    from app.schemas.entities.thermo import ThermoRead
+    from app.services.scientific_read import ref_guard
+    from app.services.scientific_read.profile import (
+        EXPLORATORY,
+        reset_current_read_profile,
+        set_current_read_profile,
+    )
+    from app.services.scientific_read.ref_guard import ReferenceSubjectShown
+
+    world = build_reference_world(db_session)
+    profile_token = set_current_read_profile(dataclasses.replace(EXPLORATORY, reference_wall=True))
+    context_token = ref_guard.set_ref_guard_context(
+        ref_guard.RefGuardContext(session=db_session, route_path="/api/v1/thermo")
+    )
+    try:
+        _legacy_reads._refuse_reference_subjects(db_session, [ThermoRead.model_validate(world.records["thm_s"])])
+        with pytest.raises(ReferenceSubjectShown):
+            _legacy_reads._refuse_reference_subjects(db_session, [ThermoRead.model_validate(world.records["thm_r"])])
+    finally:
+        ref_guard.reset_ref_guard_context(context_token)
+        reset_current_read_profile(profile_token)
