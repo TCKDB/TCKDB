@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A rate-limited browser request can read its 429 (Unreleased)
+
+- CORS now wraps the rate limiter: a 429 carries the CORS headers and exposes `Retry-After`, and a CORS preflight is answered without spending a rate-limit budget.
+- The cost test for a record of many large distinct geometries counts operations instead of timing them.
+- API messages, route descriptions and glossary terms say "immutable" instead of "frozen" for releases, manifests and approved-calculation artifacts. The codes `manifest_already_frozen`, `manifest_not_frozen` and `release_not_frozen` are unchanged.
+- No migration and no new environment variable.
+
 ## A dative acceptor whose hydrogens change is refused, and the donor advice reads (Unreleased)
 
 - New refusal code `species_smiles_dative_acceptor_hydrogens` (422): a SMILES whose dative bond has an unbracketed acceptor with a different hydrogen count than it has without the bond is refused in a deposited species, entry or transition-state SMILES. SMILES TCKDB stored are never re-checked. `N->B` reads as `H3N->BH2`, not ammonia borane. The message points at a charge-separated spelling (`[NH3+][BH3-]`) or, where the acceptor really has the count shown, a bracketed acceptor; `context` holds `acceptor_element`, `acceptor_hydrogens` and `acceptor_hydrogens_without_dative`. A dative `N->O` is unchanged: it is stored as the charge-separated N-oxide. A bracketed acceptor (`N->[BH2]`) is accepted; RDKit stores it as `B<-N`, which a depositor writing it is refused for, like `N->B`.
