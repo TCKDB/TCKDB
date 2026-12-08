@@ -14,7 +14,7 @@
        however wide the page is. */
     --measure-note: 44rem;
     --measure-prose: 40rem; }
-* { box-sizing: border-box; } body { margin: 0; min-width: 320px; background: var(--page-bg); } a { color: inherit; text-decoration: none; } button, input { font: inherit; }
+* { box-sizing: border-box; } body { margin: 0; background: var(--page-bg); } a { color: inherit; text-decoration: none; } button, input { font: inherit; }
 
 /* `code`, `pre`, `kbd` and `samp` use the mono face rather than the UA monospace fallback. */
 code, pre, kbd, samp { font-family: var(--mono); }

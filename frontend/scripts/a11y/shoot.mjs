@@ -2,7 +2,8 @@
 // Screenshots routes at true viewport widths through the DevTools protocol (a plain --window-size is clamped to 500 px).
 // Usage: node scripts/a11y/shoot.mjs --base http://127.0.0.1:4173 --out DIR [--prefix before_] [--zoom 1] [--chrome PATH] /route ...
 // A page taller than one tile is saved as _p1, _p2, ... Each shot waits for a non-loading `main h1`; a route that never gets one fails the run.
-// Pass: exactly one h1, and scrollWidth <= viewport width at 720 and below with no element sticking out of its scroll container.
+// Pass: exactly one h1, and no sideways scroll (scrollWidth <= clientWidth) at 720 and below with no element sticking out of its scroll container.
+// The 320-desktop viewport is a desktop window at 400% zoom: not mobile, with a real scrollbar taking part of the 320 px.
 import { spawn } from "node:child_process"
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -13,6 +14,7 @@ const VIEWPORTS = [
     { name: "1440-dark", width: 1440, height: 900, scheme: "dark" },
     { name: "390", width: 390, height: 844, scheme: "light" },
     { name: "320", width: 320, height: 640, scheme: "light" },
+    { name: "320-desktop", width: 320, height: 640, scheme: "light", mobile: false },
 ]
 // 200% browser zoom at 1440 leaves a 720 px layout viewport; `--zoom 1` adds it.
 const ZOOM_VIEWPORT = { name: "1440-zoom200", width: 720, height: 450, scheme: "light" }
@@ -59,7 +61,7 @@ const OVERFLOW_PROBE = `(() => {
 const profile = mkdtempSync(join(tmpdir(), "shoot-"))
 const chrome = spawn(options.chrome, [
     "--headless=new", `--remote-debugging-port=${options.port}`, `--user-data-dir=${profile}`,
-    "--no-first-run", "--disable-gpu", "--hide-scrollbars", "about:blank",
+    "--no-first-run", "--disable-gpu", "about:blank",
 ], { stdio: "ignore" })
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -117,7 +119,7 @@ try {
     await call("Page.enable")
     for (const route of routes) {
         for (const vp of viewports) {
-            await call("Emulation.setDeviceMetricsOverride", { width: vp.width, height: vp.height, deviceScaleFactor: 1, mobile: vp.width < 500 })
+            await call("Emulation.setDeviceMetricsOverride", { width: vp.width, height: vp.height, deviceScaleFactor: 1, mobile: vp.mobile ?? vp.width < 500 })
             await call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: vp.scheme }] })
             await call("Page.navigate", { url: options.base + route })
             const ready = await waitForReady(call, Number(options.timeout))
@@ -144,10 +146,10 @@ try {
                 files.push(file)
             }
             const narrow = vp.width <= 720
-            const ok = probe.h1Count === 1 && (!narrow || (probe.scrollWidth <= vp.width && probe.offenders.length === 0))
+            const ok = probe.h1Count === 1 && (!narrow || (probe.scrollWidth <= probe.clientWidth && probe.offenders.length === 0))
             if (!ok) failed = true
             report.push({ route, viewport: vp.name, files, ...probe, pass: ok })
-            console.log(`${ok ? "ok  " : "FAIL"} ${route} @${vp.name} scrollWidth=${probe.scrollWidth} offenders=${probe.offenders.length} h1=${probe.h1Count}`)
+            console.log(`${ok ? "ok  " : "FAIL"} ${route} @${vp.name} scrollWidth=${probe.scrollWidth} clientWidth=${probe.clientWidth} offenders=${probe.offenders.length} h1=${probe.h1Count}`)
         }
     }
     cdp.close()

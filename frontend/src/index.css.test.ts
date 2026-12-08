@@ -268,3 +268,17 @@ describe(".unit inherits its size from context rather than shrinking below it (i
         expect(rule).not.toMatch(/\.92em/)
     })
 })
+
+describe("the page never forces a width wider than the viewport (320 px reflow)", () => {
+    it("gives body no min-width: a fixed floor overflows once a scrollbar takes part of a 320 px window", () => {
+        expect(extractRule(stripComments(css), "body")).not.toMatch(/min-width/)
+    })
+
+    it("hides no horizontal overflow on html or body, so overflow elsewhere stays visible to the checks", () => {
+        const source = stripComments(css)
+        for (const selector of ["html", "body"]) {
+            const match = new RegExp(`(^|[},\\s])${selector}\\s*\\{([^}]*)\\}`).exec(source)
+            if (match) expect(match[2]).not.toMatch(/overflow(-x)?:\s*(hidden|clip)/)
+        }
+    })
+})
