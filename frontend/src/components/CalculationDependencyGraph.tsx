@@ -320,7 +320,7 @@ function DependencyGraphNode({ node, words, centreLinked, centreSubject }: {
                             {content}
                         </Link>
                     )
-                    : content}
+                    : <g aria-hidden="true">{content}</g>}
                 {/* A SEPARATE link from the calc link above -- an SVG `<a>`
                     cannot nest inside another, and this answers a
                     different question (WHOSE, not WHICH) with a

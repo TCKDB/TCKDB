@@ -65,6 +65,10 @@ describe("the produced and used-by links are at least 24px tall", () => {
         expect(rule()).toMatch(/display:\s*inline-block/)
     })
 
+    it("aligns to the top so a wrapped link keeps its list marker on the first line", () => {
+        expect(rule()).toMatch(/vertical-align:\s*top/)
+    })
+
     it("declares min-height of 1.5rem or more", () => {
         const match = /min-height:\s*([\d.]+)rem/.exec(rule())
         expect(match).not.toBeNull()

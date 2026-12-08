@@ -95,6 +95,14 @@ describe("CalculationDependencyGraph — nodes", () => {
         expect(within(centreNode).queryByText("calc_own_ref")).toBeNull()
     })
 
+    it("hides the centre node's text from assistive tech when the centre is not a link", () => {
+        renderGraph([
+            { role: "optimized_from", direction: "child", parent_calculation_ref: "calc_opt_parent", child_calculation_ref: "calc_own_ref" },
+        ], "calc_own_ref", "freq", false)
+        const centreNode = screen.getByTestId("dep-node-centre-calc_own_ref")
+        expect(within(centreNode).getByText("This calculation").closest("[aria-hidden='true']")).not.toBeNull()
+    })
+
     it("links every parent/child node to /calculations/<ref>", () => {
         renderGraph([
             { role: "optimized_from", direction: "child", parent_calculation_ref: "calc_opt_parent", child_calculation_ref: "calc_own_ref" },

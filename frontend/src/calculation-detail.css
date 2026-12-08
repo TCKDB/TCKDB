@@ -144,6 +144,7 @@
 .produced-list a,
 .used-by-list a {
     display: inline-block;
+    vertical-align: top;
     min-height: 1.5rem;
     line-height: 1.5rem;
 }

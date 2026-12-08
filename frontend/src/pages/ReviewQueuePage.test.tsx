@@ -3,7 +3,7 @@ import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter, useLocation } from "react-router-dom"
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom"
 import ReviewQueuePage from "./ReviewQueuePage"
 import { ADVERSARIAL, expectNoAdversarialText, expectNoDepositorText, expectPlanted, plantSentinels, setAt } from "../test/depositorSentinel"
 import { AuthProvider } from "../components/AuthProvider"
@@ -1454,7 +1454,13 @@ describe("the filter control", () => {
 describe("the status filter follows the address", () => {
     function renderAt(search: string) {
         function Where() {
-            return <p data-testid="where">{useLocation().search}</p>
+            const navigate = useNavigate()
+            return (
+                <>
+                    <p data-testid="where">{useLocation().search}</p>
+                    <button type="button" onClick={() => navigate(-1)}>history back</button>
+                </>
+            )
         }
         return render(
             <AuthProvider>
@@ -1514,6 +1520,9 @@ describe("the status filter follows the address", () => {
 
         await user.selectOptions(screen.getByLabelText("Showing"), "approved")
         await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("?submission=7&status=approved"))
+        // A pushed entry would let Back return to the earlier address; a replaced one leaves nothing to go back to.
+        await user.click(screen.getByRole("button", { name: "history back" }))
+        expect(screen.getByTestId("where")).toHaveTextContent("?submission=7&status=approved")
 
         await user.selectOptions(screen.getByLabelText("Showing"), "not_reviewed")
         await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\?submission=7$/))
