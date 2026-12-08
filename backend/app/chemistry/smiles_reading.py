@@ -3,8 +3,9 @@
 RDKit's default reading removes hydrogens before it checks the text, so a charge, a dative or a double bond
 written on a hydrogen can vanish: ``C[H+]`` reads as methane. :func:`mol_from_smiles` reads the text the default
 way and refuses it when a second reading that keeps its hydrogens shows the default one lost something. It also
-refuses a dative bond donated by a hydrogen with no lone pair, and an isotopically labelled hydrogen whose
-isotope-free form (the one a species row stores) would be read with something lost.
+refuses a dative bond donated by a hydrogen with no lone pair, a dative bond whose unbracketed acceptor loses
+implicit hydrogens to it, and an isotopically labelled hydrogen whose isotope-free form (the one a species row
+stores) would be read with something lost.
 """
 
 from __future__ import annotations
@@ -22,6 +23,9 @@ W_SMILES_HYDROGEN_FOLDED = "species_smiles_hydrogen_folded"
 
 #: Raised when a dative bond's donor is a hydrogen atom with no lone pair (formal charge 0 or above).
 W_SMILES_HYDROGEN_DATIVE_DONOR = "species_smiles_hydrogen_dative_donor"
+
+#: Raised when an unbracketed dative acceptor has fewer hydrogens than it has without the dative bond.
+W_SMILES_DATIVE_ACCEPTOR_HYDROGENS = "species_smiles_dative_acceptor_hydrogens"
 
 _CACHE_SIZE = 4096
 
@@ -145,6 +149,43 @@ def _hydrogen_donor_charges(mol: Chem.Mol) -> list[int]:
     )
 
 
+def is_n_oxide_dative(bond: Chem.Bond) -> bool:
+    """Whether *bond* is a dative bond from a nitrogen to an oxygen, the N-oxide spelling read as ``[N+][O-]``."""
+
+    return (
+        bond.GetBondType() == Chem.BondType.DATIVE
+        and bond.GetBeginAtom().GetAtomicNum() == 7
+        and bond.GetEndAtom().GetAtomicNum() == 8
+    )
+
+
+def _acceptor_hydrogen_loss(mol: Chem.Mol) -> tuple[str, int, int] | None:
+    """The first unbracketed dative acceptor whose hydrogens depend on the bond, as ``(element, with, without)``.
+
+    RDKit counts a dative bond toward the acceptor's valence, so an acceptor written without brackets gets fewer
+    implicit hydrogens than it has without the bond. An N-oxide's oxygen is exempt: it is stored as ``[N+][O-]``.
+    """
+
+    dative = [bond for bond in mol.GetBonds() if bond.GetBondType() == Chem.BondType.DATIVE]
+    acceptors = sorted(
+        {bond.GetEndAtomIdx() for bond in dative if not is_n_oxide_dative(bond) and not bond.GetEndAtom().GetNoImplicit()}
+    )
+    if not acceptors:
+        return None
+    bare = Chem.RWMol(mol)
+    for bond in sorted(dative, key=lambda b: b.GetIdx(), reverse=True):
+        bare.RemoveBond(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx())
+    for atom in bare.GetAtoms():
+        atom.UpdatePropertyCache(strict=False)
+    for idx in acceptors:
+        acceptor = mol.GetAtomWithIdx(idx)
+        have = acceptor.GetTotalNumHs(includeNeighbors=True)
+        without = bare.GetAtomWithIdx(idx).GetTotalNumHs(includeNeighbors=True)
+        if have != without:
+            return acceptor.GetSymbol(), have, without
+    return None
+
+
 _BOND_PHRASES = {"aromatic": "an aromatic", "dative": "a dative", "double": "a double", "triple": "a triple"}
 
 
@@ -190,7 +231,10 @@ def mol_from_smiles(smiles: str) -> Chem.Mol | None:
         true, when removing the hydrogen isotope labels does. The context holds ``readable_with_hydrogens``,
         ``hydrogen_charges``, ``hydrogen_bonds``, ``hydrogen_atoms_dropped`` and ``isotope_blind``.
         ``species_smiles_hydrogen_dative_donor`` when a hydrogen with charge 0 or above donates a dative bond; the
-        context holds ``hydrogen_donor_charges``. The text is never echoed.
+        context holds ``hydrogen_donor_charges``. ``species_smiles_dative_acceptor_hydrogens`` when an unbracketed
+        dative acceptor other than an N-oxide oxygen has a different hydrogen count without the bond; the context
+        holds ``acceptor_element``, ``acceptor_hydrogens`` and ``acceptor_hydrogens_without_dative``. The text is
+        never echoed.
     """
 
     mol = Chem.MolFromSmiles(smiles)
@@ -207,6 +251,22 @@ def mol_from_smiles(smiles: str) -> Chem.Mol | None:
             "pair to donate. Leave that hydrogen's contact with the acceptor out of the SMILES and let the geometry "
             "record it; where that contact is the only link, the SMILES has two parts joined by a dot.",
             context={"hydrogen_donor_charges": donors},
+            message_prefix=False,
+        )
+    loss = _acceptor_hydrogen_loss(mol)
+    if loss is not None:
+        element, have, without = loss
+        raise CodedValueError(
+            W_SMILES_DATIVE_ACCEPTOR_HYDROGENS,
+            f"The acceptor of a dative bond, an unbracketed {element} atom, reads with {have} hydrogens, not the "
+            f"{without} it has without that bond: RDKit counts a dative bond toward the acceptor's valence. Write "
+            "the bond as a single bond with the charges stated, as in [NH3+][BH3-] for ammonia borane, or write "
+            "the acceptor in brackets with its hydrogens and charge stated.",
+            context={
+                "acceptor_element": element,
+                "acceptor_hydrogens": have,
+                "acceptor_hydrogens_without_dative": without,
+            },
             message_prefix=False,
         )
     if any(atom.GetAtomicNum() == 1 and atom.GetIsotope() for atom in mol.GetAtoms()):

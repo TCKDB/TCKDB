@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## A dative acceptor that loses hydrogens is refused, and the donor advice reads (Unreleased)
+
+- New refusal code `species_smiles_dative_acceptor_hydrogens` (422): a SMILES whose dative bond has an unbracketed acceptor with a different hydrogen count than it has without the bond is refused where the text becomes a molecule. `N->B` reads as `H3N->BH2`, not ammonia borane. The message points at a charge-separated spelling (`[NH3+][BH3-]`) or a bracketed acceptor; `context` holds `acceptor_element`, `acceptor_hydrogens` and `acceptor_hydrogens_without_dative`. A dative `N->O` is unchanged: it is stored as the charge-separated N-oxide. Bracketed acceptors are unaffected.
+- `species_smiles_hydrogen_dative_donor` still refuses a hydrogen donating a dative bond; its message now advises leaving that contact out of the SMILES, since a hydrogen cannot be written with a second single bond.
+- `tckdb-schemas` 0.207.1 and `tckdb-client` 0.253.0 (`RejectionCode.SPECIES_SMILES_DATIVE_ACCEPTOR_HYDROGENS`). No migration and no new environment variable.
+
 ## The backup unit dumps as the database administrator (Unreleased)
 
 - `examples/deployment/systemd/tckdb-backup.service` loads `/opt/tckdb/.env.db-admin` and runs `pg_dump` as its `DB_ADMIN_USER`, as `tckdb_backup.sh` does, so the nightly dump does not depend on the runtime role's grants. The dump is unchanged in content.

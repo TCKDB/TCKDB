@@ -2698,12 +2698,24 @@ CATALOGUE: tuple[ApiCode, ...] = (
     ApiCode("species_smiles_charge_mismatch", 422, Surface.coded_exception,
             "backend/app/chemistry/species.py",
             shape=Shape.relationship),
+    ApiCode("species_smiles_dative_acceptor_hydrogens", 422, Surface.coded_exception,
+            "backend/app/chemistry/smiles_reading.py",
+            shape=Shape.relationship,
+            note=(
+                "Raised where a depositor's SMILES text becomes a molecule when the acceptor of a dative bond is "
+                "written without brackets and its hydrogen count differs from the reading without the bond, since "
+                "RDKit counts a dative bond toward the acceptor's valence. A dative N->O is exempt: it is stored "
+                "as [N+][O-]. context.acceptor_element, context.acceptor_hydrogens and "
+                "context.acceptor_hydrogens_without_dative describe the first such acceptor; the SMILES is never "
+                "echoed."
+            )),
     ApiCode("species_smiles_hydrogen_dative_donor", 422, Surface.coded_exception,
             "backend/app/chemistry/smiles_reading.py",
             shape=Shape.relationship,
             note=(
                 "Raised where a depositor's SMILES text becomes a molecule when a dative bond is donated by a "
-                "hydrogen with formal charge 0 or above, which has no lone pair; a hydride may donate. "
+                "hydrogen with formal charge 0 or above, which has no lone pair; a hydride may donate. The advice "
+                "is to leave that contact out of the SMILES. "
                 "context.hydrogen_donor_charges lists the donors' charges; the SMILES is never echoed."
             )),
     ApiCode("species_smiles_hydrogen_folded", 422, Surface.coded_exception,

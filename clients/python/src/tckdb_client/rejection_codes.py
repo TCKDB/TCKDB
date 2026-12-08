@@ -393,6 +393,7 @@ class RejectionCode(str, Enum):
     SPECIES_NAME_INVALID = "species_name_invalid"
     SPECIES_NAME_QUERY_INVALID = "species_name_query_invalid"
     SPECIES_SMILES_CHARGE_MISMATCH = "species_smiles_charge_mismatch"
+    SPECIES_SMILES_DATIVE_ACCEPTOR_HYDROGENS = "species_smiles_dative_acceptor_hydrogens"
     SPECIES_SMILES_HYDROGEN_DATIVE_DONOR = "species_smiles_hydrogen_dative_donor"
     SPECIES_SMILES_HYDROGEN_FOLDED = "species_smiles_hydrogen_folded"
     SPECIES_SMILES_INVALID = "species_smiles_invalid"
@@ -782,6 +783,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.SPECIES_NAME_INVALID,
         RejectionCode.SPECIES_NAME_QUERY_INVALID,
         RejectionCode.SPECIES_SMILES_CHARGE_MISMATCH,
+        RejectionCode.SPECIES_SMILES_DATIVE_ACCEPTOR_HYDROGENS,
         RejectionCode.SPECIES_SMILES_HYDROGEN_DATIVE_DONOR,
         RejectionCode.SPECIES_SMILES_HYDROGEN_FOLDED,
         RejectionCode.SPECIES_SMILES_INVALID,
@@ -1259,6 +1261,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.SPECIES_NAME_INVALID: frozenset({422}),
     RejectionCode.SPECIES_NAME_QUERY_INVALID: frozenset({422}),
     RejectionCode.SPECIES_SMILES_CHARGE_MISMATCH: frozenset({422}),
+    RejectionCode.SPECIES_SMILES_DATIVE_ACCEPTOR_HYDROGENS: frozenset({422}),
     RejectionCode.SPECIES_SMILES_HYDROGEN_DATIVE_DONOR: frozenset({422}),
     RejectionCode.SPECIES_SMILES_HYDROGEN_FOLDED: frozenset({422}),
     RejectionCode.SPECIES_SMILES_INVALID: frozenset({422}),

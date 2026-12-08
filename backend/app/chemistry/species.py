@@ -15,7 +15,7 @@ from app.chemistry.geometry import resolve_element_symbol
 from app.chemistry.identity_key import ELECTRON_IDENTITY_KEY, species_identity_key
 from app.chemistry.isotopes import normalize_isotope, validate_isotope
 from app.chemistry.resonance import resonance_representative
-from app.chemistry.smiles_reading import mol_from_smiles
+from app.chemistry.smiles_reading import is_n_oxide_dative, mol_from_smiles
 from app.db.models.common import MoleculeKind, StereoKind
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.scientific_checks import (
@@ -138,9 +138,7 @@ def _dative_n_oxides_as_charges(mol: Chem.Mol) -> Chem.Mol:
     dative = [
         b.GetIdx()
         for b in mol.GetBonds()
-        if b.GetBondType() == Chem.BondType.DATIVE
-        and b.GetBeginAtom().GetAtomicNum() == 7
-        and b.GetEndAtom().GetAtomicNum() == 8
+        if is_n_oxide_dative(b)
     ]
     if not dative:
         return mol

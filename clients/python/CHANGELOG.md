@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.253.0
+
+`RejectionCode` gains `SPECIES_SMILES_DATIVE_ACCEPTOR_HYDROGENS`. No client behaviour changed.
+
 ## 0.252.0
 
 The `tckdb-schemas` window moves to `>=0.204,<0.208`. `MAX_ARTIFACT_BYTES` is 64 MiB, the server cap; a file over it is refused when the payload is built. The reproducibility assessment parity entries use `{record_handle}`.
