@@ -405,7 +405,7 @@ function ThermoRecordBody({ record, idSuffix = "", showProvenance = true, refere
 
             <TemperatureCoverageBlock coverage={record.temperature_coverage ?? null} thermoRef={record.thermo_ref} idSuffix={idSuffix} />
             <ModelBlock record={record} idSuffix={idSuffix} />
-            <EvidenceCompletenessBlock completeness={record.evidence_completeness ?? null} thermoRef={record.thermo_ref} idSuffix={idSuffix} />
+            {!reference && <EvidenceCompletenessBlock completeness={record.evidence_completeness ?? null} thermoRef={record.thermo_ref} idSuffix={idSuffix} />}
             {/* Trust, reproducibility and warnings are this record's own; the group's shared body leaves them to
                 each individual card below. */}
             {showProvenance && !reference && <ThermoRecordEvidence record={record} idSuffix={idSuffix} />}

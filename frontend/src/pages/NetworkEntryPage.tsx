@@ -276,6 +276,7 @@ function NetworkReferenceTier({ networkRef, solvesTier }: { networkRef: string; 
             <ReferenceTier
                 section="solves"
                 label="Reference network solves"
+                caption="Solves"
                 tier={solvesTier}
                 listRef={networkRef}
                 load={loadNetworkSolvesReference}
@@ -287,6 +288,7 @@ function NetworkReferenceTier({ networkRef, solvesTier }: { networkRef: string; 
             <ReferenceTier
                 section="fits"
                 label="Reference network fits"
+                caption="Fits"
                 tier={fitsCount.status === "ready" ? fitsCount.record : null}
                 listRef={networkRef}
                 load={loadNetworkFitsReference}

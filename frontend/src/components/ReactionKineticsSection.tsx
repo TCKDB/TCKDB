@@ -324,10 +324,12 @@ function KineticsRecordBody({ record, participants, calculationsByRef, dependenc
                 <div><dt>Literature</dt><dd>{record.provenance.literature ? <LiteratureCitation literature={record.provenance.literature} /> : <span className="record-identity-absent-inline">not recorded</span>}</dd></div>
             </dl>
 
-            <EvidenceChecklist
-                heading={`Evidence completeness — ${record.evidence_completeness.score} of ${record.evidence_completeness.max}`}
-                rows={evidenceRows}
-            />
+            {!reference && (
+                <EvidenceChecklist
+                    heading={`Evidence completeness — ${record.evidence_completeness.score} of ${record.evidence_completeness.max}`}
+                    rows={evidenceRows}
+                />
+            )}
 
             {record.provenance.network_kinetics_ref && (
                 <p className="note">

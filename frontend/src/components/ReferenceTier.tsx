@@ -61,11 +61,13 @@ const FAILURE_TEXT: Record<string, string> = {
  * `storage` is where the open state lives: the URL flag `?reference=<section>`, or local state.
  */
 export function ReferenceTier<T, I>({
-    section, label, tier, listRef, load, itemsOf, noun, nounPlural, storage = "url", heading = REFERENCE_HEADING, explanation = REFERENCE_EXPLANATION, children,
+    section, label, caption, tier, listRef, load, itemsOf, noun, nounPlural, storage = "url", heading = REFERENCE_HEADING, explanation = REFERENCE_EXPLANATION, children,
 }: {
     section: string
     /** Accessible name of the count line, e.g. "Reference thermo records". */
     label: string
+    /** A short visible name for the count line, for a page that shows more than one. */
+    caption?: string
     tier: ReferenceTierEcho | null | undefined
     listRef: string
     load: Loader<T>
@@ -88,6 +90,7 @@ export function ReferenceTier<T, I>({
     return (
         <>
             <div className="reference-count" role="group" aria-label={label}>
+                {caption && <span className="reference-count-caption" aria-hidden="true">{caption}</span>}
                 <p id={textId} aria-live="polite">{text}</p>
                 <button type="button" aria-expanded={expanded} aria-controls={blockId} aria-describedby={textId} onClick={toggle}>
                     {expanded ? "Hide" : "Show"}
