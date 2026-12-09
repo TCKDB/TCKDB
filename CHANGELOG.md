@@ -37,6 +37,12 @@ dataset must never require a code release.
 - Left to right position comes from which states the barriers connect and carries no meaning; the caption says so. A state with no deposited energy is named by its SMILES label in the caption and is not drawn. A state with an energy and no barrier sits in its own group. Neighbouring states are spaced further apart where that keeps one connector from crossing another or passing through a state, and where no spacing does, the caption says some connectors cross.
 - The axis states the energy zero and correction the deposit declares, in words, and a solve whose state energies mix scales is not drawn. A barrier is left off, with the reason, when it is on another scale, when its forward and reverse sides disagree by more than 0.05 kJ/mol, or when its channel or an end state is missing.
 - Bars link to the same states-table and channels-table rows as the map, can be focused with the keyboard, and the figure is named by its caption and described by the two tables. The diagram scrolls inside its own box on a narrow screen. It draws what the page already reads and makes no request.
+
+## Web UI names molecules by SMILES and says when an entry holds no data (Unreleased)
+
+- A molecule is named by its canonical SMILES in page titles, headings, breadcrumbs, browse rows, search results, reaction equations and schemes, record maps and the home example. The Hill formula appears only as a labelled "Formula" field on the molecule page; the browse "Formula" filter is unchanged. Long SMILES wrap instead of scrolling the page sideways.
+- A species entry that holds no shapes, records or calculations shows one notice at the top, "No data has been deposited for this molecule.", with the reaction entries that name it linked, and the empty "No ... recorded" lines are left out. An entry that holds only reference records is not called empty.
+- The species and van der Waals browse pages show "N entries with no data not shown" with a Show / Hide button. Show requests `include_without_data=true`, returns to the first page and keeps the switch in the page URL. Nothing shows when the count is 0.
 - No migration and no new environment variable. Frontend only.
 
 ## Web UI: reference records behind a Show toggle (Unreleased)
