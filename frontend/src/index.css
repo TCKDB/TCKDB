@@ -202,7 +202,6 @@ button:focus-visible, input:focus-visible, .search-results a:focus-visible { out
     display: block;
     color: var(--ink);
 }
-.search-result-link:hover .search-result-formula,
 .search-result-link:hover .species-face-smiles {
     color: var(--accent-700);
 }
@@ -222,19 +221,12 @@ button:focus-visible, input:focus-visible, .search-results a:focus-visible { out
     font-size: .95rem;
     color: var(--ink);
 }
-/* The parenthesised formula that follows the leading SMILES
-   (`species-face-formula`, from `SpeciesFace`) -- demoted from this
-   block's primary treatment now that SMILES leads. Also
-   the style for the rare no-SMILES fallback headline (`.search-result-
-   formula`, used directly there since there is no `SpeciesFace` wrapper
-   to scope into), where the formula is all there is. */
-.search-result-headline .species-face-formula,
-.search-result-formula {
+/* A name's SMILES beside it in the name suggestions (`NameLabel`). */
+.search-result-smiles {
     font: .82rem var(--mono);
     color: var(--muted);
     overflow-wrap: anywhere;
 }
-.search-result-formula-missing,
 .search-result-smiles-missing {
     font-size: .72rem;
     color: var(--faint);

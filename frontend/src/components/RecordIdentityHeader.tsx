@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import "../record-identity-header.css"
 import { CopyButton } from "./RefsDisclosure"
 import { RecordLink } from "./RecordLink"
+import { Formula } from "./Formula"
 import { SpeciesEntryLink } from "./SpeciesEntryLink"
 import { RecordGlyph, type RecordKind } from "./RecordGlyph"
 import { ReviewChip } from "./ReviewChip"
@@ -85,7 +86,7 @@ type OwnerProps =
 
 export function RecordIdentityHeader({
     kicker, pill, glyph, review, lede, title, subtitle, intro, guide,
-    identity, facets, submissionRef, explainTransitionStateIdentity = true, ownRef, ownFacts,
+    identity, facets, submissionRef, explainTransitionStateIdentity = true, ownRef, ownFacts, formulaFact = false,
 }: OwnerProps & {
     kicker: ReactNode
     pill?: ReactNode
@@ -120,6 +121,8 @@ export function RecordIdentityHeader({
      *  offer -- there is no record page this header serves that lacks
      *  one, so in practice every caller supplies it. */
     ownRef?: { label: string; value: string }
+    /** Shows the molecular formula as a labelled fact after the SMILES: only the molecule page does. */
+    formulaFact?: boolean
 }) {
     if (import.meta.env.DEV && lede && intro) {
         console.error("RecordIdentityHeader: pass either `lede` or `intro`, not both; only `lede` is shown.")
@@ -139,7 +142,7 @@ export function RecordIdentityHeader({
             {subtitle && <p className="t-value record-identity-subtitle">{subtitle}</p>}
             {lede ? <Lede>{lede}</Lede> : intro && <p className="t-body section-intro">{intro}</p>}
             {identity ? (
-                <IdentityTier identity={identity} explainTransitionStateIdentity={explainTransitionStateIdentity} ownRef={ownRef} />
+                <IdentityTier identity={identity} explainTransitionStateIdentity={explainTransitionStateIdentity} ownRef={ownRef} formulaFact={formulaFact} />
             ) : (
                 <dl className="kv-list record-identity-facts">
                     {ownRef && (
@@ -174,10 +177,12 @@ export function RecordIdentityHeader({
     )
 }
 
-function IdentityTier({ identity, explainTransitionStateIdentity, ownRef }: {
+function IdentityTier({ identity, explainTransitionStateIdentity, ownRef, formulaFact = false }: {
     identity: RecordIdentity
     explainTransitionStateIdentity: boolean
     ownRef?: { label: string; value: string }
+    /** Shows the molecular formula as a labelled fact after the SMILES: only the molecule page does. */
+    formulaFact?: boolean
 }) {
     // Rendered first, in every branch, unconditionally -- see
     // `RecordIdentityHeader`'s own docstring on `ownRef` for why this
@@ -223,33 +228,22 @@ function IdentityTier({ identity, explainTransitionStateIdentity, ownRef }: {
     if (identity.kind === "species_entry") {
         return (
             <div className="record-identity-known">
-                {/* No standalone formula paragraph here: every caller of this header already
-                    renders the same formula (or the canonical SMILES
-                    fallback) as the record's own `title`/h1 above, via
-                    `Formula`/`identity.formula` -- a second, large serif
-                    restatement of it here would duplicate the page's own title
-                    immediately beneath it. The full identity facts
-                    (SMILES, InChIKey, charge/multiplicity) render
-                    below. */}
+                {/* The formula is a labelled fact, shown only where `formulaFact` asks for it. */}
                 <dl className="kv-list record-identity-facts">
                     {ownRefFact}
                     <IdentityFact label="SMILES" copy={identity.canonicalSmiles}><code>{identity.canonicalSmiles}</code></IdentityFact>
+                    {formulaFact && identity.formula && <IdentityFact label="Formula"><Formula value={identity.formula} /></IdentityFact>}
                     <IdentityFact label="InChIKey" copy={identity.inchiKey}><code>{identity.inchiKey}</code></IdentityFact>
                     <IdentityFact label="Charge / multiplicity">
                         {chargeDisplay(identity.charge)} / {spinDisplay(identity.multiplicity)}
                     </IdentityFact>
                     {identity.speciesEntryRef && (
                         <IdentityFact label="Species entry">
-                            {/* Delegates to `SpeciesEntryLink` (`./SpeciesEntryLink.tsx`)
-                                rather than re-deriving the same link text here: the entry's own formula (the SAME
-                                `Formula` component the h1 uses, so subscripts match) when served,
-                                falling back to the words "Species entry". `species_entry_label` is never printed:
-                                it joins in depositor-typed parts (see
-                                `SpeciesEntryLink`). */}
+                            {/* Delegates to `SpeciesEntryLink` (`./SpeciesEntryLink.tsx`): the SMILES, or the words
+                                "Species entry". `species_entry_label` is never printed (see `SpeciesEntryLink`). */}
                             <SpeciesEntryLink
                                 speciesEntryRef={identity.speciesEntryRef}
                                 smiles={identity.canonicalSmiles}
-                                formula={identity.formula}
                                 facets={identity.facets}
                             />
                         </IdentityFact>

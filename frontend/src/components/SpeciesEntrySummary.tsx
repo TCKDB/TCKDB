@@ -6,7 +6,7 @@ import { stereoDescription } from "../domain/recordFacets"
 import { termSymbolSpoken } from "../domain/electronicState"
 import { publicElectronicStateLabel, publicTermSymbol } from "../domain/publicText"
 import { entryLede } from "../domain/entryLede"
-import { Formula } from "./Formula"
+import { SpeciesFace } from "./Formula"
 import { RecordIdentityHeader } from "./RecordIdentityHeader"
 import { RefsDisclosure } from "./RefsDisclosure"
 
@@ -61,22 +61,12 @@ export function EntryIdentity({ entry }: { entry: SpeciesEntryProjection }) {
     // (display `stereo_label` NULL) is shown as that, not as "not distinguished".
     const stereo = stereoDescription(entry)
     return <header className="entry-hero">
-        {/* Deliberately NOT SMILES-leads-formula-in-brackets (the form used
-            everywhere else a species is shown): this h1
-            IS the species-entry record page's own title, one page's own
-            identity rather than two participants a reader could confuse.
-            `entry.canonicalSmiles` already renders two lines below, in
-            this same header's own identity block (`RecordIdentityHeader`'s
-            "SMILES" fact), so a long SMILES string in the h1 too would
-            only degrade the title (a 40-character SMILES reads badly as
-            a page heading) for no disambiguation this page did not
-            already have. */}
         <RecordIdentityHeader
             kicker="One version of a molecule"
             lede={entryLede(entry)}
             glyph="species-entry"
             review={entry.review.status}
-            title={entry.formula ? <Formula value={entry.formula} /> : entry.canonicalSmiles}
+            title={<SpeciesFace smiles={entry.canonicalSmiles} />}
             identity={identity}
             ownRef={{ label: "Entry ref", value: entry.species_entry_ref }}
         />
@@ -109,7 +99,7 @@ export function EntryIdentity({ entry }: { entry: SpeciesEntryProjection }) {
         </p>
         {/* Collapsed by default (see `RefsDisclosure`) -- nothing else on
             this page needs to distinguish two species entries at rest; the
-            formula/SMILES/InChIKey above already does that job, so every
+            SMILES/InChIKey above already does that job, so every
             ref here can collapse without losing anything a reader needs at
             a glance. This entry's OWN ref is not in this list: it renders
             first, inline, in the identity

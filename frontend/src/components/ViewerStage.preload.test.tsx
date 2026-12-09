@@ -14,7 +14,7 @@ vi.mock("3dmol", () => {
 })
 
 vi.mock("./GeometryViewer", () => ({
-    GeometryViewer: ({ formula }: { formula: string }) => <div data-testid={`live-${formula}`} />,
+    GeometryViewer: ({ name }: { name: string }) => <div data-testid={`live-${name}`} />,
 }))
 
 const ATOMS = [
@@ -27,7 +27,7 @@ afterEach(cleanup)
 describe("ViewerStage preload", () => {
     it("preloads the 3D library on hover, before the button is pressed", async () => {
         const user = userEvent.setup()
-        render(<MemoryRouter><PageShell><ViewerStage atoms={ATOMS} formula="CH" xyzText={null} /></PageShell></MemoryRouter>)
+        render(<MemoryRouter><PageShell><ViewerStage atoms={ATOMS} name="CH" xyzText={null} /></PageShell></MemoryRouter>)
         expect(loaded.count).toBe(0)
         await user.hover(screen.getByRole("button", { name: "Show in 3D" }))
         await waitFor(() => expect(loaded.count).toBe(1))

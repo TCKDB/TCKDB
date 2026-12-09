@@ -140,7 +140,7 @@ const CH_ATOMS = [
 
 describe("GeometryViewer", () => {
     it("passes the archive's own xyz_text to 3Dmol unmodified — the picture and the raw XYZ block read the same string", async () => {
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.addModel).toHaveLength(1))
         expect(calls.addModel[0][0]).toBe(CH_XYZ)
         expect(calls.addModel[0][1]).toBe("xyz")
@@ -148,14 +148,14 @@ describe("GeometryViewer", () => {
 
     it("hands 3Dmol H, not D/T, for hydrogen-isotope spellings, leaving the count and comment lines alone", async () => {
         const xyz = "3\nD comment\nC 0 0 0\nD 0 0 1.09\nT 0 1.09 0"
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CHD" xyzText={xyz} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CHD" xyzText={xyz} />)
         await waitFor(() => expect(calls.addModel).toHaveLength(1))
         expect(calls.addModel[0][0]).toBe("3\nD comment\nC 0 0 0\nH 0 0 1.09\nH 0 1.09 0")
     })
 
     it("rewrites lowercase d/t too, and leaves multi-letter symbols alone", async () => {
         const xyz = "9\n\nd 0 0 0\nt 0 0 1\nTi 1 0 0\nDy 2 0 0\nTI 3 0 0\nDY 4 0 0\nD1 5 0 0\nT1 6 0 0\nH 7 0 0"
-        render(<GeometryViewer atoms={CH_ATOMS} formula="X" xyzText={xyz} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="X" xyzText={xyz} />)
         await waitFor(() => expect(calls.addModel).toHaveLength(1))
         expect(calls.addModel[0][0]).toBe(
             "9\n\nH 0 0 0\nH 0 0 1\nTi 1 0 0\nDy 2 0 0\nTI 3 0 0\nDY 4 0 0\nD1 5 0 0\nT1 6 0 0\nH 7 0 0",
@@ -169,7 +169,7 @@ describe("GeometryViewer", () => {
             { atom_index: 3, element: "H", isotope_mass_number: 3, x: 0, y: 1.09, z: 0 },
         ]
         const xyz = "3\n\nC 0 0 0\nD 0 0 1.09\nt 0 1.09 0"
-        render(<GeometryViewer atoms={atoms} formula="CHD" xyzText={xyz} />)
+        render(<GeometryViewer atoms={atoms} name="CHD" xyzText={xyz} />)
         await waitFor(() => expect(calls.addModel).toHaveLength(1))
         expect(calls.addModel[0][0]).toBe("3\n\nC 0 0 0\nH 0 0 1.09\nH 0 1.09 0")
         const group = await screen.findByRole("group", { name: /Display options/ })
@@ -183,13 +183,13 @@ describe("GeometryViewer", () => {
             { atom_index: 1, element: "C", x: 0, y: 0, z: 0 },
             { atom_index: 2, element: "D", x: 0, y: 0, z: 1.09 },
         ]
-        render(<GeometryViewer atoms={atoms} formula="CD" xyzText={null} />)
+        render(<GeometryViewer atoms={atoms} name="CD" xyzText={null} />)
         await waitFor(() => expect(calls.addModel).toHaveLength(1))
         expect(calls.addModel[0][0]).toBe("2\n\nC 0 0 0\nH 0 0 1.09")
     })
 
     it("falls back to a synthesized XYZ block, built from the same atom rows as the coordinate table, when xyz_text is absent — and that block matches the raw atom data exactly", async () => {
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={null} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={null} />)
         await waitFor(() => expect(calls.addModel).toHaveLength(1))
         expect(calls.addModel[0][0]).toBe(
             "2\n\nC 0 0 0\nH 0 0 1.09",
@@ -197,7 +197,7 @@ describe("GeometryViewer", () => {
     })
 
     it("does NOT pass nomouse:true — 3Dmol's own drag-to-rotate/multi-touch handling stays enabled; only the scroll-trapping gestures are intercepted separately (see below)", async () => {
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.createViewer).toHaveLength(1))
         const config = calls.createViewer[0][1] as Record<string, unknown>
         expect(config.nomouse).not.toBe(true)
@@ -214,7 +214,7 @@ describe("GeometryViewer", () => {
         // real-Chromium numbers). These two kinds of coverage are
         // deliberately not the same test.
         it("a plain wheel event dispatched on the nested canvas never reaches a listener registered on that canvas — stopPropagation, not preventDefault", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const container = await waitFor(() => {
                 const el = document.querySelector(".viewer-canvas") as HTMLElement
                 expect(el.querySelector('[data-testid="fake-3dmol-canvas"]')).not.toBeNull()
@@ -241,7 +241,7 @@ describe("GeometryViewer", () => {
 
         it("this component's own wheel/touchstart/touchmove listeners are registered with passive:true — never preventDefault, structurally, regardless of any logic bug in the handler body", () => {
             const addSpy = vi.spyOn(HTMLElement.prototype, "addEventListener")
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
 
             const ownCaptureCalls = addSpy.mock.calls.filter(
                 (call) =>
@@ -256,7 +256,7 @@ describe("GeometryViewer", () => {
         })
 
         it("removes its own wheel/touchstart/touchmove listeners on unmount — clear()/replaceChildren() do NOT do this for it (those act on 3Dmol's own canvas, a descendant; this component's own listeners are on the container itself), so this component must remove them explicitly or React <StrictMode>'s double-invoke stacks duplicate listeners on every mount", async () => {
-            const { unmount } = render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            const { unmount } = render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             await waitFor(() => expect(document.querySelector(".viewer-canvas")).toHaveAttribute("data-viewer-status", "ready"))
             const container = document.querySelector(".viewer-canvas") as HTMLElement
             const removeSpy = vi.spyOn(container, "removeEventListener")
@@ -271,7 +271,7 @@ describe("GeometryViewer", () => {
         })
 
         it("registers its own capture listeners on the viewer container, not document/window — a wheel dispatched on a sibling element outside .viewer-canvas is completely unaffected", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             // `.section-note` is a sibling of `.viewer-canvas` under the
             // same `.geometry-viewer` root — never a descendant of it —
             // so this event's propagation path never passes through the
@@ -292,7 +292,7 @@ describe("GeometryViewer", () => {
         })
 
         it("a one-finger touchmove dispatched on the nested canvas never reaches a listener registered on that canvas", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const container = await waitFor(() => {
                 const el = document.querySelector(".viewer-canvas") as HTMLElement
                 expect(el.querySelector('[data-testid="fake-3dmol-canvas"]')).not.toBeNull()
@@ -312,7 +312,7 @@ describe("GeometryViewer", () => {
         })
 
         it("a two-finger touchmove is left alone — it does reach the nested canvas, so pinch/two-finger drag still work", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const container = await waitFor(() => {
                 const el = document.querySelector(".viewer-canvas") as HTMLElement
                 expect(el.querySelector('[data-testid="fake-3dmol-canvas"]')).not.toBeNull()
@@ -330,7 +330,7 @@ describe("GeometryViewer", () => {
         })
 
         it("a one-finger touchstart is ALSO intercepted, not just touchmove: 3Dmol's own touchstart handler (_handleMouseDown) calls preventDefault() unconditionally too, and Chromium suppresses scrolling for the WHOLE touch sequence once touchstart has been prevented, even when every later touchmove in that sequence is left alone. Intercepting only touchmove reproduces the scroll trap; this is not redundant with the touchmove interception above", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const container = await waitFor(() => {
                 const el = document.querySelector(".viewer-canvas") as HTMLElement
                 expect(el.querySelector('[data-testid="fake-3dmol-canvas"]')).not.toBeNull()
@@ -350,7 +350,7 @@ describe("GeometryViewer", () => {
         })
 
         it("a two-finger touchstart is left alone — 3Dmol needs both touch points at touchstart to compute its pinch baseline distance", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const container = await waitFor(() => {
                 const el = document.querySelector(".viewer-canvas") as HTMLElement
                 expect(el.querySelector('[data-testid="fake-3dmol-canvas"]')).not.toBeNull()
@@ -369,14 +369,14 @@ describe("GeometryViewer", () => {
     })
 
     it("actually styles the model — an unstyled 3Dmol model renders nothing visible, so setStyle must be called with a non-empty style", async () => {
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.setStyle).toHaveLength(1))
         expect(calls.setStyle[0][0]).toEqual({})
         expect(calls.setStyle[0][1]).toEqual({ stick: { radius: 0.14 }, sphere: { scale: 0.28 } })
     })
 
     it("never calls spin or animate, and calls zoomTo with no animation duration — reduced motion is the only possible outcome, not a media-query branch", async () => {
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.render).toHaveLength(1))
         expect(calls.spin).toHaveLength(0)
         expect(calls.animate).toHaveLength(0)
@@ -385,7 +385,7 @@ describe("GeometryViewer", () => {
     })
 
     it("marks the WebGL canvas container as a supplementary picture, not the accessible representation", async () => {
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         const container = document.querySelector(".viewer-canvas")
         expect(container).toHaveAttribute("aria-hidden", "true")
         await waitFor(() => expect(container).toHaveAttribute("data-viewer-status", "ready"))
@@ -393,7 +393,7 @@ describe("GeometryViewer", () => {
 
     it("reports its status through onStatusChange, and the controls group can take focus once ready", async () => {
         const seen: string[] = []
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} onStatusChange={(status) => seen.push(status)} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} onStatusChange={(status) => seen.push(status)} />)
         await waitFor(() => expect(seen).toContain("ready"))
         expect(seen[seen.length - 1]).toBe("ready")
         const controls = screen.getByRole("group", { name: /Rotate the 3D view of CH/ })
@@ -402,7 +402,7 @@ describe("GeometryViewer", () => {
     })
 
     it("discloses that bonds are inferred from interatomic distance, not deposited data", () => {
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         // A distinct sentence from the "interactive 3D view" framing
         // sentence in the same paragraph, so a mutation that deletes only
         // this sentence cannot hide behind an assertion on the other one.
@@ -414,7 +414,7 @@ describe("GeometryViewer", () => {
     describe("a genuine WebGL failure (createViewer throws — not the zero-size path)", () => {
         it("reports the honest unavailable status instead of crashing or hanging", async () => {
             createViewerShouldThrow = true
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const status = await screen.findByText(/could not be initialised/)
             expect(status).toHaveAttribute("role", "status")
             const container = document.querySelector(".viewer-canvas")
@@ -424,7 +424,7 @@ describe("GeometryViewer", () => {
         it("still offers the keyboard atom picker, and it measures", async () => {
             createViewerShouldThrow = true
             const user = userEvent.setup()
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             await screen.findByText(/could not be initialised/)
             const form = screen.getByRole("group", { name: "Measure with the keyboard" })
             await user.selectOptions(within(form).getByLabelText("Atom 1"), "0")
@@ -437,12 +437,12 @@ describe("GeometryViewer", () => {
 
     describe("rotate/zoom/reset controls (buttons are an addition to mouse/touch, not the only way to move the view)", () => {
         it("renders no controls until the viewer is actually ready", () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             expect(screen.queryByRole("group")).toBeNull()
         })
 
         it("each rotate button calls viewer.rotate with the expected angle and axis, and every call uses the default (0/no) animation duration", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const group = await screen.findByRole("group", { name: /Rotate the 3D view/ })
 
             fireEvent.click(within(group).getByRole("button", { name: "Rotate left" }))
@@ -459,7 +459,7 @@ describe("GeometryViewer", () => {
         })
 
         it("Zoom in/out call viewer.zoom with a reciprocal factor pair, no animation duration argument (reduced-motion-safe by construction)", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const group = await screen.findByRole("group", { name: /Rotate the 3D view/ })
 
             fireEvent.click(within(group).getByRole("button", { name: "Zoom in" }))
@@ -475,14 +475,14 @@ describe("GeometryViewer", () => {
         })
 
         it("Reset view snaps back to the view captured right after load, via setView — not a fresh zoomTo that could land somewhere new", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const group = await screen.findByRole("group", { name: /Rotate the 3D view/ })
             fireEvent.click(within(group).getByRole("button", { name: "Reset view" }))
             expect(calls.setView).toEqual([[FAKE_INITIAL_VIEW]])
         })
 
         it("buttons are ordinary focusable elements, not a mouse-only affordance", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const group = await screen.findByRole("group", { name: /Rotate the 3D view/ })
             for (const name of ["Rotate left", "Rotate right", "Rotate up", "Rotate down", "Zoom in", "Zoom out", "Reset view"]) {
                 const button = within(group).getByRole("button", { name })
@@ -494,14 +494,14 @@ describe("GeometryViewer", () => {
 
     describe("representation style (ball & stick / spacefill / wireframe)", () => {
         it("defaults to ball & stick, marked pressed", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const group = await screen.findByRole("group", { name: /Display options/ })
             expect(within(group).getByRole("button", { name: "Ball & stick" })).toHaveAttribute("aria-pressed", "true")
             expect(within(group).getByRole("button", { name: "Spacefill" })).toHaveAttribute("aria-pressed", "false")
         })
 
         it("switching to Spacefill calls setStyle again with the spacefill spec, without resetting the camera (no extra zoomTo)", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             await waitFor(() => expect(calls.setStyle).toHaveLength(1))
             const group = await screen.findByRole("group", { name: /Display options/ })
 
@@ -515,7 +515,7 @@ describe("GeometryViewer", () => {
         })
 
         it("switching back to a previously-selected style renders that style again (not stuck on the last one applied)", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             await waitFor(() => expect(calls.setStyle).toHaveLength(1))
             const group = await screen.findByRole("group", { name: /Display options/ })
 
@@ -529,7 +529,7 @@ describe("GeometryViewer", () => {
         })
 
         it("the wireframe spec draws real stick geometry, not a bare GL `line` — WebGL clamps lineWidth to 1px in Chromium/ANGLE, which measured as effectively invisible (see the STYLE_SPECS comment)", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const group = await screen.findByRole("group", { name: /Display options/ })
             fireEvent.click(within(group).getByRole("button", { name: "Wireframe" }))
             await waitFor(() => expect(calls.setStyle).toHaveLength(2))
@@ -539,7 +539,7 @@ describe("GeometryViewer", () => {
         })
 
         it("spacefill swaps the bond-disclosure sentence for a style-accurate one — spacefill draws no explicit bond primitive", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const group = await screen.findByRole("group", { name: /Display options/ })
             fireEvent.click(within(group).getByRole("button", { name: "Spacefill" }))
             expect(screen.getByText(/An interactive 3D view/).textContent).toMatch(
@@ -557,7 +557,7 @@ describe("GeometryViewer", () => {
             // aria-pressed="true" still said "Wireframe" — a
             // self-contradicting disclosure, and every other test here
             // (which only asserted ballstick/spacefill) missed it.
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const group = await screen.findByRole("group", { name: /Display options/ })
             fireEvent.click(within(group).getByRole("button", { name: "Wireframe" }))
             expect(within(group).getByRole("button", { name: "Wireframe" })).toHaveAttribute("aria-pressed", "true")
@@ -582,13 +582,13 @@ describe("GeometryViewer", () => {
         const XYZ = "2\n\nC 0 0 0\nH 0 0 1.09"
 
         it("label mode defaults to None — no addLabel calls", async () => {
-            render(<GeometryViewer atoms={ATOMS} formula="CH" xyzText={XYZ} />)
+            render(<GeometryViewer atoms={ATOMS} name="CH" xyzText={XYZ} />)
             await waitFor(() => expect(calls.render).toHaveLength(1))
             expect(calls.addLabel).toHaveLength(0)
         })
 
         it("'Numbers' labels each atom with its own atom_index from the coordinate table, not a 0-based or serial-based counter", async () => {
-            render(<GeometryViewer atoms={ATOMS} formula="CH" xyzText={XYZ} />)
+            render(<GeometryViewer atoms={ATOMS} name="CH" xyzText={XYZ} />)
             const group = await screen.findByRole("group", { name: /Display options/ })
             fireEvent.change(within(group).getByLabelText("Atom labels"), { target: { value: "numbers" } })
 
@@ -610,7 +610,7 @@ describe("GeometryViewer", () => {
         })
 
         it("'Symbols' labels each atom with its element only", async () => {
-            render(<GeometryViewer atoms={ATOMS} formula="CH" xyzText={XYZ} />)
+            render(<GeometryViewer atoms={ATOMS} name="CH" xyzText={XYZ} />)
             const group = await screen.findByRole("group", { name: /Display options/ })
             fireEvent.change(within(group).getByLabelText("Atom labels"), { target: { value: "symbols" } })
             await waitFor(() => expect(calls.addLabel).toHaveLength(2))
@@ -618,7 +618,7 @@ describe("GeometryViewer", () => {
         })
 
         it("'Symbols + numbers' concatenates element and atom_index", async () => {
-            render(<GeometryViewer atoms={ATOMS} formula="CH" xyzText={XYZ} />)
+            render(<GeometryViewer atoms={ATOMS} name="CH" xyzText={XYZ} />)
             const group = await screen.findByRole("group", { name: /Display options/ })
             fireEvent.change(within(group).getByLabelText("Atom labels"), { target: { value: "both" } })
             await waitFor(() => expect(calls.addLabel).toHaveLength(2))
@@ -626,7 +626,7 @@ describe("GeometryViewer", () => {
         })
 
         it("switching back to None clears labels via removeAllLabels and adds none", async () => {
-            render(<GeometryViewer atoms={ATOMS} formula="CH" xyzText={XYZ} />)
+            render(<GeometryViewer atoms={ATOMS} name="CH" xyzText={XYZ} />)
             const group = await screen.findByRole("group", { name: /Display options/ })
             const select = within(group).getByLabelText("Atom labels")
             fireEvent.change(select, { target: { value: "numbers" } })
@@ -678,7 +678,7 @@ describe("GeometryViewer", () => {
         })
 
         it("does not call createViewer while zero-size, then calls it once a resize is observed — never latches unavailable and never hangs", async () => {
-            render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
 
             // Give the effect a tick to run; with a zero-size container it
             // must watch for a resize rather than attempt (or give up).
@@ -697,7 +697,7 @@ describe("GeometryViewer", () => {
 
     describe("teardown", () => {
         it("clears the 3Dmol viewer and removes its canvas on unmount — clear() alone leaves 3Dmol's own canvas attached", async () => {
-            const { unmount } = render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+            const { unmount } = render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
             const container = await waitFor(() => {
                 const el = document.querySelector(".viewer-canvas") as HTMLElement
                 expect(el.querySelector('[data-testid="fake-3dmol-canvas"]')).not.toBeNull()
@@ -761,7 +761,7 @@ describe("GeometryViewer — theme-aware 3D canvas background", () => {
 
     it("defaults to white when no data-theme is stamped and prefers-color-scheme is light", async () => {
         installFakeMatchMedia(false)
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.createViewer).toHaveLength(1))
         const config = calls.createViewer[0][1] as Record<string, unknown>
         expect(config.backgroundColor).toBe("white")
@@ -769,7 +769,7 @@ describe("GeometryViewer — theme-aware 3D canvas background", () => {
 
     it("uses a dark, non-white background when no data-theme is stamped and prefers-color-scheme is dark", async () => {
         installFakeMatchMedia(true)
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.createViewer).toHaveLength(1))
         const config = calls.createViewer[0][1] as Record<string, unknown>
         expect(config.backgroundColor).not.toBe("white")
@@ -779,7 +779,7 @@ describe("GeometryViewer — theme-aware 3D canvas background", () => {
     it('an explicit data-theme="dark" wins over prefers-color-scheme: light', async () => {
         installFakeMatchMedia(false)
         document.documentElement.setAttribute("data-theme", "dark")
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.createViewer).toHaveLength(1))
         const config = calls.createViewer[0][1] as Record<string, unknown>
         expect(config.backgroundColor).not.toBe("white")
@@ -788,7 +788,7 @@ describe("GeometryViewer — theme-aware 3D canvas background", () => {
     it('an explicit data-theme="light" wins over prefers-color-scheme: dark', async () => {
         installFakeMatchMedia(true)
         document.documentElement.setAttribute("data-theme", "light")
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.createViewer).toHaveLength(1))
         const config = calls.createViewer[0][1] as Record<string, unknown>
         expect(config.backgroundColor).toBe("white")
@@ -796,7 +796,7 @@ describe("GeometryViewer — theme-aware 3D canvas background", () => {
 
     it("repaints the LIVE canvas via setBackgroundColor (not a re-init) when data-theme changes after mount", async () => {
         installFakeMatchMedia(false)
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.createViewer).toHaveLength(1))
         expect(calls.setBackgroundColor).toHaveLength(0)
 
@@ -812,7 +812,7 @@ describe("GeometryViewer — theme-aware 3D canvas background", () => {
 
     it("repaints when prefers-color-scheme changes (unstamped default) — an OS theme flip while the page is open", async () => {
         const fakeMedia = installFakeMatchMedia(false)
-        render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={CH_XYZ} />)
+        render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={CH_XYZ} />)
         await waitFor(() => expect(calls.createViewer).toHaveLength(1))
 
         fakeMedia.fire(true)

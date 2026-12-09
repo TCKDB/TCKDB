@@ -159,7 +159,7 @@ describe("ReactionEquation: linkParticipants opt-out", () => {
         )
         expect(container.querySelector("a")).toBeNull()
         expect(container.querySelector("sub")).toBeNull()
-        expect(container.textContent).toBe("O = C")
+        expect(container.textContent?.replace(/\s/g, " ")).toBe("O = C")
     })
 
     // Same collision the linked test above guards, without the per-

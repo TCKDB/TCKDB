@@ -5,8 +5,7 @@ import { participantChips, type ParticipantFacets } from "../domain/participantF
 
 /**
  * The "Species entry" link every record page that owns a species points at
- * `/species-entries/:ref`. The link text is `SpeciesFace` (SMILES, then the
- * formula in parentheses), or the words "Species entry" when neither is served.
+ * `/species-entries/:ref`. The link text is `SpeciesFace` (the SMILES), or the words "Species entry" when none is served.
  *
  * It never prints anything from `species_entry_label`. That string is the
  * server's joined discriminator (stereo, state kind, state label, term symbol,
@@ -16,17 +15,14 @@ import { participantChips, type ParticipantFacets } from "../domain/participantF
  * fields (`stereo_label`, `electronic_state_kind`, `isotope_key`) show them
  * through `facetChips`.
  */
-export function SpeciesEntryLink({ speciesEntryRef, smiles, formula, facets }: {
+export function SpeciesEntryLink({ speciesEntryRef, smiles, facets }: {
     speciesEntryRef: string
     smiles?: string | null
-    formula?: string | null
     /** The computed identity facets the API serves beside the species context (never the joined label). */
     facets?: ParticipantFacets | null
 }) {
     const chips = participantChips(facets)
-    const base = (smiles || formula)
-        ? <SpeciesFace smiles={smiles} formula={formula} />
-        : <span>Species entry</span>
+    const base = smiles ? <SpeciesFace smiles={smiles} /> : <span>Species entry</span>
     return (
         <Link to={`/species-entries/${speciesEntryRef}`}>
             {base}

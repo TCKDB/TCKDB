@@ -17,7 +17,7 @@ import { EntryTabs } from "../components/EntryTabs"
 import { EntryThermoSection } from "../components/EntryThermoSection"
 import { Breadcrumbs } from "../components/Breadcrumbs"
 import { EntryNumbers } from "../components/EntryNumbers"
-import { Formula } from "../components/Formula"
+import { SpeciesFace } from "../components/Formula"
 import { OtherVersions } from "../components/OtherVersions"
 import { BROWSE_KIND_PATHS } from "../api/browseApi"
 import { facetChips } from "../domain/recordFacets"
@@ -40,7 +40,7 @@ export default function SpeciesEntryPage() {
     const location = useLocation()
     const navigate = useNavigate()
     const state = useSpeciesEntry(entryRef)
-    const titleName = state && !("status" in state) && state.entryRef === entryRef ? (state.entry.formula ?? state.entry.canonicalSmiles) : null
+    const titleName = state && !("status" in state) && state.entryRef === entryRef ? state.entry.canonicalSmiles : null
     useDocumentTitle("Molecule", titleName)
 
     // Canonicalize a known legacy section alias (e.g. a stale
@@ -279,7 +279,7 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
         <PageShell side={<SpeciesEntryRelationshipMap entryRef={entryRef} smiles={entry.canonicalSmiles} />} identity={<>
             <Breadcrumbs crumbs={[
                 { label: "Molecules", to: BROWSE_KIND_PATHS.species },
-                { label: entry.formula ? <Formula value={entry.formula} /> : entry.canonicalSmiles, to: `/species/${entry.speciesRef}` },
+                { label: <SpeciesFace smiles={entry.canonicalSmiles} />, to: `/species/${entry.speciesRef}` },
                 { label: facetChips(entry).join(" · ") },
             ]} />
             <EntryIdentity entry={entry} />
@@ -294,7 +294,7 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
             <>
                 <ConformerGallery
                     entryRef={entryRef}
-                    formula={entry.formula ?? entry.canonicalSmiles}
+                    name={entry.canonicalSmiles}
                     conformers={pageConformers}
                     allConformers={conformers}
                     meta={conformerPages.meta}

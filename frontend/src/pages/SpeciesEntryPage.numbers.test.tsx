@@ -212,9 +212,9 @@ describe("molecule page: header", () => {
         const crumbs = within(within(identity).getByRole("navigation", { name: "Breadcrumb" }))
         expect(identity.firstElementChild).toBe(screen.getByRole("navigation", { name: "Breadcrumb" }))
         expect(crumbs.getByRole("link", { name: "Molecules" })).toHaveAttribute("href", "/species")
-        expect(crumbs.getByRole("link", { name: "CH3" })).toHaveAttribute("href", `/species/${speciesRef}`)
+        expect(crumbs.getByRole("link", { name: "[CH3]" })).toHaveAttribute("href", `/species/${speciesRef}`)
         expect(crumbs.getByText("minimum · ground state")).toHaveAttribute("aria-current", "page")
-        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("CH3")
+        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("[CH3]")
         expect(screen.getByText("One version of a molecule")).toBeVisible()
         expect(within(identity).getByText("Entry ref")).toBeVisible()
         expect(screen.getByText("Conformers · Thermochemistry · Statistical mechanics")).toBeVisible()
@@ -222,7 +222,7 @@ describe("molecule page: header", () => {
         expect(document.querySelector(".record-lede")).toHaveTextContent(
             "Charge 0, doublet, ground state, an energy minimum.",
         )
-        await waitFor(() => expect(document.title).toBe("CH3 · Molecule · TCKDB"))
+        await waitFor(() => expect(document.title).toBe("[CH3] · Molecule · TCKDB"))
     })
 })
 

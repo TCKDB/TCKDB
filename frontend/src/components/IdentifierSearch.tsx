@@ -18,7 +18,7 @@ import { chargeDisplay, entryCountDisplay, spinDisplay } from "../domain/chemist
 import { MAX_SEARCH_LENGTH } from "../domain/searchLimits"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import { useAnnounce } from "../hooks/useAnnounce"
-import { Formula, SpeciesFace } from "./Formula"
+import { SpeciesFace } from "./Formula"
 import { ReactionEquation } from "./ReactionEquation"
 import { ReactionFamilyValue } from "./ReactionFamilyValue"
 import { versionWords } from "../domain/recordWords"
@@ -234,12 +234,8 @@ export function IdentifierSearch() {
                 if (isStructureQueryKind(classified.identifier.kind)) {
                     const smilesValues = [...new Set(found.map((match) => match.smiles).filter((value): value is string => Boolean(value)))]
                     if (smilesValues.length > 0) {
-                        // SMILES leads, same order as `MatchHeadline`
-                        // below: this names the ONE structure that was searched
-                        // for ("Also search reactions involving …"), and a bare
-                        // formula is still not the honest identity fact on its
-                        // own, even here, wherever a species is presented.
-                        setCrossLink({ smiles: smilesValues, headline: found[0].smiles ?? found[0].formula ?? classified.identifier.value })
+                        // Names the ONE structure that was searched for ("Also search reactions involving …").
+                        setCrossLink({ smiles: smilesValues, headline: found[0].smiles ?? classified.identifier.value })
                     }
                 }
             }
@@ -479,11 +475,11 @@ export function IdentifierSearch() {
     </form>
 }
 
-/** "Water · H₂O", with a quiet note for a name imported from PubChem. */
+/** "Water · O", the name and its SMILES, with a quiet note for a name imported from PubChem. */
 function NameLabel({ match }: { match: NameMatch }) {
     return <span className="search-result-headline">
         <span className="name-suggest-name">{match.name}</span>
-        {match.formula && <><span aria-hidden="true">·</span><span className="search-result-formula"><Formula value={match.formula} /></span></>}
+        {match.smiles && <><span aria-hidden="true">·</span><code className="data search-result-smiles">{match.smiles}</code></>}
         {match.imported && <span className="name-suggest-source">from PubChem</span>}
     </span>
 }
@@ -703,37 +699,16 @@ function spinContext(match: SearchMatch) {
 }
 
 /**
- * The row's headline. SMILES leads, formula
- * follows in parentheses), typeset in `code.data` through `SpeciesFace`
- * (`./Formula.tsx`); the formula -- still typeset with subscripts -- is
- * the parenthesised follower, because two isomers can share a formula and
- * only the structure string tells them apart.
- *
- * `formula` is nullable (it is computed, and can legitimately come
- * back null) and structure-search matches never carry one at all -- see
- * `scientificApi.ts`'s `SearchMatch.formula`. Either way this says so
- * explicitly ("formula not available") rather than leaving a blank where
- * the formula would be. Symmetrically, `smiles` is also nullable/optional
- * on the wire; a formula/ref match that somehow carries no SMILES falls
- * back to the bare formula with its own explicit "SMILES not available"
- * note, rather than silently promoting the formula to the primary spot
- * with no explanation for why SMILES is missing. Neither case falls back
- * to the public reference: that fallback is the exact defect this
- * component exists to fix.
+ * The row's headline: the molecule's SMILES, in `code.data` through `SpeciesFace`. A match the archive holds with a
+ * formula but no SMILES says so, and never names the molecule by its formula. Neither case falls back to the public
+ * reference.
  */
 function MatchHeadline({ match }: { match: SearchMatch }) {
     if (match.smiles) {
-        return <span className="search-result-headline">
-            <SpeciesFace smiles={match.smiles} formula={match.formula} />
-            {!match.formula && <>{" "}<span className="search-result-formula-missing">formula not available</span></>}
-        </span>
+        return <span className="search-result-headline"><SpeciesFace smiles={match.smiles} /></span>
     }
     if (match.formula) {
-        return <span className="search-result-headline">
-            <span className="search-result-formula"><Formula value={match.formula} /></span>
-            {" "}
-            <span className="search-result-smiles-missing">SMILES not available</span>
-        </span>
+        return <span className="search-result-headline"><span className="search-result-smiles-missing">SMILES not available</span></span>
     }
     // Neither a formula nor a SMILES is known for this match -- there is
     // nothing chemistry-shaped left to lead with. Showing the reference

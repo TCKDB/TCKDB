@@ -18,7 +18,8 @@
 .reaction-scheme-molecule {
     display: grid;
     gap: .15rem;
-    min-width: 5.5rem;
+    min-width: 0;
+    max-width: 100%;
     min-height: 44px;
     padding: var(--s-2) var(--s-3);
     border: 1px solid var(--line);
@@ -38,14 +39,14 @@
     outline-offset: 2px;
 }
 
-.reaction-scheme-formula {
-    font: var(--type-body-font);
+.reaction-scheme-name {
+    font: var(--type-data-font);
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
-.reaction-scheme-smiles {
-    color: var(--muted);
-    font: var(--type-data-font);
+.reaction-scheme-name code {
+    overflow-wrap: anywhere;
 }
 
 .reaction-scheme-plus,

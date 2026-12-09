@@ -98,7 +98,7 @@ describe("public archive shell", () => {
         await user.click(screen.getByRole("button", { name: "Formula" }))
         // The result reads as chemistry (SMILES leads, formula follows in
         // parentheses), and prints no ref.
-        const result = await screen.findByRole("link", { name: /^\[Cl\] \(Cl\)/ })
+        const result = await screen.findByRole("link", { name: /^\[Cl\] charge/ })
         expect(result).toBeVisible()
         expect(result).toHaveAttribute("href", `/species/${speciesRef}`)
         expect(screen.queryByText(speciesRef)).not.toBeInTheDocument()
@@ -112,7 +112,7 @@ describe("public archive shell", () => {
         await user.type(await screen.findByLabelText("Molecule: name, formula, SMILES, InChI, InChIKey or TCKDB ref"), "H2O")
         const button = screen.getByRole("button", { name: "Search" })
         await user.click(button)
-        expect(await screen.findByRole("link", { name: /^O \(H2O\)/})).toBeVisible()
+        expect(await screen.findByRole("link", { name: /^O charge/})).toBeVisible()
         expect(screen.queryByText(speciesRef)).not.toBeInTheDocument()
         expect(button).toHaveAttribute("aria-busy", "false")
     })
@@ -124,7 +124,7 @@ describe("public archive shell", () => {
         const user = userEvent.setup(); render(<App />)
         await user.type(await screen.findByLabelText("Molecule: name, formula, SMILES, InChI, InChIKey or TCKDB ref"), speciesRef)
         await user.click(screen.getByRole("button", { name: "Search" }))
-        expect(await screen.findByRole("heading", { name: "H2O" })).toBeVisible()
+        expect(await screen.findByRole("heading", { name: "[OH2]" })).toBeVisible()
         expect(screen.getByText(speciesRef)).toBeVisible()
         expect(screen.getAllByRole("link", { name: "Version 1 · minimum · ground state" })[0])
             .toHaveAttribute("href", `/species-entries/${entryRef}`)
@@ -192,19 +192,19 @@ describe("public archive shell", () => {
         // Each row reads by its own chemistry, not by an interchangeable ref:
         // the two matches share the same formula prefix but diverge past it,
         // and each keeps its own entry count ("1 entry" vs "0 entries").
-        const result = await screen.findByRole("link", { name: /^O \(H2O\) charge 0 · spin singlet \(1\) · 1 entry$/ })
+        const result = await screen.findByRole("link", { name: /^O charge 0 · spin singlet \(1\) · 1 entry$/ })
         expect(result).toHaveAttribute("href", `/species/${speciesRef}`)
-        const other = screen.getByRole("link", { name: /^OO \(H2O2\) charge 0 · spin singlet \(1\) · 0 entries$/ })
+        const other = screen.getByRole("link", { name: /^OO charge 0 · spin singlet \(1\) · 0 entries$/ })
         expect(other).toBeVisible()
         expect(other).toHaveAttribute("href", `/species/${speciesRefTwo}`)
         // No ref is printed beside the chemistry.
         expect(screen.queryByText(speciesRef)).not.toBeInTheDocument()
         expect(screen.queryByText(speciesRefTwo)).not.toBeInTheDocument()
         await user.click(result)
-        expect(await screen.findByRole("heading", { name: "H2O" })).toBeVisible()
+        expect(await screen.findByRole("heading", { name: "[OH2]" })).toBeVisible()
     })
 
-    it("keeps structure search at entry grain and shows SMILES when formula is unavailable", async () => {
+    it("keeps structure search at entry grain and names the match by its SMILES", async () => {
         server.use(
             http.get("/api/v1/scientific/species/structure-search", () => HttpResponse.json({
                 records: [{ species_ref: speciesRef, species_entry_ref: entryRef, smiles: "CCO", charge: 0, multiplicity: 1 }],
@@ -220,11 +220,9 @@ describe("public archive shell", () => {
         const user = userEvent.setup(); render(<App />)
         await user.type(await screen.findByLabelText("Molecule: name, formula, SMILES, InChI, InChIKey or TCKDB ref"), "smiles:CCO")
         await user.click(screen.getByRole("button", { name: "Search" }))
-        // The structure-search endpoint never returns a formula: the
-        // row leads with SMILES instead and says so honestly, rather than
-        // leaving a blank or falling back to the ref.
-        const result = await screen.findByRole("link", { name: /^CCO formula not available/ })
-        expect(screen.getByText("formula not available")).toBeVisible()
+        // The structure-search endpoint never returns a formula; the row is named by its SMILES, never by the ref.
+        const result = await screen.findByRole("link", { name: /^CCO charge/ })
+        expect((result.closest("li") as HTMLElement).textContent).not.toMatch(/formula/i)
         expect(result).toHaveAttribute("href", `/species-entries/${entryRef}`)
         expect(screen.queryByText(entryRef)).not.toBeInTheDocument()
     })
@@ -244,8 +242,8 @@ describe("public archive shell", () => {
         await user.type(input, "H2O"); await user.click(screen.getByRole("button", { name: "Search" }))
         await user.clear(input); await user.type(input, "H2"); await user.click(screen.getByRole("button", { name: "Search" }))
         // The stale, slower "H2O" response must never overwrite the "H2" result.
-        expect(await screen.findByRole("link", { name: /^\[H\]\[H\] \(H2\)/ })).toBeVisible()
-        expect(screen.queryByRole("link", { name: /^O \(H2O\)/ })).not.toBeInTheDocument()
+        expect(await screen.findByRole("link", { name: /^\[H\]\[H\] charge/ })).toBeVisible()
+        expect(screen.queryByRole("link", { name: /^O charge/ })).not.toBeInTheDocument()
         cleanup(); await delay(60); expect(window.location.pathname).toBe("/")
     })
 
@@ -308,7 +306,7 @@ describe("public archive shell", () => {
         await user.click(screen.getByRole("button", { name: "Search" }))
         expect(await screen.findByRole("group", { name: /Search “Br” as/ })).toBeVisible()
         await user.click(screen.getByRole("button", { name: "Formula" }))
-        const result = await screen.findByRole("link", { name: /^\[Br\] \(Br\)/ })
+        const result = await screen.findByRole("link", { name: /^\[Br\] charge/ })
         expect(result).toBeVisible()
         expect(screen.queryByText(speciesRef)).not.toBeInTheDocument()
     })
@@ -319,12 +317,12 @@ const publicRoutes: Array<[path: string, heading: string, ref?: string]> = [
     // `api/browseApi.ts`), not the same "Browse the archive" on all four
     // kind paths.
     ["/species", "Browse molecules", undefined],
-    ["/species/spc_abcde234567abcde234567abcd", "H2O", speciesRef],
+    ["/species/spc_abcde234567abcde234567abcd", "[OH2]", speciesRef],
     // The h1 states what the record IS, not the producer's own deposited label. The fixture below sets
     // `label: "Conformer group"`, which is not the archive's own numbering, so the page does not print it.
     ["/conformer-groups/cfg_abc", "Conformer", "cfg_abc"],
     ["/conformer-observations/cfo_abc", "Conformer observation", "cfo_abc"],
-    ["/calculations/calc_abc", "Single-point energy of H2O", "calc_abc"],
+    ["/calculations/calc_abc", "Single-point energy of [OH2]", "calc_abc"],
     ["/geometries/geom_abc", "Geometry", "geom_abc"],
     // `/reactions` is no longer `RecordPlaceholderPage` -- it is `BrowsePage`
     // with the "reaction" kind fixed by the route (same component as
@@ -352,7 +350,7 @@ const publicRoutes: Array<[path: string, heading: string, ref?: string]> = [
 
 const EXPECTED_TITLES: Record<string, string> = {
     "/species": "Molecules · TCKDB",
-    "/species/spc_abcde234567abcde234567abcd": "H2O · Molecule · TCKDB",
+    "/species/spc_abcde234567abcde234567abcd": "[OH2] · Molecule · TCKDB",
     "/conformer-groups/cfg_abc": "Conformer · TCKDB",
     "/conformer-observations/cfo_abc": "Conformer observation · TCKDB",
     "/calculations/calc_abc": "Single-point energy · Calculation · TCKDB",
@@ -956,7 +954,7 @@ describe("unmatched routes", () => {
         for (const section of ["geometry", "sp", "statmech", "thermo", "transport"]) {
             window.history.replaceState({}, "", `/species-entries/${entryRef}/${section}`)
             render(<App />)
-            expect(await screen.findByRole("heading", { name: "H2O" })).toBeVisible()
+            expect(await screen.findByRole("heading", { name: "[OH2]" })).toBeVisible()
             expect(screen.queryByRole("heading", { name: "No page at this address" })).not.toBeInTheDocument()
             expect(window.location.pathname).toBe(`/species-entries/${entryRef}/${section}`)
             cleanup()

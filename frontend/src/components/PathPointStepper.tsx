@@ -57,7 +57,7 @@ function PointViewer({ point, label }: { point: PathPoint; label: string }) {
             {point.geometryRef === null && <p className="empty-projection">No geometry was stored for point {point.index}.</p>}
             {waiting && (state.status === "loading" || state.status === "idle") && <p className="note" role="status">Loading point {point.index}.</p>}
             {waiting && (state.status === "failed" || state.status === "rate-limited") && <p className="empty-projection">The geometry of point {point.index} could not be read.</p>}
-            {atoms.length > 0 && <ViewerStage atoms={atoms} formula={`${label}, point ${shown?.index}`} xyzText={shown?.record.xyz_text ?? null} />}
+            {atoms.length > 0 && <ViewerStage atoms={atoms} name={`${label}, point ${shown?.index}`} xyzText={shown?.record.xyz_text ?? null} />}
         </figure>
     )
 }
@@ -105,7 +105,7 @@ export function PathPointStepper({ profile, selectedIndex, onSelect, label, extr
                         >
                             <ShapeCardHead
                                 geometryRef={candidate.geometryRef}
-                                formula={`${label}, point ${candidate.index}`}
+                                name={`${label}, point ${candidate.index}`}
                                 auto
                                 selected={candidate.index === selectedIndex}
                                 label={marker ? `${candidate.index} · ${marker}` : String(candidate.index)}

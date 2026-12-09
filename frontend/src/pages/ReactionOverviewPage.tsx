@@ -32,7 +32,7 @@ import { chooserHeaderSourceNote } from "../domain/reactionChooser"
 import { usePagedList } from "../hooks/usePagedList"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
-import { equationNeedsStructure, equationText } from "../domain/reactionEquation"
+import { equationText } from "../domain/reactionEquation"
 import { ReactionFamilyValue } from "../components/ReactionFamilyValue"
 
 
@@ -116,9 +116,8 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
 }) {
     const first = headerRecord
     const headerSourceNote = chooserHeaderSourceNote(total, first.deposit_position)
-    const formulaOnly = !equationNeedsStructure(first.reactants, first.products)
     useDocumentTitle("Reaction", equationText(first.reactants, first.products))
-    const mapParticipant = (p: (typeof first.reactants)[number]) => ({ entryRef: p.species_entry_ref, formula: p.formula, smiles: p.smiles })
+    const mapParticipant = (p: (typeof first.reactants)[number]) => ({ entryRef: p.species_entry_ref, smiles: p.smiles, chips: participantChips(p) })
     const mapNodes = reactionOverviewNodes({
         entries: firstPageEntries,
         total,
@@ -133,7 +132,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                     <>
                         <Breadcrumbs crumbs={[
                             { label: "Reactions", to: BROWSE_KIND_PATHS.reaction },
-                            { label: <ReactionEquation reactants={first.reactants} products={first.products} linkParticipants={false} formulaOnly={formulaOnly} /> },
+                            { label: <ReactionEquation reactants={first.reactants} products={first.products} linkParticipants={false} /> },
                         ]} />
                         <header className="basin-header">
                             <div className="record-identity-header">
@@ -142,7 +141,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                                     <span className="t-kicker record-identity-kicker">Reaction · all deposited versions</span>
                                 </div>
                                 <h1 className="t-display-2 record-identity-title">
-                                    <ReactionEquation reactants={first.reactants} products={first.products} formulaOnly={formulaOnly} />
+                                    <ReactionEquation reactants={first.reactants} products={first.products} />
                                 </h1>
                                 <Lede>{reactionOverviewLede(total)}</Lede>
                                 {headerSourceNote && <p className="note reaction-header-source">{headerSourceNote}</p>}
@@ -241,17 +240,12 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
     )
 }
 
-/**
- * One reactant/product: its SMILES-leads-formula link (two entries of one
- * reaction can be different isomers of the same formula) and its facet
- * chips in parentheses.
- */
+/** One reactant/product: its SMILES link and its facet chips in parentheses. */
 function ParticipantCell({ participant }: { participant: ReactionOverviewParticipant }) {
-    const face = [participant.smiles, participant.formula && `(${participant.formula})`].filter(Boolean).join(" ")
     return (
         <>
-            <RecordLink kind="species-entry" to={`/species-entries/${participant.species_entry_ref}`} label={face || "Species"}>
-                <SpeciesFace smiles={participant.smiles} formula={participant.formula} />
+            <RecordLink kind="species-entry" to={`/species-entries/${participant.species_entry_ref}`} label={participant.smiles || "Species"}>
+                <SpeciesFace smiles={participant.smiles} />
             </RecordLink>
             <ParticipantChips chips={participantChips(participant)} style="paren" />
         </>

@@ -26,7 +26,7 @@ import { inlineQualifiers, levelLine, type LevelKey, type Qualifier } from "../d
 import { orderWords } from "../domain/paging"
 import { originWord } from "../domain/kineticsWords"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
-import { equationNeedsStructure, equationText } from "../domain/reactionEquation"
+import { equationText } from "../domain/reactionEquation"
 import {
     DELTA_FORMULA, deltaNames, groupDifference, groupKinetics, kineticsColumns, levelGroups, MAX_COLUMNS_PER_GROUP, MAX_PROFILE_ENTRIES, profilesOfGroup, programFromSource, reactionRows,
     type KineticsColumn, type KineticsGroup,
@@ -86,7 +86,7 @@ function speciesOfEntries(records: readonly ReactionOverviewRecord[]): Map<strin
 function speciesLabels(records: readonly ReactionOverviewRecord[]): Map<string, string> {
     const labels = new Map<string, string>()
     for (const record of records) {
-        for (const participant of [...record.reactants, ...record.products]) labels.set(participant.species_entry_ref, participant.formula ?? participant.smiles)
+        for (const participant of [...record.reactants, ...record.products]) labels.set(participant.species_entry_ref, participant.smiles)
     }
     return labels
 }
@@ -225,10 +225,9 @@ function CompareDocument({ reactionRef, first, labels, speciesOf }: {
     const state = useWalked(reactionRef, loadReactionKinetics)
     const data = state.status === "ready" ? state.data : null
     const versions = useMemo(() => new Map((data?.records ?? []).map((row) => [row.entryRef, row.entryPosition] as const)), [data])
-    const formulaOnly = !equationNeedsStructure(first.reactants, first.products)
-    const equation = <ReactionEquation reactants={first.reactants} products={first.products} formulaOnly={formulaOnly} />
+    const equation = <ReactionEquation reactants={first.reactants} products={first.products} />
     // The breadcrumb is itself a link, so its equation carries no participant links.
-    const crumbEquation = <ReactionEquation reactants={first.reactants} products={first.products} formulaOnly={formulaOnly} linkParticipants={false} />
+    const crumbEquation = <ReactionEquation reactants={first.reactants} products={first.products} linkParticipants={false} />
     const entryOrder = useMemo(() => [...new Set((data?.records ?? []).map((row) => row.entryRef))], [data])
     const readRefs = useMemo(() => entryOrder.slice(0, MAX_PROFILE_ENTRIES), [entryOrder])
     const profiles = useEnergyProfiles(readRefs)

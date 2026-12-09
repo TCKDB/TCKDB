@@ -139,14 +139,14 @@ describe("IdentifierSearch chemistry-first results (species mode)", () => {
         expect(rows).toHaveLength(2)
 
         const methylRow = within(rows[0])
-        expect(methylRow.getByRole("link", { name: /^\[CH3\]$/ })).toHaveAttribute(
+        expect(methylRow.getByRole("link", { name: /^\[CH3\] charge/ })).toHaveAttribute(
             "href", `/species/${methylRadical.species_ref}`,
         )
         expect(methylRow.getByText("charge 0 · spin doublet (2) · 1 entry", { exact: false })).toBeVisible()
         expect(methylRow.queryByText(methylRadical.species_ref)).not.toBeInTheDocument()
 
         const hydroxideRow = within(rows[1])
-        expect(hydroxideRow.getByRole("link", { name: /^\[OH-\]$/ })).toHaveAttribute(
+        expect(hydroxideRow.getByRole("link", { name: /^\[OH-\] charge/ })).toHaveAttribute(
             "href", `/species/${hydroxideIon.species_ref}`,
         )
         expect(hydroxideRow.getByText("charge −1 · spin singlet (1) · 3 entries", { exact: false })).toBeVisible()
@@ -167,7 +167,7 @@ describe("IdentifierSearch chemistry-first results (species mode)", () => {
         const user = userEvent.setup(); page()
         await searchSpecies(user, "CH3")
 
-        const link = await screen.findByRole("link", { name: /^\[CH3\]$/ })
+        const link = await screen.findByRole("link", { name: /^\[CH3\] charge/ })
         const row = link.closest("li") as HTMLElement
         expect(row.textContent).not.toContain(methylRadical.species_ref)
         expect(row.querySelector(".search-result-ref")).toBeNull()
@@ -190,7 +190,7 @@ describe("IdentifierSearch chemistry-first results (species mode)", () => {
 
         const row = within(await screen.findByRole("listitem"))
         expect(row.queryByText("formula not available")).not.toBeInTheDocument()
-        expect(row.getByRole("link", { name: /^CCO$/ })).toHaveAttribute(
+        expect(row.getByRole("link", { name: /^CCO charge/ })).toHaveAttribute(
             "href", "/species-entries/spe_ethanol0000000000000000000",
         )
         expect(row.queryByText("spe_ethanol0000000000000000000")).not.toBeInTheDocument()
@@ -251,7 +251,7 @@ describe("SMILES/InChI search routes through structure-search (chemical identity
         const user = userEvent.setup(); page()
         await searchSpecies(user, "CH3")
 
-        expect(await screen.findByRole("link", { name: /^\[CH3\]$/ })).toBeVisible()
+        expect(await screen.findByRole("link", { name: /^\[CH3\] charge/ })).toBeVisible()
         expect(screen.queryByText(methylRadical.species_ref)).not.toBeInTheDocument()
         expect(capturedUrl?.pathname).toBe("/api/v1/scientific/species/search")
         expect(capturedUrl?.searchParams.get("formula")).toBe("CH3")
@@ -392,7 +392,7 @@ describe("species mode no longer auto-searches reactions -- a cross-link replace
         const user = userEvent.setup(); page()
         await searchSpecies(user, "CH3")
 
-        await screen.findByRole("link", { name: /^\[CH3\]$/ })
+        await screen.findByRole("link", { name: /^\[CH3\] charge/ })
         expect(screen.queryByRole("button", { name: /Also search reactions/ })).not.toBeInTheDocument()
     })
 })

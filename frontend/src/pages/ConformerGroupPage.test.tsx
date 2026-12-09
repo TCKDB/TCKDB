@@ -183,8 +183,8 @@ describe("ConformerGroupPage", () => {
     it("titles the record by what it is, never by a ref or the producer's label", async () => {
         serve()
         page()
-        const h1 = await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1 of CH3/ })
-        expect(h1.textContent).toBe("Conformer Group 1 of CH3")
+        const h1 = await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1 of \[CH3\]/ })
+        expect(h1.textContent).toBe("Conformer Group 1 of [CH3]")
         expect(h1.textContent).not.toMatch(/cg_|conformer_1/)
     })
 
@@ -194,7 +194,7 @@ describe("ConformerGroupPage", () => {
         ;(record.record.conformer_group as { note: string | null }).note = "Found by a manual scan."
         serve(record)
         page()
-        const h1 = await screen.findByRole("heading", { level: 1, name: /^Conformer of CH3/ })
+        const h1 = await screen.findByRole("heading", { level: 1, name: /^Conformer of \[CH3\]/ })
         expect(h1.textContent).not.toContain("my anti")
         const notes = document.querySelectorAll(".depositor-note blockquote")
         expect(Array.from(notes).map((note) => note.textContent)).toEqual(["my anti conformer", "Found by a manual scan."])
@@ -232,7 +232,7 @@ describe("ConformerGroupPage", () => {
         page()
         await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
         const figure = await screen.findByRole("figure", { name: "Picture of this conformer" })
-        expect(await within(figure).findByRole("img", { name: /Ball-and-stick picture of CH3/ })).toBeVisible()
+        expect(await within(figure).findByRole("img", { name: /Ball-and-stick picture of \[CH3\]/ })).toBeVisible()
         expect(within(figure).getByRole("button", { name: "Show in 3D" })).toBeVisible()
         expect(within(figure).getByText(/First deposited final geometry\./)).toBeVisible()
         expect(within(figure).getByRole("link", { name: "Open the geometry" })).toHaveAttribute("href", "/geometries/geo_one")
@@ -491,7 +491,7 @@ describe("ConformerGroupPage", () => {
         page()
         await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
         expect(document.body.textContent).not.toMatch(/basin/i)
-        await waitFor(() => expect(document.title).toBe("CH3 · Conformer · TCKDB"))
+        await waitFor(() => expect(document.title).toBe("[CH3] · Conformer · TCKDB"))
         expect(document.title).not.toMatch(/basin/i)
     })
 
@@ -507,7 +507,7 @@ describe("ConformerGroupPage", () => {
         serve()
         page()
         await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1/ })
-        await waitFor(() => expect(document.title).toBe("CH3 · Conformer · TCKDB"))
+        await waitFor(() => expect(document.title).toBe("[CH3] · Conformer · TCKDB"))
     })
 
     it("shows a specific not-found state", async () => {
@@ -542,7 +542,7 @@ describe("ConformerGroupPage", () => {
     it("renders real data under React.StrictMode's double-invoked effects, never stuck loading", async () => {
         server.use(http.get("/api/v1/scientific/conformer-groups/cg_demo", () => HttpResponse.json(payload)))
         strictPage()
-        expect(await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1 of CH3/ })).toBeVisible()
+        expect(await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1 of \[CH3\]/ })).toBeVisible()
         expect(screen.queryByText("Loading conformer…")).not.toBeInTheDocument()
     })
 
@@ -600,7 +600,7 @@ describe("ConformerGroupPage", () => {
 
         // The retry itself fires at the full Retry-After delay and succeeds.
         await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
-        expect(screen.getByRole("heading", { level: 1, name: /^Conformer Group 1 of CH3/ })).toBeVisible()
+        expect(screen.getByRole("heading", { level: 1, name: /^Conformer Group 1 of \[CH3\]/ })).toBeVisible()
         expect(attempt).toBe(2)
     })
 
@@ -634,7 +634,7 @@ describe("ConformerGroupPage -- depositor text", () => {
         server.use(http.get("/api/v1/scientific/conformer-groups/cg_demo", () => HttpResponse.json(value)))
 
         page()
-        expect(await screen.findByRole("heading", { level: 1, name: /^Conformer of CH3/ })).toBeVisible()
+        expect(await screen.findByRole("heading", { level: 1, name: /^Conformer of \[CH3\]/ })).toBeVisible()
         expect(screen.getAllByText("cg_demo").length).toBeGreaterThan(0)
 
         // The group's label, the group's note and the observation's note, each in its own labelled note.

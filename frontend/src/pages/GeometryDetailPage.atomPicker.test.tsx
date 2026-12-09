@@ -55,7 +55,7 @@ describe("GeometryDetailPage: keyboard atom picker", () => {
                 <Routes><Route path="/geometries/:geometryRef" element={<GeometryDetailPage />} /></Routes>
             </MemoryRouter>,
         )
-        await screen.findByRole("heading", { level: 1, name: /^Geometry of/ })
+        await screen.findByRole("heading", { level: 1, name: /^Geometry( of .+?)?( \(.*\))?$/ })
 
         const tabTo = async (matches: (element: Element | null) => boolean) => {
             for (let presses = 0; presses < 60 && !matches(document.activeElement); presses += 1) await user.tab()

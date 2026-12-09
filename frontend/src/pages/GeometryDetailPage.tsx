@@ -6,7 +6,7 @@ import "../conformer-group.css"
 import "../geometry-detail.css"
 import { Breadcrumbs, type Crumb } from "../components/Breadcrumbs"
 import { entryCrumbs } from "../components/entryCrumbs"
-import { Formula } from "../components/Formula"
+import { Formula, SpeciesFace } from "../components/Formula"
 import { PageShell } from "../components/PageShell"
 import { StructureFindingsPanel } from "../components/StructureFindingsPanel"
 import { RecordMap } from "../components/RelationshipMap"
@@ -24,7 +24,7 @@ import { typeLabel } from "../domain/calculationTypeFormat"
 import { geometryLede } from "../domain/conformerLede"
 import { producedByPhrase, shapeSummary } from "../domain/geometryShape"
 import { hasIsotopeLabel, isotopeHillFormula, isotopeLabel } from "../domain/isotopeLabel"
-import { identityFormula, identityFromGeometry, type RecordIdentity } from "../domain/recordIdentity"
+import { identityFromGeometry, type RecordIdentity } from "../domain/recordIdentity"
 import { useGeometry } from "../hooks/useGeometry"
 import {
     ANGSTROM_TO_BOHR,
@@ -74,28 +74,12 @@ function countLead(availability: SectionAvailability, count: number): string {
 const statusLabel = (status: string) => status.replaceAll("_", " ")
 const isoDate = (value?: string | null) => (value ? value.slice(0, 10) : "not recorded")
 
-/**
- * A Hill-order formula from the atoms shown on this page, used only when the archive's own identity block is absent or
- * ambiguous.
- */
-function hillFormula(elements: string[]): string {
-    if (elements.length === 0) return ""
-    const counts = new Map<string, number>()
-    for (const symbol of elements) counts.set(symbol, (counts.get(symbol) ?? 0) + 1)
-    const order = [...counts.keys()].sort((a, b) => {
-        if (a === "C" || a === "H") return b === "C" || b === "H" ? (a === "C" ? -1 : b === "C" ? 1 : 0) : -1
-        if (b === "C" || b === "H") return 1
-        return a.localeCompare(b)
-    })
-    return order.map((el) => `${el}${(counts.get(el) ?? 0) > 1 ? counts.get(el) : ""}`).join("")
-}
-
 /** The owner's own parents, outermost first, ending at this page. */
 function geometryCrumbs(identity: RecordIdentity): Crumb[] {
     if (identity.kind === "species_entry" && identity.speciesRef && identity.speciesEntryRef) {
         return [
             ...entryCrumbs({
-                speciesRef: identity.speciesRef, speciesEntryRef: identity.speciesEntryRef, formula: identity.formula,
+                speciesRef: identity.speciesRef, speciesEntryRef: identity.speciesEntryRef,
                 smiles: identity.canonicalSmiles, facets: identity.facets,
             }),
             { label: "Geometry" },
@@ -131,16 +115,15 @@ export default function GeometryDetailPage() {
 function GeometryDetail({ geometry }: { geometry: GeometryRecord }) {
     const atomsAvailability = sectionAvailability(geometry.atoms)
     const atoms = geometry.atoms ?? []
-    const clientFormula = hillFormula(atoms.map((atom) => atom.element))
 
-    // The archive's own identity wins whenever it has a formula; the formula computed from the atoms is a labelled fallback.
     const identity = identityFromGeometry(geometry.identity)
-    const servedFormula = identityFormula(identity)
-    // An isotope-labelled geometry shows the formula of its own atoms: the entry's served formula is element-only.
+    // A geometry is named by its owner's SMILES. An isotope-labelled one is named by the formula of its own atoms,
+    // because the owner's SMILES does not carry the mass numbers.
     const isotopeLabelled = hasIsotopeLabel(atoms)
-    const displayFormula = isotopeLabelled ? isotopeHillFormula(atoms) : (servedFormula ?? clientFormula)
-    const formulaIsFallback = !isotopeLabelled && servedFormula === null && clientFormula !== ""
-    useDocumentTitle("Geometry", displayFormula)
+    const isotopeFormula = isotopeLabelled ? isotopeHillFormula(atoms) : ""
+    const ownerSmiles = identity.kind === "species_entry" ? identity.canonicalSmiles : ""
+    const displayName = isotopeFormula || ownerSmiles
+    useDocumentTitle("Geometry", displayName)
 
     // One unit for the coordinate table and the viewer's measurements.
     const [coordinateUnit, setCoordinateUnit] = useState<CoordinateUnitMode>("angstrom")
@@ -153,7 +136,7 @@ function GeometryDetail({ geometry }: { geometry: GeometryRecord }) {
 
     const mapNodes = geometryNodes({
         owner: identity.kind === "species_entry" && identity.speciesEntryRef
-            ? { kind: "species_entry", entryRef: identity.speciesEntryRef, formula: identity.formula }
+            ? { kind: "species_entry", entryRef: identity.speciesEntryRef, smiles: identity.canonicalSmiles }
             : identity.kind === "transition_state_entry" && identity.transitionStateEntryRef
                 ? { kind: "transition_state_entry", entryRef: identity.transitionStateEntryRef }
                 : null,
@@ -173,7 +156,7 @@ function GeometryDetail({ geometry }: { geometry: GeometryRecord }) {
                             kicker="Geometry"
                             lede={geometryLede()}
                             title={<>
-                                Geometry{displayFormula ? <> of <Formula value={displayFormula} /></> : null}
+                                Geometry{isotopeFormula ? <> of <Formula value={isotopeFormula} /></> : ownerSmiles ? <> of <SpeciesFace smiles={ownerSmiles} /></> : null}
                                 {producedPhrase ? ` (${producedPhrase})` : ""}
                             </>}
                             identity={identity}
@@ -185,15 +168,10 @@ function GeometryDetail({ geometry }: { geometry: GeometryRecord }) {
                                 Mass numbers shown (e.g. ²H) come from this geometry's atoms.
                             </p>
                         )}
-                        {formulaIsFallback && (
-                            <p className="note">
-                                Formula worked out from the atoms; none was served.
-                            </p>
-                        )}
                     </header>
                 )}
             >
-                <StageSection atoms={atoms} atomsAvailability={atomsAvailability} formula={displayFormula} xyzText={geometry.xyz_text ?? null} coordinateUnit={coordinateUnit} />
+                <StageSection atoms={atoms} atomsAvailability={atomsAvailability} name={displayName} xyzText={geometry.xyz_text ?? null} coordinateUnit={coordinateUnit} />
 
                 <CoordinateTableSection
                     atoms={atoms}
@@ -252,10 +230,10 @@ function SectionEmptyMessage({ availability, emptyText }: { availability: Sectio
 }
 
 /** The picture first, across the content column, with one sentence about its shape worked out from the coordinates. */
-function StageSection({ atoms, atomsAvailability, formula, xyzText, coordinateUnit }: {
+function StageSection({ atoms, atomsAvailability, name, xyzText, coordinateUnit }: {
     atoms: GeometryRecord["atoms"]
     atomsAvailability: SectionAvailability
-    formula: string
+    name: string
     xyzText: string | null
     coordinateUnit: CoordinateUnitMode
 }) {
@@ -278,7 +256,7 @@ function StageSection({ atoms, atomsAvailability, formula, xyzText, coordinateUn
                     </p>
                 )}
             >
-                <ViewerStage atoms={rows} formula={formula} xyzText={xyzText} coordinateUnitMode={coordinateUnit} />
+                <ViewerStage atoms={rows} name={name} xyzText={xyzText} coordinateUnitMode={coordinateUnit} />
             </SectionErrorBoundary>
             <figcaption>{shapeSummary(rows)}</figcaption>
         </figure>

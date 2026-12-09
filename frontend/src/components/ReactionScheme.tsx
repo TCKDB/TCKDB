@@ -2,18 +2,16 @@ import { Fragment } from "react"
 import { Link } from "react-router-dom"
 import "../reaction-scheme.css"
 import { arrowGlyph, buildEquationSides, schemeAriaLabel, type EquationArrow, type EquationParticipant, type EquationParticipantInput } from "../domain/reactionEquation"
-import { Formula } from "./Formula"
 import { ParticipantChips } from "./ParticipantChips"
 
 function Participant({ participant }: { participant: EquationParticipant }) {
     return (
         <Link className="reaction-scheme-molecule" to={`/species-entries/${participant.speciesEntryRef}`}>
-            <span className="reaction-scheme-formula">
+            <span className="reaction-scheme-name">
                 {participant.coefficient > 1 && <span className="t-preserve-case">{participant.coefficient} × </span>}
-                {participant.formula ? <Formula value={participant.formula} /> : <code className="t-preserve-case">{participant.smiles}</code>}
+                <code className="t-preserve-case" title={participant.smiles}>{participant.smiles}</code>
                 <ParticipantChips chips={participant.chips} />
             </span>
-            {participant.formula && <code className="reaction-scheme-smiles t-preserve-case">{participant.smiles}</code>}
         </Link>
     )
 }

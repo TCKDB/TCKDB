@@ -10,7 +10,7 @@ import type { SpeciesOverview } from "../api/speciesOverviewApi"
 import { Breadcrumbs } from "../components/Breadcrumbs"
 import { CompareCellView, CompareTable, type CompareTableGroup } from "../components/CompareTable"
 import { DataTable, type DataColumn } from "../components/DataTable"
-import { Formula } from "../components/Formula"
+import { SpeciesFace } from "../components/Formula"
 import { ListNotes, WalkStatus } from "../components/NumbersTable"
 import { OrderNote } from "../components/OrderNote"
 import { SectionHeading } from "../components/PageSections"
@@ -35,7 +35,7 @@ export default function SpeciesComparePage() {
     const { speciesRef = "" } = useParams<{ speciesRef: string }>()
     const state = useSpeciesOverview(speciesRef)
     const ready = state.status === "ready" && state.speciesRef === speciesRef
-    useDocumentTitle("Compare", ready ? (state.species.formula ?? state.species.canonical_smiles) : null)
+    useDocumentTitle("Compare", ready ? state.species.canonical_smiles : null)
 
     if (state.speciesRef !== speciesRef || state.status === "loading") return <State title="Loading molecule…" busy />
     if (state.status === "missing") return <State title="Molecule not found" message="No molecule with this stable reference is available in this archive projection." />
@@ -139,7 +139,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
     const data = state.status === "ready" ? state.data : null
     const versions = useMemo(() => new Map(species.entries.map((entry, index) => [entry.species_entry_ref, versionName(entry, index + 1)])), [species])
     const versionOrder = useMemo(() => species.entries.map((entry) => entry.species_entry_ref), [species])
-    const name = species.formula ? <Formula value={species.formula} /> : species.canonical_smiles
+    const name = <SpeciesFace smiles={species.canonical_smiles} />
     const model = useMemo(() => {
         if (!data) return null
         const columns = compareColumns(data)

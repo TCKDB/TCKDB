@@ -569,17 +569,13 @@ describe("what a subject block shows", () => {
 
         const section = await screen.findByText("rxe_ab12").then((el) => el.closest(".review-subject") as HTMLElement)
         const heading = within(section).getByRole("heading", { level: 2 })
-        expect(heading).toHaveTextContent(/CH3/)
-        expect(heading).toHaveTextContent(/CH4/)
+        expect(within(heading).getByText("[CH3]")).toBeInTheDocument()
+        expect(within(heading).getByText("C")).toBeInTheDocument()
         expect(heading).not.toHaveTextContent(/^Reaction entry/)
     })
 
-    it("shows each participant's formula ONCE, not its SMILES and formula both", async () => {
-        // The default <ReactionEquation> rendering shows BOTH -- "[CH3]
-        // (CH3) + [H] (H) ⇌ C (CH4)" -- which is
-        // noise here: a bare "C" next to "(CH4)" reads as a typo, and the
-        // species blocks above this one already show formula alone. This
-        // page must pass `formulaOnly` so exactly one notation appears.
+    it("names each participant by its SMILES alone, never with a formula", async () => {
+        // The equation carries one notation: the SMILES. A formula beside it would be a second name for the same species.
         meIs(curator)
         queueIs([
             subject(
@@ -606,25 +602,14 @@ describe("what a subject block shows", () => {
             .findByText("rxe_formula_only")
             .then((el) => el.closest(".review-subject") as HTMLElement)
         const heading = within(section).getByRole("heading", { level: 2 })
-        // No SMILES text anywhere in the heading -- not as its own run,
-        // and not the bare "C" that made this defect visible.
-        expect(within(heading).queryByText("[CH3]")).not.toBeInTheDocument()
-        expect(within(heading).queryByText("[H]")).not.toBeInTheDocument()
-        expect(within(heading).queryByText("C")).not.toBeInTheDocument()
-        // No parenthesised formula either -- formula is the WHOLE
-        // notation here, not an aside after the SMILES.
-        expect(heading.textContent).not.toContain("(CH4)")
-        expect(heading.textContent).not.toContain("(CH3)")
+        expect(within(heading).getByText("[CH3]")).toBeInTheDocument()
+        expect(within(heading).getByText("[H]")).toBeInTheDocument()
+        expect(within(heading).getByText("C")).toBeInTheDocument()
+        expect(heading.textContent).not.toMatch(/\(CH4\)|\(CH3\)|\(H\)|CH4/)
     })
 
-    it("falls back to SMILES-leading form for an isomerisation, so it never renders X = X", async () => {
-        // The coordinator's own catch: formula-only would render this
-        // reactant/product pair (same formula C9H8, different structures)
-        // as "C9H8 = C9H8" -- the exact species-reacting-with-itself
-        // defect `SpeciesFace`'s SMILES-leading design exists to prevent
-        // (rxn_fktlilofmrdaylunqva2hbltpq). This equation must fall back
-        // to the ordinary SMILES+formula rendering for ALL its
-        // participants, not silently print the ambiguous pair.
+    it("tells the two sides of an isomerisation apart by their SMILES, so it never renders X = X", async () => {
+        // Same formula (C9H8), different structures: only the SMILES differ, and only they are shown.
         meIs(curator)
         queueIs([
             subject(
@@ -658,14 +643,9 @@ describe("what a subject block shows", () => {
             .findByText("rxe_isomerisation")
             .then((el) => el.closest(".review-subject") as HTMLElement)
         const heading = within(section).getByRole("heading", { level: 2 })
-        // The SMILES are back -- proof this equation did NOT take the
-        // formula-only path.
         expect(within(heading).getByText("C1=CC2=CC=CC=C2C1")).toBeInTheDocument()
         expect(within(heading).getByText("C1=CC2=CC=CC=C2C=1")).toBeInTheDocument()
-        // And the formula still follows each one, in parentheses, exactly
-        // as the ordinary (non-formulaOnly) SpeciesFace rendering does --
-        // this is the fallback, not a third notation.
-        expect(heading.textContent).toContain("(C9H8)")
+        expect(heading.textContent).not.toContain("C9H8")
     })
 
     it("keeps the configuration that tells the two sides of a Z to E isomerisation apart", async () => {
@@ -692,10 +672,8 @@ describe("what a subject block shows", () => {
         expect(chips).toEqual([" · Z isomer", " · E isomer"])
     })
 
-    it("does NOT fall back when the same species appears on both sides of its own equation", async () => {
-        // A catalyst-shaped equation: one species, same ref, on both
-        // sides. That is correctly the same molecule rendering the same
-        // way twice -- not the ambiguity the fallback exists for.
+    it("writes the same species the same way on both sides of its own equation", async () => {
+        // A catalyst-shaped equation: one species, same ref, on both sides.
         meIs(curator)
         queueIs([
             subject(
@@ -722,17 +700,12 @@ describe("what a subject block shows", () => {
             .findByText("rxe_catalyst")
             .then((el) => el.closest(".review-subject") as HTMLElement)
         const heading = within(section).getByRole("heading", { level: 2 })
-        expect(within(heading).queryByText("[Pt]")).not.toBeInTheDocument()
-        expect(heading.textContent).not.toContain("(Pt)")
+        expect(within(heading).getAllByText("[Pt]")).toHaveLength(2)
+        expect(heading.textContent).not.toMatch(/\(Pt\)/)
     })
 
-    it("falls back when one participant has no formula, so it never mixes notations on one line", async () => {
-        // With no duplicate at all, a participant with `formula: null`
-        // must not give mixed notation -- "C9H8 = CC1=CC=CC=1", formula on one
-        // side, SMILES on the other, exactly the confusion this page's
-        // own comment names. A missing formula must force the
-        // WHOLE equation to the SMILES-leading form, on its own, with no
-        // collision required.
+    it("names a participant with no formula by its SMILES like the rest", async () => {
+        // A formula the archive could not derive changes nothing: every participant is named by its SMILES.
         meIs(curator)
         queueIs([
             subject(
@@ -768,11 +741,9 @@ describe("what a subject block shows", () => {
             .findByText("rxe_no_formula")
             .then((el) => el.closest(".review-subject") as HTMLElement)
         const heading = within(section).getByRole("heading", { level: 2 })
-        // Both participants render as SMILES -- not one formula, one
-        // SMILES.
         expect(within(heading).getByText("C1=CC=CC=C1")).toBeInTheDocument()
         expect(within(heading).getByText("CC1=CC=CC=1")).toBeInTheDocument()
-        expect(heading.textContent).toContain("(C9H8)")
+        expect(heading.textContent).not.toContain("C9H8")
     })
 
     it("falls back to the plain type label when a reaction_entry subject has no resolvable equation", async () => {

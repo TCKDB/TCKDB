@@ -35,7 +35,7 @@ import { CompositeVerificationBadge, ContradictionMarker } from "../components/C
 import { Disclosure } from "../components/Disclosure"
 import { EnergyDisplay } from "../components/EnergyDisplay"
 import { EvidenceChecklist } from "../components/EvidenceChecklist"
-import { Formula } from "../components/Formula"
+import { SpeciesFace } from "../components/Formula"
 import { LevelLabel } from "../components/LevelLabel"
 import { PageShell } from "../components/PageShell"
 import { StructureFindingsPanel } from "../components/StructureFindingsPanel"
@@ -68,7 +68,6 @@ import { useLoaded } from "../hooks/useLoaded"
 import { loadReactionEntryParticipants } from "../api/reactionEntryApi"
 import { loadChildTypes, loadParentTypes } from "../api/calculationNeighboursApi"
 import { calculationLede, calculationTitleWords, dependsOn, usedBy, type LineageStep } from "../domain/calculationLineage"
-import { equationNeedsStructure } from "../domain/reactionEquation"
 import { useCalculationSection, type CalculationSectionState } from "../hooks/useCalculationSection"
 import { LiteratureCitation } from "../components/LiteratureCitation"
 import { PathSearchPath } from "../components/PathSearchPath"
@@ -391,7 +390,7 @@ function CalculationDetail({ calculation }: { calculation: CalculationRecord }) 
         { label: "Literature ref", value: literature?.literature_ref },
     ].filter((entry): entry is RefEntry => typeof entry.value === "string" && entry.value.length > 0)
 
-    // The title's subject is read from the owner: a species entry by its formula, a transition state by the
+    // The title's subject is read from the owner: a species entry by its SMILES, a transition state by the
     // reaction it connects (read from the reaction entry it names; the depositor's own label is never used).
     const participants = useLoaded(loadReactionEntryParticipants, ownerTS?.reaction_entry_ref ?? null)
     const reactants = participants.status === "ready" ? (participants.data.species?.reactants ?? []) : []
@@ -401,7 +400,6 @@ function CalculationDetail({ calculation }: { calculation: CalculationRecord }) 
             <ReactionEquation
                 reactants={reactants}
                 products={products}
-                formulaOnly={!equationNeedsStructure(reactants, products)}
                 linkParticipants={false}
             />
         )
@@ -414,14 +412,14 @@ function CalculationDetail({ calculation }: { calculation: CalculationRecord }) 
     const dependsOnSteps = dependsOn(dependencies, parentTypes.status === "ready" ? parentTypes.data : null)
     const usedBySteps = usedBy(dependencies, childTypes.status === "ready" ? childTypes.data : null)
     const titleSubject: ReactNode = identity.kind === "species_entry"
-        ? (identity.formula ? <Formula value={identity.formula} /> : identity.canonicalSmiles)
+        ? <SpeciesFace smiles={identity.canonicalSmiles} />
         : identity.kind === "transition_state_entry"
             ? (equation ? <>the {equation} transition state</> : "a transition state")
             : "this record"
 
     const mapNodes = calculationNodes({
         owner: ownerSpecies
-            ? { kind: "species_entry", entryRef: ownerSpecies.species_entry_ref, formula: ownerSpecies.formula ?? null }
+            ? { kind: "species_entry", entryRef: ownerSpecies.species_entry_ref, smiles: ownerSpecies.canonical_smiles }
             : ownerTS
                 ? { kind: "transition_state_entry", entryRef: ownerTS.transition_state_entry_ref, reactionEntryRef: ownerTS.reaction_entry_ref ?? null }
                 : null,

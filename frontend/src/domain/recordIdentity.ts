@@ -54,11 +54,6 @@ export type RecordIdentity =
     | { kind: "ambiguous"; owners: AmbiguousIdentityOwner[] }
     | { kind: "absent" }
 
-/** The served formula for a known (non-ambiguous, non-absent) identity, or `null`. */
-export function identityFormula(identity: RecordIdentity): string | null {
-    return identity.kind === "species_entry" || identity.kind === "transition_state_entry" ? identity.formula : null
-}
-
 // ---------------------------------------------------------------------------
 // Geometry's `identity` block (`GeometryIdentity` on the wire) --
 // see `api/geometryApi.ts`.

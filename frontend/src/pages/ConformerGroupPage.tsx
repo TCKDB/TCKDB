@@ -13,7 +13,7 @@ import { ConformerUsedBy } from "../components/ConformerUsedBy"
 import { DepositorNote } from "../components/DepositorNote"
 import { entryCrumbs } from "../components/entryCrumbs"
 import { EvidenceChecklist } from "../components/EvidenceChecklist"
-import { Formula } from "../components/Formula"
+import { SpeciesFace } from "../components/Formula"
 import { EnergyNotices } from "../components/ObservationEvidence"
 import { ShapeEnergies } from "../components/ShapeEnergies"
 import { OrderNote } from "../components/OrderNote"
@@ -61,12 +61,12 @@ export default function ConformerGroupPage() {
 }
 
 function Ledger({ group }: { group: ConformerGroup }) {
-    useDocumentTitle("Conformer", group.species?.formula)
+    useDocumentTitle("Conformer", group.species?.canonical_smiles)
     const { conformer_group: core, species, observations_summary: summary, evidence_summary: evidence } = group
     const observations = useMemo(() => group.observations ?? [], [group.observations])
     const geometries = groupGeometries(group.geometries ?? [])
     const name = conformerGroupName(core.label)
-    const formula = species.formula ?? ""
+    const smiles = species.canonical_smiles ?? ""
     const entryRef = species.species_entry_ref
 
     const singlePoints = useSpeciesSinglePoints(entryRef, true)
@@ -82,7 +82,7 @@ function Ledger({ group }: { group: ConformerGroup }) {
 
     const usageGroup = usageData?.groups.get(core.conformer_group_ref)
     const mapNodes = conformerGroupNodes({
-        entry: { ref: entryRef, formula: species.formula ?? null },
+        entry: { ref: entryRef, smiles: species.canonical_smiles ?? null },
         observationCount: summary.total,
         onlyObservationRef: observations.length === 1 ? observations[0].conformer_observation.conformer_observation_ref : null,
         calculationCount: evidence.calculation_count,
@@ -100,7 +100,7 @@ function Ledger({ group }: { group: ConformerGroup }) {
                     <header className="basin-header">
                         <Breadcrumbs crumbs={[
                             ...entryCrumbs({
-                                speciesRef: species.species_ref, speciesEntryRef: entryRef, formula: species.formula,
+                                speciesRef: species.species_ref, speciesEntryRef: entryRef,
                                 smiles: species.canonical_smiles, facets: species,
                             }),
                             { label: name ?? "Conformer" },
@@ -110,14 +110,14 @@ function Ledger({ group }: { group: ConformerGroup }) {
                             glyph="conformer-group"
                             review={core.review.status}
                             lede={groupLede(summary.total, evidence.calculation_count)}
-                            title={<>{name ?? "Conformer"}{formula ? <> of <Formula value={formula} /></> : null}</>}
+                            title={<>{name ?? "Conformer"}{smiles ? <> of <SpeciesFace smiles={smiles} /></> : null}</>}
                             ownRef={{ label: "Group ref", value: core.conformer_group_ref }}
                             ownFacts={(
                                 <>
                                     <div>
                                         <dt>Species entry</dt>
                                         <dd>
-                                            <SpeciesEntryLink speciesEntryRef={entryRef} smiles={species.canonical_smiles} formula={species.formula} facets={species} />
+                                            <SpeciesEntryLink speciesEntryRef={entryRef} smiles={species.canonical_smiles} facets={species} />
                                         </dd>
                                     </div>
                                     <div><dt>Structure</dt><dd>{species.canonical_smiles ? <code>{species.canonical_smiles}</code> : "not projected"}</dd></div>
@@ -131,7 +131,7 @@ function Ledger({ group }: { group: ConformerGroup }) {
             >
                 <ConformerStage
                     geometryRef={pictureGeometryFromLinks(group.geometries ?? [])}
-                    formula={formula}
+                    name={smiles}
                     drawnFrom="First deposited final geometry."
                 />
 

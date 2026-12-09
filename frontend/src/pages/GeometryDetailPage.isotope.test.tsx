@@ -99,7 +99,8 @@ describe("GeometryDetailPage isotope labels", () => {
     it("does not invent an isotope for an unlabelled geometry", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(record([O, hAt(null, 0.76), hAt(null, -0.76)]))))
         page()
-        expect(await screen.findByRole("heading", { name: /^Geometry of H2O/ })).toBeVisible()
+        expect(await screen.findByRole("heading", { level: 1, name: "Geometry" })).toBeVisible()
+        expect(screen.queryByRole("heading", { name: /²/ })).not.toBeInTheDocument()
         expect(screen.queryByRole("cell", { name: "²H" })).not.toBeInTheDocument()
     })
 })

@@ -15,13 +15,8 @@ const NBSP = " "
  * one reaction must read alike") can migrate onto this component too where
  * that migration is contained -- see that page's own call site comment.
  *
- * Each participant links to its species entry through `SpeciesFace`
- * (`./Formula.tsx`): SMILES leads, in `code.data`, with the served
- * `formula` -- still typeset with subscripts -- following in parentheses
- * (`formula` is a §3A field an older/pre-deployment response can omit, in
- * which case the SMILES stands alone). A formula-only face cannot tell reactant
- * `[CH2]SO` and product `OC[S]` apart -- they share a formula and nothing
- * else. Deliberately NOT `SpeciesEntryLink` here (unlike every other formula
+ * Each participant is named by its SMILES (`SpeciesFace`, `./Formula.tsx`), in `code.data`, and links to its
+ * species entry. Deliberately NOT `SpeciesEntryLink` here (unlike every other formula
  * link in this app) -- that component renders its optional stereo-label
  * suffix (`species_entry_label`, e.g. "Z") as bare inherited-size text
  * with no wrapping element to scope. Composed
@@ -42,9 +37,8 @@ const NBSP = " "
  * Every `+` and the arrow itself break with `&nbsp;<symbol><wbr> ` -- an
  * `&nbsp;` before the symbol keeps it glued to the PRECEDING participant
  * (a line never starts with a bare `+`/`=`), and the `<wbr>` right after it
- * is the one legal break point, so a long formula either side wraps at the
- * operator rather than at an arbitrary character. Mirrors the mock's own
- * `H<sub>2</sub>O&nbsp;+<wbr> CH<sub>3</sub>...` markup exactly.
+ * is the one legal break point, so a long SMILES either side wraps at the
+ * operator rather than at an arbitrary character.
  *
  * `arrow` says what joins the sides (`EquationArrow`): `equals`, the default, for a reaction entry as written;
  * `one_way` or `reversible` for a rate, whose sides are what it consumes and produces. The sign carries an
@@ -53,7 +47,7 @@ const NBSP = " "
  * `linkParticipants` (default `true`, so every current caller --
  * `ReactionEntryPage`/`ReactionOverviewPage` -- is unaffected) opts a
  * caller OUT of the per-participant `/species-entries/:ref` links,
- * rendering the same formula/chip content as plain text instead. The one
+ * rendering the same SMILES/chip content as plain text instead. The one
  * caller that passes `false`: `ReactionBrowseRow`, which wraps the whole
  * equation in its OWN single `<Link>` to the reaction entry -- with
  * participant links left on, that outer link would nest `<a>` inside
@@ -66,30 +60,23 @@ export function ReactionEquation({
     products,
     arrow = "equals",
     linkParticipants = true,
-    formulaOnly = false,
 }: {
     reactants: EquationParticipantInput[]
     products: EquationParticipantInput[]
     arrow?: EquationArrow
     linkParticipants?: boolean
-    /** See `SpeciesFace`'s own docstring (`./Formula.tsx`) -- default
-     *  `false`, so every existing caller of this component (the reaction
-     *  entry page, the reaction chooser, the browse row) is unaffected.
-     *  The one caller that passes `true`: the record review queue's
-     *  reaction_entry subject heading. */
-    formulaOnly?: boolean
 }) {
     const { reactants: reactantSide, products: productSide } = buildEquationSides(reactants, products)
     return (
         <>
-            {renderSide(reactantSide, "reactant", linkParticipants, formulaOnly)}
+            {renderSide(reactantSide, "reactant", linkParticipants)}
             {NBSP}
             <span aria-label={arrowWords(arrow)}>
                 {arrowGlyph(arrow)}
             </span>
             <wbr />
             {" "}
-            {renderSide(productSide, "product", linkParticipants, formulaOnly)}
+            {renderSide(productSide, "product", linkParticipants)}
         </>
     )
 }
@@ -98,7 +85,6 @@ function renderSide(
     participants: EquationParticipant[],
     keyPrefix: string,
     linkParticipants: boolean,
-    formulaOnly: boolean,
 ): ReactNode[] {
     const nodes: ReactNode[] = []
     participants.forEach((participant, index) => {
@@ -114,7 +100,6 @@ function renderSide(
                 key={participant.speciesEntryRef}
                 participant={participant}
                 linked={linkParticipants}
-                formulaOnly={formulaOnly}
             />,
         )
     })
@@ -124,19 +109,11 @@ function renderSide(
 function EquationParticipantFace({
     participant,
     linked,
-    formulaOnly,
 }: {
     participant: EquationParticipant
     linked: boolean
-    formulaOnly: boolean
 }) {
-    const face = (
-        <SpeciesFace
-            smiles={participant.smiles}
-            formula={participant.formula}
-            formulaOnly={formulaOnly}
-        />
-    )
+    const face = <SpeciesFace smiles={participant.smiles} />
     // Chips come from the structured facets only (`participantChips`), never the joined species_entry_label.
     const chip = participant.chips.length > 0 && (
         <span className="reaction-equation-chip"><ParticipantChips chips={participant.chips} /></span>

@@ -409,17 +409,12 @@ describe("CalculationDetailPage", () => {
     // states WHAT this is (type + the owning record's identity), the eyebrow
     // states the classification fact ("Frequency calculation"), plain
     // provenance rows come after.
-    it("renders the h1 as '<Type> of <species formula>' using the Formula component, and the classification fact in the eyebrow", async () => {
+    it("renders the h1 as '<Type> of <species SMILES>', and the classification fact in the eyebrow", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json({ record: mockRecord() })))
         page()
         const h1 = await findLoaded("Frequency")
-        // `Formula` renders element counts as <sub> -- "CH3" becomes "CH"
-        // then a subscript "3", so the accessible name collapses the
-        // subscript back into plain text ("Frequency calculation of CH3") while the
-        // DOM keeps the <sub>.
-        expect(h1).toHaveTextContent("Frequency calculation of CH3")
-        expect(h1.querySelector("sub")).not.toBeNull()
-        expect(h1.querySelector("sub")?.textContent).toBe("3")
+        expect(h1).toHaveTextContent("Frequency calculation of [CH3]")
+        expect(h1.querySelector("sub")).toBeNull()
         expect(screen.getByText("Frequency calculation · deposited evidence")).toBeVisible()
     })
 
@@ -439,17 +434,11 @@ describe("CalculationDetailPage", () => {
         // `recordFacets.ts`'s `stereoChip` (never the raw
         // `species_entry_label` string alone) -- see
         // `RecordIdentityHeader.tsx`'s "Species entry" fact comment.
-        // `mockRecord()`'s owner is SMILES "[CH3]"/formula "CH3", label
-        // "ground state" (not one of the four stereo tokens `stereoChip`
-        // expands, so it passes through unchanged). Queried by href and
-        // asserted on textContent, not accessible name: `getByRole(...,
-        // { name })` collapses the whitespace between the SMILES `code`
-        // and the bracketed-formula `span` differently from raw
-        // `textContent` (see `RecordIdentityHeader.test.tsx`'s identical
-        // comment).
+        // `mockRecord()`'s owner is SMILES "[CH3]", label "ground state" (not one of the four stereo tokens
+        // `stereoChip` expands, so it passes through unchanged). The link is named by the SMILES alone.
         const identityHeader = document.querySelector(".record-identity-header") as HTMLElement
         const speciesEntryLink = identityHeader.querySelector('a[href="/species-entries/spe_demo"]')!
-        expect(speciesEntryLink.textContent).toBe("[CH3] (CH3)")
+        expect(speciesEntryLink.textContent).toBe("[CH3]")
 
         // The calculation's own ref is visible at rest, first in the
         // identity block -- never behind the collapsed References
@@ -521,7 +510,7 @@ describe("CalculationDetailPage", () => {
         })))
         page()
         const h1 = await findLoaded("Frequency")
-        await waitFor(() => expect(h1).toHaveTextContent("Frequency calculation of the CH4 + OH = CH3 + H2O transition state"))
+        await waitFor(() => expect(h1).toHaveTextContent("Frequency calculation of the C + [OH] = [CH3] + O transition state"))
         // The title names the reaction, so the identity sentence is not repeated, and the equation is not a link row.
         expect(within(h1).queryByRole("link")).toBeNull()
         expect(screen.queryByText(/A transition state has no SMILES identity/)).toBeNull()
@@ -1614,7 +1603,7 @@ describe("CalculationDetailPage", () => {
         })))
         page()
         const h1 = await findLoaded("Coarse optimisation")
-        expect(h1).toHaveTextContent("Coarse optimisation of CH3")
+        expect(h1).toHaveTextContent("Coarse optimisation of [CH3]")
         expect(screen.getByText("Optimisation calculation · coarse pass")).toBeVisible()
 
         const usedBy = screen.getByRole("heading", { name: "Used by" }).closest("section") as HTMLElement
@@ -1636,7 +1625,7 @@ describe("CalculationDetailPage", () => {
         server.use(neighbours({ parents: { calc_coarse_stage: "opt" } }))
         page()
         const h1 = await findLoaded("Fine optimisation")
-        expect(h1).toHaveTextContent("Fine optimisation of CH3")
+        expect(h1).toHaveTextContent("Fine optimisation of [CH3]")
         expect(screen.getByText("Optimisation calculation · fine pass")).toBeVisible()
 
         const link = dependsOnSection().querySelector('a[href="/calculations/calc_coarse_stage"]') as HTMLElement
@@ -1657,7 +1646,7 @@ describe("CalculationDetailPage", () => {
         })))
         page()
         const h1 = await findLoaded("Optimisation")
-        expect(h1).toHaveTextContent("Optimisation of CH3")
+        expect(h1).toHaveTextContent("Optimisation of [CH3]")
         expect(screen.getByText("Optimisation calculation · deposited evidence")).toBeVisible()
         expect(screen.queryByText("Refinement stage")).not.toBeInTheDocument()
         expect(screen.queryByText("Single-pass optimisation")).not.toBeInTheDocument()

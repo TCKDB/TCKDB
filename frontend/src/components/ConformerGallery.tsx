@@ -100,11 +100,11 @@ function energyFor(energies: Energies, groupRef: string): CardEnergy {
  * reference come from one program.
  */
 export function ConformerGallery({
-    entryRef, formula, conformers, allConformers, meta, onPage, pagingBusy, pagingFailed,
+    entryRef, name, conformers, allConformers, meta, onPage, pagingBusy, pagingFailed,
     selectedRef, selectedLabel, selectionIsDefault, defaultReferenceRef, singlePoints, optimisations, onSelect,
 }: {
     entryRef: string
-    formula: string
+    name: string
     /** The page of cards on screen. */
     conformers: ConformerProjection[]
     /** Every group the page knows, for labels of shapes off this page. */
@@ -257,7 +257,7 @@ export function ConformerGallery({
                                 <li key={ref} className="conformer-card" data-selected={ref === selectedRef}>
                                     <ShapeCardHead
                                         geometryRef={pictureGeometryRef(conformer)}
-                                        formula={formula}
+                                        name={name}
                                         auto={index < AUTO_PICTURES}
                                         selected={ref === selectedRef}
                                         label={conformerLabel(conformer)}

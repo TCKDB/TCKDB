@@ -1529,10 +1529,10 @@ describe("TransitionStateEntryPage -- the redesigned page", () => {
         withRecord()
         page()
         const heading = await screen.findByRole("heading", { level: 1, name: /^Transition state of/ })
-        await waitFor(() => expect(heading).toHaveTextContent(/^Transition state of CH4/))
+        await waitFor(() => expect(heading).toHaveTextContent(/^Transition state of C \+/))
         expect(heading.textContent).not.toMatch(/\b(tse|rxe|rxn|ts)_[a-z0-9]+/)
         expect(heading.textContent).not.toContain("TS0")
-        await waitFor(() => expect(document.title).toBe("CH4 + OH = CH3 + H2O · Transition state · TCKDB"))
+        await waitFor(() => expect(document.title).toBe("C + [OH] = [CH3] + O · Transition state · TCKDB"))
         expect(titleHasKind(document.title, "/transition-state-entries/:ref")).toBe(true)
     })
 

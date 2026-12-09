@@ -64,7 +64,7 @@ const CH_ATOMS = [
 
 describe("GeometryViewer DOM order: measurements panel sits directly under the stage", () => {
     it("`.viewer-measurements` is the next sibling of `.viewer-stage`, both children of `.geometry-viewer`", async () => {
-        const { container } = render(<GeometryViewer atoms={CH_ATOMS} formula="CH" xyzText={null} />)
+        const { container } = render(<GeometryViewer atoms={CH_ATOMS} name="CH" xyzText={null} />)
 
         const measurements = await waitFor(() => {
             const el = container.querySelector(".viewer-measurements")
