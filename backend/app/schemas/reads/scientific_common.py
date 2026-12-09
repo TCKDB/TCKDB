@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field, field_validator
 
@@ -59,11 +59,15 @@ class ReferenceTierEcho(BaseModel):
     A reference-tier record is a product record whose stored evidence basis says it is not backed by calculations with
     output files. It is never in ``records``. Present under both profiles whenever the read counted them (zero
     included); ``None`` on a read that counts none.
+
+    ``counted`` says what ``not_shown`` counts: ``records`` (product records) on a list of them, ``entries`` on a
+    species or reaction browse or search, where it is the species or reaction entries that exist only for reference
+    records.
     """
 
     not_shown: int
     include_with: Literal["include_reference=true"] = "include_reference=true"
-    counted: Literal["records"] = "records"
+    counted: Literal["records", "entries"] = "records"
 
 
 class ScientificResponse(BaseModel):
@@ -230,6 +234,58 @@ class Pagination(BaseModel):
     returned: int = Field(ge=0)
     total: int = Field(ge=0)
     mode: Literal["offset", "cursor"] = "offset"
+
+
+class ReferencePagination(Pagination):
+    """The paging of a ``reference_records`` / ``reference_entries`` list, on its own parameters.
+
+    Same fields as ``pagination``, with this list's own ``next_cursor``: pass it back as ``reference_cursor``. The
+    list is paged by ``reference_offset`` / ``reference_limit`` / ``reference_cursor`` and never moves ``records``.
+    """
+
+    next_cursor: str | None = None
+
+
+#: What a reference record's depositor said it is: the stored ``scientific_origin`` of a thermo, kinetics, statmech or
+#: transport record, or the ``kind`` of the network solve a solve or network kinetics record comes from.
+ReportedAs = Literal["computed", "experimental", "estimated", "reported"]
+
+#: How a reference record's block is described on every response that carries one.
+REFERENCE_RECORDS_DESCRIPTION = (
+    "Present only with include_reference=true: the reference-tier records this read left out of records, in the "
+    "route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the "
+    "depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by "
+    "reference_offset, reference_limit and reference_cursor."
+)
+REFERENCE_ENTRIES_DESCRIPTION = (
+    "Present only with include_reference=true: the species or reaction entries that exist only for reference records "
+    "(request.reference_tier counts them), in the route's own order, never merged into records. A species row holds "
+    "only its reference-only entries; a species with entries of both kinds is in both lists. Paged by "
+    "reference_offset, reference_limit and reference_cursor."
+)
+REFERENCE_PAGINATION_DESCRIPTION = "Present only with include_reference=true: the paging of reference_records."
+
+
+def is_unset(value: object) -> bool:
+    """``exclude_if`` for the optional reference blocks: the key is absent from the response unless it was asked for."""
+    return value is None
+
+
+def reference_item_model(base: type[BaseModel], *, entry: bool = False) -> type[BaseModel]:
+    """The model of one item of a reference list: ``base`` plus ``tier`` (and, for a product record, its origin and basis).
+
+    A subclass, so a guard that identifies a response's subject by its model's bases identifies the item as ``base``'s.
+    ``entry=True`` is for an entry listing (species and reaction entries), whose items carry ``tier`` only.
+    """
+    from pydantic import create_model
+
+    fields: dict[str, Any] = {"tier": (Literal["reference"], ...)}
+    if not entry:
+        fields["reported_as"] = (ReportedAs, ...)
+        fields["evidence_basis"] = (EvidenceBasis, ...)
+    return create_model(  # type: ignore[call-overload,no-any-return]
+        f"Reference{base.__name__}", __base__=base, __module__=base.__module__, **fields
+    )
 
 
 class WatermarkEcho(BaseModel):

@@ -151,7 +151,7 @@ def test_product_search_on_a_reference_only_entry_still_counts_its_records(clien
     entry = world.entry_ref("ref")
     body = client.get(f"{BASE}/thermo/search", params={"species_entry_ref": entry, "include_reference": "true"}).json()
     assert body["request"]["reference_tier"] == {"not_shown": 1, "include_with": "include_reference=true", "counted": "records"}
-    assert [r["thermo_ref"] for r in body["reference_records"]] == [world.records["thm_ref"].public_ref]
+    assert [r["thermo"]["thermo_ref"] for r in body["reference_records"]] == [world.records["thm_ref"].public_ref]
 
 
 @pytest.mark.parametrize("surface", ["species", "reactions"])

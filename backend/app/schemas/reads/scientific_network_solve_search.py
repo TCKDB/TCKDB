@@ -15,7 +15,7 @@ the public API ergonomically aligned.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
@@ -36,13 +36,18 @@ from app.schemas.reads._field_bounds import (
     MAX_WORKFLOW_TOOL_LENGTH as _MAX_WORKFLOW_TOOL_LENGTH,
 )
 from app.schemas.reads.scientific_common import (
+    REFERENCE_PAGINATION_DESCRIPTION,
+    REFERENCE_RECORDS_DESCRIPTION,
     CursorToken,
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
+    ReferencePagination,
     ReviewStatusSummary,
     ScientificResponse,
     WatermarkEcho,
+    is_unset,
+    reference_item_model,
 )
 from app.schemas.reads.scientific_network import (
     ScientificNetworkSolveRecord,
@@ -121,6 +126,12 @@ class RequestEcho(ProfiledRequestEcho):
     include: list[str] = Field(default_factory=list)
 
 
+if TYPE_CHECKING:
+    ReferenceScientificNetworkSolveRecord = ScientificNetworkSolveRecord
+else:
+    ReferenceScientificNetworkSolveRecord = reference_item_model(ScientificNetworkSolveRecord)
+
+
 class ScientificNetworkSolveSearchResponse(ScientificResponse):
     request: RequestEcho
     review_summary: ReviewStatusSummary
@@ -130,6 +141,15 @@ class ScientificNetworkSolveSearchResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+
+    #: With include_reference=true: the reference-tier records this read left out of ``records`` (see
+    #: ``request.reference_tier``). Same item shape plus ``tier``, ``reported_as`` and ``evidence_basis``.
+    reference_records: list[ReferenceScientificNetworkSolveRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_RECORDS_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
 
 
 __all__ = [

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._reference import reference_paging
 from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     ANYWHERE_SCOPE,
@@ -27,6 +28,7 @@ from app.schemas.reads.scientific_species import (
 from app.services.scientific_read.internal_ids import (
     apply_internal_ids_visibility,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 from app.services.scientific_read.species import search_species
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/species")
@@ -39,6 +41,7 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/species")
 )
 def species_search(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     smiles: str | None = Query(None),
     inchi: str | None = Query(None),
     inchi_key: str | None = Query(None),
@@ -87,7 +90,13 @@ def species_search(
         cursor=cursor,
         limit=limit,
     )
-    payload = search_species(session, request)
+    payload = search_species(session, request, entry_wall=True)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_species(session, request.model_copy(update=page.as_update()), entry_wall=True),
+    )
     visibility = apply_internal_ids_visibility(payload)
     # The four summaries sit at ``records[*].entries[*]``, two levels below
     # the record root, so no record-shaped scope reaches them.

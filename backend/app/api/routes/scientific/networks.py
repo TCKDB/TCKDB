@@ -10,6 +10,7 @@ from app.api.routes._legacy_reads import RECORD_TIER_HEADER, RECORD_TIER_HEADER_
 from app.api.routes.scientific._actor import publish_read_actor
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._reference import REFERENCE_PAGING_QUERY_KEYS, reference_paging
 from app.api.routes.scientific._response import (
     DETAIL_SCOPE,
     NETWORK_KINETICS_RECORD_SECTIONS,
@@ -71,6 +72,7 @@ from app.services.scientific_read.network_solves_search import (
 from app.services.scientific_read.networks import get_network, get_network_solve
 from app.services.scientific_read.networks_search import search_networks
 from app.services.scientific_read.ref_guard import current_ref_guard_context
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/networks")
 solve_router = APIRouter(route_class=ServerFaultRoute, prefix="/network-solves")
@@ -81,7 +83,7 @@ kinetics_router = APIRouter(route_class=ServerFaultRoute, prefix="/network-kinet
 # scientific operation, POSTs included, so they must be allowed through the
 # "search fields belong in the body" guard. Everything else is still
 # rejected rather than silently ignored.
-_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
+_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS) | REFERENCE_PAGING_QUERY_KEYS
 
 
 @router.get(
@@ -324,6 +326,7 @@ def scientific_network_kinetics_batch_evaluate(
 )
 def scientific_network_solves_search_get(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     network_solve_ref: str | None = Query(None),
     network_ref: str | None = Query(None),
     kind: NetworkSolveKind | None = Query(None),
@@ -398,6 +401,12 @@ def scientific_network_solves_search_get(
         limit=limit,
     )
     payload = search_network_solves(session, request_obj)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_network_solves(session, request_obj.model_copy(update=page.as_update())),
+    )
     visibility = apply_internal_ids_visibility(payload)
     return omit_unrequested_sections(
         visibility,
@@ -414,6 +423,7 @@ def scientific_network_solves_search_post(
     request: Request,
     body: NetworkSolveSearchRequest,
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
 ):
     """JSON-body variant of /scientific/network-solves/search."""
     forbidden = set(request.query_params.keys()) - _POST_ALLOWED_QS_KEYS
@@ -427,6 +437,12 @@ def scientific_network_solves_search_post(
             ),
         )
     payload = search_network_solves(session, body)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_network_solves(session, body.model_copy(update=page.as_update())),
+    )
     visibility = apply_internal_ids_visibility(payload)
     return omit_unrequested_sections(
         visibility,
@@ -471,6 +487,7 @@ def scientific_network_solve_detail(
 )
 def scientific_network_kinetics_search_get(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     network_kinetics_ref: str | None = Query(None),
     network_ref: str | None = Query(None),
     network_solve_ref: str | None = Query(None),
@@ -546,6 +563,12 @@ def scientific_network_kinetics_search_get(
         limit=limit,
     )
     payload = search_network_kinetics(session, request_obj)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_network_kinetics(session, request_obj.model_copy(update=page.as_update())),
+    )
     visibility = apply_internal_ids_visibility(payload)
     return omit_unrequested_sections(
         visibility,
@@ -562,6 +585,7 @@ def scientific_network_kinetics_search_post(
     request: Request,
     body: NetworkKineticsSearchRequest,
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
 ):
     """JSON-body variant of /scientific/network-kinetics/search."""
     forbidden = set(request.query_params.keys()) - _POST_ALLOWED_QS_KEYS
@@ -575,6 +599,12 @@ def scientific_network_kinetics_search_post(
             ),
         )
     payload = search_network_kinetics(session, body)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_network_kinetics(session, body.model_copy(update=page.as_update())),
+    )
     visibility = apply_internal_ids_visibility(payload)
     return omit_unrequested_sections(
         visibility,

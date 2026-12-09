@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._reference import reference_paging
 from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     SEARCH_SCOPE,
@@ -67,6 +68,7 @@ from app.services.scientific_read.public_assessments import (
     attach_statmech_assessments,
     attach_transport_assessments,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 from app.services.scientific_read.species_statmech import get_species_statmech
 from app.services.scientific_read.species_transport import (
     get_species_transport,
@@ -83,6 +85,7 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/species-entries")
 def species_statmech(
     species_entry_id: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     min_review_status: RecordReviewStatus | None = Query(None),
     include_rejected: bool = Query(False),
     include_deprecated: bool = Query(False),
@@ -111,18 +114,21 @@ def species_statmech(
     resolved_species_entry_id = resolve_species_entry_handle(
         session, species_entry_id
     )
-    payload = get_species_statmech(
-        session,
-        species_entry_id=resolved_species_entry_id,
-        include=parse_include(include),
-        min_review_status=min_review_status,
-        include_rejected=include_rejected,
-        include_deprecated=include_deprecated,
-        sort=sort,
-        offset=offset,
-        cursor=cursor,
-        limit=limit,
-    )
+    def run(page: ReferencePage | None = None):
+        return get_species_statmech(
+            session,
+            species_entry_id=resolved_species_entry_id,
+            include=parse_include(include),
+            min_review_status=min_review_status,
+            include_rejected=include_rejected,
+            include_deprecated=include_deprecated,
+            sort=sort,
+            offset=page.offset if page else offset,
+            cursor=page.cursor if page else cursor,
+            limit=page.limit if page else limit,
+        )
+
+    payload = attach_reference_list(run(), session, reference_page, run)
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_statmech_assessments
     )
@@ -143,6 +149,7 @@ def species_statmech(
 def species_transport(
     species_entry_id: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     min_review_status: RecordReviewStatus | None = Query(None),
     include_rejected: bool = Query(False),
     include_deprecated: bool = Query(False),
@@ -171,18 +178,21 @@ def species_transport(
     resolved_species_entry_id = resolve_species_entry_handle(
         session, species_entry_id
     )
-    payload = get_species_transport(
-        session,
-        species_entry_id=resolved_species_entry_id,
-        include=parse_include(include),
-        min_review_status=min_review_status,
-        include_rejected=include_rejected,
-        include_deprecated=include_deprecated,
-        sort=sort,
-        offset=offset,
-        cursor=cursor,
-        limit=limit,
-    )
+    def run(page: ReferencePage | None = None):
+        return get_species_transport(
+            session,
+            species_entry_id=resolved_species_entry_id,
+            include=parse_include(include),
+            min_review_status=min_review_status,
+            include_rejected=include_rejected,
+            include_deprecated=include_deprecated,
+            sort=sort,
+            offset=page.offset if page else offset,
+            cursor=page.cursor if page else cursor,
+            limit=page.limit if page else limit,
+        )
+
+    payload = attach_reference_list(run(), session, reference_page, run)
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_transport_assessments
     )

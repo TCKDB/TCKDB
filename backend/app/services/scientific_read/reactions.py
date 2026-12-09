@@ -47,6 +47,7 @@ from app.schemas.reads.scientific_reactions import (
     ScientificReactionSearchResponse,
 )
 from app.services.reaction_orientation import entry_readings, named_entry_orientation, same_species_orientation
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
     build_pagination,
     fetch_review_badges,
@@ -104,7 +105,7 @@ CODE_ORIENTATION_REQUIRES_REACTION_SIDES = "orientation_requires_reaction_sides"
 
 
 def search_reactions(
-    session: Session, request: ReactionSearchRequest, *, scope_entries: bool = False
+    session: Session, request: ReactionSearchRequest, *, scope_entries: bool = False, entry_wall: bool = False
 ) -> ScientificReactionSearchResponse:
     """Discover reaction entries by reactants/products with availability + trust.
 
@@ -129,6 +130,8 @@ def search_reactions(
 
     :param session: SQLAlchemy session.
     :param request: Parsed request model.
+    :param entry_wall: Leave the entries that exist only for reference records out of the list (and count them), or in
+        the reference list, one of them. A request that names ``reaction_entry_ref`` reads one entry and is not walled.
     :returns: ``ScientificReactionSearchResponse`` Pydantic model.
     :raises ValueError: 422 for sort/include/pagination validation failures.
     """
@@ -156,6 +159,11 @@ def search_reactions(
         return _empty_response(request, includes, offset, limit)
     reaction_ref_id: int | None = reaction_pair  # type: ignore[assignment]
     reaction_entry_ref_id: int | None = reaction_entry_pair  # type: ignore[assignment]
+    walled = entry_wall and reaction_entry_ref_id is None and reference_tier.wall_active()
+    if entry_wall and reaction_entry_ref_id is not None and reference_tier.listing_is_reference():
+        return _empty_response(request, includes, offset, limit)
+    if walled:
+        reference_tier.record_reference_entry_count(0, scope="reaction_entry")
 
     has_participant_identifier = bool(
         request.reactants or request.products or request.reactant_entry_refs or request.product_entry_refs
@@ -268,6 +276,15 @@ def search_reactions(
     }
     # An entry that stayed on a merged-away reaction is not a live record.
     entries = [e for e in entries if chem_reactions[e.reaction_id].merged_into_chem_reaction_id is None]
+    if walled:
+        entries = reference_tier.apply_entry_wall(
+            session,
+            SubmissionRecordType.reaction_entry,
+            entries,
+            include_rejected=request.include_rejected,
+            include_deprecated=request.include_deprecated,
+            min_review_status=request.min_review_status,
+        )
     if not entries:
         return _empty_response(request, includes, offset, limit)
 
@@ -408,7 +425,7 @@ def search_reactions(
 
 
 def browse_reactions(
-    session: Session, request: ReactionsBrowseRequest
+    session: Session, request: ReactionsBrowseRequest, *, entry_wall: bool = False
 ) -> ScientificReactionSearchResponse:
     """List reaction entries with no filter required, for a catalogue page.
 
@@ -464,10 +481,15 @@ def browse_reactions(
 
     :param session: SQLAlchemy session.
     :param request: Parsed request model.
+    :param entry_wall: Leave the entries that exist only for reference records out of the list (and count them), or in
+        the reference list, one of them.
     :returns: ``ScientificReactionSearchResponse`` — same envelope shape
         ``search_reactions`` returns.
     :raises ValueError: 422 for pagination validation failures.
     """
+    walled = entry_wall and reference_tier.wall_active()
+    if walled:
+        reference_tier.record_reference_entry_count(0, scope="reaction_entry")
     offset, limit = validate_pagination(request.offset, request.limit)
     if (
         not request.reactant_smiles
@@ -539,6 +561,15 @@ def browse_reactions(
         ).all()
     }
     entries = [e for e in entries if chem_reactions[e.reaction_id].merged_into_chem_reaction_id is None]
+    if walled:
+        entries = reference_tier.apply_entry_wall(
+            session,
+            SubmissionRecordType.reaction_entry,
+            entries,
+            include_rejected=request.include_rejected,
+            include_deprecated=request.include_deprecated,
+            min_review_status=request.min_review_status,
+        )
     if not entries:
         return _empty_browse_response(request, offset, limit)
 

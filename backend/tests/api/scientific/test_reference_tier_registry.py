@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import typing
 
-from app.services.scientific_read.reference_list import COUNT_ONLY_ROUTES, REFERENCE_PAGING_PARAMETERS
 from pydantic import BaseModel
 
+from app.api.routes.scientific._reference import COUNT_ONLY_ROUTES, REFERENCE_PAGING_PARAMETERS
 from app.services.scientific_read import ref_guard
 from app.services.scientific_read.reference_tier import tier_exempt
 
@@ -23,7 +23,8 @@ def _models(annotation):
 def _routes(app):
     for route in app.routes:
         path = getattr(route, "path", "")
-        if path.startswith("/api/v1/scientific") and getattr(route, "response_model", None) is not None:
+        model = getattr(route, "response_model", None)
+        if path.startswith("/api/v1/scientific") and isinstance(model, type) and issubclass(model, BaseModel):
             for method in sorted(route.methods or ()):
                 if method in ("GET", "POST"):
                     yield method, path, route
@@ -88,8 +89,8 @@ def test_reference_paging_parameters_are_declared_exactly_where_a_reference_list
         for method, operation in item.items():
             if method not in ("get", "post"):
                 continue
-            declared = {p["name"] for p in operation.get("parameters", []) if p["name"].startswith("reference_")}
-            ok = operation["responses"]["200"]["content"]["application/json"]["schema"]
+            declared = {p["name"] for p in operation.get("parameters", []) if p["name"] in REFERENCE_PAGING_PARAMETERS}
+            ok = operation["responses"].get("200", {}).get("content", {}).get("application/json", {}).get("schema", {})
             name = ok.get("$ref", "").rsplit("/", 1)[-1]
             schema = spec["components"]["schemas"].get(name, {})
             has_list = bool({"reference_records", "reference_entries"} & set(schema.get("properties", {})))

@@ -457,6 +457,24 @@ class ReferenceSubjectShown(SubjectNotShown):
         self.ref_prefix = ref_prefix
 
 
+class ScientificSubjectInReferenceList(SubjectNotShown):
+    """A scientific record was returned as an item of a reference list (``reference_records``).
+
+    The reference list holds reference-tier records only; a scientific one in it means the second run of a list lost its
+    population filter. Fails the request, under either profile: the two lists are never mixed, in either direction.
+    """
+
+    def __init__(self, model_name: str, field_path: str, ref_prefix: str) -> None:
+        RuntimeError.__init__(
+            self,
+            f"a scientific {ref_prefix}_ record was returned as an item of the reference list at {field_path} "
+            f"({model_name}); the reference list's population filter is missing",
+        )
+        self.model_name = model_name
+        self.field_path = field_path
+        self.ref_prefix = ref_prefix
+
+
 # ---------------------------------------------------------------------------
 # Request context
 # ---------------------------------------------------------------------------
@@ -485,6 +503,8 @@ class RefGuardContext:
     reference_subject_refs: set[str] = field(default_factory=set)
     #: A legacy detail read served a reference-tier record on request (``X-TCKDB-Record-Tier``).
     served_record_tier: str | None = None
+    #: A legacy bare-array list of product records: how many reference-tier records it left out (``X-TCKDB-Reference-Not-Shown``).
+    reference_not_shown: int | None = None
 
 
 _CURRENT_CONTEXT: ContextVar[RefGuardContext | None] = ContextVar("tckdb_ref_guard_context", default=None)
@@ -908,11 +928,20 @@ def _path_text(path: tuple[_Frame, ...]) -> str:
     return out
 
 
+#: The response fields that hold the reference-tier answer: one record served on request, and the reference list.
+REFERENCE_BLOCK_KEYS = ("reference_record", "reference_records")
+
+
 def _is_subject(path: tuple[_Frame, ...], i: int) -> bool:
-    """Is the node at frame ``i`` the response's subject (``record`` or an element of ``records``)?"""
+    """Is the node at frame ``i`` the response's subject (``record``, an element of ``records``, or the reference block's)?"""
     if i == 0:
-        return path[0][1] == "record"
-    return i == 1 and path[0][1] == "records"
+        return path[0][1] in ("record", "reference_record")
+    return i == 1 and path[0][1] in ("records", "reference_records")
+
+
+def _in_reference_block(path: tuple[_Frame, ...]) -> bool:
+    """Is the site under ``reference_record`` or ``reference_records``?"""
+    return bool(path) and path[0][1] in REFERENCE_BLOCK_KEYS
 
 
 #: The identity of each response model that is the SUBJECT of a scientific read (the model of ``record`` or of an element of
@@ -983,7 +1012,9 @@ def subject_identity_site(path: tuple[_Frame, ...]) -> tuple[str, ...] | None:
     for i in (0, 1):
         if not _is_subject(path, i) or len(path) <= i + 1:
             continue
-        identity = SUBJECT_IDENTITY.get(type(path[i + 1][0]).__name__)
+        identity = next(
+            (SUBJECT_IDENTITY[c.__name__] for c in type(path[i + 1][0]).__mro__ if c.__name__ in SUBJECT_IDENTITY), None
+        )
         keys = tuple(key for _, key in path[i + 1 :])
         return identity if identity is not None and keys == identity else None
     return None
@@ -1203,7 +1234,11 @@ def withhold_in_model(
         return report
     # A list subject (an element of ``records``) is judged by the record floor; a detail subject (``record``) is the answer
     # of a detail-by-ref read, which serves anything but the withheld set, so it is judged by that set.
-    subject_refs = {ref for path, ref in sites if _is_subject_own_ref(path, ref) and not _is_detail_subject(path)}
+    subject_refs = {
+        ref
+        for path, ref in sites
+        if _is_subject_own_ref(path, ref) and not _is_detail_subject(path) and not _in_reference_block(path)
+    }
     found = classify_refs(session, {ref for _, ref in sites}, profile=profile, subject_refs=subject_refs)
     context = _CURRENT_CONTEXT.get()
     served_reference = context.reference_subject_refs if context is not None else set()
@@ -1218,6 +1253,11 @@ def withhold_in_model(
     for path, ref in sites:
         if not _is_subject_own_ref(path, ref):
             continue
+        if _in_reference_block(path):
+            # The reference list holds reference-tier records only: a scientific one in it is the same fault the other way.
+            if path[0][1] == "reference_records" and ref not in found.reference:
+                raise ScientificSubjectInReferenceList(type(path[-1][0]).__name__, _path_text(path), ref.split("_", 1)[0])
+            continue
         if ref in found.reference:
             raise ReferenceSubjectShown(type(path[-1][0]).__name__, _path_text(path), ref.split("_", 1)[0])
         if ref in (found.evidence if _is_detail_subject(path) else found.subject_below_floor):
@@ -1228,8 +1268,8 @@ def withhold_in_model(
     for path, ref in sites:
         if ref not in report.hidden:
             continue
-        if ref in tier_hidden and ref not in found.evidence and path[0][1] == "reference_record":
-            continue  # the reference view of a record shows its own references
+        if ref in tier_hidden and ref not in found.evidence and _in_reference_block(path):
+            continue  # the reference view shows the reference-tier records a record points to (its own solve, a superseded fit)
         actions, site = _plan_site(path, ref)
         report.sites.append(site)
         for action in actions:
@@ -1596,7 +1636,13 @@ def attach_review_statuses(payload: BaseModel) -> None:
     profile = current_read_profile()
     if not guard_active(profile) or route_matches(ctx.route_path, EXEMPT_ROUTE_PREFIXES):
         return
-    payload.review_status_by_ref = badges_for(refs_present(payload), ctx.statuses)
+    # The reference block carries its own facts per item; its refs are not badged in the scientific map.
+    outside = {
+        ref
+        for path, ref in _collect_sites(payload)
+        if not isinstance(ref, _FreeRef) and not (path and path[0][1] == "reference_records")
+    }
+    payload.review_status_by_ref = badges_for(outside, ctx.statuses)
 
 
 def route_matches(route_path: str, prefixes: Collection[str]) -> bool:
@@ -1674,6 +1720,7 @@ __all__ = [
     "RefGuardUnplaceable",
     "RefSets",
     "ReferenceSubjectShown",
+    "ScientificSubjectInReferenceList",
     "SubjectNotShown",
     "WithheldSite",
     "WithholdReport",

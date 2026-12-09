@@ -1,4 +1,4 @@
-"""The stored evidence basis is named by no read; only a refused or skipped approval names it."""
+"""The stored evidence basis is named only where a record is listed as reference tier, and on a refused or skipped approval."""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ def _named(text: str) -> list[str]:
     return [token for token in _TOKENS if token in text]
 
 
-#: The only response models that name the basis: the reads of a submission, shown to its depositor and to curators,
-#: on a record its approval left as it was and on its record links.
+#: The response models that name the basis besides the reference items: the reads of a submission, shown to its
+#: depositor and to curators, on a record its approval left as it was and on its record links.
 _NAMING_MODELS = [
     "EvidenceBasis",
     "SubmissionDetailRead",
@@ -36,13 +36,25 @@ def _naming_models(document: dict) -> list[str]:
     return sorted(name for name, schema in document["components"]["schemas"].items() if _named(json.dumps(schema)))
 
 
-def test_the_openapi_document_and_its_golden_name_the_basis_only_on_submission_reads(client) -> None:
+def _reference_items(document: dict) -> list[str]:
+    """The item models of a reference list: they state their record's tier next to its basis."""
+    return sorted(
+        name
+        for name, schema in document["components"]["schemas"].items()
+        if {"tier", "evidence_basis"} <= set(schema.get("properties", {}))
+    )
+
+
+def test_the_openapi_document_and_its_golden_name_the_basis_only_on_submission_reads_and_reference_items(client) -> None:
     live = client.get("/openapi.json")
     assert live.status_code == 200
     for document in (live.json(), json.loads(_GOLDEN.read_text())):
         assert len(document["paths"]) > 100
         assert _named(json.dumps(document["paths"])) == []
-        assert _naming_models(document) == _NAMING_MODELS
+        items = _reference_items(document)
+        assert items, "no reference item model states its evidence basis"
+        assert _naming_models(document) == sorted([*_NAMING_MODELS, *items])
+        assert all(name.startswith(("Reference", "LookupReference")) for name in items), items
 
 
 def test_no_response_about_a_stamped_record_carries_the_basis(

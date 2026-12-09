@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._reference import REFERENCE_PAGING_QUERY_KEYS, reference_paging
 from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     ANYWHERE_SCOPE,
@@ -34,6 +35,7 @@ from app.schemas.reads.scientific_thermo_search import (
 from app.services.scientific_read.public_assessments import (
     attach_thermo_assessments,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 from app.services.scientific_read.thermo_search import search_thermo
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/thermo")
@@ -42,7 +44,7 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/thermo")
 # scientific operation, POSTs included, so they must be allowed through the
 # "search fields belong in the body" guard. Everything else is still
 # rejected rather than silently ignored.
-_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
+_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS) | REFERENCE_PAGING_QUERY_KEYS
 
 
 @router.get(
@@ -55,6 +57,7 @@ _POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
 )
 def thermo_search_get(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     smiles: str | None = Query(None),
     inchi: str | None = Query(None),
     inchi_key: str | None = Query(None),
@@ -136,6 +139,12 @@ def thermo_search_get(
         limit=limit,
     )
     payload = search_thermo(session, request)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_thermo(session, request.model_copy(update=page.as_update())),
+    )
     visibility = prepare_assessment_response(
         session,
         payload,
@@ -157,6 +166,7 @@ def thermo_search_post(
     request: Request,
     body: ThermoSearchRequest,
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
 ) -> ScientificThermoSearchResponse:
     """JSON-body variant for structured thermo search.
 
@@ -174,6 +184,12 @@ def thermo_search_post(
             ),
         )
     payload = search_thermo(session, body)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_thermo(session, body.model_copy(update=page.as_update())),
+    )
     visibility = prepare_assessment_response(
         session,
         payload,

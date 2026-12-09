@@ -2380,6 +2380,18 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "with output files. Repeat the read with include_reference=true to have it served under reference_record. "
                 "context carries record_type and include_with."
             )),
+    ApiCode("reference_paging_requires_include_reference", 422, Surface.coded_exception,
+            "backend/app/api/routes/scientific/_reference.py",
+            note=(
+                "reference_offset, reference_limit or reference_cursor was sent without include_reference=true. They page the "
+                "reference list, which is returned only with the switch. context carries parameters and include_with."
+            )),
+    ApiCode("include_reference_needs_scientific_route", 422, Surface.coded_exception,
+            "backend/app/api/routes/_legacy_reads.py",
+            note=(
+                "include_reference=true on a legacy list that returns a bare array: it has no place for a separate reference "
+                "list. context carries scientific_route, the route that returns one."
+            )),
     ApiCode("record_deletion_in_published_release", 409, Surface.coded_exception,
             "backend/app/services/record_deletion.py",
             shape=Shape.relationship,

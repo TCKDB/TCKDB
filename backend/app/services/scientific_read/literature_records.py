@@ -528,6 +528,10 @@ def _is_visible(
     badges: dict[tuple[str, int], RecordReviewBadge],
     visible: set[RecordReviewStatus],
 ) -> bool:
+    if reference_tier.listing_is_reference() and not (
+        _is_reviewable(record_type) and reference_tier.wall_active(_REVIEWABLE[record_type])
+    ):
+        return False  # only a walled product record can be in the reference list
     if not _is_reviewable(record_type):
         return True
     badge = badges.get((record_type, record_id))

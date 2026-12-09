@@ -204,8 +204,7 @@ def test_with_the_switch_reference_records_never_reach_records(client, db_sessio
 
 def test_the_count_only_routes_accept_the_switch_and_echo_the_count(client, db_session):
     """Composed reads accept the switch and keep their count; they carry no reference list."""
-    from app.services.scientific_read.reference_list import COUNT_ONLY_ROUTES
-
+    from app.api.routes.scientific._reference import COUNT_ONLY_ROUTES
     from tests.services.scientific_read._reference_world import build_reference_world
 
     world = build_reference_world(db_session)

@@ -20,6 +20,7 @@ from app.api.deps import get_db
 from app.api.routes.scientific._actor import publish_read_actor
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._reference import REFERENCE_PAGING_QUERY_KEYS, reference_paging
 from app.api.routes.scientific._response import (
     DETAIL_SCOPE,
     SEARCH_SCOPE,
@@ -45,6 +46,7 @@ from app.schemas.reads.scientific_statmech_search import (
 from app.services.scientific_read.public_assessments import (
     attach_statmech_assessments,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 from app.services.scientific_read.statmech import get_statmech
 from app.services.scientific_read.statmech_search import search_statmech
 
@@ -55,7 +57,7 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/statmech")
 # scientific operation, POSTs included, so they must be allowed through the
 # "search fields belong in the body" guard. Everything else is still
 # rejected rather than silently ignored.
-_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
+_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS) | REFERENCE_PAGING_QUERY_KEYS
 
 
 @router.get(
@@ -64,6 +66,7 @@ _POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
 )
 def scientific_statmech_search_get(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     species_ref: str | None = Query(None),
     species_entry_ref: str | None = Query(None),
     statmech_ref: str | None = Query(None),
@@ -130,6 +133,12 @@ def scientific_statmech_search_get(
         limit=limit,
     )
     payload = search_statmech(session, request_obj)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_statmech(session, request_obj.model_copy(update=page.as_update())),
+    )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_statmech_assessments
     )
@@ -150,6 +159,7 @@ def scientific_statmech_search_post(
     request: Request,
     body: StatmechSearchRequest,
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
 ):
     """JSON-body variant of /scientific/statmech/search.
 
@@ -167,6 +177,12 @@ def scientific_statmech_search_post(
             ),
         )
     payload = search_statmech(session, body)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_statmech(session, body.model_copy(update=page.as_update())),
+    )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_statmech_assessments
     )

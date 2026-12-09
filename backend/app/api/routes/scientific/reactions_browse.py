@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery
+from app.api.routes.scientific._reference import reference_paging
 from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.common import ReactionOrientationQuery, RecordReviewStatus
@@ -51,6 +52,7 @@ from app.services.scientific_read.internal_ids import (
     apply_internal_ids_visibility,
 )
 from app.services.scientific_read.reactions import browse_reactions
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/reactions")
 
@@ -76,6 +78,7 @@ def _drop_blank_smiles(values: list[str] | None) -> list[str]:
 )
 def scientific_reactions_browse(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     family: str | None = Query(
         None,
         description=(
@@ -192,4 +195,11 @@ def scientific_reactions_browse(
         cursor=cursor,
         limit=limit,
     )
-    return apply_internal_ids_visibility(browse_reactions(session, request))
+    payload = browse_reactions(session, request, entry_wall=True)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: browse_reactions(session, request.model_copy(update=page.as_update()), entry_wall=True),
+    )
+    return apply_internal_ids_visibility(payload)

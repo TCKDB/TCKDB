@@ -20362,6 +20362,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AppliedEnergyCorrectionRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -20424,6 +20458,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CalculationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -20488,6 +20556,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChemReactionRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -20550,6 +20652,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ConformerGroupRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -20614,6 +20750,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ConformerObservationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -20676,6 +20846,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EnergyCorrectionSchemeRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -20740,6 +20944,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FrequencyScaleFactorRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -20802,6 +21040,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/GeometryRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -20866,6 +21138,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/KineticsRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -20928,6 +21234,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LevelOfTheoryRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -20992,6 +21332,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LiteratureRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -21054,6 +21428,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkListItemRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -21118,6 +21526,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SoftwareRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -21180,6 +21622,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SoftwareReleaseRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -21244,6 +21720,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SpeciesRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -21306,6 +21816,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StatmechRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -21370,6 +21914,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ThermoRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -21432,6 +22010,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TransitionStateRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -21496,6 +22108,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TransportRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -21559,6 +22205,40 @@
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
           },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WorkflowToolRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skip": {
             "title": "Skip",
             "type": "integer"
@@ -21621,6 +22301,40 @@
           "profile_recommendation": {
             "$ref": "#/components/schemas/ProfileRecommendation",
             "default": "none"
+          },
+          "reference_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WorkflowToolReleaseDetailRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Items"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegacyReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skip": {
             "title": "Skip",
@@ -25402,6 +26116,32 @@
             },
             "title": "Records",
             "type": "array"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceKineticsAnalyticsRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
           },
           "request": {
             "$ref": "#/components/schemas/AnalyticsRequestEcho"
@@ -30215,6 +30955,30 @@
         "title": "LegacyCompositeShape",
         "type": "string"
       },
+      "LegacyReferencePagination": {
+        "description": "The window of a legacy list's ``reference_items``.",
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "skip": {
+            "title": "Skip",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "skip",
+          "limit",
+          "total"
+        ],
+        "title": "LegacyReferencePagination",
+        "type": "object"
+      },
       "LessonScope": {
         "additionalProperties": false,
         "description": "What a lesson is about, beyond category and record type; every key is optional.",
@@ -32588,6 +33352,69 @@
         "title": "LookupQuery",
         "type": "object"
       },
+      "LookupReferenceResultItem": {
+        "description": "A reference-tier product record in ``reference_results``: the result item, and what its tier says about it.",
+        "properties": {
+          "entry_listed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Listed"
+          },
+          "evidence_basis": {
+            "title": "Evidence Basis",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "links": {
+            "$ref": "#/components/schemas/ResourceLink"
+          },
+          "reported_as": {
+            "title": "Reported As",
+            "type": "string"
+          },
+          "resource_type": {
+            "title": "Resource Type",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookupKineticsSummary"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "title": "Summary"
+          },
+          "tier": {
+            "const": "reference",
+            "default": "reference",
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_type",
+          "id",
+          "links",
+          "summary",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "LookupReferenceResultItem",
+        "type": "object"
+      },
       "LookupResponse": {
         "description": "Consistent envelope for all lookup endpoints.",
         "properties": {
@@ -32627,6 +33454,30 @@
           },
           "query": {
             "$ref": "#/components/schemas/LookupQuery"
+          },
+          "reference_results": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LookupReferenceResultItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Results"
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "results": {
             "items": {
@@ -48483,12 +49334,2625 @@
         "title": "RecordWarnings",
         "type": "object"
       },
+      "ReferenceKineticsAnalyticsRecord": {
+        "properties": {
+          "a": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A"
+          },
+          "a_uncertainty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Uncertainty"
+          },
+          "a_uncertainty_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KineticsUncertaintyKind-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "a_units": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArrheniusAUnits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "degeneracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degeneracy"
+          },
+          "degeneracy_convention": {
+            "$ref": "#/components/schemas/KineticsDegeneracyConvention"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KineticsDirection-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ea_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ea Kj Mol"
+          },
+          "ea_uncertainty_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ea Uncertainty Kj Mol"
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "has_literature": {
+            "title": "Has Literature",
+            "type": "boolean"
+          },
+          "has_statmech_provenance": {
+            "title": "Has Statmech Provenance",
+            "type": "boolean"
+          },
+          "has_transition_state_provenance": {
+            "title": "Has Transition State Provenance",
+            "type": "boolean"
+          },
+          "has_workflow_tool": {
+            "title": "Has Workflow Tool",
+            "type": "boolean"
+          },
+          "is_third_body": {
+            "title": "Is Third Body",
+            "type": "boolean"
+          },
+          "kinetics_id": {
+            "title": "Kinetics Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "kinetics_ref": {
+            "title": "Kinetics Ref",
+            "type": "string"
+          },
+          "model_kind": {
+            "$ref": "#/components/schemas/KineticsModelKind"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N"
+          },
+          "n_uncertainty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Uncertainty"
+          },
+          "pressure_bar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure Bar"
+          },
+          "pressure_context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PressureContext-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rate_orientation": {
+            "$ref": "#/components/schemas/RateOrientation"
+          },
+          "reaction_entry_id": {
+            "title": "Reaction Entry Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "reaction_entry_ref": {
+            "title": "Reaction Entry Ref",
+            "type": "string"
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "reversible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversible"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          },
+          "scientific_origin": {
+            "$ref": "#/components/schemas/ScientificOriginKind"
+          },
+          "t0_k": {
+            "default": 1.0,
+            "title": "T0 K",
+            "type": "number"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          },
+          "tmax_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmax K"
+          },
+          "tmin_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmin K"
+          },
+          "tunneling_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TunnelingModel-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kinetics_ref",
+          "reaction_entry_ref",
+          "scientific_origin",
+          "model_kind",
+          "rate_orientation",
+          "is_third_body",
+          "degeneracy_convention",
+          "has_literature",
+          "has_workflow_tool",
+          "has_transition_state_provenance",
+          "has_statmech_provenance",
+          "review_status",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceKineticsAnalyticsRecord",
+        "type": "object"
+      },
+      "ReferenceKineticsRecord": {
+        "properties": {
+          "applicability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoredKineticsApplicabilityDeclaration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assessments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicAssessmentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bath_gas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/KineticsBathGasBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bath Gas"
+          },
+          "chebyshev": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChebyshevBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "declaration_unreadable": {
+            "default": false,
+            "title": "Declaration Unreadable",
+            "type": "boolean"
+          },
+          "determination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KineticsDeterminationBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KineticsDirection-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "evidence_completeness": {
+            "$ref": "#/components/schemas/EvidenceCompletenessBreakdown"
+          },
+          "falloff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FalloffBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interpretation_assignments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/KineticsInterpretationAssignmentBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interpretation Assignments"
+          },
+          "is_third_body": {
+            "default": false,
+            "title": "Is Third Body",
+            "type": "boolean"
+          },
+          "kinetics_id": {
+            "title": "Kinetics Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "kinetics_ref": {
+            "title": "Kinetics Ref",
+            "type": "string"
+          },
+          "levels": {
+            "$ref": "#/components/schemas/ScientificLevelsSummary"
+          },
+          "model_kind": {
+            "$ref": "#/components/schemas/KineticsModelKind"
+          },
+          "multi_arrhenius": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MultiArrheniusTerm"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multi Arrhenius"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/ArrheniusParameters"
+          },
+          "plog_entries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PlogEntryBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plog Entries"
+          },
+          "pressure_bar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure Bar"
+          },
+          "pressure_context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PressureContext-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pressure_coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PressureCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoredKineticsProtocolDeclaration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/KineticsProvenance"
+          },
+          "rate_orientation": {
+            "$ref": "#/components/schemas/RateOrientation"
+          },
+          "reaction_path_degeneracy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionPathDegeneracy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "reversible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversible"
+          },
+          "review": {
+            "$ref": "#/components/schemas/RecordReviewBadge"
+          },
+          "scientific_origin": {
+            "$ref": "#/components/schemas/ScientificOriginKind"
+          },
+          "supersession": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupersessionNotice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "temperature_coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemperatureCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "third_body_efficiencies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ThirdBodyEfficiencyBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Third Body Efficiencies"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrustFragment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tunneling_application": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KineticsTunnelingApplicationBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tunneling_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tunneling Model"
+          },
+          "uncertainty": {
+            "$ref": "#/components/schemas/KineticsUncertainty"
+          }
+        },
+        "required": [
+          "kinetics_ref",
+          "created_at",
+          "scientific_origin",
+          "model_kind",
+          "rate_orientation",
+          "review",
+          "parameters",
+          "uncertainty",
+          "evidence_completeness",
+          "levels",
+          "provenance",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceKineticsRecord",
+        "type": "object"
+      },
+      "ReferenceKineticsSearchRecord": {
+        "properties": {
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "kinetics": {
+            "$ref": "#/components/schemas/KineticsRecord"
+          },
+          "reaction": {
+            "$ref": "#/components/schemas/KineticsSearchReactionContext"
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reaction",
+          "kinetics",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceKineticsSearchRecord",
+        "type": "object"
+      },
+      "ReferenceLiteratureLinkedRecordSummary": {
+        "properties": {
+          "calculation_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculation Ref"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "endpoint": {
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "network_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Network Ref"
+          },
+          "network_solve_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetworkSolveKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "network_solve_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Network Solve Ref"
+          },
+          "reaction_entry_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Entry Ref"
+          },
+          "reaction_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Ref"
+          },
+          "record_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Id",
+            "x-tckdb-policy-hidden": true
+          },
+          "record_ref": {
+            "title": "Record Ref",
+            "type": "string"
+          },
+          "record_type": {
+            "enum": [
+              "calculation",
+              "thermo",
+              "kinetics",
+              "statmech",
+              "transport",
+              "network",
+              "network_solve"
+            ],
+            "title": "Record Type",
+            "type": "string"
+          },
+          "relationship_kind": {
+            "default": "direct",
+            "title": "Relationship Kind",
+            "type": "string"
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordReviewBadge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "species_entry_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Entry Ref"
+          },
+          "species_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Ref"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "record_type",
+          "record_ref",
+          "endpoint",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceLiteratureLinkedRecordSummary",
+        "type": "object"
+      },
+      "ReferencePagination": {
+        "description": "The paging of a ``reference_records`` / ``reference_entries`` list, on its own parameters.\n\nSame fields as ``pagination``, with this list's own ``next_cursor``: pass it back as ``reference_cursor``. The\nlist is paged by ``reference_offset`` / ``reference_limit`` / ``reference_cursor`` and never moves ``records``.",
+        "properties": {
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "offset",
+            "enum": [
+              "offset",
+              "cursor"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "offset": {
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "returned": {
+            "minimum": 0.0,
+            "title": "Returned",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offset",
+          "limit",
+          "returned",
+          "total"
+        ],
+        "title": "ReferencePagination",
+        "type": "object"
+      },
+      "ReferenceReactionScientificRecord": {
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/ReactionAvailability"
+          },
+          "deposit_position": {
+            "title": "Deposit Position",
+            "type": "integer"
+          },
+          "depositor_supplied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReactionEntryDepositorSupplied"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entry_orientation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryOrientation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equation": {
+            "description": "The two sides of the reaction entry as it writes them, joined by `=`. It states no direction and no reversibility: the arrow of a rate is on the kinetics record (`direction`, `reversible`, `rate_orientation`).",
+            "title": "Equation",
+            "type": "string"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ReactionParticipantSummary"
+            },
+            "title": "Products",
+            "type": "array"
+          },
+          "reactants": {
+            "items": {
+              "$ref": "#/components/schemas/ReactionParticipantSummary"
+            },
+            "title": "Reactants",
+            "type": "array"
+          },
+          "reaction_entry_id": {
+            "title": "Reaction Entry Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "reaction_entry_ref": {
+            "title": "Reaction Entry Ref",
+            "type": "string"
+          },
+          "reaction_id": {
+            "title": "Reaction Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "reaction_ref": {
+            "title": "Reaction Ref",
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/RecordReviewBadge"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reaction_ref",
+          "reaction_entry_ref",
+          "deposit_position",
+          "equation",
+          "review",
+          "reactants",
+          "products",
+          "availability",
+          "tier"
+        ],
+        "title": "ReferenceReactionScientificRecord",
+        "type": "object"
+      },
+      "ReferenceScientificNetworkKineticsRecord": {
+        "properties": {
+          "available_sections": {
+            "$ref": "#/components/schemas/AvailableNetworkKineticsSections"
+          },
+          "coefficients": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetworkKineticsChebyshevPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "evidence_summary": {
+            "$ref": "#/components/schemas/NetworkKineticsEvidenceSummary"
+          },
+          "fit_errors": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkKineticsComputedFitError"
+            },
+            "title": "Fit Errors",
+            "type": "array"
+          },
+          "network": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetworkKineticsNetworkContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "network_channel": {
+            "$ref": "#/components/schemas/NetworkKineticsChannelContext"
+          },
+          "network_kinetics": {
+            "$ref": "#/components/schemas/NetworkKineticsCoreBlock"
+          },
+          "network_solve": {
+            "$ref": "#/components/schemas/NetworkKineticsSolveContext"
+          },
+          "plog": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkKineticsPLOGEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plog"
+          },
+          "plog_entries_truncated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plog Entries Truncated"
+          },
+          "plog_entry_count_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plog Entry Count Total"
+          },
+          "point_count_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point Count Total"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkKineticsPointEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          },
+          "points_truncated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points Truncated"
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "review_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkReviewEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review History"
+          },
+          "source_calculations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSourceCalculationSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Calculations"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "network_kinetics",
+          "network",
+          "network_solve",
+          "network_channel",
+          "evidence_summary",
+          "available_sections",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceScientificNetworkKineticsRecord",
+        "type": "object"
+      },
+      "ReferenceScientificNetworkSolveRecord": {
+        "properties": {
+          "available_sections": {
+            "$ref": "#/components/schemas/AvailableNetworkSolveSections"
+          },
+          "bath_gas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSolveBathGasSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bath Gas"
+          },
+          "channel_barriers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSolveChannelBarrierSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Barriers"
+          },
+          "channel_treatments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSolveChannelTreatmentSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Treatments"
+          },
+          "collision_parameters": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSolveCollisionParameterSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collision Parameters"
+          },
+          "energy_transfer": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSolveEnergyTransferSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy Transfer"
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "evidence_summary": {
+            "$ref": "#/components/schemas/NetworkSolveEvidenceSummary"
+          },
+          "kinetics": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkKineticsSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kinetics"
+          },
+          "literature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiteratureSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "network": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetworkContextSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "network_solve": {
+            "$ref": "#/components/schemas/NetworkSolveCoreBlock"
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "review_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkReviewEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review History"
+          },
+          "software_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoftwareReleaseSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_calculations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSourceCalculationSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Calculations"
+          },
+          "state_energies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NetworkSolveStateEnergySummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Energies"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          },
+          "workflow_tool_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__schemas__reads__scientific_common__WorkflowToolReleaseSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "network_solve",
+          "network",
+          "evidence_summary",
+          "available_sections",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceScientificNetworkSolveRecord",
+        "type": "object"
+      },
+      "ReferenceScientificStatmechRecord": {
+        "properties": {
+          "assessments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicAssessmentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available_sections": {
+            "$ref": "#/components/schemas/AvailableStatmechSections"
+          },
+          "calculation_settings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RoleCalculationSettings"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculation Settings"
+          },
+          "conformers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StatmechConformerContextItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conformers"
+          },
+          "electronic_levels": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StatmechElectronicLevelSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Electronic Levels"
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "evidence_summary": {
+            "$ref": "#/components/schemas/StatmechEvidenceSummary"
+          },
+          "frequencies": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatmechFrequenciesSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frequency_scale_factor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatmechFrequencyScaleFactorSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "levels": {
+            "$ref": "#/components/schemas/ScientificLevelsSummary"
+          },
+          "literature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiteratureSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "review_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StatmechReviewEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review History"
+          },
+          "software_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoftwareReleaseSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_calculations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StatmechSourceCalculationSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Calculations"
+          },
+          "species": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatmechSpeciesContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statmech": {
+            "$ref": "#/components/schemas/StatmechCoreBlock"
+          },
+          "supersession": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupersessionNotice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          },
+          "torsions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StatmechTorsionSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Torsions"
+          },
+          "transition_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatmechTransitionStateContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrustFragment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workflow_tool_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__schemas__reads__scientific_common__WorkflowToolReleaseSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "statmech",
+          "evidence_summary",
+          "available_sections",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceScientificStatmechRecord",
+        "type": "object"
+      },
+      "ReferenceScientificTransportRecord": {
+        "properties": {
+          "assessments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicAssessmentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available_sections": {
+            "$ref": "#/components/schemas/AvailableTransportSections"
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "evidence_summary": {
+            "$ref": "#/components/schemas/TransportEvidenceSummary"
+          },
+          "literature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiteratureSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "review_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TransportReviewEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review History"
+          },
+          "software_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoftwareReleaseSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_calculations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TransportSourceCalculationSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Calculations"
+          },
+          "species": {
+            "$ref": "#/components/schemas/TransportSpeciesContext"
+          },
+          "supersession": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupersessionNotice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          },
+          "transport": {
+            "$ref": "#/components/schemas/TransportCoreBlock"
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrustFragment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workflow_tool_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__schemas__reads__scientific_common__WorkflowToolReleaseSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "transport",
+          "species",
+          "evidence_summary",
+          "available_sections",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceScientificTransportRecord",
+        "type": "object"
+      },
+      "ReferenceSpeciesScientificRecord": {
+        "properties": {
+          "canonical_smiles": {
+            "title": "Canonical Smiles",
+            "type": "string"
+          },
+          "charge": {
+            "title": "Charge",
+            "type": "integer"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SpeciesEntryScientificRecord"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula"
+          },
+          "inchi_key": {
+            "title": "Inchi Key",
+            "type": "string"
+          },
+          "multiplicity": {
+            "title": "Multiplicity",
+            "type": "integer"
+          },
+          "species_id": {
+            "title": "Species Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "species_ref": {
+            "title": "Species Ref",
+            "type": "string"
+          },
+          "stereo_kind": {
+            "$ref": "#/components/schemas/StereoKind"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "species_ref",
+          "canonical_smiles",
+          "inchi_key",
+          "charge",
+          "multiplicity",
+          "stereo_kind",
+          "tier"
+        ],
+        "title": "ReferenceSpeciesScientificRecord",
+        "type": "object"
+      },
+      "ReferenceStatmechAnalyticsRecord": {
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "electronic_level_count": {
+            "title": "Electronic Level Count",
+            "type": "integer"
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "external_symmetry": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Symmetry"
+          },
+          "has_frequency_scale_factor": {
+            "title": "Has Frequency Scale Factor",
+            "type": "boolean"
+          },
+          "is_linear": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Linear"
+          },
+          "optical_isomers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optical Isomers"
+          },
+          "point_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point Group"
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          },
+          "rigid_rotor_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RigidRotorKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rotational_constant_a_cm1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotational Constant A Cm1"
+          },
+          "rotational_constant_b_cm1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotational Constant B Cm1"
+          },
+          "rotational_constant_c_cm1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotational Constant C Cm1"
+          },
+          "scientific_origin": {
+            "$ref": "#/components/schemas/ScientificOriginKind"
+          },
+          "species_entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Entry Id",
+            "x-tckdb-policy-hidden": true
+          },
+          "species_entry_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Entry Ref"
+          },
+          "statmech_id": {
+            "title": "Statmech Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "statmech_ref": {
+            "title": "Statmech Ref",
+            "type": "string"
+          },
+          "statmech_treatment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatmechTreatmentKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          },
+          "torsion_count": {
+            "title": "Torsion Count",
+            "type": "integer"
+          },
+          "transition_state_entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition State Entry Id",
+            "x-tckdb-policy-hidden": true
+          },
+          "transition_state_entry_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition State Entry Ref"
+          }
+        },
+        "required": [
+          "statmech_ref",
+          "scientific_origin",
+          "has_frequency_scale_factor",
+          "torsion_count",
+          "electronic_level_count",
+          "review_status",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceStatmechAnalyticsRecord",
+        "type": "object"
+      },
+      "ReferenceThermoAnalyticsRecord": {
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "enthalpy_formation_0k_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enthalpy Formation 0K Kj Mol"
+          },
+          "enthalpy_formation_0k_uncertainty_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enthalpy Formation 0K Uncertainty Kj Mol"
+          },
+          "enthalpy_reference_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnthalpyReferenceKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "h298_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H298 Kj Mol"
+          },
+          "h298_uncertainty_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H298 Uncertainty Kj Mol"
+          },
+          "has_literature": {
+            "title": "Has Literature",
+            "type": "boolean"
+          },
+          "has_statmech_provenance": {
+            "title": "Has Statmech Provenance",
+            "type": "boolean"
+          },
+          "has_workflow_tool": {
+            "title": "Has Workflow Tool",
+            "type": "boolean"
+          },
+          "model_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThermoModelKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhaseKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference_pressure_bar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Pressure Bar"
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          },
+          "s298_j_mol_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "S298 J Mol K"
+          },
+          "s298_uncertainty_j_mol_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "S298 Uncertainty J Mol K"
+          },
+          "scientific_origin": {
+            "$ref": "#/components/schemas/ScientificOriginKind"
+          },
+          "species_entry_id": {
+            "title": "Species Entry Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "species_entry_ref": {
+            "title": "Species Entry Ref",
+            "type": "string"
+          },
+          "thermo_id": {
+            "title": "Thermo Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "thermo_ref": {
+            "title": "Thermo Ref",
+            "type": "string"
+          },
+          "thermodynamic_target_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThermoTargetKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          },
+          "tmax_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmax K"
+          },
+          "tmin_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmin K"
+          }
+        },
+        "required": [
+          "thermo_ref",
+          "species_entry_ref",
+          "scientific_origin",
+          "has_literature",
+          "has_workflow_tool",
+          "has_statmech_provenance",
+          "review_status",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceThermoAnalyticsRecord",
+        "type": "object"
+      },
+      "ReferenceThermoRecord": {
+        "properties": {
+          "assessments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicAssessmentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calculation_settings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RoleCalculationSettings"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculation Settings"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "enthalpy_formation_0k_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enthalpy Formation 0K Kj Mol"
+          },
+          "enthalpy_formation_0k_uncertainty_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enthalpy Formation 0K Uncertainty Kj Mol"
+          },
+          "enthalpy_reference_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnthalpyReferenceKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "evidence_completeness": {
+            "$ref": "#/components/schemas/EvidenceCompletenessBreakdown"
+          },
+          "group_additivity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupAdditivityBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "h298_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H298 Kj Mol"
+          },
+          "h298_uncertainty_kj_mol": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H298 Uncertainty Kj Mol"
+          },
+          "levels": {
+            "$ref": "#/components/schemas/ScientificLevelsSummary"
+          },
+          "model_kind": {
+            "$ref": "#/components/schemas/ThermoModelKindQuery"
+          },
+          "nasa": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThermoNASABlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nasa9": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ThermoNASA9IntervalBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nasa9"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhaseKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ThermoPointBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoredThermoProtocolDeclaration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protocol_unreadable": {
+            "default": false,
+            "title": "Protocol Unreadable",
+            "type": "boolean"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ThermoProvenance"
+          },
+          "reference_pressure_bar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Pressure Bar"
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/RecordReviewBadge"
+          },
+          "s298_j_mol_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "S298 J Mol K"
+          },
+          "s298_uncertainty_j_mol_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "S298 Uncertainty J Mol K"
+          },
+          "scientific_origin": {
+            "$ref": "#/components/schemas/ScientificOriginKind"
+          },
+          "supersession": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupersessionNotice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "temperature_coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemperatureCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "thermo_id": {
+            "title": "Thermo Id",
+            "type": "integer",
+            "x-tckdb-policy-hidden": true
+          },
+          "thermo_ref": {
+            "title": "Thermo Ref",
+            "type": "string"
+          },
+          "thermodynamic_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThermoTargetBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrustFragment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wilhoit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThermoWilhoitBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "thermo_ref",
+          "created_at",
+          "scientific_origin",
+          "model_kind",
+          "review",
+          "evidence_completeness",
+          "provenance",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceThermoRecord",
+        "type": "object"
+      },
+      "ReferenceThermoSearchRecord": {
+        "properties": {
+          "evidence_basis": {
+            "$ref": "#/components/schemas/EvidenceBasis"
+          },
+          "reported_as": {
+            "enum": [
+              "computed",
+              "experimental",
+              "estimated",
+              "reported"
+            ],
+            "title": "Reported As",
+            "type": "string"
+          },
+          "species": {
+            "$ref": "#/components/schemas/ThermoSearchSpeciesContext"
+          },
+          "thermo": {
+            "$ref": "#/components/schemas/ThermoRecord"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "species",
+          "thermo",
+          "tier",
+          "reported_as",
+          "evidence_basis"
+        ],
+        "title": "ReferenceThermoSearchRecord",
+        "type": "object"
+      },
       "ReferenceTierEcho": {
-        "description": "How many matched product records the reference-tier wall left out of this read, and how to ask for them.\n\nA reference-tier record is a product record whose stored evidence basis says it is not backed by calculations with\noutput files. It is never in ``records``. Present under both profiles whenever the read counted them (zero\nincluded); ``None`` on a read that counts none.",
+        "description": "How many matched product records the reference-tier wall left out of this read, and how to ask for them.\n\nA reference-tier record is a product record whose stored evidence basis says it is not backed by calculations with\noutput files. It is never in ``records``. Present under both profiles whenever the read counted them (zero\nincluded); ``None`` on a read that counts none.\n\n``counted`` says what ``not_shown`` counts: ``records`` (product records) on a list of them, ``entries`` on a\nspecies or reaction browse or search, where it is the species or reaction entries that exist only for reference\nrecords.",
         "properties": {
           "counted": {
-            "const": "records",
             "default": "records",
+            "enum": [
+              "records",
+              "entries"
+            ],
             "title": "Counted",
             "type": "string"
           },
@@ -55361,6 +58825,32 @@
             "title": "Records",
             "type": "array"
           },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceKineticsSearchRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
+          },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_kinetics_search__RequestEcho"
           },
@@ -55811,6 +59301,32 @@
             "title": "Records",
             "type": "array"
           },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceLiteratureLinkedRecordSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
+          },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_literature_records__RequestEcho"
           },
@@ -56139,6 +59655,32 @@
             },
             "title": "Records",
             "type": "array"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceScientificNetworkKineticsRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
           },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_network_kinetics_search__RequestEcho"
@@ -56700,6 +60242,32 @@
             "title": "Records",
             "type": "array"
           },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceScientificNetworkSolveRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
+          },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_network_solve_search__RequestEcho"
           },
@@ -57006,6 +60574,32 @@
             "title": "Records",
             "type": "array"
           },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceKineticsRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
+          },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_kinetics__RequestEcho"
           },
@@ -57070,6 +60664,32 @@
             },
             "title": "Records",
             "type": "array"
+          },
+          "reference_entries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceReactionScientificRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the species or reaction entries that exist only for reference records (request.reference_tier counts them), in the route's own order, never merged into records. A species row holds only its reference-only entries; a species with entries of both kinds is in both lists. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Entries"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
           },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_reactions__RequestEcho"
@@ -57425,6 +61045,32 @@
             "title": "Records",
             "type": "array"
           },
+          "reference_entries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceSpeciesScientificRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the species or reaction entries that exist only for reference records (request.reference_tier counts them), in the route's own order, never merged into records. A species row holds only its reference-only entries; a species with entries of both kinds is in both lists. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Entries"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_species__RequestEcho"
           },
@@ -57616,6 +61262,32 @@
             },
             "title": "Records",
             "type": "array"
+          },
+          "reference_entries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceSpeciesScientificRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the species or reaction entries that exist only for reference records (request.reference_tier counts them), in the route's own order, never merged into records. A species row holds only its reference-only entries; a species with entries of both kinds is in both lists. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Entries"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
           },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_species__RequestEcho"
@@ -58094,6 +61766,32 @@
             "title": "Records",
             "type": "array"
           },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceThermoRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
+          },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_thermo__RequestEcho"
           },
@@ -58450,6 +62148,32 @@
             "title": "Records",
             "type": "array"
           },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceScientificStatmechRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
+          },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_statmech_search__RequestEcho"
           },
@@ -58513,6 +62237,32 @@
             },
             "title": "Records",
             "type": "array"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceThermoSearchRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
           },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_thermo_search__RequestEcho"
@@ -59255,6 +63005,32 @@
             },
             "title": "Records",
             "type": "array"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceScientificTransportRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
           },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_transport_search__RequestEcho"
@@ -62049,6 +65825,32 @@
             },
             "title": "Records",
             "type": "array"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceStatmechAnalyticsRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
           },
           "request": {
             "$ref": "#/components/schemas/AnalyticsRequestEcho"
@@ -70686,6 +74488,32 @@
             },
             "title": "Records",
             "type": "array"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
+          "reference_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceThermoAnalyticsRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the reference-tier records this read left out of records, in the route's own order, never merged into records. Each item is the route's record shape plus tier, reported_as (the depositor's stored origin label) and the evidence basis (as stored). Items carry no assessments. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Records"
           },
           "request": {
             "$ref": "#/components/schemas/AnalyticsRequestEcho"
@@ -94735,6 +98563,33 @@
             }
           },
           {
+            "description": "Offset of reference_items; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of reference_items; needs include_reference=true.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of reference_items; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of reference_items; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -98422,6 +102277,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "X-TCKDB-Reference-Not-Shown": {
+                "description": "On a list that is a bare JSON array of product records: how many reference-tier records it left out (a product record whose stored evidence basis is not calculations with output files). A bare array has no place for a separate reference list, so include_reference=true is refused (422 include_reference_needs_scientific_route); the scientific route named in that error returns them apart.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -98570,6 +102431,12 @@
             "headers": {
               "X-TCKDB-Hidden-By-Default": {
                 "description": "On a list that is a bare JSON array: how many records each default exclusion hid, as `deprecated=2; rejected=1` (keys sorted). Absent when nothing was excluded and always absent under profile=curated.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TCKDB-Reference-Not-Shown": {
+                "description": "On a list that is a bare JSON array of product records: how many reference-tier records it left out (a product record whose stored evidence basis is not calculations with output files). A bare array has no place for a separate reference list, so include_reference=true is refused (422 include_reference_needs_scientific_route); the scientific route named in that error returns them apart.",
                 "schema": {
                   "type": "string"
                 }
@@ -98974,6 +102841,12 @@
             "headers": {
               "X-TCKDB-Hidden-By-Default": {
                 "description": "On a list that is a bare JSON array: how many records each default exclusion hid, as `deprecated=2; rejected=1` (keys sorted). Absent when nothing was excluded and always absent under profile=curated.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TCKDB-Reference-Not-Shown": {
+                "description": "On a list that is a bare JSON array of product records: how many reference-tier records it left out (a product record whose stored evidence basis is not calculations with output files). A bare array has no place for a separate reference list, so include_reference=true is refused (422 include_reference_needs_scientific_route); the scientific route named in that error returns them apart.",
                 "schema": {
                   "type": "string"
                 }
@@ -102059,6 +105932,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -102542,6 +106461,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -103008,6 +106973,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -109641,6 +113652,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -109713,6 +113770,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -111124,6 +115227,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -112478,6 +116627,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -112550,6 +116745,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -113314,6 +117555,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -113386,6 +117673,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -116058,6 +120391,52 @@
             }
           },
           {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -116667,6 +121046,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -116999,6 +121424,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -117071,6 +121542,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -118765,6 +123282,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -119227,6 +123790,52 @@
             }
           },
           {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -119457,6 +124066,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -121107,6 +125762,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -121563,6 +126264,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -122453,6 +127200,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -122525,6 +127318,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -123440,6 +128279,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -123512,6 +128397,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -125686,6 +130617,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -125758,6 +130735,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
@@ -127283,6 +132306,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "X-TCKDB-Reference-Not-Shown": {
+                "description": "On a list that is a bare JSON array of product records: how many reference-tier records it left out (a product record whose stored evidence basis is not calculations with output files). A bare array has no place for a separate reference list, so include_reference=true is refused (422 include_reference_needs_scientific_route); the scientific route named in that error returns them apart.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -127434,6 +132463,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "X-TCKDB-Reference-Not-Shown": {
+                "description": "On a list that is a bare JSON array of product records: how many reference-tier records it left out (a product record whose stored evidence basis is not calculations with output files). A bare array has no place for a separate reference list, so include_reference=true is refused (422 include_reference_needs_scientific_route); the scientific route named in that error returns them apart.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -127582,6 +132617,12 @@
             "headers": {
               "X-TCKDB-Hidden-By-Default": {
                 "description": "On a list that is a bare JSON array: how many records each default exclusion hid, as `deprecated=2; rejected=1` (keys sorted). Absent when nothing was excluded and always absent under profile=curated.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TCKDB-Reference-Not-Shown": {
+                "description": "On a list that is a bare JSON array of product records: how many reference-tier records it left out (a product record whose stored evidence basis is not calculations with output files). A bare array has no place for a separate reference list, so include_reference=true is refused (422 include_reference_needs_scientific_route); the scientific route named in that error returns them apart.",
                 "schema": {
                   "type": "string"
                 }
@@ -128157,6 +133198,33 @@
               "description": "Include deprecated records (hidden by default).",
               "title": "Include Deprecated",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of reference_items; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of reference_items; needs include_reference=true.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of reference_items; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of reference_items; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
             }
           },
           {
@@ -129887,6 +134955,33 @@
             }
           },
           {
+            "description": "Offset of reference_items; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of reference_items; needs include_reference=true.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of reference_items; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of reference_items; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -130713,6 +135808,33 @@
               "description": "Include deprecated records (hidden by default).",
               "title": "Include Deprecated",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of reference_items; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of reference_items; needs include_reference=true.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of reference_items; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of reference_items; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
             }
           },
           {

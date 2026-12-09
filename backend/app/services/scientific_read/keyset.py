@@ -403,7 +403,11 @@ def signature_for(endpoint: str, scope: Mapping[str, Any]) -> str:
     from app.services.scientific_read.profile import current_read_profile
 
     resolved = current_read_profile()
-    return query_signature(endpoint, {**scope, "__profile__": resolved.profile.value})
+    bound = {**scope, "__profile__": resolved.profile.value}
+    if resolved.listing == "reference":
+        # A cursor of the reference list never resumes the scientific list, or the reverse.
+        bound["__listing__"] = "reference"
+    return query_signature(endpoint, bound)
 
 
 @dataclass(frozen=True)

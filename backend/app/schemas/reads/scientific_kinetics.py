@@ -8,7 +8,7 @@ for TS-backed computational kinetics and ``null`` for non-TS-backed records
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Self
+from typing import TYPE_CHECKING, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 from tckdb_schemas.kinetics_declarations import (
@@ -38,6 +38,8 @@ from app.schemas.reads._method_family import DftRungBound, MethodFamilyFilter
 from app.schemas.reads.removed_parameters import KINETICS as _REMOVED_PARAMETERS
 from app.schemas.reads.scientific_assessment import PublicAssessmentSummary
 from app.schemas.reads.scientific_common import (
+    REFERENCE_PAGINATION_DESCRIPTION,
+    REFERENCE_RECORDS_DESCRIPTION,
     CursorToken,
     EvidenceCompletenessBreakdown,
     LevelOfTheorySummary,
@@ -47,6 +49,7 @@ from app.schemas.reads.scientific_common import (
     PathSearchSummary,
     ProfiledRequestEcho,
     RecordReviewBadge,
+    ReferencePagination,
     ReviewStatusSummary,
     SCFStabilitySummary,
     ScientificLevelsSummary,
@@ -57,6 +60,8 @@ from app.schemas.reads.scientific_common import (
     ValidationSummary,
     WatermarkEcho,
     WorkflowToolReleaseSummary,
+    is_unset,
+    reference_item_model,
 )
 from app.schemas.reads.scientific_deposit_warnings import RecordWarnings, SubmissionWarnings
 from app.services.trust.models import TrustFragment
@@ -572,6 +577,12 @@ class RequestEcho(ProfiledRequestEcho):
     check_inputs: bool = False
 
 
+if TYPE_CHECKING:
+    ReferenceKineticsRecord = KineticsRecord
+else:
+    ReferenceKineticsRecord = reference_item_model(KineticsRecord)
+
+
 class ScientificReactionKineticsResponse(ScientificResponse):
     """Response envelope for /api/v1/scientific/reaction-entries/{id}/kinetics.
 
@@ -595,3 +606,14 @@ class ScientificReactionKineticsResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+
+    #: With include_reference=true: the reference-tier records this read left out of ``records`` (see
+    #: ``request.reference_tier``). Same item shape plus ``tier``, ``reported_as`` and ``evidence_basis``.
+    reference_records: list[ReferenceKineticsRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_RECORDS_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
+
+

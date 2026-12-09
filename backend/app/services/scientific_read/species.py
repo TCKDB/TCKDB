@@ -22,6 +22,7 @@ has the measurement.
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from typing import Any
 
 from rdkit import Chem, RDLogger
@@ -73,6 +74,7 @@ from app.schemas.reads.scientific_structure_search import (
     StructureQueryKind,
     StructureSearchMode,
 )
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.calculation_provenance_filters import (
     apply_calculation_provenance_filter,
 )
@@ -577,7 +579,39 @@ def _apply_structure_filter(
     return stmt.where(entry_select.exists())
 
 
+#: Whether the entry wall is applied to the listing being built: the entries that exist only for reference records leave
+#: it (the scientific list), or are the only ones in it (the reference list). Set by the two listing routes for the
+#: length of a read; never by a caller that uses the entries to scope a search of records.
+_ENTRY_WALL: ContextVar[bool] = ContextVar("tckdb_species_entry_wall", default=False)
+
+
 def search_species(
+    session: Session,
+    request: SpeciesSearchRequest,
+    *,
+    scope_entries: bool = False,
+    entry_wall: bool = False,
+) -> ScientificSpeciesSearchResponse:
+    """:func:`_search_species`, with the entry wall applied when ``entry_wall`` and the request does not name an entry.
+
+    A request that names ``species_entry_ref`` reads one identity, not a listing of entries, and is never walled; its
+    reference list is empty.
+    """
+    walled = entry_wall and request.species_entry_ref is None and reference_tier.wall_active()
+    if entry_wall and request.species_entry_ref is not None and reference_tier.listing_is_reference():
+        offset, limit = validate_pagination(request.offset, request.limit)
+        Paging("/scientific/species/search", request, offset=offset, limit=limit)
+        return _empty_response(request, set(), offset, limit)
+    token = _ENTRY_WALL.set(walled)
+    if walled:
+        reference_tier.record_reference_entry_count(0, scope="species_entry")
+    try:
+        return _search_species(session, request, scope_entries=scope_entries)
+    finally:
+        _ENTRY_WALL.reset(token)
+
+
+def _search_species(
     session: Session, request: SpeciesSearchRequest, *, scope_entries: bool = False
 ) -> ScientificSpeciesSearchResponse:
     """Discover species by chemical identity, with per-entry trust + availability.
@@ -673,11 +707,16 @@ def search_species(
         Species.id,
     ).subquery("candidate_species")
 
+    _record_reference_entries(session, candidates, request, species_entry_ref_id=species_entry_ref_id)
+
     # The total is the number of *species* matched, whether or not
     # any of their entries survived the trust gate: a species with none is
-    # still a record, with an empty ``entries`` list.
+    # still a record, with an empty ``entries`` list. The reference list is a list of entries: a species is in it only
+    # with one of them.
     total = (
-        session.scalar(select(func.count()).select_from(candidates)) or 0
+        _browse_visible_species_total(session, candidates, request, visible)
+        if _reference_entry_listing()
+        else session.scalar(select(func.count()).select_from(candidates)) or 0
     )
     if total == 0:
         return _empty_response(request, includes, offset, limit)
@@ -704,6 +743,7 @@ def search_species(
         species_entry_ref_id=species_entry_ref_id,
         paging=paging,
         total=total,
+        require_visible_entries=_reference_entry_listing(),
     )
     page_species_ids = [int(row.id) for row in page.items]
 
@@ -739,6 +779,20 @@ def search_species(
 
 
 def browse_species(
+    session: Session, request: SpeciesBrowseRequest, *, entry_wall: bool = False
+) -> ScientificSpeciesBrowseResponse:
+    """:func:`_browse_species`, with the entry wall applied when ``entry_wall``."""
+    walled = entry_wall and reference_tier.wall_active()
+    token = _ENTRY_WALL.set(walled)
+    if walled:
+        reference_tier.record_reference_entry_count(0, scope="species_entry")
+    try:
+        return _browse_species(session, request)
+    finally:
+        _ENTRY_WALL.reset(token)
+
+
+def _browse_species(
     session: Session, request: SpeciesBrowseRequest
 ) -> ScientificSpeciesBrowseResponse:
     """List species by secondary filter alone — no identifier required.
@@ -845,6 +899,8 @@ def browse_species(
         ),
         Species.id,
     ).subquery("candidate_species")
+
+    _record_reference_entries(session, candidates, request, species_entry_ref_id=None)
 
     # See the docstring above: always drop a candidate species that
     # has entries but none currently visible, unconditionally -- not just
@@ -1103,8 +1159,13 @@ def _apply_provenance_filters(stmt, request: SpeciesBrowseRequest):
     )
 
 
+def _reference_entry_listing() -> bool:
+    """Whether the list being built is the reference list of a walled entry read."""
+    return _ENTRY_WALL.get() and reference_tier.listing_is_reference()
+
+
 def _entry_filter_predicates(
-    request: SpeciesFilterRequest, species_entry_ref_id: int | None
+    request: SpeciesFilterRequest, species_entry_ref_id: int | None, *, walled: bool = True
 ) -> list:
     """The per-entry ``where`` terms, in one place for all three uses.
 
@@ -1120,7 +1181,41 @@ def _entry_filter_predicates(
         predicates.append(SpeciesEntry.kind == request.species_entry_kind)
     if species_entry_ref_id is not None:
         predicates.append(SpeciesEntry.id == species_entry_ref_id)
+    if walled and _ENTRY_WALL.get():
+        predicates.append(reference_tier.entry_listed_predicate(reference_tier.reference_only_species_entry(SpeciesEntry.id)))
     return predicates
+
+
+def _record_reference_entries(
+    session: Session, candidates, request: SpeciesFilterRequest, *, species_entry_ref_id: int | None
+) -> None:
+    """Count the candidate species' entries that exist only for reference records (one aggregate), for the request echo.
+
+    Over the entries the request's own filters leave, whatever the profile floor: the number the reference list holds.
+    """
+    if not _ENTRY_WALL.get():
+        return
+    entry_on = and_(
+        SpeciesEntry.species_id == candidates.c.id,
+        *_entry_filter_predicates(request, species_entry_ref_id, walled=False),
+    )
+    stmt, review = join_review(
+        select(func.count()).select_from(candidates.join(SpeciesEntry, entry_on)),
+        SpeciesEntry.id,
+        SubmissionRecordType.species_entry,
+    )
+    statuses = reference_tier.count_statuses(
+        include_rejected=request.include_rejected,
+        include_deprecated=request.include_deprecated,
+        min_review_status=request.min_review_status,
+    )
+    counted = session.scalar(
+        stmt.where(
+            reference_tier.reference_only_species_entry(SpeciesEntry.id),
+            review_status_expr(review).in_(sorted(statuses, key=lambda status: status.value)),
+        )
+    )
+    reference_tier.record_reference_entry_count(counted or 0, scope="species_entry")
 
 
 def _join_entries_and_reviews(
@@ -1341,7 +1436,7 @@ def _rank_and_slice_species(
         key_columns.insert(0, func.coalesce(candidates.c.heavy_atom_count, _UNPARSED_HEAVY_ATOM_COUNT).label("size_key"))
     stmt = stmt.group_by(*group_by_cols)
     if require_visible_entries:
-        stmt = stmt.having(or_(not_(_has_any_entry_expr(candidates)), has_entries))
+        stmt = stmt.having(has_entries if _reference_entry_listing() else or_(not_(_has_any_entry_expr(candidates)), has_entries))
     ranked = stmt.add_columns(*key_columns).subquery("ranked_species")
     keys: list[tuple[Any, str]] = []
     if order_by_size:
@@ -1390,7 +1485,7 @@ def _browse_visible_species_total(
     )
     visible_rank = _visible_rank_expr(review, visible)
     has_entries = func.count(visible_rank) > 0
-    keep = or_(not_(_has_any_entry_expr(candidates)), has_entries)
+    keep = has_entries if _reference_entry_listing() else or_(not_(_has_any_entry_expr(candidates)), has_entries)
     counted = stmt.group_by(candidates.c.id).having(keep).subquery("kept_species")
     return session.scalar(select(func.count()).select_from(counted)) or 0
 

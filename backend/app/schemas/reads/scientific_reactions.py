@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Annotated, Self
+from typing import TYPE_CHECKING, Annotated, Self
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
@@ -25,14 +25,19 @@ from app.schemas.reads._field_bounds import (
 from app.schemas.reads.depositor_supplied import ReactionEntryDepositorSupplied
 from app.schemas.reads.removed_parameters import REACTIONS as _REMOVED_PARAMETERS
 from app.schemas.reads.scientific_common import (
+    REFERENCE_ENTRIES_DESCRIPTION,
+    REFERENCE_PAGINATION_DESCRIPTION,
     CursorToken,
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
     RecordReviewBadge,
+    ReferencePagination,
     ReviewStatusSummary,
     ScientificResponse,
     WatermarkEcho,
+    is_unset,
+    reference_item_model,
 )
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
 
@@ -333,6 +338,12 @@ class RequestEcho(ProfiledRequestEcho):
     include: list[str]
 
 
+if TYPE_CHECKING:
+    ReferenceReactionScientificRecord = ReactionScientificRecord
+else:
+    ReferenceReactionScientificRecord = reference_item_model(ReactionScientificRecord, entry=True)
+
+
 class ScientificReactionSearchResponse(ScientificResponse):
     """Response envelope for /api/v1/scientific/reactions/search."""
 
@@ -344,3 +355,14 @@ class ScientificReactionSearchResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+
+    #: With include_reference=true: the entries that exist only for reference records (see ``request.reference_tier``),
+    #: in the route's own order and never merged into ``records``. Each item is the route's own row, holding only those entries.
+    reference_entries: list[ReferenceReactionScientificRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_ENTRIES_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
+
+

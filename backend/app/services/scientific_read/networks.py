@@ -101,6 +101,7 @@ from app.schemas.reads.scientific_network import (
     ScientificNetworkSolveRecord,
 )
 from app.services.deposit_warnings import deposit_warning_envelope
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
     fetch_review_badges,
     linked_evidence_predicate,
@@ -224,6 +225,17 @@ def build_network_record(
     ).all()
     solve_count = len(solve_rows)
     solve_ids = [s.id for s in solve_rows]
+    if reference_tier.wall_active(SubmissionRecordType.network_solve):
+        # The solves the wall leaves out of these counts, for the request echo; they are listed by the network-solves search.
+        reference_tier.record_reference_count(
+            reference_tier.reference_count_sql(
+                session,
+                record_type=SubmissionRecordType.network_solve,
+                ids=select(NetworkSolve.id).where(NetworkSolve.network_id == n.id),
+                statuses=reference_tier.count_statuses(include_rejected=False, include_deprecated=False),
+            ),
+            scope=("network", n.id),
+        )
     kinetics_count = (
         int(
             session.scalar(

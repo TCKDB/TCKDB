@@ -8,7 +8,7 @@ workflow tools see the same kinetics block as the entry-id detail endpoint.
 
 from __future__ import annotations
 
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from tckdb_schemas.coded_error import CodedValidationError
@@ -49,14 +49,19 @@ from app.schemas.reads.depositor_supplied import ReactionEntryDepositorSupplied
 from app.schemas.reads.removed_parameters import KINETICS_SEARCH as _REMOVED_PARAMETERS
 from app.schemas.reads.scientific_assessment import refuse_check_inputs_in_body
 from app.schemas.reads.scientific_common import (
+    REFERENCE_PAGINATION_DESCRIPTION,
+    REFERENCE_RECORDS_DESCRIPTION,
     CursorToken,
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
     RecordReviewBadge,
+    ReferencePagination,
     ReviewStatusSummary,
     ScientificResponse,
     WatermarkEcho,
+    is_unset,
+    reference_item_model,
 )
 from app.schemas.reads.scientific_kinetics import KineticsRecord
 from app.schemas.reads.scientific_reactions import (
@@ -252,6 +257,12 @@ class RequestEcho(ProfiledRequestEcho):
     include: list[str]
 
 
+if TYPE_CHECKING:
+    ReferenceKineticsSearchRecord = KineticsSearchRecord
+else:
+    ReferenceKineticsSearchRecord = reference_item_model(KineticsSearchRecord)
+
+
 class ScientificKineticsSearchResponse(ScientificResponse):
     """Response envelope for /api/v1/scientific/kinetics/search."""
 
@@ -263,3 +274,14 @@ class ScientificKineticsSearchResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+
+    #: With include_reference=true: the reference-tier records this read left out of ``records`` (see
+    #: ``request.reference_tier``). Same item shape plus ``tier``, ``reported_as`` and ``evidence_basis``.
+    reference_records: list[ReferenceKineticsSearchRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_RECORDS_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
+
+
