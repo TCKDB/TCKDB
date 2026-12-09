@@ -39,7 +39,7 @@ dataset must never require a code release.
 - The notice text comes from the response's `license_notices` and is shown once per page, collapsed, under the page content, however many records point at it. A group of records with identical values lists each member's licence in its table. `license` and `license_notices` are read as optional on every scientific read, so the calculation, geometry and conformer pages pick them up when the API sends them.
 - The sentence under "Energies" on the network page is built from the zero and correction the solve's energy rows declare, in the same words as the energy diagram's axis, and says the energies use more than one convention when they mix. "Carries an energy for N of M states" no longer says "relative electronic-only".
 - A sideways-scrolling table is a labelled, keyboard-focusable region while it overflows. Every table scroller now goes through one shared component.
-- The review queue names a species entry or transition state by its canonical SMILES, never its formula, and says "SMILES not available" when the API sends none. No migration and no new environment variable.
+- The review queue names a species entry by its canonical SMILES, never its formula, and says "SMILES not available" when the API sends none. A transition-state subject is headed "Transition state". No migration and no new environment variable.
 
 ## Species browse leaves out entries with no data (Unreleased)
 

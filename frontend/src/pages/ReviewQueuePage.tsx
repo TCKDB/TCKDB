@@ -255,12 +255,9 @@ function SubjectHeading({ subject }: { subject: ReviewQueueSubject }) {
         return (
             <>
                 <h2 className="review-subject-heading">
-                    {subject.chemistry.canonical_smiles ? <SpeciesFace smiles={subject.chemistry.canonical_smiles} /> : "Transition state"}
+                    Transition state
                     {spin && <span className="review-subject-chip">{spin}</span>}
                 </h2>
-                {!subject.chemistry.canonical_smiles && (
-                    <p className="review-subject-caveat admin-absent">SMILES not available</p>
-                )}
             </>
         )
     }

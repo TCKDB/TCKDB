@@ -451,28 +451,7 @@ describe("what a subject block shows", () => {
         expect(section.textContent).not.toContain("CH4")
     })
 
-    it("names a transition-state subject by its SMILES, never its formula", async () => {
-        meIs(curator)
-        queueIs([
-            subject(
-                [record({ record_type: "statmech", container_type: "transition_state_entry", container_ref: "tse_1" })],
-                {
-                    subject_type: "transition_state_entry",
-                    subject_ref: "tse_1",
-                    chemistry: chemistry({ canonical_smiles: "[CH3]...[H]", formula: "CH4", multiplicity: 2 }),
-                },
-            ),
-        ])
-        renderPage()
-
-        const section = await screen.findByText("tse_1").then((el) => el.closest(".review-subject") as HTMLElement)
-        const heading = section.querySelector(".review-subject-heading") as HTMLElement
-        expect(heading.querySelector("code.data")?.textContent).toBe("[CH3]...[H]")
-        expect(heading.textContent).not.toContain("CH4")
-        expect(within(section).getByText("doublet")).toBeInTheDocument()
-    })
-
-    it("puts a NAME in a transition state's heading with no SMILES -- the apology is a caveat, never the name", async () => {
+    it("names a transition-state subject 'Transition state', never by formula or the depositor's SMILES", async () => {
         meIs(curator)
         queueIs([
             subject([record({ record_type: "statmech", container_type: "transition_state_entry", container_ref: "tse_3" })], {
@@ -488,7 +467,7 @@ describe("what a subject block shows", () => {
         expect(heading).toHaveTextContent(/^Transition state/)
         expect(heading).not.toHaveTextContent(/SMILES not available/)
         expect(heading.textContent).not.toContain("CH4")
-        expect(within(section).getByText("SMILES not available")).toBeInTheDocument()
+        expect(within(section).queryByText("SMILES not available")).toBeNull()
         // The depositor-typed SMILES is never printed here.
         expect(section.innerHTML).not.toContain("[CH3].[H]>>C")
     })
