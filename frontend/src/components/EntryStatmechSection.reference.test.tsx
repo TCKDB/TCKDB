@@ -43,16 +43,15 @@ const referenceRecord = (ref: string, reportedAs = "experimental") => ({
     ...referenceFacts(reportedAs, "none"),
 })
 
-type Options = { notShown: number | null; references?: ReturnType<typeof referenceRecord>[] }
+type Options = { notShown: number | null; references?: ReturnType<typeof referenceRecord>[]; scientific?: ReturnType<typeof record>[] }
 
-function serve({ notShown, references = [] }: Options) {
-    const scientific = [record("sm_sci_one")]
+function serve({ notShown, references = [], scientific = [record("sm_sci_one")] }: Options) {
     server.use(http.get(ENDPOINT, ({ request }) => {
         const url = new URL(request.url)
         const body: Record<string, unknown> = {
             review_summary: { approved: 0, under_review: 0, not_reviewed: 1, deprecated: 0, rejected: 0, total: 1 },
             records: scientific,
-            pagination: { offset: 0, limit: 50, returned: 1, total: 1 },
+            pagination: { offset: 0, limit: 50, returned: scientific.length, total: scientific.length },
             ...(notShown === null ? {} : { request: { reference_tier: referenceTierEcho(notShown) } }),
         }
         if (url.searchParams.get("include_reference") === "true") {
@@ -93,6 +92,14 @@ describe("EntryStatmechSection reference tier", () => {
         const group = await countGroup()
         const lazy = await screen.findByText("No source calculations are recorded for any statmech record on this entry.")
         expect(lazy.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("on an entry with only reference records, says so once instead of claiming there are no records", async () => {
+        serve({ notShown: 3, scientific: [] })
+        page()
+        await countGroup()
+        expect(screen.getByText("No TCKDB scientific statistical-mechanics records for this entry.")).toBeVisible()
+        expect(screen.queryByText("No statistical-mechanics records.")).not.toBeInTheDocument()
     })
 
     it("renders no count line when not_shown is 0 or the echo is absent", async () => {

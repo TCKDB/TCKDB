@@ -246,7 +246,7 @@ function ThermoList({ entryRef, response, meta, onPage, linkedNote, conformer, c
                 {pagination.total} record{pagination.total === 1 ? "" : "s"}
                 {" · review: "}{reviewSummaryText(reviewSummary)}
             </p>
-            {meta && <ListPager meta={meta} noun="thermochemistry record" onPage={onPage} note={linkedNote} label="Thermochemistry records paging" />}
+            {meta && !(pagination.total === 0 && hasReferenceNotShown(response)) && <ListPager meta={meta} noun="thermochemistry record" onPage={onPage} note={linkedNote} label="Thermochemistry records paging" />}
             {records.length > 0 && (
                 // Driven from EVERY deposited record, not the conformer
                 // partition below -- comparing conformers against each other

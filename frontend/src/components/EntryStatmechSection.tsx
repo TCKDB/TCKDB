@@ -247,7 +247,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                     {pagination.total} record{pagination.total === 1 ? "" : "s"}
                     {" · review: "}{reviewSummaryText(reviewSummary)}
                 </p>
-                {meta && <ListPager meta={meta} noun="statistical-mechanics record" onPage={onPage} note={linkedNote} label="Statistical-mechanics records paging" />}
+                {meta && !(pagination.total === 0 && hasReferenceNotShown(response)) && <ListPager meta={meta} noun="statistical-mechanics record" onPage={onPage} note={linkedNote} label="Statistical-mechanics records paging" />}
                 {records.length === 0 ? (
                     <p className="empty-projection">{hasReferenceNotShown(response) ? "No TCKDB scientific statistical-mechanics records for this entry." : "No statistical-mechanics records are deposited for this entry."}</p>
                 ) : conformer ? (

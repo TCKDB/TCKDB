@@ -158,7 +158,7 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
                     {pagination.total} record{pagination.total === 1 ? "" : "s"}
                     {" · review: "}{reviewSummaryText(reviewSummary)}
                 </p>
-                {meta && <ListPager meta={meta} noun="transport record" onPage={onPage} note={linkedNote} label="Transport records paging" />}
+                {meta && !(pagination.total === 0 && hasReferenceNotShown(response)) && <ListPager meta={meta} noun="transport record" onPage={onPage} note={linkedNote} label="Transport records paging" />}
                 {records.length === 0 ? (
                     <p className="empty-projection">
                         {hasReferenceNotShown(response)
