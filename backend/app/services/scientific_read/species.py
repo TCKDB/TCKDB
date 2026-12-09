@@ -703,11 +703,12 @@ def _search_species(
         species_ref_id=species_ref_id,
         species_entry_ref_id=species_entry_ref_id,
     )
+    unwalled = paging.restrict(candidate_stmt, Species.id).subquery("unwalled_species")
+    # The entry count covers a species the wall drops, so it runs over the set before the wall.
+    _record_reference_entries(session, unwalled, request, species_entry_ref_id=species_entry_ref_id)
     if _ENTRY_WALL.get() and not reference_tier.listing_is_reference():
         candidate_stmt = candidate_stmt.where(_survives_entry_wall())
     candidates = paging.restrict(candidate_stmt, Species.id).subquery("candidate_species")
-
-    _record_reference_entries(session, candidates, request, species_entry_ref_id=species_entry_ref_id)
 
     # The total is the number of *species* matched, whether or not
     # any of their entries survived the trust gate: a species with none is
