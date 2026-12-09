@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
@@ -479,6 +479,52 @@ describe("NetworkEntryPage -- network map", () => {
         expect(await screen.findByText("Electronic energies only, relative to the lowest state; not free energies.")).toBeVisible()
         const summary = screen.getByText("Energy coverage", { selector: "summary" })
         expect(summary.closest("details")).not.toHaveAttribute("open")
+    })
+})
+
+describe("NetworkEntryPage -- tables that overflow", () => {
+    it("makes the channels table a focusable region named for it while it overflows sideways", async () => {
+        class Observer {
+            constructor(private callback: () => void) {}
+            observe() { this.callback() }
+            disconnect() {}
+        }
+        vi.stubGlobal("ResizeObserver", Observer)
+        vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900)
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300)
+        try {
+            handleEverything()
+            page()
+            const region = await screen.findByRole("region", { name: "Channels in this network" })
+            expect(region).toHaveAttribute("tabindex", "0")
+            expect(region).toContainElement(screen.getByRole("table", { name: "Channels in this network" }))
+        } finally {
+            vi.unstubAllGlobals()
+            vi.restoreAllMocks()
+        }
+    })
+})
+
+describe("NetworkEntryPage -- energy sentence follows the declared convention", () => {
+    it("names the deposited convention and says electronic-only nowhere when the solve declares another", async () => {
+        handleEverything({ stateEnergies: [{ state_composition_hash: "hash_well", energy_kj_mol: 0, energy_zero_convention: "entrance_channel", correction_convention: "electronic_plus_zpe" }] })
+        const { container } = page()
+        await screen.findByRole("heading", { name: "Energies" })
+        expect(await screen.findByText("Electronic plus zero-point energy, relative to the entrance channel; not free energies.")).toBeVisible()
+        expect(container.textContent).not.toMatch(/electronic-only|Electronic energies only/i)
+    })
+
+    it("says the energies use more than one convention when they mix, beside the diagram's note", async () => {
+        handleEverything({
+            stateEnergies: [
+                { state_composition_hash: "hash_well", energy_kj_mol: 0, energy_zero_convention: "lowest_state", correction_convention: "electronic_only" },
+                { state_composition_hash: "hash_bim", energy_kj_mol: 50, energy_zero_convention: "entrance_channel", correction_convention: "electronic_only" },
+            ],
+        })
+        page()
+        await screen.findByRole("heading", { name: "Energies" })
+        expect(await screen.findByText(/The deposited energies use more than one convention/)).toBeVisible()
+        expect(screen.getByText(/The deposited energies are not on one scale/)).toBeInTheDocument()
     })
 })
 

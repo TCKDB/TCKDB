@@ -66,7 +66,7 @@ const THERMO = () => [
 ]
 const STATMECH = () => [statmech("stm_one", entryA, 6), statmech("stm_two", entryA, 6)]
 
-type Values = { thermo?: unknown[]; statmech?: unknown[]; entries?: object }
+type Values = { thermo?: unknown[]; statmech?: unknown[]; entries?: object; notices?: Record<string, string> }
 function handlers(values: Values = {}) {
     const thermoList = values.thermo ?? thermoRows(THERMO())
     const statmechList = values.statmech ?? STATMECH()
@@ -75,7 +75,7 @@ function handlers(values: Values = {}) {
         const offset = Number(url.searchParams.get("offset") ?? 0)
         const limit = Number(url.searchParams.get("limit") ?? 50)
         const slice = rows.slice(offset, offset + limit)
-        return { review_summary: summary, records: slice, pagination: { offset, limit, returned: slice.length, total: rows.length }, request: sortEcho }
+        return { review_summary: summary, records: slice, pagination: { offset, limit, returned: slice.length, total: rows.length }, request: sortEcho, ...(values.notices ? { license_notices: values.notices } : {}) }
     }
     return [
         http.get("/api/v1/scientific/species/search", () => HttpResponse.json(values.entries ?? speciesPayload())),
@@ -279,5 +279,21 @@ describe("molecule compare page and the reference tier", () => {
         for (const url of urls) {
             expect(url.search).not.toMatch(/include_reference|reference_(offset|limit|cursor)/)
         }
+    })
+})
+
+describe("molecule compare page licences", () => {
+    const KEY = "orca-eula-2025-06"
+    const NC = { identifier: "CC-BY-NC-4.0", notice_key: KEY, derived_from_programs: ["ORCA"] }
+    const BY = { identifier: "CC-BY-4.0", notice_key: null, derived_from_programs: [] }
+
+    it("heads each column with its own licence and shows the ORCA notice once", async () => {
+        const rows = thermoRows(THERMO()).map((row, index) => ({ ...row, thermo: { ...row.thermo, license: index === 0 ? BY : NC } }))
+        await open({ thermo: rows, notices: { [KEY]: "This record contains data from the ORCA quantum chemistry program.\n\nCommercial use needs a separate licence." } })
+        const table = await thermoTable()
+        expect(within(table).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(1)
+        expect(within(table).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(2)
+        expect(within(table).getAllByRole("link", { name: "Contains ORCA data" })).toHaveLength(2)
+        expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })

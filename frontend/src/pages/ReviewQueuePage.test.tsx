@@ -82,6 +82,7 @@ function chemistry(over: Record<string, unknown> = {}) {
         stereo_label: null,
         isotope_key: null,
         unmapped_smiles: null,
+        canonical_smiles: null,
         ...over,
     }
 }
@@ -407,12 +408,13 @@ describe("what a subject block shows", () => {
         expect(within(section).getAllByText("tse_dup")).toHaveLength(1)
     })
 
-    it("shows a species entry's formula, spin word, and disambiguating facets", async () => {
+    it("names a species entry by its SMILES, with spin word and disambiguating facets", async () => {
         meIs(curator)
         queueIs([
             subject([record()], {
                 subject_ref: "spe_c9h9",
                 chemistry: chemistry({
+                    canonical_smiles: "[CH]1=CC2=CC=CC=C2C1",
                     formula: "C9H9",
                     multiplicity: 2,
                     species_entry_kind: "minimum",
@@ -424,14 +426,32 @@ describe("what a subject block shows", () => {
         renderPage()
 
         const section = await screen.findByText("spe_c9h9").then((el) => el.closest(".review-subject") as HTMLElement)
-        // The formula's subscript ("9") splits it across elements, so the
-        // heading is read as text content rather than matched as one node.
-        expect(section.querySelector(".review-subject-heading")?.textContent).toContain("C9H9")
+        const heading = section.querySelector(".review-subject-heading") as HTMLElement
+        expect(heading.querySelector("code.data")?.textContent).toBe("[CH]1=CC2=CC=CC=C2C1")
+        expect(heading.textContent).not.toContain("C9H9")
         expect(within(section).getByText("doublet")).toBeInTheDocument()
         expect(within(section).getByText(/R enantiomer/)).toBeInTheDocument()
     })
 
-    it("names a transition-state subject from its OWN unmapped SMILES, not the reaction it sits on", async () => {
+    it("never names a species entry by its formula when it has no SMILES", async () => {
+        meIs(curator)
+        queueIs([
+            subject([record()], {
+                subject_ref: "spe_nosmi",
+                chemistry: chemistry({ formula: "CH4", multiplicity: 1 }),
+            }),
+        ])
+        renderPage()
+
+        const section = await screen.findByText("spe_nosmi").then((el) => el.closest(".review-subject") as HTMLElement)
+        const heading = within(section).getByRole("heading", { level: 2 })
+        expect(heading.textContent).not.toContain("CH4")
+        expect(heading).toHaveTextContent(/^Species entry/)
+        expect(within(section).getByText("SMILES not available")).toBeInTheDocument()
+        expect(section.textContent).not.toContain("CH4")
+    })
+
+    it("names a transition-state subject by its SMILES, never its formula", async () => {
         meIs(curator)
         queueIs([
             subject(
@@ -439,42 +459,26 @@ describe("what a subject block shows", () => {
                 {
                     subject_type: "transition_state_entry",
                     subject_ref: "tse_1",
-                    chemistry: chemistry({ formula: "CH4", multiplicity: 2 }),
+                    chemistry: chemistry({ canonical_smiles: "[CH3]...[H]", formula: "CH4", multiplicity: 2 }),
                 },
             ),
         ])
         renderPage()
 
         const section = await screen.findByText("tse_1").then((el) => el.closest(".review-subject") as HTMLElement)
-        expect(section.querySelector(".review-subject-heading")?.textContent).toContain("CH4")
+        const heading = section.querySelector(".review-subject-heading") as HTMLElement
+        expect(heading.querySelector("code.data")?.textContent).toBe("[CH3]...[H]")
+        expect(heading.textContent).not.toContain("CH4")
         expect(within(section).getByText("doublet")).toBeInTheDocument()
     })
 
-    it("says the formula was never recorded rather than inventing one", async () => {
-        meIs(curator)
-        queueIs([
-            subject([record({ record_type: "statmech", container_type: "transition_state_entry", container_ref: "tse_2" })], {
-                subject_type: "transition_state_entry",
-                subject_ref: "tse_2",
-                chemistry: chemistry({ multiplicity: 3 }),
-            }),
-        ])
-        renderPage()
-
-        const section = await screen.findByText("tse_2").then((el) => el.closest(".review-subject") as HTMLElement)
-        expect(within(section).getByText(/no smiles recorded/i)).toBeInTheDocument()
-    })
-
-    it("puts a NAME in the heading even with no formula -- the apology is a caveat, never the name itself", async () => {
-        // "applied_energy_correction cannot be named" must not appear in
-        // the subject heading: an absence sentence must never occupy the
-        // slot where every OTHER subject's name sits.
+    it("puts a NAME in a transition state's heading with no SMILES -- the apology is a caveat, never the name", async () => {
         meIs(curator)
         queueIs([
             subject([record({ record_type: "statmech", container_type: "transition_state_entry", container_ref: "tse_3" })], {
                 subject_type: "transition_state_entry",
                 subject_ref: "tse_3",
-                chemistry: chemistry({ multiplicity: 2 }),
+                chemistry: chemistry({ formula: "CH4", multiplicity: 2, unmapped_smiles: "[CH3].[H]>>C" }),
             }),
         ])
         renderPage()
@@ -482,30 +486,10 @@ describe("what a subject block shows", () => {
         const section = await screen.findByText("tse_3").then((el) => el.closest(".review-subject") as HTMLElement)
         const heading = within(section).getByRole("heading", { level: 2 })
         expect(heading).toHaveTextContent(/^Transition state/)
-        expect(heading).not.toHaveTextContent(/no smiles recorded/i)
-        // The caveat still appears -- just outside the heading.
-        expect(within(section).getByText(/no smiles recorded/i)).toBeInTheDocument()
-    })
-
-    it("tells 'recorded but no formula could be derived' apart from 'never recorded'", async () => {
-        // A reaction-shaped SMILES ("[CH3].[H]>>C") is a real, recorded
-        // value that the single-molecule formula parser rejects -- the
-        // caveat must say THAT, not the same sentence a genuinely blank
-        // field gets, which would simply be false here.
-        meIs(curator)
-        queueIs([
-            subject([record({ record_type: "statmech", container_type: "transition_state_entry", container_ref: "tse_4" })], {
-                subject_type: "transition_state_entry",
-                subject_ref: "tse_4",
-                chemistry: chemistry({ multiplicity: 2, unmapped_smiles: "[CH3].[H]>>C" }),
-            }),
-        ])
-        renderPage()
-
-        const section = await screen.findByText("tse_4").then((el) => el.closest(".review-subject") as HTMLElement)
-        expect(within(section).queryByText(/no smiles recorded for this candidate/i)).not.toBeInTheDocument()
-        expect(within(section).getByText(/no formula could be derived/i)).toBeInTheDocument()
-        // The SMILES is depositor-typed and unparsed; the queue is readable by any signed-in account.
+        expect(heading).not.toHaveTextContent(/SMILES not available/)
+        expect(heading.textContent).not.toContain("CH4")
+        expect(within(section).getByText("SMILES not available")).toBeInTheDocument()
+        // The depositor-typed SMILES is never printed here.
         expect(section.innerHTML).not.toContain("[CH3].[H]>>C")
     })
 

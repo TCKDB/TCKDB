@@ -229,3 +229,66 @@ describe("NetworkEntryPage reference solves and fits", () => {
         expect(screen.getByTestId("location-search").textContent).toBe("?reference=fits")
     })
 })
+
+describe("NetworkEntryPage licences", () => {
+    const KEY = "orca-eula-2025-06"
+    const NOTICE = "This record contains data from the ORCA quantum chemistry program.\n\nCommercial use needs a separate licence."
+    const BY = { identifier: "CC-BY-4.0", notice_key: null, derived_from_programs: [] }
+    const NC = { identifier: "CC-BY-NC-4.0", notice_key: KEY, derived_from_programs: ["ORCA"] }
+
+    function serveSolveLicence(license: object | null, notices: object | null) {
+        server.use(http.get("/api/v1/scientific/network-solves/nsolve_sci_one", () => HttpResponse.json({
+            record: { network_solve: { network_solve_ref: "nsolve_sci_one", license }, state_energies: [], channel_barriers: [] },
+            license_notices: notices,
+        })))
+    }
+
+    it("states the solve's licence in the identity facts and shows the ORCA notice once", async () => {
+        serve({ solvesNotShown: 0 })
+        serveSolveLicence(NC, { [KEY]: NOTICE })
+        page()
+        const identity = (await screen.findByRole("heading", { name: "Pressure-dependent network" })).closest("header") as HTMLElement
+        const term = await within(identity).findByText("Licence (solve)")
+        const fact = term.nextElementSibling as HTMLElement
+        expect(within(fact).getByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toBeInTheDocument()
+        expect(within(fact).getByRole("link", { name: "Contains ORCA data" })).toBeInTheDocument()
+        expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
+        expect(screen.getByText("ORCA notice", { selector: "summary" }).closest("details")).not.toHaveAttribute("open")
+    })
+
+    it("reads not stated when the solve carries no licence block", async () => {
+        serve({ solvesNotShown: 0 })
+        serveSolveLicence(null, null)
+        page()
+        const term = await screen.findByText("Licence (solve)")
+        expect(term.nextElementSibling).toHaveTextContent("not stated")
+        expect(screen.queryByText("ORCA notice")).toBeNull()
+    })
+
+    it("labels each reported solve and fit by its own licence, with one notice for the page", async () => {
+        serve({
+            solvesNotShown: 2, fitsNotShown: 1,
+            solves: [
+                { ...referenceSolve("nsolve_ref_a"), network_solve: { ...referenceSolve("nsolve_ref_a").network_solve, license: BY } },
+                { ...referenceSolve("nsolve_ref_b"), network_solve: { ...referenceSolve("nsolve_ref_b").network_solve, license: NC } },
+            ],
+            fits: [{ ...referenceFit("nk_ref_a", "nsolve_ref_a"), network_kinetics: { ...referenceFit("nk_ref_a", "nsolve_ref_a").network_kinetics, license: NC } }],
+        })
+        serveSolveLicence(BY, null)
+        server.use(http.get(SOLVES, ({ request }) => {
+            const response = listing(request, 2, [
+                { ...referenceSolve("nsolve_ref_a"), network_solve: { ...referenceSolve("nsolve_ref_a").network_solve, license: BY } },
+                { ...referenceSolve("nsolve_ref_b"), network_solve: { ...referenceSolve("nsolve_ref_b").network_solve, license: NC } },
+            ])
+            return response
+        }))
+        page(`/networks/${NETWORK_REF}?reference=solves&reference=fits`)
+        const solves = await screen.findByRole("table", { name: "Reported network solves" })
+        expect(within(solves).getByRole("columnheader", { name: "Licence" })).toBeInTheDocument()
+        expect(within(solves).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(1)
+        expect(within(solves).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(1)
+        const fits = await screen.findByRole("table", { name: "Reported network fits" })
+        expect(within(fits).getByRole("columnheader", { name: "Licence" })).toBeInTheDocument()
+        expect(within(fits).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(1)
+    })
+})
