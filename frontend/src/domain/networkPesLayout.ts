@@ -487,6 +487,9 @@ const SEARCH_MAX_PERMUTED_CHILDREN = 4
 /** Gap widths, in slots, the layout may open between two neighbouring states, and the scoring work that search may spend. */
 const SEARCH_GAP_CHOICES = [1, 1.25, 1.5, 2, 3, 4, 5, 6]
 const SEARCH_STRETCH_BUDGET = 24_000_000
+/** The best few orders also try two neighbouring gaps at once. */
+const SEARCH_PAIR_ORDERS = 8
+const SEARCH_PAIR_BUDGET = 24_000_000
 const CROSSING_PENALTY = 1
 const THROUGH_PENALTY = 10
 const PENALTY_UNIT = 10000
@@ -652,11 +655,12 @@ interface Stretched {
 }
 
 /**
- * Opens the gaps between neighbouring states of a fixed left to right order, one gap at a time, keeping a change only
- * when it scores strictly better. A wider gap lets a connector clear a state or another connector that no even spacing
- * clears. Stops when nothing improves or the budget is spent.
+ * Opens the gaps between neighbouring states of a fixed left to right order, one gap at a time (and, when asked, two
+ * neighbouring gaps together), keeping a change only
+ * when it scores strictly better: fewer defects first, then the shorter connectors. A wider gap lets a connector clear a
+ * state or another connector that no even spacing clears. Stops when nothing improves or the budget is spent.
  */
-function stretchGaps(start: Stretched, g: ScoringGeometry, budget: { left: number }, work: number): Stretched {
+function stretchGaps(start: Stretched, g: ScoringGeometry, budget: { left: number }, work: number, pairs: boolean): Stretched {
     const { order } = start
     const gaps = start.gaps.slice()
     let cost = start.cost
@@ -665,7 +669,7 @@ function stretchGaps(start: Stretched, g: ScoringGeometry, budget: { left: numbe
         return scoreSlots(slotsOfOrder(order, candidate), g)
     }
     let improved = true
-    while (improved && budget.left > 0 && cost >= PENALTY_UNIT) {
+    while (improved && budget.left > 0) {
         improved = false
         for (let index = 0; index < gaps.length && budget.left > 0; index++) {
             for (const choice of SEARCH_GAP_CHOICES) {
@@ -677,6 +681,23 @@ function stretchGaps(start: Stretched, g: ScoringGeometry, budget: { left: numbe
                     cost = candidateCost
                     gaps[index] = choice
                     improved = true
+                }
+            }
+        }
+        for (let index = 0; pairs && index + 1 < gaps.length && budget.left > 0; index++) {
+            for (const first of SEARCH_GAP_CHOICES) {
+                for (const second of SEARCH_GAP_CHOICES) {
+                    if (first === gaps[index] && second === gaps[index + 1]) continue
+                    const candidate = gaps.slice()
+                    candidate[index] = first
+                    candidate[index + 1] = second
+                    const candidateCost = trial(candidate)
+                    if (candidateCost < cost) {
+                        cost = candidateCost
+                        gaps[index] = first
+                        gaps[index + 1] = second
+                        improved = true
+                    }
                 }
             }
         }
@@ -802,9 +823,12 @@ function layoutComponentAsTree(
         const results: Stretched[] = []
         for (const candidate of tried) {
             if (budget.left <= 0) break
-            results.push(stretchGaps(candidate, g, budget, work))
-            if (results[results.length - 1].cost < PENALTY_UNIT) break
+            results.push(stretchGaps(candidate, g, budget, work, false))
         }
+        results.sort((a, b) => a.cost - b.cost)
+        const pairBudget = { left: SEARCH_PAIR_BUDGET }
+        const widened = results.slice(0, SEARCH_PAIR_ORDERS).map((candidate) => stretchGaps(candidate, g, pairBudget, work, true))
+        results.splice(0, widened.length, ...widened)
         results.sort((a, b) => a.cost - b.cost)
         if (results[0].cost < bestCost) {
             bestCost = results[0].cost
