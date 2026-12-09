@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { EntryThermoSection } from "./EntryThermoSection"
 import { PageShell } from "./PageShell"
@@ -148,8 +148,8 @@ describe("scrolling regions of several records", () => {
         await screen.findByText("thm_only")
         fireEvent.click(await screen.findByRole("button", { name: /Show/ }))
         await screen.findByRole("heading", { name: "Reported thermo value 2" })
-        const names = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label")).filter((name) => name?.startsWith("NASA-7"))
-        expect(names).toHaveLength(3)
-        expect(new Set(names).size).toBe(3)
+        const nasaRegions = () => screen.getAllByRole("region").map((region) => region.getAttribute("aria-label")).filter((name) => name?.startsWith("NASA-7"))
+        await waitFor(() => expect(nasaRegions()).toHaveLength(3))
+        expect(new Set(nasaRegions()).size).toBe(3)
     })
 })
