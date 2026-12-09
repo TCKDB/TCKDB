@@ -43,7 +43,7 @@ function availabilityText(entry: SpeciesEntryProjection) {
  * unresolved entries say so; an allene axis says "axial stereo not
  * represented".
  */
-export function EntryIdentity({ entry }: { entry: SpeciesEntryProjection }) {
+export function EntryIdentity({ entry, hideAvailability = false }: { entry: SpeciesEntryProjection; hideAvailability?: boolean }) {
     // No `speciesEntryRef`/`speciesEntryLabel` here -- unlike every other
     // `RecordIdentityHeader` caller (which renders an OWNER's identity,
     // with a "Species entry" fact linking OUT to this very page), this
@@ -71,7 +71,7 @@ export function EntryIdentity({ entry }: { entry: SpeciesEntryProjection }) {
             ownRef={{ label: "Entry ref", value: entry.species_entry_ref }}
         />
         <ul className="entry-facts" aria-label="Record facts">
-            <FactItem label="Archive availability" value={availabilityText(entry)} />
+            {!hideAvailability && <FactItem label="Archive availability" value={availabilityText(entry)} />}
             {/* The state label and term symbol only when they are in the grammar the API enforces on write
                 (`electronicState.ts`); anything else is a free-text value and stays hidden (no depositor-typed
                 text is printed). The term symbol carries a plain-words reading for a screen reader. */}

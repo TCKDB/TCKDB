@@ -16,6 +16,7 @@ import { EntryStatmechSection } from "../components/EntryStatmechSection"
 import { EntryTabs } from "../components/EntryTabs"
 import { EntryThermoSection } from "../components/EntryThermoSection"
 import { Breadcrumbs } from "../components/Breadcrumbs"
+import { BareEntryNotice } from "../components/BareEntryNotice"
 import { EntryNumbers } from "../components/EntryNumbers"
 import { SpeciesFace } from "../components/Formula"
 import { OtherVersions } from "../components/OtherVersions"
@@ -31,7 +32,9 @@ import { DEFAULT_SECTION, isEntrySection, LEGACY_ENTRY_SECTION_ALIASES } from ".
 import type { EntrySection } from "../domain/speciesEntrySections"
 import { useConformerByRef, useConformerLabelIndex } from "../hooks/useConformerLookup"
 import { useConformerPages } from "../hooks/useConformerPages"
+import { useEntryNumbers } from "../hooks/useEntryNumbers"
 import { useSpeciesEntry } from "../hooks/useSpeciesEntry"
+import { isBareAvailability, numbersProveBare } from "../domain/bareEntry"
 import type { ListMeta } from "../api/listEnvelope"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 
@@ -199,6 +202,9 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
 }) {
     const [searchParams] = useSearchParams()
     const navigate = useNavigate()
+    // Bare: the flags say nothing is held and the numbers, read to the end, prove it. Never claimed before the proof.
+    const numbers = useEntryNumbers(entryRef)
+    const bare = isBareAvailability(entry.availability) && numbers.status === "ready" && numbersProveBare(numbers.data)
     const requestedRef = searchParams.get("conformer")
     // The shapes and the single-point tab share this one read; loading the entry never waits for it.
     const spEnergies = useSpeciesSinglePoints(entryRef, entry.availability.has_conformers)
@@ -282,15 +288,16 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
                 { label: <SpeciesFace smiles={entry.canonicalSmiles} />, to: `/species/${entry.speciesRef}` },
                 { label: facetChips(entry).join(" · ") },
             ]} />
-            <EntryIdentity entry={entry} />
+            <EntryIdentity entry={entry} hideAvailability={bare} />
         </>}>
         {/* "Transition states for reactions of this species"
             renders INSIDE `EntryIdentity` (`SpeciesEntrySummary.tsx`),
             with the identity/provenance block, styled as a `.note` line --
             see that component's own comment. */}
-        <EntryNumbers entryRef={entryRef} entryPath={entryPath} conformerQuery={conformerQuery} conformers={conformers} speciesRef={entry.speciesRef} />
+        {bare && <BareEntryNotice entryRef={entryRef} smiles={entry.canonicalSmiles} />}
+        {!bare && <EntryNumbers entryRef={entryRef} entryPath={entryPath} conformerQuery={conformerQuery} conformers={conformers} speciesRef={entry.speciesRef} />}
         <OtherVersions entry={entry} />
-        {hasAnyEvidence(entry) ? (
+        {bare ? null : hasAnyEvidence(entry) ? (
             <>
                 <ConformerGallery
                     entryRef={entryRef}

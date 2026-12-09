@@ -110,7 +110,7 @@ describe("a species entry with no data", () => {
         await open({ reactions: 1 })
         const notice = await screen.findByRole("status", { name: "No data deposited" })
         expect(within(notice).getByText(NOTICE)).toBeVisible()
-        expect(notice).toHaveTextContent("It is named in 1 reaction entry.")
+        await waitFor(() => expect(notice).toHaveTextContent("It is named in 1 reaction entry."))
         const link = within(notice).getByRole("link")
         expect(link).toHaveAttribute("href", "/reaction-entries/rxe_1")
         expect(link).toHaveTextContent("NN + [OH] = [NH2] + O")
@@ -123,7 +123,7 @@ describe("a species entry with no data", () => {
     it("plural and the count of entries beyond the ones listed", async () => {
         await open({ reactions: 7 })
         const notice = await screen.findByRole("status", { name: "No data deposited" })
-        expect(notice).toHaveTextContent("It is named in 7 reaction entries.")
+        await waitFor(() => expect(notice).toHaveTextContent("It is named in 7 reaction entries."))
         expect(within(notice).getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/reaction-entries/"))).toHaveLength(5)
         expect(notice).toHaveTextContent("and 2 more")
     })

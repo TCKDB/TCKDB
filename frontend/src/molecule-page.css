@@ -663,3 +663,14 @@
     outline: 3px solid var(--focus-ring);
     outline-offset: 2px;
 }
+
+/* The notice on an entry that holds no data: one sentence, then the reaction entries that name it. */
+.bare-entry-notice p {
+    margin: 0;
+}
+
+.bare-entry-reactions {
+    margin: var(--s-2) 0 0;
+    padding-left: var(--s-5);
+    overflow-wrap: anywhere;
+}
