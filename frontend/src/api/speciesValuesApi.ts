@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { listRequestEchoSchema, paginationSchema } from "./listEnvelope"
+import { licenseNoticesShape } from "./licenseSchema"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { statmechListResponseSchema, type StatmechRecord } from "./statmechApi"
 import { thermoRecordSchema, type ThermoRecord } from "./thermoApi"
@@ -13,6 +14,7 @@ const thermoSearchSchema = z.object({
     }).passthrough()),
     pagination: paginationSchema,
     request: listRequestEchoSchema.optional(),
+    ...licenseNoticesShape,
 }).passthrough()
 
 /** A thermo record with the version (species entry) it belongs to, as `thermo/search` serves it. */

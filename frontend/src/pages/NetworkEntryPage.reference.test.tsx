@@ -81,13 +81,14 @@ function serve({ solvesNotShown, fitsNotShown = 0, solves = [], fits = [] }: Opt
     )
 }
 
-function listing(request: Request, notShown: number, references: object[]) {
+function listing(request: Request, notShown: number, references: object[], notices: object | null = null) {
     const url = new URL(request.url)
     const body: Record<string, unknown> = {
         review_summary: { approved: 0, under_review: 0, not_reviewed: 0, deprecated: 0, rejected: 0, total: 0 },
         records: [],
         pagination: { offset: 0, limit: 1, returned: 0, total: 0 },
         request: { reference_tier: referenceTierEcho(notShown) },
+        ...(notices ? { license_notices: notices } : {}),
     }
     if (url.searchParams.get("include_reference") === "true") {
         const { offset, limit } = referenceWindow(url)
@@ -275,13 +276,15 @@ describe("NetworkEntryPage licences", () => {
             fits: [{ ...referenceFit("nk_ref_a", "nsolve_ref_a"), network_kinetics: { ...referenceFit("nk_ref_a", "nsolve_ref_a").network_kinetics, license: NC } }],
         })
         serveSolveLicence(BY, null)
-        server.use(http.get(SOLVES, ({ request }) => {
-            const response = listing(request, 2, [
+        server.use(
+            http.get(SOLVES, ({ request }) => listing(request, 2, [
                 { ...referenceSolve("nsolve_ref_a"), network_solve: { ...referenceSolve("nsolve_ref_a").network_solve, license: BY } },
                 { ...referenceSolve("nsolve_ref_b"), network_solve: { ...referenceSolve("nsolve_ref_b").network_solve, license: NC } },
-            ])
-            return response
-        }))
+            ], { [KEY]: NOTICE })),
+            http.get(FITS, ({ request }) => listing(request, 1, [
+                { ...referenceFit("nk_ref_a", "nsolve_ref_a"), network_kinetics: { ...referenceFit("nk_ref_a", "nsolve_ref_a").network_kinetics, license: NC } },
+            ], { [KEY]: NOTICE })),
+        )
         page(`/networks/${NETWORK_REF}?reference=solves&reference=fits`)
         const solves = await screen.findByRole("table", { name: "Reported network solves" })
         expect(within(solves).getByRole("columnheader", { name: "Licence" })).toBeInTheDocument()
@@ -290,5 +293,7 @@ describe("NetworkEntryPage licences", () => {
         const fits = await screen.findByRole("table", { name: "Reported network fits" })
         expect(within(fits).getByRole("columnheader", { name: "Licence" })).toBeInTheDocument()
         expect(within(fits).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(1)
+        // Only the two opened listings carry the notice, and both carry it: the page still shows it once.
+        expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })
