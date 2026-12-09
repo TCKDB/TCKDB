@@ -150,6 +150,26 @@ describe("browse reference-only entries", () => {
         expect(links).not.toContain("/species/spc_ref")
     })
 
+    it("a listing with only reference entries does not say nothing was deposited", async () => {
+        serveSpecies({ scientific: [], references: [speciesReference("spc_ref", "CCO", "spe_ref")], notShown: 1 })
+        open("/species")
+        await group()
+        expect(screen.getByText("No TCKDB scientific species records in this archive yet.")).toBeVisible()
+        expect(screen.queryByText(/have been deposited/)).not.toBeInTheDocument()
+    })
+
+    it("keeps the block heading one level below the page title, and the count line drops 'not shown' while open", async () => {
+        serveSpecies({ scientific: [speciesRow("spc_sci", "[CH3]", "spe_sci")], references: [speciesReference("spc_ref", "CCO", "spe_ref")], notShown: 1 })
+        open("/species")
+        const user = userEvent.setup()
+        const countGroup = await group()
+        await user.click(within(countGroup).getByRole("button", { name: "Show" }))
+        const block = await screen.findByRole("region", { name: BLOCK })
+        expect(within(block).getByRole("heading", { name: "Reported-only entries", level: 2 })).toBeVisible()
+        expect(within(countGroup).getByText("1 reference entry")).toBeVisible()
+        expect(within(countGroup).getByRole("status")).toHaveTextContent("Reported values loaded.")
+    })
+
     it("reaction browse does the same, without availability pills", async () => {
         serveReactions({ scientific: [reactionRow("rxn_sci", "rxe_sci")], references: [reactionReference("rxn_ref", "rxe_ref")], notShown: 2 })
         const urls = recordRequests(server)

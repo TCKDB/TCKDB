@@ -282,8 +282,9 @@ function NetworkReferenceTier({ networkRef, solvesTier }: { networkRef: string; 
                 load={loadNetworkSolvesReference}
                 itemsOf={(page) => page.reference_records ?? []}
                 noun="reported solve"
+                heading="Reported solves (not TCKDB scientific record)"
             >
-                {(items) => <ReferenceSolvesTable solves={items} />}
+                {(items, offset) => <ReferenceSolvesTable solves={items} offset={offset} />}
             </ReferenceTier>
             <ReferenceTier
                 section="fits"
@@ -294,8 +295,9 @@ function NetworkReferenceTier({ networkRef, solvesTier }: { networkRef: string; 
                 load={loadNetworkFitsReference}
                 itemsOf={(page) => page.reference_records ?? []}
                 noun="reported fit"
+                heading="Reported fits (not TCKDB scientific record)"
             >
-                {(items) => <ReferenceFitsTable fits={items} />}
+                {(items, offset) => <ReferenceFitsTable fits={items} offset={offset} />}
             </ReferenceTier>
         </>
     )

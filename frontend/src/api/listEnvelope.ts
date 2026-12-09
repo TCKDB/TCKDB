@@ -117,6 +117,11 @@ export function referenceTierOf(response: { request?: ListRequestEcho | null }):
     return response.request?.reference_tier ?? null
 }
 
+/** Whether the read left out any reference-tier records: an empty scientific list then does not mean nothing was deposited. */
+export function hasReferenceNotShown(response: { request?: ListRequestEcho | null }): boolean {
+    return (referenceTierOf(response)?.not_shown ?? 0) > 0
+}
+
 /** The window of the reference list, in the shape `ListPager` reads, or `null` when the response carries none. */
 export function referenceListMetaOf(response: { reference_pagination?: Pagination | null }): ListMeta | null {
     if (!response.reference_pagination) return null

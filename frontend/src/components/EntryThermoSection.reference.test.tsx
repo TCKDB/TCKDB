@@ -83,6 +83,45 @@ describe("EntryThermoSection reference tier", () => {
         expect(within(group).getByRole("button", { name: "Show" })).toHaveAttribute("aria-expanded", "false")
     })
 
+    it("does not claim nothing was deposited when only reference records exist", async () => {
+        serve({ notShown: 2, references: [referenceRecord("thm_ref_a")], scientific: [] })
+        page()
+        await countGroup()
+        expect(screen.getByText("No TCKDB scientific thermochemistry records for this entry.")).toBeVisible()
+        expect(screen.queryByText(/records are deposited/)).not.toBeInTheDocument()
+    })
+
+    it("keeps the plain empty sentence when nothing was left out", async () => {
+        serve({ notShown: 0, scientific: [] })
+        page()
+        expect(await screen.findByText("No thermochemistry records are deposited for this entry.")).toBeVisible()
+    })
+
+    it("announces loading and loaded through one status element that is always on the page", async () => {
+        serve({ notShown: 2, references: [referenceRecord("thm_ref_a")] })
+        page()
+        const group = await countGroup()
+        const status = within(group).getByRole("status")
+        expect(status).toHaveTextContent("")
+        const user = userEvent.setup()
+        await user.click(within(group).getByRole("button", { name: "Show" }))
+        await referenceBlock()
+        await waitFor(() => expect(status).toHaveTextContent("Reported values loaded."))
+        await user.click(within(group).getByRole("button", { name: "Hide" }))
+        expect(status).toHaveTextContent("")
+    })
+
+    it("says '2 reference records' while the block is open", async () => {
+        serve({ notShown: 2, references: [referenceRecord("thm_ref_a")] })
+        page()
+        const group = await countGroup()
+        const user = userEvent.setup()
+        await user.click(within(group).getByRole("button", { name: "Show" }))
+        await referenceBlock()
+        expect(within(group).getByText("2 reference records")).toBeVisible()
+        expect(within(group).queryByText(/not shown/)).not.toBeInTheDocument()
+    })
+
     it("says 'record' for one", async () => {
         serve({ notShown: 1, references: [referenceRecord("thm_ref_a")] })
         page()

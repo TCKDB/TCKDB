@@ -22,7 +22,7 @@ import { useEntryListSection, type EntryListSectionState } from "../hooks/useEnt
 import { useEntryTransport } from "../hooks/useEntryTransport"
 import { everyOrThisPage } from "../domain/paging"
 import { ListPager } from "./ListPager"
-import { referenceTierOf, type ListMeta } from "../api/listEnvelope"
+import { hasReferenceNotShown, referenceTierOf, type ListMeta } from "../api/listEnvelope"
 import type { PageRequest } from "../domain/paging"
 import { Disclosure } from "./Disclosure"
 import { LazyRowBody } from "./LazyRowBody"
@@ -66,6 +66,27 @@ function reviewSummaryText(summary: TransportListResponse["review_summary"]) {
     if (summary.deprecated) parts.push(`${summary.deprecated} deprecated`)
     if (summary.rejected) parts.push(`${summary.rejected} rejected`)
     return parts.length > 0 ? parts.join(" · ") : "no records"
+}
+
+/** The reference-tier transport records, in a block of their own below the scientific records. */
+export function TransportReferenceTier({ entryRef, response }: { entryRef: string; response: TransportListResponse }) {
+    return (
+        <ReferenceTier
+            section="transport"
+            label="Reference transport records"
+            tier={referenceTierOf(response)}
+            listRef={entryRef}
+            load={loadEntryTransportReference}
+            itemsOf={(page) => page.reference_records ?? []}
+            noun="reported transport value"
+        >
+            {(items, offset) => items.map((item, index) => (
+                <ReferenceCard key={item.transport.transport_ref} id={`transport-reported-${item.transport.transport_ref}`} heading={`Reported transport value ${offset + index + 1}`} facts={item}>
+                    <TransportRecordBody record={item} reference />
+                </ReferenceCard>
+            ))}
+        </ReferenceTier>
+    )
 }
 
 export function EntryTransportSection({ entryRef }: { entryRef: string }) {
@@ -140,8 +161,9 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
                 {meta && <ListPager meta={meta} noun="transport record" onPage={onPage} note={linkedNote} label="Transport records paging" />}
                 {records.length === 0 ? (
                     <p className="empty-projection">
-                        No transport records are deposited for this entry. This is the archive's own answer —
-                        not a failed request — so nothing further will load if you retry.
+                        {hasReferenceNotShown(response)
+                            ? "No TCKDB scientific transport records for this entry."
+                            : "No transport records are deposited for this entry. This is the archive's own answer — not a failed request — so nothing further will load if you retry."}
                     </p>
                 ) : (
                     records.map((record) => (
@@ -162,22 +184,6 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
                 )}
             </section>
             </DepositWideWarnings>
-
-            <ReferenceTier
-                section="transport"
-                label="Reference transport records"
-                tier={referenceTierOf(response)}
-                listRef={entryRef}
-                load={loadEntryTransportReference}
-                itemsOf={(page) => page.reference_records ?? []}
-                noun="reported transport value"
-            >
-                {(items, offset) => items.map((item, index) => (
-                    <ReferenceCard key={item.transport.transport_ref} id={`transport-reported-${item.transport.transport_ref}`} heading={`Reported transport value ${offset + index + 1}`} facts={item}>
-                        <TransportRecordBody record={item} reference />
-                    </ReferenceCard>
-                ))}
-            </ReferenceTier>
 
             <TransportLazySection
                 heading="Source calculations"
@@ -217,6 +223,8 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
                     </div>
                 ) : <p className="empty-projection">The archive returned no review-history rows.</p>)}
             </TransportLazySection>
+
+            <TransportReferenceTier entryRef={entryRef} response={response} />
         </RecordNumbersProvider>
     )
 }

@@ -12,7 +12,8 @@ import { recordRequests, referenceFacts, referencePagination, referenceTierEcho,
 const NETWORK_REF = "net_test1"
 const SOLVES = "/api/v1/scientific/network-solves/search"
 const FITS = "/api/v1/scientific/network-kinetics/search"
-const BLOCK = "Reported values (not TCKDB scientific record)"
+const SOLVES_BLOCK = "Reported solves (not TCKDB scientific record)"
+const FITS_BLOCK = "Reported fits (not TCKDB scientific record)"
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
@@ -162,9 +163,18 @@ describe("NetworkEntryPage reference solves and fits", () => {
         page()
         const user = userEvent.setup()
         await user.click(within(await solvesGroup()).getByRole("button", { name: "Show" }))
-        const block = await screen.findByRole("region", { name: BLOCK })
+        const block = await screen.findByRole("region", { name: SOLVES_BLOCK })
         const table = await within(block).findByRole("table", { name: "Reported network solves" })
         expect(within(table).getAllByRole("row")).toHaveLength(3)
+        expect(within(table).getByText("Reported solve 1")).toBeVisible()
+        expect(within(table).getByText("Reported solve 2")).toBeVisible()
+        // The ref is not a row label; it sits in a copyable refs list under the table, named by the row it belongs to.
+        expect(table.textContent).not.toContain("nsolve_ref_a")
+        expect(within(block).getByText("nsolve_ref_a")).toBeInTheDocument()
+        expect(within(block).getByText("Reported solve 1", { selector: ".ref-item-label" })).toBeInTheDocument()
+        // The sideways scroll is a labelled, focusable region, so a keyboard reader can reach the clipped columns.
+        const scroller = within(block).getByRole("region", { name: "Reported network solves" })
+        expect(scroller).toHaveAttribute("tabindex", "0")
         const switched = withSwitch(urls)
         expect(switched).toHaveLength(1)
         expect(switched[0].pathname).toBe(SOLVES)
@@ -190,8 +200,14 @@ describe("NetworkEntryPage reference solves and fits", () => {
         await user.click(within(await fitsGroup()).getByRole("button", { name: "Show" }))
         const table = await screen.findByRole("table", { name: "Reported network fits" })
         expect(within(table).getAllByRole("row")).toHaveLength(3)
-        expect(table).toHaveTextContent("nsolve_ref_a")
+        expect(table).toHaveTextContent("Reported fit 1")
+        expect(table).toHaveTextContent("Reported fit 2")
         expect(table).toHaveTextContent("Chebyshev")
+        expect(table.textContent).not.toContain("nsolve_ref_a")
+        const block = screen.getByRole("region", { name: FITS_BLOCK })
+        expect(within(block).getAllByText("nsolve_ref_a")).toHaveLength(2)
+        expect(within(block).getByText("Solve of reported fit 2", { selector: ".ref-item-label" })).toBeInTheDocument()
+        expect(within(block).getByRole("region", { name: "Reported network fits" })).toHaveAttribute("tabindex", "0")
         const switched = withSwitch(urls).filter((url) => url.pathname === FITS)
         expect(switched).toHaveLength(1)
         expect(switched[0].searchParams.get("network_ref")).toBe(NETWORK_REF)

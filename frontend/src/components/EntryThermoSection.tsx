@@ -22,7 +22,7 @@ import { formatQuantity } from "../domain/quantityFormat"
 import { useEntryThermo } from "../hooks/useEntryThermo"
 import { everyOrThisPage, isPartialWindow } from "../domain/paging"
 import { ListPager } from "./ListPager"
-import { referenceTierOf, type ListMeta } from "../api/listEnvelope"
+import { hasReferenceNotShown, referenceTierOf, type ListMeta } from "../api/listEnvelope"
 import type { PageRequest } from "../domain/paging"
 import { useRegisteredSection } from "../hooks/usePageSections"
 import { ConformerAttributionGroups } from "./ConformerAttributionGroups"
@@ -263,7 +263,7 @@ function ThermoList({ entryRef, response, meta, onPage, linkedNote, conformer, c
                 />
             )}
             {records.length === 0 ? (
-                <p className="empty-projection">No thermochemistry records are deposited for this entry.</p>
+                <p className="empty-projection">{hasReferenceNotShown(response) ? "No TCKDB scientific thermochemistry records for this entry." : "No thermochemistry records are deposited for this entry."}</p>
             ) : conformer ? (
                 <ConformerAttributionGroups
                     attribution={partitionByConformerLink(
@@ -305,7 +305,7 @@ function ThermoList({ entryRef, response, meta, onPage, linkedNote, conformer, c
 }
 
 /** The reference-tier thermo records, in a block of their own below the scientific records; never numbered, charted or listed with them. */
-function ThermoReferenceTier({ entryRef, response }: { entryRef: string; response: ThermoListResponse }) {
+export function ThermoReferenceTier({ entryRef, response }: { entryRef: string; response: ThermoListResponse }) {
     return (
         <ReferenceTier
             section="thermo"

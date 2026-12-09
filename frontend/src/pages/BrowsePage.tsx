@@ -21,7 +21,7 @@ import { ReferenceTier } from "../components/ReferenceTier"
 import { ReactionBrowseRow } from "../components/ReactionBrowseRow"
 import { SpeciesBrowseRow } from "../components/SpeciesBrowseRow"
 import { TransitionStateBrowseRow } from "../components/TransitionStateBrowseRow"
-import { archiveEmptyMessage, filteredEmptyMessage, pagedPastEndMessage } from "../domain/browseEmptyState"
+import { archiveEmptyMessage, filteredEmptyMessage, pagedPastEndMessage, referenceOnlyEmptyMessage } from "../domain/browseEmptyState"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import type { BrowseState } from "../hooks/useBrowse"
 import { useBrowse } from "../hooks/useBrowse"
@@ -177,6 +177,7 @@ function BrowseReference({ kind, filters, result }: { kind: BrowseKind; filters:
             nounPlural="reported-only entries"
             storage="local"
             heading="Reported-only entries"
+            headingLevel={2}
             explanation={BROWSE_REFERENCE_EXPLANATION}
         >
             {(items) => (
@@ -246,7 +247,8 @@ function BrowseResults({ kind, filters, offset, setOffset, state }: {
         // The failed-request states above cover the fourth.
         const message = pagination.total > 0
             ? pagedPastEndMessage(kind)
-            : hasActiveFilters(kind, filters) ? filteredEmptyMessage(kind) : archiveEmptyMessage(kind)
+            : hasActiveFilters(kind, filters) ? filteredEmptyMessage(kind)
+                : (result.referenceTier?.not_shown ?? 0) > 0 ? referenceOnlyEmptyMessage(kind) : archiveEmptyMessage(kind)
         return <>
             <p className="browse-empty">{message}</p>
             {pagination.total > 0 && (

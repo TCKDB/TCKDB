@@ -260,7 +260,7 @@ function KineticsRecordBody({ record, participants, calculationsByRef, dependenc
     const spKnown = record.provenance.ts_sp_calculation_ref
         ? calculationsByRef.has(record.provenance.ts_sp_calculation_ref)
         : true
-    const spNote = record.provenance.ts_sp_calculation_ref && !spKnown
+    const spNote = !reference && record.provenance.ts_sp_calculation_ref && !spKnown
         ? "not among the calculations this reaction entry's transition-state graph itself lists"
         : null
 

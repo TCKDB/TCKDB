@@ -51,11 +51,14 @@ export function referencePageQuery(request: PageRequest): URLSearchParams {
     })
 }
 
-/** "3 reference records not shown" / "1 reference entry not shown", or `null` when nothing was left out. */
-export function countLineText(count: number, counted: "records" | "entries"): string | null {
+/**
+ * "3 reference records not shown" / "1 reference entry not shown", or `null` when nothing was left out. While the
+ * block is open the records are on screen, so the line drops "not shown".
+ */
+export function countLineText(count: number, counted: "records" | "entries", expanded = false): string | null {
     if (count <= 0) return null
     const noun = counted === "entries" ? (count === 1 ? "entry" : "entries") : (count === 1 ? "record" : "records")
-    return `${count} reference ${noun} not shown`
+    return expanded ? `${count} reference ${noun}` : `${count} reference ${noun} not shown`
 }
 
 /** Cache key text for one entry's one page: `ref#offset:limit`. */

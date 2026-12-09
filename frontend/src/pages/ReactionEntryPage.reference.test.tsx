@@ -177,6 +177,31 @@ describe("ReactionEntryPage reference kinetics", () => {
         expect(block.textContent).not.toMatch(/approved|hard fail|not reviewed|trust|reproducib/i)
     })
 
+    it("makes no claim about a reference record's single-point calculation", async () => {
+        const base = referenceKinetics("kin_ref_a")
+        const record = { ...base, provenance: { ...base.provenance, ts_sp_calculation_ref: "calc_sp_elsewhere" } }
+        serve({ notShown: 1, references: [record] })
+        page()
+        const user = userEvent.setup()
+        await user.click(within(await countGroup()).getByRole("button", { name: "Show" }))
+        const block = await referenceBlock()
+        await within(block).findByRole("heading", { name: "Reported kinetics value 1" })
+        expect(block.textContent).not.toContain("transition-state graph itself lists")
+    })
+
+    it("says '2 reference records' while the block is open, and 'not shown' only while it is closed", async () => {
+        serve({ notShown: 2, references: [referenceKinetics("kin_ref_a"), referenceKinetics("kin_ref_b")] })
+        page()
+        const user = userEvent.setup()
+        const group = await countGroup()
+        await user.click(within(group).getByRole("button", { name: "Show" }))
+        await referenceBlock()
+        expect(within(group).getByText("2 reference records")).toBeVisible()
+        expect(within(group).queryByText(/not shown/)).not.toBeInTheDocument()
+        await user.click(within(group).getByRole("button", { name: "Hide" }))
+        expect(within(group).getByText("2 reference records not shown")).toBeVisible()
+    })
+
     it("pages the reference block on its own parameters", async () => {
         const references = Array.from({ length: 55 }, (_, index) => referenceKinetics(`kin_ref_${String(index).padStart(2, "0")}`))
         serve({ notShown: 55, references })

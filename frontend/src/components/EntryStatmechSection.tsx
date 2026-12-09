@@ -37,7 +37,7 @@ import { useEntryListSection, type EntryListSectionState } from "../hooks/useEnt
 import { useEntryStatmech } from "../hooks/useEntryStatmech"
 import { everyOrThisPage } from "../domain/paging"
 import { ListPager } from "./ListPager"
-import { referenceTierOf, type ListMeta } from "../api/listEnvelope"
+import { hasReferenceNotShown, referenceTierOf, type ListMeta } from "../api/listEnvelope"
 import type { PageRequest } from "../domain/paging"
 import { ConformerAttributionGroups } from "./ConformerAttributionGroups"
 import { Disclosure } from "./Disclosure"
@@ -105,6 +105,27 @@ function reviewSummaryText(summary: StatmechListResponse["review_summary"]) {
     if (summary.deprecated) parts.push(`${summary.deprecated} deprecated`)
     if (summary.rejected) parts.push(`${summary.rejected} rejected`)
     return parts.length > 0 ? parts.join(" · ") : "no records"
+}
+
+/** The reference-tier statmech records, in a block of their own below the scientific records. */
+export function StatmechReferenceTier({ entryRef, response }: { entryRef: string; response: StatmechListResponse }) {
+    return (
+        <ReferenceTier
+            section="statmech"
+            label="Reference statmech records"
+            tier={referenceTierOf(response)}
+            listRef={entryRef}
+            load={loadEntryStatmechReference}
+            itemsOf={(page) => page.reference_records ?? []}
+            noun="reported statmech value"
+        >
+            {(items, offset) => items.map((item, index) => (
+                <ReferenceCard key={item.statmech.statmech_ref} id={`statmech-reported-${item.statmech.statmech_ref}`} heading={`Reported statmech value ${offset + index + 1}`} facts={item}>
+                    <StatmechReferenceBody record={item} />
+                </ReferenceCard>
+            ))}
+        </ReferenceTier>
+    )
 }
 
 export function EntryStatmechSection({ entryRef, conformer, conformers }: {
@@ -228,7 +249,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                 </p>
                 {meta && <ListPager meta={meta} noun="statistical-mechanics record" onPage={onPage} note={linkedNote} label="Statistical-mechanics records paging" />}
                 {records.length === 0 ? (
-                    <p className="empty-projection">No statistical-mechanics records are deposited for this entry.</p>
+                    <p className="empty-projection">{hasReferenceNotShown(response) ? "No TCKDB scientific statistical-mechanics records for this entry." : "No statistical-mechanics records are deposited for this entry."}</p>
                 ) : conformer ? (
                     <ConformerScopedStatmechRecords
                         conformer={conformer}
@@ -246,22 +267,6 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                 )}
             </section>
             </DepositWideWarnings>
-
-            <ReferenceTier
-                section="statmech"
-                label="Reference statmech records"
-                tier={referenceTierOf(response)}
-                listRef={entryRef}
-                load={loadEntryStatmechReference}
-                itemsOf={(page) => page.reference_records ?? []}
-                noun="reported statmech value"
-            >
-                {(items, offset) => items.map((item, index) => (
-                    <ReferenceCard key={item.statmech.statmech_ref} id={`statmech-reported-${item.statmech.statmech_ref}`} heading={`Reported statmech value ${offset + index + 1}`} facts={item}>
-                        <StatmechReferenceBody record={item} />
-                    </ReferenceCard>
-                ))}
-            </ReferenceTier>
 
             <StatmechLazySection
                 heading="Source calculations"
@@ -322,6 +327,8 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                 onOpen={() => { openConformers(); openReview() }}
                 conformers={conformers}
             />
+
+            <StatmechReferenceTier entryRef={entryRef} response={response} />
         </SettingsStateContext.Provider>
         </RecordNumbersProvider>
     )

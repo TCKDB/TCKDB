@@ -784,6 +784,40 @@ describe("species-entry page: conformer picker", () => {
         expect(screen.queryByText(/^Evidence for /)).not.toBeInTheDocument()
     })
 
+    it("still reaches the reported values of an entry whose only records are reference tier", async () => {
+        const user = userEvent.setup()
+        const reference = { thermo_ref: "thm_ref_a", scientific_origin: "experimental", model_kind: "scalar", review: { status: "not_reviewed", reviewed_at: null, reviewer_kind: null }, h298_kj_mol: 99.9, tier: "reference", reported_as: "experimental", evidence_basis: "none" }
+        const asked: string[] = []
+        server.use(
+            http.get(`/api/v1/scientific/species-entries/${entryRef}/thermo`, ({ request }) => {
+                const url = new URL(request.url)
+                const shown = url.searchParams.get("include_reference") === "true"
+                if (shown) asked.push(url.search)
+                return HttpResponse.json({
+                    species_entry_ref: entryRef,
+                    review_summary: { approved: 0, under_review: 0, not_reviewed: 0, deprecated: 0, rejected: 0, total: 0 },
+                    records: [],
+                    pagination: { offset: 0, limit: 50, returned: 0, total: 0 },
+                    request: { reference_tier: { not_shown: 1, include_with: "include_reference=true", counted: "records", mode: "offset" } },
+                    ...(shown ? {
+                        reference_records: [reference],
+                        reference_pagination: { offset: 0, limit: 50, returned: 1, total: 1, mode: "offset", next_cursor: null },
+                    } : {}),
+                })
+            }),
+            ...handlers({ noEvidence: true }),
+        )
+        window.history.replaceState({}, "", `/species-entries/${entryRef}`)
+        render(<App />)
+        const group = await screen.findByRole("group", { name: "Reference thermo records" })
+        expect(within(group).getByText("1 reference record not shown")).toBeVisible()
+        expect(screen.queryByRole("tablist")).not.toBeInTheDocument()
+        await user.click(within(group).getByRole("button", { name: "Show" }))
+        expect(await screen.findByRole("region", { name: "Reported values (not TCKDB scientific record)" })).toBeVisible()
+        expect(await screen.findByText("Reported thermo value 1")).toBeVisible()
+        expect(asked).toHaveLength(1)
+    })
+
     it("keeps the shapes heading and says so plainly when there is exactly one basin", async () => {
         server.use(...handlers({ singleConformer: true }))
         window.history.replaceState({}, "", `/species-entries/${entryRef}`)

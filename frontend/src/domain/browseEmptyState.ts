@@ -29,6 +29,11 @@ export function archiveEmptyMessage(kind: BrowseKind): string {
     return `No ${KIND_PLURAL[kind]} have been deposited in this archive yet.`
 }
 
+/** Nothing scientific of this kind is deposited, but reference-tier entries were left out of the list. */
+export function referenceOnlyEmptyMessage(kind: BrowseKind): string {
+    return `No TCKDB scientific ${KIND_PLURAL[kind]} in this archive yet.`
+}
+
 /** A nonzero corpus exists for `kind`, but the current filters excluded every row of it. */
 export function filteredEmptyMessage(kind: BrowseKind): string {
     return `No ${KIND_PLURAL[kind]} match these filters. Clear or widen them to see more of the archive.`

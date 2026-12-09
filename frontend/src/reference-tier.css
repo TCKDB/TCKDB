@@ -43,6 +43,7 @@
     background: var(--surface-sunken);
 }
 
+.reference-block > h2,
 .reference-block > h3 {
     margin: 0 0 var(--s-2);
     overflow-wrap: anywhere;
@@ -84,4 +85,30 @@
 
 .reference-card > .science-record-heading {
     margin-bottom: var(--s-3);
+}
+
+/* The reported-values tables stack each row into labelled lines on a narrow screen instead of clipping their right columns. */
+@media (max-width: 680px) {
+    .reference-table { min-width: 0; }
+    .reference-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .reference-table tr,
+    .reference-table th,
+    .reference-table td { display: block; width: auto; min-width: 0; }
+    .reference-table tr { padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line-2); }
+    .reference-table td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        color: var(--muted);
+        font: var(--type-label-font);
+    }
+    .reference-table td.num { text-align: left; }
+}
+
+.reference-announce {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }

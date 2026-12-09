@@ -87,6 +87,14 @@ describe("EntryStatmechSection reference tier", () => {
         expect(within(group).getByRole("button", { name: "Show" })).toHaveAttribute("aria-expanded", "false")
     })
 
+    it("places the reference block after the scientific records' own lazy sections", async () => {
+        serve({ notShown: 1, references: [referenceRecord("sm_ref_a")] })
+        page()
+        const group = await countGroup()
+        const lazy = await screen.findByText("No source calculations are recorded for any statmech record on this entry.")
+        expect(lazy.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
     it("renders no count line when not_shown is 0 or the echo is absent", async () => {
         serve({ notShown: 0 })
         const first = page()

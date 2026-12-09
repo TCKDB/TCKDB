@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 import { evidenceBasisLabel, referenceListMetaOf, reportedAsLabel, type ListMeta, type ReferenceTierEcho } from "../api/listEnvelope"
 import { countLineText, type PageRequest } from "../domain/paging"
 import { usePagedList } from "../hooks/usePagedList"
@@ -61,7 +61,7 @@ const FAILURE_TEXT: Record<string, string> = {
  * `storage` is where the open state lives: the URL flag `?reference=<section>`, or local state.
  */
 export function ReferenceTier<T, I>({
-    section, label, caption, tier, listRef, load, itemsOf, noun, nounPlural, storage = "url", heading = REFERENCE_HEADING, explanation = REFERENCE_EXPLANATION, children,
+    section, label, caption, tier, listRef, load, itemsOf, noun, nounPlural, storage = "url", heading = REFERENCE_HEADING, headingLevel = 3, explanation = REFERENCE_EXPLANATION, children,
 }: {
     section: string
     /** Accessible name of the count line, e.g. "Reference thermo records". */
@@ -76,6 +76,8 @@ export function ReferenceTier<T, I>({
     nounPlural?: string
     storage?: "url" | "local"
     heading?: string
+    /** The heading level of the block, so it sits one below its page's own headings. */
+    headingLevel?: 2 | 3
     explanation?: string
     children: (items: I[], offset: number) => ReactNode
 }) {
@@ -85,7 +87,8 @@ export function ReferenceTier<T, I>({
     const toggle = storage === "url" ? url.toggle : () => setLocal((open) => !open)
     const textId = useId()
     const blockId = useId()
-    const text = tier ? countLineText(tier.not_shown, tier.counted) : null
+    const [announcement, setAnnouncement] = useState("")
+    const text = tier ? countLineText(tier.not_shown, tier.counted, expanded) : null
     if (!text) return null
     return (
         <>
@@ -95,9 +98,10 @@ export function ReferenceTier<T, I>({
                 <button type="button" aria-expanded={expanded} aria-controls={blockId} aria-describedby={textId} onClick={toggle}>
                     {expanded ? "Hide" : "Show"}
                 </button>
+                <span className="reference-announce" role="status">{expanded ? announcement : ""}</span>
             </div>
             {expanded && (
-                <ReferenceList id={blockId} listRef={listRef} load={load} itemsOf={itemsOf} noun={noun} nounPlural={nounPlural} heading={heading} explanation={explanation}>
+                <ReferenceList id={blockId} listRef={listRef} load={load} itemsOf={itemsOf} noun={noun} nounPlural={nounPlural} heading={heading} headingLevel={headingLevel} explanation={explanation} onAnnounce={setAnnouncement}>
                     {children}
                 </ReferenceList>
             )}
@@ -105,7 +109,7 @@ export function ReferenceTier<T, I>({
     )
 }
 
-function ReferenceList<T, I>({ id, listRef, load, itemsOf, noun, nounPlural, heading, explanation, children }: {
+function ReferenceList<T, I>({ id, listRef, load, itemsOf, noun, nounPlural, heading, headingLevel, explanation, onAnnounce, children }: {
     id: string
     listRef: string
     load: Loader<T>
@@ -113,17 +117,25 @@ function ReferenceList<T, I>({ id, listRef, load, itemsOf, noun, nounPlural, hea
     noun: string
     nounPlural?: string
     heading: string
+    headingLevel: 2 | 3
     explanation: string
+    /** Reports loading and loaded to the count line's always-present status element, which is what a screen reader hears. */
+    onAnnounce: (text: string) => void
     children: (items: I[], offset: number) => ReactNode
 }) {
     const { state, meta, goTo } = usePagedList<T>(listRef, load, referenceMeta as (page: T) => ListMeta)
     const headingId = useId()
     const items = state.status === "ready" ? itemsOf(state.record) : []
+    const busy = state.status === "loading" || state.status === "retrying"
+    useEffect(() => {
+        onAnnounce(busy ? "Loading reported values…" : state.status === "ready" ? "Reported values loaded." : "")
+    }, [busy, state.status, onAnnounce])
+    const Heading = `h${headingLevel}` as const
     return (
-        <section id={id} className="reference-block" aria-labelledby={headingId} aria-busy={state.status === "loading" || state.status === "retrying"}>
-            <h3 id={headingId} className="t-heading-2">{heading}</h3>
+        <section id={id} className="reference-block" aria-labelledby={headingId}>
+            <Heading id={headingId} className="t-heading-2">{heading}</Heading>
             <p>{explanation}</p>
-            {(state.status === "loading" || state.status === "retrying") && <p role="status">Loading reported values…</p>}
+            {busy && <p>Loading reported values…</p>}
             {state.status !== "ready" && state.status !== "loading" && state.status !== "retrying" && (
                 <p className="empty-projection" role="alert">{FAILURE_TEXT[state.status]}</p>
             )}
