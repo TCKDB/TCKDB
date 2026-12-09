@@ -39,6 +39,14 @@ dataset must never require a code release.
 - Bars link to the same states-table and channels-table rows as the map, can be focused with the keyboard, and the figure is named by its caption and described by the two tables. The diagram scrolls inside its own box on a narrow screen. It draws what the page already reads and makes no request.
 - No migration and no new environment variable. Frontend only.
 
+## Backend: per-record license, ORCA-derived data is CC-BY-NC-4.0 (Unreleased)
+
+- A record is ORCA-derived when any calculation in the evidence it cites ran in ORCA, followed through cited statmech, transition states, and a network product's solve. It is worked out on read from stored software provenance and never stored.
+- Every thermo, kinetics, statmech, transport, network solve and network kinetics record in a scientific read carries `license: {identifier, notice_key, derived_from_programs}`; the response carries `license_notices` (`{notice_key: text}`, or `null` when no record cites one). An ORCA-derived record reads `CC-BY-NC-4.0` with the ORCA notice; every other record reads `CC-BY-4.0`.
+- A dataset release (manifest format 3) states the license on each record line, carries the notice once and counts records per license. A `CC-BY-4.0` rights attestation also covers `CC-BY-NC-4.0`. Releases cut under manifest format 2 still verify.
+- The NDJSON export (format 4), ML export (format 4), CHEMKIN and Cantera files, and the network export-selected response state each record's license and carry the notice (a comment block in the text formats).
+- `LICENSE-DATA` states that raw program output is outside the data license and describes ORCA-derived records. tckdb-schemas 0.207.4 documents the attestation rule.
+
 ## Web UI: reference records behind a Show toggle (Unreleased)
 
 - Each product section (entry thermo, statmech and transport; reaction kinetics; network solves and fits) and the species and reaction browse pages show "N reference records not shown" (or "entries") with a Show / Hide button. Show loads the reference list with `include_reference=true` into a separate block, "Reported values (not TCKDB scientific record)" ("Reported-only entries" on browse), paged on its own `reference_offset` / `reference_limit`.

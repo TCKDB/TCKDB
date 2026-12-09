@@ -8,9 +8,11 @@ deposit. This fragment is that agreement, in the wire shape.
 
 Three fields and no identifiers:
 
-* ``license`` — an SPDX identifier such as ``CC-BY-4.0``. Compared with a
-  release's data license by exact, case-insensitive match; there is no
-  compatibility lattice.
+* ``license`` — an SPDX identifier such as ``CC-BY-4.0``. Compared by
+  case-insensitive match with the license the record is released under: its
+  release's data license, or ``CC-BY-NC-4.0`` for a record derived from ORCA
+  output. The one exception is that a ``CC-BY-4.0`` attestation also covers
+  ``CC-BY-NC-4.0``.
 * ``depositor_attests_right_to_license`` — typed as ``Literal[True]`` so a
   ``false`` fails validation instead of being stored as a quiet "no". A
   depositor who cannot attest omits the fragment; a release then refuses

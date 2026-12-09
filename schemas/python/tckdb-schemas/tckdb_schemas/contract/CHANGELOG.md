@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.4 - 2026-12-09
+
+No schema changed. A `rights.license` attestation of `CC-BY-4.0` also covers `CC-BY-NC-4.0`, the license of a record derived from ORCA output; an attestation of `CC-BY-NC-4.0` covers only itself. Every other license is matched exactly, as before.
+
 ## 0.207.3 - 2026-12-09
 
 No schema changed. The refusal-code list gains `reference_paging_requires_include_reference` (422: `reference_offset`, `reference_limit` or `reference_cursor` sent without `include_reference=true`) and `include_reference_needs_scientific_route` (422: `include_reference=true` on a legacy list that is a bare array; `context.scientific_route` names the route that lists the reference records apart). With `include_reference=true`, a scientific list adds `reference_records` (or `reference_entries` on a species or reaction list) and `reference_pagination`.
