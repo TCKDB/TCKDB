@@ -2373,6 +2373,13 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "public_ref and the table.column that cites it; a citer with no ref of its own (an applied energy correction) "
                 "is named by the record it belongs to."
             )),
+    ApiCode("record_is_reference_tier", 404, Surface.coded_exception,
+            "backend/app/services/scientific_read/reference_tier.py",
+            note=(
+                "A detail read named a reference-tier record: a product record whose stored evidence basis is not calculations "
+                "with output files. Repeat the read with include_reference=true to have it served under reference_record. "
+                "context carries record_type and include_with."
+            )),
     ApiCode("record_deletion_in_published_release", 409, Surface.coded_exception,
             "backend/app/services/record_deletion.py",
             shape=Shape.relationship,

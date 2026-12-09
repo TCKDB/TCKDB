@@ -43,6 +43,7 @@ from sqlalchemy.orm import Session, aliased
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.schemas.reads.scientific_common import REVIEW_RANK, ReviewStatusSummary
+from app.services.scientific_read import reference_tier
 
 #: Rank used for a record with no ``record_review`` row at all. It must agree
 #: with how the Python path treats a missing row — as ``not_reviewed`` — or a
@@ -121,14 +122,17 @@ def review_status_expr(review):
     return func.coalesce(review.status, not_reviewed)
 
 
-def visible_review_filter(review, visible: Iterable[RecordReviewStatus]):
-    """Predicate selecting rows whose review status is in ``visible``.
+def visible_review_filter(review, visible: Iterable[RecordReviewStatus], *, record_type: SubmissionRecordType):
+    """Predicate selecting rows whose review status is in ``visible`` and that the reference-tier wall lets through.
 
     Records with no review row count as ``not_reviewed``; they are included
     only when ``not_reviewed`` is itself visible. Getting this wrong in either
     direction is a correctness bug, not a performance one — omitting the NULL
     branch hides every unreviewed record, and always including it leaks
     unreviewed records into a curated read.
+
+    ``record_type`` is the type ``review`` was joined for. Under the wall a product record also needs a scientific
+    stored basis (so a missing review row, which has none, is left out).
     """
     visible_set = set(visible)
     if not visible_set:
@@ -138,6 +142,8 @@ def visible_review_filter(review, visible: Iterable[RecordReviewStatus]):
     predicate = review.status.in_(sorted(visible_set, key=lambda s: s.value))
     if RecordReviewStatus.not_reviewed in visible_set:
         predicate = or_(predicate, review.status.is_(None))
+    if reference_tier.wall_active(record_type):
+        predicate = and_(predicate, reference_tier.scientific_basis_clause(review))
     return predicate
 
 

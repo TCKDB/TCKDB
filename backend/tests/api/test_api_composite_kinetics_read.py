@@ -12,11 +12,14 @@ from __future__ import annotations
 
 import copy
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models.calculation import Calculation
 from app.db.models.common import CalculationType
 from tests.api.test_api_bundle_monatomic_sp_primary import _REACTION_URL, _reaction_payload
+
+pytestmark = pytest.mark.usefixtures("backed_deposits")
 
 
 def _bundle(*, composite: bool) -> dict:

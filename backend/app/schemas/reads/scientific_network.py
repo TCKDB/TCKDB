@@ -707,7 +707,10 @@ class ScientificNetworkSolveDetailResponse(ScientificResponse):
     deposit_warnings: list[SubmissionWarnings] = Field(default_factory=list)
     request: RequestEcho
     review_summary: ReviewStatusSummary
-    record: ScientificNetworkSolveRecord
+    #: The record, unless it is reference tier: a reference-tier record is served only with
+    #: ``include_reference=true`` and then under ``reference_record``, never here.
+    record: ScientificNetworkSolveRecord | None = None
+    reference_record: ScientificNetworkSolveRecord | None = None
 
 
 __all__ = [

@@ -1196,7 +1196,7 @@ def _visible_rank_expr(review, visible: set):
         (
             and_(
                 SpeciesEntry.id.is_not(None),
-                visible_review_filter(review, visible),
+                visible_review_filter(review, visible, record_type=SubmissionRecordType.species_entry),
             ),
             review_rank_expr(review),
         ),
@@ -1460,7 +1460,7 @@ def _visible_entry_rows(
     )
     return (
         stmt.add_columns(review_status_expr(review).label("review_status"))
-        .where(visible_review_filter(review, visible))
+        .where(visible_review_filter(review, visible, record_type=SubmissionRecordType.species_entry))
         .subquery("visible_entries")
     )
 
@@ -1487,7 +1487,7 @@ def _load_page_entries(
     )
     return list(
         session.scalars(
-            stmt.where(visible_review_filter(review, visible)).order_by(
+            stmt.where(visible_review_filter(review, visible, record_type=SubmissionRecordType.species_entry)).order_by(
                 SpeciesEntry.id
             )
         )
@@ -1572,15 +1572,20 @@ def _within_review_floor(stmt: Any, model: Any, record_type: Any) -> Any:
 
     The availability flags, ``calculation_count`` and the ``*_summary.ids`` lists on a species
     entry answer "what would the list endpoint return", so under ``?profile=curated`` they count only what the
-    floor shows. Without a floor (the default profile) the statement is returned untouched: exploratory output
-    is byte-identical. A missing review row reads as ``not_reviewed``, as everywhere else.
+    floor shows, and under either profile only scientific records (not reference tier). Without a floor and
+    without the wall the statement is returned untouched. A missing review row reads as ``not_reviewed``, as everywhere else.
     """
     from app.db.models.common import RecordReviewStatus
     from app.db.models.record_review import RecordReview
     from app.services.scientific_read.handles import status_hidden_under_profile
     from app.services.scientific_read.profile import current_read_profile
+    from app.services.scientific_read.reference_tier import scientific_predicate
 
     profile = current_read_profile()
+    # A reference-tier product record is not counted or listed, whatever the profile.
+    tier = scientific_predicate(model.id, record_type, profile=profile)
+    if tier is not None:
+        stmt = stmt.where(tier)
     if profile.review_floor is None:
         return stmt
     hidden = [s for s in RecordReviewStatus if status_hidden_under_profile(s, profile=profile)]

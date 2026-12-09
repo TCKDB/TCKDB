@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.api.config import settings
 from app.db.models.common import (
     CalculationType,
@@ -27,7 +29,12 @@ from tests.services.scientific_read._factories import (
     make_species_entry,
     make_thermo_scalar,
     next_inchi_key,
+    unbacked,
 )
+
+make_thermo_scalar = unbacked(make_thermo_scalar)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 
 def _entry(db_session):

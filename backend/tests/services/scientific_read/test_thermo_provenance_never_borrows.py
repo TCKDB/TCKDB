@@ -36,8 +36,11 @@ from tests.services.scientific_read._factories import (
     make_species_entry,
     make_thermo_scalar,
     next_inchi_key,
+    unbacked,
 )
 from tests.services.scientific_read.test_get_species_thermo import _add_statmech_with_freq_sp
+
+make_thermo_scalar = unbacked(make_thermo_scalar)
 
 
 def _entry(db_session):

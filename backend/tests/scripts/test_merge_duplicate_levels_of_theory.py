@@ -324,7 +324,9 @@ def test_a_calculation_cited_by_an_accepted_thermo_blocks_the_group(
 ):
     from app.db.models.common import ThermoCalculationRole
     from app.db.models.thermo import ThermoSourceCalculation
+    from tests.services.scientific_read._factories import bare as _bare
     from tests.services.scientific_read._factories import make_thermo_scalar
+    make_thermo_scalar = _bare(make_thermo_scalar)
 
     calc = seeded["gaussian_calcs"][0]
     thermo = make_thermo_scalar(
@@ -351,7 +353,10 @@ def test_an_accepted_thermo_two_hops_away_blocks_the_group(merge, db_session, se
     """calculation <- statmech_source_calculation -> statmech <- thermo.statmech_id."""
     from app.db.models.common import StatmechCalculationRole
     from app.db.models.statmech import StatmechSourceCalculation
+    from tests.services.scientific_read._factories import bare as _bare
     from tests.services.scientific_read._factories import make_statmech, make_thermo_scalar
+    make_statmech = _bare(make_statmech)
+    make_thermo_scalar = _bare(make_thermo_scalar)
 
     calc = seeded["gaussian_calcs"][1]
     entry = _entry_of(db_session, calc)

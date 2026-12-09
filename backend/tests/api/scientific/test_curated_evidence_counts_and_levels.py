@@ -59,7 +59,14 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_network_solve = unbacked(make_network_solve)
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 BASE = "/api/v1/scientific"
 R = StatmechCalculationRole
@@ -438,7 +445,9 @@ def test_thermo_levels_and_primary_level_leave_out_a_withheld_single_point(clien
 def _kinetics_world(db_session, *, sp_status=None, freq_status=None, before_approval=None):
     from app.db.models.common import KineticsCalculationRole
     from app.db.models.kinetics import KineticsSourceCalculation
-    from tests.services.scientific_read._factories import make_kinetics
+    from tests.services.scientific_read._factories import make_kinetics as _make_kinetics
+
+    make_kinetics = unbacked(_make_kinetics)
 
     a, b = make_species(db_session, smiles="CC", inchi_key=next_inchi_key("CKA")), make_species(db_session, smiles="CCC", inchi_key=next_inchi_key("CKB"))
     ea = make_species_entry(db_session, a)
@@ -514,7 +523,9 @@ def test_thermo_analytics_statmech_flag_follows_the_evidence_rule(client, db_ses
 
 
 def _checklist_world(db_session, *, freq_status=None, entry_status=APPROVED):
-    from tests.services.scientific_read._factories import make_kinetics
+    from tests.services.scientific_read._factories import make_kinetics as _make_kinetics
+
+    make_kinetics = unbacked(_make_kinetics)
 
     a = make_species(db_session, smiles="CC", inchi_key=next_inchi_key("CLA"))
     b = make_species(db_session, smiles="CCC", inchi_key=next_inchi_key("CLB"))
@@ -957,7 +968,9 @@ def test_kinetics_checklist_does_not_count_an_entry_below_the_record_floor(clien
 def _traced_entry_world(db_session, *, entry_status=None, sp_status=None):
     from app.db.models.common import KineticsCalculationRole
     from app.db.models.kinetics import KineticsSourceCalculation
-    from tests.services.scientific_read._factories import make_kinetics
+    from tests.services.scientific_read._factories import make_kinetics as _make_kinetics
+
+    make_kinetics = unbacked(_make_kinetics)
 
     a = make_species(db_session, smiles="CC", inchi_key=next_inchi_key("CTA"))
     b = make_species(db_session, smiles="CCC", inchi_key=next_inchi_key("CTB"))
@@ -1145,7 +1158,9 @@ def test_thermo_validation_flags_do_not_read_withheld_own_calculations(client, d
 def _opt_source_kinetics(db_session, *, status=None):
     from app.db.models.common import KineticsCalculationRole
     from app.db.models.kinetics import KineticsSourceCalculation
-    from tests.services.scientific_read._factories import make_kinetics
+    from tests.services.scientific_read._factories import make_kinetics as _make_kinetics
+
+    make_kinetics = unbacked(_make_kinetics)
 
     a = make_species(db_session, smiles="CC", inchi_key=next_inchi_key("CGA"))
     b = make_species(db_session, smiles="CCC", inchi_key=next_inchi_key("CGB"))

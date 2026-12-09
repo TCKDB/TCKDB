@@ -25,6 +25,8 @@ from tests.api._thermo_declaration_surfaces import (
     warning_fields,
 )
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 NOT_STATED = "thermo_enthalpy_reference_not_stated"
 ENTHALPY_CONTENT = [name for name in CONTENT if name != "no_enthalpy"]
 #: Every pairing of a route with a content its thermo block can carry.

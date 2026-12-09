@@ -34,7 +34,10 @@ from tests.services.scientific_read._factories import (
     make_kinetics,
     make_network_kinetics,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.workflows.test_network_pdep_upload import _full_payload
+
+make_kinetics = bare_factory(make_kinetics)
 
 SOLVE_METHOD_REVISION = "e8c4a2f6d1b7"
 BEFORE_BOTH = "c4a8e1f7d2b6"

@@ -24,6 +24,8 @@ from tests.api.scientific.test_export_thermo_target_guard import (
 )
 from tests.services.scientific_read._backing import back_with_outputs
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 T = SubmissionRecordType
 ROUTE = "uploads/thermo"
 

@@ -36,6 +36,8 @@ from app.schemas.workflows.network_pdep_upload import NetworkPDepUploadRequest
 from app.workflows.network_pdep import persist_network_pdep_upload
 from tests.workflows.test_network_pdep_upload import _LOT_CC, _LOT_DFT, _SOFTWARE, _parallel_path_payload
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 _PDEP_URL = "/api/v1/uploads/networks/pdep"
 _MISMATCH = "network_state_energy_sum_mismatch"
 _SUBJECT = "network_energy_source_subject_mismatch"

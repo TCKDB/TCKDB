@@ -20,6 +20,7 @@ mutation that falsifies each test is named in its docstring.
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models.calculation import Calculation, CalculationSCFStability
@@ -28,6 +29,8 @@ from app.db.models.statmech import Statmech, StatmechTorsion
 from app.db.models.thermo import Thermo
 from app.db.models.transport import Transport, TransportSourceCalculation
 from app.db.models.workflow import WorkflowToolRelease
+
+pytestmark = pytest.mark.usefixtures("backed_deposits")
 
 _SOFTWARE = {"name": "Gaussian", "version": "16"}
 _LOT = {"method": "wb97xd", "basis": "def2tzvp"}

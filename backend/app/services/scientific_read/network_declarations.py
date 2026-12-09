@@ -33,6 +33,7 @@ from app.schemas.reads.scientific_network import (
     NetworkValidationEntryRead,
     NetworkValidationRead,
 )
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import evidence_visible_statuses, fetch_review_badges, visible_statuses
 
 
@@ -59,7 +60,9 @@ def solve_ref_is_visible(session: Session, ref: str, *, as_evidence: bool = Fals
         return False
     badge = fetch_review_badges(session, record_type=SubmissionRecordType.network_solve, record_ids=[solve_id])[solve_id]
     if as_evidence:
-        return badge.status in evidence_visible_statuses()
+        return badge.status in evidence_visible_statuses() and not (
+            reference_tier.wall_active(SubmissionRecordType.network_solve) and badge.reference_tier
+        )
     return badge.status in visible_statuses(min_review_status=None, include_rejected=True, include_deprecated=True)
 
 

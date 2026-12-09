@@ -43,6 +43,10 @@ from tests.services.scientific_read._factories import (
     make_statmech,
     make_thermo_scalar,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
+
+make_statmech = bare_factory(make_statmech)
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 R = 8.314462618e-3  # kJ/mol/K
 C2 = 1.438776877  # hc/k, cm K

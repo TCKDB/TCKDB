@@ -47,6 +47,7 @@ from tests.services.scientific_read._factories import (
     make_calculation,
     make_lot,
     make_software_release,
+    stamp_not_reviewed,
 )
 from tests.services.test_reproducibility_rubric import _integrity_seam
 from tests.services.test_reproducibility_statmech_species_frozen import SCENARIOS, _ts_entry
@@ -112,6 +113,14 @@ def _append(db_session, evaluation, *, rubric_name=None, rubric_version=None, co
 
 
 def _state(client, statmech) -> dict:
+    from sqlalchemy.orm import object_session
+
+    from tests.services.scientific_read._backing import stamp_all_scientific
+
+    session = object_session(statmech)
+    # A statmech built row by row has no review row; the read wall needs one that says it is calculation-backed.
+    stamp_not_reviewed(session, SubmissionRecordType.statmech, statmech.id, backed=False)
+    stamp_all_scientific(session)
     response = client.get(f"/api/v1/scientific/statmech/{statmech.public_ref}", params={"include": "assessments"})
     assert response.status_code == 200, response.text
     return response.json()["record"]["assessments"]["reproducibility"]

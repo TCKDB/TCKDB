@@ -7,9 +7,12 @@ request validation at the API boundary.
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.app import create_app
+
+pytestmark = pytest.mark.usefixtures("backed_deposits")
 
 _SOFTWARE = {"name": "Gaussian", "version": "16"}
 _LOT_DFT = {"method": "B3LYP", "basis": "6-31G(d)"}

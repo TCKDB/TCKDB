@@ -35,7 +35,12 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_kinetics = unbacked(make_kinetics)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 API = "/api/v1/scientific"
 

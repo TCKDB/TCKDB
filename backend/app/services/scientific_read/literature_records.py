@@ -44,11 +44,13 @@ from app.schemas.reads.scientific_literature_records import (
     RequestEcho,
     ScientificLiteratureRecordsResponse,
 )
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
     build_pagination,
     fetch_review_badges,
     reject_client_sort,
     review_summary,
+    shown_in_list,
     validate_includes,
     validate_pagination,
     visible_statuses,
@@ -172,15 +174,32 @@ def get_literature_records(
         include_deprecated=request.include_deprecated,
     )
     badges = _load_badges(session, rows)
+    wall = reference_tier.wall_active
     record_hidden_by_default(
         hidden_by_default_from_statuses(
             (
                 badges[(r.record_type, r.record_id)].status
                 for r in rows
-                if _is_reviewable(r.record_type) and (r.record_type, r.record_id) in badges
+                if _is_reviewable(r.record_type)
+                and (r.record_type, r.record_id) in badges
+                and not (wall(_REVIEWABLE[r.record_type]) and badges[(r.record_type, r.record_id)].reference_tier)
             ),
             include_rejected=request.include_rejected,
             include_deprecated=request.include_deprecated,
+        )
+    )
+    reference_tier.record_reference_count(
+        sum(
+            1
+            for r in rows
+            if _is_reviewable(r.record_type)
+            and (r.record_type, r.record_id) in badges
+            and wall(_REVIEWABLE[r.record_type])
+            and badges[(r.record_type, r.record_id)].reference_tier
+            and badges[(r.record_type, r.record_id)].status
+            in reference_tier.count_statuses(
+                include_rejected=request.include_rejected, include_deprecated=request.include_deprecated
+            )
         )
     )
     rows = [
@@ -515,7 +534,7 @@ def _is_visible(
     if badge is None:
         # Reviewable but no row — default ``not_reviewed`` (visible).
         return RecordReviewStatus.not_reviewed in visible
-    return badge.status in visible
+    return shown_in_list(badge, visible, _REVIEWABLE[record_type])
 
 
 # ---------------------------------------------------------------------------

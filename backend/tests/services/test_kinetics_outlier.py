@@ -33,6 +33,9 @@ from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
+
+make_kinetics = bare_factory(make_kinetics)
 
 O = ScientificCheckOutcome  # noqa: E741
 U = ArrheniusAUnits

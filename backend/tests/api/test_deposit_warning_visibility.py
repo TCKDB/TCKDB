@@ -38,6 +38,8 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
 )
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 BASE = "/api/v1/scientific"
 CODE = "sp_energy_payload_log_mismatch"
 

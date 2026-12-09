@@ -43,6 +43,8 @@ from tests.workflows.test_network_pdep_upload import (
     _XYZ_ETHYL,
 )
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 _PDEP_URL = "/api/v1/uploads/networks/pdep"
 _H_XYZ = "1\nH\nH 0.0 0.0 0.0"
 _H2_XYZ = "2\nH2\nH 0.0 0.0 0.0\nH 0.0 0.0 0.74"

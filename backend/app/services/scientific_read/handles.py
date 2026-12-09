@@ -349,6 +349,8 @@ def _enforce_handle_gate(
     """
     status = _gated_status(session, model_cls, row_id, floor=floor)
     if status is None:
+        if not floor:
+            _enforce_reference_tier(session, model_cls, row_id, kind_label, ref)
         return
 
     logger.info(
@@ -359,6 +361,51 @@ def _enforce_handle_gate(
         floor,
     )
     raise not_found(kind_label, ref=ref, code="handle_not_found")
+
+
+def _enforce_reference_tier(session: Session, model_cls: type, row_id: int, kind_label: str, ref: str | None) -> None:
+    """Under the reference-tier wall, answer 404 ``record_is_reference_tier`` for a reference-tier product record.
+
+    With ``include_reference=true`` the record is served and its ref is registered so the response places it under
+    ``reference_record``. No wall (outside a read request, a select, an export, a release): nothing happens and no
+    statement is issued. The ref is echoed only when the caller supplied it.
+    """
+    from app.services.scientific_read import reference_tier
+
+    if not reference_tier.wall_active():
+        return
+    target = _resolve_review_target(session, model_cls, row_id)
+    if target is None or not reference_tier.wall_active(target[0]):
+        return
+    record_type, record_id = target
+    basis = session.scalar(
+        select(RecordReview.evidence_basis).where(
+            RecordReview.record_type == record_type, RecordReview.record_id == record_id
+        )
+    )
+    if not reference_tier.is_reference_tier(basis):
+        return
+    if reference_tier.include_reference():
+        import dataclasses
+
+        from app.services.scientific_read.profile import (
+            current_read_profile,
+            set_current_read_profile,
+        )
+        from app.services.scientific_read.ref_guard import current_ref_guard_context
+
+        # The answer is the reference view of this record: what it holds (its fits, its warnings) is built without the
+        # wall, and the response places it under ``reference_record``.
+        set_current_read_profile(dataclasses.replace(current_read_profile(), reference_wall=False))
+
+        context = current_ref_guard_context()
+        if context is not None:
+            context.reference_subject_refs.add(
+                ref or session.scalar(select(model_cls.public_ref).where(model_cls.id == row_id))
+            )
+        return
+    logger.info("path_handle_reference_tier kind=%s row_id=%d", kind_label, row_id)
+    raise reference_tier.reference_tier_not_found(kind_label, ref=ref, record_type=record_type)
 
 
 def resolve_path_handle(

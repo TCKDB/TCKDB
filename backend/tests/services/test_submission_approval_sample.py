@@ -37,7 +37,10 @@ from app.services.submission_approval_sample import (
     order_key,
     sample_size,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.scientific_read._factories import make_species, make_species_entry, make_thermo_scalar
+
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 T = SubmissionRecordType
 Reason = ApprovalSampleReason

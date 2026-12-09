@@ -7,6 +7,8 @@ calculation of the role happens to be first.
 
 from __future__ import annotations
 
+import pytest
+
 from app.db.models.common import (
     CalculationType,
     RecordReviewStatus,
@@ -29,7 +31,13 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 R = StatmechCalculationRole
 INCLUDE = "calculation_settings,source_calculations"

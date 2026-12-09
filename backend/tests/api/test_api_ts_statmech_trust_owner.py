@@ -11,7 +11,11 @@ the read path under test is the public one.
 
 from __future__ import annotations
 
+import pytest
+
 from tests.api.test_api_ts_contract_621 import _bundle, _ok, _post_bundle, _ts_statmech
+
+pytestmark = pytest.mark.usefixtures("backed_deposits")
 
 
 def _read(client, ref: str, include: str) -> dict:

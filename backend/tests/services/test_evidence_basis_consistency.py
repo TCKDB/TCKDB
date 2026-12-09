@@ -38,6 +38,10 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     set_review,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
+
+make_statmech = bare_factory(make_statmech)
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 STATMECH = SubmissionRecordType.statmech
 

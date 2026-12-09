@@ -29,6 +29,8 @@ from app.db.models.calculation import (
 )
 from app.db.models.common import CalculationDependencyRole, CalculationType
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 _SOFTWARE = {"name": "Gaussian", "version": "16"}
 _CBS_QB3 = {"method": "CBS-QB3"}
 _B3LYP_CBSB7 = {"method": "B3LYP", "basis": "CBSB7"}

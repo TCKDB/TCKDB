@@ -52,6 +52,7 @@ from app.db.models.network_pdep import (
 from app.db.models.transition_state import TransitionStateValidationEvidence
 from app.services.record_review import ensure_record_review, set_record_review_status
 from tests.services.scientific_read._backing import back_before_approval
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.scientific_read._factories import (
     make_calculation,
     make_chem_reaction,
@@ -68,6 +69,10 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
 )
+
+make_kinetics = bare_factory(make_kinetics)
+make_network_solve = bare_factory(make_network_solve)
+make_statmech = bare_factory(make_statmech)
 
 #: Every table below is guarded against this record type via the column named
 #: beside it in the accepted-science guard registry.

@@ -7,6 +7,8 @@ result or a Hessian under any role other than ``freq`` must be visible on
 
 from __future__ import annotations
 
+import pytest
+
 from app.db.models.common import (
     CalculationType,
     RecordReviewStatus,
@@ -31,7 +33,12 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_statmech = unbacked(make_statmech)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 R = StatmechCalculationRole
 T = CalculationType

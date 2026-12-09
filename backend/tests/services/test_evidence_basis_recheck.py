@@ -55,6 +55,7 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     make_transport,
 )
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.test_evidence_basis import (
     NO_LOG,
     NO_RESULT,
@@ -70,6 +71,10 @@ from tests.services.test_evidence_basis import (
     _Reaction,
     _Solve,
 )
+
+make_statmech = bare_factory(make_statmech)
+make_thermo_scalar = bare_factory(make_thermo_scalar)
+make_transport = bare_factory(make_transport)
 
 T = SubmissionRecordType
 WITH_OUTPUTS = EvidenceBasis.calculations_with_outputs

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.db.models.common import (
     CalculationType,
     KineticsCalculationRole,
@@ -26,7 +28,12 @@ from tests.services.scientific_read._factories import (
     make_species_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_kinetics = unbacked(make_kinetics)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 # Every value in ``trust.evidence.checks`` is one of the four
 # ``EvidenceOutcome`` members; a fifth would mean the rubric grew a state

@@ -25,6 +25,7 @@ from app.db.models.thermo import Thermo
 from app.services.calculation_resolution import _level_of_theory_hash, resolve_level_of_theory_ref
 from app.services.mrci_level_merge import SPELLINGS, merge_mrci_levels
 from tests.scripts.test_merge_duplicate_levels_of_theory import _approve, _calc
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.scientific_read._factories import (
     make_frequency_scale_factor,
     make_species,
@@ -33,6 +34,8 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
     unique_smiles,
 )
+
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 REVISION = "b8d4f2a6c1e3"
 

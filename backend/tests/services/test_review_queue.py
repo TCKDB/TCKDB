@@ -32,6 +32,7 @@ from app.services.deposit_warnings import insert_record_warning
 from app.services.machine_review.query import SCIENTIFIC_CHECK_PROVIDER
 from app.services.review_queue import list_review_queue
 from tests.services.scientific_read._backing import review_basis
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.scientific_read._factories import (
     make_applied_energy_correction,
     make_calculation,
@@ -48,6 +49,10 @@ from tests.services.scientific_read._factories import (
     make_transition_state,
     make_transition_state_entry,
 )
+
+make_kinetics = bare_factory(make_kinetics)
+make_statmech = bare_factory(make_statmech)
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 
 def _review(session, *, record_type: SubmissionRecordType, record_id: int, status=RecordReviewStatus.not_reviewed):

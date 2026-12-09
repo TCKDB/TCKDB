@@ -43,6 +43,8 @@ from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import make_kinetics
 from tests.workflows.test_network_pdep_upload import _full_payload, _parallel_path_payload, _reported_payload
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 URL = "/api/v1/uploads/networks/pdep"
 
 GRID = "network_solve_energy_grid_not_stated"

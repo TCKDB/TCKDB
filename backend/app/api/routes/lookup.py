@@ -289,6 +289,35 @@ class LookupResponse(BaseModel):
 _DISPLAY_ORDER = browse_order("review_rank", "created_at", "id")
 
 
+_PRODUCT_RESULTS = {
+    "thermo": SubmissionRecordType.thermo,
+    "kinetics": SubmissionRecordType.kinetics,
+    "statmech": SubmissionRecordType.statmech,
+    "transport": SubmissionRecordType.transport,
+}
+
+
+def _refuse_reference_results(results: list[LookupResultItem]) -> None:
+    """A lookup result that is a reference-tier product record means a query forgot the wall: fail the request.
+
+    Lookup lists only the records the request shows; this is the net under that filter.
+    """
+    from app.services.scientific_read import reference_tier
+    from app.services.scientific_read.ref_guard import ReferenceSubjectShown, current_ref_guard_context
+
+    context = current_ref_guard_context()
+    if context is None or not reference_tier.wall_active():
+        return
+    by_type: dict[SubmissionRecordType, set[int]] = {}
+    for item in results:
+        record_type = _PRODUCT_RESULTS.get(item.resource_type)
+        if record_type is not None:
+            by_type.setdefault(record_type, set()).add(item.id)
+    for record_type, ids in by_type.items():
+        if reference_tier.reference_ids(context.session, record_type=record_type, record_ids=ids):
+            raise ReferenceSubjectShown("LookupResultItem", "results[*]", record_type.value)
+
+
 def _respond(
     query: LookupQuery,
     mb: _MatchBuilder,
@@ -300,6 +329,7 @@ def _respond(
 ) -> LookupResponse:
     """Build the envelope, stamped with the request's read profile."""
     resolved = current_read_profile()
+    _refuse_reference_results(results or [])
     return LookupResponse(
         query=query,
         match=mb.build(),
@@ -322,7 +352,7 @@ def _display_ordered(stmt, model, record_type: SubmissionRecordType, visibility:
     if visibility is not None:
         from app.services.scientific_read.sql_review import visible_review_filter
 
-        stmt = stmt.where(visible_review_filter(review, visibility.statuses))
+        stmt = stmt.where(visible_review_filter(review, visibility.statuses, record_type=record_type))
     return stmt.order_by(review_rank_expr(review), model.created_at.desc(), model.id.desc())
 
 

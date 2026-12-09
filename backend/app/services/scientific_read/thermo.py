@@ -85,12 +85,14 @@ from app.services.calculation_levels import (
 )
 from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
     build_pagination,
     fetch_review_badges,
     ids_withheld_as_evidence,
     reject_client_sort,
     review_summary,
+    shown_in_list,
     temperature_coverage,
     validate_includes,
     validate_pagination,
@@ -118,13 +120,14 @@ from app.services.scientific_read.handles import (
     reconcile_level_of_theory_pair,
 )
 from app.services.scientific_read.hidden_by_default import (
-    hidden_by_default_from_statuses,
+    hidden_by_default_from_badges,
     record_hidden_by_default,
 )
 from app.services.scientific_read.internal_ids import (
     filter_internal_ids_from_resolved,
 )
 from app.services.scientific_read.keyset import Paging
+from app.services.scientific_read.reference_tier import count_reference_from_badges
 from app.services.scientific_read.role_settings import LevelPlan, attach_calculation_settings, make_level_plan
 from app.services.scientific_read.supersession import fetch_supersession_notices
 from app.services.selection_filters import filter_by_provenance, source_provenance_kwargs
@@ -362,15 +365,26 @@ def get_species_thermo(
         include_deprecated=request.include_deprecated,
     )
     record_hidden_by_default(
-        hidden_by_default_from_statuses(
-            (badges[t.id].status for t, _ in classified),
+        hidden_by_default_from_badges(
+            badges,
+            [t.id for t, _ in classified],
+            record_type=SubmissionRecordType.thermo,
             include_rejected=request.include_rejected,
             include_deprecated=request.include_deprecated,
             min_review_status=request.min_review_status,
         ),
         scope=("thermo", species_entry_id),
     )
-    classified = [(t, kind) for t, kind in classified if badges[t.id].status in visible]
+    count_reference_from_badges(
+        badges,
+        [t.id for t, _ in classified],
+        record_type=SubmissionRecordType.thermo,
+        include_rejected=request.include_rejected,
+        include_deprecated=request.include_deprecated,
+        min_review_status=request.min_review_status,
+        scope=("thermo", species_entry_id),
+    )
+    classified = [(t, kind) for t, kind in classified if shown_in_list(badges[t.id], visible, SubmissionRecordType.thermo)]
     classified = paging.snapshot(classified, id_of=lambda pair: pair[0].id)
     if not classified:
         return _empty_response(species_entry_id, species_entry_ref, request, includes, offset, limit)
@@ -1826,6 +1840,7 @@ def _empty_response(
     offset: int,
     limit: int,
 ) -> ScientificSpeciesThermoResponse:
+    reference_tier.ensure_reference_count(SubmissionRecordType.thermo)
     return ScientificSpeciesThermoResponse(
         request=RequestEcho(
             filter=_filter_echo(request),

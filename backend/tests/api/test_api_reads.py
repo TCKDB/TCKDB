@@ -5,6 +5,7 @@ Each test class uploads data first, then verifies reads work correctly.
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models.author import Author
@@ -18,6 +19,8 @@ from app.db.models.literature import Literature
 from app.db.models.literature_author import LiteratureAuthor
 from app.db.models.species import ConformerGroup, ConformerObservation
 from app.db.models.transport import Transport
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 # ---------------------------------------------------------------------------
 # Test payloads

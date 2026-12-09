@@ -26,6 +26,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.parse_sdf_to_bundle import sdf_to_bundle
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 # ---------------------------------------------------------------------------
 # The 20 diverse reactions
 # ---------------------------------------------------------------------------

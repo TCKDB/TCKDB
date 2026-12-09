@@ -41,7 +41,12 @@ from tests.services.scientific_read._factories import (
     make_transition_state,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_thermo_scalar = unbacked(make_thermo_scalar)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 S = RecordReviewStatus
 LEGACY = "/api/v1"
@@ -275,13 +280,15 @@ def test_the_disclosure_costs_one_statement_per_list_and_none_under_curated(clie
     curated = _count_statements(db_session, lambda: client.get(url, params={"profile": "curated"}))
     aggregate = [x for x in default if "GROUP BY record_review.status" in x]
     assert len(aggregate) == 1, aggregate
-    # count, page, and the one aggregate (the per-row loads of a thermo page are not part of this arithmetic).
-    assert len(default) == 3, default
+    # count, page, the one aggregate, and the reference-tier checks: one load of review rows per kind of product record the
+    # page names or returns, not one per row (the per-row loads of a thermo page are not part of this arithmetic).
+    assert len(default) == 9, default
     # Curated shows the one approved record. Its two linked calculations are evidence, so their review rows and the
-    # record's are read as it is rendered: three passes of two statements, beside the count and the page.
+    # record's are read as it is rendered: three passes of three statements (the reference-tier check is the third),
+    # beside the count and the page.
     evidence = [x for x in curated if x.lstrip().startswith("SELECT record_review.id")]
     assert len(curated) - len(evidence) == 2, curated
-    assert len(evidence) == 6, evidence
+    assert len(evidence) == 9, evidence
     assert not any("GROUP BY record_review.status" in x for x in curated + both_lifted)
 
 

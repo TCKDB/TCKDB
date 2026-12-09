@@ -82,8 +82,13 @@ from tests.services.scientific_read._factories import (
     make_transition_state_entry,
     next_inchi_key,
     set_review,
+    unbacked,
 )
 from tests.services.statmech_selection._support import BASE_RECIPE, THERMAL, make
+
+make_kinetics = unbacked(make_kinetics)
+make_statmech = unbacked(make_statmech)
+make_thermo_scalar = unbacked(make_thermo_scalar)
 
 R = SubmissionRecordType
 APPROVED = RecordReviewStatus.approved
@@ -346,10 +351,10 @@ def withhold_hidden_refs(session, refs) -> None:
         if existing is None:
             set_review(session, record_type=gated.record_type, record_id=row.id, status=RecordReviewStatus.rejected)
         else:
-            existing.status = RecordReviewStatus.rejected
+            reviewer = existing.reviewed_by or _reviewer(session)  # before the status: a lookup flushes
+            existing.reviewed_by = reviewer
             existing.reviewed_at = existing.reviewed_at or datetime.now(timezone.utc)
-            if existing.reviewed_by is None:
-                existing.reviewed_by = _reviewer(session)
+            existing.status = RecordReviewStatus.rejected
     session.flush()
 
 

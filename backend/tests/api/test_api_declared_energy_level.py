@@ -15,6 +15,7 @@ and statmech) and the computed-reaction bundle (thermo and statmech).
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models.level_of_theory import LevelOfTheory, LevelOfTheoryMerge
@@ -39,6 +40,8 @@ from tests.services.scientific_read._factories import (
     make_statmech,
     make_thermo_scalar,
 )
+
+pytestmark = pytest.mark.usefixtures("backed_deposits")
 
 
 def _statmech_levels(client, statmech_handle) -> dict:

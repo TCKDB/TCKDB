@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.db.models.common import ScientificOriginKind, SubmissionRecordType
 from app.services.reproducibility_rubric import evaluate_and_append_reproducibility
 from tests.services.scientific_read._factories import (
@@ -11,7 +13,12 @@ from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
     next_inchi_key,
+    unbacked,
 )
+
+make_kinetics = unbacked(make_kinetics)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 
 def _setup(db_session, *, r: str = "A", p: str = "B"):

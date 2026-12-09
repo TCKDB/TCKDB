@@ -94,6 +94,12 @@ class ResolvedReadProfile:
     profile: ReadProfile
     recommendation: ProfileRecommendation
     release_ref: str | None = None
+    #: ``?include_reference=true``: a detail read serves a reference-tier record (under ``reference_record``).
+    include_reference: bool = False
+    #: The reference-tier wall is in force: product records whose stored evidence basis is not calculation-backed are
+    #: left out of the answer. Set per request by the profile dependency; off outside a read request and on the
+    #: selection, export and release routes.
+    reference_wall: bool = False
 
     @property
     def review_floor(self) -> RecordReviewStatus | None:
@@ -162,6 +168,8 @@ def stamp_read_profile(payload: object) -> None:
     echo.profile = resolved.profile
     echo.profile_recommendation = resolved.recommendation
     echo.profile_release_ref = resolved.release_ref
+    if hasattr(echo, "include_reference"):
+        echo.include_reference = resolved.include_reference
 
 
 class UnknownReleaseError(ValueError):

@@ -33,6 +33,8 @@ from tests.api.test_api_ts_contract_621 import _bundle
 from tests.services.scientific_read._factories import make_calculation, make_species, make_species_entry, next_inchi_key
 from tests.workers.test_upload_worker_warnings import _computed_reaction
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 BASE = "/api/v1/scientific"
 
 

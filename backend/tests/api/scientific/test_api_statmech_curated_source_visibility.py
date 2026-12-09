@@ -33,7 +33,10 @@ from tests.services.scientific_read._factories import (
     make_statmech,
     next_inchi_key,
     set_review,
+    unbacked,
 )
+
+make_statmech = unbacked(make_statmech)
 
 R = StatmechCalculationRole
 URL = "/api/v1/scientific/statmech/"

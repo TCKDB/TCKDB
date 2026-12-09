@@ -45,6 +45,7 @@ from tests.services.scientific_read._factories import (
     attach_network_state_participant,
     attach_sp_result,
     attach_thermo_source_calculation,
+    bare,
     make_calculation,
     make_chem_reaction,
     make_geometry,
@@ -59,6 +60,10 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     next_inchi_key,
 )
+
+make_kinetics = bare(make_kinetics)
+make_network_solve = bare(make_network_solve)
+make_thermo_scalar = bare(make_thermo_scalar)
 
 _RT = SubmissionRecordType
 _WARNING_CODE = "sp_energy_payload_log_mismatch"

@@ -71,7 +71,7 @@ def _statement(*, key: str, match: NameMatchMode, visible: set[RecordReviewStatu
         SpeciesEntry.species_id == survivor.id, SpeciesEntry.merged_into_species_entry_id.is_(None)
     )
     entries, review = join_review(entries, SpeciesEntry.id, SubmissionRecordType.species_entry)
-    entries = entries.where(visible_review_filter(review, visible))
+    entries = entries.where(visible_review_filter(review, visible, record_type=SubmissionRecordType.species_entry))
 
     inner = (
         select(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.db.models.common import (
     NetworkSpeciesRole,
     RecordReviewStatus,
@@ -1183,6 +1185,12 @@ def _entry_with_reactant_conformer(
 # ReactionRole is needed but the file imports a `ReactionRole` from common;
 # keep the helper import close so the test file stays self-contained.
 from app.db.models.common import ReactionRole as _ReactionRole
+from tests.services.scientific_read._factories import unbacked
+
+make_kinetics = unbacked(make_kinetics)
+make_network_solve = unbacked(make_network_solve)
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 
 def test_full_conformers_section_groups_by_species_participant(

@@ -40,14 +40,22 @@ def test_every_formic_acid_species_selects_its_sole_candidate(db_session, client
     assert outcomes == {"sole_eligible_candidate": 123}
 
 
-def test_the_read_says_the_chemkin_format_declared_the_target(db_session, client):
+def test_an_imported_record_is_reference_tier_and_its_read_says_the_format_declared_the_target(db_session, client):
     _mech, _resolved, _normalized, built = _import_payloads(FORMIC)
     row = persist_thermo_upload(db_session, ThermoUploadRequest(**built.thermo[0]), review_policy=None)
 
-    records = client.get(f"/api/v1/scientific/species-entries/{row.species_entry.public_ref}/thermo").json()["records"]
-    assert [r["thermodynamic_target"] for r in records] == [
-        {"kind": "equilibrium_ensemble", "conformer_group_ref": None, "declared_by": "chemkin_format"}
-    ]
+    listing = client.get(f"/api/v1/scientific/species-entries/{row.species_entry.public_ref}/thermo").json()
+    assert listing["records"] == []
+    assert listing["request"]["reference_tier"]["not_shown"] == 1
+
+    detail = client.get(f"/api/v1/thermo/{row.id}?include_reference=true")
+    assert detail.status_code == 200, detail.text
+    assert detail.headers["x-tckdb-record-tier"] == "reference"
+    body = detail.json()
+    assert (body["thermodynamic_target_kind"], body["thermodynamic_target_declared_by"]) == (
+        "equilibrium_ensemble",
+        "chemkin_format",
+    )
 
 
 def test_a_payload_without_a_target_is_accepted_and_stores_none(db_session):

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.api.routes._legacy_reads import RECORD_TIER_HEADER, RECORD_TIER_HEADER_SPEC
 from app.api.routes.scientific._actor import publish_read_actor
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
@@ -69,6 +70,7 @@ from app.services.scientific_read.network_solves_search import (
 )
 from app.services.scientific_read.networks import get_network, get_network_solve
 from app.services.scientific_read.networks_search import search_networks
+from app.services.scientific_read.ref_guard import current_ref_guard_context
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/networks")
 solve_router = APIRouter(route_class=ServerFaultRoute, prefix="/network-solves")
@@ -623,8 +625,10 @@ def scientific_network_kinetics_detail(
 @kinetics_router.get(
     "/{network_kinetics_ref_or_id}/evaluate",
     response_model=NetworkKineticsEvaluateResponse,
+    responses={200: {"description": "Successful Response", "headers": {RECORD_TIER_HEADER: RECORD_TIER_HEADER_SPEC}}},
 )
 def scientific_network_kinetics_evaluate(
+    response: Response,
     network_kinetics_ref_or_id: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
     temperature_k: list[float] = Query(
@@ -671,4 +675,8 @@ def scientific_network_kinetics_evaluate(
     )
     # The response has no envelope, so it does not pass ``apply_internal_ids_visibility``; the guard is called here.
     internal_ids.withhold_for_current_request(payload)
+    # The body has no place for a tier marker: a reference-tier fit served on request says so in a header.
+    context = current_ref_guard_context()
+    if context is not None and context.reference_subject_refs:
+        response.headers[RECORD_TIER_HEADER] = "reference"
     return payload

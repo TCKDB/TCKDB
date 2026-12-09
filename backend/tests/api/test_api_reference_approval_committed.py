@@ -51,7 +51,11 @@ from app.services.submission import approve_submission, create_submission, link_
 from tests._approval_sample import check_required_records
 from tests.api.test_api_reference_approval import _entry, _reaction_entry, _statmech
 from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.scientific_read._factories import make_kinetics, make_thermo_scalar
+
+make_kinetics = bare_factory(make_kinetics)
+make_thermo_scalar = bare_factory(make_thermo_scalar)
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 T = SubmissionRecordType

@@ -16,6 +16,8 @@ from app.db.models.network_pdep import NetworkSolve
 from app.db.models.software import SoftwareRelease
 from tests.workflows.test_network_pdep_upload import _full_payload, _reported_payload
 
+pytestmark = pytest.mark.usefixtures("backed_deposits")
+
 URL = "/api/v1/uploads/networks/pdep"
 
 SOFTWARE = "network_solve_software_missing"

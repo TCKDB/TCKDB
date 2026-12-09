@@ -47,11 +47,14 @@ ref, which is exactly the flake a shape assertion does not have.
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import func, select
 
 from app.db.models.statmech import Statmech
 from app.db.models.thermo import Thermo
 from app.services.calculation_levels import RoleCalcInfo, derive_levels
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 _SOFTWARE = {"name": "Gaussian", "version": "16"}
 _LOT_A = {"method": "B3LYP", "basis": "6-31G(d)"}

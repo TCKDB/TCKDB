@@ -10,6 +10,7 @@ session, matching the pattern used in ``test_calculation_subresource_reads``.
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models.common import (
@@ -29,6 +30,8 @@ from app.db.models.network_pdep import (
     NetworkSolveEnergyTransfer,
 )
 from tests.id_leak import id_in_text
+
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
 
 # ---------------------------------------------------------------------------
 # Payload helpers

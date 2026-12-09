@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 444 | `backend/app/api/code_catalogue.py` |
-| **total** | **785** | |
+| Refusal codes a caller can receive | 445 | `backend/app/api/code_catalogue.py` |
+| **total** | **786** | |
 
 ## How a record is named
 
@@ -742,7 +742,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `submission_self_approval` | a relationship — read `context` |
 | `submission_supersede_not_owner` | a thing |
 
-### HTTP 404 (33 codes)
+### HTTP 404 (34 codes)
 
 | Code | Names |
 | --- | --- |
@@ -755,6 +755,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `manifest_not_frozen` | a thing |
 | `owner_missing` | a thing |
 | `path_search_result_not_found` | a thing |
+| `record_is_reference_tier` | a thing |
 | `record_not_found` | a thing |
 | `scan_result_not_found` | a thing |
 | `structure_finding_reference_not_found` | a thing |
