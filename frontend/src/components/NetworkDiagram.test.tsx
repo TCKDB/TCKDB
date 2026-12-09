@@ -162,7 +162,7 @@ describe("NetworkDiagram: the caption", () => {
 
     it("says which solve the energies come from when there are several", () => {
         renderDiagram({ solveRefs: ["nsolve_1", "nsolve_2"] })
-        expect(screen.getByText(/Drawn from solve 1 of 2, the first in the archive's order\./)).toBeInTheDocument()
+        expect(screen.getByText("These energies are drawn from solve 1, the first of 2 deposited solves in the archive's order. The other solves' energies are not drawn on this page.")).toBeInTheDocument()
     })
 
     it("explains the unconnected group when a state with an energy has no deposited barrier", () => {
@@ -259,22 +259,36 @@ describe("NetworkDiagram: links go where the map goes", () => {
 })
 
 describe("NetworkDiagram: structure and keyboard", () => {
-    it("is a figure whose description is the caption and both tables, all of which exist", () => {
+    it("is a figure named by its caption and described by both tables, all of which exist", () => {
         const { container } = renderDiagram()
         const figure = container.querySelector("figure.net-pes")!
         const ids = figure.getAttribute("aria-describedby")!.split(" ")
-        expect(ids).toHaveLength(3)
-        for (const id of ids) expect(document.getElementById(id)).not.toBeNull()
-        expect(document.getElementById(ids[1])!.tagName).toBe("TABLE")
-        expect(document.getElementById(ids[2])!.tagName).toBe("TABLE")
-        expect(document.getElementById(ids[0])!.textContent).toMatch(/Left to right position carries no meaning/)
+        expect(ids).toHaveLength(2)
+        for (const id of ids) expect(document.getElementById(id)!.tagName).toBe("TABLE")
+        expect(figure.querySelector("figcaption")!.textContent).toMatch(/Left to right position carries no meaning/)
     })
 
-    it("is a labelled group, not an image", () => {
+    it("is a group with a short label of its own, so the caption is not read again as its name", () => {
         const { container } = renderDiagram()
         const svg = container.querySelector("svg.net-pes-svg")!
         expect(svg.getAttribute("role")).toBe("group")
-        expect(document.getElementById(svg.getAttribute("aria-labelledby")!)).not.toBeNull()
+        expect(svg.getAttribute("aria-label")).toBe("Energy levels")
+        expect(svg.getAttribute("aria-labelledby")).toBeNull()
+    })
+
+    it("brings a link that takes keyboard focus into view inside the scrolling box", async () => {
+        const scrolled: unknown[] = []
+        const original = Element.prototype.scrollIntoView
+        Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) { scrolled.push(options) }
+        try {
+            renderDiagram()
+            const user = userEvent.setup()
+            await user.tab()
+            await user.tab()
+            expect(scrolled).toEqual([{ inline: "nearest", block: "nearest" }, { inline: "nearest", block: "nearest" }])
+        } finally {
+            Element.prototype.scrollIntoView = original
+        }
     })
 
     it("lets a keyboard user Tab onto a level link", async () => {
@@ -290,8 +304,50 @@ describe("NetworkDiagram: structure and keyboard", () => {
         renderDiagram()
         const legend = screen.getByRole("list", { name: "What the marks mean" })
         expect(legend.textContent).toContain("2 states: a stable molecule")
-        expect(legend.textContent).toContain("1 state: molecules apart")
+        expect(legend.textContent).toContain("1 state: two molecules apart")
         expect(legend.textContent).toContain("1 transition state with a deposited barrier")
+    })
+
+    it("draws the two generic legend samples in a neutral colour, not in a channel kind's", () => {
+        renderDiagram({ channels: [channel("channel_1", "exchange", "hB", "hA", false), ...CHANNELS.slice(1)] })
+        const legend = screen.getByRole("list", { name: "What the marks mean" })
+        const samples = Array.from(legend.querySelectorAll("svg line.net-pes-ts-bar"))
+        expect(samples).toHaveLength(2)
+        for (const sample of samples) {
+            expect(sample.classList.contains("net-pes-ts-bar--neutral")).toBe(true)
+            expect(Array.from(sample.classList).some((name) => name.startsWith("net-pes-kind-"))).toBe(false)
+        }
+    })
+
+    it("counts a state of three molecules apart as its own row and names it so on its link", () => {
+        const termolecular = state("hT", "termolecular", "[CH3] + [CH]=O + O=C=O")
+        renderDiagram({
+            states: [...STATES, termolecular],
+            stateEnergies: [...ENERGIES, energy("hT", 200)],
+        })
+        expect(screen.getByRole("link", { name: "State [CH3] + [CH]=O + O=C=O, 200.0 kJ/mol, three molecules apart" })).toBeInTheDocument()
+        const legend = screen.getByRole("list", { name: "What the marks mean" })
+        expect(legend.textContent).toContain("1 state: three molecules apart")
+        expect(legend.textContent).toContain("1 state: two molecules apart")
+    })
+})
+
+describe("NetworkDiagram: connectors that cross", () => {
+    // Zwitterion, hub and three states apart, all joined to the hub on one side: two connectors from the hub must nest.
+    const hub = [state("hH", "well", "NN"), state("hX", "well", "[NH-][NH3+]"), state("hY", "bimolecular", "N=N + [H][H]"), state("hZ", "bimolecular", "[N-]=[NH2+] + [H][H]")]
+    const hubEnergies = [energy("hH", 0), energy("hX", 180.1), energy("hY", 146.7), energy("hZ", 233.3)]
+    const hubChannels = [channel("c1", "isomerization", "hX", "hH"), channel("c2", "association", "hY", "hH"), channel("c3", "association", "hZ", "hH")]
+    const hubBarriers = [barrier("c1", 274.7 - 180.1, 274.7), barrier("c2", 414.4 - 146.7, 414.4), barrier("c3", 347.2 - 233.3, 347.2)]
+
+    it("says so when connectors cross, and the links still name the two states each joins", () => {
+        renderDiagram({ states: hub, stateEnergies: hubEnergies, channels: hubChannels, channelBarriers: hubBarriers })
+        expect(screen.getByText(/Some connectors cross another, or pass a state they do not join/)).toBeInTheDocument()
+        expect(screen.getByRole("link", { name: /^Transition state of channel 2, association, at 414\.4 kJ\/mol, between N=N \+ \[H\]\[H\] and NN/ })).toBeInTheDocument()
+    })
+
+    it("says nothing about crossings for a pair", () => {
+        renderDiagram()
+        expect(screen.queryByText(/Some connectors cross/)).toBeNull()
     })
 })
 

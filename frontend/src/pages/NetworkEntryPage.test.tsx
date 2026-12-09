@@ -552,9 +552,9 @@ describe("NetworkEntryPage -- energy diagram", () => {
             return found!
         })
         const ids = figure.getAttribute("aria-describedby")!.split(" ")
-        expect(ids).toHaveLength(3)
-        expect(document.getElementById(ids[1])).toBe(screen.getByRole("table", { name: "States in this network" }))
-        expect(document.getElementById(ids[2])).toBe(screen.getByRole("table", { name: "Channels in this network" }))
+        expect(ids).toHaveLength(2)
+        expect(document.getElementById(ids[0])).toBe(screen.getByRole("table", { name: "States in this network" }))
+        expect(document.getElementById(ids[1])).toBe(screen.getByRole("table", { name: "Channels in this network" }))
     })
 
     it("reads the solve once: the diagram asks for nothing more", async () => {
@@ -598,6 +598,8 @@ describe("NetworkEntryPage -- energy diagram", () => {
         handleKtpEvaluate()
         const { container } = page()
         await screen.findByRole("heading", { name: "Energy levels" })
+        expect(await screen.findByText(/The energies of this network's solve could not be read here, so no energy diagram is drawn\./)).toBeInTheDocument()
+        expect(screen.queryByText(/No energies are deposited for this network/)).toBeNull()
         expect(container.querySelector(".net-pes-link")).toBeNull()
         expect(container.querySelector("svg.net-pes-svg")).toBeNull()
         expect(container.querySelector("figure.net-map")).not.toBeNull()

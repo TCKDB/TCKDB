@@ -55,21 +55,17 @@
 }
 
 .net-pes-level--well {
-    stroke: var(--accent);
+    stroke: var(--ink);
+    stroke-width: 5;
 }
 
 .net-pes-level--apart {
     stroke: var(--muted);
 }
 
-.net-pes-link:hover .net-pes-level--well,
-.net-pes-link:focus-visible .net-pes-level--well {
+.net-pes-link:hover .net-pes-level,
+.net-pes-link:focus-visible .net-pes-level {
     stroke: var(--accent-700);
-}
-
-.net-pes-link:hover .net-pes-level--apart,
-.net-pes-link:focus-visible .net-pes-level--apart {
-    stroke: var(--ink-2);
 }
 
 .net-pes-backing {
@@ -139,6 +135,11 @@
 
 .net-pes-kind-other {
     stroke: var(--chart-series-4);
+}
+
+/* A legend sample that stands for no one kind. */
+.net-pes-ts-bar--neutral {
+    stroke: var(--ink-2);
 }
 
 .net-pes-caption {

@@ -4,6 +4,8 @@ import {
     computeNetworkPesLayout,
     energyScaleWords,
     NETWORK_PES_BASE_WIDTH,
+    NETWORK_PES_CAPTION_BOTTOM,
+    NETWORK_PES_CAPTION_TOP,
     NETWORK_PES_LEVEL_GAP,
     NETWORK_PES_LEVEL_HALF_WIDTH,
     NETWORK_PES_MARGIN,
@@ -48,6 +50,49 @@ function findConnectorCrossings(layout: NetworkPesPlot): string[] {
         }
     }
     return crossings
+}
+
+/** True when the segment passes through the rectangle: an end inside it, or a crossing of one of its sides. */
+function segmentHitsBox(a: Point, b: Point, left: number, top: number, right: number, bottom: number): boolean {
+    const inside = (p: Point) => p.x > left && p.x < right && p.y > top && p.y < bottom
+    if (inside(a) || inside(b)) return true
+    const corners: Point[] = [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }]
+    return corners.some((corner, index) => segmentsProperlyCross(a, b, corner, corners[(index + 1) % 4]))
+}
+
+/**
+ * A connector through a state's bar or caption, other than at its own two ends, hides which states its transition
+ * state joins.
+ */
+function barsAndCaptionsCrossedByConnectors(layout: NetworkPesPlot): string[] {
+    const found: string[] = []
+    for (const saddle of layout.saddles) {
+        for (const level of layout.levels) {
+            if (level.compositionHash === saddle.sourceHash || level.compositionHash === saddle.sinkHash) continue
+            const half = Math.max(NETWORK_PES_LEVEL_HALF_WIDTH, pesLevelCaptionWidth(level.label, level.energyKjMol) / 2)
+            for (const [a, b] of saddleSegments(saddle)) {
+                const throughBar = segmentsProperlyCross(a, b, { x: level.x - NETWORK_PES_LEVEL_HALF_WIDTH, y: level.y }, { x: level.x + NETWORK_PES_LEVEL_HALF_WIDTH, y: level.y })
+                const throughCaption = segmentHitsBox(a, b, level.x - half, level.y + NETWORK_PES_CAPTION_TOP, level.x + half, level.y + NETWORK_PES_CAPTION_BOTTOM)
+                if (throughBar || throughCaption) found.push(`${saddle.channelKey} through ${level.label}`)
+            }
+        }
+    }
+    return found
+}
+
+/** Pairs of states joined by a drawn transition state whose bars sit too close in x to tell apart. */
+function stackedJoinedLevels(layout: NetworkPesPlot): string[] {
+    const xByHash = new Map(layout.levels.map((level) => [level.compositionHash, level.x]))
+    return layout.saddles
+        .filter((saddle) => Math.abs(xByHash.get(saddle.sourceHash)! - xByHash.get(saddle.sinkHash)!) < NETWORK_PES_LEVEL_GAP / 2)
+        .map((saddle) => `${saddle.sourceLabel} / ${saddle.sinkLabel}`)
+}
+
+/** No stacked pair and no connector through another state. Crossings between two connectors are asserted separately. */
+function expectJoinedStatesReadable(layout: NetworkPesPlot): void {
+    expect(stackedJoinedLevels(layout)).toEqual([])
+    expect(barsAndCaptionsCrossedByConnectors(layout)).toEqual([])
+    expect(layout.connectorsCross).toBe(findConnectorCrossings(layout).length > 0 || barsAndCaptionsCrossedByConnectors(layout).length > 0)
 }
 
 function state(hash: string, kind: string, label: string): NetworkState {
@@ -308,10 +353,11 @@ describe("computeNetworkPesLayout: x comes from connectivity", () => {
         expect(layout.isolatedStateHashes).toEqual(["s5", "s6"])
     })
 
-    it("draws no connector crossing another on a tree", () => {
+    it("draws a tree with no connector through another state, and at most the one crossing no left to right order avoids", () => {
         const layout = plot(TREE_STATES, TREE_ENERGIES, TREE_CHANNELS, TREE_BARRIERS)
         expect(layout.saddles.length).toBeGreaterThan(1)
-        expect(findConnectorCrossings(layout)).toEqual([])
+        expect(barsAndCaptionsCrossedByConnectors(layout)).toEqual([])
+        expect(findConnectorCrossings(layout).length).toBeLessThanOrEqual(1)
     })
 
     it("heights match source plus forward on every saddle of the tree", () => {
@@ -362,6 +408,101 @@ describe("computeNetworkPesLayout: x comes from connectivity", () => {
         expect(layout.components[0].isTree).toBe(false)
         expect(layout.components[0].usedSpanningTree).toBe(true)
         expect(layout.saddles).toHaveLength(3)
+    })
+})
+
+function treeNetwork(labels: string[], edges: [number, number][]): NetworkPesPlot {
+    const states = labels.map((label, i) => state(`n${i}`, "well", label))
+    const energies = labels.map((_label, i) => energy(`n${i}`, i * 40))
+    const channels = edges.map(([a, b], i) => channel(`ch_${i}`, `n${a}`, `n${b}`))
+    const barriers = edges.map(([a, b], i) => barrier(`ch_${i}`, 150 + a * 7, 150 + a * 7 + (a - b) * 40))
+    return plot(states, energies, channels, barriers)
+}
+
+describe("computeNetworkPesLayout: states a transition state joins never stack", () => {
+    it("gives a hub with three children, and each child, its own x", () => {
+        expectJoinedStatesReadable(treeNetwork(["H", "A", "B", "C"], [[0, 1], [0, 2], [0, 3]]))
+    })
+
+    it("gives a four-state chain four distinct x and no crossing", () => {
+        const layout = treeNetwork(["A", "B", "C", "D"], [[0, 1], [1, 2], [2, 3]])
+        expect(new Set(layout.levels.map((level) => level.x)).size).toBe(4)
+        expectJoinedStatesReadable(layout)
+        expect(findConnectorCrossings(layout)).toEqual([])
+        expect(layout.connectorsCross).toBe(false)
+    })
+
+    it("gives a parent with a single child its own x", () => {
+        expectJoinedStatesReadable(treeNetwork(["H", "A", "B", "C", "D"], [[0, 1], [0, 2], [0, 3], [3, 4]]))
+    })
+})
+
+const DEMO_STATES: NetworkState[] = [
+    state("nn", "well", "NN"),
+    state("zw", "well", "[NH-][NH3+]"),
+    state("zh", "bimolecular", "N=N + [H][H]"),
+    state("yh", "bimolecular", "[N-]=[NH2+] + [H][H]"),
+    state("eh", "bimolecular", "[NH]=[NH] + [H][H]"),
+    state("am", "bimolecular", "2 [NH2]"),
+    state("hn", "bimolecular", "[H] + [NH]N"),
+    state("nt", "bimolecular", "N + [NH]"),
+]
+const DEMO_ENERGIES = [energy("nn", 0), energy("zw", 180.1), energy("zh", 146.7), energy("yh", 233.3), energy("eh", 123.7), energy("nt", 281.8)]
+const DEMO_CHANNELS = [
+    channel("channel_1", "zw", "nn", "isomerization"),
+    channel("channel_2", "zh", "nn", "association"),
+    channel("channel_3", "yh", "nn", "association"),
+    channel("channel_4", "eh", "zw", "exchange", false),
+    channel("channel_5", "nn", "am", "dissociation"),
+    channel("channel_6", "nn", "hn", "dissociation"),
+    channel("channel_7", "nt", "nn", "association"),
+    channel("channel_8", "am", "hn", "exchange", false),
+]
+const DEMO_BARRIERS = [
+    barrier("channel_1", 274.7 - 180.1, 274.7),
+    barrier("channel_2", 414.4 - 146.7, 414.4),
+    barrier("channel_3", 347.2 - 233.3, 347.2),
+    barrier("channel_4", 350.6 - 123.7, 350.6 - 180.1),
+]
+
+const LONG_STATES: NetworkState[] = [
+    state("l0", "well", "CC(C)C(=O)OO"),
+    state("l1", "bimolecular", "CC(C)C(=O)O + [OH]"),
+    state("l2", "bimolecular", "[CH3] + [CH]=O + O=C=O"),
+    state("l3", "well", "CC(C)[C](=O)OO"),
+    state("l4", "bimolecular", "CC(C)C(=O)[O] + [OH]"),
+    state("l5", "bimolecular", "C=C(C)C(=O)OO + [H][H]"),
+]
+const LONG_ENERGIES = [energy("l0", 0), energy("l1", 96.2), energy("l2", 120.4), energy("l3", 88.1), energy("l4", 131.9), energy("l5", 99.3)]
+const LONG_CHANNELS = [
+    channel("channel_1", "l3", "l0", "isomerization"),
+    channel("channel_2", "l0", "l1", "dissociation"),
+    channel("channel_3", "l3", "l2", "dissociation", false),
+    channel("channel_4", "l4", "l3", "exchange"),
+    channel("channel_5", "l5", "l0", "exchange"),
+]
+const LONG_BARRIERS = [
+    barrier("channel_1", 205.5 - 88.1, 205.5),
+    barrier("channel_2", 320.2, 320.2 - 96.2),
+    barrier("channel_3", 260.9 - 88.1, 260.9 - 120.4),
+    barrier("channel_4", 240.0 - 131.9, 240.0 - 88.1),
+    barrier("channel_5", 280.0 - 99.3, 280.0),
+]
+
+describe("computeNetworkPesLayout: realistic trees draw cleanly", () => {
+    // The fewest crossings any left to right order gives these two networks, found by trying every order.
+    it("separates the joined states, and draws the fewest crossings, on the eight-state hydrazine-like network", () => {
+        const layout = plot(DEMO_STATES, DEMO_ENERGIES, DEMO_CHANNELS, DEMO_BARRIERS)
+        expect(layout.saddles).toHaveLength(4)
+        expectJoinedStatesReadable(layout)
+        expect(findConnectorCrossings(layout).length).toBeLessThanOrEqual(1)
+    })
+
+    it("separates the joined states, and draws the fewest crossings, with long SMILES captions", () => {
+        const layout = plot(LONG_STATES, LONG_ENERGIES, LONG_CHANNELS, LONG_BARRIERS)
+        expect(layout.saddles).toHaveLength(5)
+        expectJoinedStatesReadable(layout)
+        expect(findConnectorCrossings(layout).length).toBeLessThanOrEqual(2)
     })
 })
 

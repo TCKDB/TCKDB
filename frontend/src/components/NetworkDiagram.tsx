@@ -1,4 +1,4 @@
-import { useId, useRef } from "react"
+import { useMemo, useRef, type FocusEvent } from "react"
 import "../network-diagram.css"
 import type { NetworkChannel, NetworkChannelBarrier, NetworkState, NetworkStateEnergy } from "../api/networkEntryApi"
 import { formatTicks, linearScale } from "../domain/chartScale"
@@ -6,12 +6,14 @@ import { CHANNELS_TABLE_ID, channelRowId, STATES_TABLE_ID, stateKindWords, state
 import {
     computeNetworkPesLayout,
     energyScaleWords,
+    pesStateLabel,
     NETWORK_PES_CAPTION_CHAR_WIDTH,
     NETWORK_PES_LEVEL_HALF_WIDTH,
     NETWORK_PES_MARGIN,
     NETWORK_PES_TS_BAR_HALF_WIDTH,
     type NetworkPesPlot,
 } from "../domain/networkPesLayout"
+import { solveEnergySourceSentence } from "../domain/networkEnergyCoverage"
 import { channelHandle } from "../domain/publicText"
 import { niceTicks } from "../domain/thermoCpChartLayout"
 import { useOverflows } from "../hooks/useOverflows"
@@ -32,9 +34,15 @@ function plural(count: number, one: string, many: string): string {
     return `${count} ${count === 1 ? one : many}`
 }
 
+/** A link that takes keyboard focus is brought into view inside the scrolling box, not left half hidden. */
+function keepInView(event: FocusEvent<Element>): void {
+    event.currentTarget.scrollIntoView?.({ inline: "nearest", block: "nearest" })
+}
+
 function Legend({ plot }: { plot: NetworkPesPlot }) {
     const wells = plot.levels.filter((level) => level.isWell).length
-    const apart = plot.levels.length - wells
+    const apartKinds = new Map<string, number>()
+    for (const level of plot.levels) if (!level.isWell) apartKinds.set(level.kind, (apartKinds.get(level.kind) ?? 0) + 1)
     const kindCounts = new Map<string, number>()
     for (const saddle of plot.saddles) kindCounts.set(saddle.kind, (kindCounts.get(saddle.kind) ?? 0) + 1)
     const kinds = [...KINDS, ...[...kindCounts.keys()].filter((kind) => !KINDS.includes(kind))].filter((kind) => kindCounts.has(kind))
@@ -44,18 +52,18 @@ function Legend({ plot }: { plot: NetworkPesPlot }) {
             {wells > 0 && (
                 <li>
                     <svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true"><line x1="2" y1="5" x2="20" y2="5" className="net-pes-level net-pes-level--well" /></svg>
-                    {plural(wells, "state", "states")}: a stable molecule
+                    {plural(wells, "state", "states")}: {stateKindWords("well")}
                 </li>
             )}
-            {apart > 0 && (
-                <li>
+            {[...apartKinds].map(([kind, count]) => (
+                <li key={`apart-${kind}`}>
                     <svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true"><line x1="2" y1="5" x2="20" y2="5" className="net-pes-level net-pes-level--apart" /></svg>
-                    {plural(apart, "state", "states")}: molecules apart
+                    {plural(count, "state", "states")}: {stateKindWords(kind)}
                 </li>
-            )}
+            ))}
             {plot.saddles.length > 0 && (
                 <li>
-                    <svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true"><line x1="4" y1="5" x2="18" y2="5" className="net-pes-ts-bar net-pes-kind-isomerization" /></svg>
+                    <svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true"><line x1="4" y1="5" x2="18" y2="5" className="net-pes-ts-bar net-pes-ts-bar--neutral" /></svg>
                     {plural(plot.saddles.length, "transition state", "transition states")} with a deposited barrier
                 </li>
             )}
@@ -67,7 +75,7 @@ function Legend({ plot }: { plot: NetworkPesPlot }) {
             ))}
             {dashed > 0 && (
                 <li>
-                    <svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true"><line x1="4" y1="5" x2="18" y2="5" className="net-pes-ts-bar net-pes-ts-bar--dashed net-pes-kind-other" /></svg>
+                    <svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true"><line x1="4" y1="5" x2="18" y2="5" className="net-pes-ts-bar net-pes-ts-bar--dashed net-pes-ts-bar--neutral" /></svg>
                     {dashed} dashed: no rate deposited
                 </li>
             )}
@@ -89,27 +97,28 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
     /** The solve exists but its energies could not be read. */
     unavailable: boolean
 }) {
-    const captionId = useId()
     const boxRef = useRef<HTMLDivElement | null>(null)
     const overflows = useOverflows(boxRef)
 
-    if (unavailable) return <p className="empty-projection">The energies of this network&apos;s solve could not be read here, so no energy diagram is drawn.</p>
-    const barriers = channelBarriers ?? []
-    const layout = computeNetworkPesLayout(states, stateEnergies ?? [], channels, barriers)
+    const barriers = useMemo(() => channelBarriers ?? [], [channelBarriers])
+    const layout = useMemo(
+        () => (unavailable ? null : computeNetworkPesLayout(states, stateEnergies ?? [], channels, barriers)),
+        [unavailable, states, stateEnergies, channels, barriers],
+    )
+
+    if (layout === null) return <p className="empty-projection">The energies of this network&apos;s solve could not be read here, so no energy diagram is drawn.</p>
     if (layout.kind === "none") return <p className="empty-projection">No energies are deposited for this network, so no energy diagram is drawn.</p>
     if (layout.kind === "mixed") {
         return <p className="empty-projection">The deposited energies are not on one scale, so they are not drawn together. See the energy tables.</p>
     }
 
-    const stateLabel = new Map(states.map((state) => [state.composition_hash, state.composition.state_label || "unnamed state"]))
+    const stateLabel = new Map(states.map((state) => [state.composition_hash, pesStateLabel(state)]))
     const words = energyScaleWords(layout.scale.zero, layout.scale.correction)
     const axisTitle = `kJ/mol, ${words.zero}, ${words.correction}`
     const barrierKeys = new Set(barriers.map((row) => row.channel_key))
     const withoutBarrier = channels.filter((channel) => channel.channel_key == null || !barrierKeys.has(channel.channel_key)).length
     const connectedCount = layout.levels.length - layout.isolatedStateHashes.length
-    const solveSource = solveRefs.length > 1
-        ? `Drawn from solve 1 of ${solveRefs.length}, the first in the archive's order. The other solves' energies are not drawn.`
-        : null
+    const solveSource = solveRefs.length > 1 ? solveEnergySourceSentence(solveRefs, "drawn") : null
 
     const yScale = linearScale(layout.yDomain, [layout.plotBottom, layout.plotTop])
     const yTicks = niceTicks(layout.yDomain, 5)
@@ -124,7 +133,7 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
         : null
 
     return (
-        <figure className="net-pes" aria-describedby={`${captionId} ${STATES_TABLE_ID} ${CHANNELS_TABLE_ID}`}>
+        <figure className="net-pes" aria-describedby={`${STATES_TABLE_ID} ${CHANNELS_TABLE_ID}`}>
             <div
                 className="net-pes-box"
                 ref={boxRef}
@@ -136,7 +145,7 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
                     height={layout.height}
                     viewBox={`0 0 ${layout.width} ${layout.height}`}
                     role="group"
-                    aria-labelledby={captionId}
+                    aria-label="Energy levels"
                 >
                     <g aria-hidden="true">
                         {yTicks.map((tick, index) => (
@@ -164,6 +173,7 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
                                     key={saddle.channelIndex}
                                     href={`#${channelRowId(saddle.channelIndex)}`}
                                     className="net-pes-link"
+                                    onFocus={keepInView}
                                     aria-label={`Transition state of channel ${saddle.channelIndex + 1}, ${saddle.kind}, at ${saddle.heightKjMol.toFixed(1)} kJ/mol, `
                                         + `between ${saddle.sourceLabel} and ${saddle.sinkLabel}${saddle.hasKinetics ? "" : ", no rate deposited"}`}
                                 >
@@ -201,7 +211,8 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
                                     key={level.compositionHash}
                                     href={`#${stateRowId(level.compositionHash)}`}
                                     className="net-pes-link"
-                                    aria-label={`State ${level.label}, ${energyCaption}, ${stateKindWords(level.isWell ? "well" : "bimolecular")}`}
+                                    onFocus={keepInView}
+                                    aria-label={`State ${level.label}, ${energyCaption}, ${stateKindWords(level.kind)}`}
                                 >
                                     <line
                                         x1={level.x - NETWORK_PES_LEVEL_HALF_WIDTH}
@@ -210,17 +221,17 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
                                         y2={level.y}
                                         className={`net-pes-level ${level.isWell ? "net-pes-level--well" : "net-pes-level--apart"}`}
                                     />
-                                    <rect aria-hidden="true" x={level.x - energyHalf - 2} y={level.y - 23} width={energyHalf * 2 + 4} height={14} className="net-pes-backing" />
-                                    <rect aria-hidden="true" x={level.x - labelHalf - 2} y={level.y + 10} width={labelHalf * 2 + 4} height={14} className="net-pes-backing" />
-                                    <text x={level.x} y={level.y - 12} textAnchor="middle" className="net-pes-level-value">{energyCaption}</text>
-                                    <text x={level.x} y={level.y + 20} textAnchor="middle" className="net-pes-level-label t-preserve-case">{level.label}</text>
+                                    <rect aria-hidden="true" x={level.x - energyHalf - 3} y={level.y + 6} width={energyHalf * 2 + 6} height={16} className="net-pes-backing" />
+                                    <rect aria-hidden="true" x={level.x - labelHalf - 3} y={level.y + 22} width={labelHalf * 2 + 6} height={16} className="net-pes-backing" />
+                                    <text x={level.x} y={level.y + 18} textAnchor="middle" className="net-pes-level-value">{energyCaption}</text>
+                                    <text x={level.x} y={level.y + 34} textAnchor="middle" className="net-pes-level-label t-preserve-case">{level.label}</text>
                                 </a>
                             )
                         })}
                     </g>
                 </svg>
             </div>
-            <figcaption id={captionId} className="net-pes-caption">
+            <figcaption className="net-pes-caption">
                 <p>Left to right position carries no meaning; it is not a reaction coordinate.</p>
                 <p>{`Energies are in ${axisTitle}.`}</p>
                 {solveSource && <p>{solveSource}</p>}
@@ -238,8 +249,12 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
                     </p>
                 )}
                 {connectedCount > 0 && layout.components.some((component) => component.usedSpanningTree) && (
-                    <p>Deposited barriers join some states in a cycle, so their left to right order is arbitrary and a connector may cross another.</p>
+                    <p>Deposited barriers join some states in a cycle, so their left to right order is arbitrary.</p>
                 )}
+                {layout.connectorsCross && (
+                    <p>Some connectors cross another, or pass a state they do not join, which this layout could not avoid. Each link is named by the two states it joins.</p>
+                )}
+                <p>Colour marks a channel&apos;s kind; the channels table names it in words.</p>
             </figcaption>
             {overflows && <p className="net-pes-hint">Scroll sideways inside the box to see the whole diagram.</p>}
             <Legend plot={layout} />
