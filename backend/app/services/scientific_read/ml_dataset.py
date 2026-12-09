@@ -448,13 +448,50 @@ def _cited_refs(node: object, out: dict[str, set[str]]) -> None:
             _cited_refs(value, out)
 
 
-def _line_license(session: Session, line: dict, *, extra_thermo_refs: Collection[str] = ()) -> RecordLicense:
-    """The licence of an ML line: the strictest of every record and calculation it cites, one statement."""
+#: Lines whose licences are resolved together, in one statement.
+_LICENSE_BATCH = 64
+
+#: A line waiting for its licence: the line and the refs it draws on, by record kind.
+_PendingLine = tuple[dict, dict[str, set[str]]]
+
+
+def _line_refs(
+    line: dict,
+    *,
+    calculation_refs: Collection[str] = (),
+    thermo_refs: Collection[str] = (),
+) -> dict[str, set[str]]:
+    """Every record and calculation a line draws on: the refs it carries, and the ones it is computed from.
+
+    ``calculation_refs`` are calculations the line's content comes from without citing them (the ones that ran at
+    its geometry); ``thermo_refs`` likewise for the records a derived value is summed from.
+    """
     refs: dict[str, set[str]] = {}
     _cited_refs(line, refs)
-    if extra_thermo_refs:
-        refs.setdefault(THERMO, set()).update(extra_thermo_refs)
-    return merge_licenses(record_licenses_by_ref(session, refs).values())
+    if calculation_refs:
+        refs.setdefault(CALCULATION, set()).update(calculation_refs)
+    if thermo_refs:
+        refs.setdefault(THERMO, set()).update(thermo_refs)
+    return refs
+
+
+def _license_pending(
+    session: Session, pending: list[_PendingLine], licenses: list[RecordLicense], batcher: WithheldBatcher
+) -> Iterator[str]:
+    """Give each pending line the strictest licence of what it draws on, one statement for the batch, and emit it."""
+    if not pending:
+        return
+    wanted: dict[str, set[str]] = {}
+    for _, refs in pending:
+        for kind, kind_refs in refs.items():
+            wanted.setdefault(kind, set()).update(kind_refs)
+    resolved = record_licenses_by_ref(session, wanted)
+    for line, refs in pending:
+        lic = merge_licenses(resolved[ref] for kind_refs in refs.values() for ref in kind_refs if ref in resolved)
+        licenses.append(lic)
+        line["license"] = lic.as_block()
+        yield from batcher.add(line)
+    pending.clear()
 
 
 def _seed_notices(
@@ -535,6 +572,9 @@ class MLSpeciesRecord:
     hessians: list[dict]
     #: Every qualifying thermo record of the species entry, in display order. Nothing is picked.
     thermos: list[dict]
+    #: Every calculation at this geometry, including those a level filter leaves without a block: the coordinates
+    #: come from them, so their programs license the line. Not part of the line.
+    geometry_calculation_refs: list[str] = field(default_factory=list)
 
     def to_ndjson(self) -> dict:
         sp = self.species
@@ -889,6 +929,7 @@ def _build_species_records(
                 frequency_results=frequency_results,
                 hessians=hessians,
                 thermos=thermo_blocks,
+                geometry_calculation_refs=[calc.public_ref for calc in group],
             )
         )
     return records
@@ -971,6 +1012,7 @@ def _stream_species(
         }
     ) + "\n"
     licenses: list[RecordLicense] = []
+    pending: list[_PendingLine] = []
 
     lot_cache: dict[int, dict | None] = {}
     geom_cache: dict[int, _GeometryPayload] = {}
@@ -993,11 +1035,11 @@ def _stream_species(
         for record in records:
             n_species += 1
             line = record.to_ndjson()
-            lic = _line_license(session, line)
-            licenses.append(lic)
-            line["license"] = lic.as_block()
-            yield from batcher.add(line)
+            pending.append((line, _line_refs(line, calculation_refs=record.geometry_calculation_refs)))
+        if len(pending) >= _LICENSE_BATCH:
+            yield from _license_pending(session, pending, licenses, batcher)
 
+    yield from _license_pending(session, pending, licenses, batcher)
     yield from batcher.flush()
 
     yield _dumps(
@@ -1563,6 +1605,7 @@ def _stream_reactions(
         }
     ) + "\n"
     licenses: list[RecordLicense] = []
+    pending: list[_PendingLine] = []
 
     lot_cache: dict[int, dict | None] = {}
     geom_cache: dict[int, _GeometryPayload] = {}
@@ -1597,11 +1640,11 @@ def _stream_reactions(
             n_barriers += len(record.barriers)
             n_ts_without_barrier += len(record.barriers_unavailable)
             line = record.to_ndjson()
-            lic = _line_license(session, line, extra_thermo_refs=record.delta_h298_thermo_refs)
-            licenses.append(lic)
-            line["license"] = lic.as_block()
-            yield from batcher.add(line)
+            pending.append((line, _line_refs(line, thermo_refs=record.delta_h298_thermo_refs)))
+            if len(pending) >= _LICENSE_BATCH:
+                yield from _license_pending(session, pending, licenses, batcher)
 
+    yield from _license_pending(session, pending, licenses, batcher)
     yield from batcher.flush()
     yield _dumps(
         {

@@ -9,12 +9,12 @@ from __future__ import annotations
 import json
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, event, select, update
 
-from app.db.models.calculation import Calculation
+from app.db.models.calculation import Calculation, CalculationOptResult
 from app.db.models.common import CalculationType, SubmissionRecordType
 from app.services.data_license import DEFAULT_DATA_LICENSE, NC_LICENSE, ORCA_NOTICE_KEY, ORCA_NOTICE_TEXT
-from app.services.scientific_read.ml_dataset import iter_ml_reactions_ndjson, iter_ml_species_ndjson
+from app.services.scientific_read.ml_dataset import MLFilters, iter_ml_reactions_ndjson, iter_ml_species_ndjson
 from tests.services._orca_world import release_of
 from tests.services.scientific_read._factories import (
     attach_geometry_atoms,
@@ -76,6 +76,63 @@ def test_ml_species_licence_is_the_strictest_of_its_calculations(db_session):
         if '"ml_species"' in line
     ]
     assert record["license"] == ORCA_BLOCK
+
+
+def _orca_opt_gaussian_rest(session, entry, opt_lot):
+    """Every calculation of the entry in Gaussian except the optimisation that produced the geometry, which is ORCA."""
+    _run_in(session, entry, "Gaussian")
+    session.execute(
+        update(Calculation)
+        .where(Calculation.species_entry_id == entry.id, Calculation.type == CalculationType.opt)
+        .values(software_release_id=release_of(session, "ORCA").id)
+    )
+    session.expire_all()
+
+
+def test_a_line_filtered_to_another_programs_level_still_carries_the_orca_geometry_licence(db_session):
+    """The coordinates are the ORCA optimisation's output; the filter drops that calculation's energy block."""
+    entry, _, _, opt_lot, sp_lot = _species_with_structure(db_session)
+    _orca_opt_gaussian_rest(db_session, entry, opt_lot)
+    parsed = [
+        json.loads(line)
+        for line in iter_ml_species_ndjson(
+            db_session, species_refs=[entry.public_ref], filters=MLFilters(lot_ref=sp_lot.public_ref)
+        )
+    ]
+    (record,) = [p for p in parsed if p["record_type"] == "ml_species"]
+    assert [e["level_of_theory"]["label"] for e in record["energies"]] == ["ccsd(t)/cc-pvtz"]
+    assert record["license"] == ORCA_BLOCK
+    assert parsed[-1]["license_counts"] == {NC_LICENSE: 1}
+
+
+def test_an_orca_optimisation_with_no_stored_energy_still_licenses_the_geometry(db_session):
+    entry, _, _, opt_lot, _ = _species_with_structure(db_session)
+    _orca_opt_gaussian_rest(db_session, entry, opt_lot)
+    opt_id = db_session.scalar(
+        select(Calculation.id).where(Calculation.species_entry_id == entry.id, Calculation.type == CalculationType.opt)
+    )
+    db_session.execute(delete(CalculationOptResult).where(CalculationOptResult.calculation_id == opt_id))
+    db_session.expire_all()
+    (record,) = [
+        json.loads(line)
+        for line in iter_ml_species_ndjson(db_session, species_refs=[entry.public_ref])
+        if '"ml_species"' in line
+    ]
+    assert all(e["calculation_type"] != "opt" for e in record["energies"])
+    assert record["license"] == ORCA_BLOCK
+
+
+def test_the_same_geometry_without_orca_reads_the_default_under_a_filter(db_session):
+    entry, _, _, opt_lot, sp_lot = _species_with_structure(db_session)
+    _run_in(db_session, entry, "Gaussian")
+    (record,) = [
+        json.loads(line)
+        for line in iter_ml_species_ndjson(
+            db_session, species_refs=[entry.public_ref], filters=MLFilters(lot_ref=sp_lot.public_ref)
+        )
+        if '"ml_species"' in line
+    ]
+    assert record["license"] == PLAIN_BLOCK
 
 
 def _reaction(session, *, product_thermo_program: str | None = None):
@@ -162,3 +219,23 @@ def test_delta_h298_from_other_programs_leaves_the_line_at_the_default(db_sessio
     _, record, _ = _reaction_line(db_session, entry)
     assert record["delta_h298_kj_mol"] is not None
     assert record["license"] == PLAIN_BLOCK
+
+
+def test_the_lines_of_a_batch_are_licensed_by_one_statement(db_session):
+    """One statement for the header's seed pass and one for the lines, however many lines there are."""
+    entries = [_species_with_structure(db_session, smiles=smiles)[0] for smiles in ("O", "C", "N")]
+    assert len({e.id for e in entries}) == 3
+    seen: list[str] = []
+
+    def count(conn, cursor, statement, params, *_):
+        if "walk(root_key" in statement:
+            seen.append(statement)
+
+    bind = db_session.get_bind()
+    event.listen(bind, "before_cursor_execute", count)
+    try:
+        lines = list(iter_ml_species_ndjson(db_session, species_refs=[e.public_ref for e in entries]))
+    finally:
+        event.remove(bind, "before_cursor_execute", count)
+    assert sum('"ml_species"' in line for line in lines) == 3
+    assert len(seen) == 2
