@@ -114,8 +114,8 @@ it cites, its transition state's calculations, the input calculations of
 an assembled composite, and, for a network product, the evidence of the
 solve, followed transitively. A software name that differs from ORCA only in
 case, separators or a trailing version (`ORCA 6.1.0`) is ORCA. This is
-worked out on read from the stored software provenance of those
-calculations and is never stored.
+worked out on read from the stored software provenance of the record and
+of those calculations and is never stored.
 
 An ORCA-derived record is licensed under CC BY-NC 4.0 (SPDX
 `CC-BY-NC-4.0`) instead of the house default, and carries the ORCA
@@ -127,7 +127,7 @@ the header of each export (a comment block in CHEMKIN and Cantera files).
 
 Calculations, geometries and conformers carry a license by the same
 rule. A calculation is ORCA-derived when it ran in ORCA or an input of
-its composite did; a geometry when a calculation that output it did; a
+its composite did; a geometry when a calculation that output it, or wrote it as a scan, IRC or path-search point, did; a
 conformer group or observation when a calculation it holds did. The
 calculations a calculation depends on (what it was optimised from, for
 example) are not followed. A mechanism package's `manifest.json` maps
