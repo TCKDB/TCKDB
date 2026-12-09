@@ -1,0 +1,403 @@
+import { describe, expect, it } from "vitest"
+import type { NetworkChannel, NetworkChannelBarrier, NetworkState, NetworkStateEnergy } from "../api/networkEntryApi"
+import {
+    computeNetworkPesLayout,
+    energyScaleWords,
+    NETWORK_PES_BASE_WIDTH,
+    NETWORK_PES_LEVEL_GAP,
+    NETWORK_PES_LEVEL_HALF_WIDTH,
+    NETWORK_PES_TS_BAR_HALF_WIDTH,
+    pesLevelCaptionWidth,
+    type NetworkPesPlot,
+} from "./networkPesLayout"
+
+type Point = { x: number; y: number }
+const CROSS_EPS = 1e-9
+
+function crossProduct(origin: Point, a: Point, b: Point): number {
+    return (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
+}
+
+/** A proper crossing has each segment's ends strictly on opposite sides of the other; touching at an end does not count. */
+function segmentsProperlyCross(p1: Point, p2: Point, p3: Point, p4: Point): boolean {
+    const opposite = (x: number, y: number) => (x > CROSS_EPS && y < -CROSS_EPS) || (x < -CROSS_EPS && y > CROSS_EPS)
+    return opposite(crossProduct(p3, p4, p1), crossProduct(p3, p4, p2)) && opposite(crossProduct(p1, p2, p3), crossProduct(p1, p2, p4))
+}
+
+/** The three segments the diagram draws for one saddle. */
+function saddleSegments(saddle: NetworkPesPlot["saddles"][number]): [Point, Point][] {
+    const barLeftX = saddle.peakX - NETWORK_PES_TS_BAR_HALF_WIDTH
+    const barRightX = saddle.peakX + NETWORK_PES_TS_BAR_HALF_WIDTH
+    const sourceEdgeX = saddle.sourceX <= saddle.sinkX ? barLeftX : barRightX
+    const sinkEdgeX = saddle.sourceX <= saddle.sinkX ? barRightX : barLeftX
+    return [
+        [{ x: saddle.sourceLegX, y: saddle.sourceY }, { x: sourceEdgeX, y: saddle.peakY }],
+        [{ x: sourceEdgeX, y: saddle.peakY }, { x: sinkEdgeX, y: saddle.peakY }],
+        [{ x: sinkEdgeX, y: saddle.peakY }, { x: saddle.sinkLegX, y: saddle.sinkY }],
+    ]
+}
+
+function findConnectorCrossings(layout: NetworkPesPlot): string[] {
+    const segments = layout.saddles.flatMap((saddle) => saddleSegments(saddle).map((segment) => ({ segment, key: saddle.channelKey ?? "unkeyed" })))
+    const crossings: string[] = []
+    for (let i = 0; i < segments.length; i++) {
+        for (let j = i + 1; j < segments.length; j++) {
+            if (segments[i].key === segments[j].key) continue
+            if (segmentsProperlyCross(...segments[i].segment, ...segments[j].segment)) crossings.push(`${segments[i].key} x ${segments[j].key}`)
+        }
+    }
+    return crossings
+}
+
+function state(hash: string, kind: string, label: string): NetworkState {
+    return {
+        composition_hash: hash,
+        kind,
+        label: null,
+        participant_count: 1,
+        composition: { participants: [], participant_count_total: 1, participants_truncated: false, state_label: label },
+    }
+}
+
+function energy(hash: string, energyKjMol: number, zero = "lowest_state", correction = "electronic_only"): NetworkStateEnergy {
+    return { state_composition_hash: hash, energy_kj_mol: energyKjMol, energy_zero_convention: zero, correction_convention: correction }
+}
+
+function channel(key: string, source: string, sink: string, kind = "isomerization", hasKinetics = true): NetworkChannel {
+    return {
+        channel_key: key,
+        kind,
+        mechanism: "elementary",
+        source_state_composition_hash: source,
+        sink_state_composition_hash: sink,
+        has_kinetics: hasKinetics,
+        microreactions: [],
+    }
+}
+
+function barrier(channelKey: string, forward: number, reverse: number, zero = "lowest_state", correction = "electronic_only"): NetworkChannelBarrier {
+    return {
+        channel_key: channelKey,
+        reaction_entry_ref: `rxe_${channelKey}`,
+        transition_state_entry_ref: `tse_${channelKey}`,
+        forward_barrier_kj_mol: forward,
+        reverse_barrier_kj_mol: reverse,
+        energy_zero_convention: zero,
+        correction_convention: correction,
+    }
+}
+
+function plot(states: NetworkState[], energies: NetworkStateEnergy[], channels: NetworkChannel[], barriers: NetworkChannelBarrier[]): NetworkPesPlot {
+    const layout = computeNetworkPesLayout(states, energies, channels, barriers)
+    if (layout.kind !== "plot") throw new Error(`expected a plot, got ${layout.kind}`)
+    return layout
+}
+
+describe("computeNetworkPesLayout: nothing to draw", () => {
+    it("says none when no state carries an energy", () => {
+        const states = [state("h1", "well", "A"), state("h2", "well", "B")]
+        expect(computeNetworkPesLayout(states, [], [], []).kind).toBe("none")
+    })
+
+    it("says none when the only energies belong to states the network does not have", () => {
+        expect(computeNetworkPesLayout([state("h1", "well", "A")], [energy("elsewhere", 5)], [], []).kind).toBe("none")
+    })
+})
+
+describe("computeNetworkPesLayout: a state with no energy is listed, never drawn", () => {
+    it("names it in missingEnergyHashes in served order and gives it no level", () => {
+        const states = [state("h1", "well", "A"), state("h2", "well", "B"), state("h3", "well", "C"), state("h4", "well", "D")]
+        const layout = plot(states, [energy("h3", 0), energy("h1", 10)], [], [])
+        expect(layout.levels.map((level) => level.compositionHash).sort()).toEqual(["h1", "h3"])
+        expect(layout.missingEnergyHashes).toEqual(["h2", "h4"])
+    })
+
+    it("never gives an energy-less state the value 0: a level sits at 0 only when 0 was deposited", () => {
+        const states = [state("h1", "well", "A"), state("h2", "well", "B"), state("h3", "well", "C")]
+        const layout = plot(states, [energy("h1", 40), energy("h2", 90)], [], [])
+        expect(layout.levels.every((level) => level.energyKjMol !== 0)).toBe(true)
+        expect(layout.levels.some((level) => level.compositionHash === "h3")).toBe(false)
+        expect(layout.yDomain[0]).toBeGreaterThan(0)
+    })
+})
+
+describe("computeNetworkPesLayout: higher energy renders higher", () => {
+    it("gives a larger energy a smaller pixel y", () => {
+        const states = [state("h1", "well", "low"), state("h2", "well", "high")]
+        const layout = plot(states, [energy("h1", 0), energy("h2", 400)], [], [])
+        const low = layout.levels.find((level) => level.compositionHash === "h1")!
+        const high = layout.levels.find((level) => level.compositionHash === "h2")!
+        expect(high.y).toBeLessThan(low.y)
+    })
+})
+
+describe("computeNetworkPesLayout: a saddle only for a channel with a deposited barrier", () => {
+    it("draws no saddle for a channel without a barrier row", () => {
+        const states = [state("h1", "well", "A"), state("h2", "well", "B")]
+        const layout = plot(states, [energy("h1", 0), energy("h2", 50)], [channel("channel_1", "h1", "h2")], [])
+        expect(layout.saddles).toHaveLength(0)
+    })
+
+    it("draws exactly one saddle for three channels and one barrier, keyed to that channel's served position", () => {
+        const states = [state("a", "well", "A"), state("b", "well", "B"), state("c", "well", "C")]
+        const channels = [channel("ch_1", "a", "b"), channel("ch_2", "b", "c"), channel("ch_3", "a", "c")]
+        const layout = plot(states, [energy("a", 0), energy("b", 10), energy("c", 20)], channels, [barrier("ch_2", 30, 20)])
+        expect(layout.saddles).toHaveLength(1)
+        expect(layout.saddles[0].channelKey).toBe("ch_2")
+        expect(layout.saddles[0].channelIndex).toBe(1)
+    })
+
+    it("computes the height from the source state plus the forward barrier, never the bare barrier", () => {
+        const states = [state("src", "well", "source"), state("snk", "well", "sink")]
+        const layout = plot(states, [energy("src", 50), energy("snk", 10)], [channel("ch", "src", "snk")], [barrier("ch", 20, 60)])
+        expect(layout.saddles).toHaveLength(1)
+        expect(layout.saddles[0].heightKjMol).toBeCloseTo(70, 6)
+    })
+
+    it("draws a state with an energy but no barrier in the unconnected group, with no saddle touching it", () => {
+        const states = [state("a", "well", "A"), state("b", "well", "B"), state("lone", "well", "L")]
+        const layout = plot(states, [energy("a", 0), energy("b", 30), energy("lone", 15)], [channel("ch", "a", "b")], [barrier("ch", 40, 10)])
+        expect(layout.isolatedStateHashes).toEqual(["lone"])
+        expect(layout.levels.find((level) => level.compositionHash === "lone")!.isUnconnected).toBe(true)
+        expect(layout.saddles.every((saddle) => saddle.sourceHash !== "lone" && saddle.sinkHash !== "lone")).toBe(true)
+    })
+})
+
+describe("computeNetworkPesLayout: a barrier that cannot be placed is excluded, never averaged", () => {
+    const states = [state("src", "well", "source"), state("snk", "well", "sink")]
+    const energies = [energy("src", 20), energy("snk", 50)]
+    const channels = [channel("ch", "src", "snk")]
+
+    it("excludes a barrier whose forward and reverse sides disagree past 0.05 kJ/mol", () => {
+        const layout = plot(states, energies, channels, [barrier("ch", 100, 70.2)])
+        expect(layout.saddles).toHaveLength(0)
+        expect(layout.excludedSaddles).toHaveLength(1)
+        expect(layout.excludedSaddles[0].sourceLabel).toBe("source")
+    })
+
+    it("accepts a barrier whose sides disagree by less than 0.05 kJ/mol, at the forward height", () => {
+        const layout = plot(states, energies, channels, [barrier("ch", 100, 70.04)])
+        expect(layout.saddles).toHaveLength(1)
+        expect(layout.saddles[0].heightKjMol).toBeCloseTo(120, 6)
+    })
+
+    it("excludes a barrier whose channel is not on the network, without throwing", () => {
+        const layout = plot(states, energies, channels, [barrier("nowhere", 10, 40)])
+        expect(layout.saddles).toHaveLength(0)
+        expect(layout.excludedSaddles).toHaveLength(1)
+        expect(layout.excludedSaddles[0].sourceLabel).toBeNull()
+    })
+
+    it("excludes a barrier whose endpoint has no energy", () => {
+        const layout = plot([...states, state("third", "well", "T")], [energy("src", 20), energy("third", 0)], [channel("ch", "src", "snk")], [barrier("ch", 10, 40)])
+        expect(layout.saddles).toHaveLength(0)
+        expect(layout.excludedSaddles).toHaveLength(1)
+    })
+
+    it("excludes a second barrier row for the same channel", () => {
+        const layout = plot(states, energies, channels, [barrier("ch", 100, 70), barrier("ch", 90, 60)])
+        expect(layout.saddles).toHaveLength(1)
+        expect(layout.saddles[0].heightKjMol).toBeCloseTo(120, 6)
+        expect(layout.excludedSaddles).toHaveLength(1)
+    })
+
+    it("excludes a channel that starts and ends at the same state", () => {
+        const layout = plot(states, energies, [channel("loop", "src", "src")], [barrier("loop", 10, 10)])
+        expect(layout.saddles).toHaveLength(0)
+        expect(layout.excludedSaddles).toHaveLength(1)
+    })
+})
+
+describe("computeNetworkPesLayout: the energy scale as deposited", () => {
+    const states = [state("src", "well", "source"), state("snk", "well", "sink")]
+    const channels = [channel("ch", "src", "snk")]
+
+    it("carries the one scale every state energy shares", () => {
+        const layout = plot(states, [energy("src", 0, "entrance_channel", "electronic_plus_zpe"), energy("snk", 5, "entrance_channel", "electronic_plus_zpe")], channels, [])
+        expect(layout.scale).toEqual({ zero: "entrance_channel", correction: "electronic_plus_zpe" })
+    })
+
+    it("draws nothing when the state energies mix zeros", () => {
+        const layout = computeNetworkPesLayout(states, [energy("src", 0, "lowest_state"), energy("snk", 5, "entrance_channel")], channels, [])
+        expect(layout.kind).toBe("mixed")
+    })
+
+    it("draws nothing when the state energies mix corrections", () => {
+        const layout = computeNetworkPesLayout(states, [energy("src", 0, "lowest_state", "electronic_only"), energy("snk", 5, "lowest_state", "electronic_plus_zpe")], channels, [])
+        expect(layout.kind).toBe("mixed")
+    })
+
+    it("excludes a barrier on a different scale from the states", () => {
+        const layout = plot(states, [energy("src", 0), energy("snk", 5)], channels, [barrier("ch", 30, 25, "entrance_channel", "electronic_only")])
+        expect(layout.saddles).toHaveLength(0)
+        expect(layout.excludedSaddles).toHaveLength(1)
+        expect(layout.excludedSaddles[0].reason).toMatch(/scale/)
+    })
+})
+
+describe("energyScaleWords", () => {
+    const zeros = ["lowest_state", "entrance_channel", "separated_reactants", "absolute", "other"]
+    const corrections = ["electronic_only", "electronic_plus_zpe", "atom_and_bond_corrected", "thermal_enthalpy_298k", "other"]
+
+    it("has distinct words for every zero and every correction", () => {
+        expect(new Set(zeros.map((zero) => energyScaleWords(zero, "electronic_only").zero)).size).toBe(zeros.length)
+        expect(new Set(corrections.map((correction) => energyScaleWords("lowest_state", correction).correction)).size).toBe(corrections.length)
+    })
+
+    it("says the deposited zero in words", () => {
+        expect(energyScaleWords("lowest_state", "electronic_only")).toEqual({ zero: "relative to the lowest state", correction: "electronic energies only" })
+        expect(energyScaleWords("entrance_channel", "electronic_plus_zpe").zero).toBe("relative to the entrance channel")
+    })
+
+    it("never echoes a token it does not know, and never claims a scale for 'other'", () => {
+        const unknown = energyScaleWords("DEPOSITOR_TOKEN", "DEPOSITOR_TOKEN")
+        expect(JSON.stringify(unknown)).not.toContain("DEPOSITOR_TOKEN")
+        expect(unknown).toEqual(energyScaleWords("other", "other"))
+        expect(energyScaleWords("other", "other").zero).not.toMatch(/lowest|entrance|reactants/)
+    })
+})
+
+describe("computeNetworkPesLayout: width", () => {
+    it("stays at the base width for a small network", () => {
+        const states = [state("h1", "well", "A"), state("h2", "well", "B")]
+        expect(plot(states, [energy("h1", 0), energy("h2", 10)], [], []).width).toBe(NETWORK_PES_BASE_WIDTH)
+    })
+
+    it("grows by one level gap per added level once past the base width", () => {
+        function widthFor(count: number): number {
+            const states = Array.from({ length: count }, (_unused, i) => state(`h${i}`, "well", `s${i}`))
+            return plot(states, states.map((st, i) => energy(st.composition_hash, 100 + i * 10)), [], []).width
+        }
+        expect(widthFor(12)).toBeGreaterThan(NETWORK_PES_BASE_WIDTH)
+        expect(widthFor(13) - widthFor(12)).toBe(NETWORK_PES_LEVEL_GAP)
+    })
+})
+
+const TREE_STATES: NetworkState[] = [
+    state("NN", "well", "NN"),
+    state("s1", "well", "[NH-][NH3+]"),
+    state("s2", "bimolecular", "N=N (Z) + [H][H]"),
+    state("s3", "bimolecular", "[H][H] + [N-]=[NH2+]"),
+    state("s4", "bimolecular", "N=N (E) + [H][H]"),
+    state("s5", "bimolecular", "2 [NH2]"),
+    state("s6", "bimolecular", "[H] + [NH]N"),
+]
+const TREE_ENERGIES: NetworkStateEnergy[] = [
+    energy("NN", 0.0), energy("s1", 180.1), energy("s2", 146.7), energy("s3", 233.3), energy("s4", 123.7), energy("s5", 281.8), energy("s6", 380.9),
+]
+const TREE_CHANNELS: NetworkChannel[] = [
+    channel("channel_1", "s1", "NN"),
+    channel("channel_3", "s3", "NN"),
+    channel("channel_11", "s4", "s1"),
+    channel("channel_2", "s2", "NN"),
+]
+const TREE_BARRIERS: NetworkChannelBarrier[] = [
+    barrier("channel_1", 274.7 - 180.1, 274.7 - 0.0),
+    barrier("channel_3", 347.2 - 233.3, 347.2 - 0.0),
+    barrier("channel_11", 350.6 - 123.7, 350.6 - 180.1),
+    barrier("channel_2", 414.4 - 146.7, 414.4 - 0.0),
+]
+
+describe("computeNetworkPesLayout: x comes from connectivity", () => {
+    it("roots the one component at the most-connected state", () => {
+        const layout = plot(TREE_STATES, TREE_ENERGIES, TREE_CHANNELS, TREE_BARRIERS)
+        expect(layout.components).toHaveLength(1)
+        expect(layout.components[0].rootHash).toBe("NN")
+        expect(layout.components[0].isTree).toBe(true)
+        expect(layout.isolatedStateHashes).toEqual(["s5", "s6"])
+    })
+
+    it("draws no connector crossing another on a tree", () => {
+        const layout = plot(TREE_STATES, TREE_ENERGIES, TREE_CHANNELS, TREE_BARRIERS)
+        expect(layout.saddles.length).toBeGreaterThan(1)
+        expect(findConnectorCrossings(layout)).toEqual([])
+    })
+
+    it("heights match source plus forward on every saddle of the tree", () => {
+        const layout = plot(TREE_STATES, TREE_ENERGIES, TREE_CHANNELS, TREE_BARRIERS)
+        const height = new Map(layout.saddles.map((saddle) => [saddle.channelKey, saddle.heightKjMol]))
+        expect(height.get("channel_1")).toBeCloseTo(274.7, 3)
+        expect(height.get("channel_3")).toBeCloseTo(347.2, 3)
+        expect(height.get("channel_11")).toBeCloseTo(350.6, 3)
+        expect(height.get("channel_2")).toBeCloseTo(414.4, 3)
+    })
+
+    it("numbers each saddle by its channel's served position", () => {
+        const layout = plot(TREE_STATES, TREE_ENERGIES, TREE_CHANNELS, TREE_BARRIERS)
+        const index = new Map(layout.saddles.map((saddle) => [saddle.channelKey, saddle.channelIndex]))
+        expect(index.get("channel_1")).toBe(0)
+        expect(index.get("channel_11")).toBe(2)
+        expect(index.get("channel_2")).toBe(3)
+    })
+
+    it("keeps a connector leg on its own level bar", () => {
+        const layout = plot(TREE_STATES, TREE_ENERGIES, TREE_CHANNELS, TREE_BARRIERS)
+        const xByHash = new Map(layout.levels.map((level) => [level.compositionHash, level.x]))
+        for (const saddle of layout.saddles) {
+            expect(Math.abs(saddle.sourceLegX - xByHash.get(saddle.sourceHash)!)).toBeLessThanOrEqual(NETWORK_PES_LEVEL_HALF_WIDTH + 0.01)
+            expect(Math.abs(saddle.sinkLegX - xByHash.get(saddle.sinkHash)!)).toBeLessThanOrEqual(NETWORK_PES_LEVEL_HALF_WIDTH + 0.01)
+        }
+    })
+
+    it("does not let a wide caption push a leg past the state its connector walks toward", () => {
+        const states = [state("hub", "well", "hub"), state("a", "well", "a very long caption that sets the level gap itself"), state("b", "well", "b"), state("c", "well", "c")]
+        const energies = [energy("hub", 0), energy("a", 50), energy("b", 100), energy("c", 150)]
+        const channels = [channel("ch_a", "a", "hub"), channel("ch_b", "hub", "b"), channel("ch_c", "b", "c")]
+        const barriers = [barrier("ch_a", 80, 130), barrier("ch_b", 160, 60), barrier("ch_c", 90, 40)]
+        const layout = plot(states, energies, channels, barriers)
+        expect(layout.saddles).toHaveLength(3)
+        expect(findConnectorCrossings(layout)).toEqual([])
+        const hubX = layout.levels.find((level) => level.compositionHash === "hub")!.x
+        expect(layout.saddles.find((saddle) => saddle.channelKey === "ch_a")!.sourceLegX).toBeLessThan(hubX)
+    })
+
+    it("falls back to a spanning tree for a cycle and still keeps every saddle", () => {
+        const states = [state("a", "well", "A"), state("b", "well", "B"), state("c", "well", "C")]
+        const energies = [energy("a", 0), energy("b", 20), energy("c", 40)]
+        const channels = [channel("ab", "a", "b"), channel("bc", "b", "c"), channel("ca", "c", "a")]
+        const barriers = [barrier("ab", 50, 30), barrier("bc", 50, 30), barrier("ca", 70, 110)]
+        const layout = plot(states, energies, channels, barriers)
+        expect(layout.components).toHaveLength(1)
+        expect(layout.components[0].isTree).toBe(false)
+        expect(layout.components[0].usedSpanningTree).toBe(true)
+        expect(layout.saddles).toHaveLength(3)
+    })
+})
+
+describe("computeNetworkPesLayout: captions fit the plot", () => {
+    const LONG = "[H][H] + [N-]=[NH2+]"
+    function longLabelLayout(): NetworkPesPlot {
+        const states = Array.from({ length: 8 }, (_unused, i) => state(`h${i}`, i === 0 ? "well" : "bimolecular", i % 2 === 0 ? LONG : `N=N (E) + [H][H] ${i}`))
+        return plot(states, states.map((st, i) => energy(st.composition_hash, i * 54.4)), [], [])
+    }
+
+    it("keeps the outermost captions inside the viewBox", () => {
+        const layout = longLabelLayout()
+        for (const level of layout.levels) {
+            const half = pesLevelCaptionWidth(level.label, level.energyKjMol) / 2
+            expect(level.x - half).toBeGreaterThanOrEqual(0)
+            expect(level.x + half).toBeLessThanOrEqual(layout.width)
+        }
+    })
+
+    it("leaves adjacent captions room not to overlap", () => {
+        const byX = [...longLabelLayout().levels].sort((a, b) => a.x - b.x)
+        for (let i = 1; i < byX.length; i++) {
+            const needed = pesLevelCaptionWidth(byX[i - 1].label, byX[i - 1].energyKjMol) / 2 + pesLevelCaptionWidth(byX[i].label, byX[i].energyKjMol) / 2
+            expect(byX[i].x - byX[i - 1].x).toBeGreaterThanOrEqual(needed)
+        }
+    })
+
+    it("separates every pair of captions on x or on y", () => {
+        const layout = plot(TREE_STATES, TREE_ENERGIES, TREE_CHANNELS, TREE_BARRIERS)
+        const levels = layout.levels
+        for (let i = 0; i < levels.length; i++) {
+            for (let j = i + 1; j < levels.length; j++) {
+                const needed = (pesLevelCaptionWidth(levels[i].label, levels[i].energyKjMol) + pesLevelCaptionWidth(levels[j].label, levels[j].energyKjMol)) / 2
+                const apartInX = Math.abs(levels[i].x - levels[j].x) >= needed
+                const apartInY = Math.abs(levels[i].y - levels[j].y) >= 40
+                expect(apartInX || apartInY).toBe(true)
+            }
+        }
+    })
+})
