@@ -305,6 +305,7 @@ def test_the_species_list_pages_through_the_browse_with_get_only():
     assert all(m == "GET" and d is None for m, _, d in urls)
     assert urls[0][1].startswith("https://tckdb.example.org/api/v1/scientific/species/browse?")
     assert "offset=2" in urls[1][1]
+    assert all("include_without_data=true" in url for _, url, _ in urls)
 
 
 def test_the_species_list_refuses_a_non_http_base_url():

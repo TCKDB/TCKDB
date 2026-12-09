@@ -363,7 +363,7 @@ def seed_species(db_session, *, browse: bool) -> Seeded:
     species = [make_species(db_session, smiles=s, inchi_key=next_inchi_key("OSP")) for s in _ISOMERS]
     entries = [make_species_entry(db_session, sp) for sp in species]
     skew(db_session, species, ROW_SPECS)
-    url = f"{API}/species/browse?formula=C4H10O" if browse else f"{API}/species/search?formula=C4H10O"
+    url = f"{API}/species/browse?formula=C4H10O&include_without_data=true" if browse else f"{API}/species/search?formula=C4H10O"
     return Seeded(url, species, finder("species_ref"), [(SubmissionRecordType.species_entry, e.id) for e in entries])
 
 
@@ -784,7 +784,7 @@ def test_a_substructure_browse_leads_with_size_and_says_the_request_chose_it(cli
     for sp in (small, mid, large):
         make_species_entry(db_session, sp)
 
-    body = client.get(f"{API}/species/browse?query_smiles=CCO&mode=substructure").json()
+    body = client.get(f"{API}/species/browse?query_smiles=CCO&mode=substructure&include_without_data=true").json()
 
     assert [r["species_ref"] for r in body["records"]] == [small.public_ref, mid.public_ref, large.public_ref]
     assert [k for k, _ in _keys(body["request"]["sort"])] == ["heavy_atom_count", "review_rank", "created_at", "id"]

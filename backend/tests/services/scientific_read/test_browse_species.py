@@ -34,6 +34,12 @@ from tests.services.scientific_read._factories import (
     unique_smiles,
 )
 
+
+def _request(**fields) -> SpeciesBrowseRequest:
+    """A browse request that also lists entries with no data: these tests are about filters and order."""
+    return SpeciesBrowseRequest(include_without_data=True, **fields)
+
+
 # ---------------------------------------------------------------------------
 # The headline feature: no identifier required
 # ---------------------------------------------------------------------------
@@ -54,7 +60,7 @@ def test_browse_with_no_filters_lists_every_created_species(db_session):
     # No species_entry needed: a species with no entries is still a
     # browse candidate, with an empty ``entries`` list on the wire.
 
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
 
     returned_ids = {r.species_id for r in response.records}
     assert ids <= returned_ids
@@ -65,7 +71,7 @@ def test_browse_does_not_raise_missing_identifier(db_session):
     """The 422 ``search_species`` raises for an empty request must not fire here."""
     # No species at all: an empty corpus is a 200 with no records, not an
     # error -- the same "empty result, not a refusal" contract as search.
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
     assert response.pagination.total >= 0  # does not raise
 
 
@@ -88,7 +94,7 @@ def test_species_ref_and_entry_ref_are_bound_to_their_own_record(db_session):
     )
     entry_b = make_species_entry(db_session, species_b)
 
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
 
     record_a = next(r for r in response.records if r.species_id == species_a.id)
     record_b = next(r for r in response.records if r.species_id == species_b.id)
@@ -122,7 +128,7 @@ def test_browse_by_charge_narrows(db_session):
         db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("CHG1"), charge=1
     )
 
-    response = browse_species(db_session, SpeciesBrowseRequest(charge=1))
+    response = browse_species(db_session, _request(charge=1))
 
     returned_ids = {r.species_id for r in response.records}
     assert charged.id in returned_ids
@@ -143,7 +149,7 @@ def test_browse_by_multiplicity_narrows(db_session):
         multiplicity=3,
     )
 
-    response = browse_species(db_session, SpeciesBrowseRequest(multiplicity=3))
+    response = browse_species(db_session, _request(multiplicity=3))
 
     returned_ids = {r.species_id for r in response.records}
     assert triplet.id in returned_ids
@@ -154,7 +160,7 @@ def test_browse_by_formula_narrows_and_is_served_back(db_session):
     water = make_species(db_session, smiles="O", inchi_key=next_inchi_key("BRFORMH2O"))
     make_species(db_session, smiles="C1CC1", inchi_key=next_inchi_key("BRFORMC3H6"))
 
-    response = browse_species(db_session, SpeciesBrowseRequest(formula="H2O"))
+    response = browse_species(db_session, _request(formula="H2O"))
 
     matching = [r for r in response.records if r.species_id == water.id]
     assert len(matching) == 1
@@ -166,7 +172,7 @@ def test_browse_by_formula_nonexistent_returns_empty(db_session):
     make_species(db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("BRFX"))
 
     response = browse_species(
-        db_session, SpeciesBrowseRequest(formula="DOES_NOT_EXIST")
+        db_session, _request(formula="DOES_NOT_EXIST")
     )
 
     assert response.records == []
@@ -205,7 +211,7 @@ def test_elements_filter_narrows_to_species_containing_that_element(db_session):
     )
     ammonia = make_species(db_session, smiles="N", inchi_key=next_inchi_key("BRELNH3"))
 
-    response = browse_species(db_session, SpeciesBrowseRequest(elements="C"))
+    response = browse_species(db_session, _request(elements="C"))
 
     returned_ids = {r.species_id for r in response.records}
     assert methyl.id in returned_ids
@@ -220,7 +226,7 @@ def test_elements_filter_is_case_insensitive(db_session):
         inchi_key=next_inchi_key("BRELCASE"),
     )
 
-    response = browse_species(db_session, SpeciesBrowseRequest(elements="c"))
+    response = browse_species(db_session, _request(elements="c"))
 
     assert methyl.id in {r.species_id for r in response.records}
 
@@ -253,11 +259,11 @@ def test_elem_mode_all_requires_every_element_elem_mode_any_requires_one(db_sess
 
     all_mode = browse_species(
         db_session,
-        SpeciesBrowseRequest(elements="C,N", elem_mode=ElementMatchMode.all),
+        _request(elements="C,N", elem_mode=ElementMatchMode.all),
     )
     any_mode = browse_species(
         db_session,
-        SpeciesBrowseRequest(elements="C,N", elem_mode=ElementMatchMode.any),
+        _request(elements="C,N", elem_mode=ElementMatchMode.any),
     )
 
     all_ids = {r.species_id for r in all_mode.records} & fixture_ids
@@ -273,7 +279,7 @@ def test_elem_mode_all_requires_every_element_elem_mode_any_requires_one(db_sess
 def test_elem_mode_defaults_to_all(db_session):
     ethane = make_species(db_session, smiles="CC", inchi_key=next_inchi_key("BREDEF"))
 
-    response = browse_species(db_session, SpeciesBrowseRequest(elements="C,N"))
+    response = browse_species(db_session, _request(elements="C,N"))
 
     assert ethane.id not in {r.species_id for r in response.records}
 
@@ -293,7 +299,7 @@ def test_max_heavy_atoms_boundary_is_inclusive(db_session):
         db_session, smiles="Cc1ccccc1", inchi_key=next_inchi_key("BRHA7")
     )
 
-    response = browse_species(db_session, SpeciesBrowseRequest(max_heavy_atoms=6))
+    response = browse_species(db_session, _request(max_heavy_atoms=6))
 
     returned_ids = {r.species_id for r in response.records}
     assert benzene.id in returned_ids
@@ -311,7 +317,7 @@ def test_min_heavy_atoms_boundary_is_inclusive(db_session):
         db_session, smiles="Cc1ccccc1", inchi_key=next_inchi_key("BRHAMIN7")
     )
 
-    response = browse_species(db_session, SpeciesBrowseRequest(min_heavy_atoms=7))
+    response = browse_species(db_session, _request(min_heavy_atoms=7))
 
     returned_ids = {r.species_id for r in response.records}
     assert toluene.id in returned_ids
@@ -330,8 +336,8 @@ def test_heavy_atom_count_excludes_implicit_hydrogens_on_bracket_radical(db_sess
         inchi_key=next_inchi_key("BRHACH3"),
     )
 
-    matched = browse_species(db_session, SpeciesBrowseRequest(max_heavy_atoms=1))
-    excluded = browse_species(db_session, SpeciesBrowseRequest(max_heavy_atoms=0))
+    matched = browse_species(db_session, _request(max_heavy_atoms=1))
+    excluded = browse_species(db_session, _request(max_heavy_atoms=0))
 
     assert methyl.id in {r.species_id for r in matched.records}
     assert methyl.id not in {r.species_id for r in excluded.records}
@@ -343,8 +349,8 @@ def test_heavy_atom_count_excludes_explicit_hydrogen_atoms(db_session):
     """
     h2 = make_species(db_session, smiles="[H][H]", inchi_key=next_inchi_key("BRHAH2"))
 
-    zero_or_fewer = browse_species(db_session, SpeciesBrowseRequest(max_heavy_atoms=0))
-    at_least_one = browse_species(db_session, SpeciesBrowseRequest(min_heavy_atoms=1))
+    zero_or_fewer = browse_species(db_session, _request(max_heavy_atoms=0))
+    at_least_one = browse_species(db_session, _request(min_heavy_atoms=1))
 
     assert h2.id in {r.species_id for r in zero_or_fewer.records}
     assert h2.id not in {r.species_id for r in at_least_one.records}
@@ -360,7 +366,7 @@ def test_charged_species_heavy_atom_count_ignores_the_ionic_charge(db_session):
     )
 
     response = browse_species(
-        db_session, SpeciesBrowseRequest(elements="O", max_heavy_atoms=1)
+        db_session, _request(elements="O", max_heavy_atoms=1)
     )
 
     assert hydroxide.id in {r.species_id for r in response.records}
@@ -378,7 +384,7 @@ def test_isotope_labelled_species_matches_the_unlabelled_element(db_session):
         db_session, smiles="[2H]O[2H]", inchi_key=next_inchi_key("BRHAD2O")
     )
 
-    response = browse_species(db_session, SpeciesBrowseRequest(elements="H"))
+    response = browse_species(db_session, _request(elements="H"))
 
     assert heavy_water.id in {r.species_id for r in response.records}
 
@@ -386,7 +392,7 @@ def test_isotope_labelled_species_matches_the_unlabelled_element(db_session):
 def test_unknown_element_symbol_is_rejected_not_silently_empty(db_session):
     """A typo'd symbol must 422, not read as 'the archive holds none of it'."""
     with pytest.raises(ValueError, match="unknown_element_symbol"):
-        browse_species(db_session, SpeciesBrowseRequest(elements="Xx"))
+        browse_species(db_session, _request(elements="Xx"))
 
 
 def test_isotope_token_is_rejected_as_an_unknown_element_symbol(db_session):
@@ -395,7 +401,7 @@ def test_isotope_token_is_rejected_as_an_unknown_element_symbol(db_session):
     unrecognised symbol -- this filter cannot select on isotopes.
     """
     with pytest.raises(ValueError, match="unknown_element_symbol"):
-        browse_species(db_session, SpeciesBrowseRequest(elements="D"))
+        browse_species(db_session, _request(elements="D"))
 
 
 def test_two_letter_symbol_is_not_matched_by_its_one_letter_prefix(db_session):
@@ -419,14 +425,14 @@ def test_two_letter_symbol_is_not_matched_by_its_one_letter_prefix(db_session):
         db_session, smiles="[Na+]", charge=1, inchi_key=next_inchi_key("BRELNA")
     )
 
-    by_carbon = browse_species(db_session, SpeciesBrowseRequest(elements="C"))
-    by_nitrogen = browse_species(db_session, SpeciesBrowseRequest(elements="N"))
+    by_carbon = browse_species(db_session, _request(elements="C"))
+    by_nitrogen = browse_species(db_session, _request(elements="N"))
 
     assert chlorine.id not in {r.species_id for r in by_carbon.records}
     assert sodium.id not in {r.species_id for r in by_nitrogen.records}
     # And the two-letter symbols themselves still match correctly.
-    by_chlorine = browse_species(db_session, SpeciesBrowseRequest(elements="Cl"))
-    by_sodium = browse_species(db_session, SpeciesBrowseRequest(elements="Na"))
+    by_chlorine = browse_species(db_session, _request(elements="Cl"))
+    by_sodium = browse_species(db_session, _request(elements="Na"))
     assert chlorine.id in {r.species_id for r in by_chlorine.records}
     assert sodium.id in {r.species_id for r in by_sodium.records}
 
@@ -445,7 +451,7 @@ def test_dummy_atom_wildcard_is_rejected_not_silently_empty(db_session):
     make_species(db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("BRELWILD"))
 
     with pytest.raises(ValueError, match="unknown_element_symbol"):
-        browse_species(db_session, SpeciesBrowseRequest(elements="*"))
+        browse_species(db_session, _request(elements="*"))
 
 
 def test_too_many_element_symbols_is_rejected(db_session):
@@ -464,7 +470,7 @@ def test_too_many_element_symbols_is_rejected(db_session):
         ]
     )
     with pytest.raises(ValueError, match="too_many_element_symbols"):
-        browse_species(db_session, SpeciesBrowseRequest(elements=too_many))
+        browse_species(db_session, _request(elements=too_many))
 
 
 def test_element_symbols_at_the_cap_are_accepted(db_session):
@@ -475,7 +481,7 @@ def test_element_symbols_at_the_cap_are_accepted(db_session):
         ["C", "H", "N", "O", "S", "Cl", "Br", "F", "P", "I", "Na"][:MAX_ELEMENT_SYMBOLS]
     )
     # Must not raise.
-    browse_species(db_session, SpeciesBrowseRequest(elements=at_cap))
+    browse_species(db_session, _request(elements=at_cap))
 
 
 def test_elements_that_parse_to_nothing_are_not_echoed_as_a_filter(db_session):
@@ -487,7 +493,7 @@ def test_elements_that_parse_to_nothing_are_not_echoed_as_a_filter(db_session):
     "all"}`` on a response that filtered nothing -- a caller reading the
     echo back would believe a filter ran that never touched a single row.
     """
-    response = browse_species(db_session, SpeciesBrowseRequest(elements=" , "))
+    response = browse_species(db_session, _request(elements=" , "))
 
     assert "elements" not in response.request.filter
     assert "elem_mode" not in response.request.filter
@@ -505,7 +511,7 @@ def test_contradictory_heavy_atom_bounds_return_an_honest_empty_set(db_session):
     make_species(db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("BRHACONTRA"))
 
     response = browse_species(
-        db_session, SpeciesBrowseRequest(min_heavy_atoms=5, max_heavy_atoms=2)
+        db_session, _request(min_heavy_atoms=5, max_heavy_atoms=2)
     )
 
     assert response.records == []
@@ -531,7 +537,7 @@ def test_pagination_total_is_the_filtered_count_not_the_corpus_count(db_session)
             db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("BRTOTNOS")
         )
 
-    response = browse_species(db_session, SpeciesBrowseRequest(elements="S", limit=1))
+    response = browse_species(db_session, _request(elements="S", limit=1))
 
     assert response.pagination.total == 2
     assert response.pagination.total != response.pagination.returned
@@ -569,7 +575,7 @@ def test_composition_filter_pagination_is_stable_across_query_plans(db_session):
         )
         resp = browse_species(
             db_session,
-            SpeciesBrowseRequest(limit=limit, offset=offset, elements="C"),
+            _request(limit=limit, offset=offset, elements="C"),
         )
         return [r.species_id for r in resp.records if r.species_id in ids]
 
@@ -615,7 +621,7 @@ def test_default_excludes_rejected_and_deprecated_entries(db_session):
         status=RecordReviewStatus.rejected,
     )
 
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
 
     record = next(r for r in response.records if r.species_id == species.id)
     entry_ids = [e.species_entry_id for e in record.entries]
@@ -636,7 +642,7 @@ def test_include_rejected_surfaces_rejected_entries(db_session):
     )
 
     response = browse_species(
-        db_session, SpeciesBrowseRequest(include_rejected=True)
+        db_session, _request(include_rejected=True)
     )
 
     record = next(r for r in response.records if r.species_id == species.id)
@@ -673,11 +679,11 @@ def test_include_deprecated_surfaces_deprecated_entries(db_session):
         status=RecordReviewStatus.deprecated,
     )
 
-    hidden = browse_species(db_session, SpeciesBrowseRequest())
+    hidden = browse_species(db_session, _request())
     assert species.id not in {r.species_id for r in hidden.records}
 
     shown = browse_species(
-        db_session, SpeciesBrowseRequest(include_deprecated=True)
+        db_session, _request(include_deprecated=True)
     )
     record_shown = next(r for r in shown.records if r.species_id == species.id)
     assert e_deprecated.id in [e.species_entry_id for e in record_shown.entries]
@@ -706,7 +712,7 @@ def test_min_review_status_approved_filters_to_approved(db_session):
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(min_review_status=RecordReviewStatus.approved),
+        _request(min_review_status=RecordReviewStatus.approved),
     )
 
     record = next(r for r in response.records if r.species_id == species.id)
@@ -760,7 +766,7 @@ def test_entry_level_filter_matching_nothing_returns_empty_not_full_corpus(db_se
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(min_review_status=RecordReviewStatus.approved),
+        _request(min_review_status=RecordReviewStatus.approved),
     )
 
     assert response.records == []
@@ -791,7 +797,7 @@ def test_entry_level_filter_drops_only_the_species_it_leaves_empty(db_session):
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(min_review_status=RecordReviewStatus.approved),
+        _request(min_review_status=RecordReviewStatus.approved),
     )
 
     returned_ids = {r.species_id for r in response.records}
@@ -825,7 +831,7 @@ def test_entry_level_filter_total_is_the_visible_species_count_not_the_corpus(
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(min_review_status=RecordReviewStatus.approved),
+        _request(min_review_status=RecordReviewStatus.approved),
     )
 
     assert response.pagination.total == 1
@@ -853,7 +859,7 @@ def test_electronic_state_kind_filter_drops_species_with_no_matching_entry(db_se
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(electronic_state_kind=SpeciesEntryStateKind.excited),
+        _request(electronic_state_kind=SpeciesEntryStateKind.excited),
     )
 
     returned_ids = {r.species_id for r in response.records}
@@ -876,7 +882,7 @@ def test_species_level_filter_alone_still_lists_entryless_species(db_session):
     lonely = make_species(db_session, smiles="O", inchi_key=next_inchi_key("BR277LONE"))
     # No species_entry created for `lonely`.
 
-    response = browse_species(db_session, SpeciesBrowseRequest(formula="H2O"))
+    response = browse_species(db_session, _request(formula="H2O"))
 
     matching = [r for r in response.records if r.species_id == lonely.id]
     assert len(matching) == 1
@@ -901,8 +907,8 @@ def test_widening_flag_does_not_shrink_the_result_set(db_session):
         db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("BR277WIDE")
     )
 
-    default = browse_species(db_session, SpeciesBrowseRequest())
-    widened = browse_species(db_session, SpeciesBrowseRequest(include_rejected=True))
+    default = browse_species(db_session, _request())
+    widened = browse_species(db_session, _request(include_rejected=True))
 
     default_ids = {r.species_id for r in default.records}
     widened_ids = {r.species_id for r in widened.records}
@@ -931,7 +937,7 @@ def test_profile_curated_is_not_reachable_at_the_service_layer_by_default(db_ses
     )
     make_species_entry(db_session, species)  # not_reviewed
 
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
 
     assert species.id in {r.species_id for r in response.records}
 
@@ -944,7 +950,7 @@ def test_profile_curated_is_not_reachable_at_the_service_layer_by_default(db_ses
 def test_pagination_default_limit(db_session):
     make_species(db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("BRPAG"))
 
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
 
     assert response.pagination.offset == 0
     assert response.pagination.limit == 50
@@ -962,7 +968,7 @@ def test_pagination_total_is_the_true_corpus_count_not_the_page_size(db_session)
             db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("BRTOT")
         )
 
-    response = browse_species(db_session, SpeciesBrowseRequest(limit=2))
+    response = browse_species(db_session, _request(limit=2))
 
     assert len(response.records) == 2
     assert response.pagination.returned == 2
@@ -995,8 +1001,8 @@ def test_review_summary_is_computed_before_paging(db_session):
             status=RecordReviewStatus.approved,
         )
 
-    small_page = browse_species(db_session, SpeciesBrowseRequest(limit=2))
-    large_page = browse_species(db_session, SpeciesBrowseRequest(limit=200))
+    small_page = browse_species(db_session, _request(limit=2))
+    large_page = browse_species(db_session, _request(limit=200))
 
     assert small_page.review_summary == large_page.review_summary
     assert small_page.review_summary.approved >= 5
@@ -1045,7 +1051,7 @@ def test_pagination_is_stable_even_across_different_query_plans(db_session):
             text(f"SET LOCAL enable_hashagg = {'off' if force_groupagg else 'on'}")
         )
         resp = browse_species(
-            db_session, SpeciesBrowseRequest(limit=limit, offset=offset)
+            db_session, _request(limit=limit, offset=offset)
         )
         return [r.species_id for r in resp.records if r.species_id in ids]
 
@@ -1071,8 +1077,8 @@ def test_pagination_is_stable_even_across_different_query_plans(db_session):
 def test_sort_is_deterministic_across_two_calls(db_session):
     make_species(db_session, smiles=unique_smiles(), inchi_key=next_inchi_key("BRSORT"))
 
-    r1 = browse_species(db_session, SpeciesBrowseRequest())
-    r2 = browse_species(db_session, SpeciesBrowseRequest())
+    r1 = browse_species(db_session, _request())
+    r2 = browse_species(db_session, _request())
 
     assert r1.model_dump() == r2.model_dump()
 
@@ -1084,22 +1090,22 @@ def test_sort_is_deterministic_across_two_calls(db_session):
 
 def test_client_supplied_sort_rejected(db_session):
     with pytest.raises(ValueError, match="client_sort_not_supported"):
-        browse_species(db_session, SpeciesBrowseRequest(sort="anything"))
+        browse_species(db_session, _request(sort="anything"))
 
 
 def test_unknown_include_token_rejected(db_session):
     with pytest.raises(ValueError, match="unknown_include_token"):
-        browse_species(db_session, SpeciesBrowseRequest(include=["banana"]))
+        browse_species(db_session, _request(include=["banana"]))
 
 
 def test_limit_above_the_cap_is_rejected(db_session):
     with pytest.raises(ValueError, match="limit_too_large"):
-        browse_species(db_session, SpeciesBrowseRequest(limit=999))
+        browse_species(db_session, _request(limit=999))
 
 
 def test_a_malformed_limit_is_still_invalid_pagination(db_session):
     with pytest.raises(ValueError, match="invalid_pagination"):
-        browse_species(db_session, SpeciesBrowseRequest(limit=0))
+        browse_species(db_session, _request(limit=0))
 
 
 # ---------------------------------------------------------------------------
@@ -1114,7 +1120,7 @@ def test_availability_reports_thermo_when_attached(db_session):
     entry = make_species_entry(db_session, species)
     make_thermo_scalar(db_session, species_entry=entry)
 
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
 
     record = next(r for r in response.records if r.species_id == species.id)
     avail = record.entries[0].availability
@@ -1138,7 +1144,7 @@ def test_section_id_tokens_are_refused_on_browse(db_session, token):
     asserted the behaviour this endpoint now deliberately refuses.
     """
     with pytest.raises(ValueError, match="unknown_include_token"):
-        browse_species(db_session, SpeciesBrowseRequest(include=[token]))
+        browse_species(db_session, _request(include=[token]))
 
 
 def test_section_summaries_are_absent_even_when_the_data_exists(db_session):
@@ -1157,7 +1163,7 @@ def test_section_summaries_are_absent_even_when_the_data_exists(db_session):
     entry = make_species_entry(db_session, species)
     make_thermo_scalar(db_session, species_entry=entry)
 
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
 
     record = next(r for r in response.records if r.species_id == species.id)
     entry_record = record.entries[0]
@@ -1266,7 +1272,7 @@ def test_record_shape_is_metadata_only(db_session):
         status=RecordReviewStatus.approved,
     )
 
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
     record = next(r for r in response.records if r.species_id == species.id)
 
     assert set(record.model_dump().keys()) == _SPECIES_RECORD_FIELDS
@@ -1337,7 +1343,7 @@ def test_structure_filter_absent_by_default(db_session):
     invisible to that test (it never sets mode at all)."""
     _, entry = _make_real_species(db_session, "CCO")
 
-    response = browse_species(db_session, SpeciesBrowseRequest())
+    response = browse_species(db_session, _request())
 
     returned_ids = {r.species_id for r in response.records}
     assert entry.species_id in returned_ids
@@ -1349,7 +1355,7 @@ def test_structure_filter_substructure_by_smiles_narrows(db_session):
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(query_smiles="CCO", mode="substructure"),
+        _request(query_smiles="CCO", mode="substructure"),
     )
 
     returned_ids = {r.species_id for r in response.records}
@@ -1363,7 +1369,7 @@ def test_structure_filter_substructure_by_smarts_narrows(db_session):
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(query_smarts="[#6]O", mode="substructure"),
+        _request(query_smarts="[#6]O", mode="substructure"),
     )
 
     returned_ids = {r.species_id for r in response.records}
@@ -1377,7 +1383,7 @@ def test_structure_filter_similarity_self_match(db_session):
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(
+        _request(
             query_smiles="CCO", mode="similarity", similarity_threshold=0.95
         ),
     )
@@ -1393,7 +1399,7 @@ def test_structure_filter_exact_by_smiles_matches_inchi_key(db_session):
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(query_smiles="CCO", mode="exact"),
+        _request(query_smiles="CCO", mode="exact"),
     )
 
     returned_ids = {r.species_id for r in response.records}
@@ -1415,7 +1421,7 @@ def test_structure_filter_composes_with_charge_in_one_query(db_session):
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(
+        _request(
             charge=1, query_smiles="CCO", mode="substructure"
         ),
     )
@@ -1433,7 +1439,7 @@ def test_structure_filter_both_query_fields_raises_multiple_structure_queries(
     with pytest.raises(Exception) as excinfo:
         browse_species(
             db_session,
-            SpeciesBrowseRequest(query_smiles="CCO", query_smarts="[#6]O"),
+            _request(query_smiles="CCO", query_smarts="[#6]O"),
         )
     assert "multiple_structure_queries" in str(excinfo.value)
 
@@ -1442,7 +1448,7 @@ def test_structure_filter_smarts_under_similarity_is_invalid(db_session):
     with pytest.raises(Exception) as excinfo:
         browse_species(
             db_session,
-            SpeciesBrowseRequest(query_smarts="[#6]O", mode="similarity"),
+            _request(query_smarts="[#6]O", mode="similarity"),
         )
     assert "invalid_structure_query" in str(excinfo.value)
 
@@ -1451,7 +1457,7 @@ def test_structure_filter_unparseable_smarts_is_invalid(db_session):
     with pytest.raises(Exception) as excinfo:
         browse_species(
             db_session,
-            SpeciesBrowseRequest(query_smarts="not a smarts(((", mode="substructure"),
+            _request(query_smarts="not a smarts(((", mode="substructure"),
         )
     assert "invalid_structure_query" in str(excinfo.value)
 
@@ -1460,7 +1466,7 @@ def test_structure_filter_unparseable_smiles_is_invalid(db_session):
     with pytest.raises(Exception) as excinfo:
         browse_species(
             db_session,
-            SpeciesBrowseRequest(query_smiles="not-a-smiles(((", mode="substructure"),
+            _request(query_smiles="not-a-smiles(((", mode="substructure"),
         )
     assert "invalid_structure_query" in str(excinfo.value)
 
@@ -1470,7 +1476,7 @@ def test_structure_filter_echoed_in_request_filter(db_session):
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(query_smiles="CCO", mode="substructure"),
+        _request(query_smiles="CCO", mode="substructure"),
     )
 
     assert response.request.filter["query_smiles"] == "CCO"
@@ -1485,7 +1491,7 @@ def test_structure_filter_similarity_threshold_echoed_only_in_similarity_mode(
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(query_smiles="CCO", mode="similarity"),
+        _request(query_smiles="CCO", mode="similarity"),
     )
 
     # Omitted similarity_threshold still echoes the effective default.
@@ -1515,7 +1521,7 @@ def test_structure_filter_substructure_orders_smallest_match_first(db_session):
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(query_smiles="CO", mode="substructure", limit=200),
+        _request(query_smiles="CO", mode="substructure", limit=200),
     )
 
     ours = {methanol.id, ethanol.id, propanol.id, butanol.id}
@@ -1533,7 +1539,7 @@ def test_structure_filter_similarity_also_orders_smallest_match_first(db_session
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(
+        _request(
             query_smiles="CO", mode="similarity", similarity_threshold=0.1, limit=200
         ),
     )
@@ -1575,7 +1581,7 @@ def test_structure_filter_size_ties_are_stable_across_repeated_requests(db_sessi
         )
         response = browse_species(
             db_session,
-            SpeciesBrowseRequest(query_smiles="CO", mode="substructure", limit=200),
+            _request(query_smiles="CO", mode="substructure", limit=200),
         )
         return [r.species_id for r in response.records if r.species_id in tied_ids]
 
@@ -1621,7 +1627,7 @@ def test_structure_filter_size_sort_pagination_has_no_duplicates_or_gaps(db_sess
         )
         response = browse_species(
             db_session,
-            SpeciesBrowseRequest(
+            _request(
                 query_smiles="CO", mode="substructure", offset=offset, limit=limit
             ),
         )
@@ -1649,7 +1655,7 @@ def test_no_structure_filter_leaves_the_default_order_unchanged(db_session):
         db_session, "CCCCCCCCCCO"
     )  # 11 heavy atoms, created second
 
-    response = browse_species(db_session, SpeciesBrowseRequest(limit=200))
+    response = browse_species(db_session, _request(limit=200))
 
     returned_ids = [
         r.species_id for r in response.records if r.species_id in (small.id, large.id)
@@ -1672,7 +1678,7 @@ def test_structure_filter_exact_mode_can_return_multiple_species_unsized(db_sess
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(query_smiles="[CH2]", mode="exact", limit=200),
+        _request(query_smiles="[CH2]", mode="exact", limit=200),
     )
 
     returned_ids = [
@@ -1711,7 +1717,7 @@ def test_structure_filter_size_sort_keeps_unparseable_smiles_species_visible(
 
     response = browse_species(
         db_session,
-        SpeciesBrowseRequest(query_smiles="CO", mode="substructure", limit=200),
+        _request(query_smiles="CO", mode="substructure", limit=200),
     )
 
     ours = {garbled.id, ethanol.id}
@@ -1753,7 +1759,7 @@ def test_structure_filter_size_sort_keeps_id_as_the_final_tiebreak(db_session):
     try:
         browse_species(
             db_session,
-            SpeciesBrowseRequest(query_smiles="CO", mode="substructure"),
+            _request(query_smiles="CO", mode="substructure"),
         )
     finally:
         event.remove(bind, "before_cursor_execute", _capture)

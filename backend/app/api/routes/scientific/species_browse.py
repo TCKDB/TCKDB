@@ -183,6 +183,13 @@ def species_browse(
     min_review_status: RecordReviewStatus | None = Query(None),
     include_rejected: bool = Query(False),
     include_deprecated: bool = Query(False),
+    include_without_data: bool = Query(
+        False,
+        description=(
+            "List species entries that hold no data: no calculation, conformer group, thermo, statmech or transport "
+            "record. Left out by default; request.without_data counts them."
+        ),
+    ),
     sort: str | None = Query(None),
     include: list[str] | None = Query(None),
     offset: int = Query(0, ge=0, description=OFFSET_DESCRIPTION),
@@ -240,6 +247,7 @@ def species_browse(
         min_review_status=min_review_status,
         include_rejected=include_rejected,
         include_deprecated=include_deprecated,
+        include_without_data=include_without_data,
         sort=sort,
         include=parse_include(include),
         offset=offset,
