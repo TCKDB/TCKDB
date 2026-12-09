@@ -33,6 +33,16 @@ function record(overrides: Partial<SpeciesBrowseRecord> = {}): SpeciesBrowseReco
     } as SpeciesBrowseRecord
 }
 
+describe("SpeciesBrowseRow: the name", () => {
+    it("titles the row by the SMILES alone, linked to the molecule, with no formula", () => {
+        renderRow(record())
+        const title = document.querySelector(".browse-row-title") as HTMLElement
+        expect(title).toHaveTextContent(/^\[CH3\]$/)
+        expect(title).toHaveAttribute("href", "/species/spc_one")
+        expect(title.querySelector("sub")).toBeNull()
+    })
+})
+
 // Design-system adoption: the row's box
 // (padding/border/radius/background) comes from the shared `.card`
 // primitive, and the ref renders through the shared `.data` step instead of

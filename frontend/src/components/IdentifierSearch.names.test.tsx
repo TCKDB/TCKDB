@@ -158,11 +158,13 @@ describe("the suggestion list", () => {
         expect(screen.getAllByRole("option")).toHaveLength(2)
     })
 
-    it("shows the name, then the formula, and a PubChem note only on an imported name", async () => {
+    it("shows the name, then the SMILES, and a PubChem note only on an imported name", async () => {
         await open()
         const [imported, curated] = screen.getAllByRole("option")
-        expect(imported).toHaveTextContent(/^Water.*H2O.*from PubChem$/)
-        expect(curated).toHaveTextContent(/^Water vapour.*H2O$/)
+        expect(imported).toHaveTextContent(/^Water\s*·\s*O\s*from PubChem$/)
+        expect(curated).toHaveTextContent(/^Water vapour\s*·\s*O$/)
+        expect(imported).not.toHaveTextContent("H2O")
+        expect(imported.querySelector("sub")).toBeNull()
         expect(curated).not.toHaveTextContent("PubChem")
     })
 

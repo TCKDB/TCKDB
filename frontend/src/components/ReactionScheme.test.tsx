@@ -11,7 +11,7 @@ const participant = (ref: string, formula: string | null, smiles: string, index:
 })
 
 describe("ReactionScheme", () => {
-    it("spells out formulas, plus signs and the sign between the sides for a screen reader, with coefficients", () => {
+    it("spells out SMILES, plus signs and the sign between the sides for a screen reader, with coefficients", () => {
         render(
             <MemoryRouter>
                 <ReactionScheme
@@ -20,19 +20,38 @@ describe("ReactionScheme", () => {
                 />
             </MemoryRouter>,
         )
-        expect(screen.getByRole("group", { name: "2 NH2 equals N2H4" })).toBeInTheDocument()
+        expect(screen.getByRole("group", { name: "2 [NH2] equals NN" })).toBeInTheDocument()
         expect(document.querySelector(".reaction-scheme-arrow")?.textContent).toBe("=")
+        expect(document.querySelector(".reaction-scheme sub")).toBeNull()
     })
 
-    it("says reacts reversibly with for a reversible rate and falls back to the SMILES without a formula", () => {
+    it("says reacts reversibly with for a reversible rate, naming each molecule once by its SMILES", () => {
         render(
             <MemoryRouter>
                 <ReactionScheme reactants={[participant("spe_a", null, "[OH]", 0)]} products={[participant("spe_b", "H2O", "O", 0)]} arrow="reversible" />
             </MemoryRouter>,
         )
-        const scheme = screen.getByRole("group", { name: "[OH] reacts reversibly with H2O" })
+        const scheme = screen.getByRole("group", { name: "[OH] reacts reversibly with O" })
+        expect(Array.from(scheme.querySelectorAll("a")).map((link) => link.textContent)).toEqual(["[OH]", "O"])
         expect(within(scheme).getAllByRole("link")).toHaveLength(2)
         expect(within(scheme).getByRole("link", { name: /\[OH\]/ })).toHaveAttribute("href", "/species-entries/spe_a")
+    })
+})
+
+describe("ReactionScheme: names", () => {
+    it("names a reaction whose participants share no formula by SMILES as well", () => {
+        render(
+            <MemoryRouter>
+                <ReactionScheme
+                    reactants={[participant("spe_a", "CH4", "C", 0), participant("spe_b", "HO", "[OH]", 1)]}
+                    products={[participant("spe_c", "CH3", "[CH3]", 0), participant("spe_d", "H2O", "O", 1)]}
+                />
+            </MemoryRouter>,
+        )
+        const scheme = screen.getByRole("group", { name: "C plus [OH] equals [CH3] plus O" })
+        expect(scheme.querySelector("sub")).toBeNull()
+        expect(scheme.textContent).not.toContain("CH4")
+        expect(scheme.querySelector(".reaction-scheme-smiles")).toBeNull()
     })
 })
 

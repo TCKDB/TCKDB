@@ -34,11 +34,11 @@ describe("ReactionEquation", () => {
         const reactantLink = container.querySelector('a[href="/species-entries/spe_reactant"]')!
         const productLink = container.querySelector('a[href="/species-entries/spe_product"]')!
         expect(reactantLink.textContent).not.toBe(productLink.textContent)
-        expect(reactantLink.textContent).toBe("[CH2]SO (CH3OS)")
-        expect(productLink.textContent).toBe("OC[S] (CH3OS)")
+        expect(reactantLink.textContent).toBe("[CH2]SO")
+        expect(productLink.textContent).toBe("OC[S]")
     })
 
-    it("leads with SMILES in a data-face code element, formula (subscripted) following in parentheses", () => {
+    it("names every participant by its SMILES in a data-face code element, with no formula and no subscript", () => {
         const { container } = renderEquation(
             [participant({ species_entry_ref: "spe_a", smiles: "O", formula: "H2O", participant_index: 0 })],
             [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
@@ -47,8 +47,9 @@ describe("ReactionEquation", () => {
         const code = link.querySelector("code.data")
         expect(code).not.toBeNull()
         expect(code!.textContent).toBe("O")
-        expect(link.querySelector("sub")?.textContent).toBe("2")
-        expect(link.textContent).toBe("O (H2O)")
+        expect(link.querySelector("sub")).toBeNull()
+        expect(link.textContent).toBe("O")
+        expect(container.querySelector(".species-face-formula")).toBeNull()
     })
 
     // Formula absent -> the participant's SMILES
@@ -101,7 +102,7 @@ describe("ReactionEquation", () => {
             [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
         )
         const link = container.querySelector('a[href="/species-entries/spe_a"]')!
-        expect(link.querySelector("sub")?.textContent).toBe("2")
+        expect(link.textContent).toBe("N=N")
         expect(container.innerHTML).not.toContain("DEPOSITOR_SENTINEL")
         expect(container.textContent).not.toContain("enantiomer")
     })
@@ -144,7 +145,7 @@ describe("ReactionEquation", () => {
 // by every other test in this file, which never passes the prop and
 // still asserts `a[href="/species-entries/..."]` exists.
 describe("ReactionEquation: linkParticipants opt-out", () => {
-    it("linkParticipants=false: renders no <a> element at all, SMILES/formula/subscripts still present", () => {
+    it("linkParticipants=false: renders no <a> element at all, the SMILES still present", () => {
         const { container } = render(
             <MemoryRouter>
                 <p>
@@ -157,9 +158,8 @@ describe("ReactionEquation: linkParticipants opt-out", () => {
             </MemoryRouter>,
         )
         expect(container.querySelector("a")).toBeNull()
-        expect(container.querySelector("sub")?.textContent).toBe("2")
-        expect(container.textContent).toContain("O (H2O)")
-        expect(container.textContent).toContain("C (CH4)")
+        expect(container.querySelector("sub")).toBeNull()
+        expect(container.textContent).toBe("O = C")
     })
 
     // Same collision the linked test above guards, without the per-
@@ -177,8 +177,9 @@ describe("ReactionEquation: linkParticipants opt-out", () => {
                 </p>
             </MemoryRouter>,
         )
-        expect(container.textContent).toContain("[CH2]SO (CH3OS)")
-        expect(container.textContent).toContain("OC[S] (CH3OS)")
+        expect(container.textContent).toContain("[CH2]SO")
+        expect(container.textContent).toContain("OC[S]")
+        expect(container.textContent).not.toContain("CH3OS")
     })
 
     it("linkParticipants=false: the SMILES fallback still renders as plain text", () => {

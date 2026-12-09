@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildEquationSides, equationNeedsStructure, equationText, type EquationParticipantInput } from "./reactionEquation"
+import { buildEquationSides, equationText, schemeAriaLabel, type EquationParticipantInput } from "./reactionEquation"
 
 function participant(overrides: Partial<EquationParticipantInput> & Pick<EquationParticipantInput, "species_entry_ref" | "smiles" | "participant_index">): EquationParticipantInput {
     return { stoichiometry: 1, ...overrides }
@@ -11,8 +11,8 @@ describe("buildEquationSides", () => {
             [participant({ species_entry_ref: "spe_a", smiles: "O", formula: "H2O", participant_index: 0 })],
             [participant({ species_entry_ref: "spe_b", smiles: "C", formula: "CH4", participant_index: 0 })],
         )
-        expect(sides.reactants).toEqual([{ speciesEntryRef: "spe_a", chips: [], smiles: "O", formula: "H2O", coefficient: 1 }])
-        expect(sides.products).toEqual([{ speciesEntryRef: "spe_b", chips: [], smiles: "C", formula: "CH4", coefficient: 1 }])
+        expect(sides.reactants).toEqual([{ speciesEntryRef: "spe_a", chips: [], smiles: "O", coefficient: 1 }])
+        expect(sides.products).toEqual([{ speciesEntryRef: "spe_b", chips: [], smiles: "C", coefficient: 1 }])
     })
 
     // `[NH2] + [NH2] <=> NN` -- two SEPARATE
@@ -31,7 +31,7 @@ describe("buildEquationSides", () => {
         )
         expect(sides.reactants).toHaveLength(1)
         expect(sides.reactants[0]).toMatchObject({ speciesEntryRef: "spe_nh2", coefficient: 2 })
-        expect(sides.products).toEqual([{ speciesEntryRef: "spe_nn", chips: [], smiles: "NN", formula: "H4N2", coefficient: 1 }])
+        expect(sides.products).toEqual([{ speciesEntryRef: "spe_nn", chips: [], smiles: "NN", coefficient: 1 }])
     })
 
     it("a single row already carrying stoichiometry 2 collapses to the same shape trivially", () => {
@@ -77,12 +77,13 @@ describe("buildEquationSides", () => {
         expect(sides.reactants).toHaveLength(2)
     })
 
-    it("carries a null formula through and drops species_entry_label", () => {
+    it("carries no formula and drops species_entry_label", () => {
         const sides = buildEquationSides(
             [participant({ species_entry_ref: "spe_a", smiles: "N=N", formula: null, species_entry_label: "Z", participant_index: 0 })],
             [],
         )
-        expect(sides.reactants[0]).toMatchObject({ formula: null, smiles: "N=N" })
+        expect(sides.reactants[0]).toMatchObject({ smiles: "N=N" })
+        expect(sides.reactants[0]).not.toHaveProperty("formula")
         expect(sides.reactants[0]).not.toHaveProperty("speciesEntryLabel")
         expect(sides.reactants[0].chips).toEqual([])
     })
@@ -102,36 +103,32 @@ describe("buildEquationSides", () => {
 })
 
 describe("equationText", () => {
-    it("writes formulas with coefficients, falling back to SMILES; an entry's sides are joined by =, a rate's by its arrow", () => {
+    it("writes SMILES with coefficients; an entry's sides are joined by =, a rate's by its arrow", () => {
         const reactants = [
             participant({ species_entry_ref: "spe_a", smiles: "[NH2]", formula: "NH2", participant_index: 0 }),
             participant({ species_entry_ref: "spe_a", smiles: "[NH2]", formula: "NH2", participant_index: 1 }),
         ]
         const products = [participant({ species_entry_ref: "spe_b", smiles: "NN", participant_index: 0 })]
-        expect(equationText(reactants, products)).toBe("2 NH2 = NN")
-        expect(equationText(reactants, products, "reversible")).toBe("2 NH2 ⇌ NN")
-        expect(equationText(reactants, products, "one_way")).toBe("2 NH2 → NN")
+        expect(equationText(reactants, products)).toBe("2 [NH2] = NN")
+        expect(equationText(reactants, products, "reversible")).toBe("2 [NH2] ⇌ NN")
+        expect(equationText(reactants, products, "one_way")).toBe("2 [NH2] → NN")
+    })
+
+    it("never names a participant by its formula, even when no two share one", () => {
+        const text = equationText(
+            [participant({ species_entry_ref: "a", smiles: "C", formula: "CH4", participant_index: 0 }), participant({ species_entry_ref: "b", smiles: "[OH]", formula: "HO", participant_index: 1 })],
+            [participant({ species_entry_ref: "c", smiles: "[CH3]", formula: "CH3", participant_index: 0 }), participant({ species_entry_ref: "d", smiles: "O", formula: "H2O", participant_index: 1 })],
+        )
+        expect(text).toBe("C + [OH] = [CH3] + O")
     })
 })
 
-describe("equationNeedsStructure", () => {
-    const p = (ref: string, formula: string | null, smiles: string, index = 0) => ({ species_entry_ref: ref, formula, smiles, stoichiometry: 1, participant_index: index })
-    it("is false when formulas tell every participant apart", () => {
-        expect(equationNeedsStructure([p("a", "CH4", "C"), p("b", "HO", "[OH]", 1)], [p("c", "CH3", "[CH3]"), p("d", "H2O", "O", 1)])).toBe(false)
-    })
-    it("is true when two distinct entries share a formula", () => {
-        expect(equationNeedsStructure([p("a", "C4H8", "C/C=C\\C")], [p("b", "C4H8", "C/C=C/C")])).toBe(true)
-    })
-    it("is true when only the shared-formula rule fires: ethanol and OH give dimethyl ether and water", () => {
-        expect(equationNeedsStructure([p("a", "C2H6O", "CCO"), p("b", "HO", "[OH]", 1)], [p("c", "C2H6O", "COC"), p("d", "H2O", "O", 1)])).toBe(true)
-    })
-    it("is true when two isomers sit on the same side", () => {
-        expect(equationNeedsStructure([p("a", "C2H6O", "CCO"), p("b", "C2H6O", "COC", 1)], [p("c", "C2H4", "C=C"), p("d", "H2O", "O", 1)])).toBe(true)
-    })
-    it("is true when both sides read the same, even for one entry", () => {
-        expect(equationNeedsStructure([p("a", "H2O", "O")], [p("a", "H2O", "O")])).toBe(true)
-    })
-    it("does not call a repeated occurrence of one entry ambiguous", () => {
-        expect(equationNeedsStructure([p("a", "NH2", "[NH2]"), p("a", "NH2", "[NH2]", 1)], [p("b", "N2H4", "NN")])).toBe(false)
+describe("schemeAriaLabel", () => {
+    it("reads the SMILES, with plus between molecules and the sign in words", () => {
+        const sides = buildEquationSides(
+            [participant({ species_entry_ref: "a", smiles: "C", formula: "CH4", participant_index: 0 }), participant({ species_entry_ref: "b", smiles: "[OH]", formula: "HO", participant_index: 1 })],
+            [participant({ species_entry_ref: "c", smiles: "O", formula: "H2O", participant_index: 0 })],
+        )
+        expect(schemeAriaLabel(sides.reactants, sides.products, "one_way")).toBe("C plus [OH] reacts to form O")
     })
 })

@@ -73,4 +73,11 @@ describe("reactionEntryNodes", () => {
         expect(nodes).toHaveLength(3)
         for (const node of nodes) expect(node.to, node.id).not.toBeNull()
     })
+
+    it("labels a participant by its SMILES", () => {
+        const nodes = reactionEntryNodes({
+            reactionRef: null, reactants: [{ entryRef: "spe_1", smiles: "C" }], products: [{ entryRef: "spe_2", smiles: "[CH3]" }],
+        })
+        expect(nodes.map((node) => node.label)).toEqual(["C", "[CH3]"])
+    })
 })

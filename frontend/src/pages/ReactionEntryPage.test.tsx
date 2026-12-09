@@ -819,15 +819,13 @@ describe("ReactionEntryPage -- Participants table: the reference has its own col
         expect(table.textContent).not.toContain("spe_water")
     })
 
-    // SMILES-leads-formula-in-brackets:
-    // the Species cell renders "O (H2O)", not a bare formula that two
-    // different structures sharing a formula could render identically.
-    it("the Species cell leads with SMILES and brackets the formula after it", async () => {
+    // The Species cell names the molecule by its SMILES alone.
+    it("the Species cell shows the SMILES and no formula", async () => {
         handleFull(mockFull())
         const { container } = page()
         await screen.findAllByText("Model kind")
         const link = container.querySelector('td[data-label="Species"] a[href="/species-entries/spe_water"]')
-        expect(link?.textContent).toBe("O (H2O)")
+        expect(link?.textContent).toBe("O")
     })
 
     it("tells a Z-to-E isomerisation apart from the structured facets, and never from the joined species_entry_label", async () => {
@@ -1303,7 +1301,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
     it("the entry states no reversibility: no Reversible fact in its header and = in its title", async () => {
         handleFull(mockFull())
         page()
-        const title = await screen.findByRole("heading", { level: 1, name: /H2O/ })
+        const title = await screen.findByRole("heading", { level: 1, name: /\[CH3\]/ })
         expect(title.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
         expect(title.textContent).not.toMatch(/[⇌→]/)
         const header = document.querySelector(".record-identity-facts") as HTMLElement
@@ -1314,7 +1312,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         const base = mockFull()
         handleFull({ ...base, reaction_entry: { ...base.reaction_entry, family: null, depositor_supplied: { reaction_family: "My Own family", reaction_family_source_note: "named in our group notes" } } })
         page()
-        const title = await screen.findByRole("heading", { level: 1, name: /H2O/ })
+        const title = await screen.findByRole("heading", { level: 1, name: /\[CH3\]/ })
         const header = title.closest("header") as HTMLElement
         expect(header.querySelector(".record-lede")).toHaveTextContent("Family stated by the depositor, 1 rate record and 1 transition-state entry.")
         expect(header.textContent).not.toMatch(/No family recorded|not recorded/)
@@ -1332,7 +1330,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         page()
         await screen.findAllByText("Model kind")
         const card = document.getElementById("kinetics-kin_test1") as HTMLElement
-        expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("H2O + CH3 → CH4 + HO")
+        expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("O + [CH3] → C + [OH]")
         expect(fact(card, "Rate of").querySelector('[aria-label="reacts to form"]')?.textContent).toBe("→")
         expect(card.textContent).not.toContain("⇌")
         expect(fact(card, "Direction")).toHaveTextContent("Forward, as this entry is written")
@@ -1347,7 +1345,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         page()
         await screen.findAllByText("Model kind")
         const card = document.getElementById("kinetics-kin_test1") as HTMLElement
-        expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("CH4 + HO → H2O + CH3")
+        expect(fact(card, "Rate of").textContent?.replaceAll("\u00a0", " ")).toBe("C + [OH] → O + [CH3]")
         expect(fact(card, "Direction")).toHaveTextContent("Reverse, opposite to how this entry is written")
         expect(fact(card, "Reversible")).toHaveTextContent("No")
     })
@@ -1370,7 +1368,7 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         handleFull(mockFull())
         page()
         await screen.findAllByText("Model kind")
-        const scheme = screen.getByRole("group", { name: "H2O plus CH3 equals CH4 plus HO" })
+        const scheme = screen.getByRole("group", { name: "O plus [CH3] equals C plus [OH]" })
         expect(within(scheme).getAllByRole("link")).toHaveLength(4)
     })
 
@@ -1471,15 +1469,17 @@ describe("ReactionEntryPage -- the energy hill, the scheme and the numbers", () 
         expect(section.textContent).not.toContain("modified_arrhenius")
     })
 
-    it("reads the title as formulas when they tell the participants apart", async () => {
+    it("reads the title as SMILES, with no formula, even when no two participants share one", async () => {
         handleFull(mockFull())
         page()
         const h1 = await screen.findByRole("heading", { level: 1, name: /^(?!Loading )/ })
         await screen.findAllByText("Model kind")
-        expect(h1.textContent).not.toMatch(/\[CH3\]|\[OH\]/)
+        expect(h1.textContent?.replaceAll("\u00a0", " ")).toBe("O + [CH3] = C + [OH]")
+        expect(h1.querySelector("sub")).toBeNull()
+        expect(document.title).toBe("O + [CH3] = C + [OH] · Reaction entry · TCKDB")
     })
 
-    it("adds SMILES to the title when two entries share a formula", async () => {
+    it("names two isomers of one formula in the title by their SMILES", async () => {
         const base = mockFull()
         handleFull(mockFull({ species: {
             reactants: [{ ...base.species.reactants[0], species_entry_ref: "spe_z", smiles: "C/C=C\\C", formula: "C4H8" }],

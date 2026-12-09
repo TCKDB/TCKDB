@@ -8,12 +8,11 @@ afterEach(() => cleanup())
 
 /**
  * The "Species entry" fact never renders `species_entry_label` ALONE as
- * the link text (a bare "R", no context): link text is `SpeciesFace` (SMILES leads,
- * formula follows in parentheses), with the label (expanded via
- * `stereoChip`) appended when present, and the words "Species entry"
- * when there is neither SMILES nor formula.
+ * the link text (a bare "R", no context): link text is `SpeciesFace` (the
+ * SMILES), with the structured facet chips appended when present, and the
+ * words "Species entry" when there is no SMILES.
  */
-function renderLink(props: { speciesEntryRef: string; smiles?: string | null; formula?: string | null; speciesEntryLabel?: string | null }) {
+function renderLink(props: { speciesEntryRef: string; smiles?: string | null; speciesEntryLabel?: string | null }) {
     return render(
         <MemoryRouter>
             <SpeciesEntryLink {...props} />
@@ -22,30 +21,27 @@ function renderLink(props: { speciesEntryRef: string; smiles?: string | null; fo
 }
 
 describe("SpeciesEntryLink", () => {
-    it("link text leads with SMILES, formula (subscripted like every other formula on the app) following in parentheses, when there is no label", () => {
-        const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: "CC1=CC=CC=C1", formula: "C9H9" })
+    it("link text is the SMILES in a data-face code element, with no formula", () => {
+        const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: "CC1=CC=CC=C1" })
         const link = container.querySelector("a")
         expect(link).not.toBeNull()
         expect(link!.getAttribute("href")).toBe("/species-entries/se_abc123")
-        expect(link!.textContent).toBe("CC1=CC=CC=C1 (C9H9)")
-        expect(link!.querySelector("sub")?.textContent).toBe("9")
+        expect(link!.textContent).toBe("CC1=CC=CC=C1")
+        expect(link!.querySelector("sub")).toBeNull()
         expect(link!.querySelector("code.data")?.textContent).toBe("CC1=CC=CC=C1")
     })
 
-    // The distinguishing case:
-    // two DIFFERENT species entries (sharing a formula) must render
-    // different link text.
-    it("two species entries sharing a formula render different link text ([CH2]SO vs OC[S])", () => {
-        const reactant = renderLink({ speciesEntryRef: "se_reactant", smiles: "[CH2]SO", formula: "CH3OS" })
+    it("two species entries of one formula render different link text ([CH2]SO vs OC[S])", () => {
+        const reactant = renderLink({ speciesEntryRef: "se_reactant", smiles: "[CH2]SO" })
         const reactantText = reactant.container.querySelector("a")!.textContent
         reactant.unmount()
 
-        const product = renderLink({ speciesEntryRef: "se_product", smiles: "OC[S]", formula: "CH3OS" })
+        const product = renderLink({ speciesEntryRef: "se_product", smiles: "OC[S]" })
         const productText = product.container.querySelector("a")!.textContent
 
         expect(reactantText).not.toBe(productText)
-        expect(reactantText).toBe("[CH2]SO (CH3OS)")
-        expect(productText).toBe("OC[S] (CH3OS)")
+        expect(reactantText).toBe("[CH2]SO")
+        expect(productText).toBe("OC[S]")
     })
 
     // Adversarial labels that pass every shape check: a typed electronic_state_label `R` on a ground-state
@@ -53,23 +49,23 @@ describe("SpeciesEntryLink", () => {
     it.each(["R", "S", "E", "Z", "excited R,S,R,S,E,Z", "[2H]POOP", "PISS", "C1"])(
         "never prints anything from species_entry_label (%s), no stereo wording either",
         (label) => {
-            const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: "C1=CC=CC=C1C", formula: "C9H9", speciesEntryLabel: label } as never)
+            const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: "C1=CC=CC=C1C", speciesEntryLabel: label })
             const link = container.querySelector("a")!
-            expect(link.textContent).toBe("C1=CC=CC=C1C (C9H9)")
+            expect(link.textContent).toBe("C1=CC=CC=C1C")
             expect(link.textContent).not.toMatch(/enantiomer|isomer|allene|excited|POOP|PISS/)
         },
     )
 
-    it("no formula served: the SMILES stands alone (no parenthesised formula), still in a data-face code element", () => {
-        const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: "[N-]=[NH2+]", formula: null })
+    it("keeps the SMILES in a data-face code element", () => {
+        const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: "[N-]=[NH2+]" })
         const link = container.querySelector("a")!
         expect(link.textContent).toBe("[N-]=[NH2+]")
         expect(link.querySelector("code.data")?.textContent).toBe("[N-]=[NH2+]")
     })
 
-    // With neither a SMILES nor a formula the link reads as words, never the ref.
-    it("falls back to the words 'Species entry', not the ref, when there is no SMILES, no formula, and no label", () => {
-        const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: null, formula: null })
+    // With no SMILES the link reads as words, never the ref.
+    it("falls back to the words 'Species entry', not the ref, when there is no SMILES and no label", () => {
+        const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: null })
         const link = container.querySelector("a")!
         expect(link.textContent).toBe("Species entry")
         expect(link.textContent).not.toContain("se_abc123")
@@ -77,18 +73,9 @@ describe("SpeciesEntryLink", () => {
         expect(link.getAttribute("href")).toBe("/species-entries/se_abc123")
     })
 
-    it("treats an empty-string SMILES and formula the same as absent -- falls back to the words", () => {
-        const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: "", formula: "" })
-        const link = container.querySelector("a")!
-        expect(link.textContent).toBe("Species entry")
-    })
-
-    it("no SMILES served but a formula is: falls back to the formula alone (subscripted), matching SpeciesFace's own fallback", () => {
-        const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: null, formula: "C9H9" })
-        const link = container.querySelector("a")!
-        expect(link.textContent).toBe("C9H9")
-        expect(link.querySelector("sub")?.textContent).toBe("9")
-        expect(link.querySelector("code.data")).toBeNull()
+    it("treats an empty-string SMILES the same as absent -- falls back to the words", () => {
+        const { container } = renderLink({ speciesEntryRef: "se_abc123", smiles: "" })
+        expect(container.querySelector("a")!.textContent).toBe("Species entry")
     })
 })
 
@@ -99,22 +86,21 @@ describe("SpeciesEntryLink -- structured facets", () => {
                 <SpeciesEntryLink
                     speciesEntryRef="se_abc123"
                     smiles="CC=CC"
-                    formula="C4H8"
                     facets={{ species_entry_kind: "minimum", electronic_state_kind: "ground", stereo_label: "Z", stereo_descriptor: "Z" }}
                 />
             </MemoryRouter>,
         )
-        expect(container.querySelector("a")!.textContent).toBe("CC=CC (C4H8) · Z isomer")
+        expect(container.querySelector("a")!.textContent).toBe("CC=CC · Z isomer")
     })
 })
 
 describe("SpeciesEntryLink -- no depositor-typed text", () => {
     it("scans the whole link: a typed label is never in its text or any attribute", () => {
-        const planted = plantSentinels({ speciesEntryRef: "se_abc123", smiles: "CC", formula: "C2H6", speciesEntryLabel: "x" }, ["speciesEntryLabel"])
+        const planted = plantSentinels({ speciesEntryRef: "se_abc123", smiles: "CC", speciesEntryLabel: "x" }, ["speciesEntryLabel"])
         expectPlanted(planted)
         const { container } = renderLink({ ...planted.value, speciesEntryLabel: `${ADVERSARIAL.stereoMark} ${ADVERSARIAL.smilesWord} ${planted.value.speciesEntryLabel}` })
-        // The fixture reached the component: the link rendered the SMILES and formula.
-        expect(container.querySelector("a")!.textContent).toBe("CC (C2H6)")
+        // The fixture reached the component: the link rendered the SMILES.
+        expect(container.querySelector("a")!.textContent).toBe("CC")
 
         expectNoDepositorText()
         expectNoAdversarialText()

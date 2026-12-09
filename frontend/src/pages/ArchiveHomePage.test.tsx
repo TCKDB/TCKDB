@@ -320,7 +320,29 @@ describe("ArchiveHomePage: the example record", () => {
         page()
         const link = await screen.findByRole("link", { name: /See an example/ })
         expect(link).toHaveAttribute("href", `/species-entries/${ENTRY}`)
-        expect(link).toHaveTextContent("See an example: CH3 →")
+        expect(link).toHaveTextContent("See an example: [CH3] →")
+    })
+
+    it("names the example card by its SMILES, not its formula", async () => {
+        server.use(configJson(ENTRY), ...countHandlers(), ...exampleHandlers(true))
+        page()
+        const card = await screen.findByRole("article", { name: "Example record" })
+        expect(card.querySelector(".home-example-name")).toHaveTextContent("[CH3]")
+        expect(card.querySelector(".home-example-name")).not.toHaveTextContent("CH3(")
+        expect(card.querySelector(".home-example-name sub")).toBeNull()
+    })
+
+    it("counts molecules the way the default browse lists them: the count read carries no switch", async () => {
+        const seen: string[] = []
+        server.use(
+            configJson(null),
+            http.get("/api/v1/scientific/species/browse", ({ request }) => { seen.push(request.url); return HttpResponse.json(envelope(7)) }),
+            http.get("/api/v1/scientific/reactions/browse", () => HttpResponse.json(envelope(3))),
+            http.get("/api/v1/scientific/level-of-theories/browse", () => HttpResponse.json(envelope(2))),
+        )
+        page()
+        await waitFor(() => expect(seen.length).toBeGreaterThan(0))
+        expect(seen.every((url) => !new URL(url).searchParams.has("include_without_data"))).toBe(true)
     })
 
     it("falls back to Browse molecules when the rate limit stops the molecule read", async () => {
@@ -448,7 +470,7 @@ describe("ArchiveHomePage: keyboard order", () => {
             const label = active.id === "identifier" ? "search box" : active.classList.contains("skip-link") ? "skip link" : (active.textContent ?? "").trim()
             order.push(label)
         }
-        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "[CH3],[OH] <> CO", "See an example: CH3 →", "Open this molecule"]
+        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "[CH3],[OH] <> CO", "See an example: [CH3] →", "Open this molecule"]
         let cursor = -1
         for (const label of expected) {
             const index = order.indexOf(label, cursor + 1)

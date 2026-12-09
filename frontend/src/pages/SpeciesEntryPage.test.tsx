@@ -486,16 +486,17 @@ describe("species-entry page: identity and errors", () => {
         server.use(...handlers())
         window.history.replaceState({}, "", `/species-entries/${entryRef}`)
         render(<App />)
-        const heading = await screen.findByRole("heading", { name: "CH3" })
+        // The molecule is named by its SMILES; the formula is a field of the molecule page only.
+        const heading = await screen.findByRole("heading", { level: 1, name: "[CH3]" })
         expect(heading).toBeVisible()
         await waitFor(() => expect(titleHasKind(document.title, "/species-entries/:ref")).toBe(true))
-        // Proof this is the <Formula> component, not plain text -- both
-        // satisfy the accessible-name query above (markup is flattened),
-        // but only Formula emits a real <sub> for the subscript.
-        const subscript = heading.querySelector("sub")
-        expect(subscript).not.toBeNull()
-        expect(subscript).toHaveTextContent("3")
-        expect(screen.getByText("[CH3]")).toBeVisible()
+        expect(document.title).toBe("[CH3] · Molecule · TCKDB")
+        expect(heading.querySelector("sub")).toBeNull()
+        const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" })
+        expect(within(crumbs).getByRole("link", { name: "[CH3]" })).toHaveAttribute("href", "/species/spc_atp56uqux2ajao7hvckx7gx7ca")
+        expect(crumbs.querySelector("sub")).toBeNull()
+        expect(screen.queryByText("Formula", { exact: true })).not.toBeInTheDocument()
+        expect(document.querySelector(".species-face-formula")).toBeNull()
         expect(screen.getByText("0 / doublet (2)")).toBeVisible()
         expect(screen.getByText("Conformers · Thermochemistry · Statistical mechanics")).toBeVisible()
 
@@ -563,7 +564,7 @@ describe("species-entry page: identity and errors", () => {
         server.use(...handlers())
         window.history.replaceState({}, "", `/species-entries/${entryRef}`)
         render(<App />)
-        const heading = await screen.findByRole("heading", { name: "CH3" })
+        const heading = await screen.findByRole("heading", { name: "[CH3]" })
 
         const link = screen.getAllByRole("link", { name: "Transition states for reactions of this molecule" })[0]
         // Points at the canonical `/transition-states` path now (its own
