@@ -13,7 +13,7 @@ export function BareEntryNotice({ entryRef, smiles }: { entryRef: string; smiles
     const named = state.status === "ready" ? state.data : null
     const more = named ? named.total - named.reactions.length : 0
     return (
-        <section className="note bare-entry-notice" role="status" aria-label="No data deposited">
+        <section className="note empty-projection bare-entry-notice" role="status" aria-label="No data deposited">
             <p>
                 <span>No data has been deposited for this molecule.</span>
                 {named && named.total > 0 && <> <span>{namedInText(named.total)}</span></>}

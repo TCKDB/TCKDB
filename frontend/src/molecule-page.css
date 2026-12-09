@@ -665,6 +665,10 @@
 }
 
 /* The notice on an entry that holds no data: one sentence, then the reaction entries that name it. */
+.bare-entry-notice {
+    margin-top: var(--s-4);
+}
+
 .bare-entry-notice p {
     margin: 0;
 }
