@@ -426,7 +426,7 @@ describe("NetworkEntryPage -- no depositor-typed text", () => {
         expect(await screen.findByText("NN <=> [H][H] + N=N")).toBeVisible()
         await waitFor(() => expect(container.querySelectorAll(".net-map-link").length).toBeGreaterThan(0))
         await waitFor(() => expect(container.querySelectorAll(".net-pes-link").length).toBeGreaterThan(0))
-        expect(container.querySelectorAll(".net-pes-ts-bar")).toHaveLength(1)
+        expect(container.querySelectorAll("svg.net-pes-svg .net-pes-ts-bar")).toHaveLength(1)
         await screen.findByRole("heading", { name: "k(T,P)" })
 
         expectNoDepositorText()

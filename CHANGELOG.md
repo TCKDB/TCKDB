@@ -31,6 +31,14 @@ dataset must never require a code release.
 - `request.without_data` is on every browse response, under both profiles: `{"not_shown": N, "include_with": "include_without_data=true", "counted": "entries"}`. `N` counts the entries that pass every other filter and the review statuses the read shows, so it is what the switch adds, and it is the same with or without the switch. The switch is part of a cursor's signature: a cursor from one state is refused (422 `cursor_query_mismatch`) in the other.
 - Lookup by identifier (`/species/search`) is unchanged and still returns these entries. An entry whose only data is a reference-tier record is counted by `request.reference_tier`, not here. `tckdb-client` 0.256.0 takes `include_without_data`. No migration and no new environment variable.
 
+## Web UI: network energy levels below the network map (Unreleased)
+
+- The network page draws an "Energy levels" diagram under the network map: each state is a bar at its deposited energy, and a channel's transition state is a short bar, at the source energy plus the forward barrier, only where a barrier is deposited. The map, the k(T,P) heat map and the tables are unchanged.
+- Left to right position comes from which states the barriers connect and carries no meaning; the caption says so. A state with no deposited energy is named by its SMILES label in the caption and is not drawn. A state with an energy and no barrier sits in its own group.
+- The axis states the energy zero and correction the deposit declares, in words, and a solve whose state energies mix scales is not drawn. A barrier is left off, with the reason, when it is on another scale, when its forward and reverse sides disagree by more than 0.05 kJ/mol, or when its channel or an end state is missing.
+- Bars link to the same states-table and channels-table rows as the map, can be focused with the keyboard, and the figure is described by its caption and the two tables. The diagram scrolls inside its own box on a narrow screen. It draws what the page already reads and makes no request.
+- No migration and no new environment variable. Frontend only.
+
 ## Web UI: reference records behind a Show toggle (Unreleased)
 
 - Each product section (entry thermo, statmech and transport; reaction kinetics; network solves and fits) and the species and reaction browse pages show "N reference records not shown" (or "entries") with a Show / Hide button. Show loads the reference list with `include_reference=true` into a separate block, "Reported values (not TCKDB scientific record)" ("Reported-only entries" on browse), paged on its own `reference_offset` / `reference_limit`.

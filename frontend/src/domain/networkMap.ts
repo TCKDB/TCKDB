@@ -138,6 +138,10 @@ export function trianglePoints(x: number, y: number, size: number): string {
     return `${x},${y - size} ${x + size},${y + size * 0.8} ${x - size},${y + size * 0.8}`
 }
 
+/** Element ids of the two tables that carry every state and channel as text. */
+export const STATES_TABLE_ID = "network-states-table"
+export const CHANNELS_TABLE_ID = "network-channels-table"
+
 export function stateRowId(compositionHash: string): string {
     return `state-row-${compositionHash}`
 }

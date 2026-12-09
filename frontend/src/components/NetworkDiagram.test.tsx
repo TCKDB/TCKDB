@@ -162,7 +162,7 @@ describe("NetworkDiagram: the caption", () => {
 
     it("says which solve the energies come from when there are several", () => {
         renderDiagram({ solveRefs: ["nsolve_1", "nsolve_2"] })
-        expect(screen.getByText(/read from solve 1, the first of 2 deposited solves/)).toBeInTheDocument()
+        expect(screen.getByText(/Drawn from solve 1 of 2, the first in the archive's order\./)).toBeInTheDocument()
     })
 
     it("explains the unconnected group when a state with an energy has no deposited barrier", () => {
@@ -253,7 +253,7 @@ describe("NetworkDiagram: links go where the map goes", () => {
     })
 
     it("numbers a transition state by its channel's served position, not its place among barriers", () => {
-        renderDiagram({ channelBarriers: [barrier("channel_2", 100, 50)], stateEnergies: [energy("hA", 0), energy("hB", 50), energy("hC", 120)] })
+        renderDiagram({ channelBarriers: [barrier("channel_2", 100, 220)], stateEnergies: [energy("hA", 0), energy("hB", 50), energy("hC", 120)] })
         expect(screen.getByRole("link", { name: /^Transition state of channel 2/ })).toHaveAttribute("href", "#channel-row-1")
     })
 })
