@@ -25,6 +25,14 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: licence on calculation, geometry and conformer reads; per-record map in mechanism packages (Unreleased)
+
+- A product whose own software release is ORCA (thermo, statmech, kinetics, transport, network solve) reads `CC-BY-NC-4.0`, with or without a source calculation. The program a record, or any product its evidence reaches, ran in counts alongside its calculations.
+- Calculation, geometry and conformer reads carry `license: {identifier, notice_key, derived_from_programs}` and their responses `license_notices`. A calculation is ORCA-derived when it ran in ORCA or an input of its composite did, a geometry when a calculation that output it did, a conformer group or observation when a calculation it holds did. A calculation's dependency edges are not followed. The field is `record.calculation.license` (calculation detail, `/calculations/search`, `/species-calculations/search`, scan, IRC and path-search reads), `license` beside `geometry_ref` (geometry detail), `record.conformer_group.license` and `record.conformer_observation.license` (conformer detail and `/conformers/search`). One licence statement per page.
+- The CHEMKIN and Cantera `manifest.json` gains `licenses: {record_ref: identifier}` for every thermo, transport and kinetics record in the package. The export format is `tckdb.export` version 5. The NDJSON header's `license_notices` names only the notices of the records the stream writes.
+- `GET /api/v1/record-reviews/queue`: `chemistry.canonical_smiles` is the species' canonical SMILES for a species entry subject and the stored SMILES for a transition state entry subject; null otherwise.
+- No migration and no new environment variable.
+
 ## Species browse leaves out entries with no data (Unreleased)
 
 - `GET /api/v1/scientific/species/browse` no longer lists a species entry that holds no calculation, conformer group, thermo, statmech or transport record of any tier. Being named by a reaction or network is not data. A species whose entries are all of this kind drops out of the list; one with other entries lists only those. `include_without_data=true` lists them in `records`, in the normal order, with `availability` all false and `calculation_count` 0.

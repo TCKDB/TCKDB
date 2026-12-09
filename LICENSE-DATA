@@ -108,11 +108,11 @@ What this license does NOT cover
 ORCA-derived records
 --------------------
 
-A record is ORCA-derived when any calculation in the evidence it cites
-ran in ORCA: its own calculations, the statmech it cites, its
-transition state's calculations, the input calculations of an assembled
-composite, and, for a network product, the evidence of the solve,
-followed transitively. A software name that differs from ORCA only in
+A record is ORCA-derived when it, or any calculation in the evidence it
+cites, ran in ORCA: its own program, its own calculations, the statmech
+it cites, its transition state's calculations, the input calculations of
+an assembled composite, and, for a network product, the evidence of the
+solve, followed transitively. A software name that differs from ORCA only in
 case, separators or a trailing version (`ORCA 6.1.0`) is ORCA. This is
 worked out on read from the stored software provenance of those
 calculations and is never stored.
@@ -124,6 +124,14 @@ place, `ORCA_NOTICE_TEXT` in `backend/app/services/data_license.py`, and
 travels with the records: in the `license` block of a scientific read
 and the `license_notices` of its response, in a release manifest, and in
 the header of each export (a comment block in CHEMKIN and Cantera files).
+
+Calculations, geometries and conformers carry a license by the same
+rule. A calculation is ORCA-derived when it ran in ORCA or an input of
+its composite did; a geometry when a calculation that output it did; a
+conformer group or observation when a calculation it holds did. The
+calculations a calculation depends on (what it was optimised from, for
+example) are not followed. A mechanism package's `manifest.json` maps
+each record in it to its license.
 
 A depositor's CC-BY-4.0 attestation also covers CC-BY-NC-4.0 for their
 ORCA-derived records; a CC-BY-NC-4.0 attestation covers only
