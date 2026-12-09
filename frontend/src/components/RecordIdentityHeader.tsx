@@ -231,7 +231,7 @@ function IdentityTier({ identity, explainTransitionStateIdentity, ownRef, formul
                 {/* The formula is a labelled fact, shown only where `formulaFact` asks for it. */}
                 <dl className="kv-list record-identity-facts">
                     {ownRefFact}
-                    <IdentityFact label="SMILES" copy={identity.canonicalSmiles}><code>{identity.canonicalSmiles}</code></IdentityFact>
+                    <IdentityFact label="SMILES" copy={identity.canonicalSmiles}><code className="identity-smiles">{identity.canonicalSmiles}</code></IdentityFact>
                     {formulaFact && identity.formula && <IdentityFact label="Formula"><Formula value={identity.formula} /></IdentityFact>}
                     <IdentityFact label="InChIKey" copy={identity.inchiKey}><code>{identity.inchiKey}</code></IdentityFact>
                     <IdentityFact label="Charge / multiplicity">
