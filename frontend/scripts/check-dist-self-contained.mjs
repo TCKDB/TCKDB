@@ -131,6 +131,8 @@ const ALLOWED_URLS = [
     { url: "https://github.com/ungap/url-search-params.", why: "text of a React Router warning" },
     // Link targets a reader follows, never fetched.
     { url: "https://doi.org/", why: "DOI resolver base of a registry-resolved citation link (literatureCitation.ts); the DOI is appended" },
+    { url: "https://creativecommons.org/licenses/by/4.0/", why: "CC BY 4.0 licence page linked from a record's licence label (licenceWords.ts)" },
+    { url: "https://creativecommons.org/licenses/by-nc/4.0/", why: "CC BY-NC 4.0 licence page linked from a record's licence label (licenceWords.ts)" },
     { url: "https://github.com/kosua20/Rendu", why: "comment inside 3Dmol.js shader source (a string to the parser)" },
     { url: "https://github.com/molstar/molstar/blob/master/src/mol-gl/shader/fxaa.frag.ts", why: "comment inside 3Dmol.js shader source" },
     { url: "http://mrl.nyu.edu/~dzorin/cg05/lecture12.pdf", why: "comment inside 3Dmol.js shader source" },
