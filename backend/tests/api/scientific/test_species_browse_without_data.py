@@ -404,7 +404,7 @@ def test_the_statement_count_does_not_grow_with_the_page_size(client, db_session
 
 
 def test_the_bare_count_is_exactly_one_statement(client, db_session, monkeypatch):
-    """Kills: a second extra statement per request (a count on the empty-page path, a per-species lookup)."""
+    """Kills: a second extra statement per request, such as a per-species lookup."""
     from app.services.scientific_read import species as species_service
 
     for _ in range(3):

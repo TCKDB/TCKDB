@@ -454,12 +454,12 @@ class RequestEcho(ProfiledRequestEcho):
 
 
 class WithoutDataEcho(BaseModel):
-    """How many species entries with no calculation, conformer or product record a browse left out, and how to ask for them.
+    """How many species entries with no data a browse left out, and how to ask for them.
 
-    A bare entry has no calculation, conformer group, thermo, statmech or transport record of any tier; being named by a
-    reaction is not data, and a measured molecular property does not count either. ``not_shown`` counts the bare entries that pass every other filter of the request and the
-    review statuses it shows, so it is the number ``include_without_data=true`` adds. It is present whether or not the
-    switch is set, and has the same value either way.
+    A bare entry has no calculation, conformer group, thermo, statmech or transport record of any tier. Being named by a
+    reaction is not data, and neither is a measured molecular property. ``not_shown`` counts the bare entries that pass
+    every other filter of the request and the review statuses it shows, so it is the number
+    ``include_without_data=true`` adds. It is present whether or not the switch is set, with the same value either way.
     """
 
     not_shown: int
