@@ -225,7 +225,7 @@ def test_every_product_subject_model_is_licensed():
 
 def _component_names(cls) -> set[str]:
     """The names OpenAPI may give ``cls``: its class name, or the module-prefixed one when two classes share it."""
-    return {cls.__name__}
+    return {cls.__name__, f"{cls.__module__.replace('.', '__')}__{cls.__name__}"}
 
 
 def _responses_missing_notice(schema: dict, licensed: set[str]) -> tuple[list[tuple[str, str, str]], list[str]]:
