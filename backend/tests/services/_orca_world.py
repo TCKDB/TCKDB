@@ -62,8 +62,12 @@ from tests.services.scientific_read._factories import (
     attach_statmech_source_calculation,
     attach_thermo_source_calculation,
     attach_transport_source_calculation,
+    attach_output_geometry,
     make_calculation,
+    make_calculation_with_conformer,
     make_chem_reaction,
+    make_conformer_group,
+    make_conformer_observation,
     make_geometry,
     make_network,
     make_network_channel,
@@ -527,6 +531,89 @@ def calculation_itself(w: World) -> Root:
     return "calculation", w.calc().id
 
 
+# -- planters: the record's own program, with no calculation anywhere ----------------------------------------------
+
+
+def thermo_own_release(w: World) -> Root:
+    t = make_thermo_scalar(w.session, species_entry=w.species_entry, software_release_id=w.release.id, backed=False)
+    return "thermo", t.id
+
+
+def statmech_own_release(w: World) -> Root:
+    sm = make_statmech(w.session, species_entry=w.species_entry, software_release_id=w.release.id, backed=False)
+    return "statmech", sm.id
+
+
+def kinetics_own_release(w: World) -> Root:
+    k = _kinetics(w)
+    k.software_release_id = w.release.id
+    w.session.flush()
+    return "kinetics", k.id
+
+
+def transport_own_release(w: World) -> Root:
+    tr = make_transport(w.session, species_entry=w.species_entry, software_release_id=w.release.id, backed=False)
+    return "transport", tr.id
+
+
+def solve_own_release(w: World) -> Root:
+    solve, *_ = _network(w)
+    solve.software_release_id = w.release.id
+    w.session.flush()
+    return "network_solve", solve.id
+
+
+def thermo_via_statmech_own_release(w: World) -> Root:
+    """A thermo with no program of its own that cites a statmech run in the world's program, with no calculation."""
+    sm = make_statmech(w.session, species_entry=w.species_entry, software_release_id=w.release.id, backed=False)
+    t = make_thermo_scalar(w.session, species_entry=w.species_entry, statmech_id=sm.id, backed=False)
+    return "thermo", t.id
+
+
+# -- planters: calculations, geometries and conformers as the record -----------------------------------------------
+
+
+def calculation_composite_input(w: World) -> Root:
+    """A composite calculation with no program of its own, assembled from one in the world's program."""
+    composite = make_calculation(w.session, type=CalculationType.composite, species_entry_id=w.species_entry.id)
+    w.session.add(
+        CalculationCompositeInput(
+            calculation_id=composite.id,
+            term_position=0,
+            slot=CompositeInputSlot.value,
+            input_calculation_id=w.calc().id,
+        )
+    )
+    w.session.flush()
+    return "calculation", composite.id
+
+
+def geometry_output(w: World) -> Root:
+    geometry = make_geometry(w.session)
+    attach_output_geometry(w.session, calculation=w.calc(type=CalculationType.opt), geometry=geometry)
+    return "geometry", geometry.id
+
+
+def conformer_in_world(w: World):
+    """A conformer group with one observation and a calculation in the world's program held by that observation."""
+    group = make_conformer_group(w.session, w.species_entry)
+    observation = make_conformer_observation(w.session, conformer_group=group)
+    calc = make_calculation_with_conformer(w.session, species_entry=w.species_entry, conformer_observation=observation)
+    calc.software_release_id = w.release.id
+    w.session.flush()
+    return group, observation
+
+
+def conformer_group_calculation(w: World) -> Root:
+    group, _ = conformer_in_world(w)
+    return "conformer_group", group.id
+
+
+def conformer_observation_calculation(w: World) -> Root:
+    _, observation = conformer_in_world(w)
+    return "conformer_observation", observation.id
+
+
 #: Every place the evidence of a product record can sit, by name.
 PLANTERS: dict[str, Callable[[World], Root]] = {
     "thermo_own": thermo_own,
@@ -556,4 +643,14 @@ PLANTERS: dict[str, Callable[[World], Root]] = {
     "kinetics_via_network_kinetics": kinetics_via_network_kinetics,
     "composite_input": composite_input,
     "calculation_itself": calculation_itself,
+    "thermo_own_release": thermo_own_release,
+    "statmech_own_release": statmech_own_release,
+    "kinetics_own_release": kinetics_own_release,
+    "transport_own_release": transport_own_release,
+    "solve_own_release": solve_own_release,
+    "thermo_via_statmech_own_release": thermo_via_statmech_own_release,
+    "calculation_composite_input": calculation_composite_input,
+    "geometry_output": geometry_output,
+    "conformer_group_calculation": conformer_group_calculation,
+    "conformer_observation_calculation": conformer_observation_calculation,
 }
