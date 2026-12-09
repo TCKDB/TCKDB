@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from app.schemas.reads.scientific_common import (
     OrderEcho,
     ProfiledRequestEcho,
+    RecordLicenseBlock,
     ScientificResponse,
 )
 from app.schemas.reads.scientific_entry_facets import EntryFacetFields
@@ -220,6 +221,7 @@ class ScientificGeometryResponse(ScientificResponse):
     request: RequestEcho
     geometry_id: int
     geometry_ref: str
+    license: RecordLicenseBlock | None = None
     natoms: int
     geom_hash: str
     format: Literal["cartesian"] = "cartesian"

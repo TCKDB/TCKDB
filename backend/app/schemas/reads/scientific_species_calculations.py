@@ -62,6 +62,7 @@ from app.schemas.reads.scientific_common import (
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
+    RecordLicenseBlock,
     RecordReviewBadge,
     ReviewStatusSummary,
     SCFStabilitySummary,
@@ -213,6 +214,7 @@ class CalculationCoreBlock(BaseModel):
     calculation_type: CalculationType
     created_at: datetime
     review: RecordReviewBadge
+    license: RecordLicenseBlock | None = None
 
 
 class DerivedSinglePointEnergy(BaseModel):

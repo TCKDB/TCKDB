@@ -50,6 +50,7 @@ from app.schemas.reads.scientific_common import (
     LevelOfTheorySummary,
     LiteratureSummary,
     ProfiledRequestEcho,
+    RecordLicenseBlock,
     RecordReviewBadge,
     ReviewStatusSummary,
     SCFStabilityStatusValue,
@@ -235,6 +236,7 @@ class CalculationCoreBlock(BaseModel):
     type: CalculationType
     created_at: datetime
     review: RecordReviewBadge
+    license: RecordLicenseBlock | None = None
 
 
 class ExecutionEnvironmentManifestSummary(ExecutionEnvironmentManifestPayload):
