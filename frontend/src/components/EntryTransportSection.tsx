@@ -8,6 +8,7 @@ import { supersessionRefs } from "../domain/supersession"
 import "../conformer-group.css"
 import "../entry-science.css"
 import {
+    loadEntryTransportReference,
     loadEntryTransportSection,
     loadTransportDepositWarnings,
     readTransportSectionField,
@@ -21,7 +22,7 @@ import { useEntryListSection, type EntryListSectionState } from "../hooks/useEnt
 import { useEntryTransport } from "../hooks/useEntryTransport"
 import { everyOrThisPage } from "../domain/paging"
 import { ListPager } from "./ListPager"
-import type { ListMeta } from "../api/listEnvelope"
+import { hasReferenceNotShown, referenceTierOf, type ListMeta } from "../api/listEnvelope"
 import type { PageRequest } from "../domain/paging"
 import { Disclosure } from "./Disclosure"
 import { LazyRowBody } from "./LazyRowBody"
@@ -31,6 +32,7 @@ import { RecordEvidenceBlocks } from "./RecordEvidenceBlocks"
 import { DepositWideWarnings } from "./RecordWarningsOnRequest"
 import { QuantityValue, ROUNDED_NOTE } from "./QuantityValue"
 import { RecordStatus } from "./RecordStatus"
+import { ReferenceCard, ReferenceTier } from "./ReferenceTier"
 import { SectionErrorBoundary } from "./SectionErrorBoundary"
 import { SourceCalculationsTable } from "./SourceCalculationsTable"
 import { SupersessionNotice } from "./SupersessionNotice"
@@ -66,6 +68,27 @@ function reviewSummaryText(summary: TransportListResponse["review_summary"]) {
     return parts.length > 0 ? parts.join(" · ") : "no records"
 }
 
+/** The reference-tier transport records, in a block of their own below the scientific records. */
+export function TransportReferenceTier({ entryRef, response }: { entryRef: string; response: TransportListResponse }) {
+    return (
+        <ReferenceTier
+            section="transport"
+            label="Reference transport records"
+            tier={referenceTierOf(response)}
+            listRef={entryRef}
+            load={loadEntryTransportReference}
+            itemsOf={(page) => page.reference_records ?? []}
+            noun="reported transport value"
+        >
+            {(items, offset) => items.map((item, index) => (
+                <ReferenceCard key={item.transport.transport_ref} id={`transport-reported-${item.transport.transport_ref}`} heading={`Reported transport value ${offset + index + 1}`} facts={item}>
+                    <TransportRecordBody record={item} reference />
+                </ReferenceCard>
+            ))}
+        </ReferenceTier>
+    )
+}
+
 export function EntryTransportSection({ entryRef }: { entryRef: string }) {
     const { state, listKey, meta, goTo, linkedNote } = useEntryTransport(entryRef)
     if (state.status === "ready") {
@@ -80,7 +103,7 @@ export function EntryTransportSection({ entryRef }: { entryRef: string }) {
                     </section>
                 )}
             >
-                <TransportList listKey={listKey} meta={meta} onPage={goTo} linkedNote={linkedNote} response={state.record} />
+                <TransportList entryRef={entryRef} listKey={listKey} meta={meta} onPage={goTo} linkedNote={linkedNote} response={state.record} />
             </SectionErrorBoundary>
         )
     }
@@ -105,7 +128,8 @@ function useTransportSection<T>(entryRef: string, token: TransportSectionToken, 
     )
 }
 
-function TransportList({ listKey, meta, onPage, linkedNote, response }: {
+function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }: {
+    entryRef: string
     linkedNote: string | null
     /** Names the page on screen: the on-demand section hooks below key on it, so their data is never read across pages. */
     listKey: string
@@ -134,11 +158,12 @@ function TransportList({ listKey, meta, onPage, linkedNote, response }: {
                     {pagination.total} record{pagination.total === 1 ? "" : "s"}
                     {" · review: "}{reviewSummaryText(reviewSummary)}
                 </p>
-                {meta && <ListPager meta={meta} noun="transport record" onPage={onPage} note={linkedNote} label="Transport records paging" />}
+                {meta && !(pagination.total === 0 && hasReferenceNotShown(response)) && <ListPager meta={meta} noun="transport record" onPage={onPage} note={linkedNote} label="Transport records paging" />}
                 {records.length === 0 ? (
                     <p className="empty-projection">
-                        No transport records are deposited for this entry. This is the archive's own answer —
-                        not a failed request — so nothing further will load if you retry.
+                        {hasReferenceNotShown(response)
+                            ? "No TCKDB scientific transport records for this entry."
+                            : "No transport records are deposited for this entry. This is the archive's own answer — not a failed request — so nothing further will load if you retry."}
                     </p>
                 ) : (
                     records.map((record) => (
@@ -198,6 +223,8 @@ function TransportList({ listKey, meta, onPage, linkedNote, response }: {
                     </div>
                 ) : <p className="empty-projection">The archive returned no review-history rows.</p>)}
             </TransportLazySection>
+
+            <TransportReferenceTier entryRef={entryRef} response={response} />
         </RecordNumbersProvider>
     )
 }
@@ -212,7 +239,17 @@ function TransportRecordCard({ record }: { record: TransportRecord }) {
                 <span className="value-pill value-pill--muted">{statusLabel(core.review.status)}</span>
                 <HardFailFlag trust={record.trust} />
             </div>
+            <TransportRecordBody record={record} />
+            <RefsDisclosure refs={[{ label: "Transport record", value: core.transport_ref }, ...supersessionRefs(record.supersession)]} />
+        </article>
+    )
+}
 
+/** Everything under a transport card's heading. `reference` is a reference-tier record: no trust or deposit-warnings block, which would imply scientific standing. */
+function TransportRecordBody({ record, reference = false }: { record: TransportRecord; reference?: boolean }) {
+    const core = record.transport
+    return (
+        <>
             {record.supersession && <SupersessionNotice kind="transport" supersession={record.supersession} />}
 
             <p className="note">
@@ -253,9 +290,8 @@ function TransportRecordCard({ record }: { record: TransportRecord }) {
                 {" · "}Literature:{" "}
                 {record.literature ? <LiteratureCitation literature={record.literature} /> : "not recorded"}
             </p>
-            <TransportRecordEvidence record={record} />
-            <RefsDisclosure refs={[{ label: "Transport record", value: core.transport_ref }, ...supersessionRefs(record.supersession)]} />
-        </article>
+            {!reference && <TransportRecordEvidence record={record} />}
+        </>
     )
 }
 

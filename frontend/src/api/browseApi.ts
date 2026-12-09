@@ -2,6 +2,8 @@ import { z } from "zod"
 import { levelOfTheorySchema, recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { scientificSpeciesRecordSchema } from "./scientificSpeciesSchemas"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
+import { listRequestEchoSchema, referenceTierOf, withReferenceEntries, type ReferenceTierEcho } from "./listEnvelope"
+import { parsePagedRef, referencePageQuery } from "../domain/paging"
 
 /**
  * The archive browse surface: `/species/browse` and
@@ -594,6 +596,7 @@ export type BrowsePagination = z.infer<typeof paginationSchema>
 const speciesBrowseResponseSchema = z.object({
     records: z.array(scientificSpeciesRecordSchema),
     pagination: paginationSchema,
+    request: listRequestEchoSchema.optional(),
 }).passthrough()
 export type SpeciesBrowseRecord = z.infer<typeof scientificSpeciesRecordSchema>
 
@@ -721,16 +724,18 @@ export type ReactionBrowseRecord = z.infer<typeof reactionBrowseRecordSchema>
 const reactionBrowseResponseSchema = z.object({
     records: z.array(reactionBrowseRecordSchema),
     pagination: paginationSchema,
+    request: listRequestEchoSchema.optional(),
 }).passthrough()
 
 // ---------------------------------------------------------------------------
 // Loaders
 // ---------------------------------------------------------------------------
 
+/** `referenceTier` counts the species or reaction entries the reference-tier wall left out; `null` where the read makes no statement. */
 export type BrowseResult =
-    | { kind: "species" | "vdw"; records: SpeciesBrowseRecord[]; pagination: BrowsePagination }
-    | { kind: "transition_state"; records: TransitionStateBrowseRecord[]; pagination: BrowsePagination }
-    | { kind: "reaction"; records: ReactionBrowseRecord[]; pagination: BrowsePagination }
+    | { kind: "species" | "vdw"; records: SpeciesBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null }
+    | { kind: "transition_state"; records: TransitionStateBrowseRecord[]; pagination: BrowsePagination; referenceTier: null }
+    | { kind: "reaction"; records: ReactionBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null }
 
 export async function loadBrowse(
     kind: BrowseKind, filters: BrowseFilters, offset: number, limit: number, signal?: AbortSignal,
@@ -739,16 +744,67 @@ export async function loadBrowse(
         const query = buildTransitionStateBrowseQuery(filters, offset, limit)
         const payload = await requestScientificJson(`/api/v1/scientific/transition-states/browse?${query}`, signal)
         const parsed = parseScientificResponse(transitionStateBrowseResponseSchema, payload, "transition state browse")
-        return { kind, records: parsed.records, pagination: parsed.pagination }
+        // A count-only route: there is no reference list to open, so no count is offered.
+        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: null }
     }
     if (kind === "reaction") {
         const query = buildReactionBrowseQuery(filters, offset, limit)
         const payload = await requestScientificJson(`/api/v1/scientific/reactions/browse?${query}`, signal)
         const parsed = parseScientificResponse(reactionBrowseResponseSchema, payload, "reaction browse")
-        return { kind, records: parsed.records, pagination: parsed.pagination }
+        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed) }
     }
     const query = buildSpeciesBrowseQuery(kind, filters, offset, limit)
     const payload = await requestScientificJson(`/api/v1/scientific/species/browse?${query}`, signal)
     const parsed = parseScientificResponse(speciesBrowseResponseSchema, payload, "species browse")
-    return { kind, records: parsed.records, pagination: parsed.pagination }
+    return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed) }
+}
+
+// ---------------------------------------------------------------------------
+// Reference-only entries: the entries that exist only for reference-tier records, listed apart from the browse rows.
+// ---------------------------------------------------------------------------
+
+/** How many reference-only entries one window of the reference list holds. */
+export const REFERENCE_BROWSE_PAGE_SIZE = 20
+
+const referenceSpeciesSchema = withReferenceEntries(speciesBrowseResponseSchema, scientificSpeciesRecordSchema)
+const referenceReactionSchema = withReferenceEntries(reactionBrowseResponseSchema, reactionBrowseRecordSchema)
+
+export type ReferenceBrowseItem =
+    | { kind: "species" | "vdw"; record: SpeciesBrowseRecord }
+    | { kind: "reaction"; record: ReactionBrowseRecord }
+
+export type ReferenceBrowsePage = {
+    items: ReferenceBrowseItem[]
+    reference_pagination?: BrowsePagination
+}
+
+/** The name of one reference list: the kind and filters it was opened with, in text that is safe to put before a paged ref's `#`. */
+export function referenceBrowseRef(kind: BrowseKind, filters: BrowseFilters): string {
+    return encodeURIComponent(JSON.stringify({ kind, filters }))
+}
+
+/**
+ * One window of the reference-only entries for the species, vdw or reaction browse named by `ref` (see
+ * `referenceBrowseRef`, optionally with a paged suffix naming the window). The records part of the read is the smallest
+ * page: only the reference list is used.
+ */
+export async function loadBrowseReference(
+    ref: string, signal?: AbortSignal, onRateLimited?: (retryAfterSeconds: number) => void,
+): Promise<ReferenceBrowsePage> {
+    const { ref: name, request } = parsePagedRef(ref)
+    const { kind, filters } = JSON.parse(decodeURIComponent(name)) as { kind: BrowseKind; filters: BrowseFilters }
+    const window = request ?? { offset: 0, limit: REFERENCE_BROWSE_PAGE_SIZE }
+    if (kind === "reaction") {
+        const query = buildReactionBrowseQuery(filters, 0, 1)
+        for (const [key, value] of referencePageQuery(window)) query.set(key, value)
+        const payload = await requestScientificJson(`/api/v1/scientific/reactions/browse?${query}`, signal, onRateLimited)
+        const parsed = parseScientificResponse(referenceReactionSchema, payload, "reaction browse")
+        return { items: (parsed.reference_entries ?? []).map((record) => ({ kind, record })), reference_pagination: parsed.reference_pagination }
+    }
+    if (kind === "transition_state") return { items: [] }
+    const query = buildSpeciesBrowseQuery(kind, filters, 0, 1)
+    for (const [key, value] of referencePageQuery(window)) query.set(key, value)
+    const payload = await requestScientificJson(`/api/v1/scientific/species/browse?${query}`, signal, onRateLimited)
+    const parsed = parseScientificResponse(referenceSpeciesSchema, payload, "species browse")
+    return { items: (parsed.reference_entries ?? []).map((record) => ({ kind, record })), reference_pagination: parsed.reference_pagination }
 }

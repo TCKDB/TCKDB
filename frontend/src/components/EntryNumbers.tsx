@@ -56,7 +56,11 @@ export function EntryNumbers({ entryRef, entryPath, conformerQuery, conformers, 
             </SectionHeading>
             <WalkStatus state={state} loading="Loading the numbers for this entry…" failed="The numbers for this entry could not be loaded. The tabs below still show each record." />
             {data && rows.length === 0 && (
-                <p className="empty-projection">No thermochemistry, statistical mechanics or transport records are deposited for this entry.</p>
+                <p className="empty-projection">
+                    {data.thermo.referenceNotShown || data.statmech.referenceNotShown || data.transport.referenceNotShown
+                        ? "No TCKDB scientific thermochemistry, statistical mechanics or transport records for this entry."
+                        : "No thermochemistry, statistical mechanics or transport records are deposited for this entry."}
+                </p>
             )}
             {data && rows.length > 0 && (
                 <>

@@ -11,6 +11,7 @@ import { ConformerGallery } from "../components/ConformerGallery"
 import { ShapeCalculations } from "../components/ShapeCalculations"
 import { SpeciesEntryRelationshipMap } from "../components/RelationshipMap"
 import { ConformerSinglePointTab } from "../components/ConformerSinglePointTab"
+import { EntryReportedValues } from "../components/EntryReportedValues"
 import { EntryStatmechSection } from "../components/EntryStatmechSection"
 import { EntryTabs } from "../components/EntryTabs"
 import { EntryThermoSection } from "../components/EntryThermoSection"
@@ -330,7 +331,10 @@ function EntryDocument({ entry, conformers: firstPageConformers, conformerMeta: 
                 )}
             </>
         ) : (
-            <EmptyEntryEvidence />
+            <>
+                <EmptyEntryEvidence />
+                <EntryReportedValues entryRef={entryRef} />
+            </>
         )}
         </PageShell>
     </section>

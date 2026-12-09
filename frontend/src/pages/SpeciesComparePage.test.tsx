@@ -262,3 +262,22 @@ describe("links to the compare page", () => {
         expect(screen.queryByRole("link", { name: "Compare these values" })).not.toBeInTheDocument()
     })
 })
+
+describe("molecule compare page and the reference tier", () => {
+    it("never asks for reference records on any request, and makes requests", async () => {
+        const urls: URL[] = []
+        server.events.on("request:start", ({ request }) => { urls.push(new URL(request.url)) })
+        try {
+            await open()
+            await thermoTable()
+            await statmechTable()
+        } finally {
+            server.events.removeAllListeners()
+        }
+        const scientific = urls.filter((url) => url.pathname.startsWith("/api/v1/scientific/"))
+        expect(scientific.length).toBeGreaterThan(0)
+        for (const url of urls) {
+            expect(url.search).not.toMatch(/include_reference|reference_(offset|limit|cursor)/)
+        }
+    })
+})

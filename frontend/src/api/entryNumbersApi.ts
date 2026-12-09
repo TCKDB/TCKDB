@@ -1,4 +1,4 @@
-import type { HiddenByDefault, OrderEcho, Pagination } from "./listEnvelope"
+import { hasReferenceNotShown, type HiddenByDefault, type ListRequestEcho, type OrderEcho, type Pagination } from "./listEnvelope"
 import { dedupedFetch, type Subscription } from "./requestCache"
 import { ScientificApiError } from "./scientificTransport"
 import { loadEntryStatmech, type StatmechRecord } from "./statmechApi"
@@ -15,9 +15,11 @@ export type AllPages<T> = {
     capped: boolean
     sort: OrderEcho | null
     hiddenByDefault: HiddenByDefault | null
+    /** True when the list's first page says the reference-tier wall left records out. */
+    referenceNotShown: boolean
 }
 
-export type Page<T> = { records: T[]; pagination: Pagination; request?: { sort?: OrderEcho | null; hidden_by_default?: HiddenByDefault | null } | null }
+export type Page<T> = { records: T[]; pagination: Pagination; request?: ListRequestEcho | null }
 export type Loader<T> = (ref: string, signal?: AbortSignal, onRateLimited?: (retryAfterSeconds: number) => void) => Promise<Page<T>>
 
 /** What a walk hands back to its caller so it can show a wait, stop early and let go of its requests. */
@@ -69,6 +71,7 @@ export async function walk<T>(listRef: string, load: Loader<T>, control: WalkCon
         capped: firstPageLimit === undefined ? request !== null : total > records.length,
         sort: first?.request?.sort ?? null,
         hiddenByDefault: first?.request?.hidden_by_default ?? null,
+        referenceNotShown: first ? hasReferenceNotShown(first) : false,
     }
 }
 

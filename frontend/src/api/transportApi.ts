@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { levelOfTheorySchema } from "./scientificSchemas"
-import { listRequestEchoSchema, paginationSchema } from "./listEnvelope"
-import { pageQuery, parsePagedRef, type PageRequest } from "../domain/paging"
+import { listRequestEchoSchema, paginationSchema, withReferenceList } from "./listEnvelope"
+import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery, type PageRequest } from "../domain/paging"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { pickDepositWarnings, depositWarningsEnvelopeSchema, type DepositWarnings } from "./depositWarningsSchema"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
@@ -164,7 +164,11 @@ const transportListResponseSchema = z.object({
     request: listRequestEchoSchema.optional(),
 }).passthrough()
 
+const transportReferenceResponseSchema = withReferenceList(transportListResponseSchema, transportRecordSchema)
+
 export type TransportRecord = z.infer<typeof transportRecordSchema>
+export type TransportReferenceResponse = z.infer<typeof transportReferenceResponseSchema>
+export type TransportReferenceRecord = NonNullable<TransportReferenceResponse["reference_records"]>[number]
 export type TransportSupersession = z.infer<typeof supersessionSchema>
 export type TransportAvailableSections = z.infer<typeof availableSectionsSchema>
 export type TransportListResponse = z.infer<typeof transportListResponseSchema>
@@ -191,6 +195,21 @@ export async function loadEntryTransport(
     const { ref, request } = parsePagedRef(entryRef)
     const payload = await requestScientificJson(buildEndpoint(ref, [], request), signal, onRateLimited)
     return parseScientificResponse(transportListResponseSchema, payload, "transport")
+}
+
+/**
+ * One window of the entry's reference-tier transport records (`include_reference=true`), with no include tokens: a
+ * reference item carries no trust or assessments. `entryRef` may be a paged ref naming the reference window.
+ */
+export async function loadEntryTransportReference(
+    entryRef: string,
+    signal?: AbortSignal,
+    onRateLimited?: (retryAfterSeconds: number) => void,
+): Promise<TransportReferenceResponse> {
+    const { ref, request } = parsePagedRef(entryRef)
+    const endpoint = `/api/v1/scientific/species-entries/${encodeURIComponent(ref)}/transport?${referencePageQuery(request ?? firstPageRequest())}`
+    const payload = await requestScientificJson(endpoint, signal, onRateLimited)
+    return parseScientificResponse(transportReferenceResponseSchema, payload, "transport")
 }
 
 /**

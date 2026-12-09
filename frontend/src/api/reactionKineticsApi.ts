@@ -1,9 +1,9 @@
 import { z } from "zod"
 import { walk, type AllPages, type Loader, type WalkControl } from "./entryNumbersApi"
-import { listRequestEchoSchema, paginationSchema } from "./listEnvelope"
+import { listRequestEchoSchema, paginationSchema, referenceTierOf, withReferenceList, type ReferenceTierEcho } from "./listEnvelope"
 import { kineticsRecordSchema, type ReactionKineticsRecord } from "./reactionEntryApi"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
-import { pageQuery, parsePagedRef } from "../domain/paging"
+import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery } from "../domain/paging"
 import { depositWarningsEnvelopeShape, pickDepositWarnings, type DepositWarnings } from "./depositWarningsSchema"
 
 /** `GET /scientific/kinetics/search?reaction_ref`: every kinetics record of every deposited version of one reaction. */
@@ -37,12 +37,15 @@ export function loadReactionKinetics(reactionRef: string, control: WalkControl):
 const assessmentsListSchema = z.object({
     ...depositWarningsEnvelopeShape,
     records: z.array(kineticsRecordSchema),
+    request: listRequestEchoSchema.optional(),
 }).passthrough()
 
 /** What `GET /reaction-entries/{ref}/kinetics?include=trust&include=assessments` says about each record, by `kinetics_ref`. */
 export type ReactionKineticsAssessments = {
     byKineticsRef: Map<string, { trust: ReactionKineticsRecord["trust"]; assessments: ReactionKineticsRecord["assessments"] }>
     depositWarnings: DepositWarnings
+    /** How many reference-tier kinetics records the read left out, or `null` when it made no statement. */
+    referenceTier: ReferenceTierEcho | null
 }
 
 /**
@@ -64,5 +67,29 @@ export async function loadReactionEntryKineticsAssessments(
     return {
         byKineticsRef: new Map(parsed.records.map((record) => [record.kinetics_ref, { trust: record.trust, assessments: record.assessments }])),
         depositWarnings: pickDepositWarnings(parsed),
+        referenceTier: referenceTierOf(parsed),
     }
+}
+
+const referenceKineticsListSchema = withReferenceList(z.object({
+    pagination: paginationSchema,
+    request: listRequestEchoSchema.optional(),
+}).passthrough(), kineticsRecordSchema)
+
+export type ReactionKineticsReferenceResponse = z.infer<typeof referenceKineticsListSchema>
+export type ReactionKineticsReferenceRecord = NonNullable<ReactionKineticsReferenceResponse["reference_records"]>[number]
+
+/**
+ * One window of the entry's reference-tier kinetics records (`include_reference=true`), with no include tokens: a
+ * reference item carries no trust or assessments. `entryRef` may be a paged ref naming the reference window.
+ */
+export async function loadReactionEntryKineticsReference(
+    entryRef: string,
+    signal?: AbortSignal,
+    onRateLimited?: (retryAfterSeconds: number) => void,
+): Promise<ReactionKineticsReferenceResponse> {
+    const { ref, request } = parsePagedRef(entryRef)
+    const endpoint = `/api/v1/scientific/reaction-entries/${encodeURIComponent(ref)}/kinetics?${referencePageQuery(request ?? firstPageRequest())}`
+    const payload = await requestScientificJson(endpoint, signal, onRateLimited)
+    return parseScientificResponse(referenceKineticsListSchema, payload, "kinetics")
 }

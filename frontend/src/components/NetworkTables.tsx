@@ -1,7 +1,10 @@
 import { Link } from "react-router-dom"
-import type { NetworkChannel, NetworkState } from "../api/networkEntryApi"
+import type { NetworkChannel, NetworkReferenceFit, NetworkReferenceSolve, NetworkState } from "../api/networkEntryApi"
+import { modelKindLabel } from "../domain/networkKtpChartLayout"
 import { channelRowId, stateRowId } from "../domain/networkMap"
 import { Disclosure } from "./Disclosure"
+import { RefsDisclosure } from "./RefsDisclosure"
+import { ReferenceChip } from "./ReferenceTier"
 
 export function NetworkStatesTable({ states }: { states: NetworkState[] }) {
     return (
@@ -77,5 +80,87 @@ export function NetworkChannelsTable({ channels, states }: { channels: NetworkCh
                 </table>
             </div>
         </Disclosure>
+    )
+}
+
+const rangeText = (min: number | null | undefined, max: number | null | undefined, unit: string) =>
+    min != null && max != null ? `${min}–${max} ${unit}` : "not recorded"
+
+/** The network's reference-tier solves, each tagged as reported and carrying no review status. `offset` numbers the rows across pages. */
+export function ReferenceSolvesTable({ solves, offset = 0 }: { solves: NetworkReferenceSolve[]; offset?: number }) {
+    return (
+        <>
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Reported network solves">
+                <table className="data-table reference-table" aria-label="Reported network solves">
+                    <thead>
+                        <tr>
+                            <th scope="col">Solve</th>
+                            <th scope="col">Tier</th>
+                            <th scope="col">ME method</th>
+                            <th scope="col">Interpolation model</th>
+                            <th scope="col">Temperature</th>
+                            <th scope="col">Pressure</th>
+                            <th scope="col">Fits</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {solves.map((item, index) => {
+                            const solve = item.network_solve
+                            return (
+                                <tr key={solve.network_solve_ref}>
+                                    <td data-label="Solve">{`Reported solve ${offset + index + 1}`}</td>
+                                    <td data-label="Tier"><ReferenceChip reportedAs={item.reported_as} evidenceBasis={item.evidence_basis} /></td>
+                                    <td data-label="ME method">{solve.me_method ?? "not recorded"}</td>
+                                    <td data-label="Interpolation model">{solve.interpolation_model ?? "not recorded"}</td>
+                                    <td data-label="Temperature"><code className="data">{rangeText(solve.tmin_k, solve.tmax_k, "K")}</code></td>
+                                    <td data-label="Pressure"><code className="data">{rangeText(solve.pmin_bar, solve.pmax_bar, "bar")}</code></td>
+                                    <td data-label="Fits">{item.evidence_summary?.kinetics_count ?? "not recorded"}</td>
+                                </tr>
+                            )
+                        })}
+                    </tbody>
+                </table>
+            </div>
+            <RefsDisclosure refs={solves.map((item, index) => ({ label: `Reported solve ${offset + index + 1}`, value: item.network_solve.network_solve_ref }))} />
+        </>
+    )
+}
+
+/** The network's reference-tier fits; the solve each belongs to is named in the refs list under the table. */
+export function ReferenceFitsTable({ fits, offset = 0 }: { fits: NetworkReferenceFit[]; offset?: number }) {
+    return (
+        <>
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Reported network fits">
+                <table className="data-table reference-table" aria-label="Reported network fits">
+                    <thead>
+                        <tr>
+                            <th scope="col">Fit</th>
+                            <th scope="col">Model</th>
+                            <th scope="col">Tier</th>
+                            <th scope="col">Temperature</th>
+                            <th scope="col">Pressure</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {fits.map((item, index) => {
+                            const fit = item.network_kinetics
+                            return (
+                                <tr key={fit.network_kinetics_ref}>
+                                    <td data-label="Fit">{`Reported fit ${offset + index + 1}`}</td>
+                                    <td data-label="Model">{modelKindLabel(fit.model_kind)}{fit.chebyshev_shape ? ` (${fit.chebyshev_shape})` : ""}</td>
+                                    <td data-label="Tier"><ReferenceChip reportedAs={item.reported_as} evidenceBasis={item.evidence_basis} /></td>
+                                    <td data-label="Temperature"><code className="data">{rangeText(fit.tmin_k, fit.tmax_k, "K")}</code></td>
+                                    <td data-label="Pressure"><code className="data">{rangeText(fit.pmin_bar, fit.pmax_bar, "bar")}</code></td>
+                                </tr>
+                            )
+                        })}
+                    </tbody>
+                </table>
+            </div>
+            <RefsDisclosure refs={fits.flatMap((item, index) => [
+                { label: `Reported fit ${offset + index + 1}`, value: item.network_kinetics.network_kinetics_ref },
+                { label: `Solve of reported fit ${offset + index + 1}`, value: item.network_solve.network_solve_ref },
+            ])} />
+        </>
     )
 }

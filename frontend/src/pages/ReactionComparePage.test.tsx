@@ -469,3 +469,21 @@ describe("reaction compare page", () => {
         expect(await screen.findByRole("link", { name: "Compare these values" })).toHaveAttribute("href", `/reactions/${reactionRef}/compare`)
     })
 })
+
+describe("reaction compare page and the reference tier", () => {
+    it("never asks for reference records on any request, and makes requests", async () => {
+        const urls: URL[] = []
+        server.events.on("request:start", ({ request }) => { urls.push(new URL(request.url)) })
+        try {
+            await open()
+            await table()
+        } finally {
+            server.events.removeAllListeners()
+        }
+        const scientific = urls.filter((url) => url.pathname.startsWith("/api/v1/scientific/"))
+        expect(scientific.length).toBeGreaterThan(0)
+        for (const url of urls) {
+            expect(url.search).not.toMatch(/include_reference|reference_(offset|limit|cursor)/)
+        }
+    })
+})

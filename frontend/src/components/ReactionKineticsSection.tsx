@@ -19,6 +19,7 @@ import { ValueSource } from "./ValueSource"
 import { LiteratureCitation } from "./LiteratureCitation"
 import { HardFailFlag } from "./TrustAssessment"
 import { RecordNumbersContext } from "../hooks/useRecordNumbers"
+import { ReferenceCard } from "./ReferenceTier"
 import { RecordEvidenceBlocks } from "./RecordEvidenceBlocks"
 import { DepositWarningsPanel } from "./DepositWarningsPanel"
 import { warningsForRecord } from "../api/depositWarningsSchema"
@@ -172,6 +173,52 @@ function KineticsRecordCard({ record, position, participants, calculationsByRef,
     calculationsByRef: ReturnType<typeof buildCalculationsByRef>
     dependencyEdgesByChildRef: ReturnType<typeof buildDependencyEdgesByChildRef>
 }) {
+    return (
+        <div className="card" id={`kinetics-${record.kinetics_ref}`}>
+            <h3 className="t-heading-2">{recordWords(position)}</h3>
+            <KineticsRecordBody
+                record={record}
+                participants={participants}
+                calculationsByRef={calculationsByRef}
+                dependencyEdgesByChildRef={dependencyEdgesByChildRef}
+                evidence={evidence}
+            />
+        </div>
+    )
+}
+
+/**
+ * A reference-tier kinetics record (`reference_records` of the kinetics list), in the reference block's own card. It has
+ * no review status, trust or deposit warnings, no link to the calculations of the entry it sits beside, and no place in
+ * the chart or the numbering of the scientific records.
+ */
+export function ReferenceKineticsCard({ record, position, participants }: {
+    record: ReactionKineticsRecord & { reported_as: string; evidence_basis: string }
+    position: number
+    participants: readonly EquationParticipantInput[]
+}) {
+    return (
+        <ReferenceCard id={`kinetics-reported-${record.kinetics_ref}`} heading={`Reported kinetics value ${position}`} facts={record}>
+            <KineticsRecordBody
+                record={record}
+                participants={participants}
+                calculationsByRef={buildCalculationsByRef(null)}
+                dependencyEdgesByChildRef={buildDependencyEdgesByChildRef([])}
+                evidence="loading"
+                reference
+            />
+        </ReferenceCard>
+    )
+}
+
+function KineticsRecordBody({ record, participants, calculationsByRef, dependencyEdgesByChildRef, evidence, reference = false }: {
+    record: ReactionKineticsRecord
+    participants: readonly EquationParticipantInput[]
+    evidence: KineticsEvidence
+    calculationsByRef: ReturnType<typeof buildCalculationsByRef>
+    dependencyEdgesByChildRef: ReturnType<typeof buildDependencyEdgesByChildRef>
+    reference?: boolean
+}) {
     // `resolveProductLevels`'s own fallback path expects `source_calculations[]`
     // rows, a shape kinetics records do not carry — so when the server's
     // own `levels` is absent this record uses ITS OWN fallback
@@ -213,18 +260,17 @@ function KineticsRecordCard({ record, position, participants, calculationsByRef,
     const spKnown = record.provenance.ts_sp_calculation_ref
         ? calculationsByRef.has(record.provenance.ts_sp_calculation_ref)
         : true
-    const spNote = record.provenance.ts_sp_calculation_ref && !spKnown
+    const spNote = !reference && record.provenance.ts_sp_calculation_ref && !spKnown
         ? "not among the calculations this reaction entry's transition-state graph itself lists"
         : null
 
     return (
-        <div className="card" id={`kinetics-${record.kinetics_ref}`}>
-            <h3 className="t-heading-2">{recordWords(position)}</h3>
+        <>
             <dl className="kv-list">
                 <RateOrientationFacts statement={record} participants={participants} />
                 <div><dt>Model kind</dt><dd><WordOrCode word={modelKindWord(record.model_kind)} code={record.model_kind} /></dd></div>
                 <div><dt>Origin</dt><dd><WordOrCode word={originWord(record.scientific_origin)} code={record.scientific_origin} /></dd></div>
-                <div><dt>Review</dt><dd><ReviewChip status={record.review.status} explain={false} /> <HardFailFlag trust={typeof evidence === "object" ? evidence.byKineticsRef.get(record.kinetics_ref)?.trust : null} /></dd></div>
+                {!reference && <div><dt>Review</dt><dd><ReviewChip status={record.review.status} explain={false} /> <HardFailFlag trust={typeof evidence === "object" ? evidence.byKineticsRef.get(record.kinetics_ref)?.trust : null} /></dd></div>}
                 {/* `.t-preserve-case` keeps these symbols and units in their own case. */}
                 {record.parameters.A != null && (
                     <div><dt className="t-preserve-case">A</dt><dd><code className="data">{formatArrheniusValue(record.parameters.A)} {unitLabel}</code></dd></div>
@@ -253,7 +299,7 @@ function KineticsRecordCard({ record, position, participants, calculationsByRef,
                 grid, so a group can never spill into an unrelated one. */}
             <p className="kinetics-record-source">
                 <ValueSource
-                    source={{ recordType: "kinetics", ref: record.kinetics_ref, to: recordAnchor }}
+                    source={{ recordType: "kinetics", ref: record.kinetics_ref, to: reference ? undefined : recordAnchor }}
                     own
                     levels={sourceLevels}
                     programs={sourceProgram ? [sourceProgram] : []}
@@ -278,10 +324,12 @@ function KineticsRecordCard({ record, position, participants, calculationsByRef,
                 <div><dt>Literature</dt><dd>{record.provenance.literature ? <LiteratureCitation literature={record.provenance.literature} /> : <span className="record-identity-absent-inline">not recorded</span>}</dd></div>
             </dl>
 
-            <EvidenceChecklist
-                heading={`Evidence completeness — ${record.evidence_completeness.score} of ${record.evidence_completeness.max}`}
-                rows={evidenceRows}
-            />
+            {!reference && (
+                <EvidenceChecklist
+                    heading={`Evidence completeness — ${record.evidence_completeness.score} of ${record.evidence_completeness.max}`}
+                    rows={evidenceRows}
+                />
+            )}
 
             {record.provenance.network_kinetics_ref && (
                 <p className="note">
@@ -323,8 +371,8 @@ function KineticsRecordCard({ record, position, participants, calculationsByRef,
                 )}
             </dl>
 
-            <KineticsRecordEvidence record={record} evidence={evidence} />
-        </div>
+            {!reference && <KineticsRecordEvidence record={record} evidence={evidence} />}
+        </>
     )
 }
 

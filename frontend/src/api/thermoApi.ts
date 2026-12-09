@@ -1,8 +1,8 @@
 import { z } from "zod"
 import { levelOfTheorySchema, productLevelsSchema } from "./scientificSchemas"
 import { roleCalculationSettingsSchema } from "./effectiveSettingsSchema"
-import { listRequestEchoSchema, paginationSchema } from "./listEnvelope"
-import { pageQuery, parsePagedRef } from "../domain/paging"
+import { listRequestEchoSchema, paginationSchema, withReferenceList } from "./listEnvelope"
+import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery } from "../domain/paging"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { depositWarningsEnvelopeShape } from "./depositWarningsSchema"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
@@ -273,7 +273,11 @@ const thermoListResponseSchema = z.object({
     request: listRequestEchoSchema.optional(),
 }).passthrough()
 
+const thermoReferenceResponseSchema = withReferenceList(thermoListResponseSchema, thermoRecordSchema)
+
 export type ThermoRecord = z.infer<typeof thermoRecordSchema>
+export type ThermoReferenceResponse = z.infer<typeof thermoReferenceResponseSchema>
+export type ThermoReferenceRecord = NonNullable<ThermoReferenceResponse["reference_records"]>[number]
 export type ThermoSupersession = z.infer<typeof supersessionSchema>
 export type ThermoEvidenceCompleteness = z.infer<typeof evidenceCompletenessSchema>
 export type ThermoProvenance = z.infer<typeof thermoProvenanceSchema>
@@ -302,6 +306,21 @@ export async function loadEntryThermo(
     const endpoint = `/api/v1/scientific/species-entries/${encodeURIComponent(ref)}/thermo?${query}`
     const payload = await requestScientificJson(endpoint, signal, onRateLimited)
     return parseScientificResponse(thermoListResponseSchema, payload, "thermo")
+}
+
+/**
+ * One window of the entry's reference-tier thermo records (`include_reference=true`), with no include tokens: a
+ * reference item carries no trust or assessments. `entryRef` may be a paged ref naming the reference window.
+ */
+export async function loadEntryThermoReference(
+    entryRef: string,
+    signal?: AbortSignal,
+    onRateLimited?: (retryAfterSeconds: number) => void,
+): Promise<ThermoReferenceResponse> {
+    const { ref, request } = parsePagedRef(entryRef)
+    const endpoint = `/api/v1/scientific/species-entries/${encodeURIComponent(ref)}/thermo?${referencePageQuery(request ?? firstPageRequest())}`
+    const payload = await requestScientificJson(endpoint, signal, onRateLimited)
+    return parseScientificResponse(thermoReferenceResponseSchema, payload, "thermo")
 }
 
 /**

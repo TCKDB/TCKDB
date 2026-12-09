@@ -37,15 +37,24 @@ export const hiddenByDefaultSchema = z.object({
     counted: z.string().nullish(),
 }).passthrough()
 
+/** `ReferenceTierEcho`: how many matched records (or, on a species or reaction list, entries) the reference-tier wall left out. */
+export const referenceTierEchoSchema = z.object({
+    not_shown: z.number(),
+    include_with: z.string().nullish(),
+    counted: z.enum(["records", "entries"]).default("records"),
+}).passthrough()
+
 export const listRequestEchoSchema = z.object({
     sort: orderEchoSchema.nullish(),
     hidden_by_default: hiddenByDefaultSchema.nullish(),
+    reference_tier: referenceTierEchoSchema.nullish(),
 }).passthrough()
 
 export type Pagination = z.infer<typeof paginationSchema>
 export type OrderEcho = z.infer<typeof orderEchoSchema>
 export type HiddenByDefault = z.infer<typeof hiddenByDefaultSchema>
 export type ListRequestEcho = z.infer<typeof listRequestEchoSchema>
+export type ReferenceTierEcho = z.infer<typeof referenceTierEchoSchema>
 
 /** What a paged list carries beyond its records, in the shape `ListPager` reads. */
 export type ListMeta = {
@@ -61,3 +70,81 @@ export function listMetaOf(response: { pagination: Pagination; request?: ListReq
         hiddenByDefault: response.request?.hidden_by_default ?? null,
     }
 }
+
+// ---------------------------------------------------------------------------
+// The reference tier: records whose evidence basis is not calculations with
+// output files. They are never in `records`; with `include_reference=true` a
+// list adds them under `reference_records` (or `reference_entries`), paged on
+// their own `reference_pagination`. The keys are absent unless asked for.
+// ---------------------------------------------------------------------------
+
+export const referencePaginationSchema = paginationSchema.extend({
+    mode: z.string().optional(),
+    next_cursor: z.string().nullish(),
+})
+
+/** What each reference item carries beside the route's own record fields. The tokens are strings so a new one does not fail the section. */
+const referenceItemFacts = {
+    tier: z.literal("reference"),
+    reported_as: z.string(),
+    evidence_basis: z.string(),
+}
+
+export type ReferenceFacts = { tier: "reference"; reported_as: string; evidence_basis: string }
+
+/** `listSchema` plus `reference_records` (each item `itemSchema` plus the facts) and `reference_pagination`. */
+export function withReferenceList<S extends z.ZodRawShape, I extends z.ZodRawShape, C extends z.core.$ZodObjectConfig, D extends z.core.$ZodObjectConfig>(
+    listSchema: z.ZodObject<S, C>, itemSchema: z.ZodObject<I, D>,
+) {
+    return listSchema.extend({
+        reference_records: z.array(itemSchema.extend(referenceItemFacts)).optional(),
+        reference_pagination: referencePaginationSchema.optional(),
+    })
+}
+
+/** `listSchema` plus `reference_entries` (species or reaction rows marked `tier: "reference"`) and `reference_pagination`. */
+export function withReferenceEntries<S extends z.ZodRawShape, I extends z.ZodRawShape, C extends z.core.$ZodObjectConfig, D extends z.core.$ZodObjectConfig>(
+    listSchema: z.ZodObject<S, C>, itemSchema: z.ZodObject<I, D>,
+) {
+    return listSchema.extend({
+        reference_entries: z.array(itemSchema.extend({ tier: z.literal("reference") })).optional(),
+        reference_pagination: referencePaginationSchema.optional(),
+    })
+}
+
+/** The reference-tier count a response echoes, or `null` when it makes no statement (absent or null, never a default). */
+export function referenceTierOf(response: { request?: ListRequestEcho | null }): ReferenceTierEcho | null {
+    return response.request?.reference_tier ?? null
+}
+
+/** Whether the read left out any reference-tier records: an empty scientific list then does not mean nothing was deposited. */
+export function hasReferenceNotShown(response: { request?: ListRequestEcho | null }): boolean {
+    return (referenceTierOf(response)?.not_shown ?? 0) > 0
+}
+
+/** The window of the reference list, in the shape `ListPager` reads, or `null` when the response carries none. */
+export function referenceListMetaOf(response: { reference_pagination?: Pagination | null }): ListMeta | null {
+    if (!response.reference_pagination) return null
+    return { pagination: response.reference_pagination, sort: null, hiddenByDefault: null }
+}
+
+/** Fixed wording for what a reference item was reported as; an unknown token is shown as its own words, never as depositor text. */
+export const REPORTED_AS_LABELS: Record<string, string> = {
+    computed: "computed",
+    experimental: "experimental",
+    estimated: "estimated",
+    reported: "transcribed from a publication",
+}
+
+/** Fixed wording for how far calculations back a reference item. */
+export const EVIDENCE_BASIS_LABELS: Record<string, string> = {
+    none: "no calculations cited",
+    partial_calculations: "some calculations cited",
+    calculations: "calculations cited, output files missing",
+    calculations_with_outputs: "calculations with output files",
+}
+
+const words = (token: string) => token.replaceAll("_", " ")
+
+export const reportedAsLabel = (token: string): string => REPORTED_AS_LABELS[token] ?? words(token)
+export const evidenceBasisLabel = (token: string): string => EVIDENCE_BASIS_LABELS[token] ?? words(token)

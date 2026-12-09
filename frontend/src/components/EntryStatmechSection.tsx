@@ -12,6 +12,7 @@ import { Link } from "react-router-dom"
 import "../conformer-group.css"
 import "../entry-science.css"
 import {
+    loadEntryStatmechReference,
     loadEntryStatmechSection,
     loadStatmechDepositWarnings,
     readStatmechSectionField,
@@ -36,12 +37,13 @@ import { useEntryListSection, type EntryListSectionState } from "../hooks/useEnt
 import { useEntryStatmech } from "../hooks/useEntryStatmech"
 import { everyOrThisPage } from "../domain/paging"
 import { ListPager } from "./ListPager"
-import type { ListMeta } from "../api/listEnvelope"
+import { hasReferenceNotShown, referenceTierOf, type ListMeta } from "../api/listEnvelope"
 import type { PageRequest } from "../domain/paging"
 import { ConformerAttributionGroups } from "./ConformerAttributionGroups"
 import { Disclosure } from "./Disclosure"
 import { LazyRowBody } from "./LazyRowBody"
 import { LevelLabel } from "./LevelLabel"
+import { ReferenceCard, ReferenceTier } from "./ReferenceTier"
 import { SectionHeading } from "./PageSections"
 import { HardFailFlag } from "./TrustAssessment"
 import { RecordEvidenceBlocks } from "./RecordEvidenceBlocks"
@@ -105,6 +107,27 @@ function reviewSummaryText(summary: StatmechListResponse["review_summary"]) {
     return parts.length > 0 ? parts.join(" · ") : "no records"
 }
 
+/** The reference-tier statmech records, in a block of their own below the scientific records. */
+export function StatmechReferenceTier({ entryRef, response }: { entryRef: string; response: StatmechListResponse }) {
+    return (
+        <ReferenceTier
+            section="statmech"
+            label="Reference statmech records"
+            tier={referenceTierOf(response)}
+            listRef={entryRef}
+            load={loadEntryStatmechReference}
+            itemsOf={(page) => page.reference_records ?? []}
+            noun="reported statmech value"
+        >
+            {(items, offset) => items.map((item, index) => (
+                <ReferenceCard key={item.statmech.statmech_ref} id={`statmech-reported-${item.statmech.statmech_ref}`} heading={`Reported statmech value ${offset + index + 1}`} facts={item}>
+                    <StatmechReferenceBody record={item} />
+                </ReferenceCard>
+            ))}
+        </ReferenceTier>
+    )
+}
+
 export function EntryStatmechSection({ entryRef, conformer, conformers }: {
     entryRef: string
     conformer?: ConformerProjection | null
@@ -123,7 +146,7 @@ export function EntryStatmechSection({ entryRef, conformer, conformers }: {
                     </section>
                 )}
             >
-                <StatmechList listKey={listKey} meta={meta} onPage={goTo} linkedNote={linkedNote} response={state.record} conformer={conformer} conformers={conformers ?? []} />
+                <StatmechList entryRef={entryRef} listKey={listKey} meta={meta} onPage={goTo} linkedNote={linkedNote} response={state.record} conformer={conformer} conformers={conformers ?? []} />
             </SectionErrorBoundary>
         )
     }
@@ -151,7 +174,8 @@ function useStatmechSection<T>(entryRef: string, token: StatmechSectionToken) {
     )
 }
 
-function StatmechList({ listKey, meta, onPage, linkedNote, response, conformer, conformers }: {
+function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, conformer, conformers }: {
+    entryRef: string
     linkedNote: string | null
     /** Names the page on screen: the on-demand section hooks below key on it, so their data is never read across pages. */
     listKey: string
@@ -223,9 +247,9 @@ function StatmechList({ listKey, meta, onPage, linkedNote, response, conformer, 
                     {pagination.total} record{pagination.total === 1 ? "" : "s"}
                     {" · review: "}{reviewSummaryText(reviewSummary)}
                 </p>
-                {meta && <ListPager meta={meta} noun="statistical-mechanics record" onPage={onPage} note={linkedNote} label="Statistical-mechanics records paging" />}
+                {meta && !(pagination.total === 0 && hasReferenceNotShown(response)) && <ListPager meta={meta} noun="statistical-mechanics record" onPage={onPage} note={linkedNote} label="Statistical-mechanics records paging" />}
                 {records.length === 0 ? (
-                    <p className="empty-projection">No statistical-mechanics records are deposited for this entry.</p>
+                    <p className="empty-projection">{hasReferenceNotShown(response) ? "No TCKDB scientific statistical-mechanics records for this entry." : "No statistical-mechanics records are deposited for this entry."}</p>
                 ) : conformer ? (
                     <ConformerScopedStatmechRecords
                         conformer={conformer}
@@ -303,8 +327,52 @@ function StatmechList({ listKey, meta, onPage, linkedNote, response, conformer, 
                 onOpen={() => { openConformers(); openReview() }}
                 conformers={conformers}
             />
+
+            <StatmechReferenceTier entryRef={entryRef} response={response} />
         </SettingsStateContext.Provider>
         </RecordNumbersProvider>
+    )
+}
+
+/** A reference-tier statmech record's own stated facts: no trust, review or deposit-warnings block, and no lazy sections. */
+function StatmechReferenceBody({ record }: { record: StatmechRecord }) {
+    const core = record.statmech
+    return (
+        <>
+            {record.supersession && <SupersessionNotice kind="statmech" supersession={record.supersession} />}
+            <dl className="kv-list">
+                <div>
+                    <dt>Statmech treatment</dt>
+                    <dd>{core.statmech_treatment ? <span className="value-pill">{statusLabel(core.statmech_treatment)}</span> : "not recorded"}</dd>
+                </div>
+                <div>
+                    <dt>Rigid-rotor kind</dt>
+                    <dd>{core.rigid_rotor_kind ? <span className="value-pill">{statusLabel(core.rigid_rotor_kind)}</span> : "not recorded"}</dd>
+                </div>
+                <div><dt>Point group</dt><dd>{core.point_group ? (publicPointGroup(core.point_group) ?? "not shown") : "not recorded"}</dd></div>
+                <div><dt>External symmetry</dt><dd>{core.external_symmetry ?? "not recorded"}</dd></div>
+                <div><dt>Linear molecule</dt><dd>{boolLabel(core.is_linear)}</dd></div>
+                <div><dt>Optical isomers</dt><dd>{core.optical_isomers ?? "not recorded"}</dd></div>
+                <div><dt>Deposited</dt><dd>{isoDate(core.created_at)}</dd></div>
+            </dl>
+            <SubjectLine record={record} />
+            <dl className="kv-list">
+                <div><dt>Source calculations</dt><dd>{record.evidence_summary.source_calculation_count}</dd></div>
+                <div>
+                    <dt>Has opt / freq / sp</dt>
+                    <dd>
+                        {boolLabel(record.evidence_summary.has_opt_calculation)} / {boolLabel(record.evidence_summary.has_freq_calculation)}
+                        {" / "}{boolLabel(record.evidence_summary.has_sp_calculation)}
+                    </dd>
+                </div>
+            </dl>
+            <p className="note">
+                Record software:{" "}
+                {softwareLabel(record.software_release) ?? "not recorded"}
+                {" · "}Workflow:{" "}
+                {toolReleaseLabel(record.workflow_tool_release) ?? "not recorded"}
+            </p>
+        </>
     )
 }
 
