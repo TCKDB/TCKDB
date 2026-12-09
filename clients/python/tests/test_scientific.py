@@ -133,6 +133,21 @@ def test_browse_species_builds_correct_path_and_params():
     assert result["records"][0]["species_id"] == 12
 
 
+def test_browse_species_forwards_include_without_data():
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _ok({"records": [], "pagination": {"total": 0}})
+
+    client, _ = make_client(handler)
+    client.browse_species(include_without_data=True)
+    client.browse_species()
+
+    assert _split_qs(str(seen[0].url))["include_without_data"] == ["true"]
+    assert "include_without_data" not in _split_qs(str(seen[1].url))
+
+
 def test_browse_species_has_no_identifier_parameters():
     """The backend route accepts no identifier at all -- neither does this method."""
     import inspect

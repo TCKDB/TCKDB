@@ -1254,14 +1254,13 @@ class AnalyticsResponse(TypedDict, Generic[RecordT], total=False):
 
 SpeciesSearchResponse: TypeAlias = ScientificSearchResponse[SpeciesRecord]
 # The backend's ScientificSpeciesBrowseResponse is a subclass of
-# ScientificSpeciesSearchResponse that adds no fields (verified against
-# app/schemas/reads/scientific_species.py, not assumed from a docstring):
+# ScientificSpeciesSearchResponse that adds only ``request.without_data``:
 # request / review_summary / records / pagination, same SpeciesRecord
 # shape underneath. A distinct alias for the same underlying generic
 # instantiation, not a reuse of SpeciesSearchResponse by name, mirrors
 # the backend's own choice to declare browse's envelope as its own class
 # "so the OpenAPI document and generated clients name the two surfaces
-# separately even though nothing about the shape differs."
+# separately".
 SpeciesBrowseResponse: TypeAlias = ScientificSearchResponse[SpeciesRecord]
 ReactionSearchResponse: TypeAlias = ScientificSearchResponse[ReactionRecord]
 ThermoSearchResponse: TypeAlias = ScientificSearchResponse[ThermoSearchRecord]

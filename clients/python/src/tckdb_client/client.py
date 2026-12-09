@@ -1757,6 +1757,7 @@ class TCKDBClient:
         min_review_status: str | None = None,
         include_deprecated: bool | None = None,
         include_rejected: bool | None = None,
+        include_without_data: bool | None = None,
         include: list[str] | None = None,
         offset: int | None = None,
         cursor: str | None = None,
@@ -1779,6 +1780,10 @@ class TCKDBClient:
         element must be present) or ``"any"`` (at least one is enough).
         ``max_heavy_atoms`` / ``min_heavy_atoms`` bound the species' non-
         hydrogen atom count, inclusive on both ends.
+
+        A species entry that holds no data (no calculation, conformer group, thermo, statmech or transport record) is
+        left out of the listing; ``include_without_data=True`` lists it. ``request["without_data"]["not_shown"]`` in
+        the response counts the entries left out, and is the number the switch adds.
 
         ``include`` accepts only ``"review"``, ``"internal_ids"`` and
         ``"all"`` on this endpoint. Unlike ``search_species``, the four
@@ -1813,6 +1818,7 @@ class TCKDBClient:
             "min_review_status": min_review_status,
             "include_deprecated": include_deprecated,
             "include_rejected": include_rejected,
+            "include_without_data": include_without_data,
             "include": include,
             "offset": offset,
             "cursor": cursor,

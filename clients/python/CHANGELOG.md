@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.256.0
+
+`browse_species` and `iter_species_browse` take `include_without_data`. The browse response gains `request.without_data`, the count of entries with no data that the listing leaves out.
+
 ## 0.255.0
 
 `RejectionCode` gains `REFERENCE_PAGING_REQUIRES_INCLUDE_REFERENCE` and `INCLUDE_REFERENCE_NEEDS_SCIENTIFIC_ROUTE`. No client behaviour changed.
