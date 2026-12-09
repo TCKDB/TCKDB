@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { RecordNumbersProvider } from "./RecordNumbers"
-import { numberedWords } from "../domain/recordNumbers"
+import { numberedWords, recordOwnerName } from "../domain/recordNumbers"
 import { useRecordNumbers } from "../hooks/useRecordNumbers"
 import { RecordLink } from "./RecordLink"
 import { RefsDisclosure } from "./RefsDisclosure"
@@ -38,6 +38,7 @@ import { SourceCalculationsTable } from "./SourceCalculationsTable"
 import { SupersessionNotice } from "./SupersessionNotice"
 import { LiteratureCitation } from "./LiteratureCitation"
 import { TableScroll } from "./TableScroll"
+import { TableRegionOwnerContext } from "./tableRegionOwnerContext"
 import { LicenceLabel } from "./LicenceLabel"
 import { LicenceNoticesFor } from "./LicenceNotices"
 
@@ -384,7 +385,9 @@ function TransportLazySection<T>({
                                         </p>
                                     )}
                                 >
-                                    <LazyRowBody record={record} data={data} render={children} />
+                                    <TableRegionOwnerContext.Provider value={recordOwnerName(record.transport.transport_ref, numbers)}>
+                                        <LazyRowBody record={record} data={data} render={children} />
+                                    </TableRegionOwnerContext.Provider>
                                 </SectionErrorBoundary>
                             )
                             : (

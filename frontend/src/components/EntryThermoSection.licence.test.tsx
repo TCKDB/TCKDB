@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { EntryThermoSection } from "./EntryThermoSection"
@@ -12,6 +12,8 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
 afterEach(() => {
     server.resetHandlers()
     cleanup()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
 })
 afterAll(() => server.close())
 
@@ -93,5 +95,27 @@ describe("thermo records and licences", () => {
         expect(group.querySelector(":scope > .science-record-heading .licence-label")).toBeNull()
         fireEvent.click(screen.getByText(/Show all 3 records individually/))
         expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
+    })
+})
+
+describe("scrolling regions of several records", () => {
+    it("tell the NASA-7 tables of different records apart when they overflow", async () => {
+        class Observer {
+            private callback: () => void
+            constructor(callback: () => void) { this.callback = callback }
+            observe() { this.callback() }
+            disconnect() {}
+        }
+        vi.stubGlobal("ResizeObserver", Observer)
+        vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900)
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300)
+        const nasa = { t_low: 100, t_mid: 1000, t_high: 3000, low_temperature_coefficients: [1, 2, 3, 4, 5, 6, 7], high_temperature_coefficients: [8, 9, 10, 11, 12, 13, 14] }
+        serve([{ ...record("thm_one", 100, BY), nasa }, { ...record("thm_two", 110, BY), nasa }, { ...record("thm_three", 110, BY), nasa }], null)
+        page()
+        await screen.findByText("thm_one")
+        await screen.findByRole("region", { name: "NASA-7 coefficients, record 1" })
+        const names = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label")).filter((name) => name?.startsWith("NASA-7"))
+        expect(names.length).toBeGreaterThanOrEqual(3)
+        expect(new Set(names).size).toBe(names.length)
     })
 })

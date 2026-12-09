@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { TableScroll } from "./TableScroll"
+import { TableRegionOwnerContext } from "./tableRegionOwnerContext"
 
 afterEach(() => {
     cleanup()
@@ -54,5 +55,16 @@ describe("TableScroll", () => {
         stubOverflow(300, 300)
         render(<TableScroll label="Values" always>{table()}</TableScroll>)
         expect(screen.getByRole("region", { name: "Values" })).toHaveAttribute("tabindex", "0")
+    })
+
+    it("names its region for the record it belongs to, so the regions of several records differ", () => {
+        render(
+            <>
+                <TableRegionOwnerContext.Provider value="record 1"><TableScroll label="Torsions">{table()}</TableScroll></TableRegionOwnerContext.Provider>
+                <TableRegionOwnerContext.Provider value="record 2"><TableScroll label="Torsions">{table()}</TableScroll></TableRegionOwnerContext.Provider>
+            </>,
+        )
+        expect(screen.getByRole("region", { name: "Torsions, record 1" })).toBeInTheDocument()
+        expect(screen.getByRole("region", { name: "Torsions, record 2" })).toBeInTheDocument()
     })
 })

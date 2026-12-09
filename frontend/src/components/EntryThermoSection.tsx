@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react"
 import { RecordNumbersProvider } from "./RecordNumbers"
-import { numberedWords, numberRefs, type RecordNumbering } from "../domain/recordNumbers"
+import { numberedWords, numberRefs, recordOwnerName, type RecordNumbering } from "../domain/recordNumbers"
 import { useRecordNumbers } from "../hooks/useRecordNumbers"
 import { RecordLink } from "./RecordLink"
 import { RefsDisclosure } from "./RefsDisclosure"
@@ -554,12 +554,13 @@ function IdenticalThermoRecordsCard({ records, sectionLabel }: { records: Thermo
 function IdenticalThermoGroupRefs({ records }: { records: ThermoRecord[] }) {
     const numbers = useRecordNumbers()
     const headingId = `identical-refs-${records[0].thermo_ref}`
+    const regionLabel = useRegionLabel("Records sharing these identical values", records[0].thermo_ref)
     const levelsByRecord = records.map(thermoRecordProductLevels)
     const showNotation = anyNotation(levelsByRecord)
     return (
         <section aria-labelledby={headingId}>
             <h4 className="model-block-heading" id={headingId}>Records in this group</h4>
-            <TableScroll label="Records sharing these identical values" className="table-scroll--compact">
+            <TableScroll label={regionLabel} className="table-scroll--compact">
                 <table className="data-table" aria-label="Records sharing these identical values">
                     <thead>
                         <tr>
@@ -681,7 +682,18 @@ function TemperatureCoverageBlock({ coverage, thermoRef, idSuffix = "" }: {
     )
 }
 
+/**
+ * The name of a record's scrolling table region: the table's name, then the record's number where the section has
+ * several. A group's shared body repeats its first record's tables, so it says so.
+ */
+function useRegionLabel(words: string, thermoRef: string, idSuffix = ""): string {
+    const owner = recordOwnerName(thermoRef, useRecordNumbers())
+    const shared = idSuffix ? "shared values of the group starting at " : ""
+    return owner ? `${words}, ${shared}${owner}` : idSuffix ? `${words}, shared values of the group` : words
+}
+
 function NasaBlock({ nasa, thermoRef, idSuffix = "" }: { nasa: ThermoRecord["nasa"] | null; thermoRef: string; idSuffix?: string }) {
+    const regionLabel = useRegionLabel("NASA-7 coefficients", thermoRef, idSuffix)
     return (
         <section aria-labelledby={`nasa7-${thermoRef}${idSuffix}`}>
             <h4 className="model-block-heading" id={`nasa7-${thermoRef}${idSuffix}`}>NASA-7 polynomial</h4>
@@ -692,7 +704,7 @@ function NasaBlock({ nasa, thermoRef, idSuffix = "" }: { nasa: ThermoRecord["nas
                         <div><dt>T mid (K)</dt><dd><QuantityValue value={formatQuantity("thermo_temperature_k", nasa.t_mid, null)} /></dd></div>
                         <div><dt>T high (K)</dt><dd><QuantityValue value={formatQuantity("thermo_temperature_k", nasa.t_high, null)} /></dd></div>
                     </dl>
-                    <TableScroll label="NASA-7 coefficients">
+                    <TableScroll label={regionLabel}>
                         <table className="data-table" aria-label="NASA-7 coefficients">
                             <thead>
                                 <tr>
@@ -726,11 +738,12 @@ function NasaBlock({ nasa, thermoRef, idSuffix = "" }: { nasa: ThermoRecord["nas
 }
 
 function Nasa9Block({ nasa9, thermoRef, idSuffix = "" }: { nasa9: ThermoRecord["nasa9"] | null; thermoRef: string; idSuffix?: string }) {
+    const regionLabel = useRegionLabel("NASA-9 intervals", thermoRef, idSuffix)
     return (
         <section aria-labelledby={`nasa9-${thermoRef}${idSuffix}`}>
             <h4 className="model-block-heading" id={`nasa9-${thermoRef}${idSuffix}`}>NASA-9 polynomial</h4>
             {nasa9 && nasa9.length > 0 ? (
-                <TableScroll label="NASA-9 intervals">
+                <TableScroll label={regionLabel}>
                     <table className="data-table" aria-label="NASA-9 intervals">
                         <thead>
                             <tr>
@@ -797,12 +810,13 @@ function pointRounded(point: NonNullable<ThermoRecord["points"]>[number]): boole
 }
 
 function PointsBlock({ points, thermoRef, idSuffix = "" }: { points: ThermoRecord["points"] | null; thermoRef: string; idSuffix?: string }) {
+    const regionLabel = useRegionLabel("Evaluated thermo points", thermoRef, idSuffix)
     return (
         <section aria-labelledby={`points-${thermoRef}${idSuffix}`}>
             <h4 className="model-block-heading" id={`points-${thermoRef}${idSuffix}`}>Evaluated points</h4>
             {points && points.length > 0 ? (
                 <Disclosure summary={`${points.length} temperature point${points.length === 1 ? "" : "s"}`}>
-                    <TableScroll label="Evaluated thermo points" className="table-scroll--compact">
+                    <TableScroll label={regionLabel} className="table-scroll--compact">
                         <table className="data-table" aria-label="Evaluated thermo points">
                             <thead>
                                 <tr>
@@ -1033,6 +1047,7 @@ function GroupAdditivityBlock({ groupAdditivity, thermoRef, idSuffix = "" }: {
     thermoRef: string
     idSuffix?: string
 }) {
+    const regionLabel = useRegionLabel("Group-additivity components", thermoRef, idSuffix)
     // `group_additivity` genuinely is `null` on the wire for any record
     // that isn't an estimated thermo with an attached GA breakdown. Unlike
     // nasa/nasa9/wilhoit/points -- which are the four possible SHAPES of
@@ -1053,7 +1068,7 @@ function GroupAdditivityBlock({ groupAdditivity, thermoRef, idSuffix = "" }: {
                 <div><dt>Scheme ref</dt><dd>{groupAdditivity.scheme_ref}</dd></div>
             </dl>
             {groupAdditivity.components && groupAdditivity.components.length > 0 && (
-                <TableScroll label="Group-additivity components" className="table-scroll--compact">
+                <TableScroll label={regionLabel} className="table-scroll--compact">
                     <table className="data-table" aria-label="Group-additivity components">
                         <thead>
                             <tr>

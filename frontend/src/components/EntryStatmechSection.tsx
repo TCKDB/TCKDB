@@ -6,7 +6,7 @@ import { calculationWords, conformerGroupWords, recordWords } from "../domain/re
 import type { ReactNode } from "react"
 import { createContext, useContext, useEffect } from "react"
 import { RecordNumbersProvider } from "./RecordNumbers"
-import { numberedWords } from "../domain/recordNumbers"
+import { numberedWords, recordOwnerName } from "../domain/recordNumbers"
 import { useRecordNumbers } from "../hooks/useRecordNumbers"
 import { Link } from "react-router-dom"
 import "../conformer-group.css"
@@ -57,6 +57,7 @@ import { SourceCalculationsTable } from "./SourceCalculationsTable"
 import { TorsionsTable } from "./StatmechTorsionsTable"
 import { SupersessionNotice } from "./SupersessionNotice"
 import { TableScroll } from "./TableScroll"
+import { TableRegionOwnerContext } from "./tableRegionOwnerContext"
 import { LicenceLabel } from "./LicenceLabel"
 import { LicenceNoticesFor } from "./LicenceNotices"
 
@@ -901,6 +902,8 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
 }) {
     const numbers = useRecordNumbers()
     const headingId = `identical-refs-${records[0].statmech.statmech_ref}`
+    const groupOwner = recordOwnerName(records[0].statmech.statmech_ref, numbers)
+    const groupRegionLabel = groupOwner ? `Records sharing these identical values, ${groupOwner}` : "Records sharing these identical values"
     const levelsByRecord = records.map((record) => statmechRecordProductLevels(record, sourceCalcsState))
     const readyLevels = levelsByRecord.filter((levels): levels is ProductLevels => levels !== "loading" && levels !== "error")
     const showNotation = anyNotation(readyLevels)
@@ -908,7 +911,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
     return (
         <section aria-labelledby={headingId}>
             <h4 className="model-block-heading" id={headingId}>Records in this group</h4>
-            <TableScroll label="Records sharing these identical values" className="table-scroll--compact">
+            <TableScroll label={groupRegionLabel} className="table-scroll--compact">
                 {/* "Record software" and "Workflow tool" sit in a second row per
                     record (spanning the remaining columns, same `.note` weight
                     as every other secondary provenance line on this page) rather
@@ -1203,7 +1206,9 @@ function StatmechLazySection<T>({
                                         </p>
                                     )}
                                 >
-                                    <LazyRowBody record={record} data={data} render={children} />
+                                    <TableRegionOwnerContext.Provider value={recordOwnerName(record.statmech.statmech_ref, numbers)}>
+                                        <LazyRowBody record={record} data={data} render={children} />
+                                    </TableRegionOwnerContext.Provider>
                                 </SectionErrorBoundary>
                             )
                             : (
