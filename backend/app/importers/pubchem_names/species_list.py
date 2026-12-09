@@ -29,7 +29,9 @@ def fetch_species_list(
     skipped: list[dict[str, Any]] = []
     offset = 0
     while True:
-        query = urllib.parse.urlencode({"limit": PAGE_SIZE, "offset": offset})
+        query = urllib.parse.urlencode(
+            {"limit": PAGE_SIZE, "offset": offset, "include_without_data": "true"}
+        )
         request = urllib.request.Request(
             f"{root}{BROWSE_PATH}?{query}", method="GET", headers={"User-Agent": USER_AGENT}
         )

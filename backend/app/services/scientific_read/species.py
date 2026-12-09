@@ -915,7 +915,11 @@ def _browse_species(
     ).subquery("candidate_species")
 
     _record_reference_entries(session, candidates, request, species_entry_ref_id=None)
-    without_data = WithoutDataEcho(not_shown=_count_bare_entries(session, candidates, request, visible))
+    without_data = WithoutDataEcho(
+        not_shown=_count_bare_entries(session, candidates, request, visible),
+        include_with="include_without_data=true",
+        counted="entries",
+    )
 
     # See the docstring above: always drop a candidate species that
     # has entries but none currently visible, unconditionally -- not just

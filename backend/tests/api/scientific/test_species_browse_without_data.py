@@ -403,6 +403,23 @@ def test_the_statement_count_does_not_grow_with_the_page_size(client, db_session
     assert small_count == large_count
 
 
+def test_the_bare_count_is_exactly_one_statement(client, db_session, monkeypatch):
+    """Kills: a second extra statement per request (a count on the empty-page path, a per-species lookup)."""
+    from app.services.scientific_read import species as species_service
+
+    for _ in range(3):
+        species = make_species(db_session, inchi_key=next_inchi_key("BWR"))
+        entry = make_species_entry(db_session, species)
+        _review(db_session, entry)
+        make_thermo_scalar(db_session, species_entry=entry)
+    db_session.flush()
+    with_count, with_count_n = _count_statements(db_session, lambda: client.get(BROWSE, params={"limit": 2}).json())
+    monkeypatch.setattr(species_service, "_count_bare_entries", lambda *args, **kwargs: 0)
+    _, without_count_n = _count_statements(db_session, lambda: client.get(BROWSE, params={"limit": 2}).json())
+    assert with_count["request"]["without_data"]["not_shown"] == 0
+    assert with_count_n - without_count_n == 1
+
+
 def test_a_cursor_from_one_switch_state_is_refused_in_the_other(client, db_session):
     for _ in range(4):
         species = make_species(db_session, inchi_key=next_inchi_key("BWK"))
