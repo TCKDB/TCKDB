@@ -124,7 +124,7 @@ def species_statmech(
             include_deprecated=include_deprecated,
             sort=sort,
             offset=page.offset if page else offset,
-            cursor=page.cursor if page else cursor,
+            cursor=page.token if page else cursor,
             limit=page.limit if page else limit,
         )
 
@@ -188,7 +188,7 @@ def species_transport(
             include_deprecated=include_deprecated,
             sort=sort,
             offset=page.offset if page else offset,
-            cursor=page.cursor if page else cursor,
+            cursor=page.token if page else cursor,
             limit=page.limit if page else limit,
         )
 

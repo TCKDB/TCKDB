@@ -74,7 +74,7 @@ def reference_paging(
             "traversal position. Re-issue with the cursor alone, or drop the cursor to page by offset.",
             context={"offset": reference_offset},
         )
-    return ReferencePage(offset=reference_offset, limit=reference_limit, cursor=reference_cursor)
+    return ReferencePage(offset=reference_offset, limit=reference_limit, token=reference_cursor)
 
 
 __all__ = ["COUNT_ONLY_ROUTES", "REFERENCE_PAGING_PARAMETERS", "REFERENCE_PAGING_QUERY_KEYS", "reference_paging"]

@@ -272,7 +272,8 @@ def _count_statements(db_session, call):
 
 def test_the_disclosure_costs_one_statement_per_list_and_none_under_curated(client, db_session):
     """A legacy list issues 2 statements (count, page); the visibility joins go into those two, and the
-    disclosure is the one added aggregate. Curated issues no aggregate: it must not count what it withholds."""
+    disclosure is the one added aggregate, beside the one count of reference-tier records. Curated issues no disclosure
+    aggregate: it must not count what it withholds."""
     seeded, url = _seed("thermo", db_session)
     client.get(url)  # warm one-time lookups
     default = _count_statements(db_session, lambda: client.get(url))
@@ -280,14 +281,15 @@ def test_the_disclosure_costs_one_statement_per_list_and_none_under_curated(clie
     curated = _count_statements(db_session, lambda: client.get(url, params={"profile": "curated"}))
     aggregate = [x for x in default if "GROUP BY record_review.status" in x]
     assert len(aggregate) == 1, aggregate
-    # count, page, the one aggregate, and the reference-tier checks: one load of review rows per kind of product record the
-    # page names or returns, not one per row (the per-row loads of a thermo page are not part of this arithmetic).
-    assert len(default) == 9, default
+    # count, page, the one aggregate, the one reference-tier count, and the reference-tier checks: one load of review rows
+    # per kind of product record the page names or returns, not one per row (the per-row loads of a thermo page are not
+    # part of this arithmetic).
+    assert len(default) == 10, default
     # Curated shows the one approved record. Its two linked calculations are evidence, so their review rows and the
     # record's are read as it is rendered: three passes of three statements (the reference-tier check is the third),
     # beside the count and the page.
     evidence = [x for x in curated if x.lstrip().startswith("SELECT record_review.id")]
-    assert len(curated) - len(evidence) == 2, curated
+    assert len(curated) - len(evidence) == 3, curated
     assert len(evidence) == 9, evidence
     assert not any("GROUP BY record_review.status" in x for x in curated + both_lifted)
 

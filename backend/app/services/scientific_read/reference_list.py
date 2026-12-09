@@ -47,11 +47,11 @@ class ReferencePage:
 
     offset: int = 0
     limit: int = 50
-    cursor: str | None = None
+    token: str | None = None
 
     def as_update(self) -> dict[str, Any]:
         """The fields of a route's request model that this paging replaces for the second run."""
-        return {"offset": self.offset, "limit": self.limit, "cursor": self.cursor}
+        return {"offset": self.offset, "limit": self.limit, "cursor": self.token}
 
 
 def _item_model(payload: BaseModel, key: str) -> type[BaseModel]:

@@ -7,7 +7,7 @@
       "2": "c92cdf7954281a6c6bc396fc5a88cd0ea0d2bf0f03028b06923f412ccd359843"
     },
     "computed_kinetics": {
-      "2": "700f4d4ceb2cc87b6e6fa9617118764126a185e0900022c4d7e4be9749185a7c"
+      "2": "7a6c07edf00844ce5865e2ba6b4482d3a173c1647b53943494824fd692ca1280"
     },
     "computed_statmech": {
       "2": "12ed4d03ef4e72b1c23c1df605108d3f19948468175535410dbeb12b76e5aa5c"
@@ -16,7 +16,7 @@
       "2": "246d88074d68bd456a743bb8beeefd3a49ee14d1d2a08e548ae7700a37aebca7"
     },
     "computed_transition_state": {
-      "3": "e7f9455036cf48967fc6b1198b4f12407f8d3cf016b56f8a52ab6f780dcab3e8"
+      "3": "50f15b74d8bc6ea8eb4875bf322b35037ee6ca45e2d12c1fec5f4eefee6f2000"
     },
     "computed_transport": {
       "2": "68b38aaf3830d666acc3572322005521fb0fb602d5132ae6f2efc107efc33c52"
@@ -812,6 +812,16 @@
       "name": "computed_transition_state",
       "version": 3,
       "reason": "The reference-tier wall adds a read-time population filter and withholds links to reference-tier records. The rubric's closure reaches the wall only through calls typed as calculations, which the wall never applies to, so no check outcome or grade changes."
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "The reference list adds a listing view to the read-time filters the rubric's closure reaches through typed calls; no check outcome or grade changes."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "The reference list adds a listing view to the read-time filters the rubric's closure reaches through typed calls; no check outcome or grade changes."
     }
   ]
 }
