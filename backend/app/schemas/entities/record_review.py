@@ -229,9 +229,8 @@ class ReviewQueueSubjectChemistry(SchemaBase):
     canonical_smiles: str | None = Field(
         default=None,
         description=(
-            "The subject's SMILES: the species' canonical SMILES for a species_entry subject; for a "
-            "transition_state_entry subject, the entry's stored (unmapped) SMILES as deposited. Null when none is "
-            "stored or the subject type has none."
+            "The species' canonical SMILES. Set for species_entry subjects; null for every other subject type, "
+            "including transition states, which have no canonical SMILES."
         ),
     )
 

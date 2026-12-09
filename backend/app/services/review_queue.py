@@ -219,8 +219,7 @@ class SubjectChemistry:
     #: species_entry subject, which has no analogous raw-text fallback
     #: (species.smiles is NOT NULL by the time a species exists at all).
     unmapped_smiles: Optional[str] = None
-    #: The subject's SMILES: the species' canonical SMILES for a species_entry subject, the entry's stored SMILES for a
-    #: transition_state_entry subject. ``None`` when none is stored.
+    #: The species' canonical SMILES for a species_entry subject; ``None`` for every other subject type.
     canonical_smiles: Optional[str] = None
 
 
@@ -388,7 +387,6 @@ def _resolve_transition_state_entry_chemistry(
             formula=row.formula,
             multiplicity=row.multiplicity,
             unmapped_smiles=row.unmapped_smiles,
-            canonical_smiles=row.unmapped_smiles,
         )
         for row in rows
     }
