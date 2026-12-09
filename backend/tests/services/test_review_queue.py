@@ -152,6 +152,23 @@ class TestSpeciesEntryIsAlwaysItsOwnSubject:
         assert result.subject_total == 2, "cis- and trans- collapsed into one subject"
 
 
+def _ts_entry_subject(db_session, *, unmapped_smiles):
+    """A transition state entry with one not-reviewed review row, on a one-reactant reaction."""
+    reactant = make_species(db_session, smiles="[OH]")
+    product = make_species(db_session, smiles="O", multiplicity=1)
+    reaction = make_chem_reaction(db_session, reactants=[reactant], products=[product])
+    reaction_entry = make_reaction_entry(
+        db_session,
+        reaction=reaction,
+        reactant_entries=[make_species_entry(db_session, reactant)],
+        product_entries=[make_species_entry(db_session, product)],
+    )
+    ts = make_transition_state(db_session, reaction_entry=reaction_entry)
+    ts_entry = make_transition_state_entry(db_session, transition_state=ts, unmapped_smiles=unmapped_smiles)
+    _review(db_session, record_type=SubmissionRecordType.transition_state_entry, record_id=ts_entry.id)
+    return ts_entry
+
+
 class TestSubjectChemistry:
     def test_species_entry_subject_carries_formula_and_facets(self, db_session):
         species = make_species(db_session, smiles="O", multiplicity=1)
@@ -169,6 +186,17 @@ class TestSubjectChemistry:
         assert subject.chemistry.multiplicity == 1
         assert subject.chemistry.stereo_label == "R"
         assert subject.chemistry.stereo_descriptor == "R"
+
+    def test_species_entry_subject_carries_canonical_smiles(self, db_session):
+        species = make_species(db_session, smiles="CCO", multiplicity=1)
+        entry = make_species_entry(db_session, species)
+        thermo = make_thermo_scalar(db_session, species_entry=entry, h298_kj_mol=1.0)
+        _review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo.id)
+
+        result = list_review_queue(db_session, status=RecordReviewStatus.not_reviewed, limit=50, offset=0)
+        subject = next(s for s in result.subjects if s.subject_ref == entry.public_ref)
+        assert subject.chemistry.canonical_smiles == species.smiles
+        assert subject.chemistry.canonical_smiles not in (None, "")
 
     def test_an_unresolved_entry_subject_carries_its_descriptor_not_just_a_null_label(self, db_session):
         species = make_species(db_session, smiles="CC=CC")
@@ -251,6 +279,18 @@ class TestSubjectChemistry:
         )
         assert subject.chemistry.formula is None
         assert subject.chemistry.unmapped_smiles is None
+
+    def test_transition_state_entry_canonical_smiles_is_its_stored_smiles(self, db_session):
+        ts_entry = _ts_entry_subject(db_session, unmapped_smiles="[CH4]")
+        result = list_review_queue(db_session, status=RecordReviewStatus.not_reviewed, limit=50, offset=0)
+        subject = next(s for s in result.subjects if s.subject_ref == ts_entry.public_ref)
+        assert subject.chemistry.canonical_smiles == "[CH4]"
+
+    def test_transition_state_entry_with_no_smiles_has_no_canonical_smiles(self, db_session):
+        ts_entry = _ts_entry_subject(db_session, unmapped_smiles=None)
+        result = list_review_queue(db_session, status=RecordReviewStatus.not_reviewed, limit=50, offset=0)
+        subject = next(s for s in result.subjects if s.subject_ref == ts_entry.public_ref)
+        assert subject.chemistry.canonical_smiles is None
 
     def test_a_recorded_but_unparseable_smiles_is_distinguishable_from_never_recorded(
         self, db_session
