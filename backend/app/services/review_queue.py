@@ -219,6 +219,9 @@ class SubjectChemistry:
     #: species_entry subject, which has no analogous raw-text fallback
     #: (species.smiles is NOT NULL by the time a species exists at all).
     unmapped_smiles: Optional[str] = None
+    #: The subject's SMILES: the species' canonical SMILES for a species_entry subject, the entry's stored SMILES for a
+    #: transition_state_entry subject. ``None`` when none is stored.
+    canonical_smiles: Optional[str] = None
 
 
 @dataclass
@@ -341,6 +344,7 @@ def _resolve_species_entry_chemistry(
             SpeciesEntry.stereo_resolution,
             SpeciesEntry.isotope_key,
             Species.multiplicity,
+            Species.smiles,
             molecular_formula_expr(Species.smiles, Species.kind).label("formula"),
         )
         .join(Species, Species.id == SpeciesEntry.species_id)
@@ -358,6 +362,7 @@ def _resolve_species_entry_chemistry(
             stereo_descriptor=row.stereo_descriptor,
             stereo_resolution=row.stereo_resolution,
             isotope_key=row.isotope_key,
+            canonical_smiles=row.smiles,
         )
         for row in rows
     }
@@ -383,6 +388,7 @@ def _resolve_transition_state_entry_chemistry(
             formula=row.formula,
             multiplicity=row.multiplicity,
             unmapped_smiles=row.unmapped_smiles,
+            canonical_smiles=row.unmapped_smiles,
         )
         for row in rows
     }
