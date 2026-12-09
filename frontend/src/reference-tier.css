@@ -59,6 +59,10 @@
     background: var(--surface);
 }
 
+.reference-block .kv-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+}
+
 .reference-block .science-record {
     margin-top: var(--s-4);
 }
