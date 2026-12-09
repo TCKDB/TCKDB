@@ -552,7 +552,7 @@ def test_an_ion_is_written_with_its_charge(client, db_session, curator, fmt):
     assert gas.species("H1O1").composition == {"H": 1.0, "O": 1.0, "E": 1.0}
     if fmt == "chemkin":
         lines = files["chem.inp"].splitlines()
-        assert lines[1] == "H O E"
+        assert lines[lines.index("ELEMENTS") + 1] == "H O E"
         cards = files["therm.dat"].splitlines()
         assert next(line for line in cards if line.startswith("H1 "))[24:44] == "H   1E  -1          "
         assert next(line for line in cards if line.startswith("H1O1 "))[24:44] == "O   1H   1E   1     "
