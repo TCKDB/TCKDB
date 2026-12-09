@@ -772,3 +772,61 @@ def test_a_depositor_typed_literature_doi_is_left_out_of_the_chemkin_annotation(
     )
     assert f"literature {literature.public_ref}]" in text
     assert "10.1000/example.doi" not in text
+
+
+# -- licences ----------------------------------------------------------------------------------------------------
+
+
+def _run_solve_in(db_session, solve, program):
+    """Cite one calculation, run in ``program``, as the solve's evidence."""
+    from app.db.models.common import NetworkSolveCalculationRole
+    from app.db.models.network_pdep import NetworkSolveSourceCalculation
+    from tests.services._orca_world import release_of
+    from tests.services.scientific_read._factories import (
+        make_calculation,
+        make_species,
+        make_species_entry,
+        next_inchi_key,
+    )
+
+    entry = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key()))
+    calc = make_calculation(db_session, species_entry_id=entry.id, software_release_id=release_of(db_session, program).id)
+    db_session.add(
+        NetworkSolveSourceCalculation(solve_id=solve.id, calculation_id=calc.id, role=NetworkSolveCalculationRole.well_energy)
+    )
+    db_session.flush()
+
+
+def test_a_selected_export_labels_each_fit_and_carries_the_orca_notice(client, db_session, world, one):
+    from app.services.data_license import NC_LICENSE, ORCA_NOTICE_KEY, ORCA_NOTICE_TEXT
+
+    solve, det, fit = one
+    _run_solve_in(db_session, solve, "ORCA")
+    out = export(client, world, manifest_of(client, world), det, [fit]).json()
+    (member,) = out["members"]
+    assert member["representation"]["license"] == {
+        "identifier": NC_LICENSE, "notice_key": ORCA_NOTICE_KEY, "derived_from_programs": ["ORCA"],
+    }
+    assert out["license_notices"] == {ORCA_NOTICE_KEY: ORCA_NOTICE_TEXT}
+    assert out["license_counts"] == {NC_LICENSE: 1}
+
+
+def test_a_selected_export_without_orca_names_the_default_and_no_notice(client, db_session, world, one):
+    solve, det, fit = one
+    _run_solve_in(db_session, solve, "Gaussian")
+    out = export(client, world, manifest_of(client, world), det, [fit]).json()
+    assert out["members"][0]["representation"]["license"]["identifier"] == "CC-BY-4.0"
+    assert out["license_notices"] == {} and out["license_counts"] == {"CC-BY-4.0": 1}
+
+
+def test_a_selected_chemkin_export_opens_with_the_notice_and_marks_the_fit(client, db_session, world, one):
+    from app.services.data_license import NC_LICENSE, ORCA_NOTICE_TEXT
+
+    solve, det, fit = one
+    _run_solve_in(db_session, solve, "ORCA")
+    out = export(client, world, manifest_of(client, world), det, [fit], format="chemkin").json()
+    text = out["files"]["chem.inp"]
+    lead = " ".join(line[1:].strip() for line in text.splitlines()[:30] if line.startswith("!"))
+    assert " ".join(ORCA_NOTICE_TEXT.split()) in " ".join(lead.split())
+    assert sum(f"license={NC_LICENSE}" in line for line in text.splitlines()) == 1
+    assert out["license_notices"]

@@ -82,6 +82,38 @@ class ScientificResponse(BaseModel):
     """
 
     review_status_by_ref: dict[str, RecordReviewStatus] | None = None
+    #: The notice text of every notice a record in this response cites, by ``notice_key``: each once, however many
+    #: records cite it. ``null`` when no record in the response cites one.
+    license_notices: dict[str, str] | None = Field(
+        default=None,
+        description=(
+            "Notice texts, by notice_key, for the records in this response whose license block names one. Each text "
+            "appears once. null when no record in the response cites a notice. Display the text wherever the records "
+            "are shown; the notice is a condition of the license."
+        ),
+    )
+
+
+class RecordLicenseBlock(BaseModel):
+    """The license one product record is shared under, computed from the evidence it cites.
+
+    A record is derived from a program when any calculation in its cited evidence ran in that program. A program that
+    sets terms on its output (ORCA) makes the record CC-BY-NC-4.0 and names the notice that must accompany it. Every
+    other record reads the house default.
+    """
+
+    identifier: str = Field(description="SPDX license identifier the record is shared under, e.g. CC-BY-4.0.")
+    notice_key: str | None = Field(
+        default=None,
+        description="Key of the notice this license requires, into the response's license_notices; null when none.",
+    )
+    derived_from_programs: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The programs whose terms set this license, e.g. [\"ORCA\"]. Lists only programs that carry terms, "
+            "not every program in the evidence."
+        ),
+    )
 
 
 class ProfiledRequestEcho(BaseModel):

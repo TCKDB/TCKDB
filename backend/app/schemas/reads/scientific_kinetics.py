@@ -48,6 +48,7 @@ from app.schemas.reads.scientific_common import (
     Pagination,
     PathSearchSummary,
     ProfiledRequestEcho,
+    RecordLicenseBlock,
     RecordReviewBadge,
     ReferencePagination,
     ReviewStatusSummary,
@@ -493,6 +494,7 @@ class KineticsRecord(BaseModel):
     #: of the record is served; ``null`` alone still means "not stated".
     declaration_unreadable: bool = False
     review: RecordReviewBadge
+    license: RecordLicenseBlock | None = None
     #: Correction notice, present only when this record has been replaced.
     #: ``null`` on a current record — and always computed, never behind an
     #: ``include=`` token. See :class:`SupersessionNotice`.

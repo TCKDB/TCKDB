@@ -242,6 +242,7 @@ def test_every_response_holding_a_licensed_record_can_carry_the_notice():
         return any(reaches(ref, seen) for ref in _refs(components[name]))
 
     missing = []
+    checked = []
     for path, item in schema["paths"].items():
         if not path.startswith(BASE) or "export" in path or path.rstrip("/").endswith(("select", "manifest")) or "/releases" in path:
             continue
@@ -250,8 +251,11 @@ def test_every_response_holding_a_licensed_record_can_carry_the_notice():
             if not ok:
                 continue
             for name in _refs(ok):
-                if reaches(name, set()) and "license_notices" not in components.get(name, {}).get("properties", {}):
-                    missing.append((method.upper(), path, name))
+                if reaches(name, set()):
+                    checked.append(name)
+                    if "license_notices" not in components.get(name, {}).get("properties", {}):
+                        missing.append((method.upper(), path, name))
+    assert len(checked) > 15, "the walk found too few responses holding a licensed record to mean anything"
     assert not missing, missing
 
 

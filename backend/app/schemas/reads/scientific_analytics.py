@@ -63,6 +63,7 @@ from app.schemas.reads.scientific_common import (
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
+    RecordLicenseBlock,
     ReferencePagination,
     ReviewStatusSummary,
     ScientificResponse,
@@ -211,6 +212,7 @@ class KineticsAnalyticsRecord(BaseModel):
 
     review_status: RecordReviewStatus
     created_at: datetime | None = None
+    license: RecordLicenseBlock | None = None
 
 
 if TYPE_CHECKING:
@@ -305,6 +307,7 @@ class ThermoAnalyticsRecord(BaseModel):
 
     review_status: RecordReviewStatus
     created_at: datetime | None = None
+    license: RecordLicenseBlock | None = None
 
 
 if TYPE_CHECKING:
@@ -399,6 +402,7 @@ class StatmechAnalyticsRecord(BaseModel):
 
     review_status: RecordReviewStatus
     created_at: datetime | None = None
+    license: RecordLicenseBlock | None = None
 
 
 if TYPE_CHECKING:
