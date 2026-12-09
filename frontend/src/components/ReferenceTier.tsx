@@ -7,6 +7,7 @@ import type { RecordLicense } from "../api/licenseSchema"
 import { LicenceLabel } from "./LicenceLabel"
 import { LicenceNoticesFor } from "./LicenceNotices"
 import { ListPager } from "./ListPager"
+import { TableRegionOwnerContext } from "./tableRegionOwnerContext"
 import "../reference-tier.css"
 
 export const REFERENCE_HEADING = "Reported values (not TCKDB scientific record)"
@@ -43,7 +44,7 @@ export function ReferenceCard({ id, heading, facts, license, children }: {
                 <ReferenceChip reportedAs={facts.reported_as} evidenceBasis={facts.evidence_basis} />
                 <LicenceLabel license={license} />
             </div>
-            {children}
+            <TableRegionOwnerContext.Provider value={heading}>{children}</TableRegionOwnerContext.Provider>
         </article>
     )
 }

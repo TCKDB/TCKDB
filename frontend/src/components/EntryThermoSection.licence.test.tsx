@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom"
 import { EntryThermoSection } from "./EntryThermoSection"
 import { PageShell } from "./PageShell"
+import { referenceFacts, referencePagination, referenceTierEcho } from "../test/referenceTier"
 import "../design-system.css"
 
 const server = setupServer()
@@ -117,5 +118,38 @@ describe("scrolling regions of several records", () => {
         const names = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label")).filter((name) => name?.startsWith("NASA-7"))
         expect(names.length).toBeGreaterThanOrEqual(3)
         expect(new Set(names).size).toBe(names.length)
+    })
+
+    it("tell one record's NASA-7 table apart from those of opened reported values", async () => {
+        class Observer {
+            private callback: () => void
+            constructor(callback: () => void) { this.callback = callback }
+            observe() { this.callback() }
+            disconnect() {}
+        }
+        vi.stubGlobal("ResizeObserver", Observer)
+        vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900)
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300)
+        const nasa = { t_low: 100, t_mid: 1000, t_high: 3000, low_temperature_coefficients: [1, 2, 3, 4, 5, 6, 7], high_temperature_coefficients: [8, 9, 10, 11, 12, 13, 14] }
+        const references = [{ ...record("thm_ref1", 90, BY), nasa, ...referenceFacts("computed", "partial_calculations") }, { ...record("thm_ref2", 95, BY), nasa, ...referenceFacts("computed", "partial_calculations") }]
+        server.use(http.get(ENDPOINT, ({ request }) => {
+            const withReference = new URL(request.url).searchParams.get("include_reference") === "true"
+            return HttpResponse.json({
+                species_entry_ref: entryRef,
+                request: { reference_tier: referenceTierEcho(2) },
+                review_summary: { approved: 0, under_review: 0, not_reviewed: 1, deprecated: 0, rejected: 0, total: 1 },
+                records: [{ ...record("thm_only", 100, BY), nasa }],
+                pagination: { offset: 0, limit: 50, returned: 1, total: 1 },
+                license_notices: null,
+                ...(withReference ? { reference_records: references, reference_pagination: referencePagination(0, 50, 2, 2) } : {}),
+            })
+        }))
+        page()
+        await screen.findByText("thm_only")
+        fireEvent.click(await screen.findByRole("button", { name: /Show/ }))
+        await screen.findByRole("heading", { name: "Reported thermo value 2" })
+        const names = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label")).filter((name) => name?.startsWith("NASA-7"))
+        expect(names).toHaveLength(3)
+        expect(new Set(names).size).toBe(3)
     })
 })
