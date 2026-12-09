@@ -11,9 +11,11 @@ from app.api.errors import NotFoundError
 from app.api.routes._legacy_reads import (
     EntityListResponse,
     Gate,
+    LegacyReferencePaging,
     LegacyVisibility,
     entity_page,
     legacy_route_class,
+    reference_rows,
 )
 from app.db.models.common import ScientificOriginKind, SubmissionRecordType
 from app.db.models.thermo import Thermo
@@ -33,6 +35,7 @@ def list_thermo(
     session: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
     visibility: LegacyVisibility = Depends(),
+    reference_paging: LegacyReferencePaging = Depends(),
     species_entry_id: int | None = Query(None),
     scientific_origin: ScientificOriginKind | None = Query(None),
     software_release_id: int | None = Query(None),
@@ -49,6 +52,9 @@ def list_thermo(
         base = base.where(Thermo.literature_id == literature_id)
 
     hidden = visibility.hidden(session, SubmissionRecordType.thermo, base)
+    reference = reference_rows(
+        session, Thermo, base, SubmissionRecordType.thermo, visibility, reference_paging, lambda rows: [ThermoRead.model_validate(r) for r in rows]
+    )
     base = visibility.restrict(base, Thermo.id, SubmissionRecordType.thermo)
 
     total = session.scalar(
@@ -67,6 +73,8 @@ def list_thermo(
         skip=pagination.skip,
         limit=pagination.limit,
         hidden=hidden,
+        reference=reference,
+        reference_paging=reference_paging,
     )
 
 

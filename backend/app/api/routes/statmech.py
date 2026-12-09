@@ -11,9 +11,11 @@ from app.api.errors import NotFoundError
 from app.api.routes._legacy_reads import (
     EntityListResponse,
     Gate,
+    LegacyReferencePaging,
     LegacyVisibility,
     entity_page,
     legacy_route_class,
+    reference_rows,
 )
 from app.db.models.common import (
     RigidRotorKind,
@@ -38,6 +40,7 @@ def list_statmech(
     session: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
     visibility: LegacyVisibility = Depends(),
+    reference_paging: LegacyReferencePaging = Depends(),
     species_entry_id: int | None = Query(None),
     scientific_origin: ScientificOriginKind | None = Query(None),
     software_release_id: int | None = Query(None),
@@ -65,6 +68,14 @@ def list_statmech(
         base = base.where(Statmech.rigid_rotor_kind == rigid_rotor_kind)
 
     hidden = visibility.hidden(session, SubmissionRecordType.statmech, base)
+    reference = reference_rows(
+        session, Statmech, base, SubmissionRecordType.statmech, visibility, reference_paging, lambda rows: [StatmechRead.model_validate(r) for r in rows],
+        options=(
+            selectinload(Statmech.source_calculations),
+            selectinload(Statmech.torsions).selectinload(StatmechTorsion.coordinates),
+            selectinload(Statmech.electronic_levels),
+        )
+    )
     base = visibility.restrict(base, Statmech.id, SubmissionRecordType.statmech)
 
     total = session.scalar(
@@ -90,6 +101,8 @@ def list_statmech(
         skip=pagination.skip,
         limit=pagination.limit,
         hidden=hidden,
+        reference=reference,
+        reference_paging=reference_paging,
     )
 
 

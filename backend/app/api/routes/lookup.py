@@ -90,7 +90,7 @@ from app.db.models.transport import Transport
 from app.schemas.fragments.identity import SpeciesEntryIdentityPayload
 from app.schemas.fragments.rate_orientation import RateOrientation
 from app.schemas.reads.depositor_supplied import reaction_entry_depositor_supplied
-from app.schemas.reads.scientific_common import HiddenByDefault, OrderEcho, browse_order
+from app.schemas.reads.scientific_common import HiddenByDefault, OrderEcho, ReferenceTierEcho, browse_order, is_unset
 from app.services.reaction_orientation import (
     Sides,
     named_entry_orientation,
@@ -235,6 +235,16 @@ class LookupResultItem(BaseModel):
     entry_listed: bool | None = None
 
 
+class LookupReferenceResultItem(LookupResultItem):
+    """A reference-tier product record in ``reference_results``: the result item, and what its tier says about it."""
+
+    tier: Literal["reference"] = "reference"
+    #: The record's own ``scientific_origin``, as stored.
+    reported_as: str
+    #: The evidence basis stored on its review row (``none`` when it has none).
+    evidence_basis: str
+
+
 SELECTION_MODE_STATEMENT = (
     "Chosen by the selection mode this request named, not by a scientific preference: the mode narrows the matching "
     "records by one stated criterion and says nothing about which result is more accurate. When a group is tied, "
@@ -284,6 +294,10 @@ class LookupResponse(BaseModel):
     entries_hidden_by_default: HiddenByDefault | None = None
     #: Present when the request named a ``selection`` mode: what the mode did.
     selected_by: SelectedBy | None = None
+    #: How many reference-tier product records the wall left out of ``results`` (a lookup of product records only).
+    reference_tier: ReferenceTierEcho | None = Field(default=None, exclude_if=is_unset)
+    #: With ``include_reference=true`` on a lookup of product records: the reference-tier records, never in ``results``.
+    reference_results: list[LookupReferenceResultItem] | None = Field(default=None, exclude_if=is_unset)
 
 
 _DISPLAY_ORDER = browse_order("review_rank", "created_at", "id")
@@ -318,6 +332,70 @@ def _refuse_reference_results(results: list[LookupResultItem]) -> None:
             raise ReferenceSubjectShown("LookupResultItem", "results[*]", record_type.value)
 
 
+def _refuse_scientific_reference_results(results: list[LookupReferenceResultItem]) -> None:
+    """A reference result that is a scientific product record means the reference query lost its filter: fail the request."""
+    from app.services.scientific_read import reference_tier
+    from app.services.scientific_read.ref_guard import ScientificSubjectInReferenceList, current_ref_guard_context
+
+    context = current_ref_guard_context()
+    if context is None or not reference_tier.wall_active():
+        return
+    by_type: dict[SubmissionRecordType, set[int]] = {}
+    for item in results:
+        record_type = _PRODUCT_RESULTS.get(item.resource_type)
+        if record_type is not None:
+            by_type.setdefault(record_type, set()).add(item.id)
+    for record_type, ids in by_type.items():
+        tiered = reference_tier.reference_ids(context.session, record_type=record_type, record_ids=ids)
+        if set(ids) - set(tiered):
+            raise ScientificSubjectInReferenceList("LookupReferenceResultItem", "reference_results[*]", record_type.value)
+
+
+_PRODUCT_NONE_CODES = ("thermo_none", "kinetics_none", "statmech_none", "transport_none")
+
+
+def _state_reference_count(mb: _MatchBuilder, counted: int | None) -> None:
+    """A lookup that found no product record says how many reference-tier ones it left out, in the ``*_none`` detail."""
+    if not counted:
+        return
+    for i, code in enumerate(mb.codes):
+        if code in _PRODUCT_NONE_CODES:
+            mb.details[i] = (
+                f"{mb.details[i]}; {counted} reference-tier record(s) exist but are not listed. Repeat with "
+                "include_reference=true to have them returned under reference_results"
+            )
+
+
+def _reference_results(
+    session: Session,
+    visibility: LegacyVisibility,
+    model: Any,
+    record_type: SubmissionRecordType,
+    stmt: Any,
+    build_items: Any,
+) -> list[LookupReferenceResultItem] | None:
+    """With ``include_reference=true``: the reference-tier records of ``stmt``, as result items, in the display order."""
+    from app.services.scientific_read import reference_tier
+    from app.services.scientific_read.reference_list import reference_facts, reference_listing
+
+    if not (reference_tier.include_reference() and reference_tier.wall_active(record_type)):
+        return None
+    with reference_listing():
+        rows = session.scalars(_display_ordered(stmt, model, record_type, visibility)).all()
+        items = build_items(list(rows))
+    facts = reference_facts(session, [row.public_ref for row in rows])
+    out: list[LookupReferenceResultItem] = []
+    for row, item in zip(rows, items, strict=True):
+        reported_as, basis = facts.get(row.public_ref, ("reported", "none"))
+        out.append(
+            LookupReferenceResultItem(
+                **item.model_dump(), tier="reference", reported_as=reported_as, evidence_basis=getattr(basis, "value", str(basis))
+            )
+        )
+    _refuse_scientific_reference_results(out)
+    return out
+
+
 def _respond(
     query: LookupQuery,
     mb: _MatchBuilder,
@@ -326,11 +404,18 @@ def _respond(
     hidden: HiddenByDefault | None = None,
     entries_hidden: HiddenByDefault | None = None,
     selected_by: SelectedBy | None = None,
+    reference_results: list[LookupReferenceResultItem] | None = None,
 ) -> LookupResponse:
     """Build the envelope, stamped with the request's read profile."""
+    from app.services.scientific_read import reference_tier
+
     resolved = current_read_profile()
     _refuse_reference_results(results or [])
+    counted = reference_tier.current_reference_count()
+    _state_reference_count(mb, counted)
     return LookupResponse(
+        reference_tier=None if counted is None else ReferenceTierEcho(not_shown=counted),
+        reference_results=reference_results,
         query=query,
         match=mb.build(),
         results=results or [],
@@ -1163,6 +1248,39 @@ def lookup_calculations(
 # ---------------------------------------------------------------------------
 
 
+def _thermo_item(thermo: Thermo, species_entry_id: int) -> LookupResultItem:
+    summary: dict[str, Any] = {
+        "scientific_origin": (
+            thermo.scientific_origin.value
+            if hasattr(thermo.scientific_origin, "value")
+            else str(thermo.scientific_origin)
+        ),
+    }
+    if thermo.h298_kj_mol is not None:
+        summary["h298_kj_mol"] = thermo.h298_kj_mol
+        summary["enthalpy_reference_kind"] = (
+            thermo.enthalpy_reference_kind.value if thermo.enthalpy_reference_kind is not None else None
+        )
+        summary["thermodynamic_target_kind"] = (
+            thermo.thermodynamic_target_kind.value if thermo.thermodynamic_target_kind is not None else None
+        )
+    if thermo.s298_j_mol_k is not None:
+        summary["s298_j_mol_k"] = thermo.s298_j_mol_k
+    if thermo.tmin_k is not None:
+        summary["tmin_k"] = thermo.tmin_k
+    if thermo.tmax_k is not None:
+        summary["tmax_k"] = thermo.tmax_k
+    return LookupResultItem(
+        resource_type="thermo",
+        id=thermo.id,
+        links=ResourceLink(
+            self=f"/api/v1/thermo/{thermo.id}",
+            owner=f"/api/v1/species-entries/{species_entry_id}",
+        ),
+        summary=summary,
+    )
+
+
 @router.get("/thermo", response_model=LookupResponse)
 def lookup_thermo(
     species_entry_id: int = Query(..., description="Species entry to search"),
@@ -1185,46 +1303,19 @@ def lookup_thermo(
     hidden = visibility.hidden(session, SubmissionRecordType.thermo, stmt.with_only_columns(Thermo.id))
     rows = session.scalars(_display_ordered(stmt, Thermo, SubmissionRecordType.thermo, visibility)).all()
 
+    def build(listed: list[Thermo]) -> list[LookupResultItem]:
+        return [_thermo_item(thermo, species_entry_id) for thermo in listed]
+
     results: list[LookupResultItem] = []
 
     if not rows:
         mb.add(THERMO_NONE, "no thermo records found for this species entry")
     else:
         mb.add(THERMO_EXISTS, f"{len(rows)} thermo record(s) found")
-        for thermo in rows:
-            summary: dict[str, Any] = {
-                "scientific_origin": (
-                    thermo.scientific_origin.value
-                    if hasattr(thermo.scientific_origin, "value")
-                    else str(thermo.scientific_origin)
-                ),
-            }
-            if thermo.h298_kj_mol is not None:
-                summary["h298_kj_mol"] = thermo.h298_kj_mol
-                summary["enthalpy_reference_kind"] = (
-                    thermo.enthalpy_reference_kind.value if thermo.enthalpy_reference_kind is not None else None
-                )
-                summary["thermodynamic_target_kind"] = (
-                    thermo.thermodynamic_target_kind.value if thermo.thermodynamic_target_kind is not None else None
-                )
-            if thermo.s298_j_mol_k is not None:
-                summary["s298_j_mol_k"] = thermo.s298_j_mol_k
-            if thermo.tmin_k is not None:
-                summary["tmin_k"] = thermo.tmin_k
-            if thermo.tmax_k is not None:
-                summary["tmax_k"] = thermo.tmax_k
+        results = build(list(rows))
 
-            results.append(LookupResultItem(
-                resource_type="thermo",
-                id=thermo.id,
-                links=ResourceLink(
-                    self=f"/api/v1/thermo/{thermo.id}",
-                    owner=f"/api/v1/species-entries/{species_entry_id}",
-                ),
-                summary=summary,
-            ))
-
-    return _respond(query_echo, mb, results, hidden=hidden)
+    reference = _reference_results(session, visibility, Thermo, SubmissionRecordType.thermo, stmt, build)
+    return _respond(query_echo, mb, results, hidden=hidden, reference_results=reference)
 
 
 # ---------------------------------------------------------------------------
@@ -1511,15 +1602,11 @@ def lookup_kinetics(
 
     hidden = visibility.hidden(session, SubmissionRecordType.kinetics, stmt.with_only_columns(Kinetics.id))
     rows = session.scalars(_display_ordered(stmt, Kinetics, SubmissionRecordType.kinetics, visibility)).all()
-    results: list[LookupResultItem] = []
 
-    if not rows:
-        mb.add(KINETICS_NONE, "no kinetics records found")
-    else:
-        mb.add(KINETICS_EXISTS, f"{len(rows)} kinetics record(s) found")
-        orientations = rate_orientations(session, rows)
-        for kin in rows:
-            results.append(LookupResultItem(
+    def build(listed: list[Kinetics]) -> list[LookupResultItem]:
+        orientations = rate_orientations(session, listed)
+        return [
+            LookupResultItem(
                 resource_type="kinetics",
                 id=kin.id,
                 links=ResourceLink(
@@ -1527,9 +1614,20 @@ def lookup_kinetics(
                     owner=f"/api/v1/reaction-entries/{reaction_entry_id}",
                 ),
                 summary=_kinetics_summary(kin, orientations[kin.id]),
-            ))
+            )
+            for kin in listed
+        ]
 
-    return _respond(query_echo, mb, results, hidden=hidden)
+    results: list[LookupResultItem] = []
+
+    if not rows:
+        mb.add(KINETICS_NONE, "no kinetics records found")
+    else:
+        mb.add(KINETICS_EXISTS, f"{len(rows)} kinetics record(s) found")
+        results = build(list(rows))
+
+    reference = _reference_results(session, visibility, Kinetics, SubmissionRecordType.kinetics, stmt, build)
+    return _respond(query_echo, mb, results, hidden=hidden, reference_results=reference)
 
 
 # ---------------------------------------------------------------------------
@@ -1756,14 +1854,9 @@ def lookup_statmech(
     hidden = visibility.hidden(session, SubmissionRecordType.statmech, stmt.with_only_columns(Statmech.id))
     rows = session.scalars(_display_ordered(stmt, Statmech, SubmissionRecordType.statmech, visibility)).all()
 
-    results: list[LookupResultItem] = []
-
-    if not rows:
-        mb.add(STATMECH_NONE, "no statmech records found for this species entry")
-    else:
-        mb.add(STATMECH_EXISTS, f"{len(rows)} statmech record(s) found")
-        for row in rows:
-            results.append(LookupResultItem(
+    def build(listed: list[Statmech]) -> list[LookupResultItem]:
+        return [
+            LookupResultItem(
                 resource_type="statmech",
                 id=row.id,
                 links=ResourceLink(
@@ -1771,9 +1864,20 @@ def lookup_statmech(
                     owner=f"/api/v1/species-entries/{species_entry_id}",
                 ),
                 summary=_statmech_summary(row),
-            ))
+            )
+            for row in listed
+        ]
 
-    return _respond(query_echo, mb, results, hidden=hidden)
+    results: list[LookupResultItem] = []
+
+    if not rows:
+        mb.add(STATMECH_NONE, "no statmech records found for this species entry")
+    else:
+        mb.add(STATMECH_EXISTS, f"{len(rows)} statmech record(s) found")
+        results = build(list(rows))
+
+    reference = _reference_results(session, visibility, Statmech, SubmissionRecordType.statmech, stmt, build)
+    return _respond(query_echo, mb, results, hidden=hidden, reference_results=reference)
 
 
 # ---------------------------------------------------------------------------
@@ -1834,14 +1938,9 @@ def lookup_transport(
     hidden = visibility.hidden(session, SubmissionRecordType.transport, stmt.with_only_columns(Transport.id))
     rows = session.scalars(_display_ordered(stmt, Transport, SubmissionRecordType.transport, visibility)).all()
 
-    results: list[LookupResultItem] = []
-
-    if not rows:
-        mb.add(TRANSPORT_NONE, "no transport records found for this species entry")
-    else:
-        mb.add(TRANSPORT_EXISTS, f"{len(rows)} transport record(s) found")
-        for row in rows:
-            results.append(LookupResultItem(
+    def build(listed: list[Transport]) -> list[LookupResultItem]:
+        return [
+            LookupResultItem(
                 resource_type="transport",
                 id=row.id,
                 links=ResourceLink(
@@ -1849,9 +1948,20 @@ def lookup_transport(
                     owner=f"/api/v1/species-entries/{species_entry_id}",
                 ),
                 summary=_transport_summary(row),
-            ))
+            )
+            for row in listed
+        ]
 
-    return _respond(query_echo, mb, results, hidden=hidden)
+    results: list[LookupResultItem] = []
+
+    if not rows:
+        mb.add(TRANSPORT_NONE, "no transport records found for this species entry")
+    else:
+        mb.add(TRANSPORT_EXISTS, f"{len(rows)} transport record(s) found")
+        results = build(list(rows))
+
+    reference = _reference_results(session, visibility, Transport, SubmissionRecordType.transport, stmt, build)
+    return _respond(query_echo, mb, results, hidden=hidden, reference_results=reference)
 
 
 # ---------------------------------------------------------------------------

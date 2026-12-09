@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.api.routes import lookup
+from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.services.scientific_read.ref_guard import ReferenceSubjectShown, ScientificSubjectInReferenceList
 from tests.services.scientific_read._factories import (
     make_chem_reaction,
@@ -16,6 +17,7 @@ from tests.services.scientific_read._factories import (
     make_thermo_scalar,
     make_transport,
     next_inchi_key,
+    set_review,
 )
 from tests.services.scientific_read._reference_world import build_reference_world
 
@@ -128,6 +130,12 @@ def test_the_switch_returns_reference_results(client, only_reference, path, none
 @pytest.mark.parametrize("profile", ["exploratory", "curated"])
 def test_a_lookup_beside_scientific_records_keeps_them_apart(client, db_session, profile):
     world = build_reference_world(db_session)
+    set_review(
+        db_session,
+        record_type=SubmissionRecordType.thermo,
+        record_id=world.records["thm_s"].id,
+        status=RecordReviewStatus.approved,
+    )
     entry = world.extra["species_entry"]
     body = client.get(f"/api/v1/lookup/thermo?species_entry_id={entry.id}&profile={profile}&include_reference=true").json()
     assert [r["id"] for r in body["results"] if r["resource_type"] == "thermo"] == (

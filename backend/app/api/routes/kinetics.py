@@ -11,9 +11,11 @@ from app.api.errors import NotFoundError
 from app.api.routes._legacy_reads import (
     EntityListResponse,
     Gate,
+    LegacyReferencePaging,
     LegacyVisibility,
     entity_page,
     legacy_route_class,
+    reference_rows,
 )
 from app.db.models.common import KineticsModelKind, ScientificOriginKind, SubmissionRecordType
 from app.db.models.kinetics import Kinetics
@@ -34,6 +36,7 @@ def list_kinetics(
     session: Session = Depends(get_db),
     pagination: PaginationParams = Depends(),
     visibility: LegacyVisibility = Depends(),
+    reference_paging: LegacyReferencePaging = Depends(),
     reaction_entry_id: int | None = Query(None),
     scientific_origin: ScientificOriginKind | None = Query(None),
     model_kind: KineticsModelKind | None = Query(None),
@@ -53,6 +56,9 @@ def list_kinetics(
         base = base.where(Kinetics.literature_id == literature_id)
 
     hidden = visibility.hidden(session, SubmissionRecordType.kinetics, base)
+    reference = reference_rows(
+        session, Kinetics, base, SubmissionRecordType.kinetics, visibility, reference_paging, lambda rows: kinetics_reads(session, rows)
+    )
     base = visibility.restrict(base, Kinetics.id, SubmissionRecordType.kinetics)
 
     total = session.scalar(
@@ -71,6 +77,8 @@ def list_kinetics(
         skip=pagination.skip,
         limit=pagination.limit,
         hidden=hidden,
+        reference=reference,
+        reference_paging=reference_paging,
     )
 
 
