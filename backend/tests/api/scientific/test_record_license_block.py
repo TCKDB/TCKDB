@@ -223,14 +223,14 @@ def test_every_product_subject_model_is_licensed():
     assert len(named) >= 9
 
 
-def test_every_response_holding_a_licensed_record_can_carry_the_notice():
-    """A notice that has nowhere to go is a response that ships ORCA-derived data without it."""
-    from app.services.scientific_read.record_license import LICENSED_MODELS
-    from main import app
+def _component_names(cls) -> set[str]:
+    """The names OpenAPI may give ``cls``: its class name, or the module-prefixed one when two classes share it."""
+    return {cls.__name__}
 
-    schema = app.openapi()
+
+def _responses_missing_notice(schema: dict, licensed: set[str]) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """The 200 JSON responses that reach a licensed component and lack ``license_notices``, and every one checked."""
     components = schema["components"]["schemas"]
-    licensed = {cls.__name__ for cls in LICENSED_MODELS}
 
     def reaches(name: str, seen: set[str]) -> bool:
         if name in licensed:
@@ -240,8 +240,8 @@ def test_every_response_holding_a_licensed_record_can_carry_the_notice():
         seen.add(name)
         return any(reaches(ref, seen) for ref in _refs(components[name]))
 
-    missing = []
-    checked = []
+    missing: list[tuple[str, str, str]] = []
+    checked: list[str] = []
     for path, item in schema["paths"].items():
         if not path.startswith(BASE) or "export" in path or path.rstrip("/").endswith(("select", "manifest")) or "/releases" in path:
             continue
@@ -254,8 +254,63 @@ def test_every_response_holding_a_licensed_record_can_carry_the_notice():
                     checked.append(name)
                     if "license_notices" not in components.get(name, {}).get("properties", {}):
                         missing.append((method.upper(), path, name))
+    return missing, checked
+
+
+def test_every_response_holding_a_licensed_record_can_carry_the_notice():
+    """A notice that has nowhere to go is a response that ships ORCA-derived data without it."""
+    from app.schemas.reads import scientific_calculation, scientific_species_calculations
+    from app.services.scientific_read.record_license import LICENSED_MODELS
+    from main import app
+
+    schema = app.openapi()
+    components = schema["components"]["schemas"]
+    licensed = {name for cls in LICENSED_MODELS for name in _component_names(cls)}
+    # Two classes are called CalculationCoreBlock, so OpenAPI names both by module; the guard must know those names.
+    for cls in (scientific_calculation.CalculationCoreBlock, scientific_species_calculations.CalculationCoreBlock):
+        assert _component_names(cls) - {"CalculationCoreBlock"} <= set(components), cls
+        assert _component_names(cls) - {"CalculationCoreBlock"} <= licensed, cls
+
+    missing, checked = _responses_missing_notice(schema, licensed)
     assert len(checked) > 15, "the walk found too few responses holding a licensed record to mean anything"
     assert not missing, missing
+
+
+def test_the_guard_flags_a_response_that_embeds_a_calculation_block_without_notices():
+    """Mutation check: a synthetic response embedding the module-named calculation block must be reported."""
+    from app.schemas.reads import scientific_calculation
+    from app.services.scientific_read.record_license import LICENSED_MODELS
+
+    block = f"{scientific_calculation.CalculationCoreBlock.__module__.replace('.', '__')}__CalculationCoreBlock"
+    licensed = {name for cls in LICENSED_MODELS for name in _component_names(cls)}
+    assert block in licensed
+
+    def schema(response_properties: dict) -> dict:
+        return {
+            "paths": {
+                f"{BASE}/synthetic": {
+                    "get": {
+                        "responses": {
+                            "200": {
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Synthetic"}}}
+                            }
+                        }
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "Synthetic": {"properties": response_properties},
+                    block: {"properties": {}},
+                }
+            },
+        }
+
+    embeds = {"record": {"$ref": f"#/components/schemas/{block}"}}
+    missing, checked = _responses_missing_notice(schema(embeds), licensed)
+    assert checked == ["Synthetic"] and missing == [("GET", f"{BASE}/synthetic", "Synthetic")]
+    missing, _ = _responses_missing_notice(schema({**embeds, "license_notices": {"type": "object"}}), licensed)
+    assert missing == []
 
 
 def _refs(node) -> list[str]:
