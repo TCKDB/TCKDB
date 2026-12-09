@@ -13,9 +13,8 @@ from dataclasses import dataclass
 
 from sqlalchemy import ARRAY, BigInteger, Text, bindparam, text
 from sqlalchemy.orm import Session
-from tckdb_schemas.software import normalize_software_name
 
-from app.services.public_refs import software_public_ref
+from app.services.software_resolution import _workflow_tool_key
 
 #: House default for the **data** license of a release: the scientific corpus
 #: is published under CC BY 4.0, which permits any reuse and obliges the reuser
@@ -58,8 +57,8 @@ NOTICES: dict[str, str] = {ORCA_NOTICE_KEY: ORCA_NOTICE_TEXT}
 class ProgramTerms:
     """The terms a program sets on the data derived from it.
 
-    The program is matched by the public ref its normalised name is given, the same identity every software row
-    carries, so ``orca`` and ``ORCA`` are one program and ``ORCAFlex`` is another.
+    A software row is the program when its name folds to the program's key: case, separators and a trailing
+    version token are ignored, so ``orca``, ``ORCA`` and ``ORCA 6.1.0`` are one program and ``ORCAFlex`` is another.
     """
 
     program: str
@@ -67,8 +66,14 @@ class ProgramTerms:
     notice_key: str
 
     @property
-    def software_ref(self) -> str:
-        return software_public_ref(normalize_software_name(self.program))
+    def name_key(self) -> str:
+        return _workflow_tool_key(self.program)
+
+
+#: The software-name folding of :func:`_workflow_tool_key`, as a Postgres expression over ``s.name``.
+_SOFTWARE_NAME_KEY = (
+    r"regexp_replace(regexp_replace(lower(btrim(s.name)), '[\s._-]+v?[0-9][\w.+-]*$', ''), '[\s._-]+', '', 'g')"
+)
 
 
 PROGRAM_TERMS: tuple[ProgramTerms, ...] = (ProgramTerms("ORCA", NC_LICENSE, ORCA_NOTICE_KEY),)
@@ -134,7 +139,8 @@ class _Edge:
 
 
 #: Every citation the walk follows. ``w.id`` is the id of the node being expanded. Review status is not read: a
-#: withheld calculation is still evidence the record rests on. Calculation dependency edges, the subject of a
+#: withheld calculation is still evidence the record rests on. The inputs of an assembled composite are followed
+#: because the composite's energy is arithmetic over theirs. Other calculation dependency edges, the subject of a
 #: transition state statmech, a channel's microreactions and applied energy corrections are not cited evidence and
 #: are not followed.
 _EDGES: tuple[_Edge, ...] = (
@@ -164,6 +170,7 @@ _EDGES: tuple[_Edge, ...] = (
         "ON ds.determination_id = d.structure_determination_id",
         "d.statmech_id = w.id",
     ),
+    _Edge(CALCULATION, CALCULATION, "input_calculation_id", "calc_composite_input", "calculation_id = w.id"),
     _Edge(TRANSPORT, CALCULATION, "calculation_id", "transport_source_calculation", "transport_id = w.id"),
     _Edge(KINETICS, CALCULATION, "calculation_id", "kinetics_source_calculation", "kinetics_id = w.id"),
     _Edge(KINETICS, CALCULATION, "source_calculation_id", "kinetics_tunneling_application", "kinetics_id = w.id"),
@@ -229,14 +236,14 @@ walk(root_key, kind, id) AS (
     ) e
 ),
 hits AS (
-    SELECT DISTINCT w.root_key, s.public_ref
+    SELECT DISTINCT w.root_key, {_SOFTWARE_NAME_KEY} AS name_key
     FROM walk w
     JOIN calculation c ON c.id = w.id
     JOIN software_release sr ON sr.id = c.software_release_id
     JOIN software s ON s.id = sr.software_id
-    WHERE w.kind = '{CALCULATION}' AND s.public_ref = ANY(:program_refs)
+    WHERE w.kind = '{CALCULATION}' AND {_SOFTWARE_NAME_KEY} = ANY(:program_keys)
 )
-SELECT r.root_key, h.public_ref
+SELECT r.root_key, h.name_key
 FROM roots r
 LEFT JOIN hits h ON h.root_key = r.root_key
 """
@@ -247,7 +254,7 @@ def _restricted(
     id_roots: Collection[tuple[str, int]],
     ref_roots: Mapping[str, Collection[str]],
 ) -> dict[str, set[str]]:
-    """Root key -> the software refs of the restricted programs its evidence ran in, in one statement.
+    """Root key -> the name keys of the restricted programs its evidence ran in, in one statement.
 
     Every root that exists is a key, with an empty set when none of its evidence ran in a restricted program.
     """
@@ -258,7 +265,7 @@ def _restricted(
         "id_keys": [_id_key(kind, rid) for kind, rid in id_roots],
         "id_kinds": [kind for kind, _ in id_roots],
         "id_ids": [rid for _, rid in id_roots],
-        "program_refs": [terms.software_ref for terms in PROGRAM_TERMS],
+        "program_keys": [terms.name_key for terms in PROGRAM_TERMS],
     }
     for kind in REF_TABLES:
         params[f"{kind}_refs"] = sorted(set(ref_roots.get(kind, ())))
@@ -266,14 +273,14 @@ def _restricted(
         bindparam("id_keys", type_=ARRAY(Text)),
         bindparam("id_kinds", type_=ARRAY(Text)),
         bindparam("id_ids", type_=ARRAY(BigInteger)),
-        bindparam("program_refs", type_=ARRAY(Text)),
+        bindparam("program_keys", type_=ARRAY(Text)),
         *(bindparam(f"{kind}_refs", type_=ARRAY(Text)) for kind in REF_TABLES),
     )
     found: dict[str, set[str]] = {}
-    for root_key, software_ref in session.execute(statement, params):
+    for root_key, name_key in session.execute(statement, params):
         found.setdefault(root_key, set())
-        if software_ref is not None:
-            found[root_key].add(software_ref)
+        if name_key is not None:
+            found[root_key].add(name_key)
     return found
 
 
@@ -281,9 +288,9 @@ def _id_key(kind: str, record_id: int) -> str:
     return f"{kind}:{record_id}"
 
 
-def _license_from(software_refs: Collection[str], default: str) -> RecordLicense:
-    """The licence of a record whose evidence ran in ``software_refs`` of the restricted programs."""
-    hit = [terms for terms in PROGRAM_TERMS if terms.software_ref in software_refs]
+def _license_from(name_keys: Collection[str], default: str) -> RecordLicense:
+    """The licence of a record whose evidence ran in the restricted programs keyed ``name_keys``."""
+    hit = [terms for terms in PROGRAM_TERMS if terms.name_key in name_keys]
     if not hit:
         return default_license(default)
     # One program today. With several, the stricter terms win by listing order, and every program is named.

@@ -8,7 +8,7 @@ is what stops a rule that answers "non-commercial" for everything from passing.
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, select, text
 
 from app.db.models.common import KineticsCalculationRole, NetworkChannelRateTreatment
 from app.db.models.kinetics import Kinetics, KineticsSourceCalculation
@@ -96,6 +96,30 @@ def test_one_orca_calculation_among_others_is_enough(db_session):
 def test_a_program_whose_name_contains_orca_is_not_orca(db_session, name):
     root = PLANTERS["thermo_own"](make_world(db_session, name))
     assert _licence(db_session, root).identifier == DEFAULT_DATA_LICENSE
+
+
+@pytest.mark.parametrize("name", ["ORCA 6.1.0", "ORCA-5", "orca_v6", "Orca  6", "ORCA.5.0.4"])
+def test_a_name_carrying_a_version_is_still_orca(db_session, name):
+    root = PLANTERS["thermo_own"](make_world(db_session, name))
+    got = _licence(db_session, root)
+    assert got.identifier == NC_LICENSE and got.derived_from_programs == ("ORCA",)
+
+
+@pytest.mark.parametrize("name", ["ORCAFlex 6.1", "Porcamol-2", "ORCA-like 2", "orca beta"])
+def test_a_version_does_not_make_another_name_orca(db_session, name):
+    root = PLANTERS["thermo_own"](make_world(db_session, name))
+    assert _licence(db_session, root).identifier == DEFAULT_DATA_LICENSE
+
+
+@pytest.mark.parametrize(
+    "name", ["ORCA", " orca ", "ORCA 6.1.0", "ORCA-5", "orca_v6", "RMG-Py 3.2.0", "ARC 1.1.0", "ORCAFlex", "a___b", "Orca  6"]
+)
+def test_the_sql_name_key_is_the_python_name_key(db_session, name):
+    from app.services.data_license import _SOFTWARE_NAME_KEY
+    from app.services.software_resolution import _workflow_tool_key
+
+    got = db_session.scalar(text(f"SELECT {_SOFTWARE_NAME_KEY} FROM (SELECT CAST(:n AS text) AS name) s"), {"n": name})
+    assert got == _workflow_tool_key(name)
 
 
 def test_a_lowercase_deposit_is_the_same_program(db_session):

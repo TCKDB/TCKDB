@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.common import (
     CalculationType,
+    CompositeInputSlot,
     EnergyCorrectionConvention,
     EnergyZeroConvention,
     KineticsCalculationRole,
@@ -37,6 +38,7 @@ from app.db.models.common import (
     StructureSourceRole,
     TunnelingModel,
 )
+from app.db.models.calculation import CalculationCompositeInput
 from app.db.models.kinetics import (
     Kinetics,
     KineticsDetermination,
@@ -504,6 +506,23 @@ def kinetics_via_network_kinetics(w: World) -> Root:
     return "kinetics", k.id
 
 
+def composite_input(w: World) -> Root:
+    """A thermo that cites an assembled composite with no program of its own, built on a calculation in the world's program."""
+    composite = make_calculation(w.session, type=CalculationType.composite, species_entry_id=w.species_entry.id)
+    w.session.add(
+        CalculationCompositeInput(
+            calculation_id=composite.id,
+            term_position=0,
+            slot=CompositeInputSlot.value,
+            input_calculation_id=w.calc().id,
+        )
+    )
+    w.session.flush()
+    t = make_thermo_scalar(w.session, species_entry=w.species_entry, backed=False)
+    attach_thermo_source_calculation(w.session, thermo=t, calculation=composite)
+    return "thermo", t.id
+
+
 def calculation_itself(w: World) -> Root:
     return "calculation", w.calc().id
 
@@ -535,5 +554,6 @@ PLANTERS: dict[str, Callable[[World], Root]] = {
     "solve_transport": solve_transport,
     "network_kinetics_via_solve": network_kinetics_via_solve,
     "kinetics_via_network_kinetics": kinetics_via_network_kinetics,
+    "composite_input": composite_input,
     "calculation_itself": calculation_itself,
 }
