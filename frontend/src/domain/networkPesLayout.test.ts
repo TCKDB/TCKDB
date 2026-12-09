@@ -6,6 +6,7 @@ import {
     NETWORK_PES_BASE_WIDTH,
     NETWORK_PES_LEVEL_GAP,
     NETWORK_PES_LEVEL_HALF_WIDTH,
+    NETWORK_PES_MARGIN,
     NETWORK_PES_TS_BAR_HALF_WIDTH,
     pesLevelCaptionWidth,
     type NetworkPesPlot,
@@ -399,5 +400,54 @@ describe("computeNetworkPesLayout: captions fit the plot", () => {
                 expect(apartInX || apartInY).toBe(true)
             }
         }
+    })
+})
+
+describe("computeNetworkPesLayout: levels sit right of the axis", () => {
+    it("keeps the leftmost caption clear of the y axis", () => {
+        const layout = plot(TREE_STATES, TREE_ENERGIES, TREE_CHANNELS, TREE_BARRIERS)
+        for (const level of layout.levels) {
+            expect(level.x - pesLevelCaptionWidth(level.label, level.energyKjMol) / 2).toBeGreaterThanOrEqual(NETWORK_PES_MARGIN.left)
+        }
+    })
+})
+
+describe("computeNetworkPesLayout: captions of states close in energy do not collide", () => {
+    it("keeps wide captions apart when a hub sits half a slot from a leaf", () => {
+        const states = [
+            state("l0", "well", "CC(C)C(=O)OO"), state("l1", "bimolecular", "CC(C)C(=O)O + [OH]"), state("l2", "bimolecular", "[CH3] + [CH]=O + O=C=O"),
+            state("l3", "well", "CC(C)[C](=O)OO"), state("l4", "bimolecular", "CC(C)C(=O)[O] + [OH]"), state("l5", "bimolecular", "C=C(C)C(=O)OO + [H][H]"),
+        ]
+        const energies = [energy("l0", 0), energy("l1", 96.2), energy("l2", 120.4), energy("l3", 88.1), energy("l4", 131.9), energy("l5", 99.3)]
+        const channels = [channel("c1", "l3", "l0"), channel("c2", "l0", "l1"), channel("c3", "l3", "l2"), channel("c4", "l4", "l3"), channel("c5", "l5", "l0")]
+        const barriers = [barrier("c1", 0, 0), barrier("c2", 0, 0), barrier("c3", 0, 0), barrier("c4", 0, 0), barrier("c5", 0, 0)]
+            .map((row, i) => {
+                const ch = channels[i]
+                const e = new Map(energies.map((r) => [r.state_composition_hash, r.energy_kj_mol]))
+                const ts = Math.max(e.get(ch.source_state_composition_hash)!, e.get(ch.sink_state_composition_hash)!) + 150
+                return barrier(row.channel_key, ts - e.get(ch.source_state_composition_hash)!, ts - e.get(ch.sink_state_composition_hash)!)
+            })
+        const layout = plot(states, energies, channels, barriers)
+        expect(layout.saddles).toHaveLength(5)
+        const levels = layout.levels
+        for (let i = 0; i < levels.length; i++) {
+            for (let j = i + 1; j < levels.length; j++) {
+                const needed = (pesLevelCaptionWidth(levels[i].label, levels[i].energyKjMol) + pesLevelCaptionWidth(levels[j].label, levels[j].energyKjMol)) / 2
+                const apartInX = Math.abs(levels[i].x - levels[j].x) >= needed
+                const apartInY = Math.abs(levels[i].y - levels[j].y) >= 40
+                expect(apartInX || apartInY, `${levels[i].label} / ${levels[j].label}`).toBe(true)
+            }
+        }
+    })
+})
+
+describe("computeNetworkPesLayout: two states joined by one barrier", () => {
+    it("sets the two levels side by side with the transition state between them", () => {
+        const states = [state("a", "well", "NN"), state("b", "well", "[NH-][NH3+]")]
+        const layout = plot(states, [energy("a", 0), energy("b", 180.1)], [channel("ch", "b", "a")], [barrier("ch", 94.6, 274.7)])
+        const [saddle] = layout.saddles
+        expect(saddle.sourceX).not.toBe(saddle.sinkX)
+        expect(Math.min(saddle.sourceX, saddle.sinkX)).toBeLessThan(saddle.peakX)
+        expect(Math.max(saddle.sourceX, saddle.sinkX)).toBeGreaterThan(saddle.peakX)
     })
 })

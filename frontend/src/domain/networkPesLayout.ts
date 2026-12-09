@@ -228,18 +228,30 @@ export function computeNetworkPesLayout(
 
     const captionWidthByHash = new Map(resolvedInServedOrder.map((hash) => [hash, pesLevelCaptionWidth(labelOf(hash), energyByHash.get(hash)!)]))
     const widestCaption = Math.max(0, ...captionWidthByHash.values())
-    const levelGap = Math.max(NETWORK_PES_LEVEL_GAP, Math.ceil(widestCaption) + NETWORK_PES_CAPTION_PAD)
-
-    const minSlot = Math.min(...slotByHash.values())
-    const edgeHalf = Math.max(0, ...resolvedInServedOrder.filter((hash) => slotByHash.get(hash) === minSlot).map((hash) => captionWidthByHash.get(hash)! / 2))
-    const marginLeft = Math.max(NETWORK_PES_MARGIN.left, edgeHalf + NETWORK_PES_CAPTION_PAD)
-    const pixelXForSlot = (slot: number): number => marginLeft + (slot - minSlot) * levelGap
-
     const levelEnergies = resolvedInServedOrder.map((hash) => energyByHash.get(hash)!)
     const yDomain = domainWithPadding([...levelEnergies, ...accepted.map((entry) => entry.heightKjMol)], Y_DOMAIN_PADDING_FRACTION)
     const plotTop = NETWORK_PES_MARGIN.top
     const plotBottom = NETWORK_PES_HEIGHT - NETWORK_PES_MARGIN.bottom
     const yScale = linearScale(yDomain, [plotBottom, plotTop])
+
+    // The slot unit: wide enough that two captions close in height never overlap, even half a slot apart.
+    const pixelYFor = (hash: string): number => yScale(energyByHash.get(hash)!)
+    let levelGap = Math.max(NETWORK_PES_LEVEL_GAP, Math.ceil(widestCaption) + NETWORK_PES_CAPTION_PAD)
+    for (let i = 0; i < resolvedInServedOrder.length; i++) {
+        for (let j = i + 1; j < resolvedInServedOrder.length; j++) {
+            const a = resolvedInServedOrder[i]
+            const b = resolvedInServedOrder[j]
+            const slotApart = Math.abs(slotByHash.get(a)! - slotByHash.get(b)!)
+            if (slotApart === 0 || Math.abs(pixelYFor(a) - pixelYFor(b)) >= LEVEL_VERTICAL_BAND_PX) continue
+            const needed = (captionWidthByHash.get(a)! + captionWidthByHash.get(b)!) / 2 + NETWORK_PES_CAPTION_PAD
+            levelGap = Math.max(levelGap, Math.ceil(needed / slotApart))
+        }
+    }
+
+    const minSlot = Math.min(...slotByHash.values())
+    const edgeHalf = Math.max(0, ...resolvedInServedOrder.filter((hash) => slotByHash.get(hash) === minSlot).map((hash) => captionWidthByHash.get(hash)! / 2))
+    const marginLeft = NETWORK_PES_MARGIN.left + edgeHalf + NETWORK_PES_CAPTION_PAD
+    const pixelXForSlot = (slot: number): number => marginLeft + (slot - minSlot) * levelGap
 
     const isolatedSet = new Set(isolatedStateHashes)
     const levels: NetworkPesLevel[] = resolvedInServedOrder.map((hash) => {
@@ -258,7 +270,7 @@ export function computeNetworkPesLayout(
 
     declutterLevelX(levels, captionWidthByHash)
 
-    // Shift right if decluttering pushed a caption past the left edge, then size the width to the rightmost caption.
+    // Shift right if decluttering pushed a caption onto the axis, then size the width to the rightmost caption.
     let minEdge = Infinity
     let maxEdge = -Infinity
     for (const level of levels) {
@@ -266,7 +278,7 @@ export function computeNetworkPesLayout(
         minEdge = Math.min(minEdge, level.x - half)
         maxEdge = Math.max(maxEdge, level.x + half)
     }
-    const shift = minEdge < NETWORK_PES_CAPTION_PAD ? NETWORK_PES_CAPTION_PAD - minEdge : 0
+    const shift = minEdge < NETWORK_PES_MARGIN.left ? NETWORK_PES_MARGIN.left - minEdge : 0
     for (const level of levels) level.x = Math.round((level.x + shift) * 100) / 100
     maxEdge += shift
     const width = Math.max(NETWORK_PES_BASE_WIDTH, Math.ceil(maxEdge + NETWORK_PES_CAPTION_PAD))
@@ -447,6 +459,8 @@ function layoutComponentAsTree(
         return slot
     }
     assign(root)
+    // A lone pair would otherwise share one x and draw as a vertical sliver.
+    if (members.length === 2) positions.set(root, positions.get(members.find((hash) => hash !== root)!)! - 1)
     return { positions, rootHash: root }
 }
 
