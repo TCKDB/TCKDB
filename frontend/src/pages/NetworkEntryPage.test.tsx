@@ -8,7 +8,7 @@ import { Announcer } from "../components/Announcer"
 import "../design-system.css"
 import NetworkEntryPage from "./NetworkEntryPage"
 import { channelHandle } from "../domain/publicText"
-import { ADVERSARIAL, expectNoAdversarialText, expectNoDepositorText, expectPlanted, plantSentinels } from "../test/depositorSentinel"
+import { ADVERSARIAL, DEPOSITOR_SENTINEL, expectNoAdversarialText, expectNoDepositorText, expectPlanted, plantSentinels } from "../test/depositorSentinel"
 import { titleHasKind } from "../test/routeTitleKinds"
 
 const NETWORK_REF = "net_test1"
@@ -409,14 +409,13 @@ describe("NetworkEntryPage -- no depositor-typed text", () => {
         expectPlanted(planted)
         const { value } = planted
         handleNetworkDetail(value)
-        const barrier = plantSentinels(
-            { channel_key: "x", reaction_entry_ref: "rxe_test1", transition_state_entry_ref: "tse_test1", forward_barrier_kj_mol: 20, reverse_barrier_kj_mol: 70, energy_zero_convention: "lowest_state", correction_convention: "electronic_only" },
-            ["channel_key"],
-        )
+        const plantedChannelKey = (value.record as { channels: { channel_key: string }[] }).channels[0].channel_key
+        const note = `${DEPOSITOR_SENTINEL}_convention_note`
+        const barrier = { channel_key: plantedChannelKey, reaction_entry_ref: "rxe_test1", transition_state_entry_ref: "tse_test1", forward_barrier_kj_mol: 20, reverse_barrier_kj_mol: 70, energy_zero_convention: "lowest_state", correction_convention: "electronic_only", convention_note: note }
         handleSolveDetail("nsolve_test1", [
-            { state_composition_hash: "hash_well", energy_kj_mol: 0, energy_zero_convention: "lowest_state", correction_convention: "electronic_only" },
-            { state_composition_hash: "hash_bim", energy_kj_mol: 50, energy_zero_convention: "lowest_state", correction_convention: "electronic_only" },
-        ], [barrier.value])
+            { state_composition_hash: "hash_well", energy_kj_mol: 0, energy_zero_convention: "lowest_state", correction_convention: "electronic_only", convention_note: note },
+            { state_composition_hash: "hash_bim", energy_kj_mol: 50, energy_zero_convention: "lowest_state", correction_convention: "electronic_only", convention_note: note },
+        ], [barrier])
         handleThermo({ spe_well: 0, spe_h2: 0 })
         handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
         handleKtpEvaluate((temperaturesK, pressuresBar) => plantSentinels(defaultKtpFits(temperaturesK, pressuresBar), ["channel_key"]).value)
@@ -426,6 +425,8 @@ describe("NetworkEntryPage -- no depositor-typed text", () => {
         expect(await screen.findByText(NETWORK_REF)).toBeVisible()
         expect(await screen.findByText("NN <=> [H][H] + N=N")).toBeVisible()
         await waitFor(() => expect(container.querySelectorAll(".net-map-link").length).toBeGreaterThan(0))
+        await waitFor(() => expect(container.querySelectorAll(".net-pes-link").length).toBeGreaterThan(0))
+        expect(container.querySelectorAll("svg.net-pes-svg .net-pes-ts-bar")).toHaveLength(1)
         await screen.findByRole("heading", { name: "k(T,P)" })
 
         expectNoDepositorText()
@@ -478,6 +479,131 @@ describe("NetworkEntryPage -- network map", () => {
         expect(await screen.findByText("Electronic energies only, relative to the lowest state; not free energies.")).toBeVisible()
         const summary = screen.getByText("Energy coverage", { selector: "summary" })
         expect(summary.closest("details")).not.toHaveAttribute("open")
+    })
+})
+
+describe("NetworkEntryPage -- energy diagram", () => {
+    const energiesBoth = [
+        { state_composition_hash: "hash_well", energy_kj_mol: 0, energy_zero_convention: "lowest_state", correction_convention: "electronic_only" },
+        { state_composition_hash: "hash_bim", energy_kj_mol: 50, energy_zero_convention: "lowest_state", correction_convention: "electronic_only" },
+    ]
+    const barrier = { channel_key: "channel_1", reaction_entry_ref: "rxe_test1", transition_state_entry_ref: "tse_test1", forward_barrier_kj_mol: 20, reverse_barrier_kj_mol: 70, energy_zero_convention: "lowest_state", correction_convention: "electronic_only" }
+
+    it("draws the energy levels below the map and above the tables, and keeps the map", async () => {
+        handleEverything({ stateEnergies: energiesBoth, channelBarriers: [barrier] })
+        const { container } = page()
+        await screen.findByRole("heading", { name: "Pressure-dependent network" })
+        const map = container.querySelector("figure.net-map")
+        const diagram = await waitFor(() => {
+            const found = container.querySelector("figure.net-pes")
+            expect(found).not.toBeNull()
+            return found!
+        })
+        expect(map).not.toBeNull()
+        expect(map!.compareDocumentPosition(diagram) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        const statesTable = screen.getByRole("table", { name: "States in this network" })
+        expect(diagram.compareDocumentPosition(statesTable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(screen.getByRole("heading", { name: "Energy levels" })).toBeVisible()
+        expect(screen.getByRole("heading", { name: "k(T,P)" })).toBeVisible()
+    })
+
+    it("draws one bar per state with an energy and a transition-state bar only for the deposited barrier", async () => {
+        handleEverything({ stateEnergies: energiesBoth, channelBarriers: [barrier] })
+        const { container } = page()
+        await waitFor(() => expect(container.querySelectorAll("svg.net-pes-svg .net-pes-level")).toHaveLength(2))
+        expect(container.querySelectorAll("svg.net-pes-svg .net-pes-ts-bar")).toHaveLength(1)
+        expect(container.querySelectorAll("svg.net-pes-svg .net-pes-ts-bar[data-channel-key]")).toHaveLength(1)
+    })
+
+    it("draws no transition-state bar when the channel has no barrier", async () => {
+        handleEverything({ stateEnergies: energiesBoth })
+        const { container } = page()
+        await waitFor(() => expect(container.querySelectorAll("svg.net-pes-svg .net-pes-level")).toHaveLength(2))
+        expect(container.querySelectorAll("svg.net-pes-svg .net-pes-ts-bar")).toHaveLength(0)
+    })
+
+    it("names a state with no energy in the caption by its SMILES label and draws no bar for it", async () => {
+        handleEverything({ stateEnergies: [energiesBoth[0]] })
+        const { container } = page()
+        await waitFor(() => expect(container.querySelectorAll("svg.net-pes-svg .net-pes-level")).toHaveLength(1))
+        expect(screen.getByText(/No energy deposited for: NN \+ \[H\]\[H\]; not drawn\./)).toBeInTheDocument()
+        expect(Array.from(container.querySelectorAll("svg.net-pes-svg text")).map((t) => t.textContent)).not.toContain("NN + [H][H]")
+    })
+
+    it("links each bar to the row the map links to, and the rows exist", async () => {
+        handleEverything({ stateEnergies: energiesBoth, channelBarriers: [barrier] })
+        const { container } = page()
+        await waitFor(() => expect(container.querySelectorAll(".net-pes-link")).toHaveLength(3))
+        const mapChannel = screen.getByRole("link", { name: /^Channel 1, isomerization/ })
+        const diagramChannel = screen.getByRole("link", { name: /^Transition state of channel 1/ })
+        expect(diagramChannel.getAttribute("href")).toBe(mapChannel.getAttribute("href"))
+        const mapState = screen.getByRole("link", { name: "State NN, a stable molecule" })
+        const diagramState = screen.getByRole("link", { name: /^State NN, 0\.0 kJ\/mol/ })
+        expect(diagramState.getAttribute("href")).toBe(mapState.getAttribute("href"))
+        for (const link of container.querySelectorAll(".net-pes-link")) expect(container.querySelector(link.getAttribute("href")!)).not.toBeNull()
+    })
+
+    it("describes the figure by its caption and the two tables on the page", async () => {
+        handleEverything({ stateEnergies: energiesBoth, channelBarriers: [barrier] })
+        const { container } = page()
+        const figure = await waitFor(() => {
+            const found = container.querySelector("figure.net-pes")
+            expect(found).not.toBeNull()
+            return found!
+        })
+        const ids = figure.getAttribute("aria-describedby")!.split(" ")
+        expect(ids).toHaveLength(2)
+        expect(document.getElementById(ids[0])).toBe(screen.getByRole("table", { name: "States in this network" }))
+        expect(document.getElementById(ids[1])).toBe(screen.getByRole("table", { name: "Channels in this network" }))
+    })
+
+    it("reads the solve once: the diagram asks for nothing more", async () => {
+        handleEverything({ stateEnergies: energiesBoth, channelBarriers: [barrier] })
+        let solveReads = 0
+        server.use(http.get("/api/v1/scientific/network-solves/nsolve_test1", () => {
+            solveReads += 1
+            return HttpResponse.json({ record: { network_solve: { network_solve_ref: "nsolve_test1" }, state_energies: energiesBoth, channel_barriers: [barrier] } })
+        }))
+        const { container } = page()
+        await waitFor(() => expect(container.querySelectorAll("svg.net-pes-svg .net-pes-level")).toHaveLength(2))
+        await screen.findByRole("heading", { name: "k(T,P)" })
+        expect(solveReads).toBe(1)
+    })
+
+    it("labels the axis with the deposited scale, not a fixed one", async () => {
+        handleEverything({
+            stateEnergies: energiesBoth.map((row) => ({ ...row, energy_zero_convention: "entrance_channel", correction_convention: "electronic_plus_zpe" })),
+        })
+        const { container } = page()
+        await waitFor(() => expect(container.querySelectorAll("svg.net-pes-svg .net-pes-level")).toHaveLength(2))
+        const texts = Array.from(container.querySelectorAll("svg.net-pes-svg text")).map((t) => t.textContent)
+        expect(texts).toContain("kJ/mol, relative to the entrance channel, electronic plus zero-point energy")
+    })
+
+    it("says no energies are deposited, and draws no bars, when the solve carries none", async () => {
+        handleEverything()
+        const { container } = page()
+        await screen.findByRole("heading", { name: "Energy levels" })
+        expect(await screen.findByText(/No energies are deposited for this network/)).toBeInTheDocument()
+        expect(container.querySelector("svg.net-pes-svg")).toBeNull()
+    })
+
+    it("says the energies could not be read, draws no bars, and keeps the rest of the page, when the solve is unreadable", async () => {
+        handleNetworkDetail(networkDetailFixture())
+        server.use(http.get("/api/v1/scientific/network-solves/nsolve_test1", () => HttpResponse.json({
+            record: { network_solve: { network_solve_ref: "nsolve_test1" }, state_energies: [], channel_barriers: [{ channel_key: "channel_1", forward_barrier_kj_mol: 1, reverse_barrier_kj_mol: 2 }] },
+        })))
+        handleThermo({ spe_well: 0, spe_h2: 0 })
+        handleReactionEntry("rxe_test1", "NN <=> [H][H] + N=N")
+        handleKtpEvaluate()
+        const { container } = page()
+        await screen.findByRole("heading", { name: "Energy levels" })
+        expect(await screen.findByText(/The energies of this network's solve could not be read here, so no energy diagram is drawn\./)).toBeInTheDocument()
+        expect(screen.queryByText(/No energies are deposited for this network/)).toBeNull()
+        expect(container.querySelector(".net-pes-link")).toBeNull()
+        expect(container.querySelector("svg.net-pes-svg")).toBeNull()
+        expect(container.querySelector("figure.net-map")).not.toBeNull()
+        expect(await screen.findByText("NN <=> [H][H] + N=N")).toBeInTheDocument()
     })
 })
 

@@ -60,11 +60,12 @@ export function coverageFraction(coveredCount: number, totalCount: number): { co
  * energies, the first the archive lists; with several solves deposited that is a choice the page made, not a
  * property of the network, so it is named. `null` when there is no solve to name.
  */
-export function solveEnergySourceSentence(solveRefs: readonly string[]): string | null {
+export function solveEnergySourceSentence(solveRefs: readonly string[], verb: "read" | "drawn" = "read"): string | null {
     if (solveRefs.length === 0) return null
-    if (solveRefs.length === 1) return `These energies are read from the network's one deposited solve.`
-    return `These energies are read from solve 1, the first of ${solveRefs.length} deposited solves in the `
-        + "archive's order. The other solves' energies are not read on this page, and the first is not preferred."
+    if (solveRefs.length === 1) return `These energies are ${verb} from the network's one deposited solve.`
+    return `These energies are ${verb} from solve 1, the first of ${solveRefs.length} deposited solves in the `
+        + `archive's order. The other solves' energies are not ${verb} on this page`
+        + (verb === "read" ? ", and the first is not preferred." : ".")
 }
 
 /** What the row order of the solve's state-energy table is. */

@@ -1,0 +1,220 @@
+/* Network energy-level diagram: level bars at deposited energies, with the states and channels tables as the text form. */
+.net-pes {
+    margin: var(--s-4) 0;
+}
+
+.net-pes-box {
+    overflow-x: auto;
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+}
+
+.net-pes-box:focus-visible,
+.net-pes-link:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.net-pes-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.net-pes-gridline {
+    stroke: var(--line-2);
+    stroke-width: 1;
+}
+
+.net-pes-axis-line {
+    stroke: var(--line);
+    stroke-width: 1.25;
+}
+
+.net-pes-tick-label {
+    fill: var(--muted);
+    font: var(--type-data-font);
+    text-anchor: end;
+    dominant-baseline: middle;
+}
+
+.net-pes-axis-title {
+    fill: var(--muted);
+    font: var(--type-ui-font);
+}
+
+.net-pes-divider {
+    stroke: var(--line-2);
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+}
+
+.net-pes-level {
+    stroke-width: 4;
+    stroke-linecap: round;
+}
+
+.net-pes-level--well {
+    stroke: var(--ink);
+    stroke-width: 5;
+}
+
+.net-pes-level--apart {
+    stroke: var(--muted);
+}
+
+.net-pes-link:hover .net-pes-level,
+.net-pes-link:focus-visible .net-pes-level {
+    stroke: var(--accent-700);
+}
+
+.net-pes-backing {
+    fill: var(--surface);
+}
+
+.net-pes-level-label,
+.net-pes-level-value,
+.net-pes-peak-label {
+    font: var(--type-data-font);
+    letter-spacing: var(--type-data-tracking);
+    paint-order: stroke;
+    stroke: var(--surface);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+}
+
+.net-pes-level-label,
+.net-pes-peak-label {
+    fill: var(--ink);
+}
+
+.net-pes-level-value {
+    fill: var(--muted);
+}
+
+.net-pes-connector {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2.25;
+    stroke-linejoin: round;
+    opacity: .9;
+}
+
+.net-pes-connector--dashed,
+.net-pes-ts-bar--dashed {
+    stroke-dasharray: 4 3;
+}
+
+.net-pes-ts-bar {
+    stroke: var(--muted);
+    stroke-width: 3.25;
+    stroke-linecap: round;
+}
+
+.net-pes-link:hover .net-pes-connector,
+.net-pes-link:focus-visible .net-pes-connector {
+    opacity: 1;
+    stroke-width: 3.25;
+}
+
+.net-pes-kind-isomerization {
+    stroke: var(--chart-series-1);
+}
+
+.net-pes-kind-association {
+    stroke: var(--chart-series-3);
+}
+
+.net-pes-kind-exchange {
+    stroke: var(--chart-series-2);
+}
+
+.net-pes-kind-dissociation {
+    stroke: var(--chart-series-5);
+}
+
+.net-pes-kind-other {
+    stroke: var(--chart-series-4);
+}
+
+/* A legend sample that stands for no one kind. */
+.net-pes-ts-bar--neutral {
+    stroke: var(--ink-2);
+}
+
+.net-pes-caption {
+    display: grid;
+    gap: var(--s-1);
+    margin-top: var(--s-2);
+    color: var(--ink-2);
+    font: var(--type-body-font);
+}
+
+.net-pes-caption p {
+    margin: 0;
+}
+
+.net-pes-hint {
+    margin: var(--s-1) 0 0;
+    color: var(--muted);
+    font: var(--type-ui-font);
+}
+
+.net-pes-legend {
+    display: grid;
+    gap: var(--s-1);
+    margin: var(--s-3) 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--ink-2);
+    font: var(--type-ui-font);
+}
+
+.net-pes-legend li {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+}
+
+.net-pes-legend svg {
+    flex: none;
+}
+
+/* A swatch is a span: the kind colour goes on its background, not its stroke. */
+.net-pes-swatch {
+    flex: none;
+    width: 22px;
+    height: 3px;
+    background: currentColor;
+}
+
+.net-pes-swatch.net-pes-kind-isomerization {
+    color: var(--chart-series-1);
+}
+
+.net-pes-swatch.net-pes-kind-association {
+    color: var(--chart-series-3);
+}
+
+.net-pes-swatch.net-pes-kind-exchange {
+    color: var(--chart-series-2);
+}
+
+.net-pes-swatch.net-pes-kind-dissociation {
+    color: var(--chart-series-5);
+}
+
+.net-pes-swatch.net-pes-kind-other {
+    color: var(--chart-series-4);
+}
+
+.net-pes-excluded {
+    display: grid;
+    gap: var(--s-1);
+    margin-top: var(--s-3);
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font: var(--type-ui-font);
+}

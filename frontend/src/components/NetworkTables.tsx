@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom"
 import type { NetworkChannel, NetworkReferenceFit, NetworkReferenceSolve, NetworkState } from "../api/networkEntryApi"
 import { modelKindLabel } from "../domain/networkKtpChartLayout"
-import { channelRowId, stateRowId } from "../domain/networkMap"
+import { CHANNELS_TABLE_ID, channelRowId, STATES_TABLE_ID, stateRowId } from "../domain/networkMap"
 import { Disclosure } from "./Disclosure"
 import { RefsDisclosure } from "./RefsDisclosure"
 import { ReferenceChip } from "./ReferenceTier"
@@ -10,7 +10,7 @@ export function NetworkStatesTable({ states }: { states: NetworkState[] }) {
     return (
         <Disclosure summary="States" count={states.length} defaultOpen>
             <div className="table-scroll">
-                <table className="data-table" aria-label="States in this network">
+                <table className="data-table" id={STATES_TABLE_ID} aria-label="States in this network">
                     <thead>
                         <tr>
                             <th scope="col">State</th>
@@ -50,7 +50,7 @@ export function NetworkChannelsTable({ channels, states }: { channels: NetworkCh
     return (
         <Disclosure summary="Channels" count={channels.length} defaultOpen>
             <div className="table-scroll">
-                <table className="data-table" aria-label="Channels in this network">
+                <table className="data-table" id={CHANNELS_TABLE_ID} aria-label="Channels in this network">
                     <thead>
                         <tr>
                             <th scope="col">Channel</th>

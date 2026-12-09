@@ -16,6 +16,7 @@ import { EvidenceChecklist } from "../components/EvidenceChecklist"
 import { QuantityValue } from "../components/QuantityValue"
 import { Lede } from "../components/Lede"
 import { NetworkKtpHeatmap } from "../components/NetworkKtpHeatmap"
+import { NetworkDiagram } from "../components/NetworkDiagram"
 import { NetworkMap } from "../components/NetworkMap"
 import { NetworkChannelsTable, NetworkStatesTable, ReferenceFitsTable, ReferenceSolvesTable } from "../components/NetworkTables"
 import { ReferenceTier } from "../components/ReferenceTier"
@@ -37,7 +38,7 @@ import { LiteratureCitation } from "../components/LiteratureCitation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 
 /**
- * `/networks/:networkRef` -- identity, the network map with its tables, the k(T,P) heat map, reactions, energies,
+ * `/networks/:networkRef` -- identity, the network map and energy levels with their tables, the k(T,P) heat map, reactions, energies,
  * evidence and review.
  */
 export default function NetworkEntryPage() {
@@ -157,6 +158,15 @@ function EntryDetail({ record }: { record: NetworkFullRecord }) {
                 <section className="ledger-section" aria-labelledby="map-heading">
                     <SectionHeading id="map-heading">Network map</SectionHeading>
                     <NetworkMap states={record.states} channels={record.channels} channelBarriers={record.channelBarriers} />
+                    <SectionHeading id="energy-levels-heading" subsection>Energy levels</SectionHeading>
+                    <NetworkDiagram
+                        states={record.states}
+                        channels={record.channels}
+                        stateEnergies={record.stateEnergies}
+                        channelBarriers={record.channelBarriers}
+                        solveRefs={record.solves.map((solve) => solve.network_solve_ref)}
+                        unavailable={record.solveEnergiesUnavailable}
+                    />
                     <NetworkStatesTable states={record.states} />
                     <NetworkChannelsTable channels={record.channels} states={record.states} />
                 </section>
