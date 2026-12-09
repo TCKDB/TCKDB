@@ -443,6 +443,7 @@ def test_every_shipped_record_line_says_who_licensed_it(
         block = line["rights"]
         assert set(block) >= {"license", "basis", "attestation_ref", "attested_at", "attested_by"}
         assert block["license"] == "CC-BY-4.0"
+        assert line["license"] == {"identifier": "CC-BY-4.0", "notice_key": None, "derived_from_programs": []}
         assert block["basis"] == "depositor_agreement"
         assert block["attestation_ref"].startswith("sra_")
         assert block["attested_at"]
@@ -465,6 +466,11 @@ def test_every_shipped_record_line_says_who_licensed_it(
         "data_license": "CC-BY-4.0",
         "attestation_count": 2,
         "basis_kinds": {"depositor_agreement": 2},
+        "license_counts": {
+            "selected_records": {"CC-BY-4.0": 1},
+            "candidate_records": {"CC-BY-4.0": 3},
+        },
+        "notices": {},
     }
 
 

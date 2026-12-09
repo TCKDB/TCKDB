@@ -48,7 +48,7 @@ def _license_key(license_id: str) -> str:
 
 
 def licenses_match(attested: str, released: str) -> bool:
-    """Exact, case-insensitive identifier match -- the whole of v1 compatibility.
+    """Exact, case-insensitive identifier match.
 
     No lattice. ``CC0-1.0`` does not satisfy a ``CC-BY-4.0`` release even
     though it is more permissive, because deciding that is a legal judgement
@@ -56,6 +56,21 @@ def licenses_match(attested: str, released: str) -> bool:
     new attestation naming the release's license.
     """
     return _license_key(attested) == _license_key(released)
+
+
+_BY = "cc-by-4.0"
+_BY_NC = "cc-by-nc-4.0"
+
+
+def license_permits(attested: str, effective: str) -> bool:
+    """Whether an attestation of ``attested`` covers sharing a record under ``effective``.
+
+    An identifier match, plus one pair: an attestation of CC-BY-4.0 also covers CC-BY-NC-4.0, the narrower grant.
+    The reverse does not hold, and no other pair is read as covered.
+    """
+    if licenses_match(attested, effective):
+        return True
+    return _license_key(attested) == _BY and _license_key(effective) == _BY_NC
 
 
 def record_attestation(
@@ -204,6 +219,7 @@ __all__ = [
     "RightsAttestationError",
     "RightsAttestationForbidden",
     "attest_from_deposit",
+    "license_permits",
     "licenses_match",
     "list_attestations",
     "record_attestation",

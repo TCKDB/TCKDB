@@ -37,6 +37,7 @@ from app.db.models.dataset_release import (
 from app.db.models.record_review import RecordReview
 from app.db.models.species import SpeciesEntry
 from app.schemas.reads.scientific_common import REVIEW_FLOOR_ORDER
+from app.services.data_license import DEFAULT_DATA_LICENSE, record_licenses
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES, derive_evidence
 from app.services.release.artifacts import release_record_universe
 from app.services.release.record_rights import linked_rights
@@ -46,7 +47,7 @@ from app.services.release.records import (
     CandidateOwner,
     public_refs_for,
 )
-from app.services.rights import licenses_match
+from app.services.rights import license_permits
 from app.services.scientific_read.profile import CURATED_REVIEW_FLOOR
 from app.services.species_merge import canonical_id
 
@@ -94,19 +95,6 @@ def _naive_utcnow() -> datetime:
     """Timezone-naive UTC, matching the ``DateTime(timezone=False)`` columns."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
-
-#: House default for the **data** license of a release: the scientific corpus
-#: is published under CC BY 4.0, which permits any reuse and obliges the reuser
-#: to attribute. Attribution is the whole point — a dataset release is the
-#: depositor's citable credential, and a license that did not require the
-#: citation would quietly discard it. See ``LICENSE-DATA`` at the repository
-#: root for what this covers and, importantly, what it does not.
-#:
-#: The default expresses what the *operator is entitled to license*. It is not
-#: consent on a third party's behalf: before a deployment takes deposits from
-#: a second contributor, the license has to be agreed at deposit time. See the
-#: "Who may license what" section of ``LICENSE-DATA``.
-DEFAULT_DATA_LICENSE = "CC-BY-4.0"
 
 #: House default for the **code** license: MIT, matching ``LICENSE``. Kept
 #: beside the data default because the pair is the point — the program and the
@@ -649,6 +637,9 @@ def _assert_records_have_rights_basis(
     if not pairs:
         return
     rights = linked_rights(session, pairs=pairs)
+    effective = record_licenses(
+        session, {(record_type.value, record_id) for record_type, record_id in pairs}, default=data_license
+    )
     refs: dict[tuple[SubmissionRecordType, int], str | None] = {}
     by_type: dict[SubmissionRecordType, list[int]] = {}
     for record_type, record_id in pairs:
@@ -659,7 +650,7 @@ def _assert_records_have_rights_basis(
             refs[(record_type, record_id)] = found.get(record_id)
 
     for pair in sorted(pairs, key=lambda p: (p[0].value, refs.get(p) or "", p[1])):
-        record_type, _record_id = pair
+        record_type, record_id = pair
         record = refs.get(pair) or f"a {record_type.value} record"
         links = rights.get(pair, [])
         if not links:
@@ -689,22 +680,30 @@ def _assert_records_have_rights_basis(
                     "agreed to license it. Record one -- the depositor's "
                     "agreement, or a curator's basis -- before selecting it."
                 )
-            if not licenses_match(link.attestation.license_id, data_license):
+            licence = effective[pair[0].value, pair[1]]
+            if not license_permits(link.attestation.license_id, licence.identifier):
                 attested = link.attestation.license_id
+                ships_under = licence.identifier
+                derived = (
+                    f", because it is derived from {' and '.join(licence.derived_from_programs)} output"
+                    if licence.derived_from_programs
+                    else ", the release license"
+                )
                 if candidate:
                     raise ReleaseCurationError(
                         f"candidate_rights_basis_incompatible: {record} would ship "
                         f"as a candidate but its deposit {link.submission_ref} is "
-                        f"attested under {attested!r}, not the release's "
-                        f"{data_license!r}."
+                        f"attested under {attested!r}, and it would ship under "
+                        f"{ships_under!r}{derived}."
                     )
                 raise ReleaseCurationError(
                     f"rights_basis_incompatible: deposit {link.submission_ref} of "
-                    f"{record} is attested under {attested!r}, and this release "
-                    f"publishes under {data_license!r}. Compatibility is an exact "
-                    "match of license identifiers; record a new attestation "
-                    "naming the release's license, or cut the release under the "
-                    "attested one."
+                    f"{record} is attested under {attested!r}, and this record "
+                    f"ships under {ships_under!r}{derived}. Compatibility is an "
+                    "exact match of license identifiers, except that a "
+                    "CC-BY-4.0 attestation also covers CC-BY-NC-4.0; record a new "
+                    "attestation naming that license, or cut the release under "
+                    "the attested one."
                 )
 
 

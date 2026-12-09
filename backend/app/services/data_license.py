@@ -17,13 +17,23 @@ from tckdb_schemas.software import normalize_software_name
 
 from app.services.public_refs import software_public_ref
 
-#: House default for the data licence of a record and of a release.
+#: House default for the **data** license of a release: the scientific corpus
+#: is published under CC BY 4.0, which permits any reuse and obliges the reuser
+#: to attribute. Attribution is the whole point — a dataset release is the
+#: depositor's citable credential, and a license that did not require the
+#: citation would quietly discard it. See ``LICENSE-DATA`` at the repository
+#: root for what this covers and, importantly, what it does not.
+#:
+#: The default expresses what the *operator is entitled to license*. It is not
+#: consent on a third party's behalf: before a deployment takes deposits from
+#: a second contributor, the license has to be agreed at deposit time. See the
+#: "Who may license what" section of ``LICENSE-DATA``.
 DEFAULT_DATA_LICENSE = "CC-BY-4.0"
 
 #: The licence a record carries when it is derived from ORCA output.
-NC_LICENSE_ID = "CC-BY-NC-4.0"
+NC_LICENSE = "CC-BY-NC-4.0"
 
-ORCA_NOTICE_ID = "orca-eula-2025-06"
+ORCA_NOTICE_KEY = "orca-eula-2025-06"
 
 #: Clause 7 of the ORCA EULA must be repeated word for word; do not reflow or retype the quoted paragraph.
 ORCA_NOTICE_TEXT = (
@@ -40,8 +50,8 @@ ORCA_NOTICE_TEXT = (
     "necessary servicing, repair or correction."
 )
 
-#: Notice id -> notice text. The only place a notice text is held.
-NOTICES: dict[str, str] = {ORCA_NOTICE_ID: ORCA_NOTICE_TEXT}
+#: Notice key -> notice text. The only place a notice text is held.
+NOTICES: dict[str, str] = {ORCA_NOTICE_KEY: ORCA_NOTICE_TEXT}
 
 
 @dataclass(frozen=True)
@@ -53,35 +63,35 @@ class ProgramTerms:
     """
 
     program: str
-    license_id: str
-    notice_id: str
+    license: str
+    notice_key: str
 
     @property
     def software_ref(self) -> str:
         return software_public_ref(normalize_software_name(self.program))
 
 
-PROGRAM_TERMS: tuple[ProgramTerms, ...] = (ProgramTerms("ORCA", NC_LICENSE_ID, ORCA_NOTICE_ID),)
+PROGRAM_TERMS: tuple[ProgramTerms, ...] = (ProgramTerms("ORCA", NC_LICENSE, ORCA_NOTICE_KEY),)
 
 
 @dataclass(frozen=True)
 class RecordLicense:
     """The licence one record is shared under, and why."""
 
-    license_id: str
-    notice_id: str | None = None
+    identifier: str
+    notice_key: str | None = None
     derived_from_programs: tuple[str, ...] = ()
 
     def as_block(self) -> dict[str, object]:
         return {
-            "license_id": self.license_id,
-            "notice_id": self.notice_id,
+            "identifier": self.identifier,
+            "notice_key": self.notice_key,
             "derived_from_programs": list(self.derived_from_programs),
         }
 
 
-def default_license(license_id: str = DEFAULT_DATA_LICENSE) -> RecordLicense:
-    return RecordLicense(license_id=license_id)
+def default_license(identifier: str = DEFAULT_DATA_LICENSE) -> RecordLicense:
+    return RecordLicense(identifier=identifier)
 
 
 # ---------------------------------------------------------------------------
@@ -279,8 +289,8 @@ def _license_from(software_refs: Collection[str], default: str) -> RecordLicense
     # One program today. With several, the stricter terms win by listing order, and every program is named.
     first = hit[0]
     return RecordLicense(
-        license_id=first.license_id,
-        notice_id=first.notice_id,
+        identifier=first.license,
+        notice_key=first.notice_key,
         derived_from_programs=tuple(terms.program for terms in hit),
     )
 
@@ -319,6 +329,6 @@ def record_licenses_by_ref(
 
 
 def notices_for(licenses: Iterable[RecordLicense]) -> dict[str, str]:
-    """The notice text of every notice the licences cite, once each, by notice id."""
-    ids = sorted({lic.notice_id for lic in licenses if lic.notice_id is not None})
-    return {notice_id: NOTICES[notice_id] for notice_id in ids}
+    """The notice text of every notice the licences cite, once each, by notice key."""
+    ids = sorted({lic.notice_key for lic in licenses if lic.notice_key is not None})
+    return {notice_key: NOTICES[notice_key] for notice_key in ids}

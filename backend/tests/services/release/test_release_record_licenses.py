@@ -14,7 +14,7 @@ import pytest
 
 from app.db.models.app_user import AppUser
 from app.db.models.common import AppUserRole, SubmissionRecordType
-from app.services.data_license import NC_LICENSE_ID, ORCA_NOTICE_ID, ORCA_NOTICE_TEXT
+from app.services.data_license import NC_LICENSE, ORCA_NOTICE_KEY, ORCA_NOTICE_TEXT
 from app.services.release.curation import ReleaseCurationError, add_selection, publish_release
 from app.services.release.manifest import freeze_manifest, verify_release
 from tests.services.release._attest import attest_thermo
@@ -118,13 +118,13 @@ def test_mixed_release_lines_state_their_license(mixed):
     for path in ("selected_records.ndjson", "candidate_records.ndjson"):
         by_ref = {line["record_ref"]: line for line in _lines(manifest, path)}
         assert by_ref[orca.public_ref]["license"] == {
-            "license_id": NC_LICENSE_ID,
-            "notice_id": ORCA_NOTICE_ID,
+            "identifier": NC_LICENSE,
+            "notice_key": ORCA_NOTICE_KEY,
             "derived_from_programs": ["ORCA"],
         }
         assert by_ref[plain.public_ref]["license"] == {
-            "license_id": "CC-BY-4.0",
-            "notice_id": None,
+            "identifier": "CC-BY-4.0",
+            "notice_key": None,
             "derived_from_programs": [],
         }
         # The attested licence stays where it was: it is the depositor's statement, not the record's licence.
@@ -134,7 +134,7 @@ def test_mixed_release_lines_state_their_license(mixed):
 def test_mixed_release_manifest_carries_notice_once(mixed):
     *_, manifest = mixed
     rights = manifest.document_json["rights"]
-    assert rights["notices"] == {ORCA_NOTICE_ID: ORCA_NOTICE_TEXT}
+    assert rights["notices"] == {ORCA_NOTICE_KEY: ORCA_NOTICE_TEXT}
     assert json.dumps(manifest.document_json).count("Studiengesellschaft") == 1
     for artifact in manifest.artifacts:
         assert b"Studiengesellschaft" not in artifact.content, artifact.path
@@ -143,8 +143,8 @@ def test_mixed_release_manifest_carries_notice_once(mixed):
 def test_release_summary_counts_records_per_license(mixed):
     *_, manifest = mixed
     assert manifest.document_json["rights"]["license_counts"] == {
-        "selected_records": {"CC-BY-4.0": 1, NC_LICENSE_ID: 1},
-        "candidate_records": {"CC-BY-4.0": 1, NC_LICENSE_ID: 1},
+        "selected_records": {"CC-BY-4.0": 1, NC_LICENSE: 1},
+        "candidate_records": {"CC-BY-4.0": 1, NC_LICENSE: 1},
     }
     assert manifest.rights_summary_json == manifest.document_json["rights"]
     assert manifest.document_json["rights"]["data_license"] == "CC-BY-4.0"
@@ -174,7 +174,7 @@ def test_orca_record_attested_cc0_is_refused_naming_by_nc(
     with pytest.raises(ReleaseCurationError, match="^rights_basis_incompatible:") as info:
         _select(db_session, draft_release, curator, orca, species_entry)
     message = str(info.value)
-    assert "'CC0-1.0'" in message and NC_LICENSE_ID in message and "ORCA" in message
+    assert "'CC0-1.0'" in message and NC_LICENSE in message and "ORCA" in message
 
 
 def test_orca_record_attested_by_nc_ships_and_a_plain_one_does_not(
@@ -183,7 +183,7 @@ def test_orca_record_attested_by_nc_ships_and_a_plain_one_does_not(
     """A CC-BY-NC-4.0 attestation covers CC-BY-NC-4.0 only: not the plain record of a CC-BY-4.0 release."""
     orca = _thermo(db_session, species_entry, curator, program="ORCA")
     plain = _thermo(db_session, second_entry, curator, program="Gaussian", h298=-150.0)
-    attest_thermo(db_session, depositor=depositor, rows=[orca, plain], license_id=NC_LICENSE_ID)
+    attest_thermo(db_session, depositor=depositor, rows=[orca, plain], license_id=NC_LICENSE)
     _select(db_session, draft_release, curator, orca, species_entry)
     with pytest.raises(ReleaseCurationError, match="^rights_basis_incompatible:") as info:
         _select(db_session, draft_release, curator, plain, second_entry)
@@ -200,7 +200,7 @@ def test_candidate_orca_record_is_checked_with_its_effective_license(
     attest_thermo(db_session, depositor=depositor, rows=[latecomer], license_id="CC0-1.0")
     with pytest.raises(ReleaseCurationError, match="^candidate_rights_basis_incompatible:") as info:
         publish_release(db_session, draft_release)
-    assert NC_LICENSE_ID in str(info.value)
+    assert NC_LICENSE in str(info.value)
 
 
 def test_a_release_frozen_in_the_earlier_format_still_verifies(

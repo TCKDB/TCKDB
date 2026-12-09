@@ -439,7 +439,7 @@ def test_manifest_document_is_rebuildable_from_its_snapshot_columns(
     rebuilt = render_manifest_document(snapshot_from_manifest(manifest))
     assert rebuilt == dict(manifest.document_json)
     # The rights block is part of the document and of the snapshot.
-    assert (manifest.manifest_format_name, manifest.manifest_format_version) == ("tckdb.dataset_release", 2)
+    assert (manifest.manifest_format_name, manifest.manifest_format_version) == ("tckdb.dataset_release", 3)
     assert rebuilt["rights"] == manifest.rights_summary_json
     assert rebuilt["rights"]["data_license"] == "CC-BY-4.0"
     assert rebuilt["rights"]["attestation_count"] == 1
@@ -594,7 +594,7 @@ def test_manifest_states_it_is_not_a_backup_or_a_projection(
     assert contract["lossless_database_backup"] is False
     assert contract["reingestible"] is False
     assert contract["distinct_from"]["recovery_archive"] == {"name": "tckdb.archive", "version": 1}
-    assert contract["distinct_from"]["convenience_projection"] == {"name": "tckdb.export", "version": 3}
+    assert contract["distinct_from"]["convenience_projection"] == {"name": "tckdb.export", "version": 4}
 
 
 def test_recovery_archive_format_does_not_drift():

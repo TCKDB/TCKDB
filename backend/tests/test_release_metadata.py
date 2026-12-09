@@ -129,7 +129,7 @@ def test_the_multi_contributor_licensing_constraint_is_written_down():
     assert "upload contract" in ingestion
 
     # Release side: the default a release is cut under.
-    release = (BACKEND_ROOT / "app" / "services" / "release" / "curation.py").read_text()
+    release = (BACKEND_ROOT / "app" / "services" / "data_license.py").read_text()
     assert "second contributor" in release
     assert "consent on a third party's behalf" in release
     assert "LICENSE-DATA" in release

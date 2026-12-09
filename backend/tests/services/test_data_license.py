@@ -16,9 +16,9 @@ from app.db.models.network_pdep import NetworkChannelMicroReaction, NetworkKinet
 from app.db.models.thermo import Thermo
 from app.services.data_license import (
     DEFAULT_DATA_LICENSE,
-    NC_LICENSE_ID,
+    NC_LICENSE,
     NOTICES,
-    ORCA_NOTICE_ID,
+    ORCA_NOTICE_KEY,
     ORCA_NOTICE_TEXT,
     notices_for,
     record_licenses,
@@ -49,8 +49,8 @@ def _licence(session, root: Root):
 def test_orca_evidence_makes_the_record_non_commercial(db_session, planter):
     root = PLANTERS[planter](make_world(db_session, "ORCA"))
     got = _licence(db_session, root)
-    assert got.license_id == NC_LICENSE_ID
-    assert got.notice_id == ORCA_NOTICE_ID
+    assert got.identifier == NC_LICENSE
+    assert got.notice_key == ORCA_NOTICE_KEY
     assert got.derived_from_programs == ("ORCA",)
 
 
@@ -58,8 +58,8 @@ def test_orca_evidence_makes_the_record_non_commercial(db_session, planter):
 def test_the_same_evidence_in_another_program_reads_the_default(db_session, planter):
     root = PLANTERS[planter](make_world(db_session, "Gaussian"))
     got = _licence(db_session, root)
-    assert got.license_id == DEFAULT_DATA_LICENSE
-    assert got.notice_id is None
+    assert got.identifier == DEFAULT_DATA_LICENSE
+    assert got.notice_key is None
     assert got.derived_from_programs == ()
 
 
@@ -75,7 +75,7 @@ def test_a_record_with_no_orca_anywhere_reads_the_house_default(db_session):
         software_release_id=make_software_release(db_session, name="Molpro", version="2024").id,
     )
     assert mixed.id
-    assert _licence(db_session, root).license_id == DEFAULT_DATA_LICENSE
+    assert _licence(db_session, root).identifier == DEFAULT_DATA_LICENSE
 
 
 def test_one_orca_calculation_among_others_is_enough(db_session):
@@ -89,18 +89,18 @@ def test_one_orca_calculation_among_others_is_enough(db_session):
     db_session.add(KineticsSourceCalculation(kinetics_id=root[1], calculation_id=orca.id, role=KineticsCalculationRole.ts_energy))
     db_session.flush()
     got = _licence(db_session, root)
-    assert got.license_id == NC_LICENSE_ID and got.derived_from_programs == ("ORCA",)
+    assert got.identifier == NC_LICENSE and got.derived_from_programs == ("ORCA",)
 
 
 @pytest.mark.parametrize("name", ["ORCAFlex", "Porcamol", "ORCA-like", "xorca"])
 def test_a_program_whose_name_contains_orca_is_not_orca(db_session, name):
     root = PLANTERS["thermo_own"](make_world(db_session, name))
-    assert _licence(db_session, root).license_id == DEFAULT_DATA_LICENSE
+    assert _licence(db_session, root).identifier == DEFAULT_DATA_LICENSE
 
 
 def test_a_lowercase_deposit_is_the_same_program(db_session):
     root = PLANTERS["thermo_own"](make_world(db_session, "orca"))
-    assert _licence(db_session, root).license_id == NC_LICENSE_ID
+    assert _licence(db_session, root).identifier == NC_LICENSE
 
 
 def test_a_cycle_through_network_kinetics_terminates(db_session):
@@ -118,7 +118,7 @@ def test_a_cycle_through_network_kinetics_terminates(db_session):
         )
     )
     db_session.flush()
-    assert _licence(db_session, root).license_id == DEFAULT_DATA_LICENSE
+    assert _licence(db_session, root).identifier == DEFAULT_DATA_LICENSE
 
 
 def test_a_mixed_batch_costs_one_statement(db_session):
@@ -138,7 +138,7 @@ def test_a_mixed_batch_costs_one_statement(db_session):
     finally:
         event.remove(bind, "before_cursor_execute", count)
     assert len(seen) == 1, seen
-    assert [got[root].license_id for root in roots] == [NC_LICENSE_ID] * 4 + [DEFAULT_DATA_LICENSE] * 4
+    assert [got[root].identifier for root in roots] == [NC_LICENSE] * 4 + [DEFAULT_DATA_LICENSE] * 4
 
 
 def test_roots_named_by_ref_are_answered_by_one_statement(db_session):
@@ -154,7 +154,7 @@ def test_roots_named_by_ref_are_answered_by_one_statement(db_session):
     finally:
         event.remove(bind, "before_cursor_execute", listener)
     assert len(seen) == 1
-    assert got[ref].license_id == NC_LICENSE_ID
+    assert got[ref].identifier == NC_LICENSE
     assert "kin_nothere" not in got
 
 
@@ -173,21 +173,21 @@ def test_no_roots_costs_no_statement(db_session):
 
 def test_the_default_can_be_the_release_licence(db_session):
     root = PLANTERS["thermo_own"](make_world(db_session, "Gaussian"))
-    assert record_licenses(db_session, [root], default="CC-BY-SA-4.0")[root].license_id == "CC-BY-SA-4.0"
+    assert record_licenses(db_session, [root], default="CC-BY-SA-4.0")[root].identifier == "CC-BY-SA-4.0"
 
 
 def test_notices_are_listed_once_for_the_licences_that_cite_them(db_session):
     roots = [PLANTERS["thermo_own"](make_world(db_session, "ORCA")) for _ in range(3)]
     licences = record_licenses(db_session, roots).values()
-    assert notices_for(licences) == {ORCA_NOTICE_ID: ORCA_NOTICE_TEXT}
+    assert notices_for(licences) == {ORCA_NOTICE_KEY: ORCA_NOTICE_TEXT}
     assert notices_for([]) == {}
 
 
 def test_the_notice_is_the_eula_wording():
-    assert NOTICES == {ORCA_NOTICE_ID: ORCA_NOTICE_TEXT}
+    assert NOTICES == {ORCA_NOTICE_KEY: ORCA_NOTICE_TEXT}
     assert "Max-Planck-Institute für Kohlenforschung (MPI)" in ORCA_NOTICE_TEXT
     assert "clause 3(d)" in ORCA_NOTICE_TEXT and "clause 3(g)" in ORCA_NOTICE_TEXT
-    assert ORCA_NOTICE_ID == "orca-eula-2025-06"
+    assert ORCA_NOTICE_KEY == "orca-eula-2025-06"
 
 
 def test_clause_seven_is_verbatim_from_the_eula():
