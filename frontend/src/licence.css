@@ -1,7 +1,6 @@
 .licence-label {
     font: var(--type-note-font);
     color: var(--muted);
-    white-space: nowrap;
 }
 
 .licence-label a {
