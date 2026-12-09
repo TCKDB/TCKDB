@@ -110,10 +110,12 @@ ORCA-derived records
 
 A record is ORCA-derived when any calculation in the evidence it cites
 ran in ORCA: its own calculations, the statmech it cites, its
-transition state's calculations, and, for a network product, the
-evidence of the solve, followed transitively. This is worked out on
-read from the stored software provenance of those calculations and is
-never stored.
+transition state's calculations, the input calculations of an assembled
+composite, and, for a network product, the evidence of the solve,
+followed transitively. A software name that differs from ORCA only in
+case, separators or a trailing version (`ORCA 6.1.0`) is ORCA. This is
+worked out on read from the stored software provenance of those
+calculations and is never stored.
 
 An ORCA-derived record is licensed under CC BY-NC 4.0 (SPDX
 `CC-BY-NC-4.0`) instead of the house default, and carries the ORCA

@@ -16,6 +16,7 @@ from uuid import uuid4
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.db.models.calculation import CalculationCompositeInput
 from app.db.models.common import (
     CalculationType,
     CompositeInputSlot,
@@ -38,7 +39,6 @@ from app.db.models.common import (
     StructureSourceRole,
     TunnelingModel,
 )
-from app.db.models.calculation import CalculationCompositeInput
 from app.db.models.kinetics import (
     Kinetics,
     KineticsDetermination,
