@@ -75,16 +75,17 @@ function searchResponse() {
     }
 }
 
-describe("ReactionOverviewPage -- formulas, with structure only where formulas are ambiguous", () => {
-    it("reads the title and breadcrumb as formulas when they tell the participants apart", async () => {
+describe("ReactionOverviewPage -- named by SMILES, never by formulas", () => {
+    it("reads the title and breadcrumb as SMILES", async () => {
         server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(searchResponse())))
         page(REACTION_REF)
-        const h1 = await screen.findByRole("heading", { level: 1, name: /H4N2/ })
-        expect(h1.textContent).not.toMatch(/NN|\[H\]/)
-        expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).not.toMatch(/\[H\]/)
+        const h1 = await screen.findByRole("heading", { level: 1, name: /^NN\b/ })
+        expect(h1.textContent).toContain("[H][H]")
+        expect(h1.textContent).not.toMatch(/H4N2|H2N2/)
+        expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).not.toMatch(/H4N2|H2N2/)
     })
 
-    it("shows SMILES with the formula when two distinct entries share a formula", async () => {
+    it("tells two entries that share a formula apart by their SMILES", async () => {
         server.use(http.get("/api/v1/scientific/reactions/search", () => {
             const response = searchResponse()
             response.records[0].reactants = [participant("spe_z", "C4H8", "C/C=C\\C", "Z")]
@@ -92,9 +93,9 @@ describe("ReactionOverviewPage -- formulas, with structure only where formulas a
             return HttpResponse.json(response)
         }))
         page(REACTION_REF)
-        const h1 = await screen.findByRole("heading", { level: 1, name: /C4H8/ })
-        expect(h1.textContent).toContain("C/C=C\\C")
+        const h1 = await screen.findByRole("heading", { level: 1, name: /C\/C=C\\C/ })
         expect(h1.textContent).toContain("C/C=C/C")
+        expect(h1.textContent).not.toContain("C4H8")
     })
 })
 
@@ -102,7 +103,7 @@ describe("ReactionOverviewPage -- the header of the page that lists every versio
     it("says it lists all deposited versions, shows breadcrumbs and a lede, and offers the compare link", async () => {
         server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(searchResponse())))
         page(REACTION_REF)
-        await screen.findByRole("heading", { level: 1, name: /H4N2/ })
+        await screen.findByRole("heading", { level: 1, name: /^NN\b/ })
         expect(screen.getByText("Reaction · all deposited versions")).toBeVisible()
         const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" })
         expect(crumbs.querySelector('a[href="/reactions"]')).toHaveTextContent("Reactions")
@@ -123,7 +124,7 @@ describe("ReactionOverviewPage -- the compare link threshold", () => {
     it.each([[0, 0], [0, 1], [1, 0]])("offers no compare link for %i + %i rate records", async (first, second) => {
         server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(counts(first, second))))
         page(REACTION_REF)
-        await screen.findByRole("heading", { level: 1, name: /H4N2/ })
+        await screen.findByRole("heading", { level: 1, name: /^NN\b/ })
         expect(screen.queryByRole("link", { name: "Compare these values" })).not.toBeInTheDocument()
     })
 
@@ -180,7 +181,7 @@ describe("ReactionOverviewPage", () => {
         // `findByRole` retries until a match appears -- the LOADING state
         // also renders an `<h1>` ("Loading reaction…"), so this specifically
         // waits for the one carrying the equation, not just any h1.
-        const h1 = await screen.findByRole("heading", { level: 1, name: /H4N2/ })
+        const h1 = await screen.findByRole("heading", { level: 1, name: /^NN\b/ })
         expect(h1.querySelector('[aria-label="equals"]')?.textContent).toBe("=")
         expect(h1.textContent).not.toMatch(/[⇌→]/)
     })
@@ -212,7 +213,7 @@ describe("ReactionOverviewPage", () => {
         expect(within(header).queryByText("Reversible")).not.toBeInTheDocument()
     })
 
-    // Every participant cell renders the formula link and the stereo-label chip, one per line.
+    // Every participant cell renders the SMILES link and the stereo-label chip, one per line.
     it("each participant sits in its own line with its structured stereo chip, and prints no ref or copy button", async () => {
         server.use(http.get("/api/v1/scientific/reactions/search", () => HttpResponse.json(searchResponse())))
         page(REACTION_REF)
@@ -221,7 +222,7 @@ describe("ReactionOverviewPage", () => {
         // Appears in BOTH rows -- the fixture's two entries share the same
         // products -- so the first occurrence (row 0, where the "Z" label
         // is set) is what this test targets.
-        const link = screen.getAllByRole("link", { name: /^Species entry: N=N \(H2N2\)/ })[0]
+        const link = screen.getAllByRole("link", { name: /^Species entry: N=N$/ })[0]
         expect(link).toHaveAttribute("href", "/species-entries/spe_cft35qrkqphdifcfqlcenqgdau")
         const cell = link.closest("td")!
         expect(cell.querySelector(".copy-button")).toBeNull()
@@ -346,15 +347,15 @@ describe("ReactionOverviewPage: what the page says it chose, and paging", () => 
             const limit = Number(params.get("limit") ?? 1)
             const response = searchResponse()
             // The second entry's products are a different species, so a title taken from the page on screen would change.
-            response.records[1].products = [participant("spe_other", "CH4", "C")]
+            response.records[1].products = [participant("spe_other", "CH4O", "CO")]
             const records = response.records.slice(offset, offset + limit)
             return HttpResponse.json({ ...response, records, pagination: { offset, limit, returned: records.length, total: 2 } })
         }))
         page(REACTION_REF)
         await screen.findByRole("link", { name: "Reaction entry: Version 1" })
         const titleBefore = document.querySelector("h1")?.textContent
-        expect(titleBefore).toContain("H2N2")
-        expect(titleBefore).not.toContain("N=N")
+        expect(titleBefore).toContain("N=N")
+        expect(titleBefore).not.toContain("CO")
         fireEvent.click(screen.getByRole("button", { name: "Next" }))
         await screen.findByRole("link", { name: "Reaction entry: Version 2" })
         expect(document.querySelector("h1")?.textContent).toBe(titleBefore)
@@ -401,7 +402,7 @@ describe("ReactionOverviewPage -- no depositor-typed text", () => {
         page(REACTION_REF)
         // The fixture reached the page: both reaction entries rendered with their participants.
         expect(await screen.findByRole("link", { name: "Reaction entry: Version 1" })).toBeVisible()
-        expect(screen.getAllByRole("link", { name: /^Species entry: N=N \(H2N2\)/ }).length).toBeGreaterThan(0)
+        expect(screen.getAllByRole("link", { name: /^Species entry: N=N$/ }).length).toBeGreaterThan(0)
 
         expectNoDepositorText()
         expectNoAdversarialText()

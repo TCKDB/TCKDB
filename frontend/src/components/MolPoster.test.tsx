@@ -13,7 +13,7 @@ const ATOMS = [
 
 describe("MolPoster", () => {
     it("is one labelled image with fixed width and height and no links", () => {
-        const { container } = render(<MolPoster atoms={ATOMS} formula="CH2O" />)
+        const { container } = render(<MolPoster atoms={ATOMS} name="CH2O" />)
         const image = screen.getByRole("img", { name: "Ball-and-stick picture of CH2O" })
         expect(image).toHaveAttribute("width", "240")
         expect(image).toHaveAttribute("height", "240")

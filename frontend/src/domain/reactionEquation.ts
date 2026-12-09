@@ -34,7 +34,6 @@ export interface EquationParticipant {
     /** Chips from the structured facets ("Z isomer", "excited state"), never from the joined label. */
     chips: string[]
     smiles: string
-    formula: string | null
     coefficient: number
 }
 
@@ -57,7 +56,6 @@ function collapseSide(participants: EquationParticipantInput[]): EquationPartici
             speciesEntryRef: participant.species_entry_ref,
             chips: participantChips(participant),
             smiles: participant.smiles,
-            formula: participant.formula ?? null,
             coefficient: participant.stoichiometry,
         })
         order.push(participant.species_entry_ref)
@@ -91,7 +89,7 @@ export function buildEquationSides(
     return { reactants: collapseSide(reactants), products: collapseSide(products) }
 }
 
-/** The equation as plain text for a page title: "CH4 + OH = CH3 + H2O". */
+/** The equation as plain text for a page title: "C + [OH] = [CH3] + O". */
 export function equationText(
     reactants: EquationParticipantInput[],
     products: EquationParticipantInput[],
@@ -99,34 +97,16 @@ export function equationText(
 ): string {
     const sides = buildEquationSides(reactants, products)
     const side = (participants: EquationParticipant[]) => participants
-        .map((p) => `${p.coefficient > 1 ? `${p.coefficient} ` : ""}${p.formula ?? p.smiles}`)
+        .map((p) => `${p.coefficient > 1 ? `${p.coefficient} ` : ""}${p.smiles}`)
         .join(" + ")
     return `${side(sides.reactants)} ${arrowGlyph(arrow)} ${side(sides.products)}`
 }
 
 const spoken = (participant: EquationParticipant) =>
-    `${participant.coefficient > 1 ? `${participant.coefficient} ` : ""}${participant.formula ?? participant.smiles}`
+    `${participant.coefficient > 1 ? `${participant.coefficient} ` : ""}${participant.smiles}`
 
-/** The equation read aloud: formulas, "plus" between molecules and the sign between the sides in words. */
+/** The equation read aloud: SMILES, "plus" between molecules and the sign between the sides in words. */
 export function schemeAriaLabel(reactants: EquationParticipant[], products: EquationParticipant[], arrow: EquationArrow = "equals"): string {
     const side = (participants: EquationParticipant[]) => participants.map(spoken).join(" plus ")
     return `${side(reactants)} ${arrowWords(arrow)} ${side(products)}`
-}
-
-/**
- * True when formulas alone cannot tell the participants apart: two distinct entries share a formula, or both sides
- * read the same. Then the equation shows SMILES with the formula in brackets.
- */
-export function equationNeedsStructure(reactants: EquationParticipantInput[], products: EquationParticipantInput[]): boolean {
-    const sides = buildEquationSides(reactants, products)
-    const entriesByFormula = new Map<string, Set<string>>()
-    for (const participant of [...sides.reactants, ...sides.products]) {
-        if (!participant.formula) continue
-        const entries = entriesByFormula.get(participant.formula) ?? new Set<string>()
-        entries.add(participant.speciesEntryRef)
-        entriesByFormula.set(participant.formula, entries)
-    }
-    if ([...entriesByFormula.values()].some((entries) => entries.size > 1)) return true
-    const read = (participants: EquationParticipant[]) => participants.map((p) => `${p.coefficient} ${p.formula ?? p.smiles}`).join("+")
-    return read(sides.reactants) === read(sides.products)
 }

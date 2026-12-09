@@ -7,7 +7,7 @@ const SIZE = 240
 const ELEMENT_CLASS: Record<string, string> = { C: "c", H: "h", O: "o", N: "n" }
 
 /** A ball-and-stick picture of stored coordinates, drawn once with no interaction. Bonds are inferred from distance. */
-export function MolPoster({ atoms, formula }: { atoms: GeometryAtom[]; formula: string }) {
+export function MolPoster({ atoms, name }: { atoms: GeometryAtom[]; name: string }) {
     const layout = useMemo(
         () => layoutPoster(atoms.map((atom) => ({ element: atom.element, x: atom.x, y: atom.y, z: atom.z })), SIZE),
         [atoms],
@@ -19,7 +19,7 @@ export function MolPoster({ atoms, formula }: { atoms: GeometryAtom[]; formula: 
             width={SIZE}
             height={SIZE}
             role="img"
-            aria-label={`Ball-and-stick picture of ${formula || "this geometry"}`}
+            aria-label={`Ball-and-stick picture of ${name || "this geometry"}`}
         >
             {layout.bonds.map((bond) => (
                 <line key={`${bond.a}-${bond.b}`} className="mol-poster-bond" x1={bond.x1} y1={bond.y1} x2={bond.x2} y2={bond.y2} />

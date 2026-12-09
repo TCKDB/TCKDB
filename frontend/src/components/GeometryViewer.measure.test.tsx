@@ -142,7 +142,7 @@ const NONPLANAR_ATOMS = [
 ]
 
 async function renderReady(props: Partial<React.ComponentProps<typeof GeometryViewer>> = {}) {
-    render(<GeometryViewer atoms={CH3_ATOMS} formula="CH3" xyzText={CH3_XYZ} {...props} />)
+    render(<GeometryViewer atoms={CH3_ATOMS} name="CH3" xyzText={CH3_XYZ} {...props} />)
     await waitFor(() => expect(calls.setClickable).toHaveLength(1))
     return capturedClickCallback!
 }
@@ -242,7 +242,7 @@ describe("GeometryViewer — atom-picking measurements", () => {
             { atom_index: 5, element: "H", x: 0.5, y: 0.5, z: 1.5 },
         ]
         const fiveXyz = `${CH3_XYZ}\nH 0.500000000000 0.500000000000 1.500000000000`
-        render(<GeometryViewer atoms={fiveAtoms} formula="C+4H" xyzText={fiveXyz} />)
+        render(<GeometryViewer atoms={fiveAtoms} name="C+4H" xyzText={fiveXyz} />)
         await waitFor(() => expect(calls.setClickable).toHaveLength(1))
         const onPick = capturedClickCallback!
 
@@ -315,7 +315,7 @@ describe("GeometryViewer — atom-picking measurements", () => {
     })
 
     it("a distance measurement follows the coordinateUnitMode prop into bohr, with the unit spelled out explicitly", async () => {
-        render(<GeometryViewer atoms={CH3_ATOMS} formula="CH3" xyzText={CH3_XYZ} coordinateUnitMode="bohr" />)
+        render(<GeometryViewer atoms={CH3_ATOMS} name="CH3" xyzText={CH3_XYZ} coordinateUnitMode="bohr" />)
         await waitFor(() => expect(calls.setClickable).toHaveLength(1))
         const onPick = capturedClickCallback!
         click(onPick, 0)
@@ -351,7 +351,7 @@ describe("GeometryViewer — atom-picking measurements", () => {
             { atom_index: 3, element: "C", x: 2, y: 0, z: 0 },
             { atom_index: 4, element: "H", x: 2, y: 1, z: 1 },
         ]
-        render(<GeometryViewer atoms={collinearAtoms} formula="C3H" xyzText={null} />)
+        render(<GeometryViewer atoms={collinearAtoms} name="C3H" xyzText={null} />)
         await waitFor(() => expect(calls.setClickable).toHaveLength(1))
         const onPick = capturedClickCallback!
         click(onPick, 0)
@@ -372,7 +372,7 @@ describe("GeometryViewer — atom-picking measurements", () => {
 // non-planar fixture with a real signed expected value.
 describe("GeometryViewer — component-level dihedral wiring (non-planar fixture)", () => {
     it("wires the 4 clicked atoms into dihedral() in click order — a-b-c-d, not a permutation", async () => {
-        render(<GeometryViewer atoms={NONPLANAR_ATOMS} formula="C4" xyzText={null} />)
+        render(<GeometryViewer atoms={NONPLANAR_ATOMS} name="C4" xyzText={null} />)
         await waitFor(() => expect(calls.setClickable).toHaveLength(1))
         const onPick = capturedClickCallback!
         click(onPick, 0) // C1 = a
@@ -403,7 +403,7 @@ describe("GeometryViewer — component-level dihedral wiring (non-planar fixture
 // the unit toggle.
 describe("GeometryViewer — canvas label follows the unit toggle", () => {
     it("the on-canvas label text uses the SAME unit as the DOM panel — bohr, when the page is on bohr", async () => {
-        render(<GeometryViewer atoms={CH3_ATOMS} formula="CH3" xyzText={CH3_XYZ} coordinateUnitMode="bohr" />)
+        render(<GeometryViewer atoms={CH3_ATOMS} name="CH3" xyzText={CH3_XYZ} coordinateUnitMode="bohr" />)
         await waitFor(() => expect(calls.setClickable).toHaveLength(1))
         const onPick = capturedClickCallback!
         click(onPick, 0)
@@ -424,7 +424,7 @@ describe("GeometryViewer — canvas label follows the unit toggle", () => {
 // formulas give clearly different results.
 describe("GeometryViewer — measurement label placement", () => {
     it("the on-canvas value label sits at the average of ALL measured atoms, not the sum divided by 2", async () => {
-        render(<GeometryViewer atoms={NONPLANAR_ATOMS} formula="C4" xyzText={null} />)
+        render(<GeometryViewer atoms={NONPLANAR_ATOMS} name="C4" xyzText={null} />)
         await waitFor(() => expect(calls.setClickable).toHaveLength(1))
         const onPick = capturedClickCallback!
         click(onPick, 0)
@@ -490,7 +490,7 @@ describe("GeometryViewer — isotope labels", () => {
     ]
 
     it("atom labels use the isotope label, not the bare element symbol", async () => {
-        render(<GeometryViewer atoms={WATER} formula="H²HO" xyzText={"3\n\nO 0 0 0\nH 0.76 0.59 0\nH -0.76 0.59 0"} />)
+        render(<GeometryViewer atoms={WATER} name="H²HO" xyzText={"3\n\nO 0 0 0\nH 0.76 0.59 0\nH -0.76 0.59 0"} />)
         const group = await screen.findByRole("group", { name: /Display options/ })
         fireEvent.change(within(group).getByLabelText("Atom labels"), { target: { value: "both" } })
         await waitFor(() => expect(calls.addLabel).toHaveLength(3))
@@ -529,14 +529,14 @@ describe("GeometryViewer — keyboard atom picker", () => {
 
     it("gives the same text as picking the same four atoms on the canvas", async () => {
         const user = userEvent.setup()
-        await renderReady({ atoms: NONPLANAR_ATOMS, formula: "C4", xyzText: null })
+        await renderReady({ atoms: NONPLANAR_ATOMS, name: "C4", xyzText: null })
         await measureByKeyboard(user, [0, 1, 2, 3], NONPLANAR_ATOMS)
         const keyboardText = (await screen.findByRole("list")).textContent
         expect(keyboardText).toMatch(/Dihedral C1–C2–C3–C4/)
         cleanup()
         resetCalls()
 
-        const onPick = await renderReady({ atoms: NONPLANAR_ATOMS, formula: "C4", xyzText: null })
+        const onPick = await renderReady({ atoms: NONPLANAR_ATOMS, name: "C4", xyzText: null })
         for (const serial of [0, 1, 2, 3]) click(onPick, serial)
         expect((await screen.findByRole("list")).textContent).toBe(keyboardText)
     })
@@ -583,7 +583,7 @@ describe("GeometryViewer — keyboard atom picker", () => {
 
 describe("GeometryViewer — keyboard atom picker needs two atoms", () => {
     it("is not offered for a single-atom geometry", async () => {
-        render(<GeometryViewer atoms={[CH3_ATOMS[0]]} formula="C" xyzText={null} />)
+        render(<GeometryViewer atoms={[CH3_ATOMS[0]]} name="C" xyzText={null} />)
         await screen.findByRole("group", { name: /Display options/ })
         expect(screen.queryByRole("group", { name: "Measure with the keyboard" })).toBeNull()
     })

@@ -34,7 +34,7 @@ import { RecordLink } from "../components/RecordLink"
 import { CopyButton, RefsDisclosure, type RefEntry } from "../components/RefsDisclosure"
 import { formatQuantity } from "../domain/quantityFormat"
 import { levelOfTheoryPath } from "../domain/methodsLinks"
-import { buildEquationSides, equationNeedsStructure, type EquationParticipant } from "../domain/reactionEquation"
+import { buildEquationSides, type EquationParticipant } from "../domain/reactionEquation"
 import { participantChips } from "../domain/participantFacets"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
@@ -61,7 +61,7 @@ export default function ReactionEntryPage() {
 }
 
 function mapParticipant(participant: ReactionEntrySpeciesParticipant) {
-    return { entryRef: participant.species_entry_ref, formula: participant.formula, smiles: participant.smiles }
+    return { entryRef: participant.species_entry_ref, smiles: participant.smiles, chips: participantChips(participant) }
 }
 
 type NetworksState =
@@ -117,13 +117,12 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
     const kineticsEvidence: KineticsEvidence = kineticsRead.status === "ready"
         ? kineticsRead.record
         : kineticsRead.status === "loading" || kineticsRead.status === "retrying" ? "loading" : "unavailable"
-    const formulaOnly = !equationNeedsStructure(species.reactants, species.products)
-    const equation = <ReactionEquation reactants={species.reactants} products={species.products} linkParticipants={false} formulaOnly={formulaOnly} />
+    const equation = <ReactionEquation reactants={species.reactants} products={species.products} linkParticipants={false} />
     const mapReactants = useMemo(() => species.reactants.map(mapParticipant), [species.reactants])
     const mapProducts = useMemo(() => species.products.map(mapParticipant), [species.products])
     const neighbours = useReactionEntryNeighbours({ reactionRef: entry.reaction_ref, reactants: mapReactants, products: mapProducts })
     const speciesLabels = useMemo(
-        () => new Map([...species.reactants, ...species.products].map((participant) => [participant.species_entry_ref, participant.formula ?? participant.smiles])),
+        () => new Map([...species.reactants, ...species.products].map((participant) => [participant.species_entry_ref, participant.smiles])),
         [species.reactants, species.products],
     )
 
@@ -181,7 +180,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
                                     <ReviewChip status={entry.review.status} />
                                 </div>
                                 <h1 className="t-display-2 record-identity-title">
-                                    <ReactionEquation reactants={species.reactants} products={species.products} formulaOnly={formulaOnly} />
+                                    <ReactionEquation reactants={species.reactants} products={species.products} />
                                 </h1>
                                 <Lede>{reactionEntryLede(entry, { kinetics: kinetics.length, transitionStates: transitionStates.length })}</Lede>
                                 <ReactionFamilyNote depositorSupplied={entry.depositor_supplied} />
@@ -392,8 +391,8 @@ function ParticipantsTable({ label, participants }: {
                         {participants.map((participant) => (
                             <tr key={participant.species_entry_ref}>
                                 <td data-label="Species">
-                                    <RecordLink kind="species-entry" to={`/species-entries/${participant.species_entry_ref}`} label={[participant.smiles, participant.formula && `(${participant.formula})`].filter(Boolean).join(" ") || "Species"}>
-                                        <SpeciesFace smiles={participant.smiles} formula={participant.formula} />
+                                    <RecordLink kind="species-entry" to={`/species-entries/${participant.species_entry_ref}`} label={participant.smiles || "Species"}>
+                                        <SpeciesFace smiles={participant.smiles} />
                                     </RecordLink>
                                     {participantChips(participant).length > 0 && (
                                         <span className="reaction-equation-chip"><ParticipantChips chips={participantChips(participant)} /></span>

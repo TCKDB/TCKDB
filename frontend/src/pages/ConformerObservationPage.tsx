@@ -12,7 +12,7 @@ import { DepositorNote } from "../components/DepositorNote"
 import { Disclosure } from "../components/Disclosure"
 import { entryCrumbs } from "../components/entryCrumbs"
 import { EvidenceChecklist } from "../components/EvidenceChecklist"
-import { Formula } from "../components/Formula"
+import { SpeciesFace } from "../components/Formula"
 import { EnergyNotices, ObservationEvidence } from "../components/ObservationEvidence"
 import { OrderNote } from "../components/OrderNote"
 import { PageShell } from "../components/PageShell"
@@ -62,7 +62,7 @@ export default function ConformerObservationPage() {
 }
 
 function ObservationDetail({ observation }: { observation: ConformerObservation }) {
-    useDocumentTitle("Conformer observation", observation.species?.formula)
+    useDocumentTitle("Conformer observation", observation.species?.canonical_smiles)
     const {
         conformer_observation: core,
         conformer_group: group,
@@ -87,7 +87,7 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
     const showReviewTable = reviewAvailability === "populated" && hasReviewEvents
 
     const entryRef = species.species_entry_ref
-    const formula = species.formula ?? ""
+    const smiles = species.canonical_smiles ?? ""
     const groupName = group ? conformerGroupName(group.label) : null
     const singlePoints = useSpeciesSinglePoints(entryRef, true)
     const optimisations = useSpeciesOptimisations(entryRef, true)
@@ -102,7 +102,7 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
 
     const mapNodes = conformerObservationNodes({
         group: group ? { ref: group.conformer_group_ref, name: groupName } : null,
-        entry: { ref: entryRef, formula: species.formula ?? null },
+        entry: { ref: entryRef, smiles: species.canonical_smiles ?? null },
         calculationCount: evidence.calculation_count,
         geometryCount: evidence.geometry_count,
     })
@@ -115,7 +115,7 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
                     <header className="basin-header">
                         <Breadcrumbs crumbs={[
                             ...entryCrumbs({
-                                speciesRef: species.species_ref, speciesEntryRef: entryRef, formula: species.formula,
+                                speciesRef: species.species_ref, speciesEntryRef: entryRef,
                                 smiles: species.canonical_smiles, facets: species,
                             }),
                             ...(group ? [{ label: groupName ?? "Conformer", to: `/conformer-groups/${group.conformer_group_ref}` }] : []),
@@ -128,7 +128,7 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
                             lede={observationLede()}
                             title={<>
                                 {groupName ? `Observation of ${groupName}` : "Conformer observation"}
-                                {formula ? <> of <Formula value={formula} /></> : null}
+                                {smiles ? <> of <SpeciesFace smiles={smiles} /></> : null}
                             </>}
                             ownRef={{ label: "Observation ref", value: core.conformer_observation_ref }}
                             ownFacts={(
@@ -147,7 +147,7 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
                                     <div>
                                         <dt>Species entry</dt>
                                         <dd>
-                                            <SpeciesEntryLink speciesEntryRef={entryRef} smiles={species.canonical_smiles} formula={species.formula} facets={species} />
+                                            <SpeciesEntryLink speciesEntryRef={entryRef} smiles={species.canonical_smiles} facets={species} />
                                         </dd>
                                     </div>
                                     <div><dt>Structure</dt><dd>{species.canonical_smiles ? <code>{species.canonical_smiles}</code> : "not projected"}</dd></div>
@@ -165,7 +165,7 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
             >
                 <ConformerStage
                     geometryRef={pictureGeometryFromLinks(observation.geometries ?? [])}
-                    formula={formula}
+                    name={smiles}
                     drawnFrom="Final geometry of this observation."
                 />
 

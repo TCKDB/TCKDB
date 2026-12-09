@@ -70,3 +70,27 @@ describe(".record-identity-fact-copyable wraps the BUTTON, never the ref", () =>
         expect(rule![1]).toMatch(/white-space:\s*nowrap/)
     })
 })
+
+/**
+ * A SMILES can be longer than the column. Unlike a ref it has no token to keep whole, so its value wraps
+ * anywhere instead of pushing the page sideways; the rule must out-rank the no-wrap one for refs.
+ */
+describe("a SMILES fact wraps at the column edge", () => {
+    it("lets the value break anywhere and shrink, and out-ranks the no-wrap rule for refs", () => {
+        const rule = /\.record-identity-fact-copyable code\.identity-smiles\s*\{([^}]*)\}/.exec(css)
+        expect(rule, ".identity-smiles rule not found").not.toBeNull()
+        expect(rule![1]).toMatch(/white-space:\s*normal/)
+        expect(rule![1]).toMatch(/overflow-wrap:\s*anywhere/)
+        expect(rule![1]).toMatch(/min-width:\s*0/)
+    })
+})
+
+/**
+ * A molecule is titled by its SMILES in `code.data`, which sets its own 13px mono size. In the display-size title that
+ * reads as illegibly small, on every page that loads this header, not only the reaction pages.
+ */
+describe("a SMILES in the identity title reads at the title's size", () => {
+    it("lets code.data inside .record-identity-title inherit the font-size", () => {
+        expect(css).toMatch(/\.record-identity-title code\.data\s*\{[^}]*font-size:\s*inherit/)
+    })
+})

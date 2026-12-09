@@ -25,7 +25,7 @@ const together = (phrase: string) => phrase.replaceAll(" ", NBSP)
 
 /**
  * The molecule-version nodes for both sides of a reaction: `perSide` of each, then one "N more" row for the rest. A
- * participant whose label another one shares (the same formula on both sides) carries its SMILES as its second line.
+ * participant whose label another one shares (two versions of one molecule) carries its facets as its second line.
  */
 function participantNodes(
     reactants: readonly ParticipantInput[],
@@ -45,7 +45,7 @@ function participantNodes(
             return true
         })
     }
-    const labelOf = (p: ParticipantInput) => p.formula || p.smiles || p.entryRef
+    const labelOf = (p: ParticipantInput) => p.smiles || p.entryRef
     const sides = [
         { id: "reactant", role: sideNames[0], list: unique(reactants) },
         { id: "product", role: sideNames[1], list: unique(products) },
@@ -56,13 +56,14 @@ function participantNodes(
     let hidden = 0
     for (const { id, role, list } of sides) {
         list.slice(0, perSide).forEach((p, index) => {
-            const shared = (labelCounts.get(labelOf(p)) ?? 0) > 1 && !!p.smiles && p.smiles !== labelOf(p)
+            const facets = p.chips?.join(" · ") ?? ""
+            const shared = (labelCounts.get(labelOf(p)) ?? 0) > 1 && facets !== ""
             nodes.push({
                 id: `${id}-${index}`,
                 kind: "species-entry",
                 label: labelOf(p),
                 relation: `${role}${relationSuffix}`,
-                ...(shared ? { sub: p.smiles ?? undefined, drawnNote: `${role} · ${p.smiles}` } : {}),
+                ...(shared ? { sub: facets, drawnNote: `${role} · ${facets}` } : {}),
                 to: speciesEntryPath(p.entryRef),
                 found: null,
             })
@@ -83,7 +84,7 @@ type CalcLink = { calculation_ref: string; calculation_type: string }
 /** Calculation page: its owner, conformer, geometries, related calculations and level of theory. */
 export function calculationNodes(input: {
     owner:
-        | { kind: "species_entry"; entryRef: string; formula: string | null }
+        | { kind: "species_entry"; entryRef: string; smiles: string | null }
         | { kind: "transition_state_entry"; entryRef: string; reactionEntryRef: string | null }
         | null
     conformer: { groupRef: string; groupName: string | null; observationRef: string } | null
@@ -101,7 +102,7 @@ export function calculationNodes(input: {
     if (owner?.kind === "species_entry") {
         nodes.push({
             id: "owner", kind: "species-entry", label: "Molecule version", relation: "Run on this molecule version",
-            sub: optionalText(owner.formula), to: speciesEntryPath(owner.entryRef), found: null,
+            sub: optionalText(owner.smiles), to: speciesEntryPath(owner.entryRef), found: null,
         })
     } else if (owner?.kind === "transition_state_entry") {
         nodes.push({
@@ -170,7 +171,7 @@ export function calculationNodes(input: {
 
 /** Conformer group page: its molecule version, what it holds, and the records that name it. */
 export function conformerGroupNodes(input: {
-    entry: { ref: string; formula: string | null }
+    entry: { ref: string; smiles: string | null }
     observationCount: number
     /** The only observation's ref, when there is exactly one. */
     onlyObservationRef: string | null
@@ -182,7 +183,7 @@ export function conformerGroupNodes(input: {
 }): NeighbourNode[] {
     const nodes: NeighbourNode[] = [{
         id: "entry", kind: "species-entry", label: "Molecule version", relation: "The molecule version this shape belongs to",
-        sub: optionalText(input.entry.formula), to: speciesEntryPath(input.entry.ref), found: null,
+        sub: optionalText(input.entry.smiles), to: speciesEntryPath(input.entry.ref), found: null,
     }]
     if (input.observationCount > 0) {
         nodes.push(countNode(
@@ -209,7 +210,7 @@ export function conformerGroupNodes(input: {
 export function conformerObservationNodes(input: {
     /** `null` when the read hides the group. */
     group: { ref: string; name: string | null } | null
-    entry: { ref: string; formula: string | null }
+    entry: { ref: string; smiles: string | null }
     calculationCount: number
     geometryCount: number
 }): NeighbourNode[] {
@@ -223,7 +224,7 @@ export function conformerObservationNodes(input: {
     }
     nodes.push({
         id: "entry", kind: "species-entry", label: "Molecule version", relation: "The molecule version it belongs to",
-        sub: optionalText(input.entry.formula), to: speciesEntryPath(input.entry.ref), found: null,
+        sub: optionalText(input.entry.smiles), to: speciesEntryPath(input.entry.ref), found: null,
     })
     if (input.calculationCount > 0) {
         nodes.push(countNode("calculations", "calculation", ["Calculation", "Calculations"], "Behind this observation", input.calculationCount, "#calc-ledger"))
@@ -237,7 +238,7 @@ export function conformerObservationNodes(input: {
 /** Geometry page: its owner, the calculations that produced it and the ones that took it as input. */
 export function geometryNodes(input: {
     owner:
-        | { kind: "species_entry"; entryRef: string; formula: string | null }
+        | { kind: "species_entry"; entryRef: string; smiles: string | null }
         | { kind: "transition_state_entry"; entryRef: string }
         | null
     /** `null` when the page did not load the list. */
@@ -249,7 +250,7 @@ export function geometryNodes(input: {
     if (input.owner?.kind === "species_entry") {
         nodes.push({
             id: "owner", kind: "species-entry", label: "Molecule version", relation: "The molecule version this geometry is of",
-            sub: optionalText(input.owner.formula), to: speciesEntryPath(input.owner.entryRef), found: null,
+            sub: optionalText(input.owner.smiles), to: speciesEntryPath(input.owner.entryRef), found: null,
         })
     } else if (input.owner?.kind === "transition_state_entry") {
         nodes.push({

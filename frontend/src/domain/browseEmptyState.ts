@@ -34,6 +34,11 @@ export function referenceOnlyEmptyMessage(kind: BrowseKind): string {
     return `No TCKDB scientific ${KIND_PLURAL[kind]} in this archive yet.`
 }
 
+/** Nothing in this listing holds data, but entries with no data were left out of it. */
+export function withoutDataOnlyEmptyMessage(kind: BrowseKind): string {
+    return `No ${KIND_PLURAL[kind]} with data in this archive yet.`
+}
+
 /** A nonzero corpus exists for `kind`, but the current filters excluded every row of it. */
 export function filteredEmptyMessage(kind: BrowseKind): string {
     return `No ${KIND_PLURAL[kind]} match these filters. Clear or widen them to see more of the archive.`

@@ -663,3 +663,29 @@
     outline: 3px solid var(--focus-ring);
     outline-offset: 2px;
 }
+
+/* The notice on an entry that holds no data: one sentence, then the reaction entries that name it. */
+.bare-entry-notice {
+    margin-top: var(--s-4);
+}
+
+.bare-entry-notice p {
+    margin: 0;
+}
+
+.bare-entry-reactions {
+    margin: var(--s-2) 0 0;
+    padding-left: var(--s-5);
+    overflow-wrap: anywhere;
+}
+
+/* The links stack as a list, so each is a target of its own: at least 24px tall, and spaced apart. */
+.bare-entry-reactions li + li {
+    margin-top: var(--s-2);
+}
+
+.bare-entry-reactions a {
+    display: inline-block;
+    min-block-size: 1.5rem;
+    padding-block: .2rem;
+}

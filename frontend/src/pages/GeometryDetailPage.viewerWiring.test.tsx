@@ -16,7 +16,7 @@ import GeometryDetailPage from "./GeometryDetailPage"
  * `GeometryViewer` every other test in `GeometryDetailPage.test.tsx`
  * relies on).
  */
-type CapturedProps = { atoms: unknown; formula: unknown; xyzText: unknown }
+type CapturedProps = { atoms: unknown; name: unknown; xyzText: unknown }
 let captured: CapturedProps[] = []
 
 vi.mock("../components/GeometryViewer", () => ({
@@ -74,18 +74,32 @@ describe("GeometryDetailPage — GeometryViewer prop wiring", () => {
         const record = mockRecord()
         server.use(http.get(ENDPOINT, () => HttpResponse.json(record)))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         fireEvent.click(screen.getByRole("button", { name: "Show in 3D" }))
         expect(captured).toHaveLength(1)
         expect(captured[0].xyzText).toBe(record.xyz_text)
         expect(captured[0].atoms).toEqual(record.atoms)
-        expect(captured[0].formula).toBe("CH")
+        expect(captured[0].name).toBe("")
+    })
+
+    it("names the viewer by the owner's SMILES when one is served", async () => {
+        const identity = {
+            kind: "species_entry",
+            species_entry: { species_ref: "spc_demo", species_entry_ref: "spe_demo", formula: "CH", canonical_smiles: "[CH]", inchi_key: "X", charge: 0, multiplicity: 2 },
+            transition_state_entry: null,
+            ambiguous_owners: [],
+        }
+        server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({ identity }))))
+        page()
+        await screen.findByRole("heading", { name: /^Geometry of \[CH\]/ })
+        fireEvent.click(screen.getByRole("button", { name: "Show in 3D" }))
+        expect(captured[0].name).toBe("[CH]")
     })
 
     it("passes null (not undefined, not an empty string) when the archive did not return xyz_text", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({ xyz_text: null }))))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         fireEvent.click(screen.getByRole("button", { name: "Show in 3D" }))
         expect(captured).toHaveLength(1)
         expect(captured[0].xyzText).toBeNull()

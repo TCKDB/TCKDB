@@ -13,11 +13,11 @@ import {
 const ids = (nodes: { id: string }[]) => nodes.map((node) => node.id)
 const byId = <T extends { id: string }>(nodes: T[], id: string) => nodes.find((node) => node.id === id)
 
-const participant = (ref: string, formula: string | null = null) => ({ entryRef: ref, formula, smiles: null })
+const participant = (ref: string, smiles: string | null = null) => ({ entryRef: ref, smiles })
 
 describe("calculationNodes", () => {
     const base = {
-        owner: { kind: "species_entry" as const, entryRef: "spe_1", formula: "CH3" },
+        owner: { kind: "species_entry" as const, entryRef: "spe_1", smiles: "[CH3]" },
         conformer: { groupRef: "cg_1", groupName: "Conformer Group 2", observationRef: "co_1" },
         inputGeometryRefs: ["geom_in"],
         outputGeometryRefs: ["geom_out", "geom_out2"],
@@ -36,7 +36,7 @@ describe("calculationNodes", () => {
         expect(nodes.map((n) => n.label)).toEqual([
             "Molecule version", "Conformer group", "Conformer observation", "Geometries", "Calculations it links to", "Level of theory",
         ])
-        expect(byId(nodes, "owner")).toMatchObject({ to: "/species-entries/spe_1", sub: "CH3" })
+        expect(byId(nodes, "owner")).toMatchObject({ to: "/species-entries/spe_1", sub: "[CH3]" })
         expect(byId(nodes, "level-of-theory")).toMatchObject({ to: "/methods/lot_1", sub: "b3lyp/def2tzvp" })
     })
 
@@ -84,7 +84,7 @@ describe("calculationNodes", () => {
 
 describe("conformerGroupNodes", () => {
     const base = {
-        entry: { ref: "spe_1", formula: "CH3" },
+        entry: { ref: "spe_1", smiles: "[CH3]" },
         observationCount: 3, onlyObservationRef: null, calculationCount: 7, geometryCount: 4, thermoCount: 2, kineticsCount: 1,
     }
 
@@ -112,7 +112,7 @@ describe("conformerGroupNodes", () => {
 describe("conformerObservationNodes", () => {
     it("names the group, molecule version, calculations and geometries", () => {
         const nodes = conformerObservationNodes({
-            group: { ref: "cg_1", name: "Conformer Group 1" }, entry: { ref: "spe_1", formula: "CH3" }, calculationCount: 2, geometryCount: 1,
+            group: { ref: "cg_1", name: "Conformer Group 1" }, entry: { ref: "spe_1", smiles: "[CH3]" }, calculationCount: 2, geometryCount: 1,
         })
         expect(ids(nodes)).toEqual(["group", "entry", "calculations", "geometries"])
         expect(byId(nodes, "group")).toMatchObject({ to: "/conformer-groups/cg_1", sub: "Conformer Group 1" })
@@ -120,7 +120,7 @@ describe("conformerObservationNodes", () => {
     })
 
     it("leaves out a hidden group and empty counts", () => {
-        const nodes = conformerObservationNodes({ group: null, entry: { ref: "spe_1", formula: null }, calculationCount: 0, geometryCount: 0 })
+        const nodes = conformerObservationNodes({ group: null, entry: { ref: "spe_1", smiles: null }, calculationCount: 0, geometryCount: 0 })
         expect(ids(nodes)).toEqual(["entry"])
     })
 })
@@ -130,7 +130,7 @@ describe("geometryNodes", () => {
 
     it("links a single producing calculation and counts several consumers, each named apart", () => {
         const nodes = geometryNodes({
-            owner: { kind: "species_entry", entryRef: "spe_1", formula: "CH3" },
+            owner: { kind: "species_entry", entryRef: "spe_1", smiles: "[CH3]" },
             producedBy: [{ calculation_ref: "calc_1", calculation_type: "opt" }],
             usedAsInputBy: [{ calculation_ref: "calc_2", calculation_type: "freq" }, { calculation_ref: "calc_3", calculation_type: "sp" }],
             typeLabel,
@@ -155,11 +155,11 @@ describe("geometryNodes", () => {
 describe("transitionStateEntryNodes", () => {
     it("lists the reaction version, every molecule version on both sides, and the calculation count", () => {
         const nodes = transitionStateEntryNodes({
-            reactionEntryRef: "rxe_1", reactants: [participant("spe_a", "CH4"), participant("spe_b", "OH")], products: [participant("spe_c", "CH3"), participant("spe_d", "H2O")],
+            reactionEntryRef: "rxe_1", reactants: [participant("spe_a", "C"), participant("spe_b", "[OH]")], products: [participant("spe_c", "[CH3]"), participant("spe_d", "O")],
             calculationCount: 5,
         })
         expect(ids(nodes)).toEqual(["reaction-entry", "reactant-0", "reactant-1", "product-0", "product-1", "calculations"])
-        expect(nodes.map((n) => n.label)).toEqual(["Reaction version", "CH4", "OH", "CH3", "H2O", "Calculations"])
+        expect(nodes.map((n) => n.label)).toEqual(["Reaction version", "C", "[OH]", "[CH3]", "O", "Calculations"])
         expect(byId(nodes, "calculations")).toMatchObject({ label: "Calculations", found: "5 found", to: "#calc-ledger" })
         expect(byId(transitionStateEntryNodes({ reactionEntryRef: null, reactants: [], products: [], calculationCount: 1 }), "calculations")?.label).toBe("Calculation")
     })
@@ -176,22 +176,32 @@ describe("transitionStateEntryNodes", () => {
         expect(nodes).toEqual([])
     })
 
-    it("gives a shared formula its SMILES as the second line", () => {
+    it("labels a molecule version by its SMILES and says nothing more", () => {
         const nodes = transitionStateEntryNodes({
             reactionEntryRef: "rxe_1",
-            reactants: [{ entryRef: "a", formula: "C3H5", smiles: "[CH2]C=C" }], products: [{ entryRef: "b", formula: "C3H5", smiles: "[CH]1CC1" }],
+            reactants: [{ entryRef: "a", smiles: "[CH2]C=C" }], products: [{ entryRef: "b", smiles: "[CH]1CC1" }],
             calculationCount: 0,
         })
-        expect(byId(nodes, "reactant-0")?.sub).toBe("[CH2]C=C")
-        expect(byId(nodes, "reactant-0")?.drawnNote).toBe("Reactant · [CH2]C=C")
-        expect(byId(nodes, "product-0")?.sub).toBe("[CH]1CC1")
+        expect(byId(nodes, "reactant-0")).toMatchObject({ label: "[CH2]C=C" })
+        expect(byId(nodes, "reactant-0")?.sub).toBeUndefined()
+        expect(byId(nodes, "product-0")?.label).toBe("[CH]1CC1")
+    })
+
+    it("tells two versions of one molecule apart by their facets", () => {
+        const nodes = transitionStateEntryNodes({
+            reactionEntryRef: "rxe_1",
+            reactants: [{ entryRef: "a", smiles: "C=C", chips: ["Z isomer"] }], products: [{ entryRef: "b", smiles: "C=C", chips: ["E isomer"] }],
+            calculationCount: 0,
+        })
+        expect(byId(nodes, "reactant-0")).toMatchObject({ label: "C=C", sub: "Z isomer", drawnNote: "Reactant · Z isomer" })
+        expect(byId(nodes, "product-0")).toMatchObject({ label: "C=C", sub: "E isomer" })
     })
 })
 
 describe("reactionOverviewNodes", () => {
     it("shows two entries and says how many more are listed under Reaction entries", () => {
         const nodes = reactionOverviewNodes({
-            entries: [{ ref: "rxe_1", position: 61 }, { ref: "rxe_2", position: 60 }, { ref: "rxe_3", position: 59 }], total: 61, reactants: [participant("spe_a", "CH4")], products: [participant("spe_b", "CH3")],
+            entries: [{ ref: "rxe_1", position: 61 }, { ref: "rxe_2", position: 60 }, { ref: "rxe_3", position: 59 }], total: 61, reactants: [participant("spe_a", "C")], products: [participant("spe_b", "[CH3]")],
         })
         expect(ids(nodes)).toEqual(["rxe_1", "rxe_2", "more-entries", "reactant-0", "product-0"])
         expect(nodes.slice(0, 2).map((n) => n.label)).toEqual(["Version 61", "Version 60"])
@@ -238,7 +248,7 @@ describe("levelOfTheoryNodes", () => {
 describe("labels", () => {
     it("are singular for one record", () => {
         const nodes = conformerGroupNodes({
-            entry: { ref: "spe_1", formula: null }, observationCount: 1, onlyObservationRef: null, calculationCount: 1, geometryCount: 1, thermoCount: 1, kineticsCount: 1,
+            entry: { ref: "spe_1", smiles: null }, observationCount: 1, onlyObservationRef: null, calculationCount: 1, geometryCount: 1, thermoCount: 1, kineticsCount: 1,
         })
         expect(nodes.map((n) => n.label)).toEqual(["Molecule version", "Conformer observation", "Calculation", "Geometry", "Thermochemistry", "Rate record"])
     })

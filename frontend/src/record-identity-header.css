@@ -41,6 +41,11 @@
     color: var(--ink);
 }
 
+/* A SMILES title: `code.data` sets its own 13px mono size, which reads as tiny inside the display-size title. */
+.record-identity-title code.data {
+    font-size: inherit;
+}
+
 .record-identity-subtitle {
     margin: 0;
     color: var(--muted);
@@ -92,6 +97,13 @@
 .record-identity-fact-copyable code,
 .record-identity-fact-copyable .data {
     white-space: nowrap;
+}
+
+/* A SMILES has no token to keep whole: it wraps at the column edge instead of widening the page. */
+.record-identity-fact-copyable code.identity-smiles {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
 }
 
 .record-identity-facets {

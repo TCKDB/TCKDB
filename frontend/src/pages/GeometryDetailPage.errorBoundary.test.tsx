@@ -69,7 +69,7 @@ describe("GeometryDetailPage — a broken structure view", () => {
         const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
 
         const viewerSection = screen.getByRole("figure", { name: "Picture of this geometry" })
         fireEvent.click(within(viewerSection).getByRole("button", { name: "Show in 3D" }))

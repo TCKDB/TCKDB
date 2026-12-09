@@ -22,7 +22,6 @@ function toEquationParticipants(participants: ReactionBrowseRecord["reactants"])
         electronic_state_label: participant.electronic_state_label,
         term_symbol: participant.term_symbol,
         smiles: participant.smiles,
-        formula: participant.formula,
         stoichiometry: participant.stoichiometry,
         participant_index: participant.participant_index,
     }))
@@ -104,15 +103,10 @@ export function ReactionBrowseRow({ record, reference = false }: { record: React
                         Link's own visible content (the sign's "equals"
                         aria-label included), so the browser's own
                         accname computation already reads as an English
-                        sentence -- e.g. "H2N + H2N equals H4N2". A served
-                        `record.equation` string (raw SMILES-joined form,
-                        e.g. "[NH2] + [NH2] = NN") is
-                        NOT a substitute: that string shares zero words
-                        with the rendered formula text, a WCAG 2.5.3 "Label
-                        in Name" failure -- a voice-control user saying
-                        "click H2N" cannot activate the row, and a screen
-                        reader spells out a SMILES string letter by letter
-                        instead of reading the formula it corresponds to.
+                        sentence -- e.g. "[NH2] + [NH2] equals NN". A served
+                        `record.equation` string is NOT a substitute: it
+                        need not share the rendered words, a WCAG 2.5.3
+                        "Label in Name" failure.
                         `TransitionStateBrowseRow` builds its aria-label from the
                         same rendered-equation string its Link displays;
                         there is no equivalent here, so there is no

@@ -148,21 +148,34 @@ function rowIds(region: HTMLElement): string[] {
 }
 
 describe("molecule overview: header", () => {
-    it("heads the page with Molecules > formula breadcrumbs, a formula title, a code-built lede and a Molecule tab title", async () => {
+    it("heads the page with Molecules > SMILES breadcrumbs, a SMILES title, a code-built lede and a Molecule tab title", async () => {
         await open()
         const identity = document.querySelector(".page-shell-identity") as HTMLElement
         const crumbs = within(within(identity).getByRole("navigation", { name: "Breadcrumb" }))
         expect(crumbs.getByRole("link", { name: "Molecules" })).toHaveAttribute("href", "/species")
-        expect(identity.querySelector(".breadcrumbs [aria-current='page']")).toHaveTextContent("CH3")
-        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("CH3")
-        expect(screen.getByRole("heading", { level: 1 })).not.toHaveTextContent(speciesRef)
+        expect(identity.querySelector(".breadcrumbs [aria-current='page']")).toHaveTextContent("[CH3]")
+        expect(identity.querySelector(".breadcrumbs sub")).toBeNull()
+        const heading = screen.getByRole("heading", { level: 1 })
+        expect(heading).toHaveTextContent("[CH3]")
+        expect(heading.querySelector("sub")).toBeNull()
+        expect(heading).not.toHaveTextContent(speciesRef)
         expect(document.querySelector(".record-lede")).toHaveTextContent("A molecule with 2 versions.")
-        await waitFor(() => expect(document.title).toBe("CH3 · Molecule · TCKDB"))
+        await waitFor(() => expect(document.title).toBe("[CH3] · Molecule · TCKDB"))
         expect(titleHasKind(document.title, "/species/:ref")).toBe(true)
         expect(within(identity).getByText("Molecule ref")).toBeVisible()
-        expect(within(identity).getByText("[CH3]")).toBeVisible()
         expect(within(identity).getByText("WCYWZMWISLQXQU-UHFFFAOYSA-N")).toBeVisible()
         expect(within(identity).getByText("0 / doublet (2)")).toBeVisible()
+    })
+
+    it("shows the formula as a labelled field, typeset, and only here", async () => {
+        await open()
+        const identity = document.querySelector(".page-shell-identity") as HTMLElement
+        const term = within(identity).getByText("Formula", { exact: true })
+        expect(term.tagName).toBe("DT")
+        const value = term.nextElementSibling as HTMLElement
+        expect(value).toHaveTextContent("CH3")
+        expect(value.querySelector("sub")).toHaveTextContent("3")
+        expect(within(identity).getByText("SMILES").nextElementSibling).toHaveTextContent("[CH3]")
     })
 
     it("says listed versions when some were hidden by default", async () => {

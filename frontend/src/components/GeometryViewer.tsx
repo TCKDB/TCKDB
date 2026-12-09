@@ -579,13 +579,13 @@ function hasMeasuredSize(el: HTMLDivElement) {
 
 export function GeometryViewer({
     atoms,
-    formula,
+    name,
     xyzText,
     coordinateUnitMode = "angstrom",
     onStatusChange,
 }: {
     atoms: GeometryAtom[]
-    formula: string
+    name: string
     xyzText: string | null
     /** Follows `GeometryDetailPage`'s Å/bohr toggle — see the module
      * docstring's "Units" section. Defaults to "angstrom" so every
@@ -1149,7 +1149,7 @@ export function GeometryViewer({
                             className="viewer-controls"
                             tabIndex={-1}
                             role="group"
-                            aria-label={`Rotate the 3D view of ${formula || "this geometry"} (does not change the coordinate table)`}
+                            aria-label={`Rotate the 3D view of ${name || "this geometry"} (does not change the coordinate table)`}
                         >
                             <button type="button" onClick={() => rotateBy(-ROTATE_STEP_DEG, "y")}>Rotate left</button>
                             <button type="button" onClick={() => rotateBy(ROTATE_STEP_DEG, "y")}>Rotate right</button>
@@ -1162,7 +1162,7 @@ export function GeometryViewer({
                         <div
                             className="viewer-display-controls"
                             role="group"
-                            aria-label={`Display options for the 3D view of ${formula || "this geometry"}`}
+                            aria-label={`Display options for the 3D view of ${name || "this geometry"}`}
                         >
                             <fieldset className="viewer-style-choice">
                                 <legend>Style</legend>
@@ -1205,13 +1205,13 @@ export function GeometryViewer({
                 )}
                 {status === "loading" && (
                     <p className="section-note" role="status">
-                        Loading the 3D view of {formula || "this geometry"}…
+                        Loading the 3D view of {name || "this geometry"}…
                     </p>
                 )}
             </div>
             {(status === "ready" || status === "unavailable") && (
                 <MeasurementsPanel
-                    formula={formula}
+                    name={name}
                     atoms={atoms}
                     canvasReady={status === "ready"}
                     onMeasureAtoms={measureAtoms}
@@ -1233,8 +1233,8 @@ export function GeometryViewer({
  * readability: it is pure presentation over props `GeometryViewer`
  * already computed, with no state or effects of its own.
  */
-function MeasurementsPanel({ formula, atoms, canvasReady, onMeasureAtoms, measureSelection, measurements, coordinateUnitMode, announcement, onClear }: {
-    formula: string
+function MeasurementsPanel({ name, atoms, canvasReady, onMeasureAtoms, measureSelection, measurements, coordinateUnitMode, announcement, onClear }: {
+    name: string
     atoms: GeometryAtom[]
     canvasReady: boolean
     onMeasureAtoms: (list: GeometryAtom[]) => void
@@ -1271,7 +1271,7 @@ function MeasurementsPanel({ formula, atoms, canvasReady, onMeasureAtoms, measur
             {measurements.length === 0 ? (
                 <p className="viewer-measure-hint">
                     {canvasReady
-                        ? `Click atoms in the 3D view of ${formula || "this geometry"} above to measure: 2 atoms for a distance, 3 for an angle, 4 for a dihedral. `
+                        ? `Click atoms in the 3D view of ${name || "this geometry"} above to measure: 2 atoms for a distance, 3 for an angle, 4 for a dihedral. `
                         : "Choose 2 atoms for a distance, 3 for an angle, 4 for a dihedral. "}
                     Measurements stay listed here until you clear them.
                 </p>

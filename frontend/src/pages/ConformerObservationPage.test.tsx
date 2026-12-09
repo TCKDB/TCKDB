@@ -158,15 +158,15 @@ describe("ConformerObservationPage", () => {
     it("titles the record by what it is, never by a ref", async () => {
         serve()
         page()
-        const h1 = await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
-        expect(h1.textContent).toBe("Observation of Conformer Group 1 of CH3")
+        const h1 = await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
+        expect(h1.textContent).toBe("Observation of Conformer Group 1 of [CH3]")
         expect(h1.textContent).not.toMatch(/co_|cg_/)
     })
 
     it("says what the page is in one sentence, with a glyph and the review status as a word", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect(screen.getByText(/One deposit of this conformer\./)).toBeVisible()
         expect(screen.getByText(/3 calculations, in archive order \(not dependency order\)/)).toBeVisible()
         const kickerRow = document.querySelector(".record-identity-kicker-row") as HTMLElement
@@ -177,7 +177,7 @@ describe("ConformerObservationPage", () => {
     it("carries Molecules, the molecule, its version, the conformer and this observation as breadcrumbs", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" })
         const links = within(breadcrumb).getAllByRole("link")
         expect(links.map((link) => link.getAttribute("href"))).toEqual([
@@ -190,7 +190,7 @@ describe("ConformerObservationPage", () => {
     it("renders without a conformer link or list when a curated read withholds the group", async () => {
         serve(mockRecord({ conformer_group: null }))
         const { container } = page()
-        expect(await screen.findByRole("heading", { level: 1, name: /^Conformer observation of CH3/ })).toBeVisible()
+        expect(await screen.findByRole("heading", { level: 1, name: /^Conformer observation of \[CH3\]/ })).toBeVisible()
         expect(container.querySelector('a[href^="/conformer-groups/"]')).toBeNull()
         expect(Array.from(container.querySelectorAll("dt")).some((el) => el.textContent === "Conformer")).toBe(false)
         expect(screen.queryByRole("heading", { name: "Other observations of this conformer" })).toBeNull()
@@ -202,9 +202,9 @@ describe("ConformerObservationPage", () => {
     it("draws the observation's first final geometry with a Show in 3D button", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const figure = await screen.findByRole("figure", { name: "Picture of this conformer" })
-        expect(await within(figure).findByRole("img", { name: /Ball-and-stick picture of CH3/ })).toBeVisible()
+        expect(await within(figure).findByRole("img", { name: /Ball-and-stick picture of \[CH3\]/ })).toBeVisible()
         expect(within(figure).getByRole("button", { name: "Show in 3D" })).toBeVisible()
         expect(within(figure).getByText(/Final geometry of this observation\./)).toBeVisible()
     })
@@ -212,7 +212,7 @@ describe("ConformerObservationPage", () => {
     it("shows a source line with level, program and review under each energy, and the calculations that found the geometry", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const section = screen.getByRole("heading", { name: "Calculations and energies" }).closest("section") as HTMLElement
         const energy = await within(section).findByText("−40.123457")
         expect(energy.closest("a")).toHaveAttribute("href", "/calculations/calc_sp")
@@ -234,7 +234,7 @@ describe("ConformerObservationPage", () => {
         }
         serve(mockRecord(), { sp: [SP_RECORD], opt: [OPT_RECORD] })
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const section = screen.getByRole("heading", { name: "Calculations and energies" }).closest("section") as HTMLElement
         const optEnergy = await within(section).findByText("−40.200000")
         expect(optEnergy.closest("li")).toHaveTextContent(/^−40\.200000 hartree \(final energy of the optimisation\)\s*Source Calculation$/)
@@ -258,7 +258,7 @@ describe("ConformerObservationPage", () => {
         const calculations = base.calculations.map((c) => (c.calculation_ref === "calc_opt" ? { ...c, level_of_theory: undefined } : c))
         serve(mockRecord({ calculations }), { sp: [SP_RECORD], opt: [OPT_RECORD] })
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const section = screen.getByRole("heading", { name: "Calculations and energies" }).closest("section") as HTMLElement
         const optEnergy = await within(section).findByText("−40.200000")
         expect(optEnergy.closest("li")).toHaveTextContent(/Source Calculation · at b3lyp\/def2tzvp$/)
@@ -268,7 +268,7 @@ describe("ConformerObservationPage", () => {
         const other = { ...SP_RECORD, calculation: { ...SP_RECORD.calculation, calculation_ref: "calc_sp_other" }, energy: { energy_hartree: -41.5, energy_kind: "electronic" }, conformer: { conformer_observation_ref: "co_two", conformer_group_ref: "cg_demo" } }
         serve(mockRecord(), { sp: [SP_RECORD, other] })
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         await screen.findByText("−40.123457")
         expect(screen.queryByText("−41.500000")).toBeNull()
         expect(document.querySelector('a[href="/calculations/calc_sp_other"]')).toBeNull()
@@ -277,7 +277,7 @@ describe("ConformerObservationPage", () => {
     it("says an energy is not recorded when its read came back without it", async () => {
         serve(mockRecord(), { sp: [] })
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect((await screen.findAllByText("Energy not recorded")).length).toBeGreaterThan(0)
     })
 
@@ -288,14 +288,14 @@ describe("ConformerObservationPage", () => {
             http.get("/api/v1/scientific/conformer-observations/co_one", () => HttpResponse.json({ record: mockRecord() })),
         )
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect(await screen.findByText("The single-point energies could not be read.")).toBeVisible()
     })
 
     it("links breadcrumbs and provenance rows, and surfaces stable public refs", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect(screen.getByRole("link", { name: "Conformer observation: Another observation" })).toHaveAttribute("href", "/conformer-observations/co_two")
         expect(screen.queryByRole("link", { name: "co_one" })).not.toBeInTheDocument()
         expect(screen.getByRole("heading", { name: "Review history" })).toBeVisible()
@@ -306,7 +306,7 @@ describe("ConformerObservationPage", () => {
     it("shows the observation's own ref first in the identity block, with the data face and a copy button", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const identityFacts = screen.getByText("Observation ref").closest(".record-identity-facts") as HTMLElement
         const ownRef = within(identityFacts).getByText("co_one")
         expect(ownRef.tagName).toBe("CODE")
@@ -336,7 +336,7 @@ describe("ConformerObservationPage", () => {
             review_history: [{ status: "not_reviewed", reviewed_at: null, note: null }],
         }))
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect(screen.getByRole("heading", { name: "Review history" })).toBeVisible()
         expect(screen.queryByRole("table", { name: "Review history" })).not.toBeInTheDocument()
         expect(screen.getByText("No review events are recorded for this observation.")).toBeVisible()
@@ -346,7 +346,7 @@ describe("ConformerObservationPage", () => {
     it("still renders the review-history table, inside a labelled scroll box, when a real event is recorded", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect(screen.getByRole("table", { name: "Review history" })).toBeVisible()
         expect(screen.getByRole("region", { name: "Table of review history" })).toBeVisible()
         expect(screen.getByText("Looks consistent")).toBeVisible()
@@ -355,7 +355,7 @@ describe("ConformerObservationPage", () => {
     it("reports a check as 'recorded', never as a pass/fail verdict", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const checklist = document.querySelector(".coverage-checklist") as HTMLElement
         expect(ddFor(checklist, "Geometry validation")).toBe("recorded")
         expect(ddFor(checklist, "SCF stability")).toBe("not recorded")
@@ -371,7 +371,7 @@ describe("ConformerObservationPage", () => {
     it("never puts a heading (h1-h4) inside a <summary> on this page", async () => {
         serve(mockRecord({ selections: [{ selection_kind: "lowest_energy" }] }))
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const summaries = document.querySelectorAll("summary")
         expect(summaries.length).toBeGreaterThan(0)
         for (const summary of summaries) expect(summary.querySelector("h1, h2, h3, h4")).toBeNull()
@@ -380,7 +380,7 @@ describe("ConformerObservationPage", () => {
     it("registers each section in the table of contents", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const toc = await screen.findByRole("navigation", { name: "Sections on this page" })
         await waitFor(() => expect(within(toc).getAllByRole("link").map((link) => link.textContent)).toEqual([
             "Calculations and energies", "Geometries", "Other observations of this conformer", "Review history",
@@ -390,7 +390,7 @@ describe("ConformerObservationPage", () => {
     it("uses the one word conformer, and says basin nowhere", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         await screen.findByText("−40.123457")
         const copy = document.body.cloneNode(true) as HTMLElement
         copy.querySelectorAll(".depositor-note").forEach((note) => note.remove())
@@ -400,7 +400,7 @@ describe("ConformerObservationPage", () => {
     it("ranks nothing: no best, lowest or recommended wording", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         await screen.findByText("−40.123457")
         expect(rankingWords(textOf(document.body))).toEqual([])
     })
@@ -408,7 +408,7 @@ describe("ConformerObservationPage", () => {
     it("prints a depositor's note only inside a note from the depositor", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const note = document.querySelector(".depositor-note blockquote") as HTMLElement
         expect(note).toHaveTextContent("Coarse pre-optimisation basin")
         expect(document.querySelectorAll(".depositor-note")).toHaveLength(1)
@@ -459,7 +459,7 @@ describe("ConformerObservationPage", () => {
             HttpResponse.json({ record: withoutKey })
         )))
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect(screen.getByText("This section was not requested for this view.")).toBeVisible()
         expect(screen.queryByText("No calculation rows were returned for this observation.")).not.toBeInTheDocument()
     })
@@ -477,7 +477,7 @@ describe("ConformerObservationPage", () => {
             })
         )))
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect(screen.getByText("No calculation rows were returned for this observation.")).toBeVisible()
     })
 
@@ -494,7 +494,7 @@ describe("ConformerObservationPage", () => {
             })
         )))
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect(screen.getByText(/The archive marks this observation as having recorded evidence here/)).toBeVisible()
     })
 
@@ -503,7 +503,7 @@ describe("ConformerObservationPage", () => {
             observations: [{ conformer_observation: { conformer_observation_ref: "co_one", review: { status: "reviewed" } } }],
         }))
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         expect(screen.getByText("No other deposited observations were returned for this conformer.")).toBeVisible()
         expect(screen.queryByRole("link", { name: "Conformer observation: Another observation" })).not.toBeInTheDocument()
     })
@@ -511,7 +511,7 @@ describe("ConformerObservationPage", () => {
     it("states the order of the sibling list", async () => {
         serve()
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
         const section = screen.getByRole("heading", { name: "Other observations of this conformer" }).closest("section") as HTMLElement
         expect(within(section).getByText("Listed in deposit order.", { exact: false })).toBeVisible()
     })
@@ -559,7 +559,7 @@ describe("ConformerObservationPage", () => {
         )))
 
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
 
         // The three optimisation and frequency calculations each carry their own review; the single point has no
         // energy record here and is not a found-by row. Siblings share the observation's status, so none shows a chip.
@@ -601,7 +601,7 @@ describe("ConformerObservationPage", () => {
         )))
 
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of CH3/ })
+        await screen.findByRole("heading", { level: 1, name: /^Observation of Conformer Group 1 of \[CH3\]/ })
 
         const siblingRow = screen.getByRole("link", { name: "Conformer observation: Another observation" }).closest("li")
         expect(siblingRow).not.toBeNull()
@@ -622,7 +622,7 @@ describe("ConformerObservationPage -- depositor text", () => {
         server.use(http.get("/api/v1/scientific/conformer-observations/co_one", () => HttpResponse.json({ record: value })))
 
         page()
-        expect(await screen.findByRole("heading", { level: 1, name: /^Conformer observation of CH3/ })).toBeVisible()
+        expect(await screen.findByRole("heading", { level: 1, name: /^Conformer observation of \[CH3\]/ })).toBeVisible()
         expect(screen.getAllByText("co_one").length).toBeGreaterThan(0)
 
         expectDepositorTextOnlyInNotes()

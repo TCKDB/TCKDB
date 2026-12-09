@@ -4,7 +4,7 @@ import { BROWSE_KIND_PATHS } from "../api/browseApi"
 import type { SpeciesOverview } from "../api/speciesOverviewApi"
 import { AlsoKnownAs } from "../components/AlsoKnownAs"
 import { Breadcrumbs } from "../components/Breadcrumbs"
-import { Formula } from "../components/Formula"
+import { SpeciesFace } from "../components/Formula"
 import { PageShell } from "../components/PageShell"
 import { SpeciesRelationshipMap } from "../components/RelationshipMap"
 import { RecordIdentityHeader } from "../components/RecordIdentityHeader"
@@ -18,7 +18,7 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle"
 export default function SpeciesOverviewPage() {
     const { speciesRef = "" } = useParams<{ speciesRef: string }>()
     const state = useSpeciesOverview(speciesRef)
-    useDocumentTitle("Molecule", state.status === "ready" && state.speciesRef === speciesRef ? (state.species.formula ?? state.species.canonical_smiles) : null)
+    useDocumentTitle("Molecule", state.status === "ready" && state.speciesRef === speciesRef ? state.species.canonical_smiles : null)
 
     if (state.speciesRef !== speciesRef || state.status === "loading") {
         return <State title="Loading molecule…" busy />
@@ -64,8 +64,7 @@ function State({ title, ref, busy, alert, message }: {
 }
 
 function SpeciesDocument({ species }: { species: SpeciesOverview }) {
-    // A formula is typeset with subscripts; the SMILES fallback is not formula text, so it is never run through `Formula`.
-    const name = species.formula ? <Formula value={species.formula} /> : species.canonical_smiles
+    const name = <SpeciesFace smiles={species.canonical_smiles} />
     return (
         <section className="species-overview">
             <PageShell
@@ -89,6 +88,7 @@ function SpeciesDocument({ species }: { species: SpeciesOverview }) {
                             multiplicity: species.multiplicity,
                         }}
                         ownRef={{ label: "Molecule ref", value: species.species_ref }}
+                        formulaFact
                     />
                 </>}
             >

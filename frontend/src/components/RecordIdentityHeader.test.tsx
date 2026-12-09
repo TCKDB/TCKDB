@@ -290,18 +290,18 @@ describe("RecordIdentityHeader", () => {
         // `href` and asserted on `textContent` here instead, to check the
         // actual rendered text rather than the accname algorithm's own
         // normalisation of it.
-        it("shows SMILES-leads-formula-in-brackets and never the served species_entry_label", () => {
+        it("shows the SMILES alone and never the served species_entry_label", () => {
             renderHeader({
                 identity: { ...speciesIdentity, formula: "CH3" },
             })
             const link = document.querySelector('a[href="/species-entries/spe_demo"]')!
-            expect(link.textContent).toBe("[CH3] (CH3)")
+            expect(link.textContent).toBe("[CH3]")
         })
 
-        it("shows SMILES-leads-formula-in-brackets alone when the identity carries no label", () => {
+        it("shows the SMILES alone when the identity carries no label", () => {
             renderHeader({ identity: { ...speciesIdentity, formula: "CH3" } })
             const link = document.querySelector('a[href="/species-entries/spe_demo"]')!
-            expect(link.textContent).toBe("[CH3] (CH3)")
+            expect(link.textContent).toBe("[CH3]")
         })
 
         it("no formula served, SMILES still is: the SMILES stands alone (no bracketed formula)", () => {

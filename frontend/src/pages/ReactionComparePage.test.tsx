@@ -121,7 +121,7 @@ describe("reaction compare page", () => {
         await table()
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Compare rate coefficients for/)
-        await waitFor(() => expect(document.title).toBe("CH4 + HO = CH3 + H2O · Compare · TCKDB"))
+        await waitFor(() => expect(document.title).toBe("C + [OH] = [CH3] + O · Compare · TCKDB"))
         expect(titleHasKind(document.title, "/reactions/:ref/compare")).toBe(true)
         expect(screen.getByText(/nothing is filled in from another record/)).toBeInTheDocument()
         expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Reactions" })).toBeInTheDocument()
@@ -194,7 +194,7 @@ describe("reaction compare page", () => {
         expect(screen.getByText(/second record minus first record of a group of two/)).toBeInTheDocument()
         // Each rate is written from what it consumes, with the species the page's own participants name.
         const rate = rowCells(grid, /^Rate of/)
-        expect(rate[0]).toHaveTextContent("CH4 + HO → CH3 + H2O")
+        expect(rate[0]).toHaveTextContent("C + [OH] → [CH3] + O")
         expect(rowCells(grid, /^Reversible/)[0]).toHaveTextContent("Not stated")
     })
 
@@ -205,8 +205,8 @@ describe("reaction compare page", () => {
         const grid = await table()
         const groups = within(grid).getAllByRole("columnheader").filter((head) => head.getAttribute("scope") === "colgroup")
         expect(groups.map((head) => head.querySelector(".compare-head-direction")?.textContent)).toEqual([
-            "Rate of CH4 + HO → CH3 + H2O",
-            "Rate of CH3 + H2O → CH4 + HO",
+            "Rate of C + [OH] → [CH3] + O",
+            "Rate of [CH3] + O → C + [OH]",
             "Direction not stated",
         ])
         // The two records of one direction are the pair a difference is formed for; the opposite rate is not between them.

@@ -26,9 +26,9 @@ function preloadViewerLibrary() {
  * A picture first, the interactive viewer on request. Only one stage per page holds a live viewer; opening another
  * returns the first to its picture. If WebGL is missing the picture stays and one sentence says why.
  */
-export function ViewerStage({ atoms, formula, xyzText, coordinateUnitMode = "angstrom" }: {
+export function ViewerStage({ atoms, name, xyzText, coordinateUnitMode = "angstrom" }: {
     atoms: GeometryAtom[]
-    formula: string
+    name: string
     xyzText: string | null
     coordinateUnitMode?: CoordinateUnitMode
 }) {
@@ -43,7 +43,7 @@ export function ViewerStage({ atoms, formula, xyzText, coordinateUnitMode = "ang
     const wantsControlsRef = useRef(false)
     const controlsFocusedRef = useRef(false)
     const refocusOpenRef = useRef(false)
-    const name = formula || "this geometry"
+    const spokenName = name || "this geometry"
 
     useEffect(() => () => slot?.release(id), [slot, id])
 
@@ -66,7 +66,7 @@ export function ViewerStage({ atoms, formula, xyzText, coordinateUnitMode = "ang
         slot?.claim(id, () => {
             wantsControlsRef.current = false
             setMode("poster")
-            announce(`The 3D view of ${name} was closed because another opened. Its picture is shown.`)
+            announce(`The 3D view of ${spokenName} was closed because another opened. Its picture is shown.`)
         })
         setMode("live")
     }
@@ -97,7 +97,7 @@ export function ViewerStage({ atoms, formula, xyzText, coordinateUnitMode = "ang
                     <button type="button" className="viewer-poster-action" ref={closeRef} onClick={close}>Show picture</button>
                     <GeometryViewer
                         atoms={atoms}
-                        formula={formula}
+                        name={name}
                         xyzText={xyzText}
                         coordinateUnitMode={coordinateUnitMode}
                         onStatusChange={onStatusChange}
@@ -106,7 +106,7 @@ export function ViewerStage({ atoms, formula, xyzText, coordinateUnitMode = "ang
             ) : (
                 <>
                     <div className="viewer-poster-frame">
-                        <MolPoster atoms={atoms} formula={formula} />
+                        <MolPoster atoms={atoms} name={name} />
                     </div>
                     <p className="section-note viewer-poster-note">
                         {atoms.length > MAX_BOND_ATOMS ? NO_BONDS_NOTE : BONDS_NOTE}

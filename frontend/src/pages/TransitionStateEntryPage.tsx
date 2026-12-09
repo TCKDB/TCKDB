@@ -41,7 +41,8 @@ import { formatEnergyForDisplay } from "../domain/energyUnits"
 import { formatQuantity } from "../domain/quantityFormat"
 import { softwareLabel, toolReleaseLabel } from "../domain/provenanceFormat"
 import type { TransitionStateIdentity } from "../domain/recordIdentity"
-import { equationNeedsStructure, equationText } from "../domain/reactionEquation"
+import { participantChips } from "../domain/participantFacets"
+import { equationText } from "../domain/reactionEquation"
 import { reviewPillClass } from "../domain/reviewPillFormat"
 import { transitionStateChecks, UNKNOWN_OUTCOME } from "../domain/transitionStateChecks"
 import { stageGeometryRef } from "../domain/transitionStateStage"
@@ -181,9 +182,8 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
     const reactants = useMemo(() => species?.reactants ?? [], [species])
     const products = useMemo(() => species?.products ?? [], [species])
     const equationKnown = reactants.length > 0 && products.length > 0
-    const formulaOnly = !equationNeedsStructure(reactants, products)
     const speciesLabels = useMemo(
-        () => new Map([...reactants, ...products].map((participant) => [participant.species_entry_ref, participant.formula ?? participant.smiles])),
+        () => new Map([...reactants, ...products].map((participant) => [participant.species_entry_ref, participant.smiles])),
         [reactants, products],
     )
     useDocumentTitle("Transition state", equationKnown ? equationText(reactants, products) : null)
@@ -252,14 +252,14 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
     const siblingsFailed = siblingsStatus === "error"
 
     const equation = equationKnown
-        ? <ReactionEquation reactants={reactants} products={products} formulaOnly={formulaOnly} />
+        ? <ReactionEquation reactants={reactants} products={products} />
         : null
     const crumbs = [
         { label: "Reactions", to: BROWSE_KIND_PATHS.reaction },
         ...(reaction.reaction_ref
             ? [{
                 label: equationKnown
-                    ? <ReactionEquation reactants={reactants} products={products} formulaOnly={formulaOnly} linkParticipants={false} />
+                    ? <ReactionEquation reactants={reactants} products={products} linkParticipants={false} />
                     : "This reaction",
                 to: `/reactions/${reaction.reaction_ref}`,
             }]
@@ -268,7 +268,7 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
         { label: "This transition state" },
     ]
 
-    const mapParticipant = (p: (typeof reactants)[number]) => ({ entryRef: p.species_entry_ref, formula: p.formula, smiles: p.smiles })
+    const mapParticipant = (p: (typeof reactants)[number]) => ({ entryRef: p.species_entry_ref, smiles: p.smiles, chips: participantChips(p) })
     const mapNodes = transitionStateEntryNodes({
         reactionEntryRef: reaction.reaction_entry_ref ?? null,
         reactants: reactants.map(mapParticipant),

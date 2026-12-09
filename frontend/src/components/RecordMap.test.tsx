@@ -20,17 +20,17 @@ describe("RecordMap list text", () => {
         expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true")
     })
 
-    it("names the role once in the list for a participant that shows its SMILES", () => {
+    it("names the role once in the list for a participant told apart by its facets", () => {
         const nodes = transitionStateEntryNodes({
             reactionEntryRef: null,
-            reactants: [{ entryRef: "a", formula: "C3H5", smiles: "[CH2]C=C" }],
-            products: [{ entryRef: "b", formula: "C3H5", smiles: "[CH]1CC1" }],
+            reactants: [{ entryRef: "a", smiles: "C/C=C/C", chips: ["E isomer"] }],
+            products: [{ entryRef: "b", smiles: "C/C=C/C", chips: ["Z isomer"] }],
             calculationCount: 0,
         })
         const { container } = render(<MemoryRouter><RecordMap selfKind="transition-state" selfLabel="This transition state" nodes={nodes} /></MemoryRouter>)
         const items = within(container.querySelector(".rel-map-list") as HTMLElement).getAllByRole("listitem").map((item) => item.textContent?.trim())
-        expect(items).toEqual(["C3H5Reactant, [CH2]C=C", "C3H5Product, [CH]1CC1"])
+        expect(items).toEqual(["C/C=C/CReactant, E isomer", "C/C=C/CProduct, Z isomer"])
         const drawn = [...container.querySelectorAll("svg .rel-map-note")].map((note) => note.textContent)
-        expect(drawn).toEqual(["Reactant · [CH2]C=C", "Product · [CH]1CC1"])
+        expect(drawn).toEqual(["Reactant · E isomer", "Product · Z isomer"])
     })
 })

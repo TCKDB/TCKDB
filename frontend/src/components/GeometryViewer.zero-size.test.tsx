@@ -37,7 +37,7 @@ describe("GeometryViewer — zero-size container, no ResizeObserver to notice a 
                     { atom_index: 1, element: "C", x: 0, y: 0, z: 0 },
                     { atom_index: 2, element: "H", x: 0, y: 0, z: 1.09 },
                 ]}
-                formula="CH"
+                name="CH"
                 xyzText="2\n\nC 0.000000 0.000000 0.000000\nH 0.000000 0.000000 1.090000"
             />,
         )
@@ -65,7 +65,7 @@ describe("GeometryViewer — zero-size container, no ResizeObserver to notice a 
         render(
             <GeometryViewer
                 atoms={[{ atom_index: 1, element: "C", x: 0, y: 0, z: 0 }]}
-                formula="C"
+                name="C"
                 xyzText="1\n\nC 0.000000 0.000000 0.000000"
             />,
         )

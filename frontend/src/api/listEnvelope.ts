@@ -44,10 +44,18 @@ export const referenceTierEchoSchema = z.object({
     counted: z.enum(["records", "entries"]).default("records"),
 }).passthrough()
 
+/** `WithoutDataEcho`: how many species entries holding no data the default browse left out. */
+export const withoutDataEchoSchema = z.object({
+    not_shown: z.number(),
+    include_with: z.string().nullish(),
+    counted: z.literal("entries").default("entries"),
+}).passthrough()
+
 export const listRequestEchoSchema = z.object({
     sort: orderEchoSchema.nullish(),
     hidden_by_default: hiddenByDefaultSchema.nullish(),
     reference_tier: referenceTierEchoSchema.nullish(),
+    without_data: withoutDataEchoSchema.nullish(),
 }).passthrough()
 
 export type Pagination = z.infer<typeof paginationSchema>
@@ -55,6 +63,7 @@ export type OrderEcho = z.infer<typeof orderEchoSchema>
 export type HiddenByDefault = z.infer<typeof hiddenByDefaultSchema>
 export type ListRequestEcho = z.infer<typeof listRequestEchoSchema>
 export type ReferenceTierEcho = z.infer<typeof referenceTierEchoSchema>
+export type WithoutDataEcho = z.infer<typeof withoutDataEchoSchema>
 
 /** What a paged list carries beyond its records, in the shape `ListPager` reads. */
 export type ListMeta = {
@@ -115,6 +124,11 @@ export function withReferenceEntries<S extends z.ZodRawShape, I extends z.ZodRaw
 /** The reference-tier count a response echoes, or `null` when it makes no statement (absent or null, never a default). */
 export function referenceTierOf(response: { request?: ListRequestEcho | null }): ReferenceTierEcho | null {
     return response.request?.reference_tier ?? null
+}
+
+/** The count of entries with no data a species browse left out, or `null` when it makes no statement. */
+export function withoutDataOf(response: { request?: ListRequestEcho | null }): WithoutDataEcho | null {
+    return response.request?.without_data ?? null
 }
 
 /** Whether the read left out any reference-tier records: an empty scientific list then does not mean nothing was deposited. */

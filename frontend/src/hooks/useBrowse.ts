@@ -43,14 +43,15 @@ export type BrowseState =
     | { status: "rate-limited"; retryAfterSeconds: number }
     | { status: "unavailable" }
 
-export function useBrowse(kind: BrowseKind, filters: BrowseFilters, offset: number, limit: number): BrowseState {
+/** `includeWithoutData` lists the species entries that hold no data (species and vdw only). */
+export function useBrowse(kind: BrowseKind, filters: BrowseFilters, offset: number, limit: number, includeWithoutData = false): BrowseState {
     const [state, setState] = useState<BrowseState>({ status: "loading" })
 
     useEffect(() => {
         const controller = new AbortController()
         setState({ status: "loading" })
         const timer = setTimeout(() => {
-            loadBrowse(kind, filters, offset, limit, controller.signal)
+            loadBrowse(kind, filters, offset, limit, controller.signal, includeWithoutData)
                 .then((result) => setState({ status: "ready", result }))
                 .catch((error: unknown) => {
                     if (controller.signal.aborted) return
@@ -72,7 +73,7 @@ export function useBrowse(kind: BrowseKind, filters: BrowseFilters, offset: numb
         }, REQUEST_DEBOUNCE_MS)
         return () => { clearTimeout(timer); controller.abort() }
         // eslint-disable-next-line react-hooks/exhaustive-deps -- `filters` is a fresh object every render; re-run on its VALUES (JSON.stringify), not its identity, or every keystroke-adjacent render would spuriously refetch.
-    }, [kind, JSON.stringify(filters), offset, limit])
+    }, [kind, JSON.stringify(filters), offset, limit, includeWithoutData])
 
     return state
 }

@@ -1,4 +1,4 @@
-import { equationNeedsStructure, type EquationParticipantInput } from "../domain/reactionEquation"
+import { type EquationParticipantInput } from "../domain/reactionEquation"
 import { orientationBasisWord, RATE_ARROW, rateEquationSides, reversibleWord, type RateStatement } from "../domain/rateOrientation"
 import { ReactionEquation } from "./ReactionEquation"
 
@@ -26,7 +26,6 @@ export function RateOrientationFacts({ statement, participants }: {
                                 reactants={sides.consumes}
                                 products={sides.produces}
                                 arrow={RATE_ARROW}
-                                formulaOnly={!equationNeedsStructure(sides.consumes, sides.produces)}
                             />
                         )
                         : <span className="absent">Direction not stated</span>}

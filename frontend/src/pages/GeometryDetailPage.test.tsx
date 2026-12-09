@@ -89,10 +89,8 @@ function mockRecord(overrides: Record<string, unknown> = {}) {
 }
 
 describe("GeometryDetailPage identity", () => {
-    // Deliberately a DIFFERENT formula from what the CH4 fixture's atom
-    // rows would Hill-derive ("CH4") -- a fixture where the two agree
-    // cannot tell "reads the served identity" apart from "still computes
-    // it client-side and got lucky".
+    // The served SMILES differs from anything the CH4 fixture's atoms could give, so the title can only come from
+    // the served identity.
     const speciesIdentity = {
         kind: "species_entry",
         species_entry: {
@@ -104,22 +102,24 @@ describe("GeometryDetailPage identity", () => {
         ambiguous_owners: [],
     }
 
-    it("renders the SERVED formula, not the client-derived Hill formula, when identity is present", async () => {
+    it("names the geometry by its owner's SMILES, never by a formula", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({ identity: speciesIdentity }))))
         page()
-        expect(await screen.findByRole("heading", { name: /^Geometry of XeF6/ })).toBeVisible()
-        expect(screen.queryByRole("heading", { name: /^Geometry of CH4/ })).not.toBeInTheDocument()
+        const h1 = await screen.findByRole("heading", { level: 1, name: /^Geometry of F\[Xe\]\(F\)\(F\)\(F\)\(F\)F/ })
+        expect(h1.textContent).not.toMatch(/XeF6|CH4/)
         expect(screen.queryByText(/Formula worked out from the atoms/)).not.toBeInTheDocument()
     })
 
-    it("falls back to the client-derived Hill formula, labelled as such, when identity is absent", async () => {
+    it("names the geometry plainly, with no formula worked out from the atoms, when no owner is served", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({ identity: null }))))
         page()
-        expect(await screen.findByRole("heading", { name: /^Geometry of CH4/ })).toBeVisible()
-        expect(screen.getByText(/Formula worked out from the atoms; none was served/)).toBeVisible()
+        const h1 = await screen.findByRole("heading", { level: 1, name: /^Geometry \(/ })
+        expect(h1.textContent).not.toMatch(/CH4/)
+        expect(h1).toHaveTextContent(/^Geometry \(.+\)$/)
+        expect(screen.queryByText(/Formula worked out from the atoms/)).not.toBeInTheDocument()
     })
 
-    it("renders the ambiguous case distinctly -- falls back to the Hill formula (never guesses an owner) and shows the owner list", async () => {
+    it("renders the ambiguous case distinctly -- names the geometry plainly (never guesses an owner) and shows the owner list", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({
             identity: {
                 kind: null, species_entry: null, transition_state_entry: null,
@@ -127,7 +127,7 @@ describe("GeometryDetailPage identity", () => {
             },
         }))))
         page()
-        expect(await screen.findByRole("heading", { name: /^Geometry of CH4/ })).toBeVisible()
+        expect(await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })).toBeVisible()
         expect(screen.getByTestId("record-identity-ambiguous")).toHaveTextContent(/more than one distinct owner/)
         expect(screen.getByRole("link", { name: "Species entry 1" })).toHaveAttribute("href", "/species-entries/spe_a")
         expect(screen.getByRole("link", { name: "Species entry 2" })).toHaveAttribute("href", "/species-entries/spe_b")
@@ -145,7 +145,7 @@ describe("GeometryDetailPage identity", () => {
             },
         }))))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         expect(screen.queryByText("SMILES")).not.toBeInTheDocument()
         expect(screen.queryByText("InChIKey")).not.toBeInTheDocument()
         expect(screen.queryByText("Reaction SMILES (unmapped)")).not.toBeInTheDocument()
@@ -156,33 +156,33 @@ describe("GeometryDetailPage identity", () => {
     it("renders no submission row when the key is absent (anonymous caller)", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         expect(screen.queryByText("Submission")).not.toBeInTheDocument()
     })
 
     it("renders the submission ref when the key is present (authenticated caller)", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({ submission_ref: "sub_demo" }))))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         expect(screen.getByText("Submission")).toBeVisible()
         expect(screen.getByText("sub_demo")).toBeVisible()
     })
 })
 
 describe("GeometryDetailPage", () => {
-    it("requests include=provenance and renders a Hill-order formula heading", async () => {
+    it("requests include=provenance and renders the heading", async () => {
         server.use(http.get(ENDPOINT, ({ request }) => {
             expect(new URL(request.url).searchParams.getAll("include")).toEqual(["provenance"])
             return HttpResponse.json(mockRecord())
         }))
         page()
-        expect(await screen.findByRole("heading", { name: /^Geometry of CH4/ })).toBeVisible()
+        expect(await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })).toBeVisible()
     })
 
     it("renders the geometry as the only crumb when no owner is served, never a TCKDB or species link", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" })
         expect(within(breadcrumb).getByText("Geometry")).toHaveAttribute("aria-current", "page")
         expect(within(breadcrumb).queryAllByRole("link")).toHaveLength(0)
@@ -200,7 +200,7 @@ describe("GeometryDetailPage", () => {
             ambiguous_owners: [],
         } }))))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" })
         const links = within(breadcrumb).getAllByRole("link")
         expect(links.map((link) => link.getAttribute("href"))).toEqual(["/species", "/species/spc_demo", "/species-entries/spe_demo"])
@@ -211,15 +211,15 @@ describe("GeometryDetailPage", () => {
     it("titles the page by what it is and never by a ref", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({ provenance: { produced_by: [{ calculation_ref: "calc_opt_two", calculation_type: "opt", role: "final" }] } }))))
         page()
-        const h1 = await screen.findByRole("heading", { level: 1, name: /^Geometry of CH4/ })
-        expect(h1).toHaveTextContent("Geometry of CH4 (final, from an optimisation)")
+        const h1 = await screen.findByRole("heading", { level: 1, name: /^Geometry( of .+?)?( \(.*\))?$/ })
+        expect(h1).toHaveTextContent("Geometry (final, from an optimisation)")
         expect(h1.textContent).not.toMatch(/geom_|calc_/)
     })
 
     it("states the shape from the coordinates, in one sentence, under the picture", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const figure = screen.getByRole("figure", { name: "Picture of this geometry" })
         expect(within(figure).getByText("5 atoms: 1 C and 4 H, with 4 bonds drawn.")).toBeVisible()
     })
@@ -230,14 +230,14 @@ describe("GeometryDetailPage", () => {
             atoms: [{ atom_index: 1, element: "O", x: 0, y: 0, z: 0 }, { atom_index: 2, element: "H", x: 0, y: 0, z: 0.98 }],
         }))))
         page()
-        await screen.findByRole("heading", { level: 1, name: /^Geometry of/ })
+        await screen.findByRole("heading", { level: 1, name: /^Geometry( of .+?)?( \(.*\))?$/ })
         expect(screen.getByText("2 atoms, O and H, 0.98 Å apart.")).toBeVisible()
     })
 
     it("shows the geometry ref first in the identity block, and the hash, format and units in the context list", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         // Own ref: first fact in the identity block (`RecordIdentityHeader`'s
         // `ownRef` prop), never inside `.basin-context` any more — see
         // `RefsDisclosure.tsx`'s own-ref-inline rule.
@@ -268,7 +268,7 @@ describe("GeometryDetailPage", () => {
     it("renders the kicker row before the h1, and every table as .data-table, never .stage-table", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         const { container } = page()
-        const h1 = await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        const h1 = await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const header = h1.closest(".basin-header") as HTMLElement
         expect(header).not.toBeNull()
         const kickerRow = header.querySelector(".record-identity-kicker-row") as HTMLElement
@@ -286,7 +286,7 @@ describe("GeometryDetailPage", () => {
     it("says validation is not recorded for this geometry, rather than fabricating a verdict", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const details = screen.getByRole("heading", { name: "Record details" }).closest("section") as HTMLElement
         expect(within(details).getByText("Validation", { selector: "dt" }).nextElementSibling).toHaveTextContent("not recorded for this geometry")
         expect(within(details).queryByText(/passed/i)).not.toBeInTheDocument()
@@ -296,7 +296,7 @@ describe("GeometryDetailPage", () => {
     it("says validation lives on the calculation, without repeating every ref inline", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const details = screen.getByRole("heading", { name: "Record details" }).closest("section") as HTMLElement
         expect(within(details).getByText(/Validation lives on the producing or consuming calculation/)).toBeVisible()
         expect(within(details).queryAllByRole("link")).toHaveLength(0)
@@ -307,14 +307,14 @@ describe("GeometryDetailPage", () => {
             provenance: { produced_by: [], used_as_input_by: [] },
         }))))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         expect(screen.queryByText(/Validation lives on/)).not.toBeInTheDocument()
     })
 
     it("renders every atom row in the coordinate table, in payload order", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const table = screen.getByRole("table", { name: "Coordinates" })
         const rows = within(table).getAllByRole("row").slice(1)
         expect(rows).toHaveLength(5)
@@ -349,7 +349,7 @@ describe("GeometryDetailPage", () => {
     it("flags a mismatch between the declared atom count and the returned coordinate rows", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({ natoms: 99 }))))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const section = screen.getByRole("heading", { name: "Atoms and coordinates" }).closest("section") as HTMLElement
         expect(within(section).getByRole("alert")).toHaveTextContent(
             /declared atom count \(99\).*does not match.*coordinate rows returned\s*\(5\)/,
@@ -361,7 +361,7 @@ describe("GeometryDetailPage", () => {
     it("says nothing about a count mismatch when natoms and the returned rows agree", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const section = screen.getByRole("heading", { name: "Atoms and coordinates" }).closest("section") as HTMLElement
         expect(within(section).queryByRole("alert")).not.toBeInTheDocument()
     })
@@ -369,7 +369,7 @@ describe("GeometryDetailPage", () => {
     it("renders the raw XYZ text verbatim in a selectable block", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const xyzSection = screen.getByRole("heading", { name: "Raw XYZ" }).closest("section") as HTMLElement
         expect(within(xyzSection).getByText(/H 0\.110000 0\.220000 0\.330000/)).toBeVisible()
     })
@@ -377,9 +377,9 @@ describe("GeometryDetailPage", () => {
     it("shows a picture and a Show in 3D button first, with the bond-inference disclosure beside the picture", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const viewerSection = screen.getByRole("figure", { name: "Picture of this geometry" })
-        expect(within(viewerSection).getByRole("img", { name: "Ball-and-stick picture of CH4" })).toBeVisible()
+        expect(within(viewerSection).getByRole("img", { name: "Ball-and-stick picture of this geometry" })).toBeVisible()
         expect(within(viewerSection).getByRole("button", { name: "Show in 3D" })).toBeVisible()
         expect(viewerSection.querySelector(".viewer-canvas")).toBeNull()
         expect(within(viewerSection).getByText(
@@ -391,11 +391,11 @@ describe("GeometryDetailPage", () => {
         // jsdom has no WebGL or layout, so the viewer settles into its unavailable status, as in a browser without WebGL.
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const viewerSection = screen.getByRole("figure", { name: "Picture of this geometry" })
         fireEvent.click(within(viewerSection).getByRole("button", { name: "Show in 3D" }))
         expect(await within(viewerSection).findByText(/The interactive 3D view could not start in this browser/)).toBeVisible()
-        expect(within(viewerSection).getByRole("img", { name: "Ball-and-stick picture of CH4" })).toBeVisible()
+        expect(within(viewerSection).getByRole("img", { name: "Ball-and-stick picture of this geometry" })).toBeVisible()
         expect(within(viewerSection).queryByRole("button", { name: "Show in 3D" })).toBeNull()
         expect(viewerSection.querySelector(".viewer-canvas")).toBeNull()
     })
@@ -412,7 +412,7 @@ describe("GeometryDetailPage", () => {
         const record = mockRecord()
         server.use(http.get(ENDPOINT, () => HttpResponse.json(record)))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const xyzSection = screen.getByRole("heading", { name: "Raw XYZ" }).closest("section") as HTMLElement
         expect(within(xyzSection).getByText(/H 0\.630000 -0\.630000 -0\.630000/)).toBeVisible()
         expect(record.xyz_text).toContain("H 0.630000 -0.630000 -0.630000")
@@ -421,7 +421,7 @@ describe("GeometryDetailPage", () => {
     it("binds each produced-by row's own type and role — not the first row's", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const section = screen.getByRole("heading", { name: "Produced by" }).closest("section") as HTMLElement
 
         const rowOne = section.querySelector('a[href="/calculations/calc_opt_two"]')!.closest("tr") as HTMLElement
@@ -447,7 +447,7 @@ describe("GeometryDetailPage", () => {
     it("never merges producer and consumer rows, even for a calculation that appears in both lists", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
 
         const producedSection = screen.getByRole("heading", { name: "Produced by" }).closest("section") as HTMLElement
         const consumedSection = screen.getByRole("heading", { name: "Used as input by" }).closest("section") as HTMLElement
@@ -502,7 +502,7 @@ describe("GeometryDetailPage", () => {
         delete (withoutKey.provenance as Record<string, unknown>).used_as_input_by
         server.use(http.get(ENDPOINT, () => HttpResponse.json(withoutKey)))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const section = screen.getByRole("heading", { name: "Used as input by" }).closest("section") as HTMLElement
         expect(within(section).getByText("The archive did not return this field for this geometry.")).toBeVisible()
         expect(within(section).queryByText(/not requested/i)).not.toBeInTheDocument()
@@ -516,7 +516,7 @@ describe("GeometryDetailPage", () => {
         dropped.provenance.produced_by = []
         server.use(http.get(ENDPOINT, () => HttpResponse.json(dropped)))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const produced = screen.getByRole("heading", { name: "Produced by" }).closest("section") as HTMLElement
         const used = screen.getByRole("heading", { name: "Used as input by" }).closest("section") as HTMLElement
         expect(within(produced).getByText(/^0 calculations produced this geometry/)).toBeVisible()
@@ -527,7 +527,7 @@ describe("GeometryDetailPage", () => {
     it("counts the producers and consumers it lists", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const produced = screen.getByRole("heading", { name: "Produced by" }).closest("section") as HTMLElement
         const used = screen.getByRole("heading", { name: "Used as input by" }).closest("section") as HTMLElement
         expect(within(produced).getByText(/^2 calculations produced this geometry/)).toBeVisible()
@@ -539,7 +539,7 @@ describe("GeometryDetailPage", () => {
             provenance: { produced_by: [], used_as_input_by: mockRecord().provenance.used_as_input_by },
         }))))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const section = screen.getByRole("heading", { name: "Produced by" }).closest("section") as HTMLElement
         expect(within(section).getByText("No calculation is recorded as having produced this geometry.")).toBeVisible()
         expect(within(section).queryByRole("link")).not.toBeInTheDocument()
@@ -557,7 +557,7 @@ describe("GeometryDetailPage", () => {
     it("shows a message when no raw XYZ text is recorded", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({ xyz_text: null }))))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const xyzSection = screen.getByRole("heading", { name: "Raw XYZ" }).closest("section") as HTMLElement
         expect(within(xyzSection).getByText("No raw XYZ text is recorded for this geometry.")).toBeVisible()
     })
@@ -648,7 +648,7 @@ describe("GeometryDetailPage", () => {
         it("defaults to ångström, the unit the coordinates are stored in", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const table = screen.getByRole("table", { name: "Coordinates" })
             const section = table.closest("section") as HTMLElement
             expect(within(section).getByRole("button", { name: "Å" })).toHaveAttribute("aria-pressed", "true")
@@ -663,7 +663,7 @@ describe("GeometryDetailPage", () => {
         it("converts every coordinate with the exact CODATA Å→bohr factor when toggled, and back when toggled again", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const table = screen.getByRole("table", { name: "Coordinates" })
             const section = table.closest("section") as HTMLElement
 
@@ -688,7 +688,7 @@ describe("GeometryDetailPage", () => {
         it("names the exact conversion factor and states the wire truth (stored in ångström), never implying the archive holds a bohr-valued record", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const table = screen.getByRole("table", { name: "Coordinates" })
             const section = table.closest("section") as HTMLElement
             // Finding #9: plain wording, no `coordinate_units`-on-the-wire jargon --
@@ -707,7 +707,7 @@ describe("GeometryDetailPage", () => {
             // <th>'s own text.
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const table = screen.getByRole("table", { name: "Coordinates" })
             const section = table.closest("section") as HTMLElement
             expect(within(table).getByRole("columnheader", { name: "x (Å)" })).toBeVisible()
@@ -735,7 +735,7 @@ describe("GeometryDetailPage", () => {
         it("computed text-transform is none on the x/y/z coordinate headers in both ångström and bohr", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const table = screen.getByRole("table", { name: "Coordinates" })
             const section = table.closest("section") as HTMLElement
             for (const name of ["x (Å)", "y (Å)", "z (Å)"]) {
@@ -772,7 +772,7 @@ describe("GeometryDetailPage", () => {
             })
             server.use(http.get(ENDPOINT, () => HttpResponse.json(record)))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const table = screen.getByRole("table", { name: "Coordinates" })
             const firstDataRow = within(table).getAllByRole("row")[1]
             const shown = within(firstDataRow).getByText("1.078957", { selector: "[data-column='x'] data" })
@@ -795,7 +795,7 @@ describe("GeometryDetailPage", () => {
             // what that CSS renders, unconditionally of viewport width.
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const table = screen.getByRole("table", { name: "Coordinates" })
             const section = table.closest("section") as HTMLElement
             const firstDataRow = within(table).getAllByRole("row")[1]
@@ -811,7 +811,7 @@ describe("GeometryDetailPage", () => {
         it("defaults to element symbols, and switching to Number shows each row's own atomic number", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const table = screen.getByRole("table", { name: "Coordinates" })
             const section = table.closest("section") as HTMLElement
             expect(within(section).getByRole("button", { name: "Symbol" })).toHaveAttribute("aria-pressed", "true")
@@ -834,7 +834,7 @@ describe("GeometryDetailPage", () => {
             })
             server.use(http.get(ENDPOINT, () => HttpResponse.json(record)))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of Xx/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const table = screen.getByRole("table", { name: "Coordinates" })
             const section = table.closest("section") as HTMLElement
 
@@ -851,7 +851,7 @@ describe("GeometryDetailPage", () => {
         it("reuses the shared CopyButton next to the raw XYZ block", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const xyzSection = screen.getByRole("heading", { name: "Raw XYZ" }).closest("section") as HTMLElement
             expect(within(xyzSection).getByRole("button", { name: "Copy raw XYZ text" })).toBeVisible()
         })
@@ -859,7 +859,7 @@ describe("GeometryDetailPage", () => {
         it("renders no copy button when there is no raw XYZ text to copy", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord({ xyz_text: null }))))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
             const xyzSection = screen.getByRole("heading", { name: "Raw XYZ" }).closest("section") as HTMLElement
             expect(within(xyzSection).queryByRole("button", { name: /Copy/ })).not.toBeInTheDocument()
         })
@@ -878,7 +878,7 @@ describe("GeometryDetailPage", () => {
             const record = mockRecord()
             server.use(http.get(ENDPOINT, () => HttpResponse.json(record)))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
 
             const table = screen.getByRole("table", { name: "Coordinates" })
             const coordSection = table.closest("section") as HTMLElement
@@ -905,7 +905,7 @@ describe("GeometryDetailPage", () => {
         it("shows a table of contents with one entry per section that actually rendered", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
 
             const toc = await screen.findByRole("navigation", { name: "Sections on this page" })
             // The nav appears once TWO sections have registered, but this page
@@ -922,7 +922,7 @@ describe("GeometryDetailPage", () => {
         it("caps running prose at its own width while the 3D viewer and coordinate table use the page's full width", async () => {
             server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
             const { container } = page()
-            await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+            await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
 
             // This header's intro paragraph goes through `RecordIdentityHeader`'s
             // own `intro` prop, which composes `.section-intro`
@@ -963,21 +963,21 @@ describe("GeometryDetailPage -- wording and keyboard", () => {
     it("uses the one word conformer where it names a shape, and says basin nowhere", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         expect(document.body.textContent).not.toMatch(/basin/i)
     })
 
     it("ranks nothing: no best, lowest or recommended wording", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         expect(rankingWords(textOf(document.body))).toEqual([])
     })
 
     it("gives a hover value only to a coordinate whose rounded text differs from the stored number", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const table = screen.getByRole("table", { name: "Coordinates" })
         // 0.11 stored, 0.110000 shown: the same number, so a `<data>` hover would add nothing.
         const rows = within(table).getAllByRole("row")
@@ -989,7 +989,7 @@ describe("GeometryDetailPage -- wording and keyboard", () => {
     it("puts the picture first, directly under the header and before any table", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const figure = screen.getByRole("figure", { name: "Picture of this geometry" })
         const firstTable = document.querySelector("table") as HTMLElement
         expect(figure.compareDocumentPosition(firstTable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -1001,7 +1001,7 @@ describe("GeometryDetailPage -- wording and keyboard", () => {
         const user = userEvent.setup()
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         const open = screen.getByRole("button", { name: "Show in 3D" })
         for (let presses = 0; presses < 40 && document.activeElement !== open; presses += 1) await user.tab()
         expect(open).toHaveFocus()
@@ -1014,7 +1014,7 @@ describe("GeometryDetailPage -- wording and keyboard", () => {
     it("scrolls a table inside its own labelled, focusable box", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockRecord())))
         page()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         for (const name of ["Table of coordinates", "Table of produced by", "Table of used as input by"]) {
             const box = screen.getByRole("region", { name })
             expect(box).toHaveAttribute("tabindex", "0")
@@ -1041,7 +1041,7 @@ describe("GeometryDetailPage -- no depositor-typed text", () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(value)))
         page()
         // The fixture reached the page: the geometry's ref and its transition-state entry ref rendered.
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         expect(screen.getAllByRole("link", { name: "Transition state" })[0]).toHaveAttribute("href", "/transition-state-entries/tse_demo")
 
         expectNoDepositorText()
@@ -1090,7 +1090,7 @@ describe("GeometryDetailPage structure findings (curators only)", () => {
             http.get(ENDPOINT, () => HttpResponse.json(mockRecord())),
         )
         pageWithAuth()
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
+        await screen.findByRole("heading", { name: /^Geometry( of .+?)?( \(.*\))?$/ })
         await waitFor(() => expect(me).toBeGreaterThan(0))
         expect(screen.queryByRole("heading", { name: "Structure findings" })).toBeNull()
         expect(curation).toBe(0)

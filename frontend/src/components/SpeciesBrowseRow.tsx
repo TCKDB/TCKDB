@@ -9,13 +9,8 @@ function token(value: string) {
 }
 
 /**
- * A species row leads with STRUCTURE AND FORMULA, unlike the transition-state row, which has no formula and
- * leads with the reaction it connects instead. `SpeciesFace` (SMILES
- * leads, formula follows in parentheses) renders SMILES
- * alone (never falling back to the public ref, matching
- * `IdentifierSearch`'s `MatchHeadline` rule) when the archive computed no
- * formula for this species. `SpeciesFace` already puts the SMILES
- * in the title, so there is no separate SMILES line.
+ * A species row is titled by its SMILES (`SpeciesFace`), unlike the transition-state row, which leads with the
+ * reaction it connects. It never falls back to the public ref.
  */
 export function SpeciesBrowseRow({ record, reference = false }: { record: SpeciesBrowseRecord; reference?: boolean }) {
     return (
@@ -23,10 +18,10 @@ export function SpeciesBrowseRow({ record, reference = false }: { record: Specie
             <div className="browse-row-headline">
                 {/* A reference-only species has no scientific overview, so its title is not a link: each entry below is. */}
                 {reference
-                    ? <span className="browse-row-title"><SpeciesFace smiles={record.canonical_smiles} formula={record.formula} /></span>
+                    ? <span className="browse-row-title"><SpeciesFace smiles={record.canonical_smiles} /></span>
                     : (
                         <Link className="browse-row-title" to={`/species/${record.species_ref}`}>
-                            <SpeciesFace smiles={record.canonical_smiles} formula={record.formula} />
+                            <SpeciesFace smiles={record.canonical_smiles} />
                         </Link>
                     )}
                 <span className="browse-row-meta">

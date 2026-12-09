@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import "../browse.css"
 import {
@@ -18,10 +18,12 @@ import { loadBrowseReference, referenceBrowseRef, type BrowseFilters, type Brows
 import { BrowseFilterForm } from "../components/BrowseFilterForm"
 import { PageShell } from "../components/PageShell"
 import { ReferenceTier } from "../components/ReferenceTier"
+import { WithoutDataLine } from "../components/WithoutDataLine"
+import type { WithoutDataEcho } from "../api/listEnvelope"
 import { ReactionBrowseRow } from "../components/ReactionBrowseRow"
 import { SpeciesBrowseRow } from "../components/SpeciesBrowseRow"
 import { TransitionStateBrowseRow } from "../components/TransitionStateBrowseRow"
-import { archiveEmptyMessage, filteredEmptyMessage, pagedPastEndMessage, referenceOnlyEmptyMessage } from "../domain/browseEmptyState"
+import { archiveEmptyMessage, filteredEmptyMessage, pagedPastEndMessage, referenceOnlyEmptyMessage, withoutDataOnlyEmptyMessage } from "../domain/browseEmptyState"
 import { formatWaitSeconds } from "../domain/rateLimitFormat"
 import type { BrowseState } from "../hooks/useBrowse"
 import { useBrowse } from "../hooks/useBrowse"
@@ -29,6 +31,7 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { NARROW_QUERY, useMediaQuery } from "../hooks/useMediaQuery"
 
 const PAGE_SIZE = 20
+const WITHOUT_DATA_PARAM = "include_without_data"
 
 /**
  * The archive index: /species/browse and /transition-states/browse have
@@ -43,7 +46,7 @@ function countActiveFilters(filters: BrowseFilters): number {
 export default function BrowsePage() {
     const location = useLocation()
     const navigate = useNavigate()
-    const [searchParams] = useSearchParams()
+    const [searchParams, setSearchParams] = useSearchParams()
 
     // The kind is fixed by the ROUTE now, not read from `?kind=` -- see
     // `BROWSE_KIND_PATHS`/`browseKindForPath` (`api/browseApi.ts`) and
@@ -114,7 +117,28 @@ export default function BrowsePage() {
         setOffset(0)
     }
 
-    const state = useBrowse(kind, filters, offset, PAGE_SIZE)
+    // Entries holding no data are left out of the species listing unless the URL says `include_without_data=true`.
+    const withoutDataApplies = kind === "species" || kind === "vdw"
+    const includeWithoutData = withoutDataApplies && searchParams.get(WITHOUT_DATA_PARAM) === "true"
+    function toggleWithoutData() {
+        setSearchParams((current) => {
+            const next = new URLSearchParams(current)
+            if (includeWithoutData) next.delete(WITHOUT_DATA_PARAM)
+            else next.set(WITHOUT_DATA_PARAM, "true")
+            return next
+        }, { replace: true })
+        setOffset(0)
+    }
+
+    const state = useBrowse(kind, filters, offset, PAGE_SIZE, includeWithoutData)
+    // The count line stays mounted while a reload runs, so the button keeps keyboard focus and the line's change is
+    // announced in place. It carries the last echo read for this kind and these filters.
+    const listKey = `${kind}|${JSON.stringify(filters)}`
+    const [lastEcho, setLastEcho] = useState<{ key: string; echo: WithoutDataEcho | null } | null>(null)
+    useEffect(() => {
+        if (state.status === "ready") setLastEcho({ key: listKey, echo: state.result.withoutData })
+    }, [state, listKey])
+    const heldEcho = lastEcho !== null && lastEcho.key === listKey ? lastEcho.echo : null
     const content = BROWSE_KIND_CONTENT[kind]
     const related = RELATED_BROWSE_KIND[kind]
     useDocumentTitle(content.breadcrumbLabel)
@@ -152,7 +176,7 @@ export default function BrowsePage() {
                 </details>
             )}
 
-            <BrowseResults filters={filters} kind={kind} offset={offset} setOffset={setOffset} state={state} />
+            <BrowseResults filters={filters} kind={kind} offset={offset} setOffset={setOffset} state={state} heldEcho={heldEcho} includeWithoutData={includeWithoutData} onToggleWithoutData={toggleWithoutData} />
             </PageShell>
         </section>
     )
@@ -193,19 +217,43 @@ function BrowseReference({ kind, filters, result }: { kind: BrowseKind; filters:
 
 const BROWSE_REFERENCE_EXPLANATION = "These entries exist only for values deposited without a complete set of calculations with output files behind them. They are shown as reported."
 
-function BrowseResults({ kind, filters, offset, setOffset, state }: {
+function BrowseResults({ kind, filters, offset, setOffset, state, heldEcho, includeWithoutData, onToggleWithoutData }: {
     kind: BrowseKind
     filters: BrowseFilters
     offset: number
     setOffset: (updater: (current: number) => number) => void
     state: BrowseState
+    heldEcho: WithoutDataEcho | null
+    includeWithoutData: boolean
+    onToggleWithoutData: () => void
 }) {
+    // Always three slots, so the count line keeps its place in the tree (and its button its focus) as the list reloads.
+    const { lead, echo, rest } = browseParts({ kind, filters, offset, setOffset, state, heldEcho })
+    return <>
+        {lead}
+        <WithoutDataLine echo={echo} shown={includeWithoutData} onToggle={onToggleWithoutData} />
+        {rest}
+    </>
+}
+
+function browseParts({ kind, filters, offset, setOffset, state, heldEcho }: {
+    kind: BrowseKind
+    filters: BrowseFilters
+    offset: number
+    setOffset: (updater: (current: number) => number) => void
+    state: BrowseState
+    heldEcho: WithoutDataEcho | null
+}): { lead: ReactNode; echo: WithoutDataEcho | null; rest: ReactNode } {
     if (state.status === "loading") {
-        return (
-            <p aria-busy="true" className="browse-status">
-                Loading {BROWSE_KIND_LABELS[kind].toLowerCase()} records…
-            </p>
-        )
+        return {
+            lead: (
+                <p aria-busy="true" className="browse-status">
+                    Loading {BROWSE_KIND_LABELS[kind].toLowerCase()} records…
+                </p>
+            ),
+            echo: heldEcho,
+            rest: null,
+        }
     }
     // Three distinct FAILURE reasons -- an invalid request (a bad filter
     // value, or an offset past the archive's cap) must never share copy
@@ -213,25 +261,33 @@ function BrowseResults({ kind, filters, offset, setOffset, state }: {
     // transient outage (5xx/network, where "try again later" is honest
     // advice). See `useBrowse`'s doc comment for the full classification.
     if (state.status === "invalid") {
-        return <p className="browse-status" role="alert">{state.detail}</p>
+        return { lead: <p className="browse-status" role="alert">{state.detail}</p>, echo: null, rest: null }
     }
     if (state.status === "malformed") {
-        return (
-            <p className="browse-status" role="alert">
-                The archive responded, but this listing could not be validated. That is an archive-side issue, not a
-                connection problem.
-            </p>
-        )
+        return {
+            lead: (
+                <p className="browse-status" role="alert">
+                    The archive responded, but this listing could not be validated. That is an archive-side issue, not a
+                    connection problem.
+                </p>
+            ),
+            echo: null,
+            rest: null,
+        }
     }
     if (state.status === "rate-limited") {
-        return (
-            <p className="browse-status" role="alert">
-                The archive is receiving too many requests right now. Wait {formatWaitSeconds(state.retryAfterSeconds)} and reload the page.
-            </p>
-        )
+        return {
+            lead: (
+                <p className="browse-status" role="alert">
+                    The archive is receiving too many requests right now. Wait {formatWaitSeconds(state.retryAfterSeconds)} and reload the page.
+                </p>
+            ),
+            echo: null,
+            rest: null,
+        }
     }
     if (state.status === "unavailable") {
-        return <p className="browse-status" role="alert">The archive service could not load this listing. Try again later.</p>
+        return { lead: <p className="browse-status" role="alert">The archive service could not load this listing. Try again later.</p>, echo: null, rest: null }
     }
 
     const { result } = state
@@ -248,48 +304,57 @@ function BrowseResults({ kind, filters, offset, setOffset, state }: {
         const message = pagination.total > 0
             ? pagedPastEndMessage(kind)
             : hasActiveFilters(kind, filters) ? filteredEmptyMessage(kind)
-                : (result.referenceTier?.not_shown ?? 0) > 0 ? referenceOnlyEmptyMessage(kind) : archiveEmptyMessage(kind)
-        return <>
-            <p className="browse-empty">{message}</p>
-            {pagination.total > 0 && (
-                <div className="browse-pagination">
-                    <button disabled={offset === 0} onClick={() => setOffset((current) => Math.max(0, current - PAGE_SIZE))} type="button">
-                        Previous
-                    </button>
-                    <button disabled type="button">Next</button>
-                </div>
-            )}
-            <BrowseReference kind={kind} filters={filters} result={result} />
-        </>
+                : (result.referenceTier?.not_shown ?? 0) > 0 ? referenceOnlyEmptyMessage(kind)
+                    : (result.withoutData?.not_shown ?? 0) > 0 ? withoutDataOnlyEmptyMessage(kind) : archiveEmptyMessage(kind)
+        return {
+            lead: <p className="browse-empty">{message}</p>,
+            echo: result.withoutData,
+            rest: <>
+                {pagination.total > 0 && (
+                    <div className="browse-pagination">
+                        <button disabled={offset === 0} onClick={() => setOffset((current) => Math.max(0, current - PAGE_SIZE))} type="button">
+                            Previous
+                        </button>
+                        <button disabled type="button">Next</button>
+                    </div>
+                )}
+                <BrowseReference kind={kind} filters={filters} result={result} />
+            </>,
+        }
     }
 
     const rangeStart = pagination.offset + 1
     const rangeEnd = pagination.offset + result.records.length
     const hasNextPage = rangeEnd < pagination.total
 
-    return <>
-        <p className="browse-count">
-            {pagination.total} {pagination.total === 1 ? "record" : "records"} · showing {rangeStart}–{rangeEnd}
-        </p>
-        <ul className="browse-rows">
-            {result.kind === "transition_state" && result.records.map((record) => (
-                <TransitionStateBrowseRow key={record.transition_state_entry.transition_state_entry_ref} record={record} />
-            ))}
-            {result.kind === "reaction" && result.records.map((record) => (
-                <ReactionBrowseRow key={record.reaction_entry_ref} record={record} />
-            ))}
-            {(result.kind === "species" || result.kind === "vdw") && result.records.map((record) => (
-                <SpeciesBrowseRow key={record.species_ref} record={record} />
-            ))}
-        </ul>
-        <div className="browse-pagination">
-            <button disabled={offset === 0} onClick={() => setOffset((current) => Math.max(0, current - PAGE_SIZE))} type="button">
-                Previous
-            </button>
-            <button disabled={!hasNextPage} onClick={() => setOffset((current) => current + PAGE_SIZE)} type="button">
-                Next
-            </button>
-        </div>
-        <BrowseReference kind={kind} filters={filters} result={result} />
-    </>
+    return {
+        lead: (
+            <p className="browse-count">
+                {pagination.total} {pagination.total === 1 ? "record" : "records"} · showing {rangeStart}–{rangeEnd}
+            </p>
+        ),
+        echo: result.withoutData,
+        rest: <>
+            <ul className="browse-rows">
+                {result.kind === "transition_state" && result.records.map((record) => (
+                    <TransitionStateBrowseRow key={record.transition_state_entry.transition_state_entry_ref} record={record} />
+                ))}
+                {result.kind === "reaction" && result.records.map((record) => (
+                    <ReactionBrowseRow key={record.reaction_entry_ref} record={record} />
+                ))}
+                {(result.kind === "species" || result.kind === "vdw") && result.records.map((record) => (
+                    <SpeciesBrowseRow key={record.species_ref} record={record} />
+                ))}
+            </ul>
+            <div className="browse-pagination">
+                <button disabled={offset === 0} onClick={() => setOffset((current) => Math.max(0, current - PAGE_SIZE))} type="button">
+                    Previous
+                </button>
+                <button disabled={!hasNextPage} onClick={() => setOffset((current) => current + PAGE_SIZE)} type="button">
+                    Next
+                </button>
+            </div>
+            <BrowseReference kind={kind} filters={filters} result={result} />
+        </>,
+    }
 }

@@ -19,7 +19,7 @@ import networkPage from "../pages/NetworkEntryPage.tsx?raw"
 import reactionOverviewPage from "../pages/ReactionOverviewPage.tsx?raw"
 import transitionStateEntryPage from "../pages/TransitionStateEntryPage.tsx?raw"
 
-const p = (ref: string) => ({ entryRef: ref, formula: "X", smiles: null })
+const p = (ref: string) => ({ entryRef: ref, smiles: "X" })
 const many = ["a", "b", "c"]
 const calcs = [{ calculation_ref: "c1", calculation_type: "opt" }, { calculation_ref: "c2", calculation_type: "opt" }]
 
@@ -38,20 +38,20 @@ const all: Record<string, Case> = {
     conformerGroup: {
         source: conformerGroupPage,
         nodes: conformerGroupNodes({
-            entry: { ref: "spe_1", formula: null }, observationCount: 3, onlyObservationRef: null, calculationCount: 3,
+            entry: { ref: "spe_1", smiles: null }, observationCount: 3, onlyObservationRef: null, calculationCount: 3,
             geometryCount: 3, thermoCount: 2, kineticsCount: 2,
         }),
     },
     conformerObservation: {
         source: conformerObservationPage,
         nodes: conformerObservationNodes({
-            group: { ref: "cg_1", name: null }, entry: { ref: "spe_1", formula: null }, calculationCount: 3, geometryCount: 3,
+            group: { ref: "cg_1", name: null }, entry: { ref: "spe_1", smiles: null }, calculationCount: 3, geometryCount: 3,
         }),
     },
     geometry: {
         source: geometryPage,
         nodes: geometryNodes({
-            owner: { kind: "species_entry", entryRef: "spe_1", formula: null }, typeLabel: (type) => type,
+            owner: { kind: "species_entry", entryRef: "spe_1", smiles: null }, typeLabel: (type) => type,
             producedBy: calcs, usedAsInputBy: calcs,
         }),
     },

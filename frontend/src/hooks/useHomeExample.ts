@@ -6,7 +6,6 @@ import { useLoaded } from "./useLoaded"
 
 const moleculeRowSchema = z.object({
     canonical_smiles: z.string().nullish(),
-    formula: z.string().nullish(),
     // A hidden entry comes back as its parent species with no entries, so the entry itself must be listed.
     entries: z.array(z.object({ species_entry_ref: z.string() }).passthrough()),
 }).passthrough()
@@ -15,7 +14,7 @@ const moleculeRowSchema = z.object({
 export type HomeExampleState =
     | { status: "loading" }
     | { status: "none" }
-    | { status: "molecule"; ref: string; smiles: string | null; formula: string | null }
+    | { status: "molecule"; ref: string; smiles: string | null }
     | { status: "reaction"; ref: string; record: ReactionFullRecord }
 
 /**
@@ -35,7 +34,7 @@ export function useHomeExample(): HomeExampleState {
         if (molecule.status !== "ready" || molecule.data.row === null) return { status: "none" }
         const row = moleculeRowSchema.safeParse(molecule.data.row)
         if (!row.success || !row.data.entries.some((entry) => entry.species_entry_ref === example.ref)) return { status: "none" }
-        return { status: "molecule", ref: example.ref, smiles: row.data.canonical_smiles ?? null, formula: row.data.formula ?? null }
+        return { status: "molecule", ref: example.ref, smiles: row.data.canonical_smiles ?? null }
     }
     if (reaction.status === "idle" || reaction.status === "loading") return { status: "loading" }
     if (reaction.status !== "ready") return { status: "none" }

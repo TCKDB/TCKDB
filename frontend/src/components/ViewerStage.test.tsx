@@ -15,11 +15,11 @@ let nextStatus: "loading" | "ready" | "unavailable" = "ready"
 vi.mock("./GeometryViewer", async () => {
     const React = await import("react")
     return {
-        GeometryViewer: ({ formula, onStatusChange }: { formula: string; onStatusChange?: (s: "loading" | "ready" | "unavailable") => void }) => {
+        GeometryViewer: ({ name, onStatusChange }: { name: string; onStatusChange?: (s: "loading" | "ready" | "unavailable") => void }) => {
             React.useEffect(() => { onStatusChange?.(nextStatus) }, [onStatusChange])
             return nextStatus !== "unavailable"
-                ? <div className="geometry-viewer" data-testid={`live-${formula}`}>
-                    <div className="viewer-controls" role="group" aria-label={`Rotate ${formula}`} tabIndex={-1}><button type="button">Zoom in</button></div>
+                ? <div className="geometry-viewer" data-testid={`live-${name}`}>
+                    <div className="viewer-controls" role="group" aria-label={`Rotate ${name}`} tabIndex={-1}><button type="button">Zoom in</button></div>
                 </div>
                 : null
         },
@@ -34,8 +34,8 @@ const ATOMS = [
 beforeEach(() => { nextStatus = "ready" })
 afterEach(cleanup)
 
-function stage(formula: string) {
-    return <ViewerStage atoms={ATOMS} formula={formula} xyzText={null} />
+function stage(name: string) {
+    return <ViewerStage atoms={ATOMS} name={name} xyzText={null} />
 }
 
 describe("ViewerStage", () => {
@@ -111,7 +111,7 @@ describe("ViewerStage", () => {
 
     it("says bonds are not drawn for very large molecules", () => {
         const many = Array.from({ length: 401 }, (_, i) => ({ atom_index: i + 1, element: "C", x: i * 3, y: 0, z: 0 }))
-        render(<MemoryRouter><PageShell><ViewerStage atoms={many} formula="C401" xyzText={null} /></PageShell></MemoryRouter>)
+        render(<MemoryRouter><PageShell><ViewerStage atoms={many} name="C401" xyzText={null} /></PageShell></MemoryRouter>)
         expect(screen.getByText("Bonds are not drawn for molecules this large.")).toBeInTheDocument()
     })
 

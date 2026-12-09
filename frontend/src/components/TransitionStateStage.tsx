@@ -29,7 +29,7 @@ export function TransitionStateStage({ transitionStateEntryRef, geometryRef: kno
             {loading && <p className="note" role="status" aria-busy="true">Loading the geometry of this transition state.</p>}
             {near && !loading && atoms.length > 0 && geometryRef && (
                 <>
-                    <ViewerStage key={geometryRef} atoms={atoms} formula={`transition state ${transitionStateEntryRef}`} xyzText={geometry.status === "ready" ? geometry.data.xyz_text ?? null : null} />
+                    <ViewerStage key={geometryRef} atoms={atoms} name={`transition state ${transitionStateEntryRef}`} xyzText={geometry.status === "ready" ? geometry.data.xyz_text ?? null : null} />
                     <p className="note">
                         First deposited final geometry: <RecordLink kind="geometry" to={`/geometries/${geometryRef}`} label="Geometry" />.
                     </p>

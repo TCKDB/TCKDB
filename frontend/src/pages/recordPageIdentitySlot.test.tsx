@@ -85,8 +85,8 @@ describe("Every record page routes its header through PageShell's identity slot"
                 </Routes>
             </MemoryRouter>,
         )
-        await screen.findByRole("heading", { name: /^Geometry of CH4/ })
-        assertIdentityLeadsContentColumn(container, /^Geometry of CH4/)
+        await screen.findByRole("heading", { name: "Geometry" })
+        assertIdentityLeadsContentColumn(container, "Geometry")
     })
 
     it("CalculationDetailPage: the calculation header leads the content column", async () => {
@@ -174,8 +174,8 @@ describe("Every record page routes its header through PageShell's identity slot"
                 </Routes>
             </MemoryRouter>,
         )
-        await screen.findByRole("heading", { name: "Observation of Conformer Group 1" })
-        assertIdentityLeadsContentColumn(container, "Observation of Conformer Group 1")
+        await screen.findByRole("heading", { name: "Observation of Conformer Group 1 of [CH3]" })
+        assertIdentityLeadsContentColumn(container, "Observation of Conformer Group 1 of [CH3]")
     })
 
     it("ConformerGroupPage: the conformer header leads the content column", async () => {
@@ -201,8 +201,8 @@ describe("Every record page routes its header through PageShell's identity slot"
                 </Routes>
             </MemoryRouter>,
         )
-        await screen.findByRole("heading", { name: "Conformer Group 1" })
-        assertIdentityLeadsContentColumn(container, "Conformer Group 1")
+        await screen.findByRole("heading", { name: "Conformer Group 1 of [CH3]" })
+        assertIdentityLeadsContentColumn(container, "Conformer Group 1 of [CH3]")
     })
 
     it("SpeciesEntryPage: EntryIdentity leads the content column (rendered inside PageShell)", async () => {
@@ -231,7 +231,7 @@ describe("Every record page routes its header through PageShell's identity slot"
                 </Routes>
             </MemoryRouter>,
         )
-        await screen.findByRole("heading", { name: "CH3" })
-        assertIdentityLeadsContentColumn(container, "CH3")
+        await screen.findByRole("heading", { name: "[CH3]" })
+        assertIdentityLeadsContentColumn(container, "[CH3]")
     })
 })

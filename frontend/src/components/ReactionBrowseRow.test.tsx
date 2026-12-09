@@ -61,12 +61,13 @@ function record(overrides: Partial<ReactionBrowseRecord> = {}): ReactionBrowseRe
 // reaction link). `ReactionBrowseRow` passes `linkParticipants=false`,
 // so the formula/subscript/chip content still renders, just as plain text.
 describe("ReactionBrowseRow: equation rendering (via the shared ReactionEquation component, participants UNLINKED)", () => {
-    it("renders each participant's formula WITH subscripts, not the bare formula string -- but as plain text, no per-participant <a>", () => {
+    it("renders each participant's SMILES as plain text, with no subscript formula and no per-participant <a>", () => {
         const { container } = renderRow(record())
         expect(container.querySelector('a[href="/species-entries/spe_ch3"]')).toBeNull()
         const title = container.querySelector(".reaction-browse-row-title") as HTMLElement
-        expect(title.querySelector("sub")?.textContent).toBe("3")
-        expect(title.textContent).toContain("CH3")
+        expect(title.querySelector("sub")).toBeNull()
+        expect(title.textContent).toContain("[CH3]")
+        expect(title.textContent).not.toContain("CH3 ")
     })
 
     it("joins the two sides with = and its own aria-label, and draws no arrow: an entry states no direction", () => {

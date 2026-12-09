@@ -24,63 +24,11 @@ export function Formula({ value }: { value: string }) {
 }
 
 /**
- * The shared "how is a species presented" primitive. Two different
- * structures can share one formula (a reactant `[CH2]SO` and a product
- * `OC[S]` are both CH3OS), and formula-only presentation would make an
- * isomerisation read as a species reacting to itself.
- *
- * SMILES leads (a data run, `code.data`, never uppercased -- see
- * `text-transform-scientific-guard.test.ts`); the formula, still typeset
- * through `Formula` for its subscripts, follows in parentheses only when
- * the archive actually computed one: "[CH2]SO (CH3OS)". Formula alone
- * (no SMILES to lead with) or nothing at all are the only other shapes --
- * never a bare formula standing in for a species that could share it with
- * something structurally different.
- *
- * `formulaOnly` (default `false`, so every existing caller is byte-for-byte
- * unaffected) opts OUT of the SMILES-leads rule above, for exactly one
- * caller: the record review queue's reaction_entry subject heading
- * (`ReviewQueuePage.tsx`), which sits directly under species subject
- * headings that already show formula alone --  `<ReactionEquation>`'s default rendering ("[CH3] (CH3) + [H] (H) ⇌ C
- * (CH4)") as exactly the notation-switch and per-participant duplication
- * that page's own species blocks do not have. This is a narrower claim
- * than the isomerisation ruling above, not a reversal of it: the review
- * queue is a triage/summary surface with a click-through ref already
- * printed beside every subject (unlike the reaction page itself, whose
- * whole job is to state a reaction precisely), and it already accepts
- * formula-only species identification one level up for exactly that
- * reason. `formula` still wins only when present; a species with no
- * computed formula falls back to its SMILES rather than rendering
- * nothing, the same "never blank when there is real data" rule the
- * non-`formulaOnly` branch already follows.
+ * How a molecule is named: its canonical SMILES, in a data run (`code.data`, never uppercased -- see
+ * `text-transform-scientific-guard.test.ts`). The formula is a field of the molecule page, never a name. With no
+ * SMILES it renders nothing; each caller says its own words.
  */
-export function SpeciesFace({
-    smiles,
-    formula,
-    formulaOnly = false,
-}: {
-    smiles?: string | null
-    formula?: string | null
-    formulaOnly?: boolean
-}) {
-    if (formulaOnly) {
-        if (formula) return <Formula value={formula} />
-        if (smiles) return <code className="data species-face-smiles">{smiles}</code>
-        return null
-    }
-    if (smiles) {
-        return (
-            <>
-                <code className="data species-face-smiles">{smiles}</code>
-                {formula && (
-                    <>
-                        {" "}
-                        <span className="species-face-formula">(<Formula value={formula} />)</span>
-                    </>
-                )}
-            </>
-        )
-    }
-    if (formula) return <Formula value={formula} />
-    return null
+export function SpeciesFace({ smiles }: { smiles?: string | null }) {
+    if (!smiles) return null
+    return <code className="data species-face-smiles" title={smiles}>{smiles}</code>
 }

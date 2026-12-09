@@ -2,7 +2,7 @@ import { Link } from "react-router-dom"
 import "../home.css"
 import type { HomeExampleState } from "../hooks/useHomeExample"
 import { EntryNumbers } from "./EntryNumbers"
-import { Formula, SpeciesFace } from "./Formula"
+import { SpeciesFace } from "./Formula"
 import { ReactionEquation } from "./ReactionEquation"
 import { RecordGlyph } from "./RecordGlyph"
 
@@ -13,10 +13,10 @@ function examplePath(state: Extract<HomeExampleState, { ref: string }>): string 
 /** The line under the search that opens the example record. */
 export function SeeExample({ state }: { state: HomeExampleState }) {
     if (state.status !== "molecule" && state.status !== "reaction") return null
-    const name = state.status === "molecule" && state.formula
-        ? <>: <Formula value={state.formula} /></>
-        : state.status === "reaction" ? " reaction" : ""
-    return <p className="home-see-example"><Link to={examplePath(state)}>See an example{name} →</Link></p>
+    const name = state.status === "molecule" && state.smiles
+        ? <><span>See an example: </span><code className="data">{state.smiles}</code></>
+        : <span>{state.status === "reaction" ? "See an example reaction" : "See an example"}</span>
+    return <p className="home-see-example"><Link to={examplePath(state)}>{name}<span> →</span></Link></p>
 }
 
 /**
@@ -38,7 +38,7 @@ export function HomeExample({ state }: { state: HomeExampleState }) {
                     <RecordGlyph kind={state.status === "molecule" ? "species-entry" : "reaction"} size={18} />
                     <span className="home-example-name">
                         {state.status === "molecule"
-                            ? <SpeciesFace smiles={state.smiles} formula={state.formula} />
+                            ? <SpeciesFace smiles={state.smiles} />
                             : <ReactionEquation reactants={state.record.species?.reactants ?? []} products={state.record.species?.products ?? []} />}
                     </span>
                     <Link className="home-example-open" to={path}>{state.status === "molecule" ? "Open this molecule" : "Open this reaction"}</Link>

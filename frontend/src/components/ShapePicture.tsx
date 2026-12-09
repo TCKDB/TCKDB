@@ -10,9 +10,9 @@ import { MolPoster } from "./MolPoster"
  * pictures nobody scrolled to. After a rate-limit wait the reader can ask again. The ask is its own button beside the
  * select button, never inside it; asking returns focus to the select button.
  */
-export function ShapeCardHead({ geometryRef, formula, auto, selected, label, counts, onSelect }: {
+export function ShapeCardHead({ geometryRef, name, auto, selected, label, counts, onSelect }: {
     geometryRef: string | null
-    formula: string
+    name: string
     auto: boolean
     selected: boolean
     label: string
@@ -33,7 +33,7 @@ export function ShapeCardHead({ geometryRef, formula, auto, selected, label, cou
             <button type="button" className="conformer-card-select" ref={selectRef} aria-pressed={selected} onClick={onSelect}>
                 <span className="shape-picture" ref={ref} aria-hidden="true">
                     {atoms.length > 0
-                        ? <MolPoster atoms={atoms} formula={formula} />
+                        ? <MolPoster atoms={atoms} name={name} />
                         : <span className="shape-picture-empty">{missing ? "No picture" : state.status === "rate-limited" ? "Picture not loaded yet" : state.status === "loading" || auto ? "Loading picture" : "Picture not shown yet"}</span>}
                 </span>
                 <span className="conformer-card-label">{label}</span>
