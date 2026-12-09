@@ -70,9 +70,14 @@
     font: var(--type-body-font);
 }
 
+.home-see-example code {
+    font-size: inherit;
+}
+
 .home-see-example a {
     display: inline-flex;
     align-items: center;
+    gap: .35em;
     min-height: 2.75rem;
     color: var(--accent);
     text-decoration: underline;

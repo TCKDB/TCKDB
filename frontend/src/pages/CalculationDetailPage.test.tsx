@@ -416,6 +416,8 @@ describe("CalculationDetailPage", () => {
         expect(h1).toHaveTextContent("Frequency calculation of [CH3]")
         expect(h1.querySelector("sub")).toBeNull()
         expect(screen.getByText("Frequency calculation · deposited evidence")).toBeVisible()
+        // The formula is a field of the molecule page only.
+        expect(screen.queryByText("Formula", { exact: true })).not.toBeInTheDocument()
     })
 
     it("renders breadcrumb and identity links, and keeps stable refs visible", async () => {

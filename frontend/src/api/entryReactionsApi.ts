@@ -16,13 +16,14 @@ const participantSchema = z.object({
 const responseSchema = z.object({
     records: z.array(z.object({
         reaction_entry_ref: z.string(),
+        deposit_position: z.number().int().nullish(),
         reactants: z.array(participantSchema),
         products: z.array(participantSchema),
     }).passthrough()),
     pagination: z.object({ total: z.number() }).passthrough().nullish(),
 }).passthrough()
 
-export type EntryReaction = { reactionEntryRef: string; reactants: EquationParticipantInput[]; products: EquationParticipantInput[] }
+export type EntryReaction = { reactionEntryRef: string; depositPosition: number | null; reactants: EquationParticipantInput[]; products: EquationParticipantInput[] }
 
 /** The reaction entries that name one species entry, as the entry's own page lists them: the first few and the total. */
 export type EntryReactions = { total: number; reactions: EntryReaction[] }
@@ -34,6 +35,6 @@ export async function loadEntryReactions(key: string, signal?: AbortSignal, onRa
     const response = parseScientificResponse(responseSchema, payload, "reactions naming an entry")
     return {
         total: response.pagination?.total ?? response.records.length,
-        reactions: response.records.map((record) => ({ reactionEntryRef: record.reaction_entry_ref, reactants: record.reactants, products: record.products })),
+        reactions: response.records.map((record) => ({ reactionEntryRef: record.reaction_entry_ref, depositPosition: record.deposit_position ?? null, reactants: record.reactants, products: record.products })),
     }
 }

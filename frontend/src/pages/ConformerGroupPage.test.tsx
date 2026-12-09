@@ -186,6 +186,8 @@ describe("ConformerGroupPage", () => {
         const h1 = await screen.findByRole("heading", { level: 1, name: /^Conformer Group 1 of \[CH3\]/ })
         expect(h1.textContent).toBe("Conformer Group 1 of [CH3]")
         expect(h1.textContent).not.toMatch(/cg_|conformer_1/)
+        // The formula is a field of the molecule page only.
+        expect(screen.queryByText("Formula", { exact: true })).not.toBeInTheDocument()
     })
 
     it("titles an un-numbered group by its kind and formula, and prints the depositor's label only as theirs", async () => {

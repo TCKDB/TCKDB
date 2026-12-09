@@ -14,9 +14,9 @@ function examplePath(state: Extract<HomeExampleState, { ref: string }>): string 
 export function SeeExample({ state }: { state: HomeExampleState }) {
     if (state.status !== "molecule" && state.status !== "reaction") return null
     const name = state.status === "molecule" && state.smiles
-        ? <>: <code className="data">{state.smiles}</code></>
-        : state.status === "reaction" ? " reaction" : ""
-    return <p className="home-see-example"><Link to={examplePath(state)}>See an example{name} →</Link></p>
+        ? <><span>See an example: </span><code className="data">{state.smiles}</code></>
+        : <span>{state.status === "reaction" ? "See an example reaction" : "See an example"}</span>
+    return <p className="home-see-example"><Link to={examplePath(state)}>{name}<span> →</span></Link></p>
 }
 
 /**

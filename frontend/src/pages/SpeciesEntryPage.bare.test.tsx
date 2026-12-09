@@ -39,7 +39,7 @@ function participant(ref: string, smiles: string, formula: string, index: number
 
 function reactionRecord(index: number) {
     return {
-        reaction_ref: `rxn_${index}`, reaction_entry_ref: `rxe_${index}`, deposit_position: 1, equation: "x", family: null,
+        reaction_ref: `rxn_${index}`, reaction_entry_ref: `rxe_${index}`, deposit_position: index, equation: "x", family: null,
         review: { status: "not_reviewed" },
         reactants: [participant(ENTRY, "NN", "H4N2", 1), participant("spe_oh", "[OH]", "HO", 2)],
         products: [participant("spe_x", "[NH2]", "H2N", 1), participant("spe_w", "O", "H2O", 2)],
@@ -108,12 +108,13 @@ const scopedReads = (urls: URL[]) => urls.filter((url) => url.pathname.endsWith(
 describe("a species entry with no data", () => {
     it("says once that nothing was deposited and links the reaction entries that name it", async () => {
         await open({ reactions: 1 })
-        const notice = await screen.findByRole("status", { name: "No data deposited" })
+        const notice = await screen.findByRole("region", { name: "No data deposited" })
         expect(within(notice).getByText(NOTICE)).toBeVisible()
         await waitFor(() => expect(notice).toHaveTextContent("It is named in 1 reaction entry."))
         const link = within(notice).getByRole("link")
         expect(link).toHaveAttribute("href", "/reaction-entries/rxe_1")
         expect(link).toHaveTextContent("NN + [OH] = [NH2] + O")
+        expect(link).toHaveAccessibleName(/equals.*· Version 1$/)
         expect(screen.getAllByText(NOTICE)).toHaveLength(1)
         expect(screen.queryByText(/No conformers are recorded/)).not.toBeInTheDocument()
         expect(screen.queryByText(/No thermochemistry, statistical mechanics or transport records/)).not.toBeInTheDocument()
@@ -122,15 +123,26 @@ describe("a species entry with no data", () => {
 
     it("plural and the count of entries beyond the ones listed", async () => {
         await open({ reactions: 7 })
-        const notice = await screen.findByRole("status", { name: "No data deposited" })
+        const notice = await screen.findByRole("region", { name: "No data deposited" })
         await waitFor(() => expect(notice).toHaveTextContent("It is named in 7 reaction entries."))
         expect(within(notice).getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/reaction-entries/"))).toHaveLength(5)
         expect(notice).toHaveTextContent("and 2 more")
     })
 
+    it("is plain page content, not a live region, and tells equal equations apart by version", async () => {
+        await open({ reactions: 3 })
+        const notice = await screen.findByRole("region", { name: "No data deposited" })
+        await waitFor(() => expect(notice).toHaveTextContent("It is named in 3 reaction entries."))
+        expect(notice).not.toHaveAttribute("role")
+        expect(notice.closest("[aria-live], [role=status], [role=alert]")).toBeNull()
+        const names = within(notice).getAllByRole("link").map((link) => link.textContent)
+        expect(new Set(names).size).toBe(3)
+        expect(names.map((name) => name?.match(/Version \d+/)?.[0])).toEqual(["Version 1", "Version 2", "Version 3"])
+    })
+
     it("names no reactions when none exist", async () => {
         await open({ reactions: 0 })
-        const notice = await screen.findByRole("status", { name: "No data deposited" })
+        const notice = await screen.findByRole("region", { name: "No data deposited" })
         expect(within(notice).getByText(NOTICE)).toBeVisible()
         expect(notice).not.toHaveTextContent("It is named in")
     })
@@ -138,7 +150,7 @@ describe("a species entry with no data", () => {
     it("asks for the reactions of this entry only, once", async () => {
         const urls = recordRequests(server)
         await open({ reactions: 1 })
-        await screen.findByRole("status", { name: "No data deposited" })
+        await screen.findByRole("region", { name: "No data deposited" })
         const scoped = scopedReads(urls)
         expect(scoped).toHaveLength(1)
         expect(scoped[0].searchParams.getAll("reactant_entry_refs")).toEqual([ENTRY])
@@ -149,7 +161,7 @@ describe("a species entry with no data", () => {
         await open({ referenceNotShown: 2, reactions: 1 })
         expect(await screen.findByRole("group", { name: "Reference thermo records" })).toBeVisible()
         expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
-        expect(screen.queryByRole("status", { name: "No data deposited" })).not.toBeInTheDocument()
+        expect(screen.queryByRole("region", { name: "No data deposited" })).not.toBeInTheDocument()
     })
 
     it("is not shown for an entry with calculations and nothing else, and asks for no reactions", async () => {

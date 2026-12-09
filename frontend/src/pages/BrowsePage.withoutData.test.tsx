@@ -53,10 +53,10 @@ function row(ref: string, smiles: string, entryRef: string, availability = full)
     }
 }
 
-type Served = { notShown: number | null }
+type Served = { notShown: number | null; total?: number }
 
 /** The listing as the route answers it: the bare species appear only under the switch. */
-function serve({ notShown }: Served) {
+function serve({ notShown, total }: Served) {
     server.use(
         http.get(SPECIES, ({ request }) => {
             const url = new URL(request.url)
@@ -67,7 +67,7 @@ function serve({ notShown }: Served) {
                 request: { profile: "exploratory", filter: {}, include: [], ...(notShown === null ? {} : { without_data: withoutDataEcho(notShown) }) },
                 review_summary: { approved: 0, under_review: 0, not_reviewed: records.length, deprecated: 0, rejected: 0, total: records.length },
                 records,
-                pagination: { offset, limit: 20, returned: records.length, total: records.length },
+                pagination: { offset, limit: 20, returned: records.length, total: total ?? records.length },
             })
         }),
         http.get(REACTIONS, () => HttpResponse.json({
@@ -133,6 +133,44 @@ describe("browse entries with no data", () => {
         const group = await line()
         expect(within(group).getByText("1 entry with no data shown")).toBeVisible()
         expect(within(group).getByRole("button", { name: "Hide" })).toHaveAttribute("aria-expanded", "true")
+    })
+
+    it("Show from a later page asks for the first page, and replaces the history entry", async () => {
+        serve({ notShown: 1, total: 45 })
+        const urls = recordRequests(server)
+        open("/species")
+        const user = userEvent.setup()
+        await screen.findByText(/records? · showing/)
+        await user.click(screen.getByRole("button", { name: "Next" }))
+        await waitFor(() => expect(urls.some((url) => url.searchParams.get("offset") === "20")).toBe(true))
+        await screen.findByText(/records? · showing/)
+        const before = window.history.length
+        await user.click(within(await line()).getByRole("button", { name: "Show" }))
+        await screen.findByText("NCC")
+        const switched = withoutDataSwitch(urls)
+        expect(switched).toHaveLength(1)
+        expect(switched[0].searchParams.get("offset")).toBe("0")
+        expect(window.history.length).toBe(before)
+    })
+
+    it("keeps keyboard focus on the toggle through Show and Hide, and announces the new line in place", async () => {
+        serve({ notShown: 1 })
+        open("/species")
+        const user = userEvent.setup()
+        const button = within(await line()).getByRole("button", { name: "Show" })
+        const text = screen.getByText("1 entry with no data not shown")
+        button.focus()
+        await user.keyboard("{Enter}")
+        await screen.findByText("NCC")
+        expect(within(await line()).getByRole("button", { name: "Hide" })).toBe(button)
+        expect(button).toHaveFocus()
+        expect(screen.getByText("1 entry with no data shown")).toBe(text)
+        expect(text).toHaveAttribute("aria-live", "polite")
+        await user.keyboard(" ")
+        await waitFor(() => expect(screen.queryByText("NCC")).not.toBeInTheDocument())
+        await screen.findByText("[CH3]")
+        expect(within(await line()).getByRole("button", { name: "Show" })).toBe(button)
+        expect(button).toHaveFocus()
     })
 
     it("Hide drops the switch from the URL and the next request", async () => {

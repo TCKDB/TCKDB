@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import { loadEntryReactions } from "../api/entryReactionsApi"
 import { namedInText } from "../domain/bareEntry"
+import { versionWords } from "../domain/recordWords"
 import { useLoaded } from "../hooks/useLoaded"
 import { ReactionEquation } from "./ReactionEquation"
 
@@ -13,7 +14,7 @@ export function BareEntryNotice({ entryRef, smiles }: { entryRef: string; smiles
     const named = state.status === "ready" ? state.data : null
     const more = named ? named.total - named.reactions.length : 0
     return (
-        <section className="note empty-projection bare-entry-notice" role="status" aria-label="No data deposited">
+        <section className="note empty-projection bare-entry-notice" aria-label="No data deposited">
             <p>
                 <span>No data has been deposited for this molecule.</span>
                 {named && named.total > 0 && <> <span>{namedInText(named.total)}</span></>}
@@ -24,6 +25,7 @@ export function BareEntryNotice({ entryRef, smiles }: { entryRef: string; smiles
                         <li key={reaction.reactionEntryRef}>
                             <Link to={`/reaction-entries/${reaction.reactionEntryRef}`}>
                                 <ReactionEquation reactants={reaction.reactants} products={reaction.products} linkParticipants={false} />
+                                {reaction.depositPosition !== null && <span className="bare-entry-version"> · {versionWords(reaction.depositPosition)}</span>}
                             </Link>
                         </li>
                     ))}
