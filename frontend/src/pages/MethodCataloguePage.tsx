@@ -14,6 +14,7 @@ import { cardFamilyText, referencesByRole } from "../domain/methodCatalogue"
 import { catalogueEntryNodes } from "../domain/recordMapNodes"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { useScientificRecord } from "../hooks/useScientificRecord"
+import { TableScroll } from "../components/TableScroll"
 
 type EntryKind = CatalogueEntryRecord["kind"]
 
@@ -118,7 +119,7 @@ function CatalogueEntryDetail({ record }: { record: CatalogueEntryRecord }) {
                     {record.levels.length > 0 ? (
                         <>
                             <OrderNote order="Listed by label." />
-                            <div className="table-scroll">
+                            <TableScroll label={`Levels of theory using this ${noun}`}>
                                 <table className="data-table" aria-label={`Levels of theory using this ${noun}`}>
                                     <thead>
                                         <tr>
@@ -137,7 +138,7 @@ function CatalogueEntryDetail({ record }: { record: CatalogueEntryRecord }) {
                                         ))}
                                     </tbody>
                                 </table>
-                            </div>
+                            </TableScroll>
                         </>
                     ) : (
                         <p className="empty-projection">No level of theory with a listed calculation uses this {noun}.</p>

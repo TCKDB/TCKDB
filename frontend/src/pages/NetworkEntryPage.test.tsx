@@ -485,7 +485,8 @@ describe("NetworkEntryPage -- network map", () => {
 describe("NetworkEntryPage -- tables that overflow", () => {
     it("makes the channels table a focusable region named for it while it overflows sideways", async () => {
         class Observer {
-            constructor(private callback: () => void) {}
+            private callback: () => void
+            constructor(callback: () => void) { this.callback = callback }
             observe() { this.callback() }
             disconnect() {}
         }

@@ -18,6 +18,7 @@ import { softwareLabel, toolReleaseLabel, words } from "../domain/provenanceForm
 import { useFrequencyScaleFactor } from "../hooks/useFrequencyScaleFactor"
 import type { FrequencyScaleFactorRecord, FrequencyScaleFactorUsage } from "../api/methodsApi"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { TableScroll } from "../components/TableScroll"
 
 const FREQUENCY_SCALE_FACTOR_LEDE = ledeText`A factor that scales computed vibrational frequencies.`
 
@@ -99,7 +100,7 @@ function UsageSection({ rows, available, total }: { rows: FrequencyScaleFactorUs
                 Used by
             </SectionHeading>
             {available && rows.length > 0 ? (
-                <div className="table-scroll">
+                <TableScroll label="Statmech records using this frequency scale factor">
                     <table className="data-table" aria-label="Statmech records using this frequency scale factor">
                         <thead>
                             <tr>
@@ -120,7 +121,7 @@ function UsageSection({ rows, available, total }: { rows: FrequencyScaleFactorUs
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : (
                 <p className="empty-projection">No usage is recorded for this frequency scale factor.</p>
             )}

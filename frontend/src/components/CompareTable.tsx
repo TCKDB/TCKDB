@@ -4,6 +4,7 @@ import "../data-table.css"
 import { displayLabel, rowDiffers, type CompareCell, type CompareRow } from "../domain/speciesCompare"
 import { PointGroup } from "./NumbersTable"
 import { ValueLink } from "./ValueLink"
+import { TableScroll } from "./TableScroll"
 
 export type CompareTableColumn = {
     key: string
@@ -55,7 +56,7 @@ export function CompareTable({ caption, label, groups, rows, groupNoun = "versio
     const edge = (index: number) => (index > 0 ? " compare-group-start" : "")
     return (
         <>
-            <div className="table-scroll data-table-scroll" tabIndex={0} role="region" aria-label={label}>
+            <TableScroll always label={label} className="data-table-scroll">
                 <table className="data-table data-table-grid compare-table">
                     <caption className="data-table-caption">{caption}</caption>
                     <colgroup><col className="compare-col-quantity" /><col className="compare-col-unit" /></colgroup>
@@ -109,7 +110,7 @@ export function CompareTable({ caption, label, groups, rows, groupNoun = "versio
                         })}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
             {rows.some((row) => row.cells.some((cell) => cell.kind === "value" && cell.value.full !== undefined)) && <p className="note">{MIXED_ROUNDED_NOTE}</p>}
             {hasSettings && <p className="compare-legend"><span aria-hidden="true">≠</span> a setting that is not the same within one {groupNoun}; not a verdict.</p>}
         </>

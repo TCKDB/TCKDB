@@ -27,6 +27,7 @@ import { RefsDisclosure } from "./RefsDisclosure"
 import { ConformerUsedBy } from "./ConformerUsedBy"
 import { ShapeCardHead } from "./ShapePicture"
 import { ValueLink } from "./ValueLink"
+import { TableScroll } from "./TableScroll"
 
 /** Pictures load by themselves for this many cards; later cards wait to be asked. */
 const AUTO_PICTURES = 12
@@ -275,7 +276,7 @@ export function ConformerGallery({
                     </ul>
 
                     {total > 1 && levelRef !== null && energies.status === "ready" && (
-                        <div className="table-scroll" tabIndex={0} role="region" aria-label="Relative energies table">
+                        <TableScroll always label="Relative energies table">
                             <table className="data-table shape-energy-table">
                                 <caption>
                                     Energy of each shape on this page relative to {referenceRef ? labelOf(referenceRef) : "the reference"}
@@ -293,7 +294,7 @@ export function ConformerGallery({
                                     ))}
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
                     )}
                 </>
             )}

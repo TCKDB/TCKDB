@@ -40,6 +40,7 @@ import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationText } from "../domain/reactionEquation"
 import { ReactionFamilyNote, ReactionFamilyValue } from "../components/ReactionFamilyValue"
+import { TableScroll } from "../components/TableScroll"
 
 /**
  * Reaction entry: the record page for one deposited `rxe_` entry. Its identity header builds its own markup because
@@ -379,7 +380,7 @@ function ParticipantsTable({ label, participants }: {
     return (
         <>
             <h3 className="t-heading-2">{label}</h3>
-            <div className="table-scroll">
+            <TableScroll label={`${label === "Reactants" ? "Reactant" : "Product"} participants`}>
                 <table className="data-table" aria-label={`${label === "Reactants" ? "Reactant" : "Product"} participants`}>
                     <thead>
                         <tr>
@@ -403,7 +404,7 @@ function ParticipantsTable({ label, participants }: {
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </>
     )
 }
@@ -417,7 +418,7 @@ function NetworkSection({ state }: { state: NetworksState }) {
         return <p className="empty-projection">No pressure-dependent network in this archive admits this reaction entry.</p>
     }
     return (
-        <div className="table-scroll">
+        <TableScroll label="Pressure-dependent networks admitting this reaction entry">
             <table className="data-table" aria-label="Pressure-dependent networks admitting this reaction entry">
                 <thead>
                     <tr>
@@ -450,6 +451,6 @@ function NetworkSection({ state }: { state: NetworksState }) {
                     ))}
                 </tbody>
             </table>
-        </div>
+        </TableScroll>
     )
 }

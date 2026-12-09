@@ -8,6 +8,7 @@ import {
     levelRoleLabel,
     type SettingDisplay,
 } from "../domain/effectiveSettings"
+import { TableScroll } from "./TableScroll"
 import "../settings-evidence.css"
 
 // ---------------------------------------------------------------------------
@@ -124,7 +125,7 @@ export function EffectiveSettingsSummary({ settings }: { settings: readonly Effe
     return (
         <div className="settings-summary">
             <h4 className="model-block-heading">What was used</h4>
-            <div className="table-scroll table-scroll--compact">
+            <TableScroll label="Effective settings" className="table-scroll--compact">
                 <table className="data-table" aria-label="Effective settings">
                     <thead><tr><th scope="col">Setting</th><th scope="col">Value and evidence</th></tr></thead>
                     <tbody>
@@ -141,7 +142,7 @@ export function EffectiveSettingsSummary({ settings }: { settings: readonly Effe
                         })}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
             <SettingsLegend />
         </div>
     )
@@ -162,7 +163,7 @@ export function SettingsBehindValue({ block, idSuffix = "", recordRef }: {
     return (
         <section aria-labelledby={headingId} className="settings-behind">
             <h4 className="model-block-heading" id={headingId}>Settings behind this value</h4>
-            <div className="table-scroll table-scroll--compact">
+            <TableScroll label="Settings behind this value" className="table-scroll--compact">
                 <table className="data-table" aria-label="Settings behind this value">
                     <thead>
                         <tr>
@@ -194,7 +195,7 @@ export function SettingsBehindValue({ block, idSuffix = "", recordRef }: {
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </section>
     )
 }

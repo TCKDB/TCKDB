@@ -10,6 +10,7 @@ import { useAuth } from "../hooks/useAuth"
 import type { AdminUser } from "../types/admin"
 import { AppUserRoleSchema, type AppUserRole } from "../types/auth"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { TableScroll } from "../components/TableScroll"
 
 const ROLES: readonly AppUserRole[] = AppUserRoleSchema.options
 
@@ -151,7 +152,7 @@ export default function AdminPage() {
                     <p className="admin-count" role="status">
                         {usersState.total} {usersState.total === 1 ? "account" : "accounts"}
                     </p>
-                    <div className="table-scroll">
+                    <TableScroll label="Accounts and roles">
                         <table className="data-table" aria-label="Accounts and roles">
                             <thead>
                                 <tr>
@@ -202,7 +203,7 @@ export default function AdminPage() {
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                     {usersState.users.length < usersState.total && (
                         <p className="admin-truncated" role="status">
                             Showing {usersState.users.length} of {usersState.total}. Paging is not built yet.

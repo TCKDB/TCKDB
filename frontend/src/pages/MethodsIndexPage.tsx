@@ -24,6 +24,7 @@ import { levelOfTheoryPath } from "../domain/methodsLinks"
 import type { PageRequest } from "../domain/paging"
 import { words } from "../domain/provenanceFormat"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { TableScroll } from "../components/TableScroll"
 
 type LoadState<T> = { status: "loading" } | { status: "error" } | { status: "ready"; data: T }
 
@@ -198,7 +199,7 @@ function LevelOfTheoryTable({ state, filter }: { state: LoadState<{ records: Lev
     }
     if (state.data.records.length === 0) return <p className="empty-projection">No levels of theory have been deposited in this archive yet.</p>
     return (
-        <div className="table-scroll">
+        <TableScroll label="Levels of theory">
             <table className="data-table" aria-label="Levels of theory">
                 <thead>
                     <tr>
@@ -228,7 +229,7 @@ function LevelOfTheoryTable({ state, filter }: { state: LoadState<{ records: Lev
                     ))}
                 </tbody>
             </table>
-        </div>
+        </TableScroll>
     )
 }
 
@@ -246,7 +247,7 @@ function CatalogueTable({ state, label, familyHeading, emptyText }: {
     return (
         <>
             <OrderNote order="Listed by catalogue key." />
-            <div className="table-scroll">
+            <TableScroll label={label}>
                 <table className="data-table" aria-label={label}>
                     <thead>
                         <tr>
@@ -269,7 +270,7 @@ function CatalogueTable({ state, label, familyHeading, emptyText }: {
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </>
     )
 }
@@ -303,7 +304,7 @@ function VocabTable({ state, nameLabel, emptyText }: { state: LoadState<VocabEnt
     const rows = state.data
     if (rows.length === 0) return <p className="empty-projection">{emptyText}</p>
     return (
-        <div className="table-scroll">
+        <TableScroll label={nameLabel}>
             <table className="data-table" aria-label={nameLabel}>
                 <thead>
                     <tr>
@@ -320,6 +321,6 @@ function VocabTable({ state, nameLabel, emptyText }: { state: LoadState<VocabEnt
                     ))}
                 </tbody>
             </table>
-        </div>
+        </TableScroll>
     )
 }

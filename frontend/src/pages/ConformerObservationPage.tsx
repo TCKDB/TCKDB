@@ -30,6 +30,7 @@ import { observationLede } from "../domain/conformerLede"
 import { useConformerObservation } from "../hooks/useConformerObservation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { useSpeciesOptimisations, useSpeciesSinglePoints } from "../hooks/useSpeciesSinglePoints"
+import { TableScroll } from "../components/TableScroll"
 
 const statusLabel = (status: string) => status.replaceAll("_", " ")
 const isoDate = (value?: string | null) => (value ? value.slice(0, 10) : "not recorded")
@@ -284,7 +285,7 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
                         Review history
                     </SectionHeading>
                     {showReviewTable ? (
-                        <div className="table-scroll" tabIndex={0} role="region" aria-label="Table of review history">
+                        <TableScroll always label="Table of review history">
                             <table className="data-table" aria-label="Review history">
                                 <thead>
                                     <tr>
@@ -303,7 +304,7 @@ function ObservationDetail({ observation }: { observation: ConformerObservation 
                                     ))}
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
                     ) : (
                         <SectionEmptyMessage
                             availability={reviewAvailability === "populated" ? "empty" : reviewAvailability}

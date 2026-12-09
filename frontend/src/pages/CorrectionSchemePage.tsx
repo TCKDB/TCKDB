@@ -23,6 +23,7 @@ import { useCorrectionScheme } from "../hooks/useCorrectionScheme"
 import type { EnergyCorrectionSchemeRecord, EnergyCorrectionSchemeUsage } from "../api/methodsApi"
 import { LiteratureCitation } from "../components/LiteratureCitation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { TableScroll } from "../components/TableScroll"
 
 const CORRECTION_SCHEME_LEDE = ledeText`Parameters that adjust computed energies, and the records they were applied to.`
 
@@ -141,7 +142,7 @@ function UsageSection({ rows, available, total }: { rows: EnergyCorrectionScheme
                 Applications
             </SectionHeading>
             {available && rows.length > 0 ? (
-                <div className="table-scroll">
+                <TableScroll label="Applications of this correction scheme">
                     <table className="data-table" aria-label="Applications of this correction scheme">
                         <thead>
                             <tr>
@@ -166,7 +167,7 @@ function UsageSection({ rows, available, total }: { rows: EnergyCorrectionScheme
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : (
                 <p className="empty-projection">No applications of this scheme are recorded.</p>
             )}

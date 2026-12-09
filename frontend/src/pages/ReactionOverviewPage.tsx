@@ -34,6 +34,7 @@ import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationText } from "../domain/reactionEquation"
 import { ReactionFamilyValue } from "../components/ReactionFamilyValue"
+import { TableScroll } from "../components/TableScroll"
 
 
 /**
@@ -172,7 +173,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                     {kineticsTotal >= 2 && <p><Link className="compare-link" to={`/reactions/${reactionRef}/compare`}>Compare these values</Link></p>}
                     {pageStatus !== "ready" && <p className="note" role="status">{pageStatus === "loading" || pageStatus === "retrying" ? "Loading this page of entries…" : "This page of entries could not be loaded."}</p>}
                     {meta && <ListPager meta={meta} noun="reaction entry" nounPlural="reaction entries" onPage={onPage} label="Reaction entries paging" />}
-                    <div className="table-scroll">
+                    <TableScroll label="Reaction entries">
                         <table className="data-table reaction-entries-table" aria-label="Reaction entries">
                             <thead>
                                 <tr>
@@ -213,7 +214,7 @@ function ChooserDocument({ reactionRef, headerRecord, firstPageEntries, total, k
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 </section>
 
                 <section className="ledger-section" aria-labelledby="review-heading">

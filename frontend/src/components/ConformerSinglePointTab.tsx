@@ -16,6 +16,7 @@ import {
 import { softwareLabel } from "../domain/provenanceFormat"
 import { LevelLabel } from "./LevelLabel"
 import { SectionHeading } from "./PageSections"
+import { TableScroll } from "./TableScroll"
 
 type Calculation = NonNullable<NonNullable<ConformerProjection["observations"]>[number]["calculations"]>[number]
 
@@ -114,7 +115,7 @@ export function ConformerSinglePointTab({ conformer, spEnergies }: {
                             </button>
                         ))}
                     </fieldset>
-                    <div className="table-scroll table-scroll--compact">
+                    <TableScroll label="Single-point energies" className="table-scroll--compact">
                         <table className="data-table" aria-label="Single-point energies">
                             <thead>
                                 <tr>
@@ -164,7 +165,7 @@ export function ConformerSinglePointTab({ conformer, spEnergies }: {
                                 })}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 </>
             )}
         </section>

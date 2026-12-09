@@ -12,6 +12,7 @@ import { useAnnounce } from "../hooks/useAnnounce"
 import { useOverflows } from "../hooks/useOverflows"
 import { Disclosure } from "./Disclosure"
 import { QuantityValue, EVALUATED_NOTE } from "./QuantityValue"
+import { TableScroll } from "./TableScroll"
 
 const COLUMN_COUNT = 8
 const CELL_W = 72
@@ -293,7 +294,7 @@ export function NetworkKtpHeatmap({ networkRef, network, channels, states }: {
                 </figcaption>
             </figure>
             <Disclosure summary="Table of the same values, every record of this channel">
-                <div className="table-scroll ktp-table-scroll">
+                <TableScroll label="k at each pressure and temperature" className="ktp-table-scroll">
                     <table className="data-table ktp-table" aria-label="k at each pressure and temperature">
                         <caption className="t-preserve-case">k, every record of this channel</caption>
                         <thead>
@@ -324,7 +325,7 @@ export function NetworkKtpHeatmap({ networkRef, network, channels, states }: {
                             )))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
                 <p className="note">{EVALUATED_NOTE}</p>
             </Disclosure>
         </div>

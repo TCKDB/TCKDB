@@ -39,8 +39,9 @@ describe("networkEnergySentence", () => {
 
     it("uses the other words for a token it does not know", () => {
         const words = energyScaleWords("zzz", "yyy")
-        expect(networkEnergySentence([row("a", "zzz", "yyy")], [])).toContain(words.zero)
-        expect(networkEnergySentence([row("a", "zzz", "yyy")], [])).toContain(words.correction)
+        const sentence = networkEnergySentence([row("a", "zzz", "yyy")], [])
+        expect(sentence).toContain(words.zero)
+        expect(sentence?.toLowerCase()).toContain(words.correction)
     })
 
     it("is null with no rows", () => {

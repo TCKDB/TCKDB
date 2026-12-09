@@ -56,6 +56,7 @@ import { SectionErrorBoundary } from "./SectionErrorBoundary"
 import { SourceCalculationsTable } from "./SourceCalculationsTable"
 import { TorsionsTable } from "./StatmechTorsionsTable"
 import { SupersessionNotice } from "./SupersessionNotice"
+import { TableScroll } from "./TableScroll"
 
 /**
  * A record's own geometry/frequency/energy levels of theory: the server's
@@ -302,7 +303,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                 rowState={(record, data) => arrayRowState(record.available_sections.has_electronic_levels, data)}
             >
                 {(_record, rows) => (rows && rows.length > 0 ? (
-                    <div className="table-scroll table-scroll--compact">
+                    <TableScroll label="Electronic levels" className="table-scroll--compact">
                         <table className="data-table" aria-label="Electronic levels">
                             {/* `.t-preserve-case` keeps these symbols and units in their own case. */}
                             <thead><tr><th scope="col">Level</th><th className="t-preserve-case" scope="col">Energy (cm⁻¹)</th><th scope="col">Degeneracy</th></tr></thead>
@@ -316,7 +317,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 ) : <p className="empty-projection">The archive returned no electronic-level rows.</p>)}
             </StatmechLazySection>
 
@@ -903,7 +904,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
     return (
         <section aria-labelledby={headingId}>
             <h4 className="model-block-heading" id={headingId}>Records in this group</h4>
-            <div className="table-scroll table-scroll--compact">
+            <TableScroll label="Records sharing these identical values" className="table-scroll--compact">
                 {/* "Record software" and "Workflow tool" sit in a second row per
                     record (spanning the remaining columns, same `.note` weight
                     as every other secondary provenance line on this page) rather
@@ -954,7 +955,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
                         })}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </section>
     )
 }
@@ -1272,7 +1273,7 @@ function ConformerAndReviewSection({ records, conformersState, reviewState, onOp
                 {status.status === "ready" && "Conformer context & review history loaded."}
             </p>
             {status.status === "ready" && (
-                <div className="table-scroll table-scroll--compact">
+                <TableScroll label="Conformer context and review history" className="table-scroll--compact">
                     <table className="data-table" aria-label="Conformer context and review history">
                         <thead>
                             <tr>
@@ -1317,7 +1318,7 @@ function ConformerAndReviewSection({ records, conformersState, reviewState, onOp
                             })}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             )}
         </Disclosure>
     )

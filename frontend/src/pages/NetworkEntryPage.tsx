@@ -31,11 +31,12 @@ import { CopyButton, RefsDisclosure, type RefEntry } from "../components/RefsDis
 import { ReviewNote } from "../components/ReviewNote"
 import { formatQuantity } from "../domain/quantityFormat"
 import { computeSpeciesEnergyCoverage, solveEnergySourceSentence, STATE_ENERGY_ORDER_NOTE } from "../domain/networkEnergyCoverage"
-import { networkLede, NETWORK_ENERGY_LEDE } from "../domain/networkLede"
+import { networkEnergySentence, networkLede } from "../domain/networkLede"
 import { reviewPillClass } from "../domain/reviewPillFormat"
 import { useScientificRecord } from "../hooks/useScientificRecord"
 import { LiteratureCitation } from "../components/LiteratureCitation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { TableScroll } from "../components/TableScroll"
 
 /**
  * `/networks/:networkRef` -- identity, the network map and energy levels with their tables, the k(T,P) heat map, reactions, energies,
@@ -95,6 +96,8 @@ function EntryDetail({ record }: { record: NetworkFullRecord }) {
             ? [{ label: "Workflow tool release", value: record.workflow_tool_release.workflow_tool_release_ref }]
             : []),
     ]
+
+    const energySentence = networkEnergySentence(record.stateEnergies, record.channelBarriers)
 
     const mapNodes = networkNodes({
         speciesEntryRefs: record.speciesEntryRefs,
@@ -183,7 +186,7 @@ function EntryDetail({ record }: { record: NetworkFullRecord }) {
 
                 <section className="ledger-section" aria-labelledby="energy-heading">
                     <SectionHeading id="energy-heading">Energies</SectionHeading>
-                    {((record.stateEnergies?.length ?? 0) > 0 || (record.channelBarriers?.length ?? 0) > 0) && <p className="t-body section-intro">{NETWORK_ENERGY_LEDE}</p>}
+                    {energySentence && <p className="t-body section-intro">{energySentence}</p>}
                     <Disclosure summary="Energy coverage">
                         <EnergyCoverageCard record={record} />
                     </Disclosure>
@@ -321,7 +324,7 @@ function solveSubject(solveRefs: readonly string[]): string {
 
 function solveEnergySentence(solveRefs: readonly string[], stateCovered: number, stateTotal: number, barrierCovered: number, channelTotal: number): string | null {
     if (stateCovered === 0 && barrierCovered === 0) return null
-    return `${solveSubject(solveRefs)} carries a relative electronic-only energy for ${stateCovered} of ${stateTotal} states and a forward and reverse barrier for ${barrierCovered} of ${channelTotal} channels.`
+    return `${solveSubject(solveRefs)} carries an energy for ${stateCovered} of ${stateTotal} states and a forward and reverse barrier for ${barrierCovered} of ${channelTotal} channels.`
 }
 
 /** The channel's 1-based position in the served list, as the map and the other tables number it. */
@@ -362,7 +365,7 @@ function EnergyCoverageCard({ record }: { record: NetworkFullRecord }) {
                         <>
                             <p className="t-heading-2" style={{ font: "var(--type-heading-2-font)", margin: "0 0 .5rem" }}>{`States — ${stateEnergies.length} of ${stateTotal}`}</p>
                             <p className="note state-energy-order-note">{STATE_ENERGY_ORDER_NOTE}</p>
-                            <div className="table-scroll">
+                            <TableScroll label="Solve-internal state energies">
                                 <table className="data-table" aria-label="Solve-internal state energies">
                                     <thead><tr><th scope="col">State</th><th scope="col">Relative energy</th><th scope="col">Source calculation</th></tr></thead>
                                     <tbody>
@@ -379,13 +382,13 @@ function EnergyCoverageCard({ record }: { record: NetworkFullRecord }) {
                                         ))}
                                     </tbody>
                                 </table>
-                            </div>
+                            </TableScroll>
                         </>
                     )}
                     {channelBarriers.length > 0 && (
                         <>
                             <p className="t-heading-2" style={{ font: "var(--type-heading-2-font)", margin: "1.1rem 0 .5rem" }}>{`Channel barriers — ${channelBarriers.length} of ${channelTotal}`}</p>
-                            <div className="table-scroll">
+                            <TableScroll label="Solve-internal channel barriers">
                                 <table className="data-table" aria-label="Solve-internal channel barriers">
                                     <thead><tr><th scope="col">Channel</th><th scope="col">Forward barrier</th><th scope="col">Reverse barrier</th><th scope="col">Source calculation</th></tr></thead>
                                     <tbody>
@@ -403,7 +406,7 @@ function EnergyCoverageCard({ record }: { record: NetworkFullRecord }) {
                                         ))}
                                     </tbody>
                                 </table>
-                            </div>
+                            </TableScroll>
                         </>
                     )}
                 </>
@@ -457,7 +460,7 @@ function ReactionsSection({ channels, reactionEntries, totalChannels }: {
             <p className="t-body section-intro">
                 {`${channelsWithReaction} of ${totalChannels} channels name a deposited reaction; ${barrierlessCount} are barrierless.${withoutReaction > 0 ? ` ${withoutReaction} name none.` : ""}`}
             </p>
-            <div className="table-scroll">
+            <TableScroll label="Reaction entries admitted to this network">
                 <table className="data-table" aria-label="Reaction entries admitted to this network">
                     <thead>
                         <tr>
@@ -494,7 +497,7 @@ function ReactionsSection({ channels, reactionEntries, totalChannels }: {
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </>
     )
 }

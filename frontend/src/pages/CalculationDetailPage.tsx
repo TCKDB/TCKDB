@@ -73,6 +73,7 @@ import { LiteratureCitation } from "../components/LiteratureCitation"
 import { PathSearchPath } from "../components/PathSearchPath"
 import { IrcPath, ScanPath } from "../components/PathCalculationSection"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { TableScroll } from "../components/TableScroll"
 
 // ---------------------------------------------------------------------------
 // Section-loading design:
@@ -766,7 +767,7 @@ function CompositeResultDetail({ composite, compositeScheme }: {
         <div className="composite-result">
             <h3 className="t-heading-2">Terms</h3>
             {terms.length > 0 ? (
-                <div className="table-scroll">
+                <TableScroll label="Recipe terms of this composite calculation">
                     <table className="data-table" aria-label="Recipe terms of this composite calculation">
                         <thead>
                             <tr><th scope="col">Term</th><th scope="col">Value (hartree)</th></tr>
@@ -780,7 +781,7 @@ function CompositeResultDetail({ composite, compositeScheme }: {
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : (
                 <p className="empty-projection">No term values are recorded for this calculation.</p>
             )}
@@ -789,7 +790,7 @@ function CompositeResultDetail({ composite, compositeScheme }: {
                 <>
                     <h3 className="t-heading-2">Inputs</h3>
                     {inputs.length > 0 ? (
-                        <div className="table-scroll">
+                        <TableScroll label="Calculations this composite is built from">
                             <table className="data-table" aria-label="Calculations this composite is built from">
                                 <thead>
                                     <tr>
@@ -812,7 +813,7 @@ function CompositeResultDetail({ composite, compositeScheme }: {
                                     ))}
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
                     ) : (
                         <p className="empty-projection">No input calculations are recorded for this composite.</p>
                     )}
@@ -1082,7 +1083,7 @@ function ReviewHistorySection({ entries, availability }: {
                 the call site too so this file has no dead prop left over. */}
             <SectionHeading id="review-heading">Review history</SectionHeading>
             {availability === "populated" && !neverReviewed ? (
-                <div className="table-scroll">
+                <TableScroll label="Review history">
                     <table className="data-table" aria-label="Review history">
                         <thead>
                             <tr>
@@ -1101,7 +1102,7 @@ function ReviewHistorySection({ entries, availability }: {
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : availability === "populated" ? (
                 <p className="empty-projection">Not yet reviewed.</p>
             ) : (
@@ -1291,7 +1292,7 @@ function EnergyCorrectionsSection({ calculationRef, available }: { calculationRe
     return (
         <LazySection id="section-energy-corrections" heading="Energy corrections" available={available} state={state} onOpen={open}>
             {(rows) => (rows?.length ? (
-                <div className="table-scroll">
+                <TableScroll label="Applied energy corrections">
                     <table className="data-table" aria-label="Applied energy corrections">
                         <thead>
                             <tr>
@@ -1322,7 +1323,7 @@ function EnergyCorrectionsSection({ calculationRef, available }: { calculationRe
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : <p className="empty-projection">The archive returned no correction rows.</p>)}
         </LazySection>
     )
@@ -1453,7 +1454,7 @@ function ParametersSection({ calculationRef, available }: { calculationRef: stri
                     <>
                         <EffectiveSettingsSummary settings={section?.effectiveSettings ?? null} />
                         {rows?.length ? (
-                            <div className="table-scroll">
+                            <TableScroll label="Parsed execution parameters">
                                 <table className="data-table" aria-label="Parsed execution parameters">
                                     <thead><tr><th scope="col">Key</th><th scope="col">Value</th><th scope="col">Statement</th></tr></thead>
                                     <tbody>
@@ -1480,7 +1481,7 @@ function ParametersSection({ calculationRef, available }: { calculationRef: stri
                                         })}
                                     </tbody>
                                 </table>
-                            </div>
+                            </TableScroll>
                         ) : <p className="empty-projection">The archive returned no parameter rows.</p>}
                     </>
                 )
@@ -1494,7 +1495,7 @@ function ConstraintsSection({ calculationRef, available, applicable }: { calcula
     return (
         <LazySection id="section-constraints" heading="Constraints" available={available} applicable={applicable} state={state} onOpen={open}>
             {(rows) => (rows?.length ? (
-                <div className="table-scroll">
+                <TableScroll label="Calculation constraints">
                     <table className="data-table" aria-label="Calculation constraints">
                         <thead><tr><th scope="col">Kind</th><th scope="col">Atoms</th><th scope="col">Target value</th></tr></thead>
                         <tbody>
@@ -1507,7 +1508,7 @@ function ConstraintsSection({ calculationRef, available, applicable }: { calcula
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : <p className="empty-projection">The archive returned no constraint rows.</p>)}
         </LazySection>
     )
@@ -1518,7 +1519,7 @@ function FreqModesSection({ calculationRef, available, applicable }: { calculati
     return (
         <LazySection id="section-vibrational-modes" heading="Vibrational modes" available={available} applicable={applicable} state={state} onOpen={open}>
             {(rows) => (rows?.length ? (
-                <div className="table-scroll">
+                <TableScroll label="Vibrational modes">
                     <table className="data-table" aria-label="Vibrational modes">
                         {/* `.t-preserve-case` keeps these symbols and units in their own case. */}
                         <thead><tr><th scope="col">Mode</th><th className="t-preserve-case" scope="col">Frequency (cm⁻¹)</th><th scope="col">Imaginary</th></tr></thead>
@@ -1532,7 +1533,7 @@ function FreqModesSection({ calculationRef, available, applicable }: { calculati
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : <p className="empty-projection">The archive returned no mode rows.</p>)}
         </LazySection>
     )
@@ -1553,7 +1554,7 @@ function ImaginaryModeProjectionsSection({ calculationRef, hessianAvailable, app
                             ["Linear molecule", boolLabel(projection.is_linear)],
                         ]} />
                         {modes.length > 0 && (
-                            <div className="table-scroll">
+                            <TableScroll label="Imaginary mode projections">
                                 <table className="data-table" aria-label="Imaginary mode projections">
                                     <thead>
                                         <tr>
@@ -1579,7 +1580,7 @@ function ImaginaryModeProjectionsSection({ calculationRef, hessianAvailable, app
                                         ))}
                                     </tbody>
                                 </table>
-                            </div>
+                            </TableScroll>
                         )}
                     </>
                 )
@@ -1593,7 +1594,7 @@ function ArtifactsSection({ calculationRef, available }: { calculationRef: strin
     return (
         <LazySection id="section-artifacts" heading="Artifacts" available={available} state={state} onOpen={open}>
             {(rows) => (rows?.length ? (
-                <div className="table-scroll">
+                <TableScroll label="Calculation artifacts">
                     <table className="data-table" aria-label="Calculation artifacts">
                         <thead>
                             <tr>
@@ -1624,7 +1625,7 @@ function ArtifactsSection({ calculationRef, available }: { calculationRef: strin
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : <p className="empty-projection">The archive returned no artifact rows.</p>)}
         </LazySection>
     )

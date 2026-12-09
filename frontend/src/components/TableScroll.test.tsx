@@ -10,7 +10,8 @@ afterEach(() => {
 
 function stubOverflow(scrollWidth: number, clientWidth: number) {
     class Observer {
-        constructor(private callback: () => void) {}
+        private callback: () => void
+        constructor(callback: () => void) { this.callback = callback }
         observe() { this.callback() }
         disconnect() {}
     }

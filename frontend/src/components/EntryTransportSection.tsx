@@ -37,6 +37,7 @@ import { SectionErrorBoundary } from "./SectionErrorBoundary"
 import { SourceCalculationsTable } from "./SourceCalculationsTable"
 import { SupersessionNotice } from "./SupersessionNotice"
 import { LiteratureCitation } from "./LiteratureCitation"
+import { TableScroll } from "./TableScroll"
 
 // ---------------------------------------------------------------------------
 // Same entry-scoped-LIST design as `EntryStatmechSection.tsx`, with only two
@@ -207,7 +208,7 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
                 rowState={(record, data) => arrayRowState(record.available_sections.has_review, data)}
             >
                 {(_record, rows) => (rows && rows.length > 0 ? (
-                    <div className="table-scroll table-scroll--compact">
+                    <TableScroll label="Review history" className="table-scroll--compact">
                         <table className="data-table" aria-label="Review history">
                             <thead><tr><th scope="col">Status</th><th scope="col">Reviewed at</th><th scope="col">Note</th></tr></thead>
                             <tbody>
@@ -220,7 +221,7 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 ) : <p className="empty-projection">The archive returned no review-history rows.</p>)}
             </TransportLazySection>
 

@@ -5,11 +5,12 @@ import { CHANNELS_TABLE_ID, channelRowId, STATES_TABLE_ID, stateRowId } from "..
 import { Disclosure } from "./Disclosure"
 import { RefsDisclosure } from "./RefsDisclosure"
 import { ReferenceChip } from "./ReferenceTier"
+import { TableScroll } from "./TableScroll"
 
 export function NetworkStatesTable({ states }: { states: NetworkState[] }) {
     return (
         <Disclosure summary="States" count={states.length} defaultOpen>
-            <div className="table-scroll">
+            <TableScroll label="States in this network">
                 <table className="data-table" id={STATES_TABLE_ID} aria-label="States in this network">
                     <thead>
                         <tr>
@@ -39,7 +40,7 @@ export function NetworkStatesTable({ states }: { states: NetworkState[] }) {
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </Disclosure>
     )
 }
@@ -49,7 +50,7 @@ export function NetworkChannelsTable({ channels, states }: { channels: NetworkCh
 
     return (
         <Disclosure summary="Channels" count={channels.length} defaultOpen>
-            <div className="table-scroll">
+            <TableScroll label="Channels in this network">
                 <table className="data-table" id={CHANNELS_TABLE_ID} aria-label="Channels in this network">
                     <thead>
                         <tr>
@@ -78,7 +79,7 @@ export function NetworkChannelsTable({ channels, states }: { channels: NetworkCh
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </Disclosure>
     )
 }
@@ -90,7 +91,7 @@ const rangeText = (min: number | null | undefined, max: number | null | undefine
 export function ReferenceSolvesTable({ solves, offset = 0 }: { solves: NetworkReferenceSolve[]; offset?: number }) {
     return (
         <>
-            <div className="table-scroll" tabIndex={0} role="region" aria-label="Reported network solves">
+            <TableScroll always label="Reported network solves">
                 <table className="data-table reference-table" aria-label="Reported network solves">
                     <thead>
                         <tr>
@@ -120,7 +121,7 @@ export function ReferenceSolvesTable({ solves, offset = 0 }: { solves: NetworkRe
                         })}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
             <RefsDisclosure refs={solves.map((item, index) => ({ label: `Reported solve ${offset + index + 1}`, value: item.network_solve.network_solve_ref }))} />
         </>
     )
@@ -130,7 +131,7 @@ export function ReferenceSolvesTable({ solves, offset = 0 }: { solves: NetworkRe
 export function ReferenceFitsTable({ fits, offset = 0 }: { fits: NetworkReferenceFit[]; offset?: number }) {
     return (
         <>
-            <div className="table-scroll" tabIndex={0} role="region" aria-label="Reported network fits">
+            <TableScroll always label="Reported network fits">
                 <table className="data-table reference-table" aria-label="Reported network fits">
                     <thead>
                         <tr>
@@ -156,7 +157,7 @@ export function ReferenceFitsTable({ fits, offset = 0 }: { fits: NetworkReferenc
                         })}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
             <RefsDisclosure refs={fits.flatMap((item, index) => [
                 { label: `Reported fit ${offset + index + 1}`, value: item.network_kinetics.network_kinetics_ref },
                 { label: `Solve of reported fit ${offset + index + 1}`, value: item.network_solve.network_solve_ref },

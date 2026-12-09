@@ -42,6 +42,7 @@ import { emptyDepositWarnings, warningsForRecord, type DepositWarnings } from ".
 import { SectionErrorBoundary } from "./SectionErrorBoundary"
 import { SupersessionNotice } from "./SupersessionNotice"
 import { ThermoCpChart } from "./ThermoCpChart"
+import { TableScroll } from "./TableScroll"
 
 // ---------------------------------------------------------------------------
 // The thermo/statmech/transport read surfaces are ENTRY-SCOPED LISTS
@@ -554,7 +555,7 @@ function IdenticalThermoGroupRefs({ records }: { records: ThermoRecord[] }) {
     return (
         <section aria-labelledby={headingId}>
             <h4 className="model-block-heading" id={headingId}>Records in this group</h4>
-            <div className="table-scroll table-scroll--compact">
+            <TableScroll label="Records sharing these identical values" className="table-scroll--compact">
                 <table className="data-table" aria-label="Records sharing these identical values">
                     <thead>
                         <tr>
@@ -595,7 +596,7 @@ function IdenticalThermoGroupRefs({ records }: { records: ThermoRecord[] }) {
                         })}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </section>
     )
 }
@@ -685,7 +686,7 @@ function NasaBlock({ nasa, thermoRef, idSuffix = "" }: { nasa: ThermoRecord["nas
                         <div><dt>T mid (K)</dt><dd><QuantityValue value={formatQuantity("thermo_temperature_k", nasa.t_mid, null)} /></dd></div>
                         <div><dt>T high (K)</dt><dd><QuantityValue value={formatQuantity("thermo_temperature_k", nasa.t_high, null)} /></dd></div>
                     </dl>
-                    <div className="table-scroll">
+                    <TableScroll label="NASA-7 coefficients">
                         <table className="data-table" aria-label="NASA-7 coefficients">
                             <thead>
                                 <tr>
@@ -711,7 +712,7 @@ function NasaBlock({ nasa, thermoRef, idSuffix = "" }: { nasa: ThermoRecord["nas
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 </>
             ) : <p className="empty-projection">No NASA-7 polynomial recorded for this record.</p>}
         </section>
@@ -723,7 +724,7 @@ function Nasa9Block({ nasa9, thermoRef, idSuffix = "" }: { nasa9: ThermoRecord["
         <section aria-labelledby={`nasa9-${thermoRef}${idSuffix}`}>
             <h4 className="model-block-heading" id={`nasa9-${thermoRef}${idSuffix}`}>NASA-9 polynomial</h4>
             {nasa9 && nasa9.length > 0 ? (
-                <div className="table-scroll">
+                <TableScroll label="NASA-9 intervals">
                     <table className="data-table" aria-label="NASA-9 intervals">
                         <thead>
                             <tr>
@@ -755,7 +756,7 @@ function Nasa9Block({ nasa9, thermoRef, idSuffix = "" }: { nasa9: ThermoRecord["
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : <p className="empty-projection">No NASA-9 polynomial recorded for this record.</p>}
         </section>
     )
@@ -795,7 +796,7 @@ function PointsBlock({ points, thermoRef, idSuffix = "" }: { points: ThermoRecor
             <h4 className="model-block-heading" id={`points-${thermoRef}${idSuffix}`}>Evaluated points</h4>
             {points && points.length > 0 ? (
                 <Disclosure summary={`${points.length} temperature point${points.length === 1 ? "" : "s"}`}>
-                    <div className="table-scroll table-scroll--compact">
+                    <TableScroll label="Evaluated thermo points" className="table-scroll--compact">
                         <table className="data-table" aria-label="Evaluated thermo points">
                             <thead>
                                 <tr>
@@ -819,7 +820,7 @@ function PointsBlock({ points, thermoRef, idSuffix = "" }: { points: ThermoRecor
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                     {points.some(pointRounded) && <p className="note">{ROUNDED_NOTE}</p>}
                 </Disclosure>
             ) : <p className="empty-projection">No evaluated points recorded for this record.</p>}
@@ -1046,7 +1047,7 @@ function GroupAdditivityBlock({ groupAdditivity, thermoRef, idSuffix = "" }: {
                 <div><dt>Scheme ref</dt><dd>{groupAdditivity.scheme_ref}</dd></div>
             </dl>
             {groupAdditivity.components && groupAdditivity.components.length > 0 && (
-                <div className="table-scroll table-scroll--compact">
+                <TableScroll label="Group-additivity components" className="table-scroll--compact">
                     <table className="data-table" aria-label="Group-additivity components">
                         <thead>
                             <tr>
@@ -1070,7 +1071,7 @@ function GroupAdditivityBlock({ groupAdditivity, thermoRef, idSuffix = "" }: {
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             )}
         </section>
     )
