@@ -241,7 +241,7 @@ def _restricted(
 
     Every root that exists is a key, with an empty set when none of its evidence ran in a restricted program.
     """
-    unknown = (set(kind for kind, _ in id_roots) | set(ref_roots)) - set(REF_TABLES)
+    unknown = ({kind for kind, _ in id_roots} | set(ref_roots)) - set(REF_TABLES)
     if unknown:
         raise ValueError(f"no licence walk for record kind {sorted(unknown)[0]!r}")
     params: dict[str, object] = {
