@@ -149,9 +149,10 @@ class _Edge:
 #: Every citation the walk follows. ``w.id`` is the id of the node being expanded. Review status is not read: a
 #: withheld calculation is still evidence the record rests on. A node's own software release is followed. The inputs
 #: of an assembled composite are followed because the composite's energy is arithmetic over theirs; a geometry is
-#: followed to the calculations that output it, a conformer group to its observations and an observation to the
-#: calculations it holds. Calculation dependency edges, the subject of a transition state statmech, a channel's
-#: microreactions and applied energy corrections are not cited evidence and are not followed.
+#: followed to the calculations that output it or wrote it as a scan, IRC or path-search point, a conformer group to
+#: its observations and an observation to the calculations it holds. Calculation dependency edges, the subject of a
+#: transition state statmech, a channel's microreactions and applied energy corrections are not cited evidence and
+#: are not followed.
 _EDGES: tuple[_Edge, ...] = (
     *(
         _Edge(kind, SOFTWARE_RELEASE, "software_release_id", table, "id = w.id")
@@ -164,7 +165,10 @@ _EDGES: tuple[_Edge, ...] = (
             (NETWORK_SOLVE, "network_solve"),
         )
     ),
-    _Edge(GEOMETRY, CALCULATION, "calculation_id", "calculation_output_geometry", "geometry_id = w.id"),
+    *(
+        _Edge(GEOMETRY, CALCULATION, "calculation_id", table, "geometry_id = w.id")
+        for table in ("calculation_output_geometry", "calc_scan_point", "calc_irc_point", "calc_path_search_point")
+    ),
     _Edge(CONFORMER_GROUP, CONFORMER_OBSERVATION, "id", "conformer_observation", "conformer_group_id = w.id"),
     _Edge(CONFORMER_OBSERVATION, CALCULATION, "id", "calculation", "conformer_observation_id = w.id"),
     _Edge(THERMO, CALCULATION, "calculation_id", "thermo_source_calculation", "thermo_id = w.id"),
