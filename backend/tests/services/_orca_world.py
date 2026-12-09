@@ -16,7 +16,12 @@ from uuid import uuid4
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.db.models.calculation import CalculationCompositeInput
+from app.db.models.calculation import (
+    CalculationCompositeInput,
+    CalculationIRCPoint,
+    CalculationPathSearchPoint,
+    CalculationScanPoint,
+)
 from app.db.models.common import (
     CalculationType,
     CompositeInputSlot,
@@ -594,6 +599,34 @@ def geometry_output(w: World) -> Root:
     return "geometry", geometry.id
 
 
+def scan_point_geometry(w: World) -> Root:
+    """A geometry the world's program wrote only as a scan point: no output-geometry row names it."""
+    geometry = make_geometry(w.session)
+    w.session.add(CalculationScanPoint(calculation_id=w.calc(type=CalculationType.scan).id, point_index=1, geometry_id=geometry.id))
+    w.session.flush()
+    return "geometry", geometry.id
+
+
+def irc_point_geometry(w: World) -> Root:
+    geometry = make_geometry(w.session)
+    w.session.add(
+        CalculationIRCPoint(calculation_id=w.calc(on="ts", type=CalculationType.irc).id, point_index=1, geometry_id=geometry.id)
+    )
+    w.session.flush()
+    return "geometry", geometry.id
+
+
+def path_search_point_geometry(w: World) -> Root:
+    geometry = make_geometry(w.session)
+    w.session.add(
+        CalculationPathSearchPoint(
+            calculation_id=w.calc(on="ts", type=CalculationType.path_search).id, point_index=0, geometry_id=geometry.id
+        )
+    )
+    w.session.flush()
+    return "geometry", geometry.id
+
+
 def conformer_in_world(w: World):
     """A conformer group with one observation and a calculation in the world's program held by that observation."""
     group = make_conformer_group(w.session, w.species_entry)
@@ -651,6 +684,9 @@ PLANTERS: dict[str, Callable[[World], Root]] = {
     "thermo_via_statmech_own_release": thermo_via_statmech_own_release,
     "calculation_composite_input": calculation_composite_input,
     "geometry_output": geometry_output,
+    "scan_point_geometry": scan_point_geometry,
+    "irc_point_geometry": irc_point_geometry,
+    "path_search_point_geometry": path_search_point_geometry,
     "conformer_group_calculation": conformer_group_calculation,
     "conformer_observation_calculation": conformer_observation_calculation,
 }

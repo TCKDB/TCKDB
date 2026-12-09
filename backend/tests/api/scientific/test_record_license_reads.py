@@ -110,6 +110,18 @@ def test_geometry_detail_carries_license_block(client, db_session, program, bloc
     assert _notices(body) == (NOTICES if program == "ORCA" else None)
 
 
+@pytest.mark.parametrize("planter", ["scan_point_geometry", "irc_point_geometry", "path_search_point_geometry"])
+@pytest.mark.parametrize(("program", "block"), [("ORCA", ORCA_BLOCK), ("Gaussian", PLAIN_BLOCK)])
+def test_a_point_geometry_carries_the_licence_of_the_calculation_that_wrote_it(client, db_session, planter, program, block):
+    """A geometry written only as a scan, IRC or path-search point has no output-geometry row."""
+    from app.db.models.geometry import Geometry
+
+    _, geometry_id = PLANTERS[planter](make_world(db_session, program))
+    resp = client.get(f"{BASE}/geometries/{db_session.get(Geometry, geometry_id).public_ref}")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["license"] == block
+
+
 def test_a_geometry_only_consumed_by_orca_reads_the_default(client, db_session):
     """An input geometry is not a produced one: only an output geometry makes the calculation a producer."""
     world = make_world(db_session, "ORCA")
