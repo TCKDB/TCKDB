@@ -42,9 +42,9 @@ FORMATS.register(DATASET_RELEASE, 3, VersionRef(name=DATASET_RELEASE, version=3)
 # Version 3: a reaction record carries no ``reversible``; each kinetics record states its own.
 # Version 4: each record states the ``license`` it is shared under, and the document holds the notice text of any
 # licence that cites one. Earlier versions are not kept.
-for _name in (EXPORT, ML_EXPORT):
-    FORMATS.register(_name, 4, VersionRef(name=_name, version=4), current=True)
-del _name
+# Version 5 of the export: a mechanism package's manifest maps each record ref to its licence identifier.
+FORMATS.register(EXPORT, 5, VersionRef(name=EXPORT, version=5), current=True)
+FORMATS.register(ML_EXPORT, 4, VersionRef(name=ML_EXPORT, version=4), current=True)
 FORMATS.validate()
 
 

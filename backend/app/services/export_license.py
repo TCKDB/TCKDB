@@ -21,13 +21,18 @@ class LicenseTally:
 
     def __init__(self, licenses: Iterable[RecordLicense] = ()) -> None:
         self._licenses: list[RecordLicense] = list(licenses)
+        self._by_ref: dict[str, str] = {}
 
-    def add(self, lic: RecordLicense | None) -> None:
-        """Count one record. A record with no stated licence reads the house default."""
-        self._licenses.append(lic if lic is not None else default_license())
+    def add(self, lic: RecordLicense | None, ref: str | None = None) -> None:
+        """Count one record, and map its public ``ref`` to its licence. A record with no stated licence reads the house default."""
+        lic = lic if lic is not None else default_license()
+        self._licenses.append(lic)
+        if ref is not None:
+            self._by_ref[ref] = lic.identifier
 
     def extend(self, other: LicenseTally) -> None:
         self._licenses.extend(other._licenses)
+        self._by_ref.update(other._by_ref)
 
     @property
     def counts(self) -> dict[str, int]:
@@ -36,6 +41,11 @@ class LicenseTally:
     @property
     def notices(self) -> dict[str, str]:
         return notices_for(self._licenses)
+
+    @property
+    def by_ref(self) -> dict[str, str]:
+        """Record ref -> licence identifier, for every record added with a ref, in ref order."""
+        return dict(sorted(self._by_ref.items()))
 
 
 def marker(lic: RecordLicense | None) -> str:

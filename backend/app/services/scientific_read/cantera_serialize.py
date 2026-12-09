@@ -376,11 +376,12 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
 
     tally = LicenseTally()
     for sr in species:
-        tally.add(thermo[sr.species_entry.id].license)
+        tally.add(thermo[sr.species_entry.id].license, thermo[sr.species_entry.id].thermo.public_ref)
         if sr.species_entry.id in transports:
-            tally.add(transports[sr.species_entry.id].license)
+            written = transports[sr.species_entry.id]
+            tally.add(written.license, written.transport.public_ref)
     for rate in rates:
-        tally.add(rate.selected.license)
+        tally.add(rate.selected.license, rate.kinetics.public_ref)
 
     lines = [
         "generator: TCKDB",
@@ -432,6 +433,7 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
         species_entries=len(species),
         license_counts=tally.counts,
         license_notices=tally.notices,
+        licenses=tally.by_ref,
     )
 
 
