@@ -10,14 +10,15 @@ import { useParams } from "react-router-dom"
 import "../conformer-group.css"
 import "../record-identity-header.css"
 import type { NetworkChannel, NetworkFullRecord, ReactionEntryLite } from "../api/networkEntryApi"
-import { loadNetworkEntry } from "../api/networkEntryApi"
+import { loadNetworkEntry, loadNetworkFitsReference, loadNetworkFitsReferenceCount, loadNetworkSolvesReference } from "../api/networkEntryApi"
 import { Disclosure } from "../components/Disclosure"
 import { EvidenceChecklist } from "../components/EvidenceChecklist"
 import { QuantityValue } from "../components/QuantityValue"
 import { Lede } from "../components/Lede"
 import { NetworkKtpHeatmap } from "../components/NetworkKtpHeatmap"
 import { NetworkMap } from "../components/NetworkMap"
-import { NetworkChannelsTable, NetworkStatesTable } from "../components/NetworkTables"
+import { NetworkChannelsTable, NetworkStatesTable, ReferenceFitsTable, ReferenceSolvesTable } from "../components/NetworkTables"
+import { ReferenceTier } from "../components/ReferenceTier"
 import { ReviewChip } from "../components/ReviewChip"
 import { PageShell } from "../components/PageShell"
 import { DepositWarningsPanel } from "../components/DepositWarningsPanel"
@@ -178,6 +179,13 @@ function EntryDetail({ record }: { record: NetworkFullRecord }) {
                     </Disclosure>
                 </section>
 
+                {(record.referenceTier?.not_shown ?? 0) > 0 && (
+                    <section className="ledger-section" aria-labelledby="reference-heading">
+                        <SectionHeading id="reference-heading">Reported solves and fits</SectionHeading>
+                        <NetworkReferenceTier networkRef={network.network_ref} solvesTier={record.referenceTier} />
+                    </section>
+                )}
+
                 <section className="ledger-section" aria-labelledby="evidence-heading">
                     <SectionHeading id="evidence-heading">Evidence on this network</SectionHeading>
                     <EvidenceChecklist
@@ -255,6 +263,40 @@ function speciesThermoSentence(withThermo: number, total: number): string {
         return `Every one of the ${total} participant species entries carries a thermo (H298) record.`
     }
     return `${withThermo} of the ${total} participant species entries carry a thermo (H298) record.`
+}
+
+/**
+ * The solves and fits left out as reference tier, each with its own count line and block. A reference fit takes its tier
+ * from its solve, so the fits are counted (one small read) only when reference solves exist.
+ */
+function NetworkReferenceTier({ networkRef, solvesTier }: { networkRef: string; solvesTier: NetworkFullRecord["referenceTier"] }) {
+    const fitsCount = useScientificRecord(networkRef, loadNetworkFitsReferenceCount)
+    return (
+        <>
+            <ReferenceTier
+                section="solves"
+                label="Reference network solves"
+                tier={solvesTier}
+                listRef={networkRef}
+                load={loadNetworkSolvesReference}
+                itemsOf={(page) => page.reference_records ?? []}
+                noun="reported solve"
+            >
+                {(items) => <ReferenceSolvesTable solves={items} />}
+            </ReferenceTier>
+            <ReferenceTier
+                section="fits"
+                label="Reference network fits"
+                tier={fitsCount.status === "ready" ? fitsCount.record : null}
+                listRef={networkRef}
+                load={loadNetworkFitsReference}
+                itemsOf={(page) => page.reference_records ?? []}
+                noun="reported fit"
+            >
+                {(items) => <ReferenceFitsTable fits={items} />}
+            </ReferenceTier>
+        </>
+    )
 }
 
 /** Which solve the sentence about solve energies is about: the one solve, or the first of several (named, and not preferred). */

@@ -1,8 +1,8 @@
 import { z } from "zod"
 import { levelOfTheorySchema, productLevelsSchema } from "./scientificSchemas"
 import { roleCalculationSettingsSchema } from "./effectiveSettingsSchema"
-import { listRequestEchoSchema, paginationSchema } from "./listEnvelope"
-import { pageQuery, parsePagedRef, type PageRequest } from "../domain/paging"
+import { listRequestEchoSchema, paginationSchema, withReferenceList } from "./listEnvelope"
+import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery, type PageRequest } from "../domain/paging"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { pickDepositWarnings, depositWarningsEnvelopeSchema, type DepositWarnings } from "./depositWarningsSchema"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
@@ -282,7 +282,11 @@ export const statmechListResponseSchema = z.object({
     request: listRequestEchoSchema.optional(),
 }).passthrough()
 
+const statmechReferenceResponseSchema = withReferenceList(statmechListResponseSchema, statmechRecordSchema)
+
 export type StatmechRecord = z.infer<typeof statmechRecordSchema>
+export type StatmechReferenceResponse = z.infer<typeof statmechReferenceResponseSchema>
+export type StatmechReferenceRecord = NonNullable<StatmechReferenceResponse["reference_records"]>[number]
 export type StatmechSupersession = z.infer<typeof supersessionSchema>
 export type StatmechAvailableSections = z.infer<typeof availableSectionsSchema>
 export type StatmechListResponse = z.infer<typeof statmechListResponseSchema>
@@ -310,6 +314,21 @@ export async function loadEntryStatmech(
     const { ref, request } = parsePagedRef(entryRef)
     const payload = await requestScientificJson(buildEndpoint(ref, ["trust", "assessments"], request), signal, onRateLimited)
     return parseScientificResponse(statmechListResponseSchema, payload, "statmech")
+}
+
+/**
+ * One window of the entry's reference-tier statmech records (`include_reference=true`), with no include tokens: a
+ * reference item carries no trust or assessments. `entryRef` may be a paged ref naming the reference window.
+ */
+export async function loadEntryStatmechReference(
+    entryRef: string,
+    signal?: AbortSignal,
+    onRateLimited?: (retryAfterSeconds: number) => void,
+): Promise<StatmechReferenceResponse> {
+    const { ref, request } = parsePagedRef(entryRef)
+    const endpoint = `/api/v1/scientific/species-entries/${encodeURIComponent(ref)}/statmech?${referencePageQuery(request ?? firstPageRequest())}`
+    const payload = await requestScientificJson(endpoint, signal, onRateLimited)
+    return parseScientificResponse(statmechReferenceResponseSchema, payload, "statmech")
 }
 
 /**

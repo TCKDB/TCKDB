@@ -6,7 +6,8 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import "../design-system.css"
 import ReactionEntryPage from "./ReactionEntryPage"
-import { LocationProbe, recordRequests, referenceFacts, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
+import { LocationProbe } from "../test/LocationProbe"
+import { recordRequests, referenceFacts, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
 
 const ENTRY_REF = "rxe_test1"
 const FULL = `/api/v1/scientific/reaction-entries/${ENTRY_REF}/full`
@@ -163,7 +164,7 @@ describe("ReactionEntryPage reference kinetics", () => {
         const block = await referenceBlock()
         await within(block).findAllByRole("article")
         const list = container.querySelector(".kinetics-record-list") as HTMLElement
-        expect(list.querySelectorAll(".card")).toHaveLength(1)
+        expect(list.querySelectorAll(":scope > .card")).toHaveLength(1)
         expect(list.textContent).not.toContain("kin_ref_a")
         const section = await numbersSection()
         const outsideBlock = (section.textContent ?? "").replace(block.textContent ?? "", "")

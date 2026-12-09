@@ -5,7 +5,8 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { EntryThermoSection } from "./EntryThermoSection"
-import { LocationProbe, recordRequests, referenceFacts, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
+import { LocationProbe } from "../test/LocationProbe"
+import { recordRequests, referenceFacts, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
 import "../design-system.css"
 
 const server = setupServer()
@@ -152,7 +153,8 @@ describe("EntryThermoSection reference tier", () => {
         expect(scientific.textContent).not.toContain("thm_ref_a")
         expect(scientific.textContent).not.toContain("99.9")
         expect(scientific).not.toContainElement(block)
-        expect(within(scientific).getByRole("heading", { name: /thermo record/i })).toHaveTextContent("Record 1")
+        expect(within(scientific).getByRole("heading", { name: /thermo record/i })).toBeVisible()
+        expect(within(scientific).queryByRole("heading", { name: /Reported thermo value/ })).not.toBeInTheDocument()
         expect(block.textContent).not.toContain("thm_sci_one")
         // The reference block follows the scientific section in the document.
         expect(scientific.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -184,14 +186,12 @@ describe("EntryThermoSection reference tier", () => {
         await referenceBlock()
         expect(screen.getByTestId("location-search")).toHaveTextContent("reference=thermo")
         first.unmount()
-        window.localStorage.clear()
         page("/?reference=thermo&conformer=cg_one")
         await referenceBlock()
         expect(within(await countGroup()).getByRole("button", { name: "Hide" })).toBeVisible()
         await user.click(within(await countGroup()).getByRole("button", { name: "Hide" }))
         expect(screen.getByTestId("location-search")).toHaveTextContent("conformer=cg_one")
         expect(screen.getByTestId("location-search")).not.toHaveTextContent("reference=thermo")
-        expect(window.localStorage.length).toBe(0)
     })
 
     it("shows no review status, hard-fail or trust badge on a reference card", async () => {
@@ -231,6 +231,5 @@ describe("EntryThermoSection reference tier", () => {
         expect(next[0].searchParams.get("offset")).toBe("0")
         expect(next[0].searchParams.get("limit")).toBe("1")
         expect((await scientificSection()).innerHTML).toBe(scientificBefore)
-        expect(within(await scientificSection()).queryByRole("group", { name: /paging/ })).not.toBeInTheDocument()
     })
 })

@@ -21,8 +21,9 @@ import { ReviewChip } from "../components/ReviewChip"
 import { useReactionEntryNeighbours } from "../hooks/useNeighbours"
 import { reactionEntryLede } from "../domain/reactionLede"
 import { ReactionEquation } from "../components/ReactionEquation"
-import { ReactionKineticsSection, type KineticsEvidence } from "../components/ReactionKineticsSection"
-import { loadReactionEntryKineticsAssessments } from "../api/reactionKineticsApi"
+import { ReactionKineticsSection, ReferenceKineticsCard, type KineticsEvidence } from "../components/ReactionKineticsSection"
+import { ReferenceTier } from "../components/ReferenceTier"
+import { loadReactionEntryKineticsAssessments, loadReactionEntryKineticsReference } from "../api/reactionKineticsApi"
 import { ReactionTransitionStatesSection } from "../components/ReactionTransitionStatesSection"
 import { EvidenceChecklist } from "../components/EvidenceChecklist"
 import { PageShell } from "../components/PageShell"
@@ -288,6 +289,19 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
                         networksStatus={networksState.status === "ready" ? (networksState.networks.length ? "populated" : "empty") : "loading"}
                         networkRefs={networksState.status === "ready" ? networksState.networks.map((network) => network.network_ref) : undefined}
                     />
+                    <ReferenceTier
+                        section="kinetics"
+                        label="Reference kinetics records"
+                        tier={kineticsRead.status === "ready" ? kineticsRead.record.referenceTier : null}
+                        listRef={entry.reaction_entry_ref}
+                        load={loadReactionEntryKineticsReference}
+                        itemsOf={(page) => page.reference_records ?? []}
+                        noun="reported kinetics value"
+                    >
+                        {(items, offset) => items.map((item, index) => (
+                            <ReferenceKineticsCard key={item.kinetics_ref} record={item} position={offset + index + 1} participants={[...species.reactants, ...species.products]} />
+                        ))}
+                    </ReferenceTier>
                 </section>
 
                 <section className="ledger-section" aria-labelledby="ts-heading">

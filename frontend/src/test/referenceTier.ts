@@ -1,5 +1,4 @@
 import type { SetupServer } from "msw/node"
-import { useLocation } from "react-router-dom"
 
 /** `request.reference_tier` as the scientific list routes echo it. */
 export function referenceTierEcho(notShown: number, counted: "records" | "entries" = "records") {
@@ -31,10 +30,4 @@ export function referenceWindow(url: URL): { offset: number; limit: number } {
         offset: Number(url.searchParams.get("reference_offset") ?? 0),
         limit: Number(url.searchParams.get("reference_limit") ?? 50),
     }
-}
-
-/** Shows the router's current query string, so a test can read what a toggle wrote to the URL. */
-export function LocationProbe() {
-    const location = useLocation()
-    return <output data-testid="location-search">{location.search}</output>
 }

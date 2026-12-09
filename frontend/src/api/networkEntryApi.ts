@@ -4,6 +4,8 @@ import { recordReviewSchema, entryFacetFields } from "./scientificSchemas"
 import { loadEntryThermoPresence } from "./thermoApi"
 import { depositWarningsEnvelopeShape, emptyDepositWarnings, mergeDepositWarnings, pickDepositWarnings, type DepositWarnings } from "./depositWarningsSchema"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
+import { listRequestEchoSchema, paginationSchema, referenceTierOf, withReferenceList, type ReferenceTierEcho } from "./listEnvelope"
+import { firstPageRequest, parsePagedRef, referencePageQuery } from "../domain/paging"
 
 /**
  * `GET /scientific/networks/{ref}?include=states,channels,solves` --
@@ -169,6 +171,7 @@ const reviewStatusSummarySchema = z.object({
 
 const networkDetailResponseSchema = z.object({
     ...depositWarningsEnvelopeShape,
+    request: listRequestEchoSchema.optional(),
     review_summary: reviewStatusSummarySchema,
     record: z.object({
         network: networkCoreSchema,
@@ -249,6 +252,8 @@ export type NetworkStateEnergy = z.infer<typeof stateEnergySchema>
 export type NetworkChannelBarrier = z.infer<typeof channelBarrierSchema>
 
 export type NetworkFullRecord = {
+    /** How many reference-tier solves the read left out, or `null` when it made no statement. */
+    referenceTier: ReferenceTierEcho | null
     /** The network read's deposit warnings merged with the solve read's; empty when the solve is absent or unavailable. */
     depositWarnings: DepositWarnings
     network: z.infer<typeof networkCoreSchema>
@@ -368,6 +373,7 @@ export async function loadNetworkEntry(
     ])
 
     return {
+        referenceTier: referenceTierOf(detail),
         depositWarnings: mergeDepositWarnings(
             pickDepositWarnings(detail),
             solveDetail.status === "ok" ? pickDepositWarnings(solveDetail.detail) : emptyDepositWarnings(),
@@ -400,4 +406,80 @@ export async function loadNetworkTopology(ref: string, signal?: AbortSignal): Pr
     const payload = await requestScientificJson(`/api/v1/scientific/networks/${encodeURIComponent(ref)}?${query}`, signal)
     const { record } = parseScientificResponse(networkDetailResponseSchema, payload, "network")
     return { states: record.states ?? [], channels: record.channels ?? [] }
+}
+
+// ---------------------------------------------------------------------------
+// Reference-tier solves and fits: the composed read above counts reference solves only, so the two lists are read from
+// the search routes. A reference fit takes its tier from its solve.
+// ---------------------------------------------------------------------------
+
+const searchBaseSchema = z.object({
+    pagination: paginationSchema,
+    request: listRequestEchoSchema.optional(),
+}).passthrough()
+
+const referenceSolveSchema = z.object({
+    network_solve: z.object({
+        network_solve_ref: z.string(),
+        kind: z.string(),
+        me_method: z.string().nullish(),
+        interpolation_model: z.string().nullish(),
+        tmin_k: z.number().nullish(),
+        tmax_k: z.number().nullish(),
+        pmin_bar: z.number().nullish(),
+        pmax_bar: z.number().nullish(),
+    }).passthrough(),
+    evidence_summary: z.object({ kinetics_count: z.number().optional() }).passthrough().optional(),
+}).passthrough()
+
+const referenceFitSchema = z.object({
+    network_kinetics: z.object({
+        network_kinetics_ref: z.string(),
+        model_kind: z.string(),
+        tmin_k: z.number().nullish(),
+        tmax_k: z.number().nullish(),
+        pmin_bar: z.number().nullish(),
+        pmax_bar: z.number().nullish(),
+        chebyshev_shape: z.string().nullish(),
+    }).passthrough(),
+    network_solve: z.object({ network_solve_ref: z.string() }).passthrough(),
+}).passthrough()
+
+const referenceSolvesSchema = withReferenceList(searchBaseSchema, referenceSolveSchema)
+const referenceFitsSchema = withReferenceList(searchBaseSchema, referenceFitSchema)
+
+export type NetworkReferenceSolvesResponse = z.infer<typeof referenceSolvesSchema>
+export type NetworkReferenceSolve = NonNullable<NetworkReferenceSolvesResponse["reference_records"]>[number]
+export type NetworkReferenceFitsResponse = z.infer<typeof referenceFitsSchema>
+export type NetworkReferenceFit = NonNullable<NetworkReferenceFitsResponse["reference_records"]>[number]
+
+const searchPath = (route: string, networkRef: string, query: URLSearchParams) => {
+    query.set("network_ref", networkRef)
+    return `/api/v1/scientific/${route}/search?${query}`
+}
+
+/** One window of the network's reference-tier solves. `ref` may be a paged ref naming the reference window. */
+export async function loadNetworkSolvesReference(
+    ref: string, signal?: AbortSignal, onRateLimited?: (retryAfterSeconds: number) => void,
+): Promise<NetworkReferenceSolvesResponse> {
+    const { ref: networkRef, request } = parsePagedRef(ref)
+    const payload = await requestScientificJson(searchPath("network-solves", networkRef, referencePageQuery(request ?? firstPageRequest())), signal, onRateLimited)
+    return parseScientificResponse(referenceSolvesSchema, payload, "network solves")
+}
+
+/** One window of the network's reference-tier fits. `ref` may be a paged ref naming the reference window. */
+export async function loadNetworkFitsReference(
+    ref: string, signal?: AbortSignal, onRateLimited?: (retryAfterSeconds: number) => void,
+): Promise<NetworkReferenceFitsResponse> {
+    const { ref: networkRef, request } = parsePagedRef(ref)
+    const payload = await requestScientificJson(searchPath("network-kinetics", networkRef, referencePageQuery(request ?? firstPageRequest())), signal, onRateLimited)
+    return parseScientificResponse(referenceFitsSchema, payload, "network fits")
+}
+
+/** How many reference-tier fits the network has, from the smallest fits read; `null` when the read makes no statement. */
+export async function loadNetworkFitsReferenceCount(
+    networkRef: string, signal?: AbortSignal, onRateLimited?: (retryAfterSeconds: number) => void,
+): Promise<ReferenceTierEcho | null> {
+    const payload = await requestScientificJson(searchPath("network-kinetics", networkRef, new URLSearchParams({ limit: "1" })), signal, onRateLimited)
+    return referenceTierOf(parseScientificResponse(searchBaseSchema, payload, "network fits"))
 }

@@ -9,7 +9,7 @@ import { calculationWords, conformerGroupWords, recordWords } from "../domain/re
 import "../conformer-group.css"
 import "../entry-science.css"
 import type { ConformerProjection } from "../api/speciesEntryApi"
-import type { ThermoListResponse, ThermoRecord } from "../api/thermoApi"
+import { loadEntryThermoReference, type ThermoListResponse, type ThermoRecord } from "../api/thermoApi"
 import { conformerLabel, partitionByConformerLink, thermoConformerGroupRef } from "../domain/conformerEvidence"
 import { groupByFingerprint, thermoRecordFingerprint } from "../domain/identicalRecordGroups"
 import {
@@ -22,7 +22,7 @@ import { formatQuantity } from "../domain/quantityFormat"
 import { useEntryThermo } from "../hooks/useEntryThermo"
 import { everyOrThisPage, isPartialWindow } from "../domain/paging"
 import { ListPager } from "./ListPager"
-import type { ListMeta } from "../api/listEnvelope"
+import { referenceTierOf, type ListMeta } from "../api/listEnvelope"
 import type { PageRequest } from "../domain/paging"
 import { useRegisteredSection } from "../hooks/usePageSections"
 import { ConformerAttributionGroups } from "./ConformerAttributionGroups"
@@ -34,6 +34,7 @@ import { SettingsBehindValue, SettingsLegend } from "./EffectiveSettings"
 import { ProductLevelsFact, ProductLevelsTableCells, ProductLevelsTableHead } from "./ProductLevels"
 import { QuantityValue, ROUNDED_NOTE } from "./QuantityValue"
 import { RecordStatus } from "./RecordStatus"
+import { ReferenceCard, ReferenceTier } from "./ReferenceTier"
 import { DepositWarningsPanel } from "./DepositWarningsPanel"
 import { HardFailFlag } from "./TrustAssessment"
 import { RecordEvidenceBlocks } from "./RecordEvidenceBlocks"
@@ -90,7 +91,7 @@ export function EntryThermoSection({ entryRef, conformer, conformers }: {
                     </section>
                 )}
             >
-                <ThermoList response={state.record} meta={meta} onPage={goTo} linkedNote={linkedNote} conformer={conformer} conformers={conformers ?? []} />
+                <ThermoList entryRef={entryRef} response={state.record} meta={meta} onPage={goTo} linkedNote={linkedNote} conformer={conformer} conformers={conformers ?? []} />
             </SectionErrorBoundary>
         )
     }
@@ -209,7 +210,8 @@ function makeThermoGroupedRenderer(sectionLabels: Map<string, string>) {
     }
 }
 
-function ThermoList({ response, meta, onPage, linkedNote, conformer, conformers }: {
+function ThermoList({ entryRef, response, meta, onPage, linkedNote, conformer, conformers }: {
+    entryRef: string
     linkedNote: string | null
     response: ThermoListResponse
     meta: ListMeta | null
@@ -296,8 +298,30 @@ function ThermoList({ response, meta, onPage, linkedNote, conformer, conformers 
                 headingId="thermo-deposit-warnings"
             />
         </section>
+        <ThermoReferenceTier entryRef={entryRef} response={response} />
         </ThermoWarningsContext.Provider>
         </RecordNumbersProvider>
+    )
+}
+
+/** The reference-tier thermo records, in a block of their own below the scientific records; never numbered, charted or listed with them. */
+function ThermoReferenceTier({ entryRef, response }: { entryRef: string; response: ThermoListResponse }) {
+    return (
+        <ReferenceTier
+            section="thermo"
+            label="Reference thermo records"
+            tier={referenceTierOf(response)}
+            listRef={entryRef}
+            load={loadEntryThermoReference}
+            itemsOf={(page) => page.reference_records ?? []}
+            noun="reported thermo value"
+        >
+            {(items, offset) => items.map((item, index) => (
+                <ReferenceCard key={item.thermo_ref} id={`thermo-reported-${item.thermo_ref}`} heading={`Reported thermo value ${offset + index + 1}`} facts={item}>
+                    <ThermoRecordBody record={item} reference />
+                </ReferenceCard>
+            ))}
+        </ReferenceTier>
     )
 }
 
@@ -354,10 +378,12 @@ function ThermoRecordCard({ record, sectionLabel }: { record: ThermoRecord; sect
  * `IdenticalThermoGroupRefs`, which lists every member's provenance
  * per-ref instead). Every other caller shows it, unchanged.
  */
-function ThermoRecordBody({ record, idSuffix = "", showProvenance = true }: {
+function ThermoRecordBody({ record, idSuffix = "", showProvenance = true, reference = false }: {
     record: ThermoRecord
     idSuffix?: string
     showProvenance?: boolean
+    /** A reference-tier record: no trust, reproducibility or warnings block, which would imply scientific standing. */
+    reference?: boolean
 }) {
     return (
         <>
@@ -382,7 +408,7 @@ function ThermoRecordBody({ record, idSuffix = "", showProvenance = true }: {
             <EvidenceCompletenessBlock completeness={record.evidence_completeness ?? null} thermoRef={record.thermo_ref} idSuffix={idSuffix} />
             {/* Trust, reproducibility and warnings are this record's own; the group's shared body leaves them to
                 each individual card below. */}
-            {showProvenance && <ThermoRecordEvidence record={record} idSuffix={idSuffix} />}
+            {showProvenance && !reference && <ThermoRecordEvidence record={record} idSuffix={idSuffix} />}
             {showProvenance && (
                 <ProvenanceBlock
                     provenance={record.provenance ?? null}

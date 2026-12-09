@@ -3,6 +3,7 @@ import type { ReactionBrowseRecord } from "../api/browseApi"
 import { equationText, WRITTEN_OPPOSITE_NOTE, type EquationParticipantInput } from "../domain/reactionEquation"
 import { ReactionEquation } from "./ReactionEquation"
 import { ReactionFamilyValue } from "./ReactionFamilyValue"
+import { ReferenceChip } from "./ReferenceTier"
 
 function token(value: string) {
     return value.replaceAll("_", " ")
@@ -89,7 +90,7 @@ function toEquationParticipants(participants: ReactionBrowseRecord["reactants"])
  * whose entry is written the other way round from the query says so in a plain note; `as_queried`, `symmetric` and
  * an absent value say nothing.
  */
-export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) {
+export function ReactionBrowseRow({ record, reference = false }: { record: ReactionBrowseRecord; reference?: boolean }) {
     const target = `/reactions/${record.reaction_ref}`
     const entryTarget = `/reaction-entries/${record.reaction_entry_ref}`
     const reviewStatusText = token(record.review.status)
@@ -116,13 +117,24 @@ export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) 
                         same rendered-equation string its Link displays;
                         there is no equivalent here, so there is no
                         aria-label override. */}
-                    <Link className="browse-row-title" to={target}>
-                        <ReactionEquation
-                            linkParticipants={false}
-                            products={toEquationParticipants(record.products)}
-                            reactants={toEquationParticipants(record.reactants)}
-                        />
-                    </Link>
+                    {/* A reference-only reaction has no scientific overview, so its equation is not a link: the entry link below is. */}
+                    {reference ? (
+                        <span className="browse-row-title">
+                            <ReactionEquation
+                                linkParticipants={false}
+                                products={toEquationParticipants(record.products)}
+                                reactants={toEquationParticipants(record.reactants)}
+                            />
+                        </span>
+                    ) : (
+                        <Link className="browse-row-title" to={target}>
+                            <ReactionEquation
+                                linkParticipants={false}
+                                products={toEquationParticipants(record.products)}
+                                reactants={toEquationParticipants(record.reactants)}
+                            />
+                        </Link>
+                    )}
                 </p>
                 <span className="browse-row-meta">
                     <ReactionFamilyValue family={record.family} depositorSupplied={record.depositor_supplied} prefix="Family" absent="family not recorded" />
@@ -130,9 +142,12 @@ export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) 
             </div>
             <ul className="browse-row-entries">
                 <li className="browse-entry-chip">
-                    <span className="value-pill value-pill--muted browse-entry-review">{reviewStatusText}</span>
+                    {reference
+                        ? <ReferenceChip />
+                        : <span className="value-pill value-pill--muted browse-entry-review">{reviewStatusText}</span>}
                 </li>
-                <li className="browse-entry-chip">
+                {/* The availability facts count scientific records only, so on a reference row "no kinetics deposited" would be false. */}
+                {!reference && <li className="browse-entry-chip">
                     {/* Two per-record availability facts, one pill each -- never
                         "none exist", since these describe THIS entry's own
                         deposited evidence, not the archive as a whole. A muted
@@ -144,7 +159,7 @@ export function ReactionBrowseRow({ record }: { record: ReactionBrowseRecord }) 
                     <span className={record.availability.has_transition_state ? "value-pill" : "value-pill value-pill--muted"}>
                         {record.availability.has_transition_state ? "has transition state" : "no transition state deposited"}
                     </span>
-                </li>
+                </li>}
             </ul>
             <p className="browse-row-footer">
                 {writtenOpposite && (

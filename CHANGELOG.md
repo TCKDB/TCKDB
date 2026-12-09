@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Web UI: reference records behind a Show toggle (Unreleased)
+
+- Each product section (entry thermo, statmech and transport; reaction kinetics; network solves and fits) and the species and reaction browse pages show "N reference records not shown" (or "entries") with a Show / Hide button. Show loads the reference list with `include_reference=true` into a separate block, "Reported values (not TCKDB scientific record)" ("Reported-only entries" on browse), paged on its own `reference_offset` / `reference_limit`.
+- Reference items carry a Reference tag, a fixed-label "Reported as" and the evidence basis, and never a review or trust badge. They are never listed, charted or numbered with the scientific records, and the compare pages never request them.
+- The open state of a section is kept in the URL as `?reference=<section>`.
+- No migration and no new environment variable. Frontend only.
+
 ## Reference-tier records are listed apart under include_reference (Unreleased)
 
 - With `include_reference=true`, every scientific list of product records (entry and search lists of thermo, statmech, transport, kinetics, network solves and network kinetics, the analytics reads, and a paper's records) returns a second list, `reference_records`, with its own `reference_pagination`. It is never merged into `records`, never ranked with it, and pages by `reference_offset`, `reference_limit` and `reference_cursor` (a cursor belongs to its own list). The paging parameters are refused (422 `reference_paging_requires_include_reference`) without the switch. Each item is the route's record plus `tier`, `reported_as` (the record's stored origin label) and `evidence_basis` (the stored basis; `none` for a record with no review row). Reads of the stored basis are therefore no longer limited to submissions.

@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom"
-import type { NetworkChannel, NetworkState } from "../api/networkEntryApi"
+import type { NetworkChannel, NetworkReferenceFit, NetworkReferenceSolve, NetworkState } from "../api/networkEntryApi"
+import { modelKindLabel } from "../domain/networkKtpChartLayout"
 import { channelRowId, stateRowId } from "../domain/networkMap"
 import { Disclosure } from "./Disclosure"
+import { ReferenceChip } from "./ReferenceTier"
 
 export function NetworkStatesTable({ states }: { states: NetworkState[] }) {
     return (
@@ -77,5 +79,78 @@ export function NetworkChannelsTable({ channels, states }: { channels: NetworkCh
                 </table>
             </div>
         </Disclosure>
+    )
+}
+
+const rangeText = (min: number | null | undefined, max: number | null | undefined, unit: string) =>
+    min != null && max != null ? `${min}–${max} ${unit}` : "not recorded"
+
+/** The network's reference-tier solves, each tagged as reported and carrying no review status. */
+export function ReferenceSolvesTable({ solves }: { solves: NetworkReferenceSolve[] }) {
+    return (
+        <div className="table-scroll">
+            <table className="data-table" aria-label="Reported network solves">
+                <thead>
+                    <tr>
+                        <th scope="col">Solve</th>
+                        <th scope="col">Tier</th>
+                        <th scope="col">ME method</th>
+                        <th scope="col">Interpolation model</th>
+                        <th scope="col">Temperature</th>
+                        <th scope="col">Pressure</th>
+                        <th scope="col">Fits</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {solves.map((item) => {
+                        const solve = item.network_solve
+                        return (
+                            <tr key={solve.network_solve_ref}>
+                                <td data-label="Solve"><code className="data">{solve.network_solve_ref}</code></td>
+                                <td data-label="Tier"><ReferenceChip reportedAs={item.reported_as} evidenceBasis={item.evidence_basis} /></td>
+                                <td data-label="ME method">{solve.me_method ?? "not recorded"}</td>
+                                <td data-label="Interpolation model">{solve.interpolation_model ?? "not recorded"}</td>
+                                <td data-label="Temperature"><code className="data">{rangeText(solve.tmin_k, solve.tmax_k, "K")}</code></td>
+                                <td data-label="Pressure"><code className="data">{rangeText(solve.pmin_bar, solve.pmax_bar, "bar")}</code></td>
+                                <td data-label="Fits">{item.evidence_summary?.kinetics_count ?? "not recorded"}</td>
+                            </tr>
+                        )
+                    })}
+                </tbody>
+            </table>
+        </div>
+    )
+}
+
+/** The network's reference-tier fits, each naming the (reference) solve it belongs to. */
+export function ReferenceFitsTable({ fits }: { fits: NetworkReferenceFit[] }) {
+    return (
+        <div className="table-scroll">
+            <table className="data-table" aria-label="Reported network fits">
+                <thead>
+                    <tr>
+                        <th scope="col">Model</th>
+                        <th scope="col">Tier</th>
+                        <th scope="col">Solve</th>
+                        <th scope="col">Temperature</th>
+                        <th scope="col">Pressure</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {fits.map((item) => {
+                        const fit = item.network_kinetics
+                        return (
+                            <tr key={fit.network_kinetics_ref}>
+                                <td data-label="Model">{modelKindLabel(fit.model_kind)}{fit.chebyshev_shape ? ` (${fit.chebyshev_shape})` : ""}</td>
+                                <td data-label="Tier"><ReferenceChip reportedAs={item.reported_as} evidenceBasis={item.evidence_basis} /></td>
+                                <td data-label="Solve"><code className="data">{item.network_solve.network_solve_ref}</code></td>
+                                <td data-label="Temperature"><code className="data">{rangeText(fit.tmin_k, fit.tmax_k, "K")}</code></td>
+                                <td data-label="Pressure"><code className="data">{rangeText(fit.pmin_bar, fit.pmax_bar, "bar")}</code></td>
+                            </tr>
+                        )
+                    })}
+                </tbody>
+            </table>
+        </div>
     )
 }

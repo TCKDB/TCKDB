@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import App from "../App"
-import { recordRequests, referenceFacts, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
+import { recordRequests, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
 
 const SPECIES = "/api/v1/scientific/species/browse"
 const REACTIONS = "/api/v1/scientific/reactions/browse"

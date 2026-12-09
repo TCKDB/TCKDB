@@ -37,6 +37,27 @@ export function pageQuery(request: PageRequest): URLSearchParams {
     return new URLSearchParams({ offset: String(request.offset), limit: String(request.limit) })
 }
 
+/**
+ * Query parameters for one window of a route's reference list: the switch, the window, and the smallest records page
+ * (the records part of the response is not read). The only place a reference `PageRequest` becomes wire text.
+ */
+export function referencePageQuery(request: PageRequest): URLSearchParams {
+    return new URLSearchParams({
+        include_reference: "true",
+        reference_offset: String(request.offset),
+        reference_limit: String(request.limit),
+        offset: "0",
+        limit: "1",
+    })
+}
+
+/** "3 reference records not shown" / "1 reference entry not shown", or `null` when nothing was left out. */
+export function countLineText(count: number, counted: "records" | "entries"): string | null {
+    if (count <= 0) return null
+    const noun = counted === "entries" ? (count === 1 ? "entry" : "entries") : (count === 1 ? "record" : "records")
+    return `${count} reference ${noun} not shown`
+}
+
 /** Cache key text for one entry's one page: `ref#offset:limit`. */
 export function pagedRef(ref: string, request: PageRequest): string {
     return `${ref}#${request.offset}:${request.limit}`

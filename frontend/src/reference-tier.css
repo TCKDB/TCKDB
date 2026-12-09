@@ -1,0 +1,76 @@
+/* The reference tier: a count line with a toggle, and the separate block it opens. */
+
+.reference-count {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .8rem;
+    margin: .8rem 0;
+}
+
+.reference-count p {
+    margin: 0;
+    color: var(--muted);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+}
+
+.reference-count button {
+    padding: .4rem .9rem;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+    cursor: pointer;
+}
+
+.reference-block {
+    min-width: 0;
+    margin: 1rem 0 1.5rem;
+    padding: var(--s-3) var(--s-4);
+    border: 1px dashed var(--control-border);
+    border-left: 4px solid var(--control-border);
+    border-radius: var(--radius);
+    background: var(--surface-sunken);
+}
+
+.reference-block > h3 {
+    margin: 0 0 var(--s-2);
+    overflow-wrap: anywhere;
+}
+
+.reference-block > p {
+    max-width: var(--measure-note);
+    margin: 0 0 var(--s-3);
+    color: var(--ink-2);
+}
+
+.reference-block .card {
+    background: var(--surface);
+}
+
+.reference-block .science-record {
+    margin-top: var(--s-4);
+}
+
+.reference-chip {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem .5rem;
+    color: var(--muted);
+    font: var(--type-ui-font);
+    letter-spacing: var(--type-ui-tracking);
+}
+
+.reference-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.reference-rows > li + li {
+    margin-top: var(--s-3);
+}

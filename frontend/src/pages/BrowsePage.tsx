@@ -14,9 +14,10 @@ import {
     isBrowseKind,
     seedFiltersFromUrl,
 } from "../api/browseApi"
-import type { BrowseFilters, BrowseKind } from "../api/browseApi"
+import { loadBrowseReference, referenceBrowseRef, type BrowseFilters, type BrowseKind, type BrowseResult } from "../api/browseApi"
 import { BrowseFilterForm } from "../components/BrowseFilterForm"
 import { PageShell } from "../components/PageShell"
+import { ReferenceTier } from "../components/ReferenceTier"
 import { ReactionBrowseRow } from "../components/ReactionBrowseRow"
 import { SpeciesBrowseRow } from "../components/SpeciesBrowseRow"
 import { TransitionStateBrowseRow } from "../components/TransitionStateBrowseRow"
@@ -157,6 +158,40 @@ export default function BrowsePage() {
     )
 }
 
+/**
+ * The reference-only entries the wall left out of this listing, with their own count line and block. Keyed on the kind
+ * and filters, so changing either closes the block and starts its next opening at the first window.
+ */
+function BrowseReference({ kind, filters, result }: { kind: BrowseKind; filters: BrowseFilters; result: BrowseResult }) {
+    const listRef = referenceBrowseRef(kind, filters)
+    return (
+        <ReferenceTier
+            key={listRef}
+            section="entries"
+            label="Reference entries"
+            tier={result.referenceTier}
+            listRef={listRef}
+            load={loadBrowseReference}
+            itemsOf={(page) => page.items}
+            noun="reported-only entry"
+            nounPlural="reported-only entries"
+            storage="local"
+            heading="Reported-only entries"
+            explanation={BROWSE_REFERENCE_EXPLANATION}
+        >
+            {(items) => (
+                <ul className="reference-rows">
+                    {items.map((item) => item.kind === "reaction"
+                        ? <ReactionBrowseRow key={item.record.reaction_entry_ref} record={item.record} reference />
+                        : <SpeciesBrowseRow key={item.record.species_ref} record={item.record} reference />)}
+                </ul>
+            )}
+        </ReferenceTier>
+    )
+}
+
+const BROWSE_REFERENCE_EXPLANATION = "These entries exist only for values deposited without a complete set of calculations with output files behind them. They are shown as reported."
+
 function BrowseResults({ kind, filters, offset, setOffset, state }: {
     kind: BrowseKind
     filters: BrowseFilters
@@ -222,6 +257,7 @@ function BrowseResults({ kind, filters, offset, setOffset, state }: {
                     <button disabled type="button">Next</button>
                 </div>
             )}
+            <BrowseReference kind={kind} filters={filters} result={result} />
         </>
     }
 
@@ -252,5 +288,6 @@ function BrowseResults({ kind, filters, offset, setOffset, state }: {
                 Next
             </button>
         </div>
+        <BrowseReference kind={kind} filters={filters} result={result} />
     </>
 }

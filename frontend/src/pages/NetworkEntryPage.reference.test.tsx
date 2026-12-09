@@ -6,7 +6,8 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import "../design-system.css"
 import NetworkEntryPage from "./NetworkEntryPage"
-import { LocationProbe, recordRequests, referenceFacts, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
+import { LocationProbe } from "../test/LocationProbe"
+import { recordRequests, referenceFacts, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
 
 const NETWORK_REF = "net_test1"
 const SOLVES = "/api/v1/scientific/network-solves/search"
@@ -176,7 +177,7 @@ describe("NetworkEntryPage reference solves and fits", () => {
         // The scientific solve stays where it was and the reference ones are not among the identity facts.
         expect(screen.getAllByText(/nsolve_sci_one/).length).toBeGreaterThan(0)
         expect(block.textContent).not.toContain("nsolve_sci_one")
-        const identity = screen.getByRole("heading", { name: "Pressure-dependent network" }).closest("section") as HTMLElement
+        const identity = screen.getByRole("heading", { name: "Pressure-dependent network" }).closest("header") as HTMLElement
         expect(identity.textContent).not.toContain("nsolve_ref_a")
         expect(screen.getByTestId("location-search")).toHaveTextContent("reference=solves")
     })

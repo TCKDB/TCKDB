@@ -5,7 +5,8 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { EntryStatmechSection } from "./EntryStatmechSection"
-import { LocationProbe, recordRequests, referenceFacts, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
+import { LocationProbe } from "../test/LocationProbe"
+import { recordRequests, referenceFacts, referencePagination, referenceTierEcho, referenceWindow, withSwitch } from "../test/referenceTier"
 import "../design-system.css"
 
 const server = setupServer()

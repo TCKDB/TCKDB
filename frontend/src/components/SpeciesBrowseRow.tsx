@@ -2,6 +2,7 @@ import { Link } from "react-router-dom"
 import type { SpeciesBrowseRecord } from "../api/browseApi"
 import { chargeDisplay, spinDisplay } from "../domain/chemistryFormat"
 import { SpeciesFace } from "./Formula"
+import { ReferenceChip } from "./ReferenceTier"
 
 function token(value: string) {
     return value.replaceAll("_", " ")
@@ -16,13 +17,18 @@ function token(value: string) {
  * formula for this species. `SpeciesFace` already puts the SMILES
  * in the title, so there is no separate SMILES line.
  */
-export function SpeciesBrowseRow({ record }: { record: SpeciesBrowseRecord }) {
+export function SpeciesBrowseRow({ record, reference = false }: { record: SpeciesBrowseRecord; reference?: boolean }) {
     return (
         <li className="browse-row card species-browse-row">
             <div className="browse-row-headline">
-                <Link className="browse-row-title" to={`/species/${record.species_ref}`}>
-                    <SpeciesFace smiles={record.canonical_smiles} formula={record.formula} />
-                </Link>
+                {/* A reference-only species has no scientific overview, so its title is not a link: each entry below is. */}
+                {reference
+                    ? <span className="browse-row-title"><SpeciesFace smiles={record.canonical_smiles} formula={record.formula} /></span>
+                    : (
+                        <Link className="browse-row-title" to={`/species/${record.species_ref}`}>
+                            <SpeciesFace smiles={record.canonical_smiles} formula={record.formula} />
+                        </Link>
+                    )}
                 <span className="browse-row-meta">
                     charge {chargeDisplay(record.charge)} · spin {spinDisplay(record.multiplicity)}
                 </span>
@@ -41,7 +47,9 @@ export function SpeciesBrowseRow({ record }: { record: SpeciesBrowseRecord }) {
                                 {token(entry.species_entry_kind)} · {token(entry.electronic_state_kind)}
                             </Link>
                         </span>
-                        <span className="value-pill value-pill--muted browse-entry-review">{token(entry.review.status)}</span>
+                        {reference
+                            ? <ReferenceChip />
+                            : <span className="value-pill value-pill--muted browse-entry-review">{token(entry.review.status)}</span>}
                     </li>
                 ))}
             </ul>
