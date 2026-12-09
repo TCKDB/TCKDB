@@ -198,6 +198,7 @@ class RejectionCode(str, Enum):
     IDEMPOTENCY_CONFLICT = "idempotency_conflict"
     IDENTITY_RECORD_REJECTED = "identity_record_rejected"
     INCLUDE_NOT_IMPLEMENTED_YET = "include_not_implemented_yet"
+    INCLUDE_REFERENCE_NEEDS_SCIENTIFIC_ROUTE = "include_reference_needs_scientific_route"
     INVALID_CURSOR = "invalid_cursor"
     INVALID_HANDLE = "invalid_handle"
     INVALID_IDEMPOTENCY_KEY = "invalid_idempotency_key"
@@ -350,6 +351,7 @@ class RejectionCode(str, Enum):
     RECORD_TYPE_NOT_REVIEWABLE = "record_type_not_reviewable"
     RECORD_TYPE_NOT_SELECTABLE = "record_type_not_selectable"
     REFERENCE_CONFLICT = "reference_conflict"
+    REFERENCE_PAGING_REQUIRES_INCLUDE_REFERENCE = "reference_paging_requires_include_reference"
     REFERENCE_RECORD_NOT_APPROVABLE = "reference_record_not_approvable"
     RELATIVE_CONFORMER_ENERGY_COMPARE_IDENTICAL_PROTOCOLS = "relative_conformer_energy_compare_identical_protocols"
     RELATIVE_CONFORMER_ENERGY_POPULATION_TOO_LARGE = "relative_conformer_energy_population_too_large"
@@ -630,6 +632,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.HANDLE_TYPE_MISMATCH,
         RejectionCode.HESSIAN_METHOD_CONTRADICTS_INPUT_DECK,
         RejectionCode.INCLUDE_NOT_IMPLEMENTED_YET,
+        RejectionCode.INCLUDE_REFERENCE_NEEDS_SCIENTIFIC_ROUTE,
         RejectionCode.INVALID_CURSOR,
         RejectionCode.INVALID_HANDLE,
         RejectionCode.INVALID_PAGINATION,
@@ -751,6 +754,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.RECORD_SUBJECT_MISMATCH,
         RejectionCode.RECORD_TYPE_NOT_REVIEWABLE,
         RejectionCode.RECORD_TYPE_NOT_SELECTABLE,
+        RejectionCode.REFERENCE_PAGING_REQUIRES_INCLUDE_REFERENCE,
         RejectionCode.RELATIVE_CONFORMER_ENERGY_COMPARE_IDENTICAL_PROTOCOLS,
         RejectionCode.RELATIVE_CONFORMER_ENERGY_POPULATION_TOO_LARGE,
         RejectionCode.RELATIVE_CONFORMER_ENERGY_SCOPE_OWNER_MISMATCH,
@@ -1067,6 +1071,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.IDEMPOTENCY_CONFLICT: frozenset({409}),
     RejectionCode.IDENTITY_RECORD_REJECTED: frozenset({409}),
     RejectionCode.INCLUDE_NOT_IMPLEMENTED_YET: frozenset({422}),
+    RejectionCode.INCLUDE_REFERENCE_NEEDS_SCIENTIFIC_ROUTE: frozenset({422}),
     RejectionCode.INVALID_CURSOR: frozenset({422}),
     RejectionCode.INVALID_HANDLE: frozenset({422}),
     RejectionCode.INVALID_IDEMPOTENCY_KEY: frozenset({400}),
@@ -1219,6 +1224,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.RECORD_TYPE_NOT_REVIEWABLE: frozenset({422}),
     RejectionCode.RECORD_TYPE_NOT_SELECTABLE: frozenset({422}),
     RejectionCode.REFERENCE_CONFLICT: frozenset({409}),
+    RejectionCode.REFERENCE_PAGING_REQUIRES_INCLUDE_REFERENCE: frozenset({422}),
     RejectionCode.REFERENCE_RECORD_NOT_APPROVABLE: frozenset({409}),
     RejectionCode.RELATIVE_CONFORMER_ENERGY_COMPARE_IDENTICAL_PROTOCOLS: frozenset({422}),
     RejectionCode.RELATIVE_CONFORMER_ENERGY_POPULATION_TOO_LARGE: frozenset({422}),

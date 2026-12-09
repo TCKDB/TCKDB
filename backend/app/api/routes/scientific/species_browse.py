@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._reference import reference_paging
 from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     ANYWHERE_SCOPE,
@@ -50,6 +51,7 @@ from app.schemas.reads.scientific_structure_search import StructureSearchMode
 from app.services.scientific_read.internal_ids import (
     apply_internal_ids_visibility,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 from app.services.scientific_read.species import browse_species
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/species")
@@ -62,6 +64,7 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/species")
 )
 def species_browse(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     formula: str | None = Query(None),
     charge: int | None = Query(None),
     multiplicity: int | None = Query(None),
@@ -243,7 +246,13 @@ def species_browse(
         cursor=cursor,
         limit=limit,
     )
-    payload = browse_species(session, request)
+    payload = browse_species(session, request, entry_wall=True)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: browse_species(session, request.model_copy(update=page.as_update()), entry_wall=True),
+    )
     visibility = apply_internal_ids_visibility(payload)
     # Same reasoning as /species/search: the four summaries sit at
     # ``records[*].entries[*]``, two levels below the record root, so no

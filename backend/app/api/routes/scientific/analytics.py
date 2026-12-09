@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._reference import reference_paging
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.common import (
     CalculationType,
@@ -55,12 +56,14 @@ from app.services.scientific_read.analytics import (
 from app.services.scientific_read.internal_ids import (
     apply_internal_ids_visibility,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/analytics", tags=["scientific-analytics"])
 
 @router.get("/kinetics", response_model=KineticsAnalyticsResponse)
 def kinetics_analytics(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     scientific_origin: ScientificOriginKind | None = Query(None),
     direction: KineticsDirection | None = Query(
         None, description="Stored direction of the fit."
@@ -109,43 +112,47 @@ def kinetics_analytics(
     cursor: CursorQuery = None,
 ):
     """Quantitative kinetics search for dataset construction."""
-    payload = search_kinetics_analytics(
+    request_obj = caller_input(
+        KineticsAnalyticsRequest,
+        scientific_origin=scientific_origin,
+        direction=direction,
+        model_kind=model_kind,
+        tunneling_model=tunneling_model,
+        pressure_context=pressure_context,
+        degeneracy_min=degeneracy_min,
+        degeneracy_max=degeneracy_max,
+        pressure_min_bar=pressure_min_bar,
+        pressure_max_bar=pressure_max_bar,
+        a_min=a_min,
+        a_max=a_max,
+        n_min=n_min,
+        n_max=n_max,
+        ea_min_kj_mol=ea_min_kj_mol,
+        ea_max_kj_mol=ea_max_kj_mol,
+        has_uncertainty=has_uncertainty,
+        ea_uncertainty_min_kj_mol=ea_uncertainty_min_kj_mol,
+        ea_uncertainty_max_kj_mol=ea_uncertainty_max_kj_mol,
+        temperature_min_k=temperature_min_k,
+        temperature_max_k=temperature_max_k,
+        has_literature=has_literature,
+        workflow_tool=workflow_tool,
+        has_transition_state_provenance=has_transition_state_provenance,
+        has_statmech_provenance=has_statmech_provenance,
+        min_review_status=min_review_status,
+        include_rejected=include_rejected,
+        include_deprecated=include_deprecated,
+        sort=sort,
+        include=parse_include(include),
+        offset=offset,
+        limit=limit,
+        cursor=cursor,
+    )
+    payload = search_kinetics_analytics(session, request_obj)
+    payload = attach_reference_list(
+        payload,
         session,
-        caller_input(
-            KineticsAnalyticsRequest,
-            scientific_origin=scientific_origin,
-            direction=direction,
-            model_kind=model_kind,
-            tunneling_model=tunneling_model,
-            pressure_context=pressure_context,
-            degeneracy_min=degeneracy_min,
-            degeneracy_max=degeneracy_max,
-            pressure_min_bar=pressure_min_bar,
-            pressure_max_bar=pressure_max_bar,
-            a_min=a_min,
-            a_max=a_max,
-            n_min=n_min,
-            n_max=n_max,
-            ea_min_kj_mol=ea_min_kj_mol,
-            ea_max_kj_mol=ea_max_kj_mol,
-            has_uncertainty=has_uncertainty,
-            ea_uncertainty_min_kj_mol=ea_uncertainty_min_kj_mol,
-            ea_uncertainty_max_kj_mol=ea_uncertainty_max_kj_mol,
-            temperature_min_k=temperature_min_k,
-            temperature_max_k=temperature_max_k,
-            has_literature=has_literature,
-            workflow_tool=workflow_tool,
-            has_transition_state_provenance=has_transition_state_provenance,
-            has_statmech_provenance=has_statmech_provenance,
-            min_review_status=min_review_status,
-            include_rejected=include_rejected,
-            include_deprecated=include_deprecated,
-            sort=sort,
-            include=parse_include(include),
-            offset=offset,
-            limit=limit,
-            cursor=cursor,
-        ),
+        reference_page,
+        lambda page: search_kinetics_analytics(session, request_obj.model_copy(update=page.as_update())),
     )
     return apply_internal_ids_visibility(payload)
 
@@ -159,6 +166,7 @@ _H298_RANGE_DESCRIPTION = (
 @router.get("/thermo", response_model=ThermoAnalyticsResponse)
 def thermo_analytics(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     scientific_origin: ScientificOriginKind | None = Query(None),
     phase: PhaseKind | None = Query(None),
     model_kind: ThermoModelKind | None = Query(None),
@@ -186,36 +194,40 @@ def thermo_analytics(
     cursor: CursorQuery = None,
 ):
     """Quantitative thermochemistry search for dataset construction."""
-    payload = search_thermo_analytics(
+    request_obj = caller_input(
+        ThermoAnalyticsRequest,
+        scientific_origin=scientific_origin,
+        phase=phase,
+        model_kind=model_kind,
+        reference_pressure_min_bar=reference_pressure_min_bar,
+        reference_pressure_max_bar=reference_pressure_max_bar,
+        h298_min_kj_mol=h298_min_kj_mol,
+        h298_max_kj_mol=h298_max_kj_mol,
+        s298_min_j_mol_k=s298_min_j_mol_k,
+        s298_max_j_mol_k=s298_max_j_mol_k,
+        enthalpy_formation_0k_min_kj_mol=enthalpy_formation_0k_min_kj_mol,
+        enthalpy_formation_0k_max_kj_mol=enthalpy_formation_0k_max_kj_mol,
+        has_uncertainty=has_uncertainty,
+        h298_uncertainty_min_kj_mol=h298_uncertainty_min_kj_mol,
+        h298_uncertainty_max_kj_mol=h298_uncertainty_max_kj_mol,
+        has_literature=has_literature,
+        workflow_tool=workflow_tool,
+        has_statmech_provenance=has_statmech_provenance,
+        min_review_status=min_review_status,
+        include_rejected=include_rejected,
+        include_deprecated=include_deprecated,
+        sort=sort,
+        include=parse_include(include),
+        offset=offset,
+        limit=limit,
+        cursor=cursor,
+    )
+    payload = search_thermo_analytics(session, request_obj)
+    payload = attach_reference_list(
+        payload,
         session,
-        caller_input(
-            ThermoAnalyticsRequest,
-            scientific_origin=scientific_origin,
-            phase=phase,
-            model_kind=model_kind,
-            reference_pressure_min_bar=reference_pressure_min_bar,
-            reference_pressure_max_bar=reference_pressure_max_bar,
-            h298_min_kj_mol=h298_min_kj_mol,
-            h298_max_kj_mol=h298_max_kj_mol,
-            s298_min_j_mol_k=s298_min_j_mol_k,
-            s298_max_j_mol_k=s298_max_j_mol_k,
-            enthalpy_formation_0k_min_kj_mol=enthalpy_formation_0k_min_kj_mol,
-            enthalpy_formation_0k_max_kj_mol=enthalpy_formation_0k_max_kj_mol,
-            has_uncertainty=has_uncertainty,
-            h298_uncertainty_min_kj_mol=h298_uncertainty_min_kj_mol,
-            h298_uncertainty_max_kj_mol=h298_uncertainty_max_kj_mol,
-            has_literature=has_literature,
-            workflow_tool=workflow_tool,
-            has_statmech_provenance=has_statmech_provenance,
-            min_review_status=min_review_status,
-            include_rejected=include_rejected,
-            include_deprecated=include_deprecated,
-            sort=sort,
-            include=parse_include(include),
-            offset=offset,
-            limit=limit,
-            cursor=cursor,
-        ),
+        reference_page,
+        lambda page: search_thermo_analytics(session, request_obj.model_copy(update=page.as_update())),
     )
     return apply_internal_ids_visibility(payload)
 
@@ -223,6 +235,7 @@ def thermo_analytics(
 @router.get("/statmech", response_model=StatmechAnalyticsResponse)
 def statmech_analytics(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     scientific_origin: ScientificOriginKind | None = Query(None),
     external_symmetry: int | None = Query(None, ge=1),
     is_linear: bool | None = Query(None),
@@ -251,37 +264,41 @@ def statmech_analytics(
     cursor: CursorQuery = None,
 ):
     """Quantitative statistical-mechanics search for dataset construction."""
-    payload = search_statmech_analytics(
+    request_obj = caller_input(
+        StatmechAnalyticsRequest,
+        scientific_origin=scientific_origin,
+        external_symmetry=external_symmetry,
+        is_linear=is_linear,
+        point_group=point_group,
+        statmech_treatment=statmech_treatment,
+        rigid_rotor_kind=rigid_rotor_kind,
+        optical_isomers=optical_isomers,
+        rotational_constant_a_min_cm1=rotational_constant_a_min_cm1,
+        rotational_constant_a_max_cm1=rotational_constant_a_max_cm1,
+        rotational_constant_b_min_cm1=rotational_constant_b_min_cm1,
+        rotational_constant_b_max_cm1=rotational_constant_b_max_cm1,
+        rotational_constant_c_min_cm1=rotational_constant_c_min_cm1,
+        rotational_constant_c_max_cm1=rotational_constant_c_max_cm1,
+        has_frequency_scale_factor=has_frequency_scale_factor,
+        has_torsions=has_torsions,
+        has_electronic_levels=has_electronic_levels,
+        electronic_level_count_min=electronic_level_count_min,
+        electronic_level_count_max=electronic_level_count_max,
+        min_review_status=min_review_status,
+        include_rejected=include_rejected,
+        include_deprecated=include_deprecated,
+        sort=sort,
+        include=parse_include(include),
+        offset=offset,
+        limit=limit,
+        cursor=cursor,
+    )
+    payload = search_statmech_analytics(session, request_obj)
+    payload = attach_reference_list(
+        payload,
         session,
-        caller_input(
-            StatmechAnalyticsRequest,
-            scientific_origin=scientific_origin,
-            external_symmetry=external_symmetry,
-            is_linear=is_linear,
-            point_group=point_group,
-            statmech_treatment=statmech_treatment,
-            rigid_rotor_kind=rigid_rotor_kind,
-            optical_isomers=optical_isomers,
-            rotational_constant_a_min_cm1=rotational_constant_a_min_cm1,
-            rotational_constant_a_max_cm1=rotational_constant_a_max_cm1,
-            rotational_constant_b_min_cm1=rotational_constant_b_min_cm1,
-            rotational_constant_b_max_cm1=rotational_constant_b_max_cm1,
-            rotational_constant_c_min_cm1=rotational_constant_c_min_cm1,
-            rotational_constant_c_max_cm1=rotational_constant_c_max_cm1,
-            has_frequency_scale_factor=has_frequency_scale_factor,
-            has_torsions=has_torsions,
-            has_electronic_levels=has_electronic_levels,
-            electronic_level_count_min=electronic_level_count_min,
-            electronic_level_count_max=electronic_level_count_max,
-            min_review_status=min_review_status,
-            include_rejected=include_rejected,
-            include_deprecated=include_deprecated,
-            sort=sort,
-            include=parse_include(include),
-            offset=offset,
-            limit=limit,
-            cursor=cursor,
-        ),
+        reference_page,
+        lambda page: search_statmech_analytics(session, request_obj.model_copy(update=page.as_update())),
     )
     return apply_internal_ids_visibility(payload)
 

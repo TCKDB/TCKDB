@@ -609,13 +609,15 @@ def _record_nodes(data: dict[str, Any], scope: str) -> Iterator[dict[str, Any]]:
     if scope == DOCUMENT_SCOPE:
         yield data
     elif scope == DETAIL_SCOPE:
-        record = data.get("record")
-        if isinstance(record, dict):
-            yield record
-    elif scope == SEARCH_SCOPE:
-        for record in data.get("records", []) or []:
+        for key in ("record", "reference_record"):
+            record = data.get(key)
             if isinstance(record, dict):
                 yield record
+    elif scope == SEARCH_SCOPE:
+        for key in ("records", "reference_records", "reference_entries"):
+            for record in data.get(key, []) or []:
+                if isinstance(record, dict):
+                    yield record
     elif scope == FULL_SCOPE:
         for section in _FULL_EMBEDDED_RECORD_SECTIONS:
             for record in data.get(section, []) or []:

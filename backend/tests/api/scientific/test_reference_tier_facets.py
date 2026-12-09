@@ -13,6 +13,7 @@ from tests.services.scientific_read._factories import (
     make_species_entry,
     make_statmech,
     make_thermo_scalar,
+    make_transition_state,
     make_transport,
     next_inchi_key,
     set_review,
@@ -66,6 +67,7 @@ def test_a_reaction_entry_with_only_reference_kinetics_reports_none(client, db_s
         db_session, reaction=chem, reactant_entries=[reactant_entry], product_entries=[product_entry]
     )
     make_kinetics(db_session, reaction_entry=reaction_entry, backed=False)
+    make_transition_state(db_session, reaction_entry=reaction_entry)  # an entry with one is not reference-only
     for record_type, record_id in (
         (R.species, reactant.id), (R.species, product.id), (R.species_entry, reactant_entry.id),
         (R.species_entry, product_entry.id), (R.reaction, chem.id), (R.reaction_entry, reaction_entry.id),

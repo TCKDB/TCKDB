@@ -34,20 +34,24 @@ import re
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar, get_args
 
-from fastapi import Query, Response
+from fastapi import Query, Request, Response
 from fastapi.routing import APIRoute
-from pydantic import BaseModel
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.error_contract import CodedValueError
 from app.api.routes._pagination import PaginatedResponse
 from app.api.server_faults import ServerFaultRoute
 from app.db.models.common import ProfileRecommendation, ReadProfile, RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
 from app.schemas.reads.scientific_common import (
+    MAX_LIMIT,
     HiddenByDefault,
     OrderEcho,
     OrderKeyEcho,
+    ReferenceTierEcho,
+    is_unset,
 )
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 from app.services.record_models import RECORD_MODELS as RECORD_MODELS_BY_TYPE
@@ -55,7 +59,11 @@ from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import evidence_visible_statuses, fetch_review_badges, visible_statuses
 from app.services.scientific_read.hidden_by_default import hidden_by_default_block
 from app.services.scientific_read.profile import current_read_profile
-from app.services.scientific_read.ref_guard import ReferenceSubjectShown, current_ref_guard_context
+from app.services.scientific_read.ref_guard import (
+    ReferenceSubjectShown,
+    ScientificSubjectInReferenceList,
+    current_ref_guard_context,
+)
 from app.services.scientific_read.sql_review import join_review, visible_review_filter
 
 T = TypeVar("T")
@@ -92,6 +100,14 @@ ADMIN_LISTING_ORDER = OrderEcho(
 )
 
 
+class LegacyReferencePagination(BaseModel):
+    """The window of a legacy list's ``reference_items``."""
+
+    skip: int
+    limit: int
+    total: int
+
+
 class EntityListResponse(PaginatedResponse[T], Generic[T]):
     """A page of a legacy entity list: the items, and what the response applied."""
 
@@ -103,6 +119,11 @@ class EntityListResponse(PaginatedResponse[T], Generic[T]):
     #: Exploratory only: how many records each default exclusion hid, and how to include them. ``None`` when nothing
     #: was excluded by default, and always under ``curated`` (which reports no count of records below the floor).
     hidden_by_default: HiddenByDefault | None = None
+    #: How many reference-tier records the wall left out of ``items`` (present on a list of product records only).
+    reference_tier: ReferenceTierEcho | None = Field(default=None, exclude_if=is_unset)
+    #: With ``include_reference=true`` on a list of product records: the reference-tier rows, never in ``items``.
+    reference_items: list[T] | None = Field(default=None, exclude_if=is_unset)
+    reference_pagination: LegacyReferencePagination | None = Field(default=None, exclude_if=is_unset)
 
 
 class LegacyVisibility:
@@ -135,8 +156,21 @@ class LegacyVisibility:
     ) -> HiddenByDefault | None:
         """What the default hid among ``ids`` (a ``select`` of the matched ids): one statement, or none.
 
-        ``counted`` names what is counted when it is not the listed records themselves (``"species_entries"``).
+        ``counted`` names what is counted when it is not the listed records themselves (``"species_entries"``). On a list
+        of product records it also records how many reference-tier records the wall left out (``reference_tier``).
         """
+        if reference_tier.wall_active(record_type) and counted == "records":
+            reference_tier.record_reference_count(
+                reference_tier.reference_count_sql(
+                    session,
+                    record_type=record_type,
+                    ids=ids,
+                    statuses=reference_tier.count_statuses(
+                        include_rejected=self.include_rejected, include_deprecated=self.include_deprecated
+                    ),
+                ),
+                scope=record_type,
+            )
         return hidden_by_default_block(
             session,
             record_type=record_type,
@@ -180,7 +214,86 @@ class LegacyVisibility:
         )
 
 
+class LegacyReferencePaging:
+    """``reference_offset`` / ``reference_limit`` of a legacy envelope list: the window of its ``reference_items``."""
+
+    def __init__(
+        self,
+        request: Request,
+        reference_offset: int = Query(0, ge=0, description="Offset of reference_items; needs include_reference=true."),
+        reference_limit: int = Query(
+            50, ge=1, le=MAX_LIMIT, description="Page size of reference_items; needs include_reference=true."
+        ),
+    ):
+        given = sorted({"reference_offset", "reference_limit"} & set(request.query_params))
+        profile = getattr(request.state, "read_profile", None) or current_read_profile()
+        if given and not profile.include_reference:
+            raise CodedValueError(
+                "reference_paging_requires_include_reference",
+                f"{', '.join(given)} page the reference list, which is returned only with include_reference=true. "
+                "Add include_reference=true, or drop them.",
+                context={"parameters": given, "include_with": reference_tier.INCLUDE_WITH},
+            )
+        self.skip = reference_offset
+        self.limit = reference_limit
+
+
+def reference_rows(
+    session: Session,
+    model: Any,
+    base: Any,
+    record_type: SubmissionRecordType,
+    visibility: "LegacyVisibility",
+    paging: LegacyReferencePaging,
+    to_read: Any,
+    options: tuple[Any, ...] = (),
+) -> tuple[list[Any], int] | None:
+    """With ``include_reference=true``: ``(rows, total)`` of the reference-tier rows of ``base`` (a ``select`` of ids).
+
+    The same restriction the list applied, under the reference listing, so the rows are exactly the reference-tier
+    records the request's own filters and visibility would list. ``None`` without the switch.
+    """
+    if not (reference_tier.include_reference() and reference_tier.wall_active(record_type)):
+        return None
+    from app.services.scientific_read.reference_list import reference_listing
+
+    with reference_listing():
+        restricted = visibility.restrict(base, model.id, record_type)
+        total = session.scalar(select(func.count()).select_from(restricted.subquery())) or 0
+        rows = session.scalars(
+            select(model)
+            .where(model.id.in_(restricted))
+            .options(*options)
+            .order_by(model.id)
+            .offset(paging.skip)
+            .limit(paging.limit)
+        ).all()
+    return to_read(list(rows)), total
+
+
 HIDDEN_HEADER = "X-TCKDB-Hidden-By-Default"
+
+#: Set on a legacy list that is a bare JSON array of product records: how many reference-tier records it left out.
+REFERENCE_NOT_SHOWN_HEADER = "X-TCKDB-Reference-Not-Shown"
+REFERENCE_NOT_SHOWN_HEADER_SPEC = {
+    "description": (
+        "On a list that is a bare JSON array of product records: how many reference-tier records it left out (a product "
+        "record whose stored evidence basis is not calculations with output files). A bare array has no place for a "
+        "separate reference list, so include_reference=true is refused (422 include_reference_needs_scientific_route); "
+        "the scientific route named in that error returns them apart."
+    ),
+    "schema": {"type": "string"},
+}
+
+#: The legacy bare-array product lists, and the scientific route that lists the same records with a reference list.
+BARE_PRODUCT_LISTS: dict[str, str] = {
+    "/species-entries/{entry_id}/thermo": "/api/v1/scientific/species-entries/{species_entry_id}/thermo",
+    "/species-entries/{entry_id}/statmech": "/api/v1/scientific/species-entries/{species_entry_id}/statmech",
+    "/species-entries/{entry_id}/transport": "/api/v1/scientific/species-entries/{species_entry_id}/transport",
+    "/reaction-entries/{entry_id}/kinetics": "/api/v1/scientific/reaction-entries/{reaction_entry_id}/kinetics",
+    "/networks/{network_id}/solves": "/api/v1/scientific/network-solves/search",
+    "/networks/{network_id}/channels/{channel_id}/kinetics": "/api/v1/scientific/network-kinetics/search",
+}
 
 #: The review status of the record a legacy DETAIL read served under a profile with a review floor (``curated``). The
 #: legacy payloads are raw entity rows with no badge field, and a detail serves a record that is
@@ -241,10 +354,23 @@ def entity_page(
     skip: int,
     limit: int,
     hidden: HiddenByDefault | None = None,
+    reference: tuple[list[Any], int] | None = None,
+    reference_paging: LegacyReferencePaging | None = None,
 ) -> EntityListResponse:
-    """The response of a legacy list, stamped with the request's profile."""
+    """The response of a legacy list, stamped with the request's profile.
+
+    ``reference`` is the ``(rows, total)`` of the reference list (see :func:`reference_rows`), already validated.
+    """
     resolved = current_read_profile()
+    counted = reference_tier.current_reference_count()
     return EntityListResponse(
+        reference_tier=None if counted is None else ReferenceTierEcho(not_shown=counted),
+        reference_items=None if reference is None else reference[0],
+        reference_pagination=(
+            None
+            if reference is None or reference_paging is None
+            else LegacyReferencePagination(skip=reference_paging.skip, limit=reference_paging.limit, total=reference[1])
+        ),
         items=items,
         total=total,
         skip=skip,
@@ -517,6 +643,28 @@ def withhold_hidden_records(session: Session, payload: Any, *, request_statuses:
     """
     items = getattr(payload, "items", None)
     body = list(items) if isinstance(items, list) else payload
+    stripped = _withhold(session, body, request_statuses=request_statuses)
+    reference_items = getattr(payload, "reference_items", None)
+    if isinstance(reference_items, list) and reference_items:
+        # The reference list names reference-tier records (its own solve, a superseded fit): the wall is lifted for it
+        # and everything else (rejected, deprecated, the floor's evidence rule) still applies.
+        import dataclasses
+
+        from app.services.scientific_read.profile import reset_current_read_profile, set_current_read_profile
+
+        token = set_current_read_profile(dataclasses.replace(current_read_profile(), reference_wall=False))
+        try:
+            payload.reference_items = _withhold(session, list(reference_items), request_statuses=request_statuses)
+        finally:
+            reset_current_read_profile(token)
+    if isinstance(items, list):
+        payload.items = stripped
+        return payload
+    return stripped
+
+
+def _withhold(session: Session, body: Any, *, request_statuses: set[RecordReviewStatus]) -> Any:
+    """The walk over one body (a list of rows or a single payload): the body with every hidden record stripped."""
     pointers: dict = {}
     records: dict = {}
     _collect(body, pointers, records)
@@ -535,12 +683,8 @@ def withhold_hidden_records(session: Session, payload: Any, *, request_statuses:
     embedded_statuses = evidence_statuses if floor else request_statuses
     hidden_records = {kind: _hidden_ids(session, kind, ids, embedded_statuses) for kind, ids in records.items()}
     if not any(hidden_pointers.values()) and not any(hidden_records.values()):
-        return payload
-    stripped = _strip(body, hidden_pointers, hidden_records, top=True)
-    if isinstance(items, list):
-        payload.items = stripped
-        return payload
-    return stripped
+        return body
+    return _strip(body, hidden_pointers, hidden_records, top=True)
 
 
 _PATH_PARAM = re.compile(r"{(\w+)(?::[^}]*)?}")
@@ -586,23 +730,44 @@ def _serve_or_refuse_reference(context: Any, gates: dict[str, Gate], kwargs: dic
         return
 
 
-def _refuse_reference_subjects(session: Session, result: Any) -> None:
-    """A legacy answer whose own rows or entity are reference tier means a read forgot the wall: fail the request."""
-    items = getattr(result, "items", None)
-    rows = items if isinstance(items, list) else result if isinstance(result, list) else [result]
+def _subject_kinds(rows: list[Any]) -> dict[Any, dict[int, str]]:
     by_kind: dict[Any, dict[int, str]] = {}
     for row in rows:
         kind = _record_kind(row)
         if kind is not None and _is_product_kind(kind) and isinstance(getattr(row, "id", None), int):
             by_kind.setdefault(kind, {})[row.id] = type(row).__name__
-    for kind, found in by_kind.items():
+    return by_kind
+
+
+def _refuse_reference_subjects(session: Session, result: Any) -> None:
+    """A legacy answer whose own rows or entity are reference tier means a read forgot the wall: fail the request.
+
+    The reference list is the same fault the other way: a row in ``reference_items`` that is not reference tier.
+    """
+    items = getattr(result, "items", None)
+    rows = items if isinstance(items, list) else result if isinstance(result, list) else [result]
+    for kind, found in _subject_kinds(rows).items():
         shown = _hidden_ids(session, kind, set(found), set(RecordReviewStatus))
         if shown:
             name = found[next(iter(shown))]
             raise ReferenceSubjectShown(name, "id", kind if isinstance(kind, str) else kind.value)
+    reference_items = getattr(result, "reference_items", None)
+    if isinstance(reference_items, list):
+        for kind, found in _subject_kinds(reference_items).items():
+            tiered = _hidden_ids(session, kind, set(found), set(RecordReviewStatus))
+            scientific = set(found) - tiered
+            if scientific:
+                name = found[next(iter(scientific))]
+                raise ScientificSubjectInReferenceList(name, "reference_items[*].id", kind if isinstance(kind, str) else kind.value)
 
 
-def _wrap(endpoint: Any, gates: dict[str, Gate], path_params: set[str], served_param: str | None = None) -> Any:
+def _wrap(
+    endpoint: Any,
+    gates: dict[str, Gate],
+    path_params: set[str],
+    served_param: str | None = None,
+    bare_list_twin: str | None = None,
+) -> Any:
     """The endpoint, with the gates and the walk applied around it.
 
     Gates read the value FastAPI already validated and bound to the parameter, so every spelling of an id that
@@ -613,6 +778,13 @@ def _wrap(endpoint: Any, gates: dict[str, Gate], path_params: set[str], served_p
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         context = current_ref_guard_context()
         floor = current_read_profile().review_floor is not None
+        if bare_list_twin is not None and reference_tier.wall_active() and reference_tier.include_reference():
+            raise CodedValueError(
+                "include_reference_needs_scientific_route",
+                "This list is a bare JSON array and has no place for a separate reference list. Read the reference-tier "
+                "records from the scientific route named in context.scientific_route with include_reference=true.",
+                context={"scientific_route": bare_list_twin, "include_with": reference_tier.INCLUDE_WITH},
+            )
         if context is not None and floor:
             # A withheld record answers as an id that names nothing, before the tier gate can say it exists.
             for param, gate in gates.items():
@@ -647,6 +819,8 @@ def _wrap(endpoint: Any, gates: dict[str, Gate], path_params: set[str], served_p
         result = endpoint(*args, **kwargs)
         if context is None:
             return result
+        if bare_list_twin is not None:
+            context.reference_not_shown = reference_tier.current_reference_count()
         if reference_tier.wall_active():
             _refuse_reference_subjects(context.session, result)
         visibility = kwargs.get("visibility")
@@ -658,6 +832,11 @@ def _wrap(endpoint: Any, gates: dict[str, Gate], path_params: set[str], served_p
         return withhold_hidden_records(context.session, result, request_statuses=statuses)
 
     return wrapper
+
+
+def _without_prefix(path: str) -> str:
+    """``path`` as the legacy table keys it: from the first collection segment, without the ``/api/v1`` mount."""
+    return path[len("/api/v1"):] if path.startswith("/api/v1/") else path
 
 
 def legacy_route_class(gates: dict[str, Gate] | None = None) -> type[APIRoute]:
@@ -678,8 +857,11 @@ def legacy_route_class(gates: dict[str, Gate] | None = None) -> type[APIRoute]:
                 if served is not None:
                     headers[REVIEW_STATUS_HEADER] = REVIEW_STATUS_HEADER_SPEC
                     headers[RECORD_TIER_HEADER] = RECORD_TIER_HEADER_SPEC
+                twin = BARE_PRODUCT_LISTS.get(_without_prefix(path))
                 if "response" in inspect.signature(endpoint).parameters:
                     headers[HIDDEN_HEADER] = HIDDEN_HEADER_SPEC
+                    if twin is not None:
+                        headers[REFERENCE_NOT_SHOWN_HEADER] = REFERENCE_NOT_SHOWN_HEADER_SPEC
                 if headers:
                     responses = dict(kwargs.get("responses") or {})
                     ok = dict(responses.get(200) or {})
@@ -687,7 +869,7 @@ def legacy_route_class(gates: dict[str, Gate] | None = None) -> type[APIRoute]:
                     ok.setdefault("description", "Successful Response")
                     responses[200] = ok
                     kwargs["responses"] = responses
-                endpoint = _wrap(endpoint, declared, set(_PATH_PARAM.findall(path)), served)
+                endpoint = _wrap(endpoint, declared, set(_PATH_PARAM.findall(path)), served, twin)
             super().__init__(path, endpoint, **kwargs)
 
         def get_route_handler(self) -> Any:
@@ -700,6 +882,8 @@ def legacy_route_class(gates: dict[str, Gate] | None = None) -> type[APIRoute]:
                     response.headers[REVIEW_STATUS_HEADER] = context.served_review_status
                 if context is not None and context.served_record_tier is not None:
                     response.headers[RECORD_TIER_HEADER] = context.served_record_tier
+                if context is not None and context.reference_not_shown is not None:
+                    response.headers[REFERENCE_NOT_SHOWN_HEADER] = str(context.reference_not_shown)
                 return response
 
             return with_review_status
@@ -720,14 +904,17 @@ __all__ = [
     "POINTER_KINDS",
     "RECORD_MODELS",
     "RECORD_TIER_HEADER",
+    "REFERENCE_NOT_SHOWN_HEADER",
     "REVIEW_STATUS_HEADER",
     "UNGATED_ID_FIELDS",
     "EntityListResponse",
     "Gate",
     "LegacyReadRoute",
+    "LegacyReferencePaging",
     "LegacyVisibility",
     "disclose_in_header",
     "entity_page",
     "legacy_route_class",
+    "reference_rows",
     "withhold_hidden_records",
 ]

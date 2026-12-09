@@ -25,6 +25,7 @@ Three shape rules:
 from __future__ import annotations
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
@@ -56,13 +57,18 @@ from app.schemas.reads._field_bounds import (
 )
 from app.schemas.reads.scientific_common import (
     MAX_CURSOR_LENGTH,
+    REFERENCE_PAGINATION_DESCRIPTION,
+    REFERENCE_RECORDS_DESCRIPTION,
     CursorToken,
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
+    ReferencePagination,
     ReviewStatusSummary,
     ScientificResponse,
     WatermarkEcho,
+    is_unset,
+    reference_item_model,
 )
 
 #: Point groups are short symbols (``C2v``, ``D3h``, ``Ci``).
@@ -207,6 +213,12 @@ class KineticsAnalyticsRecord(BaseModel):
     created_at: datetime | None = None
 
 
+if TYPE_CHECKING:
+    ReferenceKineticsAnalyticsRecord = KineticsAnalyticsRecord
+else:
+    ReferenceKineticsAnalyticsRecord = reference_item_model(KineticsAnalyticsRecord)
+
+
 class KineticsAnalyticsResponse(ScientificResponse):
     """Response envelope for ``/scientific/analytics/kinetics``."""
 
@@ -221,6 +233,15 @@ class KineticsAnalyticsResponse(ScientificResponse):
 # ---------------------------------------------------------------------------
 # Thermo
 # ---------------------------------------------------------------------------
+
+    #: With include_reference=true: the reference-tier records this read left out of ``records`` (see
+    #: ``request.reference_tier``). Same item shape plus ``tier``, ``reported_as`` and ``evidence_basis``.
+    reference_records: list[ReferenceKineticsAnalyticsRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_RECORDS_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
 
 
 class ThermoAnalyticsRequest(AnalyticsPagingRequest):
@@ -286,6 +307,12 @@ class ThermoAnalyticsRecord(BaseModel):
     created_at: datetime | None = None
 
 
+if TYPE_CHECKING:
+    ReferenceThermoAnalyticsRecord = ThermoAnalyticsRecord
+else:
+    ReferenceThermoAnalyticsRecord = reference_item_model(ThermoAnalyticsRecord)
+
+
 class ThermoAnalyticsResponse(ScientificResponse):
     """Response envelope for ``/scientific/analytics/thermo``."""
 
@@ -300,6 +327,15 @@ class ThermoAnalyticsResponse(ScientificResponse):
 # ---------------------------------------------------------------------------
 # Statmech
 # ---------------------------------------------------------------------------
+
+    #: With include_reference=true: the reference-tier records this read left out of ``records`` (see
+    #: ``request.reference_tier``). Same item shape plus ``tier``, ``reported_as`` and ``evidence_basis``.
+    reference_records: list[ReferenceThermoAnalyticsRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_RECORDS_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
 
 
 class StatmechAnalyticsRequest(AnalyticsPagingRequest):
@@ -365,6 +401,12 @@ class StatmechAnalyticsRecord(BaseModel):
     created_at: datetime | None = None
 
 
+if TYPE_CHECKING:
+    ReferenceStatmechAnalyticsRecord = StatmechAnalyticsRecord
+else:
+    ReferenceStatmechAnalyticsRecord = reference_item_model(StatmechAnalyticsRecord)
+
+
 class StatmechAnalyticsResponse(ScientificResponse):
     """Response envelope for ``/scientific/analytics/statmech``."""
 
@@ -379,6 +421,15 @@ class StatmechAnalyticsResponse(ScientificResponse):
 # ---------------------------------------------------------------------------
 # Calculations
 # ---------------------------------------------------------------------------
+
+    #: With include_reference=true: the reference-tier records this read left out of ``records`` (see
+    #: ``request.reference_tier``). Same item shape plus ``tier``, ``reported_as`` and ``evidence_basis``.
+    reference_records: list[ReferenceStatmechAnalyticsRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_RECORDS_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
 
 
 class CalculationAnalyticsRequest(AnalyticsPagingRequest):

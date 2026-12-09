@@ -162,3 +162,62 @@ def test_the_sweep_world_lowers_a_record_of_every_product_type(db_session):
     review = db_session.scalar(select(RecordReview).where(RecordReview.record_type == R.statmech, RecordReview.record_id == row.id))
     assert review is not None, "a hidden product record keeps a review row, so lowering its basis is an update"
     assert NetworkKinetics is not None
+
+
+#: Where a reference-tier record may be named when the request asked for the reference list.
+REFERENCE_BLOCKS = ("reference_records[", "reference_entries[", "reference_results[", "reference_record.", "reference_items[")
+
+
+def test_with_the_switch_reference_records_never_reach_records(client, db_session, login_as, monkeypatch):
+    """Kills: a route that, with the switch, names a reference record anywhere but in the reference block."""
+    world = build_sweep_world(db_session)
+    login_as(world.extra["curator"].id)
+    specs = [spec for spec in enumerate_routes(client.app) if not reference_tier.tier_exempt(spec.path)]
+    spy = install_spy(monkeypatch)
+    lowered = _lower_the_hidden_product_records(db_session, world)
+
+    failures: list[str] = []
+    sighted: dict[str, set[str]] = {}
+    for profile in ("exploratory", "curated"):
+        crawl = run_pass(client, db_session, specs, world, spy, profile=profile, include_reference=True)
+        assert len(crawl) > 150, f"{profile}: the crawl reached too little ({len(crawl)} requests)"
+        for (route, label), result in crawl.items():
+            request_text = _request_text(specs, route, label, world)
+            if result.unplaceable is not None or result.status >= 500:
+                failures.append(f"[{profile}] {fmt(route, label)} failed with {result.status} {result.unplaceable}")
+                continue
+            if result.status == 404 and reference_tier.REFERENCE_TIER_CODE in result.text:
+                continue
+            if result.status != 200:
+                failures.append(f"[{profile}] {fmt(route, label)} answered {result.status}")
+                continue
+            for key, path in ref_leaks(result.text, lowered, request_text):
+                if path.startswith(REFERENCE_BLOCKS):
+                    sighted.setdefault(world.kind_of(key), set()).add(route[1])
+                else:
+                    failures.append(f"[{profile}] {fmt(route, label)} names reference record {key} @ {path}")
+    for kind in (*PRODUCT_KINDS, "nkin"):
+        if not sighted.get(kind):
+            failures.append(f"positive control: no route listed a {kind} reference record under the switch")
+    assert not failures, "\n".join(failures)
+
+
+def test_the_count_only_routes_accept_the_switch_and_echo_the_count(client, db_session):
+    """Composed reads accept the switch and keep their count; they carry no reference list."""
+    from app.api.routes.scientific._reference import COUNT_ONLY_ROUTES
+    from tests.services.scientific_read._reference_world import build_reference_world
+
+    world = build_reference_world(db_session)
+    reaction = world.extra["reaction_entry"].public_ref
+    network = world.extra["network"].public_ref
+    for url in (
+        f"/api/v1/scientific/reaction-entries/{reaction}/full",
+        f"/api/v1/scientific/reaction-entries/{reaction}/energy-profile",
+        f"/api/v1/scientific/networks/{network}",
+    ):
+        response = client.get(url, params={"include_reference": "true"})
+        assert response.status_code == 200, (url, response.text)
+        body = response.json()
+        assert not {"reference_records", "reference_pagination"} & set(body), url
+        assert body["request"]["reference_tier"] is not None, url
+    assert COUNT_ONLY_ROUTES

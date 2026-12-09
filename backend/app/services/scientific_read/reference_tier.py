@@ -79,6 +79,17 @@ def wall_active(record_type: SubmissionRecordType | None = None, *, profile: Any
     return record_type is None or record_type in PRODUCT_RECORD_TYPES
 
 
+def listing_is_reference() -> bool:
+    """Whether the list being built is the reference list (the second run a list makes under the switch)."""
+    return current_read_profile().listing == "reference"
+
+
+def current_reference_count() -> int | None:
+    """The count this read recorded, or ``None`` when it counted none."""
+    holder = _HOLDER.get()
+    return None if holder is None else holder.value
+
+
 def include_reference() -> bool:
     """``?include_reference`` as the request stated it (``False`` outside a read request)."""
     return current_read_profile().include_reference
@@ -92,6 +103,23 @@ def include_reference() -> bool:
 def scientific_basis_clause(review: Any) -> Any:
     """SQL over a (LEFT-joined) review alias: the record's stored basis is a scientific one. A missing row is not."""
     return review.evidence_basis.in_(sorted(SCIENTIFIC_RECORD_BASES, key=lambda basis: basis.value))
+
+
+def listed_basis_clause(review: Any) -> Any:
+    """SQL over a (LEFT-joined) review alias: the row belongs in the list being built.
+
+    A scientific record under the scientific listing; a reference-tier one (a missing review row included) under the
+    reference listing.
+    """
+    scientific = scientific_basis_clause(review)
+    if not listing_is_reference():
+        return scientific
+    return or_(review.evidence_basis.is_(None), ~scientific)
+
+
+def listed_by_badge(badge: Any) -> bool:
+    """:func:`listed_basis_clause` for a badge already loaded."""
+    return bool(badge.reference_tier) == listing_is_reference()
 
 
 def scientific_exists(id_column: Any, record_type: SubmissionRecordType) -> Any:
@@ -210,6 +238,127 @@ def reference_count_sql(
 
 
 # ---------------------------------------------------------------------------
+# Entries that exist only for reference records
+# ---------------------------------------------------------------------------
+
+
+def _owned_product(model: Any, fk: Any, id_column: Any, record_type: SubmissionRecordType, *, scientific: bool) -> Any:
+    """``EXISTS`` a product row of ``model`` owned by ``id_column`` (and, with ``scientific``, with a scientific basis)."""
+    stmt = select(model.id).where(fk == id_column)
+    if not scientific:
+        return stmt.correlate_except(model).exists()
+    review = aliased(RecordReview)
+    stmt = stmt.join(review, and_(review.record_type == record_type, review.record_id == model.id)).where(
+        scientific_basis_clause(review)
+    )
+    return stmt.correlate_except(model, review).exists()
+
+
+def reference_only_species_entry(id_column: Any) -> Any:
+    """SQL: the species entry owns product records, none of them is scientific, and it has no calculation of its own.
+
+    A product record is a thermo, statmech or transport row, whatever its review status, so the answer is the same
+    under both profiles. An entry that owns none is not reference-only.
+    """
+    from app.db.models.calculation import Calculation
+    from app.db.models.statmech import Statmech
+    from app.db.models.thermo import Thermo
+    from app.db.models.transport import Transport
+
+    owned = (
+        (Thermo, Thermo.species_entry_id, SubmissionRecordType.thermo),
+        (Statmech, Statmech.species_entry_id, SubmissionRecordType.statmech),
+        (Transport, Transport.species_entry_id, SubmissionRecordType.transport),
+    )
+    has_product = or_(*(_owned_product(m, fk, id_column, rt, scientific=False) for m, fk, rt in owned))
+    has_scientific = or_(*(_owned_product(m, fk, id_column, rt, scientific=True) for m, fk, rt in owned))
+    has_calculation = select(Calculation.id).where(Calculation.species_entry_id == id_column).correlate_except(Calculation).exists()
+    return and_(has_product, ~has_scientific, ~has_calculation)
+
+
+def reference_only_reaction_entry(id_column: Any) -> Any:
+    """SQL: the reaction entry owns kinetics, none of it is scientific, and it has no transition state.
+
+    Known limit: a barrierless channel of a computed network has no transition state, so an entry that is one and also
+    holds an unlinked kinetics row counts as reference-only although scientific network kinetics exist for it.
+    """
+    from app.db.models.kinetics import Kinetics
+    from app.db.models.transition_state import TransitionState
+
+    has_kinetics = _owned_product(Kinetics, Kinetics.reaction_entry_id, id_column, SubmissionRecordType.kinetics, scientific=False)
+    has_scientific = _owned_product(Kinetics, Kinetics.reaction_entry_id, id_column, SubmissionRecordType.kinetics, scientific=True)
+    has_ts = select(TransitionState.id).where(TransitionState.reaction_entry_id == id_column).correlate_except(TransitionState).exists()
+    return and_(has_kinetics, ~has_scientific, ~has_ts)
+
+
+def entry_listed_predicate(only_reference: Any) -> Any:
+    """The entry belongs in the list being built: not reference-only in the scientific list, reference-only in the other."""
+    return only_reference if listing_is_reference() else ~only_reference
+
+
+def reference_only_entry_ids(session: Session, kind: SubmissionRecordType, ids: Iterable[int]) -> set[int]:
+    """Which of the species entries (``kind`` ``species_entry``) or reaction entries (``reaction_entry``) are reference-only."""
+    from app.db.models.reaction import ReactionEntry
+    from app.db.models.species import SpeciesEntry
+
+    found = set(ids)
+    if not found:
+        return set()
+    if kind is SubmissionRecordType.species_entry:
+        model, predicate = SpeciesEntry, reference_only_species_entry(SpeciesEntry.id)
+    else:
+        model, predicate = ReactionEntry, reference_only_reaction_entry(ReactionEntry.id)
+    return set(session.scalars(select(model.id).where(model.id.in_(found), predicate)))
+
+
+def apply_entry_wall(session: Session, kind: SubmissionRecordType, entries: list[Any]) -> tuple[list[Any], list[Any]]:
+    """Split ``entries`` (ORM entry rows) by the entry wall: ``(the entries this listing keeps, the reference-only ones)``.
+
+    The scientific listing keeps the entries that are not reference-only, the reference listing the ones that are. The
+    caller narrows the reference-only entries by its own later filters and passes them to `count_reference_entries`.
+    """
+    if not entries or not wall_active():
+        return entries, []
+    only = reference_only_entry_ids(session, kind, (e.id for e in entries))
+    return [e for e in entries if (e.id in only) == listing_is_reference()], [e for e in entries if e.id in only]
+
+
+def count_reference_entries(
+    session: Session,
+    kind: SubmissionRecordType,
+    reference_only: list[Any],
+    *,
+    include_rejected: bool,
+    include_deprecated: bool,
+    min_review_status: RecordReviewStatus | None = None,
+) -> None:
+    """Count the reference-only entries with a status the request's own filters allow, under either listing and profile.
+
+    ``reference_only`` must already be narrowed by every other filter the request applies, so the count equals what the
+    reference listing returns.
+    """
+    if not wall_active():
+        return
+    statuses = count_statuses(
+        include_rejected=include_rejected, include_deprecated=include_deprecated, min_review_status=min_review_status
+    )
+    ids = [e.id for e in reference_only]
+    reviewed = (
+        dict(
+            session.execute(
+                select(RecordReview.record_id, RecordReview.status).where(
+                    RecordReview.record_type == kind, RecordReview.record_id.in_(ids)
+                )
+            ).all()
+        )
+        if ids
+        else {}
+    )
+    counted = sum(1 for i in ids if reviewed.get(i, RecordReviewStatus.not_reviewed) in statuses)
+    record_reference_entry_count(counted, scope=kind.value)
+
+
+# ---------------------------------------------------------------------------
 # The count the response reports
 # ---------------------------------------------------------------------------
 
@@ -219,10 +368,17 @@ class ReferenceCountHolder:
 
     def __init__(self) -> None:
         self.counts: dict[object, int] = {}
+        #: The scopes whose count is of entries (species or reaction entries), not of product records.
+        self.entry_scopes: set[object] = set()
 
     @property
     def value(self) -> int | None:
         return sum(self.counts.values()) if self.counts else None
+
+    @property
+    def counted(self) -> str:
+        """``entries`` when every count is of entries, else ``records``."""
+        return "entries" if self.counts and set(self.counts) <= self.entry_scopes else "records"
 
 
 _HOLDER: ContextVar[ReferenceCountHolder | None] = ContextVar("tckdb_reference_tier_count", default=None)
@@ -241,6 +397,15 @@ def record_reference_count(n: int, *, scope: object = None) -> None:
     holder = _HOLDER.get()
     if holder is not None:
         holder.counts[scope] = int(n)
+
+
+def record_reference_entry_count(n: int, *, scope: object) -> None:
+    """Remember how many reference-only species or reaction entries this read left out. A no-op outside a read request."""
+    holder = _HOLDER.get()
+    if holder is not None:
+        key = ("entries", scope)
+        holder.counts[key] = int(n)
+        holder.entry_scopes.add(key)
 
 
 def ensure_reference_count(record_type: SubmissionRecordType) -> None:
@@ -299,7 +464,7 @@ def stamp_reference_tier(payload: object) -> None:
     if holder is None or echo is None or not hasattr(echo, "reference_tier"):
         return
     n = holder.value
-    echo.reference_tier = None if n is None else ReferenceTierEcho(not_shown=n)
+    echo.reference_tier = None if n is None else ReferenceTierEcho(not_shown=n, counted=holder.counted)
 
 
 # ---------------------------------------------------------------------------
@@ -323,15 +488,26 @@ __all__ = [
     "TIER_EXEMPT_PREFIXES",
     "TIER_EXEMPT_SEGMENTS",
     "ReferenceCountHolder",
+    "apply_entry_wall",
+    "count_reference_entries",
     "count_reference_from_badges",
     "count_reference_sql",
     "count_statuses",
+    "current_reference_count",
     "ensure_reference_count",
+    "entry_listed_predicate",
     "include_reference",
     "is_reference_tier",
+    "listed_basis_clause",
+    "listed_by_badge",
+    "listing_is_reference",
     "record_reference_count",
+    "record_reference_entry_count",
     "reference_count_sql",
     "reference_ids",
+    "reference_only_entry_ids",
+    "reference_only_reaction_entry",
+    "reference_only_species_entry",
     "reference_predicate",
     "reference_tier_not_found",
     "reset_count_holder",

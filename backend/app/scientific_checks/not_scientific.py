@@ -54,6 +54,8 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'identity_record_rejected': 'Review workflow: a record cannot be reopened or approved on an identity record that is still rejected.',
     'reference_record_not_approvable': 'Review workflow: which records may be approved, by the files behind them.',
     'record_is_reference_tier': 'Read wall: the record is not calculation-backed and is served only with the include_reference switch.',
+    'reference_paging_requires_include_reference': _R12,
+    'include_reference_needs_scientific_route': _R06,
     'evidence_gaps_open': 'Review workflow: which records may be approved, by the fields they state.',
     'record_has_evidence_gaps': 'Release workflow: which records a release may select, by the fields they state.',
     'submission_has_no_approvable_record': 'Review workflow: no record of the submission may be approved.',

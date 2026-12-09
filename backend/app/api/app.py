@@ -118,6 +118,22 @@ def _docs_kwargs(settings_obj: Settings) -> dict[str, str | None]:
     return {"docs_url": None, "redoc_url": None, "openapi_url": None}
 
 
+#: Response headers a browser client may read: the served record's review status and tier, the default-exclusion and
+#: reference-tier disclosures on bare-array lists (legacy reads), and a 429's retry delay.
+EXPOSED_RESPONSE_HEADERS: tuple[str, ...] = (
+    "X-TCKDB-Review-Status",
+    "X-TCKDB-Record-Tier",
+    "X-TCKDB-Hidden-By-Default",
+    "X-TCKDB-Reference-Not-Shown",
+    "X-TCKDB-Reaction-Lines",
+    "X-TCKDB-Direction-Gaps",
+    "X-TCKDB-Artifact-SHA256",
+    "X-TCKDB-Served-SHA256",
+    "X-TCKDB-Masking",
+    "Retry-After",
+)
+
+
 def create_app() -> FastAPI:
     configure_logging()
     # Refuse to boot a hosted/public deployment with unsafe settings.
@@ -163,16 +179,7 @@ def create_app() -> FastAPI:
             allow_headers=settings.cors_allow_headers,
             # Response headers a browser client may read: the served record's review status, the default-exclusion
             # disclosure on bare-array lists (legacy reads), and a 429's retry delay.
-            expose_headers=[
-                "X-TCKDB-Review-Status",
-                "X-TCKDB-Hidden-By-Default",
-                "X-TCKDB-Reaction-Lines",
-                "X-TCKDB-Direction-Gaps",
-                "X-TCKDB-Artifact-SHA256",
-                "X-TCKDB-Served-SHA256",
-                "X-TCKDB-Masking",
-                "Retry-After",
-            ],
+            expose_headers=list(EXPOSED_RESPONSE_HEADERS),
         )
     app.add_middleware(RequestIDMiddleware)
     app.include_router(api_router, prefix="/api/v1")

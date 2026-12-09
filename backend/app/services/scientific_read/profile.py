@@ -57,6 +57,7 @@ from __future__ import annotations
 
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
@@ -100,6 +101,10 @@ class ResolvedReadProfile:
     #: left out of the answer. Set per request by the profile dependency; off outside a read request and on the
     #: selection, export and release routes.
     reference_wall: bool = False
+    #: Which population a list is building: ``scientific`` (the default) or ``reference``, the separate list the switch
+    #: asks for. Under ``reference`` the population filters keep reference-tier records only. Set around the second run
+    #: of a list; never by a request.
+    listing: Literal["scientific", "reference"] = "scientific"
 
     @property
     def review_floor(self) -> RecordReviewStatus | None:

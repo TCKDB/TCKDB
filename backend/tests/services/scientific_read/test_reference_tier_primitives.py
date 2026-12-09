@@ -7,7 +7,7 @@ import dataclasses
 import pytest
 from sqlalchemy import select
 
-from app.db.models.common import EvidenceBasis, RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import EvidenceBasis, RecordReviewStatus, ScientificOriginKind, SubmissionRecordType
 from app.db.models.statmech import Statmech
 from app.services.evidence_basis import APPROVABLE_BASES, SCIENTIFIC_RECORD_BASES
 from app.services.scientific_read import reference_tier
@@ -133,3 +133,91 @@ def test_the_count_is_over_the_status_the_request_would_have_listed(db_session, 
     assert count == 1
     assert reference_tier.reference_count_sql(db_session, record_type=SM, ids=[reference.id], statuses=statuses) == 1
     assert reference_tier.reference_count_sql(db_session, record_type=SM, ids=[scientific.id], statuses=statuses) == 0
+
+
+@pytest.fixture
+def reference_listing():
+    token = set_current_read_profile(dataclasses.replace(EXPLORATORY, reference_wall=True, listing="reference"))
+    yield
+    reset_current_read_profile(token)
+
+
+def test_the_listing_view_flips_the_population_primitives(db_session, reference_listing):
+    """Under the reference listing the population primitives keep reference-tier rows only (the badge check and the SQL)."""
+    scientific, reference = _two_statmechs(db_session)
+    assert _visible_ids(db_session) == {reference.id}
+    badges = fetch_review_badges(db_session, record_type=SM, record_ids=[scientific.id, reference.id])
+    assert not shown_in_list(badges[scientific.id], ALL, SM)
+    assert shown_in_list(badges[reference.id], ALL, SM)
+
+
+def test_only_the_population_primitives_switch_under_the_reference_listing(db_session, reference_listing):
+    """Kills: a listing view that leaks into the counts, the floor or the evidence rule (they stay scientific)."""
+    from app.services.scientific_read.common import evidence_withheld_predicate, review_floor_predicate
+
+    scientific, reference = _two_statmechs(db_session)
+    assert reference_tier.listing_is_reference()
+    # The evidence rule withholds a reference record from a shown record's links whichever list is being built.
+    withheld = evidence_withheld_predicate(Statmech.id, SM)
+    assert set(db_session.scalars(select(Statmech.id).where(withheld, Statmech.id.in_([scientific.id, reference.id])))) == {
+        reference.id
+    }
+    # The record floor counts scientific records, so an availability facet still reads false for a reference one.
+    floor = review_floor_predicate(Statmech.id, SM)
+    assert set(db_session.scalars(select(Statmech.id).where(floor, Statmech.id.in_([scientific.id, reference.id])))) == {
+        scientific.id
+    }
+    ids = reference_tier.reference_ids(db_session, record_type=SM, record_ids=[scientific.id, reference.id])
+    assert ids == {reference.id}
+
+
+def test_the_listing_view_does_not_touch_other_record_types(db_session, reference_listing):
+    """A species entry is judged by its status alone under either listing."""
+    from app.db.models.species import SpeciesEntry
+
+    entry = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key("PRN")))
+    stmt, review = join_review(select(SpeciesEntry.id), SpeciesEntry.id, SubmissionRecordType.species_entry)
+    stmt = stmt.where(visible_review_filter(review, ALL, record_type=SubmissionRecordType.species_entry))
+    assert entry.id in set(db_session.scalars(stmt))
+
+
+def test_the_listing_drops_the_profile_floor(db_session):
+    """The reference list shows what the count counts: the request's own statuses, not the curated floor."""
+    from app.db.models.common import ProfileRecommendation, ReadProfile
+    from app.services.scientific_read.common import visible_statuses
+    from app.services.scientific_read.profile import CURATED
+
+    for listing, expected in (("scientific", {RecordReviewStatus.approved}), ("reference", None)):
+        token = set_current_read_profile(dataclasses.replace(CURATED, reference_wall=True, listing=listing))
+        try:
+            got = visible_statuses(min_review_status=None, include_rejected=False, include_deprecated=False)
+        finally:
+            reset_current_read_profile(token)
+        if expected is not None:
+            assert got == expected
+        else:
+            assert RecordReviewStatus.not_reviewed in got and RecordReviewStatus.approved in got
+    assert ReadProfile.curated and ProfileRecommendation.approved_floor_only
+
+
+def test_reported_as_covers_every_origin_and_solve_kind():
+    """Kills: an origin or solve kind that the reference item's ``reported_as`` cannot say."""
+    import typing
+
+    from app.db.models.common import NetworkSolveKind, ScientificOriginKind
+    from app.schemas.reads.scientific_common import ReportedAs
+
+    assert {k.value for k in ScientificOriginKind} | {k.value for k in NetworkSolveKind} == set(typing.get_args(ReportedAs))
+
+
+def test_a_reference_item_without_stored_facts_fails_the_list(db_session):
+    """Kills: a missing fact that is labelled ``reported`` / ``none`` instead of failing the request."""
+    from app.services.scientific_read import reference_list
+
+    assert reference_list.reference_facts(db_session, ["thm_unknown", "zzz_unknown"]) == {}
+    with pytest.raises(reference_list.ReferenceFactsMissing):
+        reference_list.stored_fact({}, "thm_unknown", "reference_records[*]")
+    with pytest.raises(reference_list.ReferenceFactsMissing):
+        reference_list.stored_fact({}, None, "reference_records[*]")
+    fact = (ScientificOriginKind.computed.value, EvidenceBasis.none)
+    assert reference_list.stored_fact({"thm_a": fact}, "thm_a", "x") == fact

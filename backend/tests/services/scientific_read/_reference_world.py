@@ -107,3 +107,83 @@ def build_reference_world(session: Session) -> ReferenceWorld:
         w.records[f"nkin_{suffix}"] = kin
     session.flush()
     return w
+
+
+@dataclass
+class EntryWorld:
+    """Species and reaction entries that differ in what stands behind their product records."""
+
+    species: dict[str, object] = field(default_factory=dict)
+    entries: dict[str, object] = field(default_factory=dict)
+    reactions: dict[str, object] = field(default_factory=dict)
+    chem_reactions: dict[str, object] = field(default_factory=dict)
+    records: dict[str, object] = field(default_factory=dict)
+
+    def entry_ref(self, key: str) -> str:
+        return self.entries[key].public_ref
+
+    def reaction_ref(self, key: str) -> str:
+        return self.reactions[key].public_ref
+
+    def species_ref(self, key: str) -> str:
+        return self.species[key].public_ref
+
+
+def build_entry_world(session: Session, *, extra: int = 0) -> EntryWorld:
+    """Entries of every standing.
+
+    Species entries: ``sci`` (a calculation-backed thermo), ``ref`` (only an unbacked thermo), ``empty`` (no product
+    record), ``calc`` (an unbacked thermo and a calculation of its own), and ``mix_sci`` / ``mix_ref`` (two entries of
+    one species, one of each kind). Reaction entries: ``sci``, ``ref`` (only an unbacked kinetics), ``empty`` and
+    ``ts`` (an unbacked kinetics and a transition state). ``extra`` adds that many ``x<i>_sci`` and ``x<i>_ref``
+    species and reaction entries, for paging.
+    """
+    from app.db.models.common import CalculationType
+    from tests.services.scientific_read._factories import make_calculation, make_transition_state
+
+    w = EntryWorld()
+
+    def add_species(key: str, **kwargs) -> object:
+        species = make_species(session, inchi_key=next_inchi_key("RE"))
+        w.species[key] = species
+        entry = make_species_entry(session, species, **kwargs)
+        w.entries[key] = entry
+        return entry
+
+    def add_reaction(key: str, *, backed: bool | None, with_ts: bool = False) -> None:
+        reactant = make_species_entry(session, make_species(session, inchi_key=next_inchi_key("RR")))
+        product = make_species_entry(session, make_species(session, inchi_key=next_inchi_key("RP")))
+        chem = make_chem_reaction(session, reactants=[reactant.species], products=[product.species])
+        entry = make_reaction_entry(session, reaction=chem, reactant_entries=[reactant], product_entries=[product])
+        w.reactions[key] = entry
+        w.chem_reactions[key] = chem
+        if backed is not None:
+            w.records[f"kin_{key}"] = _make_kinetics(session, reaction_entry=entry, backed=backed)
+        if with_ts:
+            make_transition_state(session, reaction_entry=entry)
+
+    w.records["thm_sci"] = make_thermo_scalar(session, species_entry=add_species("sci"), backed=True)
+    w.records["thm_ref"] = make_thermo_scalar(session, species_entry=add_species("ref"), backed=False)
+    add_species("empty")
+    calc_entry = add_species("calc")
+    w.records["thm_calc"] = make_thermo_scalar(session, species_entry=calc_entry, backed=False)
+    make_calculation(session, type=CalculationType.opt, species_entry_id=calc_entry.id)
+
+    mixed = make_species(session, inchi_key=next_inchi_key("RM"))
+    w.species["mix"] = mixed
+    w.entries["mix_sci"] = make_species_entry(session, mixed)
+    w.entries["mix_ref"] = make_species_entry(session, mixed, term_symbol="2A")
+    w.records["thm_mix_sci"] = make_thermo_scalar(session, species_entry=w.entries["mix_sci"], backed=True)
+    w.records["thm_mix_ref"] = make_thermo_scalar(session, species_entry=w.entries["mix_ref"], backed=False)
+
+    add_reaction("sci", backed=True)
+    add_reaction("ref", backed=False)
+    add_reaction("empty", backed=None)
+    add_reaction("ts", backed=False, with_ts=True)
+    for i in range(extra):
+        w.records[f"thm_x{i}_sci"] = make_thermo_scalar(session, species_entry=add_species(f"x{i}_sci"), backed=True)
+        w.records[f"thm_x{i}_ref"] = make_thermo_scalar(session, species_entry=add_species(f"x{i}_ref"), backed=False)
+        add_reaction(f"x{i}_sci", backed=True)
+        add_reaction(f"x{i}_ref", backed=False)
+    session.flush()
+    return w

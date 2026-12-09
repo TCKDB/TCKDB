@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 445 | `backend/app/api/code_catalogue.py` |
-| **total** | **786** | |
+| Refusal codes a caller can receive | 447 | `backend/app/api/code_catalogue.py` |
+| **total** | **788** | |
 
 ## How a record is named
 
@@ -847,7 +847,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (346 codes)
+### HTTP 422 (348 codes)
 
 | Code | Names |
 | --- | --- |
@@ -948,6 +948,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `handle_type_mismatch` | a relationship — read `context` |
 | `hessian_method_contradicts_input_deck` | a relationship — read `context` |
 | `include_not_implemented_yet` | a thing |
+| `include_reference_needs_scientific_route` | a thing |
 | `invalid_cursor` | a thing |
 | `invalid_handle` | a thing |
 | `invalid_pagination` | a thing |
@@ -1069,6 +1070,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `record_subject_mismatch` | a relationship — read `context` |
 | `record_type_not_reviewable` | a thing |
 | `record_type_not_selectable` | a thing |
+| `reference_paging_requires_include_reference` | a thing |
 | `relative_conformer_energy_compare_identical_protocols` | a relationship — read `context` |
 | `relative_conformer_energy_population_too_large` | a relationship — read `context` |
 | `relative_conformer_energy_scope_owner_mismatch` | a relationship — read `context` |

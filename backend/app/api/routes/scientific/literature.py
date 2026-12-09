@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._reference import reference_paging
 from app.api.routes.scientific._response import (
     LITERATURE_RECORDS_SECTIONS,
     SEARCH_SCOPE,
@@ -37,6 +38,7 @@ from app.services.scientific_read.literature import get_literature
 from app.services.scientific_read.literature_records import (
     get_literature_records,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/literature")
 
@@ -48,6 +50,7 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/literature")
 def scientific_literature_records(
     literature_ref_or_id: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     record_type: str | None = Query(None),
     include_rejected: bool = Query(False),
     include_deprecated: bool = Query(False),
@@ -79,6 +82,16 @@ def scientific_literature_records(
         session,
         request_obj,
         literature_handle=literature_ref_or_id,
+    )
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: get_literature_records(
+            session,
+            request_obj.model_copy(update=page.as_update()),
+            literature_handle=literature_ref_or_id,
+        ),
     )
     visibility = apply_internal_ids_visibility(payload)
     return omit_unrequested_sections(

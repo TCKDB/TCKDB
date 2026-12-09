@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field, PrivateAttr, model_validator
 from tckdb_schemas.thermo_declarations import StoredThermoProtocolDeclaration
@@ -24,6 +24,8 @@ from app.schemas.reads.removed_parameters import THERMO as _REMOVED_PARAMETERS
 from app.schemas.reads.scientific_assessment import PublicAssessmentSummary
 from app.schemas.reads.scientific_calculation import RoleCalculationSettings
 from app.schemas.reads.scientific_common import (
+    REFERENCE_PAGINATION_DESCRIPTION,
+    REFERENCE_RECORDS_DESCRIPTION,
     CalculationEvidenceSummary,
     CursorToken,
     EvidenceCompletenessBreakdown,
@@ -32,6 +34,7 @@ from app.schemas.reads.scientific_common import (
     Pagination,
     ProfiledRequestEcho,
     RecordReviewBadge,
+    ReferencePagination,
     ReviewStatusSummary,
     ScientificLevelsSummary,
     ScientificResponse,
@@ -40,6 +43,8 @@ from app.schemas.reads.scientific_common import (
     TemperatureCoverage,
     WatermarkEcho,
     WorkflowToolReleaseSummary,
+    is_unset,
+    reference_item_model,
 )
 from app.schemas.reads.scientific_deposit_warnings import RecordWarnings, SubmissionWarnings
 from app.services.trust.models import TrustFragment
@@ -367,6 +372,12 @@ class RequestEcho(ProfiledRequestEcho):
     check_inputs: bool = False
 
 
+if TYPE_CHECKING:
+    ReferenceThermoRecord = ThermoRecord
+else:
+    ReferenceThermoRecord = reference_item_model(ThermoRecord)
+
+
 class ScientificSpeciesThermoResponse(ScientificResponse):
     """Response envelope for /api/v1/scientific/species-entries/{id}/thermo.
 
@@ -390,3 +401,14 @@ class ScientificSpeciesThermoResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+
+    #: With include_reference=true: the reference-tier records this read left out of ``records`` (see
+    #: ``request.reference_tier``). Same item shape plus ``tier``, ``reported_as`` and ``evidence_basis``.
+    reference_records: list[ReferenceThermoRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_RECORDS_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
+
+

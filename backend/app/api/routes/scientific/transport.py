@@ -20,6 +20,7 @@ from app.api.deps import get_db
 from app.api.routes.scientific._actor import publish_read_actor
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._reference import REFERENCE_PAGING_QUERY_KEYS, reference_paging
 from app.api.routes.scientific._response import (
     DETAIL_SCOPE,
     SEARCH_SCOPE,
@@ -44,6 +45,7 @@ from app.schemas.reads.scientific_transport_search import (
 from app.services.scientific_read.public_assessments import (
     attach_transport_assessments,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 from app.services.scientific_read.transport import get_transport
 from app.services.scientific_read.transport_search import search_transport
 
@@ -54,12 +56,13 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/transport")
 # scientific operation, POSTs included, so they must be allowed through the
 # "search fields belong in the body" guard. Everything else is still
 # rejected rather than silently ignored.
-_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
+_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS) | REFERENCE_PAGING_QUERY_KEYS
 
 
 @router.get("/search", response_model=ScientificTransportSearchResponse, dependencies=[Depends(refuse_check_inputs)])
 def scientific_transport_search_get(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     species_ref: str | None = Query(None),
     species_entry_ref: str | None = Query(None),
     transport_ref: str | None = Query(None),
@@ -117,6 +120,12 @@ def scientific_transport_search_get(
         limit=limit,
     )
     payload = search_transport(session, request_obj)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_transport(session, request_obj.model_copy(update=page.as_update())),
+    )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_transport_assessments
     )
@@ -134,6 +143,7 @@ def scientific_transport_search_post(
     request: Request,
     body: TransportSearchRequest,
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
 ):
     """JSON-body variant of /scientific/transport/search."""
     forbidden = set(request.query_params.keys()) - _POST_ALLOWED_QS_KEYS
@@ -147,6 +157,12 @@ def scientific_transport_search_post(
             ),
         )
     payload = search_transport(session, body)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_transport(session, body.model_copy(update=page.as_update())),
+    )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_transport_assessments
     )

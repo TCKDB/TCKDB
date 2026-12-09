@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._reference import REFERENCE_PAGING_QUERY_KEYS, reference_paging
 from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     ANYWHERE_SCOPE,
@@ -35,6 +36,7 @@ from app.services.scientific_read.kinetics_search import search_kinetics
 from app.services.scientific_read.public_assessments import (
     attach_kinetics_assessments,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/kinetics")
 
@@ -42,7 +44,7 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/kinetics")
 # scientific operation, POSTs included, so they must be allowed through the
 # "search fields belong in the body" guard. Everything else is still
 # rejected rather than silently ignored.
-_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
+_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS) | REFERENCE_PAGING_QUERY_KEYS
 
 
 @router.get(
@@ -55,6 +57,7 @@ _POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
 )
 def kinetics_search_get(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     reactants: list[str] | None = Query(None),
     products: list[str] | None = Query(None),
     reactant_entry_refs: list[str] | None = Query(None),
@@ -152,6 +155,12 @@ def kinetics_search_get(
         limit=limit,
     )
     payload = search_kinetics(session, request)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_kinetics(session, request.model_copy(update=page.as_update())),
+    )
     visibility = prepare_assessment_response(
         session,
         payload,
@@ -168,6 +177,7 @@ def kinetics_search_post(
     request: Request,
     body: KineticsSearchRequest,
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
 ) -> ScientificKineticsSearchResponse:
     """JSON-body variant for structured reactant/product queries.
 
@@ -186,6 +196,12 @@ def kinetics_search_post(
             ),
         )
     payload = search_kinetics(session, body)
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_kinetics(session, body.model_copy(update=page.as_update())),
+    )
     visibility = prepare_assessment_response(
         session,
         payload,

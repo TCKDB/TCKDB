@@ -132,7 +132,8 @@ def visible_review_filter(review, visible: Iterable[RecordReviewStatus], *, reco
     unreviewed records into a curated read.
 
     ``record_type`` is the type ``review`` was joined for. Under the wall a product record also needs a scientific
-    stored basis (so a missing review row, which has none, is left out).
+    stored basis (so a missing review row, which has none, is left out); building the reference list it needs a
+    reference-tier one instead.
     """
     visible_set = set(visible)
     if not visible_set:
@@ -143,7 +144,7 @@ def visible_review_filter(review, visible: Iterable[RecordReviewStatus], *, reco
     if RecordReviewStatus.not_reviewed in visible_set:
         predicate = or_(predicate, review.status.is_(None))
     if reference_tier.wall_active(record_type):
-        predicate = and_(predicate, reference_tier.scientific_basis_clause(review))
+        predicate = and_(predicate, reference_tier.listed_basis_clause(review))
     return predicate
 
 

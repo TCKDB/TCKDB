@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.api.routes.scientific._actor import publish_read_actor
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
+from app.api.routes.scientific._reference import reference_paging
 from app.api.routes.scientific._removed_parameters import removed_query_guard
 from app.api.routes.scientific._response import (
     THERMO_RECORD_SECTIONS,
@@ -35,6 +36,7 @@ from app.services.scientific_read.handles import resolve_species_entry_handle
 from app.services.scientific_read.public_assessments import (
     attach_thermo_assessments,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 from app.services.scientific_read.thermo import get_species_thermo
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/species-entries")
@@ -48,6 +50,7 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/species-entries")
 def species_thermo(
     species_entry_id: str = Path(..., min_length=1, max_length=64),
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     coverage_temperature_min_k: float | None = Query(None),
     coverage_temperature_max_k: float | None = Query(None),
     model_kind: ThermoModelKindQuery | None = Query(None),
@@ -121,6 +124,16 @@ def species_thermo(
         session,
         species_entry_id=resolved_species_entry_id,
         request=request,
+    )
+    payload = attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: get_species_thermo(
+            session,
+            species_entry_id=resolved_species_entry_id,
+            request=request.model_copy(update=page.as_update()),
+        ),
     )
     visibility = prepare_assessment_response(
         session,

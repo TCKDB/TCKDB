@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -47,14 +48,19 @@ from app.schemas.reads._field_bounds import (
 from app.schemas.reads._method_family import DftRungBound, MethodFamilyFilter
 from app.schemas.reads.removed_parameters import SPECIES as _REMOVED_PARAMETERS
 from app.schemas.reads.scientific_common import (
+    REFERENCE_ENTRIES_DESCRIPTION,
+    REFERENCE_PAGINATION_DESCRIPTION,
     CursorToken,
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
     RecordReviewBadge,
+    ReferencePagination,
     ReviewStatusSummary,
     ScientificResponse,
     WatermarkEcho,
+    is_unset,
+    reference_item_model,
 )
 from app.schemas.reads.scientific_structure_search import StructureSearchMode
 
@@ -443,6 +449,12 @@ class RequestEcho(ProfiledRequestEcho):
     include: list[str]
 
 
+if TYPE_CHECKING:
+    ReferenceSpeciesScientificRecord = SpeciesScientificRecord
+else:
+    ReferenceSpeciesScientificRecord = reference_item_model(SpeciesScientificRecord, entry=True)
+
+
 class ScientificSpeciesSearchResponse(ScientificResponse):
     """Response envelope for /api/v1/scientific/species/search."""
 
@@ -454,6 +466,15 @@ class ScientificSpeciesSearchResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+
+    #: With include_reference=true: the entries that exist only for reference records (see ``request.reference_tier``),
+    #: in the route's own order and never merged into ``records``. Each item is the route's own row, holding only those entries.
+    reference_entries: list[ReferenceSpeciesScientificRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_ENTRIES_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
 
 
 class ScientificSpeciesBrowseResponse(ScientificSpeciesSearchResponse):

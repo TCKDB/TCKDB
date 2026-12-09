@@ -427,7 +427,10 @@ def visible_statuses(
     value. Outside a scientific HTTP request the profile is ``exploratory``,
     so this function applies no profile floor.
     """
-    profile_floor = current_read_profile().review_floor
+    # The reference list shows what the reference count counts: the request's own statuses. A reference-tier record
+    # is never approved, so the curated floor would leave that list empty.
+    profile = current_read_profile()
+    profile_floor = None if profile.listing == "reference" else profile.review_floor
 
     base = default_visible_statuses(
         include_rejected=include_rejected and profile_floor is None,
@@ -498,14 +501,15 @@ def fetch_review_badges(
 
 
 def shown_in_list(badge: RecordReviewBadge, visible: Iterable[RecordReviewStatus], record_type: SubmissionRecordType) -> bool:
-    """Whether a list shows the record behind ``badge``: its status is visible and it is not reference tier.
+    """Whether a list shows the record behind ``badge``: its status is visible and it belongs in the list being built.
 
     The reference-tier wall (a product record whose stored basis is not a scientific one, or that has no review row)
-    applies to the product record types, under either profile; every other record is judged by its status alone.
+    applies to the product record types, under either profile: the scientific list keeps the records that are not
+    reference tier, the reference list the ones that are. Every other record is judged by its status alone.
     """
     if badge.status not in visible:
         return False
-    return not (reference_tier.wall_active(record_type) and badge.reference_tier)
+    return not reference_tier.wall_active(record_type) or reference_tier.listed_by_badge(badge)
 
 
 def review_summary(badges: Iterable[RecordReviewBadge]) -> ReviewStatusSummary:
