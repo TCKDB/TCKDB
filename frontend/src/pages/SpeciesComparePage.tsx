@@ -25,6 +25,8 @@ import {
 } from "../domain/speciesCompare"
 import { valueRecordLinks } from "../domain/speciesValues"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { LicenceLabel } from "../components/LicenceLabel"
+import { LicenceNoticesFor } from "../components/LicenceNotices"
 import { useSpeciesOverview } from "../hooks/useSpeciesOverview"
 import { useSpeciesValues } from "../hooks/useSpeciesValues"
 
@@ -73,6 +75,7 @@ function Head({ column, position }: { column: CompareColumn; position: number })
                 ? <span>{levelParts(row.levels).map((part) => <span key={levelPartKey(part)} className="compare-level">{part.level ? <LevelLabel levelOfTheory={part.level} program={program} /> : <><span className="t-preserve-case">{part.label}</span>{program && ` · ${program}`}</>} ({part.roles.join(", ")})</span>)}</span>
                 : <span>No level of theory recorded</span>}
             <ReviewChip status={row.review} explain={false} />
+            <LicenceLabel license={row.license} />
         </span>
     )
 }
@@ -203,6 +206,7 @@ function CompareDocument({ species }: { species: SpeciesOverview }) {
                     loading="Loading the records for this molecule…"
                     failed="The records for this molecule could not be loaded. Each version's page still shows its own."
                 />
+                {data && <LicenceNoticesFor response={{ license_notices: { ...data.thermo.licenseNotices, ...data.statmech.licenseNotices } }} />}
                 {data && model && (
                     <>
                         {total === 0 && <p className="empty-projection">No thermochemistry or statistical mechanics records are deposited for this molecule.</p>}

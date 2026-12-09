@@ -7,6 +7,7 @@ import {
     entryFacetFields,
 } from "./scientificSchemas"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
+import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 const geometryLinkSchema = z.object({
     calculation_ref: z.string(),
@@ -27,9 +28,11 @@ const observation = z.object({
     geometries: z.array(geometryLinkSchema).nullable().optional(),
 }).passthrough()
 const response = z.object({
+    ...licenseNoticesShape,
     record: z.object({
         conformer_group: z.object({
             conformer_group_ref: z.string(),
+            license: recordLicenseSchema.nullish(),
             label: z.string().nullable(),
             note: z.string().nullable().optional(),
             review: recordReviewSchema,

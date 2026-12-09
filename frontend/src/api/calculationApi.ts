@@ -4,6 +4,7 @@ import { effectiveSettingSchema, type EffectiveSetting } from "./effectiveSettin
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { depositWarningsEnvelopeShape, pickDepositWarnings, type DepositWarnings } from "./depositWarningsSchema"
 import { trustFragmentSchema } from "./trustSchema"
+import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 // ---------------------------------------------------------------------------
 // Include-token vocabulary
@@ -180,6 +181,7 @@ const availableSectionsSchema = z.object({
 
 const calculationCoreSchema = z.object({
     calculation_ref: z.string(),
+    license: recordLicenseSchema.nullish(),
     type: z.string(),
     created_at: z.string(),
     review: reviewBadgeSchema,
@@ -528,6 +530,7 @@ const calculationRecordSchema = z.object({
 const responseSchema = z.object({
     record: calculationRecordSchema,
     ...depositWarningsEnvelopeShape,
+    ...licenseNoticesShape,
 }).passthrough()
 
 /** The record, plus the response envelope's deposit warnings (a client-only key, so it never collides with a wire field). */

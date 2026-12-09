@@ -35,6 +35,8 @@ import { displayLabel, sortNumber, type CompareRow } from "../domain/speciesComp
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { useEnergyProfiles } from "../hooks/useEnergyProfiles"
 import { useScientificRecord } from "../hooks/useScientificRecord"
+import { LicenceLabel } from "../components/LicenceLabel"
+import { LicenceNoticesFor } from "../components/LicenceNotices"
 import { useWalked } from "../hooks/useWalked"
 
 const BANNER = {
@@ -134,6 +136,7 @@ function Head({ column, position, versions }: { column: KineticsColumn; position
             <RecordLink kind="kinetics" to={`/reaction-entries/${column.entryRef}`} hash={`kinetics-${column.ref}`} label={recordWords(position)} detail={kind} />
             <span>Origin: {origin ?? column.record.scientific_origin.replaceAll("_", " ")}</span>
             <ReviewChip status={column.record.review.status} explain={false} />
+            <LicenceLabel license={column.record.license} />
             <span><RecordLink kind="reaction-entry" to={`/reaction-entries/${column.entryRef}`} label={versionName(versions, column.entryRef)} /></span>
         </span>
     )
@@ -266,6 +269,7 @@ function CompareDocument({ reactionRef, first, labels, speciesOf }: {
                     loading="Loading the rate records for this reaction…"
                     failed="The rate records for this reaction could not be loaded. Each version's page still shows its own."
                 />
+                {data && <LicenceNoticesFor response={{ license_notices: data.licenseNotices }} />}
                 {data && model && (
                     <>
                         {model.total === 0 && <p className="empty-projection">No rate records are deposited for this reaction.</p>}

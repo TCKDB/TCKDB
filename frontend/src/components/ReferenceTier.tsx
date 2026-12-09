@@ -3,6 +3,9 @@ import { evidenceBasisLabel, referenceListMetaOf, reportedAsLabel, type ListMeta
 import { countLineText, type PageRequest } from "../domain/paging"
 import { usePagedList } from "../hooks/usePagedList"
 import { useReferenceToggle } from "../hooks/useReferenceToggle"
+import type { RecordLicense } from "../api/licenseSchema"
+import { LicenceLabel } from "./LicenceLabel"
+import { LicenceNoticesFor } from "./LicenceNotices"
 import { ListPager } from "./ListPager"
 import "../reference-tier.css"
 
@@ -26,10 +29,11 @@ export function ReferenceChip({ reportedAs, evidenceBasis }: { reportedAs?: stri
 }
 
 /** One reference item in the section's own card shape, headed by its own numbering and never by a review status. */
-export function ReferenceCard({ id, heading, facts, children }: {
+export function ReferenceCard({ id, heading, facts, license, children }: {
     id: string
     heading: string
     facts: { reported_as: string; evidence_basis: string }
+    license?: RecordLicense | null
     children: ReactNode
 }) {
     return (
@@ -37,6 +41,7 @@ export function ReferenceCard({ id, heading, facts, children }: {
             <div className="science-record-heading">
                 <h4 id={id}>{heading}</h4>
                 <ReferenceChip reportedAs={facts.reported_as} evidenceBasis={facts.evidence_basis} />
+                <LicenceLabel license={license} />
             </div>
             {children}
         </article>
@@ -135,6 +140,7 @@ function ReferenceList<T, I>({ id, listRef, load, itemsOf, noun, nounPlural, hea
         <section id={id} className="reference-block" aria-labelledby={headingId}>
             <Heading id={headingId} className="t-heading-2">{heading}</Heading>
             <p>{explanation}</p>
+            {state.status === "ready" && <LicenceNoticesFor response={state.record} />}
             {busy && <p>Loading reported values…</p>}
             {state.status !== "ready" && state.status !== "loading" && state.status !== "retrying" && (
                 <p className="empty-projection" role="alert">{FAILURE_TEXT[state.status]}</p>

@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, describe, expect, it } from "vitest"
 import { LicenceLabel } from "./LicenceLabel"
-import { LicenceNoticeList, LicenceNoticesProvider, useRegisterLicenceNotices } from "./LicenceNotices"
+import { LicenceNoticeList, LicenceNoticesProvider } from "./LicenceNotices"
+import { useRegisterLicenceNotices } from "./licenceNoticesContext"
 
 afterEach(cleanup)
 

@@ -2,6 +2,8 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEve
 import "../network-ktp-heatmap.css"
 import "../record-blocks.css"
 import type { NetworkChannel, NetworkFullRecord, NetworkState } from "../api/networkEntryApi"
+import type { LicenseNotices } from "../api/licenseSchema"
+import { LicenceNoticesFor } from "./LicenceNotices"
 import { loadNetworkKtpEvaluation, type NetworkKtpEvaluatedPoint, type NetworkKtpFit } from "../api/networkKineticsEvalApi"
 import { arrheniusUnitLabel } from "../domain/arrheniusChartLayout"
 import { buildKtpRequestGrid, groupKtpFitsByChannel, modelKindLabel } from "../domain/networkKtpChartLayout"
@@ -150,7 +152,7 @@ function Slider({ label, count, index, valueText, onChange }: {
     )
 }
 
-type Loaded = { networkRef: string; status: "ready"; fits: NetworkKtpFit[] } | { networkRef: string; status: "error" }
+type Loaded = { networkRef: string; status: "ready"; fits: NetworkKtpFit[]; notices: LicenseNotices } | { networkRef: string; status: "error" }
 
 /**
  * k(T,P) for one deposited rate record at a time, as the archive evaluated it: one request, the stored fit's own
@@ -176,7 +178,7 @@ export function NetworkKtpHeatmap({ networkRef, network, channels, states }: {
         if (!grid || !anyKinetics) return
         const controller = new AbortController()
         loadNetworkKtpEvaluation(networkRef, grid.temperaturesK, grid.pressuresBar, controller.signal)
-            .then((result) => setLoaded({ networkRef, status: "ready", fits: result.fits }))
+            .then((result) => setLoaded({ networkRef, status: "ready", fits: result.fits, notices: result.licenseNotices }))
             .catch((error: unknown) => {
                 if (error instanceof DOMException && error.name === "AbortError") return
                 setLoaded({ networkRef, status: "error" })
@@ -232,6 +234,7 @@ export function NetworkKtpHeatmap({ networkRef, network, channels, states }: {
 
     return (
         <div className="ktp">
+            <LicenceNoticesFor response={{ license_notices: current.notices }} />
             <div className="ktp-controls">
                 <div className="ktp-field">
                     <label htmlFor={recordId}>Rate record</label>

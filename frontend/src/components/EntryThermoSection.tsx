@@ -43,6 +43,8 @@ import { SectionErrorBoundary } from "./SectionErrorBoundary"
 import { SupersessionNotice } from "./SupersessionNotice"
 import { ThermoCpChart } from "./ThermoCpChart"
 import { TableScroll } from "./TableScroll"
+import { LicenceLabel } from "./LicenceLabel"
+import { LicenceNoticesFor } from "./LicenceNotices"
 
 // ---------------------------------------------------------------------------
 // The thermo/statmech/transport read surfaces are ENTRY-SCOPED LISTS
@@ -235,6 +237,7 @@ function ThermoList({ entryRef, response, meta, onPage, linkedNote, conformer, c
         <RecordNumbersProvider refs={records.map((record) => record.thermo_ref)} offset={pagination.offset}>
         <ThermoWarningsContext.Provider value={{ record_warnings: response.record_warnings, deposit_warnings: response.deposit_warnings }}>
         <section className="ledger-section" aria-labelledby="thermo-heading">
+            <LicenceNoticesFor response={response} />
             <div className="ledger-heading">
                 <p className="eyebrow">Deposited evidence</p>
                 <SectionHeading id="thermo-heading">Thermochemistry</SectionHeading>
@@ -318,7 +321,7 @@ export function ThermoReferenceTier({ entryRef, response }: { entryRef: string; 
             noun="reported thermo value"
         >
             {(items, offset) => items.map((item, index) => (
-                <ReferenceCard key={item.thermo_ref} id={`thermo-reported-${item.thermo_ref}`} heading={`Reported thermo value ${offset + index + 1}`} facts={item}>
+                <ReferenceCard key={item.thermo_ref} id={`thermo-reported-${item.thermo_ref}`} heading={`Reported thermo value ${offset + index + 1}`} facts={item} license={item.license}>
                     <ThermoRecordBody record={item} reference />
                 </ReferenceCard>
             ))}
@@ -343,6 +346,7 @@ function ThermoRecordCard({ record, sectionLabel }: { record: ThermoRecord; sect
             <div className="science-record-heading">
                 <h3 id={`thermo-heading-${record.thermo_ref}`}>{numberedWords(`${modelKindLabel(record.model_kind)} thermo record`, record.thermo_ref, numbers)}</h3>
                 <span className="value-pill value-pill--muted">{statusLabel(record.review.status)}</span>
+                <LicenceLabel license={record.license} />
                 <HardFailFlag trust={record.trust} />
             </div>
             <ThermoRecordBody record={record} />
@@ -561,6 +565,7 @@ function IdenticalThermoGroupRefs({ records }: { records: ThermoRecord[] }) {
                         <tr>
                             <th scope="col">Record</th>
                             <th scope="col">Review</th>
+                            <th scope="col">Licence</th>
                             <ProductLevelsTableHead showNotation={showNotation} />
                             <th scope="col">Primary calculation</th>
                             <th scope="col">Freq calculation</th>
@@ -578,6 +583,7 @@ function IdenticalThermoGroupRefs({ records }: { records: ThermoRecord[] }) {
                                 <tr key={record.thermo_ref}>
                                     <td data-label="Record">{recordWords(numbers.get(record.thermo_ref) ?? index + 1)}</td>
                                     <td data-label="Review">{statusLabel(record.review.status)}</td>
+                                    <td data-label="Licence"><LicenceLabel license={record.license} /></td>
                                     <ProductLevelsTableCells levels={levelsByRecord[index]} showNotation={showNotation} />
                                     <td data-label="Primary calculation">
                                         <CalculationRefCell calculationRef={primaryRef} words={calculationWords("opt")} />

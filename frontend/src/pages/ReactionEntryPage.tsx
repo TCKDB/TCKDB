@@ -41,6 +41,7 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationText } from "../domain/reactionEquation"
 import { ReactionFamilyNote, ReactionFamilyValue } from "../components/ReactionFamilyValue"
 import { TableScroll } from "../components/TableScroll"
+import { LicenceNoticesFor } from "../components/LicenceNotices"
 
 /**
  * Reaction entry: the record page for one deposited `rxe_` entry. Its identity header builds its own markup because
@@ -277,6 +278,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
 
                 <section className="ledger-section" aria-labelledby="kinetics-heading">
                     <SectionHeading id="kinetics-heading">Numbers for this entry</SectionHeading>
+                    <LicenceNoticesFor response={record} />
                     {/* Counts this entry's own rate records; the reaction-level count is not served here. */}
                     {kinetics.length >= 2 && <p><Link className="compare-link" to={`/reactions/${entry.reaction_ref}/compare`}>Compare these values</Link></p>}
                     <ReactionKineticsSection

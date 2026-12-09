@@ -37,6 +37,9 @@ import { useScientificRecord } from "../hooks/useScientificRecord"
 import { LiteratureCitation } from "../components/LiteratureCitation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { TableScroll } from "../components/TableScroll"
+import { LicenceLabel } from "../components/LicenceLabel"
+import { LicenceNoticesFor } from "../components/LicenceNotices"
+import { licenceWords } from "../domain/licenceWords"
 
 /**
  * `/networks/:networkRef` -- identity, the network map and energy levels with their tables, the k(T,P) heat map, reactions, energies,
@@ -146,6 +149,14 @@ function EntryDetail({ record }: { record: NetworkFullRecord }) {
                                                 : <span className="record-identity-absent-inline">not recorded</span>}
                                         </dd>
                                     </div>
+                                    <div>
+                                        <dt>Licence (solve)</dt>
+                                        <dd>
+                                            {record.solveLicense && licenceWords(record.solveLicense.identifier)
+                                                ? <LicenceLabel license={record.solveLicense} />
+                                                : <span className="record-identity-absent-inline">not stated</span>}
+                                        </dd>
+                                    </div>
                                     <div><dt>ME method</dt><dd>{perSolve((solve) => solve.me_method)}</dd></div>
                                     <div><dt>Interpolation model</dt><dd>{perSolve((solve) => solve.interpolation_model)}</dd></div>
                                     <div><dt>Software (solve)</dt><dd>{record.software_release ? softwareText(record.software_release) : <span className="record-identity-absent-inline">not recorded</span>}</dd></div>
@@ -158,6 +169,7 @@ function EntryDetail({ record }: { record: NetworkFullRecord }) {
                     </header>
                 )}
             >
+                <LicenceNoticesFor response={{ license_notices: record.licenseNotices }} />
                 <section className="ledger-section" aria-labelledby="map-heading">
                     <SectionHeading id="map-heading">Network map</SectionHeading>
                     <NetworkMap states={record.states} channels={record.channels} channelBarriers={record.channelBarriers} />

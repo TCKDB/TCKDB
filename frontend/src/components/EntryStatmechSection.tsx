@@ -57,6 +57,8 @@ import { SourceCalculationsTable } from "./SourceCalculationsTable"
 import { TorsionsTable } from "./StatmechTorsionsTable"
 import { SupersessionNotice } from "./SupersessionNotice"
 import { TableScroll } from "./TableScroll"
+import { LicenceLabel } from "./LicenceLabel"
+import { LicenceNoticesFor } from "./LicenceNotices"
 
 /**
  * A record's own geometry/frequency/energy levels of theory: the server's
@@ -121,7 +123,7 @@ export function StatmechReferenceTier({ entryRef, response }: { entryRef: string
             noun="reported statmech value"
         >
             {(items, offset) => items.map((item, index) => (
-                <ReferenceCard key={item.statmech.statmech_ref} id={`statmech-reported-${item.statmech.statmech_ref}`} heading={`Reported statmech value ${offset + index + 1}`} facts={item}>
+                <ReferenceCard key={item.statmech.statmech_ref} id={`statmech-reported-${item.statmech.statmech_ref}`} heading={`Reported statmech value ${offset + index + 1}`} facts={item} license={item.statmech.license}>
                     <StatmechReferenceBody record={item} />
                 </ReferenceCard>
             ))}
@@ -236,6 +238,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
         <SettingsStateContext.Provider value={settingsState}>
             <DepositWideWarnings headingId="statmech-deposit-warnings">
             <section className="ledger-section" aria-labelledby="statmech-heading">
+                <LicenceNoticesFor response={response} />
                 <div className="ledger-heading">
                     <p className="eyebrow">Deposited evidence</p>
                     <SectionHeading id="statmech-heading">Statistical mechanics</SectionHeading>
@@ -496,6 +499,7 @@ function StatmechRecordCard({ record, conformers, sourceCalcsState, frequenciesS
             <div className="science-record-heading">
                 <h3 id={`statmech-heading-${core.statmech_ref}`}>{numberedWords(`${statusLabel(core.scientific_origin)} statmech record`, core.statmech_ref, numbers)}</h3>
                 <span className="value-pill value-pill--muted">{statusLabel(core.review.status)}</span>
+                <LicenceLabel license={core.license} />
                 <HardFailFlag trust={record.trust} />
             </div>
             <StatmechRecordBody
@@ -915,6 +919,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
                         <tr>
                             <th scope="col">Record</th>
                             <th scope="col">Review</th>
+                            <th scope="col">Licence</th>
                             <ProductLevelsTableHead showNotation={showNotation} />
                             <th scope="col">Opt calc</th>
                             <th scope="col">Freq calc</th>
@@ -939,6 +944,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
                                 <tr key={ref}>
                                     <td data-label="Record">{recordWords(numbers.get(ref) ?? index + 1)}</td>
                                     <td data-label="Review">{statusLabel(record.statmech.review.status)}</td>
+                                    <td data-label="Licence"><LicenceLabel license={record.statmech.license} /></td>
                                     <StatmechLevelsRowCells levels={levelsByRecord[index]} showNotation={showNotation} />
                                     <td data-label="Opt calc"><RecordCalcRefsCell type="opt" refs={sourceCalcRefsByRole(sourceCalcsState, ref, "opt")} /></td>
                                     <td data-label="Freq calc"><RecordCalcRefsCell type="freq" refs={sourceCalcRefsByRole(sourceCalcsState, ref, "freq")} /></td>
@@ -946,7 +952,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
                                     <td data-label="Source freq calcs"><RecordCalcRefsCell type="freq" refs={freqCalcRefs(frequenciesState, ref)} /></td>
                                 </tr>,
                                 <tr key={`${ref}-provenance`} className="data-table-provenance-row">
-                                    <td colSpan={6 + LEVEL_COLUMN_COUNT}>
+                                    <td colSpan={7 + LEVEL_COLUMN_COUNT}>
                                         Software: {softwareLabel(record.software_release) ?? "not recorded"}
                                         {" · "}Workflow tool: {toolReleaseLabel(record.workflow_tool_release) ?? "not recorded"}
                                     </td>
@@ -1185,6 +1191,7 @@ function StatmechLazySection<T>({
                         <div className="science-record-heading">
                             {/* The same numbered "<origin> statmech record N" title the record's own card uses. */}
                             <h3>{numberedWords(`${statusLabel(record.statmech.scientific_origin)} statmech record`, ref, numbers)}</h3>
+                            <LicenceLabel license={record.statmech.license} />
                         </div>
                         {status === "populated" && data !== undefined
                             ? (

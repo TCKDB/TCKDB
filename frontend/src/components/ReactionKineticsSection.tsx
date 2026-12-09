@@ -19,6 +19,8 @@ import { ValueSource } from "./ValueSource"
 import { LiteratureCitation } from "./LiteratureCitation"
 import { HardFailFlag } from "./TrustAssessment"
 import { RecordNumbersContext } from "../hooks/useRecordNumbers"
+import { licenceWords } from "../domain/licenceWords"
+import { LicenceLabel } from "./LicenceLabel"
 import { ReferenceCard } from "./ReferenceTier"
 import { RecordEvidenceBlocks } from "./RecordEvidenceBlocks"
 import { DepositWarningsPanel } from "./DepositWarningsPanel"
@@ -176,6 +178,7 @@ function KineticsRecordCard({ record, position, participants, calculationsByRef,
     return (
         <div className="card" id={`kinetics-${record.kinetics_ref}`}>
             <h3 className="t-heading-2">{recordWords(position)}</h3>
+            {record.license && licenceWords(record.license.identifier) && <p className="note"><LicenceLabel license={record.license} /></p>}
             <KineticsRecordBody
                 record={record}
                 participants={participants}
@@ -198,7 +201,7 @@ export function ReferenceKineticsCard({ record, position, participants }: {
     participants: readonly EquationParticipantInput[]
 }) {
     return (
-        <ReferenceCard id={`kinetics-reported-${record.kinetics_ref}`} heading={`Reported kinetics value ${position}`} facts={record}>
+        <ReferenceCard id={`kinetics-reported-${record.kinetics_ref}`} heading={`Reported kinetics value ${position}`} facts={record} license={record.license}>
             <KineticsRecordBody
                 record={record}
                 participants={participants}

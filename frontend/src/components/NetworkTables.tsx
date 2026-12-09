@@ -3,6 +3,7 @@ import type { NetworkChannel, NetworkReferenceFit, NetworkReferenceSolve, Networ
 import { modelKindLabel } from "../domain/networkKtpChartLayout"
 import { CHANNELS_TABLE_ID, channelRowId, STATES_TABLE_ID, stateRowId } from "../domain/networkMap"
 import { Disclosure } from "./Disclosure"
+import { LicenceLabel } from "./LicenceLabel"
 import { RefsDisclosure } from "./RefsDisclosure"
 import { ReferenceChip } from "./ReferenceTier"
 import { TableScroll } from "./TableScroll"
@@ -102,6 +103,7 @@ export function ReferenceSolvesTable({ solves, offset = 0 }: { solves: NetworkRe
                             <th scope="col">Temperature</th>
                             <th scope="col">Pressure</th>
                             <th scope="col">Fits</th>
+                            <th scope="col">Licence</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -116,6 +118,7 @@ export function ReferenceSolvesTable({ solves, offset = 0 }: { solves: NetworkRe
                                     <td data-label="Temperature"><code className="data">{rangeText(solve.tmin_k, solve.tmax_k, "K")}</code></td>
                                     <td data-label="Pressure"><code className="data">{rangeText(solve.pmin_bar, solve.pmax_bar, "bar")}</code></td>
                                     <td data-label="Fits">{item.evidence_summary?.kinetics_count ?? "not recorded"}</td>
+                                    <td data-label="Licence"><LicenceLabel license={solve.license} /></td>
                                 </tr>
                             )
                         })}
@@ -140,6 +143,7 @@ export function ReferenceFitsTable({ fits, offset = 0 }: { fits: NetworkReferenc
                             <th scope="col">Tier</th>
                             <th scope="col">Temperature</th>
                             <th scope="col">Pressure</th>
+                            <th scope="col">Licence</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -152,6 +156,7 @@ export function ReferenceFitsTable({ fits, offset = 0 }: { fits: NetworkReferenc
                                     <td data-label="Tier"><ReferenceChip reportedAs={item.reported_as} evidenceBasis={item.evidence_basis} /></td>
                                     <td data-label="Temperature"><code className="data">{rangeText(fit.tmin_k, fit.tmax_k, "K")}</code></td>
                                     <td data-label="Pressure"><code className="data">{rangeText(fit.pmin_bar, fit.pmax_bar, "bar")}</code></td>
+                                    <td data-label="Licence"><LicenceLabel license={fit.license} /></td>
                                 </tr>
                             )
                         })}

@@ -5,9 +5,11 @@ import { kineticsRecordSchema, type ReactionKineticsRecord } from "./reactionEnt
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery } from "../domain/paging"
 import { depositWarningsEnvelopeShape, pickDepositWarnings, type DepositWarnings } from "./depositWarningsSchema"
+import { licenseNoticesShape } from "./licenseSchema"
 
 /** `GET /scientific/kinetics/search?reaction_ref`: every kinetics record of every deposited version of one reaction. */
 const searchSchema = z.object({
+    ...licenseNoticesShape,
     records: z.array(z.object({
         reaction: z.object({ reaction_ref: z.string(), reaction_entry_ref: z.string(), deposit_position: z.number().int() }).passthrough(),
         kinetics: kineticsRecordSchema,
@@ -36,6 +38,7 @@ export function loadReactionKinetics(reactionRef: string, control: WalkControl):
 
 const assessmentsListSchema = z.object({
     ...depositWarningsEnvelopeShape,
+    ...licenseNoticesShape,
     records: z.array(kineticsRecordSchema),
     request: listRequestEchoSchema.optional(),
 }).passthrough()
@@ -72,6 +75,7 @@ export async function loadReactionEntryKineticsAssessments(
 }
 
 const referenceKineticsListSchema = withReferenceList(z.object({
+    ...licenseNoticesShape,
     pagination: paginationSchema,
     request: listRequestEchoSchema.optional(),
 }).passthrough(), kineticsRecordSchema)

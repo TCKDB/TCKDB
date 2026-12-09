@@ -1,4 +1,5 @@
 import { hasReferenceNotShown, type HiddenByDefault, type ListRequestEcho, type OrderEcho, type Pagination } from "./listEnvelope"
+import { mergeLicenseNotices, type LicenseNotices } from "./licenseSchema"
 import { dedupedFetch, type Subscription } from "./requestCache"
 import { ScientificApiError } from "./scientificTransport"
 import { loadEntryStatmech, type StatmechRecord } from "./statmechApi"
@@ -17,9 +18,11 @@ export type AllPages<T> = {
     hiddenByDefault: HiddenByDefault | null
     /** True when the list's first page says the reference-tier wall left records out. */
     referenceNotShown: boolean
+    /** Notice text by key, from every page walked. */
+    licenseNotices: LicenseNotices
 }
 
-export type Page<T> = { records: T[]; pagination: Pagination; request?: ListRequestEcho | null }
+export type Page<T> = { records: T[]; pagination: Pagination; request?: ListRequestEcho | null; license_notices?: LicenseNotices | null }
 export type Loader<T> = (ref: string, signal?: AbortSignal, onRateLimited?: (retryAfterSeconds: number) => void) => Promise<Page<T>>
 
 /** What a walk hands back to its caller so it can show a wait, stop early and let go of its requests. */
@@ -40,6 +43,7 @@ export async function walk<T>(listRef: string, load: Loader<T>, control: WalkCon
     let request: PageRequest | null = firstPageLimit === undefined ? null : { offset: 0, limit: firstPageLimit }
     let first: Page<T> | null = null
     let total = 0
+    let notices: LicenseNotices = {}
     let limit = LATER_PAGE_LIMIT
     do {
         if (control.abandoned()) throw new DOMException("The numbers were no longer wanted.", "AbortError")
@@ -60,6 +64,7 @@ export async function walk<T>(listRef: string, load: Loader<T>, control: WalkCon
             throw error
         }
         first ??= page
+        notices = mergeLicenseNotices(notices, page.license_notices)
         records.push(...page.records)
         total = page.pagination.total
         const next = nextPageRequest(page.pagination)
@@ -72,6 +77,7 @@ export async function walk<T>(listRef: string, load: Loader<T>, control: WalkCon
         sort: first?.request?.sort ?? null,
         hiddenByDefault: first?.request?.hidden_by_default ?? null,
         referenceNotShown: first ? hasReferenceNotShown(first) : false,
+        licenseNotices: notices,
     }
 }
 

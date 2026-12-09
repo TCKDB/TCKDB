@@ -90,7 +90,7 @@ describe("thermo records and licences", () => {
         expect(within(table).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(1)
         expect(within(table).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(2)
         const group = table.closest("article") as HTMLElement
-        expect(group.querySelector(".science-record-heading .licence-label, header .licence-label")).toBeNull()
+        expect(group.querySelector(":scope > .science-record-heading .licence-label")).toBeNull()
         fireEvent.click(screen.getByText(/Show all 3 records individually/))
         expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })

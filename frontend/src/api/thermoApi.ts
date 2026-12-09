@@ -6,6 +6,7 @@ import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery } from "
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { depositWarningsEnvelopeShape } from "./depositWarningsSchema"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
+import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 // ---------------------------------------------------------------------------
 // Shape notes (from
@@ -212,6 +213,7 @@ export const thermoRecordSchema = z.object({
     scientific_origin: z.string(),
     model_kind: z.string(),
     review: reviewBadgeSchema,
+    license: recordLicenseSchema.nullish(),
     supersession: supersessionSchema.nullable().optional(),
     phase: z.enum(['gas', 'liquid', 'solid', 'aqueous']).nullable().optional(),
     reference_pressure_bar: z.number().nullable().optional(),
@@ -266,6 +268,7 @@ const reviewStatusSummarySchema = z.object({
 
 const thermoListResponseSchema = z.object({
     ...depositWarningsEnvelopeShape,
+    ...licenseNoticesShape,
     species_entry_ref: z.string(),
     review_summary: reviewStatusSummarySchema,
     records: z.array(thermoRecordSchema),
