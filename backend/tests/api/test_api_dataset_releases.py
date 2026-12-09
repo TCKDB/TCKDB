@@ -132,7 +132,7 @@ def test_cite_and_reproduce_a_release_end_to_end(
 
     manifest = body["manifest"]
     document = manifest["document"]
-    assert manifest["manifest_format"] == {"name": "tckdb.dataset_release", "version": 2}
+    assert manifest["manifest_format"] == {"name": "tckdb.dataset_release", "version": 3}
     assert manifest["profile"] == "curated"
 
     # Version binding — what a reproducer needs to know.
@@ -219,7 +219,7 @@ def test_release_states_it_is_not_a_backup(client, login_as, _api_curator_user, 
     assert contract["kind"] == "curated_dataset_release"
     assert contract["lossless_database_backup"] is False
     assert contract["distinct_from"]["recovery_archive"] == {"name": "tckdb.archive", "version": 1}
-    assert contract["distinct_from"]["convenience_projection"] == {"name": "tckdb.export", "version": 3}
+    assert contract["distinct_from"]["convenience_projection"] == {"name": "tckdb.export", "version": 4}
 
 
 def test_release_endpoints_echo_the_read_profile(

@@ -3451,6 +3451,21 @@
       "BasisSetCatalogueBrowseResponse": {
         "description": "Response envelope for ``GET /scientific/basis-sets``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "records": {
             "items": {
               "$ref": "#/components/schemas/BasisSetCatalogueCard"
@@ -3587,6 +3602,21 @@
       "BasisSetCatalogueDetailResponse": {
         "description": "Response envelope for ``GET /scientific/basis-sets/{handle}``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/BasisSetCatalogueDetailRecord"
           },
@@ -5295,6 +5325,21 @@
       "CalculationAnalyticsResponse": {
         "description": "Response envelope for ``/scientific/analytics/calculations``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -16809,6 +16854,21 @@
             "title": "Groups",
             "type": "array"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "request": {
             "$ref": "#/components/schemas/ConformerUsageRequestEcho"
           },
@@ -25963,6 +26023,16 @@
             "title": "Kinetics Ref",
             "type": "string"
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model_kind": {
             "$ref": "#/components/schemas/KineticsModelKind"
           },
@@ -26096,6 +26166,21 @@
       "KineticsAnalyticsResponse": {
         "description": "Response envelope for ``/scientific/analytics/kinetics``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -27902,6 +27987,16 @@
           },
           "levels": {
             "$ref": "#/components/schemas/ScientificLevelsSummary"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "model_kind": {
             "$ref": "#/components/schemas/KineticsModelKind"
@@ -29806,6 +29901,21 @@
           },
           "funnel": {
             "$ref": "#/components/schemas/SelectionFunnel"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "outcome": {
             "$ref": "#/components/schemas/KineticsSelectionOutcome"
@@ -34765,6 +34875,21 @@
       "MethodCatalogueBrowseResponse": {
         "description": "Response envelope for ``GET /scientific/methods``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "records": {
             "items": {
               "$ref": "#/components/schemas/MethodCatalogueCard"
@@ -34918,6 +35043,21 @@
       "MethodCatalogueDetailResponse": {
         "description": "Response envelope for ``GET /scientific/methods/{handle}``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/MethodCatalogueDetailRecord"
           },
@@ -37191,6 +37331,21 @@
             "title": "Fits",
             "type": "array"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "network_ref": {
             "title": "Network Ref",
             "type": "string"
@@ -37538,6 +37693,16 @@
               }
             ]
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model_kind": {
             "$ref": "#/components/schemas/NetworkKineticsModelKind"
           },
@@ -37713,6 +37878,21 @@
         "properties": {
           "k_units": {
             "$ref": "#/components/schemas/ArrheniusAUnits"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "model_kind": {
             "$ref": "#/components/schemas/NetworkKineticsModelKind"
@@ -40345,8 +40525,31 @@
             "title": "Format",
             "type": "string"
           },
+          "license_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "How many of the chosen representations are shared under each license, by identifier.",
+            "title": "License Counts",
+            "type": "object"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "members": {
-            "description": "Each member of the node: determination, channel with directed endpoints, and the one chosen representation with its stored numbers.",
+            "description": "Each member of the node: determination, channel with directed endpoints, and the one chosen representation with its stored numbers and its license block.",
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -40404,6 +40607,7 @@
           "administrative",
           "provenance",
           "assumptions",
+          "license_counts",
           "members"
         ],
         "title": "NetworkSelectedKineticsExport",
@@ -41427,6 +41631,21 @@
           "funnel": {
             "$ref": "#/components/schemas/SelectionFunnel"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "outcome": {
             "$ref": "#/components/schemas/NetworkSelectionOutcome"
           },
@@ -41843,6 +42062,16 @@
           },
           "kind": {
             "$ref": "#/components/schemas/NetworkSolveKind"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "me_method": {
             "anyOf": [
@@ -47266,6 +47495,21 @@
             "title": "Cited By Kinetics",
             "type": "array"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "profiles": {
             "items": {
               "$ref": "#/components/schemas/ReactionEnergyProfile"
@@ -48977,6 +49221,41 @@
         "title": "RecordDeletionSummary",
         "type": "object"
       },
+      "RecordLicenseBlock": {
+        "description": "The license one product record is shared under, computed from the evidence it cites.\n\nA record is derived from a program when any calculation in its cited evidence ran in that program. A program that\nsets terms on its output (ORCA) makes the record CC-BY-NC-4.0 and names the notice that must accompany it. Every\nother record reads the house default.",
+        "properties": {
+          "derived_from_programs": {
+            "description": "The programs whose terms set this license, e.g. [\"ORCA\"]. Lists only programs that carry terms, not every program in the evidence.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Derived From Programs",
+            "type": "array"
+          },
+          "identifier": {
+            "description": "SPDX license identifier the record is shared under, e.g. CC-BY-4.0.",
+            "title": "Identifier",
+            "type": "string"
+          },
+          "notice_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Key of the notice this license requires, into the response's license_notices; null when none.",
+            "title": "Notice Key"
+          }
+        },
+        "required": [
+          "identifier"
+        ],
+        "title": "RecordLicenseBlock",
+        "type": "object"
+      },
       "RecordReviewBadge": {
         "description": "Single record's direct review state — no chain traversal.\n\n``note`` is the curator's stated reason, and it is **public**. A status\non its own tells a reader that somebody formed a view without saying\nwhat it was: a record reading ``under_review`` with no reason is a\nwarning a reader cannot act on. The note is what makes the status\nusable, so it is projected alongside it rather than held back.\n\nConsequence for whoever writes one: a review note is reader-facing\nprose, not an internal remark. Say what was checked, what was found,\nand what a consumer of this record should do differently. Do not put\nanything in it you would not publish.",
         "properties": {
@@ -49468,6 +49747,16 @@
             "title": "Kinetics Ref",
             "type": "string"
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model_kind": {
             "$ref": "#/components/schemas/KineticsModelKind"
           },
@@ -49738,6 +50027,16 @@
           },
           "levels": {
             "$ref": "#/components/schemas/ScientificLevelsSummary"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "model_kind": {
             "$ref": "#/components/schemas/KineticsModelKind"
@@ -51212,6 +51511,16 @@
             ],
             "title": "Is Linear"
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "optical_isomers": {
             "anyOf": [
               {
@@ -51465,6 +51774,16 @@
             "title": "Has Workflow Tool",
             "type": "boolean"
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model_kind": {
             "anyOf": [
               {
@@ -51708,6 +52027,16 @@
           },
           "levels": {
             "$ref": "#/components/schemas/ScientificLevelsSummary"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "model_kind": {
             "$ref": "#/components/schemas/ThermoModelKindQuery"
@@ -52186,6 +52515,21 @@
           "integrity": {
             "$ref": "#/components/schemas/RelativeEnergyIntegrity"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "notes": {
             "items": {
               "type": "string"
@@ -52509,6 +52853,21 @@
           },
           "level": {
             "$ref": "#/components/schemas/RelativeEnergyLevelBlock"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "members": {
             "items": {
@@ -56511,6 +56870,21 @@
       "ScientificArtifactIntegrityHistoryResponse": {
         "description": "Response envelope for ``/scientific/artifacts/{sha256}/integrity``.\n\nThe summary and the sequence together: a caller that only needs the\ncurrent verdict does not have to reconstruct it from the page, and a\ncaller reconstructing an incident gets the observations in the order\nthey were recorded.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -56586,6 +56960,21 @@
       "ScientificArtifactIntegrityResponse": {
         "description": "Response envelope for ``/scientific/artifacts/integrity``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -56993,6 +57382,21 @@
       "ScientificArtifactSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/artifacts/search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -57064,6 +57468,21 @@
             "title": "Deposit Warnings",
             "type": "array"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/ScientificCalculationRecord"
           },
@@ -57111,6 +57530,21 @@
           },
           "irc": {
             "$ref": "#/components/schemas/CalculationIRCSummary"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "next_cursor": {
             "anyOf": [
@@ -57180,6 +57614,21 @@
         "properties": {
           "calculation": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_calculation__CalculationCoreBlock"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "next_cursor": {
             "anyOf": [
@@ -57642,6 +58091,21 @@
             "title": "Coordinates",
             "type": "array"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -57712,6 +58176,21 @@
       "ScientificCalculationsSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/calculations/search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -57832,6 +58311,21 @@
       "ScientificCompositeSchemeDetailResponse": {
         "description": "Response envelope for ``GET /scientific/composite-schemes/{ref}``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/ScientificCompositeSchemeRecord"
           },
@@ -57907,6 +58401,21 @@
       "ScientificConformerGroupDetailResponse": {
         "description": "Response envelope for\n``GET /scientific/conformer-groups/{handle}``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/ScientificConformerGroupRecord"
           },
@@ -58065,6 +58574,21 @@
             },
             "title": "Deposit Warnings",
             "type": "array"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "record": {
             "$ref": "#/components/schemas/ScientificConformerObservationRecord"
@@ -58229,6 +58753,21 @@
       "ScientificConformersSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/conformers/search.\n\nRecords are at the conformer-group grain — one record per\nmatching ``conformer_group`` row.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -58293,6 +58832,21 @@
       "ScientificEnergyCorrectionSchemeDetailResponse": {
         "description": "Response envelope for ``GET /scientific/energy-correction-schemes/{handle}``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/ScientificEnergyCorrectionSchemeRecord"
           },
@@ -58429,6 +58983,21 @@
       "ScientificEnergyCorrectionSchemeSearchResponse": {
         "description": "Response envelope for the ECS search endpoint.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -58493,6 +59062,21 @@
       "ScientificFrequencyScaleFactorDetailResponse": {
         "description": "Response envelope for ``GET /scientific/frequency-scale-factors/{handle}``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/ScientificFrequencyScaleFactorRecord"
           },
@@ -58604,6 +59188,21 @@
       "ScientificFrequencyScaleFactorSearchResponse": {
         "description": "Response envelope for the FSF search endpoint.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -58725,6 +59324,21 @@
               }
             ]
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "natoms": {
             "title": "Natoms",
             "type": "integer"
@@ -58804,6 +59418,21 @@
       "ScientificKineticsSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/kinetics/search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -58894,6 +59523,21 @@
       "ScientificLevelOfTheoryDetailResponse": {
         "description": "Response envelope for ``GET /scientific/level-of-theories/{handle}``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/ScientificLevelOfTheoryRecord"
           },
@@ -59017,6 +59661,21 @@
       "ScientificLevelOfTheorySearchResponse": {
         "description": "Response envelope for the level-of-theory search endpoint.\n\nReused verbatim (not subclassed) for\n``/scientific/level-of-theories/browse`` -- the same relationship\n:func:`app.services.scientific_read.reactions.browse_reactions` has\nto :class:`~app.schemas.reads.scientific_reactions.ScientificReactionSearchResponse`.\nA search response and a browse response are the same envelope over\nthe same record type, so a caller's parser for one works unmodified\nagainst the other.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -59213,6 +59872,21 @@
       "ScientificLiteratureDetailResponse": {
         "description": "Response envelope for ``GET /scientific/literature/{handle}``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/ScientificLiteratureRecord"
           },
@@ -59280,6 +59954,21 @@
       "ScientificLiteratureRecordsResponse": {
         "description": "Response envelope for ``GET /scientific/literature/{handle}/records``.\n\nRecords are flattened across types and paginated. ``total`` is\nthe post-filter (review/visibility/record_type) count before\npagination.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -59377,6 +60066,21 @@
             "title": "Deposit Warnings",
             "type": "array"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/ScientificNetworkRecord"
           },
@@ -59419,6 +60123,21 @@
       "ScientificNetworkKineticsDetailResponse": {
         "description": "Response envelope for\n``GET /scientific/network-kinetics/{handle}``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "anyOf": [
               {
@@ -59635,6 +60354,21 @@
       },
       "ScientificNetworkKineticsSearchResponse": {
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -59896,6 +60630,21 @@
       "ScientificNetworkSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/networks/search.\n\nReused verbatim (not subclassed) for\n``/scientific/networks/browse`` -- the same relationship\n:func:`app.services.scientific_read.reactions.browse_reactions` has\nto\n:class:`~app.schemas.reads.scientific_reactions.ScientificReactionSearchResponse`.\nA search response and a browse response are the same envelope over\nthe same record type, so a caller's parser for one works unmodified\nagainst the other.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -59966,6 +60715,21 @@
             },
             "title": "Deposit Warnings",
             "type": "array"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "record": {
             "anyOf": [
@@ -60221,6 +60985,21 @@
       },
       "ScientificNetworkSolveSearchResponse": {
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -60410,6 +61189,21 @@
             "title": "Kinetics",
             "x-tckdb-include-gated": "kinetics"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "networks": {
             "anyOf": [
               {
@@ -60537,6 +61331,21 @@
             "title": "Deposit Warnings",
             "type": "array"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -60644,6 +61453,21 @@
       "ScientificReactionSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/reactions/search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -61024,6 +61848,21 @@
       "ScientificSpeciesBrowseResponse": {
         "description": "Response envelope for /api/v1/scientific/species/browse.\n\nThe search envelope, with ``request.without_data`` added (see the endpoint's module docstring for why the two\nsurfaces are separate): a client's parser for one search-response schema works unmodified against a browse\nresponse.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -61114,6 +61953,21 @@
       "ScientificSpeciesCalculationsSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/species-calculations/search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -61178,6 +62032,21 @@
       "ScientificSpeciesObservationsResponse": {
         "description": "Response envelope for GET .../species-entries/{id}/observations.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -61242,6 +62111,21 @@
       "ScientificSpeciesSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/species/search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -61667,6 +62551,21 @@
       "ScientificSpeciesStructureSearchResponse": {
         "description": "Response envelope for /scientific/species/structure-search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -61737,6 +62636,21 @@
             },
             "title": "Deposit Warnings",
             "type": "array"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "next_cursor": {
             "anyOf": [
@@ -61851,6 +62765,21 @@
             },
             "title": "Deposit Warnings",
             "type": "array"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "record": {
             "anyOf": [
@@ -62127,6 +63056,21 @@
       "ScientificStatmechSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/statmech/search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -62217,6 +63161,21 @@
       "ScientificThermoSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/thermo/search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -62314,6 +63273,21 @@
             "title": "Deposit Warnings",
             "type": "array"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "record": {
             "$ref": "#/components/schemas/ScientificTransitionStateRecord"
           },
@@ -62362,6 +63336,21 @@
             },
             "title": "Deposit Warnings",
             "type": "array"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "record": {
             "$ref": "#/components/schemas/ScientificTransitionStateEntryRecord"
@@ -62675,6 +63664,21 @@
       "ScientificTransitionStatesBrowseResponse": {
         "description": "Response envelope for /api/v1/scientific/transition-states/browse.\n\nField-for-field identical to\n:class:`ScientificTransitionStatesSearchResponse` (same reason\n``ScientificSpeciesBrowseResponse`` subclasses its search sibling in\n``scientific_species.py``): a client's parser for the search response\nworks unmodified against a browse response. Declared as its own class\nso the OpenAPI document and generated clients name the two surfaces\nseparately even though nothing about the shape differs.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -62739,6 +63743,21 @@
       "ScientificTransitionStatesSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/transition-states/search.\n\nRecords are at the transition-state-entry grain.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -62809,6 +63828,21 @@
             },
             "title": "Deposit Warnings",
             "type": "array"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "record": {
             "anyOf": [
@@ -62985,6 +64019,21 @@
       "ScientificTransportSearchResponse": {
         "description": "Response envelope for /api/v1/scientific/transport/search.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -65291,6 +66340,21 @@
       },
       "SpeciesNameSearchResponse": {
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "matches": {
             "items": {
               "$ref": "#/components/schemas/SpeciesNameMatch"
@@ -65732,6 +66796,16 @@
             ],
             "title": "Is Linear"
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "optical_isomers": {
             "anyOf": [
               {
@@ -65887,6 +66961,21 @@
       "StatmechAnalyticsResponse": {
         "description": "Response envelope for ``/scientific/analytics/statmech``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -66083,6 +67172,16 @@
               }
             ],
             "title": "Is Linear"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "note": {
             "anyOf": [
@@ -68199,6 +69298,21 @@
           },
           "integrity": {
             "$ref": "#/components/schemas/StatmechSelectionIntegrity"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "manifest": {
             "$ref": "#/components/schemas/StatmechSelectionManifestDescriptor"
@@ -71422,6 +72536,21 @@
           "integrity": {
             "$ref": "#/components/schemas/StructureSelectionIntegrity"
           },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "notes": {
             "items": {
               "type": "string"
@@ -74425,6 +75554,16 @@
             "title": "Has Workflow Tool",
             "type": "boolean"
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model_kind": {
             "anyOf": [
               {
@@ -74550,6 +75689,21 @@
       "ThermoAnalyticsResponse": {
         "description": "Response envelope for ``/scientific/analytics/thermo``.",
         "properties": {
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
+          },
           "next_cursor": {
             "anyOf": [
               {
@@ -76787,6 +77941,16 @@
           "levels": {
             "$ref": "#/components/schemas/ScientificLevelsSummary"
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model_kind": {
             "$ref": "#/components/schemas/ThermoModelKindQuery"
           },
@@ -78366,6 +79530,21 @@
           },
           "funnel": {
             "$ref": "#/components/schemas/SelectionFunnel"
+          },
+          "license_notices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notice texts, by notice_key, for the records in this response whose license block names one. Each text appears once. null when no record in the response cites a notice. Display the text wherever the records are shown; the notice is a condition of the license.",
+            "title": "License Notices"
           },
           "outcome": {
             "$ref": "#/components/schemas/ThermoSelectionOutcome"
@@ -82373,6 +83552,16 @@
               }
             ],
             "title": "Epsilon Over K K"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "note": {
             "anyOf": [

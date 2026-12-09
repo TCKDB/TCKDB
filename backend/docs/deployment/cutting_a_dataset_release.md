@@ -35,7 +35,13 @@ You need:
   with `POST /api/v1/submissions/{submission_ref}/rights-attestations` (`operator_own_data`
   or `historical_review`; `source_terms` when the records came from a source
   whose terms permit it). Records with no submission at all need a
-  `migration` submission linked first. Nothing is backfilled;
+  `migration` submission linked first. Nothing is backfilled.
+  **A record derived from ORCA output is released as `CC-BY-NC-4.0`**, not as
+  the release's `data_license`. A `CC-BY-4.0` attestation covers it; a
+  `CC-BY-NC-4.0` attestation covers only that. A release may therefore hold
+  both licenses: every record line states its own, the manifest carries the
+  ORCA notice once and counts records per license, and already published
+  releases still verify;
 - a citation string;
 - a maintainer contact address that will still work in five years;
 - records actually in `approved` review state. This is **enforced**: a

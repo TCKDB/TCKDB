@@ -53,8 +53,8 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterator, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -84,6 +84,7 @@ from app.db.models.common import (
     SubmissionRecordType,
 )
 from app.db.models.geometry import Geometry, GeometryAtom
+from app.db.models.kinetics import Kinetics
 from app.db.models.level_of_theory import LevelOfTheory
 from app.db.models.reaction import (
     ChemReaction,
@@ -98,7 +99,19 @@ from app.db.models.species import (
     SpeciesEntry,
 )
 from app.db.models.thermo import Thermo
-from app.db.models.transition_state import TransitionState
+from app.db.models.transition_state import TransitionState, TransitionStateEntry
+from app.services.data_license import (
+    CALCULATION,
+    KINETICS,
+    THERMO,
+    TS_ENTRY,
+    RecordLicense,
+    license_counts,
+    merge_licenses,
+    notices_for,
+    record_licenses,
+    record_licenses_by_ref,
+)
 from app.services.document_formats import ML_EXPORT, current_header
 from app.services.reaction_orientation import rate_orientations
 from app.services.scientific_read import export as export_core
@@ -409,6 +422,114 @@ def _load_geometry_links(
 
 
 # ---------------------------------------------------------------------------
+# Licences
+# ---------------------------------------------------------------------------
+
+#: The keys of a line whose value is the public ref of a record or calculation the line draws on, and its kind.
+_CITING_KEYS = {
+    "calculation_ref": CALCULATION,
+    "ts_calculation_ref": CALCULATION,
+    "thermo_ref": THERMO,
+    "kinetics_ref": KINETICS,
+    "transition_state_entry_ref": TS_ENTRY,
+}
+
+
+def _cited_refs(node: object, out: dict[str, set[str]]) -> None:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            kind = _CITING_KEYS.get(key)
+            if kind is not None and isinstance(value, str):
+                out.setdefault(kind, set()).add(value)
+            else:
+                _cited_refs(value, out)
+    elif isinstance(node, list):
+        for value in node:
+            _cited_refs(value, out)
+
+
+#: Lines whose licences are resolved together, in one statement.
+_LICENSE_BATCH = 64
+
+#: A line waiting for its licence: the line and the refs it draws on, by record kind.
+_PendingLine = tuple[dict, dict[str, set[str]]]
+
+
+def _line_refs(
+    line: dict,
+    *,
+    calculation_refs: Collection[str] = (),
+    thermo_refs: Collection[str] = (),
+) -> dict[str, set[str]]:
+    """Every record and calculation a line draws on: the refs it carries, and the ones it is computed from.
+
+    ``calculation_refs`` are calculations the line's content comes from without citing them (the ones that ran at
+    its geometry); ``thermo_refs`` likewise for the records a derived value is summed from.
+    """
+    refs: dict[str, set[str]] = {}
+    _cited_refs(line, refs)
+    if calculation_refs:
+        refs.setdefault(CALCULATION, set()).update(calculation_refs)
+    if thermo_refs:
+        refs.setdefault(THERMO, set()).update(thermo_refs)
+    return refs
+
+
+def _license_pending(
+    session: Session, pending: list[_PendingLine], licenses: list[RecordLicense], batcher: WithheldBatcher
+) -> Iterator[str]:
+    """Give each pending line the strictest licence of what it draws on, one statement for the batch, and emit it."""
+    if not pending:
+        return
+    wanted: dict[str, set[str]] = {}
+    for _, refs in pending:
+        for kind, kind_refs in refs.items():
+            wanted.setdefault(kind, set()).update(kind_refs)
+    resolved = record_licenses_by_ref(session, wanted)
+    for line, refs in pending:
+        lic = merge_licenses(resolved[ref] for kind_refs in refs.values() for ref in kind_refs if ref in resolved)
+        licenses.append(lic)
+        line["license"] = lic.as_block()
+        yield from batcher.add(line)
+    pending.clear()
+
+
+def _seed_notices(
+    session: Session, *, species_entry_ids: Collection[int], reaction_entry_ids: Collection[int] = ()
+) -> dict[str, str]:
+    """The notices any record or calculation of the seed cites: a superset of what the lines cite.
+
+    One pass over the seed, so the header can state them before the first line is written. A line a filter or a
+    review floor leaves out can still make the header name a notice that no line cites; the summary is exact.
+    """
+    species_ids = set(species_entry_ids)
+    roots: list[tuple[str, int]] = []
+    if reaction_entry_ids:
+        ids = list(reaction_entry_ids)
+        species_ids.update(
+            session.scalars(
+                select(ReactionEntryStructureParticipant.species_entry_id).where(
+                    ReactionEntryStructureParticipant.reaction_entry_id.in_(ids)
+                )
+            )
+        )
+        roots += [
+            (TS_ENTRY, i)
+            for i in session.scalars(
+                select(TransitionStateEntry.id)
+                .join(TransitionState, TransitionState.id == TransitionStateEntry.transition_state_id)
+                .where(TransitionState.reaction_entry_id.in_(ids))
+            )
+        ]
+        roots += [(KINETICS, i) for i in session.scalars(select(Kinetics.id).where(Kinetics.reaction_entry_id.in_(ids)))]
+    if species_ids:
+        ids = list(species_ids)
+        roots += [(CALCULATION, i) for i in session.scalars(select(Calculation.id).where(Calculation.species_entry_id.in_(ids)))]
+        roots += [(THERMO, i) for i in session.scalars(select(Thermo.id).where(Thermo.species_entry_id.in_(ids)))]
+    return notices_for(record_licenses(session, roots).values())
+
+
+# ---------------------------------------------------------------------------
 # Species-centric export
 # ---------------------------------------------------------------------------
 
@@ -451,6 +572,9 @@ class MLSpeciesRecord:
     hessians: list[dict]
     #: Every qualifying thermo record of the species entry, in display order. Nothing is picked.
     thermos: list[dict]
+    #: Every calculation at this geometry, including those a level filter leaves without a block: the coordinates
+    #: come from them, so their programs license the line. Not part of the line.
+    geometry_calculation_refs: list[str] = field(default_factory=list)
 
     def to_ndjson(self) -> dict:
         sp = self.species
@@ -805,6 +929,7 @@ def _build_species_records(
                 frequency_results=frequency_results,
                 hessians=hessians,
                 thermos=thermo_blocks,
+                geometry_calculation_refs=[calc.public_ref for calc in group],
             )
         )
     return records
@@ -883,8 +1008,11 @@ def _stream_species(
             "generated_at": generated_at.isoformat(),
             "filters": filters.to_manifest(),
             "seed_species_entry_count": len(species_entry_ids),
+            "license_notices": _seed_notices(session, species_entry_ids=species_entry_ids),
         }
     ) + "\n"
+    licenses: list[RecordLicense] = []
+    pending: list[_PendingLine] = []
 
     lot_cache: dict[int, dict | None] = {}
     geom_cache: dict[int, _GeometryPayload] = {}
@@ -906,8 +1034,12 @@ def _stream_species(
         )
         for record in records:
             n_species += 1
-            yield from batcher.add(record.to_ndjson())
+            line = record.to_ndjson()
+            pending.append((line, _line_refs(line, calculation_refs=record.geometry_calculation_refs)))
+        if len(pending) >= _LICENSE_BATCH:
+            yield from _license_pending(session, pending, licenses, batcher)
 
+    yield from _license_pending(session, pending, licenses, batcher)
     yield from batcher.flush()
 
     yield _dumps(
@@ -916,6 +1048,8 @@ def _stream_species(
             "format": ML_EXPORT_FORMAT,
             "dataset": "species",
             "generated_at": generated_at.isoformat(),
+            "license_counts": license_counts(licenses),
+            "license_notices": notices_for(licenses),
             "counts": {
                 "records": n_species,
                 "skipped_below_min_review_status": n_skipped_untrusted,
@@ -986,6 +1120,8 @@ class MLReactionRecord:
     #: Each transition-state entry with no such level, with the reason (``null`` is never silent).
     barriers_unavailable: list[dict]
     delta_h298_kj_mol: float | None
+    #: The thermo records ``delta_h298_kj_mol`` was summed from. Not written: it only lets the line's licence include them.
+    delta_h298_thermo_refs: list[str] = field(default_factory=list)
 
     def to_ndjson(self) -> dict:
         return {
@@ -1219,7 +1355,7 @@ def _delta_h298(
     product_ids: list[int],
     min_review_status: RecordReviewStatus | None,
     profile: ResolvedReadProfile,
-) -> tuple[float | None, str | None]:
+) -> tuple[float | None, str | None, list[str]]:
     """ΣH298(products) − ΣH298(reactants) from selected thermo (RDB7 ``dh``).
 
     Declines -- returns ``(None, reason)`` -- instead of summing across
@@ -1239,7 +1375,7 @@ def _delta_h298(
     stricter check is the one that stays correct if a second value is ever
     added, and costs nothing while there is only one.
 
-    :returns: ``(delta_h298_kj_mol, None)`` when every term shares one
+    :returns: ``(delta_h298_kj_mol, None, thermo refs)`` (the records it was summed from) when every term shares one
         declared reference; ``(None, None)`` for the pre-existing "a term
         has no thermo candidate at all" gap; ``(None,
         DELTA_H298_UNRECORDED_REFERENCE)`` when a contributing term's
@@ -1266,13 +1402,13 @@ def _delta_h298(
         return blocks
 
     if not reactant_ids or not product_ids:
-        return None, None
+        return None, None, []
     reactant_blocks = _blocks(reactant_ids)
     product_blocks = _blocks(product_ids) if not ambiguous else None
     if ambiguous:
-        return None, DELTA_H298_AMBIGUOUS_THERMO
+        return None, DELTA_H298_AMBIGUOUS_THERMO, []
     if reactant_blocks is None or product_blocks is None:
-        return None, None
+        return None, None, []
 
     # The shared-basis rule lives in the wire package so the Hess
     # check applies the identical rule; both terms lists are non-empty here.
@@ -1281,11 +1417,12 @@ def _delta_h298(
         for block in reactant_blocks + product_blocks
     )
     if reference_reason is not None:
-        return None, reference_reason
+        return None, reference_reason, []
 
     reactant_sum = sum(block["h298_kj_mol"] for block in reactant_blocks)
     product_sum = sum(block["h298_kj_mol"] for block in product_blocks)
-    return product_sum - reactant_sum, None
+    refs = [block["thermo_ref"] for block in (*reactant_blocks, *product_blocks)]
+    return product_sum - reactant_sum, None, refs
 
 
 def _build_reaction_record(
@@ -1367,7 +1504,7 @@ def _build_reaction_record(
         geom_cache=geom_cache,
         profile=profile,
     )
-    delta_h, delta_h_decline_reason = _delta_h298(
+    delta_h, delta_h_decline_reason, delta_h_thermo_refs = _delta_h298(
         session,
         reactant_ids=reactant_ids,
         product_ids=product_ids,
@@ -1389,6 +1526,7 @@ def _build_reaction_record(
         barriers=barriers,
         barriers_unavailable=barriers_unavailable,
         delta_h298_kj_mol=delta_h,
+        delta_h298_thermo_refs=delta_h_thermo_refs,
     )
     return record, delta_h_decline_reason
 
@@ -1463,8 +1601,11 @@ def _stream_reactions(
             "generated_at": generated_at.isoformat(),
             "filters": filters.to_manifest(),
             "seed_reaction_entry_count": len(reaction_entry_ids),
+            "license_notices": _seed_notices(session, species_entry_ids=(), reaction_entry_ids=reaction_entry_ids),
         }
     ) + "\n"
+    licenses: list[RecordLicense] = []
+    pending: list[_PendingLine] = []
 
     lot_cache: dict[int, dict | None] = {}
     geom_cache: dict[int, _GeometryPayload] = {}
@@ -1498,8 +1639,12 @@ def _stream_reactions(
             n_reactions += 1
             n_barriers += len(record.barriers)
             n_ts_without_barrier += len(record.barriers_unavailable)
-            yield from batcher.add(record.to_ndjson())
+            line = record.to_ndjson()
+            pending.append((line, _line_refs(line, thermo_refs=record.delta_h298_thermo_refs)))
+            if len(pending) >= _LICENSE_BATCH:
+                yield from _license_pending(session, pending, licenses, batcher)
 
+    yield from _license_pending(session, pending, licenses, batcher)
     yield from batcher.flush()
     yield _dumps(
         {
@@ -1507,6 +1652,8 @@ def _stream_reactions(
             "format": ML_EXPORT_FORMAT,
             "dataset": "reactions",
             "generated_at": generated_at.isoformat(),
+            "license_counts": license_counts(licenses),
+            "license_notices": notices_for(licenses),
             "counts": {
                 "records": n_reactions,
                 # One barrier per transition-state entry and level at which the TS and every reactant have an energy.

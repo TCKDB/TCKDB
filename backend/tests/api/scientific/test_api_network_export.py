@@ -96,6 +96,11 @@ def two(db_session, world):
     return a, b
 
 
+def _origin_comment(text: str) -> str:
+    """The comment that says where a reported solve's rates came from (the licence comments come first)."""
+    return next(line for line in text.splitlines() if line.startswith("! TCKDB: solve"))
+
+
 # -- the export itself -------------------------------------------------------------------------------------------
 
 
@@ -520,7 +525,7 @@ def test_a_reported_solve_reaches_chemkin_only_when_asked_for_and_then_with_its_
     out = export(client, world, manifest, det, [fit], format="chemkin", include_reported=True).json()
     text = out["files"]["chem.inp"]
     literature = out["provenance"]["origin"]["literature_ref"]
-    assert literature and f"[reported; literature {literature}" in text and "kind=reported" in text.splitlines()[0]
+    assert literature and f"[reported; literature {literature}" in text and "kind=reported" in _origin_comment(text)
     assert "not derived by TCKDB" in text and any("transcribed" in a for a in out["assumptions"])
     native = export(client, world, manifest, det, [fit]).json()  # native carries the kind, so it is not gated
     assert native["members"][0]["solve_kind"] == "reported" and native["members"][0]["literature_ref"] == literature
@@ -761,7 +766,7 @@ def test_a_resolved_literature_doi_is_written_beside_its_ref_in_the_chemkin_anno
         client, db_session, world, title_source=LiteratureTitleSource.resolved_metadata
     )
     assert f"literature {literature.public_ref} doi:10.1000/example.doi]" in text
-    assert f"({literature.public_ref} doi:10.1000/example.doi)" in text.splitlines()[0]
+    assert f"({literature.public_ref} doi:10.1000/example.doi)" in _origin_comment(text)
 
 
 def test_a_depositor_typed_literature_doi_is_left_out_of_the_chemkin_annotation(client, db_session, world):
@@ -772,3 +777,64 @@ def test_a_depositor_typed_literature_doi_is_left_out_of_the_chemkin_annotation(
     )
     assert f"literature {literature.public_ref}]" in text
     assert "10.1000/example.doi" not in text
+
+
+# -- licences ----------------------------------------------------------------------------------------------------
+
+
+def _solve_run_in(db_session, world, program):
+    """One solve, determination and PLOG fit whose evidence is a calculation run in ``program``.
+
+    The calculation is cited before the solve is approved: an accepted solve's evidence cannot change.
+    """
+    from app.db.models.common import NetworkSolveCalculationRole
+    from app.db.models.network_pdep import NetworkSolveSourceCalculation
+    from tests.services._orca_world import release_of
+    from tests.services.scientific_read._factories import (
+        make_calculation,
+        make_species,
+        make_species_entry,
+        next_inchi_key,
+    )
+
+    solve = add_solve(db_session, world, fits=[fit_spec("assoc")], protocol=protocol(A_), review=S.not_reviewed)
+    entry = make_species_entry(db_session, make_species(db_session, inchi_key=next_inchi_key()))
+    calc = make_calculation(db_session, species_entry_id=entry.id, software_release_id=release_of(db_session, program).id)
+    db_session.add(
+        NetworkSolveSourceCalculation(solve_id=solve.id, calculation_id=calc.id, role=NetworkSolveCalculationRole.well_energy)
+    )
+    db_session.flush()
+    set_review(db_session, world, solve, S.approved)
+    return solve._dets["d_assoc"].public_ref, solve._fits[0].public_ref
+
+
+def test_a_selected_export_labels_each_fit_and_carries_the_orca_notice(client, db_session, world):
+    from app.services.data_license import NC_LICENSE, ORCA_NOTICE_KEY, ORCA_NOTICE_TEXT
+
+    det, fit = _solve_run_in(db_session, world, "ORCA")
+    out = export(client, world, manifest_of(client, world), det, [fit]).json()
+    (member,) = out["members"]
+    assert member["representation"]["license"] == {
+        "identifier": NC_LICENSE, "notice_key": ORCA_NOTICE_KEY, "derived_from_programs": ["ORCA"],
+    }
+    assert out["license_notices"] == {ORCA_NOTICE_KEY: ORCA_NOTICE_TEXT}
+    assert out["license_counts"] == {NC_LICENSE: 1}
+
+
+def test_a_selected_export_without_orca_names_the_default_and_no_notice(client, db_session, world):
+    det, fit = _solve_run_in(db_session, world, "Gaussian")
+    out = export(client, world, manifest_of(client, world), det, [fit]).json()
+    assert out["members"][0]["representation"]["license"]["identifier"] == "CC-BY-4.0"
+    assert out["license_notices"] is None and out["license_counts"] == {"CC-BY-4.0": 1}
+
+
+def test_a_selected_chemkin_export_opens_with_the_notice_and_marks_the_fit(client, db_session, world):
+    from app.services.data_license import NC_LICENSE, ORCA_NOTICE_TEXT
+
+    det, fit = _solve_run_in(db_session, world, "ORCA")
+    out = export(client, world, manifest_of(client, world), det, [fit], format="chemkin").json()
+    text = out["files"]["chem.inp"]
+    lead = " ".join(line[1:].strip() for line in text.splitlines()[:30] if line.startswith("!"))
+    assert " ".join(ORCA_NOTICE_TEXT.split()) in " ".join(lead.split())
+    assert sum(f"license={NC_LICENSE}" in line for line in text.splitlines()) == 1
+    assert out["license_notices"]

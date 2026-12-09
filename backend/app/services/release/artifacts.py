@@ -63,7 +63,8 @@ from app.db.models.dataset_release import (
 )
 from app.db.models.record_review import RecordReview, RecordReviewEvent
 from app.db.models.species import SpeciesEntry
-from app.services.release.record_rights import LinkedRights, linked_rights
+from app.services.data_license import RecordLicense
+from app.services.release.record_rights import LinkedRights, effective_licenses, linked_rights
 from app.services.release.records import (
     CANDIDATE_SOURCES,
     calculation_provenance,
@@ -420,6 +421,9 @@ def render_artifacts(
     # attester is labelled the same way a curator is -- by name and ORCID,
     # never by row id -- so the two actor sets are resolved together.
     rights_map = linked_rights(session, pairs=all_pairs)
+    # The licence each record ships under: the release's, or the program's where its evidence ran in a program that
+    # sets terms on its output.
+    licenses = effective_licenses(session, pairs=all_pairs, data_license=release.data_license)
     attester_ids = {
         link.attestation.attested_by
         for links in rights_map.values()
@@ -440,6 +444,7 @@ def render_artifacts(
             subject_identity_map,
             provenance_map,
             rights_map,
+            licenses,
             policies,
             actors,
         ),
@@ -453,6 +458,7 @@ def render_artifacts(
             subject_identity_map,
             provenance_map,
             rights_map,
+            licenses,
             actors,
         ),
         _render_review_history(session, all_pairs, refs, reviews),
@@ -590,6 +596,7 @@ def _render_selected(
     subject_identity: dict[tuple[SubmissionRecordType, int], dict[str, Any]],
     provenance: dict[tuple[SubmissionRecordType, int], list[dict[str, Any]]],
     rights: dict[tuple[SubmissionRecordType, int], list[LinkedRights]],
+    licenses: dict[tuple[SubmissionRecordType, int], RecordLicense],
     policies: dict[int, dict[str, Any]],
     actors: dict[int, dict[str, Any]],
 ) -> RenderedArtifact:
@@ -610,6 +617,8 @@ def _render_selected(
                 "provenance": {"calculations": provenance.get(key, [])},
                 # Who agreed to license this record, through its deposit.
                 "rights": _rights_block(rights.get(key, []), actors),
+                # What the record is shared under, and the notice that licence cites.
+                "license": licenses[key].as_block(),
                 "selection": {
                     "selection_ref": row.public_ref,
                     "action": row.action.value,
@@ -644,6 +653,7 @@ def _render_candidates(
     subject_identity: dict[tuple[SubmissionRecordType, int], dict[str, Any]],
     provenance: dict[tuple[SubmissionRecordType, int], list[dict[str, Any]]],
     rights: dict[tuple[SubmissionRecordType, int], list[LinkedRights]],
+    licenses: dict[tuple[SubmissionRecordType, int], RecordLicense],
     actors: dict[int, dict[str, Any]],
 ) -> RenderedArtifact:
     lines = []
@@ -662,6 +672,7 @@ def _render_candidates(
                 # An unselected candidate ships too, so it needs a rights
                 # basis too -- the publish gate refuses the release otherwise.
                 "rights": _rights_block(rights.get(key, []), actors),
+                "license": licenses[key].as_block(),
                 "selected_in_release": key in selected_pairs,
                 "review": _review_block(reviews.get(key)),
                 "record": payloads.get(key, {}),

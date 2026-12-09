@@ -33,6 +33,7 @@ from app.schemas.reads.scientific_common import (
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
+    RecordLicenseBlock,
     RecordReviewBadge,
     ReferencePagination,
     ReviewStatusSummary,
@@ -305,6 +306,7 @@ class ThermoRecord(BaseModel):
     scientific_origin: ScientificOriginKind
     model_kind: ThermoModelKindQuery
     review: RecordReviewBadge
+    license: RecordLicenseBlock | None = None
     #: Correction notice, present only when this record has been replaced.
     #: ``null`` on a current record — and always computed, never behind an
     #: ``include=`` token. See :class:`SupersessionNotice`.

@@ -8,7 +8,7 @@ format.
 
 A format that a published release cites must stay readable for as long as that release stands, so it is registered as a
 further version of its name with ``current=False`` (the release renderer registers one renderer per version). A format no
-release cites is replaced, not kept. Today every name has exactly one version.
+release cites is replaced, not kept. The dataset release is the one name with a second, earlier version.
 """
 
 from __future__ import annotations
@@ -32,14 +32,18 @@ for _name in (ARCHIVE, DEPOSIT, REVIEW_POLICY):
     FORMATS.register(_name, 1, VersionRef(name=_name, version=1), current=True)
 # Version 2 of the dataset release: a record's reaction states the seeded family under ``reaction_family`` and the
 # family text the depositor typed under ``depositor_supplied``, and a network's record states its ``surface_key``.
-# Pre-release, so version 1 is not kept: a release frozen under it is refused by name.
-FORMATS.register(DATASET_RELEASE, 2, VersionRef(name=DATASET_RELEASE, version=2), current=True)
+# Version 3: each record line states the ``license`` it ships under, and the ``rights`` block counts records per
+# licence and holds each notice text once. Version 2 stays readable for the releases frozen under it.
+FORMATS.register(DATASET_RELEASE, 2, VersionRef(name=DATASET_RELEASE, version=2), current=False)
+FORMATS.register(DATASET_RELEASE, 3, VersionRef(name=DATASET_RELEASE, version=3), current=True)
 # Version 2 of the export and the ML export: no export picks a record any more. The native export lists every
 # qualifying record (its manifest says ``records``, not ``collapse`` / ``selection_policy``), and the ML species export
 # carries ``thermos``, a list, where version 1 carried the one thermo it had picked. Pre-release, so version 1 is not kept.
-# Version 3: a reaction record carries no ``reversible``; each kinetics record states its own. Version 2 is not kept.
+# Version 3: a reaction record carries no ``reversible``; each kinetics record states its own.
+# Version 4: each record states the ``license`` it is shared under, and the document holds the notice text of any
+# licence that cites one. Earlier versions are not kept.
 for _name in (EXPORT, ML_EXPORT):
-    FORMATS.register(_name, 3, VersionRef(name=_name, version=3), current=True)
+    FORMATS.register(_name, 4, VersionRef(name=_name, version=4), current=True)
 del _name
 FORMATS.validate()
 

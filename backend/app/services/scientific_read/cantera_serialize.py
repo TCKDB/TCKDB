@@ -20,6 +20,8 @@ import re
 from itertools import pairwise
 
 from app.db.models.common import KineticsModelKind
+from app.services.data_license import merge_licenses
+from app.services.export_license import LicenseTally, license_text, marker
 from app.services.scientific_read.export import ExportGap, ExportRecordSet
 from app.services.scientific_read.mechanism_plan import (
     _FALLOFF_KINDS,
@@ -216,6 +218,8 @@ def _rate_note(rate: RatePlan, names_by_entry_id: dict[int, str]) -> str:
     """Traceability and the stated conditions Cantera has no rate field for."""
     k = rate.kinetics
     parts = [f"ref={rate.record.reaction_entry.public_ref}", f"kinetics={k.public_ref}"]
+    if marker(rate.selected.license):
+        parts.append(marker(rate.selected.license).strip())
     if getattr(k, "tmin_k", None) is not None:
         parts.append(f"tmin_k={_num(k.tmin_k)}")
     if getattr(k, "tmax_k", None) is not None:
@@ -370,9 +374,18 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
 
     elements = [e.capitalize() for e in plan.elements()]
 
+    tally = LicenseTally()
+    for sr in species:
+        tally.add(thermo[sr.species_entry.id].license)
+        if sr.species_entry.id in transports:
+            tally.add(transports[sr.species_entry.id].license)
+    for rate in rates:
+        tally.add(rate.selected.license)
+
     lines = [
         "generator: TCKDB",
         f"units: {{length: cm, time: s, quantity: mol, activation-energy: {energy_unit}}}",
+        *(["description: |", *(f"  {line}".rstrip() for line in license_text(tally))] if tally.counts else []),
         "",
         "phases:",
         "- name: gas",
@@ -393,7 +406,10 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
         lines.extend(_thermo_lines(thermo[se_id]))
         if se_id in transports:
             lines.extend(_transport_lines(transports[se_id]))
-        lines.append(f"  note: {_text(_species_structure_comment(sr) + ' ref=' + sr.species.public_ref)}")
+        held = [thermo[se_id].license, transports[se_id].license if se_id in transports else None]
+        lines.append(
+            f"  note: {_text(_species_structure_comment(sr) + ' ref=' + sr.species.public_ref + marker(merge_licenses(x for x in held if x is not None)))}"
+        )
     reaction_lines = 0
     if rates:
         lines += ["", "reactions:"]
@@ -414,6 +430,8 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
         planned_reaction_lines=planned_reaction_lines,
         species=plan.selected,
         species_entries=len(species),
+        license_counts=tally.counts,
+        license_notices=tally.notices,
     )
 
 

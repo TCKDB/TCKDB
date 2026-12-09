@@ -143,6 +143,9 @@ class MechanismExport:
     #: Species the export selected, and how many have an entry in the file.
     species: int = 0
     species_entries: int | None = None
+    #: The licences of the thermo, transport and kinetics records the files hold, and the notices they cite.
+    license_counts: dict[str, int] = field(default_factory=dict)
+    license_notices: dict[str, str] = field(default_factory=dict)
 
     @property
     def direction_gaps(self) -> int:
@@ -1088,6 +1091,8 @@ class TransportPlan:
     transport: object
     geometry_index: int
     geometry_source: str
+    #: The licence of the selected transport record, as exported.
+    license: object = None
 
 
 def plan_transport(
@@ -1137,7 +1142,9 @@ def plan_transport(
             gaps.append(
                 ExportGap(kind="transport", ref=sr.species_entry.public_ref, detail=gap_detail)
             )
-        written[se_id] = TransportPlan(transport=tr, geometry_index=geom, geometry_source=geom_source)
+        written[se_id] = TransportPlan(
+            transport=tr, geometry_index=geom, geometry_source=geom_source, license=sr.transports[0].license
+        )
     return written
 
 

@@ -243,6 +243,9 @@ def _mechanism_package(
     manifest = record_set.manifest()
     manifest["gaps"] = [g.to_dict() for g in result.gaps]
     manifest["counts"].update(result.counts())
+    # What the files hold, not every record of the set the files were written from.
+    manifest["license_counts"] = result.license_counts
+    manifest["license_notices"] = result.license_notices
     manifest[transport_key] = result.transport
     # ``record_set.manifest()`` already carries the resolved read-profile echo,
     # so the zipped manifest.json states its contract exactly like every other

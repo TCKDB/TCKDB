@@ -52,6 +52,7 @@ from app.schemas.reads.scientific_common import (
     LevelOfTheorySummary,
     LiteratureSummary,
     ProfiledRequestEcho,
+    RecordLicenseBlock,
     RecordReviewBadge,
     ReviewStatusSummary,
     ScientificResponse,
@@ -449,6 +450,7 @@ class NetworkSolveCoreBlock(BaseModel):
     note: str | None = None
     created_at: datetime
     review: RecordReviewBadge
+    license: RecordLicenseBlock | None = None
 
 
 class NetworkValidationEntryRead(BaseModel):

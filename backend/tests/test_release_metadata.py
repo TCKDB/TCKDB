@@ -80,8 +80,7 @@ def test_the_data_license_states_the_boundary_with_the_code_license():
     """Two licenses is only correct if a reader can tell which covers what."""
     text = (REPO_ROOT / "LICENSE-DATA").read_text()
     assert "MIT" in text and "LICENSE`" in text
-    for covered in ("Deposited scientific records", "Raw calculation artifacts"):
-        assert covered in text
+    assert "Deposited scientific records" in text
     assert "source code" in text.lower()
 
 
@@ -129,7 +128,7 @@ def test_the_multi_contributor_licensing_constraint_is_written_down():
     assert "upload contract" in ingestion
 
     # Release side: the default a release is cut under.
-    release = (BACKEND_ROOT / "app" / "services" / "release" / "curation.py").read_text()
+    release = (BACKEND_ROOT / "app" / "services" / "data_license.py").read_text()
     assert "second contributor" in release
     assert "consent on a third party's behalf" in release
     assert "LICENSE-DATA" in release
@@ -270,3 +269,45 @@ def test_client_schemas_window_contains_the_in_repo_schemas_version():
         f"schemas {schemas} is outside the client window {spec!r} (ceiling "
         f"{ceiling.group(1)}); move the client's window and bump the client"
     )
+
+
+def _license_data_sections() -> tuple[str, str]:
+    """``(what the license covers, what it does not cover)`` of ``LICENSE-DATA``."""
+    text = (REPO_ROOT / "LICENSE-DATA").read_text()
+    covers = text.split("What this license covers", 1)[1].split("What this license does NOT cover", 1)[0]
+    not_covered = text.split("What this license does NOT cover", 1)[1].split("ORCA-derived records", 1)[0]
+    return covers, not_covered
+
+
+def test_raw_program_output_is_outside_the_data_license():
+    """ESS logs and checkpoint files are third-party program output: kept as evidence, not licensed by TCKDB."""
+    covers, not_covered = _license_data_sections()
+    assert "Raw calculation artifacts" not in covers
+    assert "ESS output files" not in covers
+    assert "**Raw program output.**" in not_covered
+    assert "vendor" in not_covered.lower()
+    assert "signed-in" in not_covered
+    # What stays covered: the release documents themselves.
+    assert "manifest document" in covers and "NDJSON artifacts" in covers and "selection records" in covers
+
+
+def test_the_orca_section_names_the_license_and_where_the_notice_lives():
+    from app.services.data_license import NC_LICENSE, ORCA_NOTICE_KEY
+
+    text = (REPO_ROOT / "LICENSE-DATA").read_text()
+    assert "ORCA-derived records" in text
+    section = text.split("ORCA-derived records", 1)[1].split("Who may license what", 1)[0]
+    assert NC_LICENSE in section and ORCA_NOTICE_KEY in section
+    assert "ORCA_NOTICE_TEXT" in section and "app/services/data_license.py" in section
+    assert "CC-BY-4.0 attestation" in section
+
+
+def test_the_fixtures_paragraph_leaves_program_outputs_under_their_programs_terms():
+    text = " ".join((REPO_ROOT / "LICENSE-DATA").read_text().split())
+    assert "Program outputs among the fixtures stay under their programs' terms." in text
+
+
+def test_the_attestation_rule_in_the_license_notice_states_its_one_exception():
+    text = " ".join((REPO_ROOT / "LICENSE-DATA").read_text().split())
+    assert "no compatibility lattice" not in text
+    assert "also covers CC-BY-NC-4.0" in text

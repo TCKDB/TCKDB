@@ -19,6 +19,7 @@ from app.api.config import settings as default_settings
 from app.services.scientific_read.hidden_by_default import stamp_hidden_by_default
 from app.services.scientific_read.keyset import stamp_cursor_pagination
 from app.services.scientific_read.profile import stamp_read_profile
+from app.services.scientific_read.record_license import stamp_record_licenses
 from app.services.scientific_read.ref_guard import place_reference_subject, withhold_for_current_request
 from app.services.scientific_read.reference_tier import stamp_reference_tier
 from app.services.scientific_read.warning_views import reveal_warning_views
@@ -191,6 +192,9 @@ def apply_internal_ids_visibility(
     Routes call this at the return boundary; services do not need to
     know about it.
 
+    This is also the seam where every product record gets its ``license`` block and the response its
+    ``license_notices`` (see :mod:`app.services.scientific_read.record_license`).
+
     This is also the single seam where the request's resolved **read
     profile** is stamped into the ``request`` echo (see
     :func:`app.services.scientific_read.profile.stamp_read_profile`). Every
@@ -205,6 +209,7 @@ def apply_internal_ids_visibility(
     reveal_warning_views(payload)
     place_reference_subject(payload)
     withhold_for_current_request(payload)
+    stamp_record_licenses(payload)
     resolved_includes = _extract_resolved_includes(payload)
     if should_include_internal_ids(
         resolved_includes, settings_obj=settings_obj

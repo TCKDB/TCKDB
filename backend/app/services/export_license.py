@@ -1,0 +1,72 @@
+"""How a bulk export states the licences of the records it writes.
+
+A tally collects the licence of every record a file holds; its counts and notices go in the file's header, and a
+text format writes them as a leading block of comments. A record whose licence cites a notice is marked
+``license=<identifier>`` where the format has a comment to carry it.
+"""
+
+from __future__ import annotations
+
+import textwrap
+from collections.abc import Iterable
+
+from app.services.data_license import RecordLicense, default_license, license_counts, notices_for
+
+#: Columns a licence comment line may fill, comment marker included.
+COMMENT_WIDTH = 78
+
+
+class LicenseTally:
+    """The licences of the records one file or stream holds."""
+
+    def __init__(self, licenses: Iterable[RecordLicense] = ()) -> None:
+        self._licenses: list[RecordLicense] = list(licenses)
+
+    def add(self, lic: RecordLicense | None) -> None:
+        """Count one record. A record with no stated licence reads the house default."""
+        self._licenses.append(lic if lic is not None else default_license())
+
+    def extend(self, other: LicenseTally) -> None:
+        self._licenses.extend(other._licenses)
+
+    @property
+    def counts(self) -> dict[str, int]:
+        return license_counts(self._licenses)
+
+    @property
+    def notices(self) -> dict[str, str]:
+        return notices_for(self._licenses)
+
+
+def marker(lic: RecordLicense | None) -> str:
+    """`` license=<identifier>`` for a record whose licence cites a notice, else nothing."""
+    return f" license={lic.identifier}" if lic is not None and lic.notice_key is not None else ""
+
+
+def _paragraphs(text: str) -> list[str]:
+    return [p for p in text.split("\n\n") if p.strip()]
+
+
+def license_text(tally: LicenseTally) -> list[str]:
+    """The statement a file carries about its records' licences, as plain lines (a blank line separates paragraphs).
+
+    Empty when the file holds no record: there is nothing to license."""
+    if not tally.counts:
+        return []
+    counts = ", ".join(f"{identifier} ({n} record{'s' if n != 1 else ''})" for identifier, n in tally.counts.items())
+    lines = textwrap.wrap(f"TCKDB data license of the records in this file: {counts}.", width=COMMENT_WIDTH - 4, break_on_hyphens=False, break_long_words=False)
+    for key, text in tally.notices.items():
+        lines += ["", f"Notice ({key}):"]
+        for number, paragraph in enumerate(_paragraphs(text)):
+            if number:
+                lines.append("")
+            lines += textwrap.wrap(" ".join(paragraph.split()), width=COMMENT_WIDTH - 4, break_on_hyphens=False, break_long_words=False)
+    return lines
+
+
+def comment_lines(tally: LicenseTally, *, prefix: str = "!") -> list[str]:
+    """:func:`license_text` as a block of comments that heads a text file."""
+    return [f"{prefix} {line}".rstrip() for line in license_text(tally)]
+
+
+__all__ = ["COMMENT_WIDTH", "LicenseTally", "comment_lines", "license_text", "marker"]

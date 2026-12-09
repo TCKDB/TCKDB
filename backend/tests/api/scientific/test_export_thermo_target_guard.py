@@ -347,6 +347,7 @@ def test_formats_report_identical_thermo_gaps(client, db_session, curator):
 
 
 _THERM_DAT = (
+    "! TCKDB data license of the records in this file: CC-BY-4.0 (2 records).\n"
     "THERMO ALL\n   300.000  1000.000  5000.000\n"
     "! C2H6  SMILES=CC  MULT=1  ref=spc_REF\n"
     "C2H6                    C   2H   6          G   200.000  6000.000 1000.00      1\n"
@@ -361,6 +362,7 @@ _THERM_DAT = (
     "END\n"
 )
 _CHEM_INP = (
+    "! TCKDB data license of the records in this file: CC-BY-4.0 (1 record).\n"
     "ELEMENTS\nC H\nEND\n\nSPECIES\n"
     "C2H6   ! SMILES=CC  MULT=1 ref=spc_REF\n"
     "C2H4   ! SMILES=C=C  MULT=1 ref=spc_REF\n"
@@ -370,7 +372,8 @@ _CHEM_INP = (
 )
 _MECHANISM_YAML = (
     "generator: TCKDB\n"
-    "units: {length: cm, time: s, quantity: mol, activation-energy: cal/mol}\n\n"
+    "units: {length: cm, time: s, quantity: mol, activation-energy: cal/mol}\n"
+    "description: |\n  TCKDB data license of the records in this file: CC-BY-4.0 (3 records).\n\n"
     "phases:\n- name: gas\n  thermo: ideal-gas\n  elements: [C, H]\n"
     '  species: ["C2H6", "C2H4"]\n  kinetics: gas\n  reactions: all\n'
     "  state: {T: 300.0, P: 1.0 atm}\n\n"

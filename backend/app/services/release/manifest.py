@@ -91,7 +91,7 @@ from app.services.release.artifacts import (
     release_record_universe,
     render_artifacts,
 )
-from app.services.release.record_rights import linked_rights, rights_summary
+from app.services.release.record_rights import effective_licenses, linked_rights, rights_summary
 from app.services.release.records import encode_scalar
 from app.versioning import UnknownVersion, VersionRegistry
 
@@ -298,6 +298,8 @@ RENDERERS: VersionRegistry[Callable[[ManifestSnapshot], dict[str, Any]]] = Versi
     "release_manifest_renderers", startup_checked=True
 )
 RENDERERS.register(versions.MANIFEST_FORMAT.name, versions.MANIFEST_FORMAT.version, _render, current=True)
+# Format 2 stores its ``rights`` block on the row, so the same renderer reproduces it.
+RENDERERS.register(versions.MANIFEST_FORMAT.name, 2, _render, current=False)
 RENDERERS.validate()
 
 
@@ -378,11 +380,14 @@ def freeze_manifest(
     # The rights block spans everything the release ships -- the same set the
     # publish gate checked and the renderer wrote -- and is snapshotted onto
     # the row like ``contract`` so the document stays rebuildable from columns.
+    universe = release_record_universe(session, release)
     summary = rights_summary(
-        linked_rights(
-            session, pairs=release_record_universe(session, release).candidate_pairs
-        ),
+        linked_rights(session, pairs=universe.candidate_pairs),
         data_license=release.data_license,
+        licenses=effective_licenses(
+            session, pairs=universe.candidate_pairs, data_license=release.data_license
+        ),
+        selected_pairs=universe.selected_pairs,
     )
     snapshot = ManifestSnapshot(
         release_ref=release.public_ref,

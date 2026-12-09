@@ -179,6 +179,38 @@ def test_licenses_match_is_exact_equality_not_a_prefix(attested, released, compa
     assert licenses_match(attested, released) is compatible
 
 
+@pytest.mark.parametrize(
+    ("attested", "effective", "permitted"),
+    [
+        ("CC-BY-4.0", "CC-BY-4.0", True),
+        ("CC-BY-NC-4.0", "CC-BY-NC-4.0", True),
+        (" cc-by-nc-4.0 ", "CC-BY-NC-4.0", True),
+        # The one pair that is not an identity: a depositor who licensed their work to everyone under attribution
+        # has also licensed it to the narrower non-commercial audience.
+        ("CC-BY-4.0", "CC-BY-NC-4.0", True),
+        ("cc-by-4.0", "cc-by-nc-4.0", True),
+        # Not the other way round: non-commercial terms grant nothing to a commercial reuser.
+        ("CC-BY-NC-4.0", "CC-BY-4.0", False),
+        # Neither of these is covered by a rule, so neither is permitted.
+        ("CC0-1.0", "CC-BY-NC-4.0", False),
+        ("CC-BY-SA-4.0", "CC-BY-NC-4.0", False),
+        ("CC-BY-NC-SA-4.0", "CC-BY-NC-4.0", False),
+        ("CC-BY-3.0", "CC-BY-NC-4.0", False),
+        ("CC-BY-4.0", "CC-BY-NC-SA-4.0", False),
+    ],
+)
+def test_license_permits_is_an_identity_plus_one_pair(attested, effective, permitted):
+    from app.services.rights import license_permits
+
+    assert license_permits(attested, effective) is permitted
+
+
+def test_license_permits_does_not_widen_licenses_match():
+    from app.services.rights import licenses_match
+
+    assert licenses_match("CC-BY-4.0", "CC-BY-NC-4.0") is False
+
+
 @pytest.mark.parametrize("attested", ["CC-BY-SA-4.0", "CC-BY-3.0"])
 def test_a_near_miss_license_is_incompatible_at_selection(
     db_session, draft_release, curator, species_entry, depositor, attested
@@ -411,6 +443,7 @@ def test_every_shipped_record_line_says_who_licensed_it(
         block = line["rights"]
         assert set(block) >= {"license", "basis", "attestation_ref", "attested_at", "attested_by"}
         assert block["license"] == "CC-BY-4.0"
+        assert line["license"] == {"identifier": "CC-BY-4.0", "notice_key": None, "derived_from_programs": []}
         assert block["basis"] == "depositor_agreement"
         assert block["attestation_ref"].startswith("sra_")
         assert block["attested_at"]
@@ -433,6 +466,11 @@ def test_every_shipped_record_line_says_who_licensed_it(
         "data_license": "CC-BY-4.0",
         "attestation_count": 2,
         "basis_kinds": {"depositor_agreement": 2},
+        "license_counts": {
+            "selected_records": {"CC-BY-4.0": 1},
+            "candidate_records": {"CC-BY-4.0": 3},
+        },
+        "notices": {},
     }
 
 

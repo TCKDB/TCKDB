@@ -40,9 +40,7 @@ that deployment publishes, and recorded per release in
   * **Derived scientific products** — thermochemistry, statistical
     mechanics, kinetics, transport, and pressure-dependent network
     results computed from those records.
-  * **Raw calculation artifacts published in a dataset release** — the
-    ESS output files, logs, and other uploaded evidence served from a
-    release, together with the release's manifest document, its
+  * **Release documents** — a dataset release's manifest document, its
     NDJSON artifacts, checksums, and curated selection records.
 
 Attribution is the one obligation. For TCKDB data, attribution means
@@ -68,6 +66,13 @@ What this license does NOT cover
     scripts, and the deployment tooling — is MIT-licensed. See
     `LICENSE`. Documentation shipped with the code follows the code.
 
+  * **Raw program output.** The ESS output files, logs, checkpoint and
+    Hessian files kept as evidence are the output of third-party
+    programs. They are not part of this license. Vendor notices in them
+    (banners, copyright and citation blocks) stay the vendor's. They are
+    served to signed-in users only, and a release manifest does not ship
+    them.
+
   * **Third-party test fixtures.** `backend/tests/fixtures/` holds
     test data, not deposited scientific records. Several fixtures are
     copied from other projects and remain under *their* licenses, not
@@ -90,13 +95,41 @@ What this license does NOT cover
     unpublished output (`backend/tests/fixtures/psi4/README.md` records
     which) — and are here as test inputs, contributed for that purpose.
     Nothing under `backend/tests/` is a deposit, none of it is served by
-    a dataset release, and this license never sweeps it in.
+    a dataset release, and this license never sweeps it in. Program
+    outputs among the fixtures stay under their programs' terms.
 
   * **Data served by a deployment that says otherwise.** TCKDB is one
     application with many deployments. Each release states its own
     license in `dataset_release.data_license`; that field, not this
     file, is what governs the data you actually downloaded. CC BY 4.0
     is the house default, and an operator may set another value.
+
+
+ORCA-derived records
+--------------------
+
+A record is ORCA-derived when any calculation in the evidence it cites
+ran in ORCA: its own calculations, the statmech it cites, its
+transition state's calculations, the input calculations of an assembled
+composite, and, for a network product, the evidence of the solve,
+followed transitively. A software name that differs from ORCA only in
+case, separators or a trailing version (`ORCA 6.1.0`) is ORCA. This is
+worked out on read from the stored software provenance of those
+calculations and is never stored.
+
+An ORCA-derived record is licensed under CC BY-NC 4.0 (SPDX
+`CC-BY-NC-4.0`) instead of the house default, and carries the ORCA
+notice, notice key `orca-eula-2025-06`. The notice text is held in one
+place, `ORCA_NOTICE_TEXT` in `backend/app/services/data_license.py`, and
+travels with the records: in the `license` block of a scientific read
+and the `license_notices` of its response, in a release manifest, and in
+the header of each export (a comment block in CHEMKIN and Cantera files).
+
+A depositor's CC-BY-4.0 attestation also covers CC-BY-NC-4.0 for their
+ORCA-derived records; a CC-BY-NC-4.0 attestation covers only
+CC-BY-NC-4.0. A release may hold records under both licenses: each
+record line states its own, the manifest carries the notice once, and
+the release summary counts records per license.
 
 
 Who may license what — a constraint, not a footnote
@@ -132,9 +165,11 @@ Therefore:
         Attestations are append-only; a correction supersedes.
       - A release refuses to select, and refuses to publish, any
         record whose deposits do not all carry a standing attestation
-        naming exactly the release's `data_license` (case-insensitive,
-        no compatibility lattice). The publish check covers every
-        candidate the release ships, not only the selections, and it
+        naming the license the record is released under: the release's
+        `data_license`, or CC-BY-NC-4.0 for an ORCA-derived record
+        (case-insensitive). The one compatibility rule is that a
+        CC-BY-4.0 attestation also covers CC-BY-NC-4.0. The publish
+        check covers every candidate the release ships, not only the selections, and it
         refuses rather than filters. Every released record line states
         its license, basis, attestation ref and attester.
 

@@ -236,11 +236,11 @@ def test_released_records_state_the_family_the_depositor_text_and_the_surface_ke
     assert lines[released["network"].public_ref]["subject"]["surface_key"] == SURFACE
 
 
-def test_the_frozen_release_is_format_two_and_its_bytes_match_their_checksums(db_session, released) -> None:
+def test_the_frozen_release_is_format_three_and_its_bytes_match_their_checksums(db_session, released) -> None:
     manifest = load_manifest(db_session, released["release"])
-    assert (manifest.manifest_format_name, manifest.manifest_format_version) == (DATASET_RELEASE, 2)
-    assert manifest.document_json["format"] == {"name": DATASET_RELEASE, "version": 2}
-    assert FORMATS.current(DATASET_RELEASE).version == 2
+    assert (manifest.manifest_format_name, manifest.manifest_format_version) == (DATASET_RELEASE, 3)
+    assert manifest.document_json["format"] == {"name": DATASET_RELEASE, "version": 3}
+    assert FORMATS.current(DATASET_RELEASE).version == 3
     for row in manifest.artifacts:
         assert hashlib.sha256(row.content).hexdigest() == row.sha256
     report = verify_release(db_session, released["release"])

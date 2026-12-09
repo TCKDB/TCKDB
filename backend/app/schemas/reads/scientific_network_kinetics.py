@@ -32,6 +32,7 @@ from app.db.models.common import (
     TemperatureUnit,
 )
 from app.schemas.reads.scientific_common import (
+    RecordLicenseBlock,
     RecordReviewBadge,
     ReviewStatusSummary,
     ScientificResponse,
@@ -93,6 +94,7 @@ class NetworkKineticsCoreBlock(BaseModel):
     note: str | None = None
     created_at: datetime
     review: RecordReviewBadge
+    license: RecordLicenseBlock | None = None
 
 
 # ---------------------------------------------------------------------------

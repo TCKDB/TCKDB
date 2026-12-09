@@ -23,6 +23,9 @@ captured inputs and does not authenticate scientific truth, which is why step 2 
 Native output preserves solve, determination and representation provenance and the directed endpoints of every
 channel. CHEMKIN output is forward-only (``=>``): no reverse coefficient is derived from reversibility, and no
 thermodynamics are written, so there is no reverse or thermo assumption to make. Both are recorded in the output.
+
+Every chosen fit carries the licence it is shared under, and the output states each notice a fit's licence cites once
+(``license_notices``) with the number of fits per licence (``license_counts``); CHEMKIN opens with them as comments.
 """
 
 from __future__ import annotations
@@ -50,6 +53,8 @@ from app.db.models.network_pdep import (
 )
 from app.db.models.species import Species, SpeciesEntry
 from app.schemas.reads.scientific_common import verified_doi
+from app.services.data_license import NETWORK_KINETICS, record_licenses
+from app.services.export_license import LicenseTally, comment_lines, marker
 from app.services.network_selection.manifest import ReplayError, replay_network
 from app.services.network_selection.models import DEFAULT_BOUNDS, NetworkRequest
 from app.services.network_selection.public import profile_has_floor, redact_manifest
@@ -518,7 +523,7 @@ def _units_of(fit: dict[str, Any]) -> Any:
 
 def _chemkin_files(
     members: list[dict[str, Any]], fits: dict[str, dict[str, Any]], manifest: dict[str, Any],
-    species: dict[str, dict[str, Any]], choice: ExportChoice, origin: dict[str, Any],
+    species: dict[str, dict[str, Any]], choice: ExportChoice, origin: dict[str, Any], tally: LicenseTally,
 ) -> tuple[dict[str, str], list[dict[str, Any]]]:
     """``(files, equation collisions)``; raises the structured refusal for anything unsupported."""
     names, compositions, problems = _plan_names(species, choice.naming_policy)
@@ -558,7 +563,7 @@ def _chemkin_files(
             format="chemkin", forms=forms,
         )
     elements = _elements({i: compositions[ref] for i, ref in enumerate(sorted(compositions))})
-    lines = []
+    lines = comment_lines(tally)
     origin_note = ""
     if reported:
         cited = origin["literature_ref"] + (f" doi:{origin['literature_doi']}" if origin["literature_doi"] else "")
@@ -581,7 +586,7 @@ def _chemkin_files(
         lines.append(f"{names[ref]}   ! {comment} ref={species[ref]['species_ref']}")
     lines += ["END", "", f"REACTIONS {_EA_UNIT_HEADERS.get(choice.energy_units.lower(), 'CAL/MOLE')} MOLES"]
     for equation, fit in blocks:
-        lines.extend(_reaction_block(equation, fit, choice.energy_units, origin_note))
+        lines.extend(_reaction_block(equation, fit, choice.energy_units, origin_note + marker(fit["_license"])))
     lines += ["END", ""]
     return {"chem.inp": "\n".join(lines)}, collisions
 
@@ -664,6 +669,13 @@ def export_selected(
         )
     chosen = _check_representations(members, choice)
     fits = _load_fits(session, network_ref, solve_ref, list(chosen.values()))
+    licenses = record_licenses(session, [(NETWORK_KINETICS, fit["_fit"].id) for fit in fits.values()])
+    tally = LicenseTally()
+    for fit in fits.values():
+        fit["_license"] = licenses[(NETWORK_KINETICS, fit["_fit"].id)]
+        fit["license"] = fit["_license"].as_block()
+    for member in members:
+        tally.add(fits[chosen[member["determination_ref"]]]["_license"])
     for member in members:
         member["chosen"] = chosen[member["determination_ref"]]
         member["channel"] = _endpoints(manifest, member["channel_key"])
@@ -698,12 +710,14 @@ def export_selected(
                                                               "temperature_max_k", "pressure_min_bar", "pressure_max_bar")},
         },
         "assumptions": assumptions,
+        "license_counts": tally.counts,
+        "license_notices": tally.notices or None,
         "members": _native_members(members, fits, species, origin),
         "files": None,
         "equation_collisions": [],
     }
     if choice.format == "chemkin":
-        files, collisions = _chemkin_files(members, fits, manifest, species, choice, origin)
+        files, collisions = _chemkin_files(members, fits, manifest, species, choice, origin, tally)
         result["files"] = files
         result["equation_collisions"] = collisions
         result["assumptions"].append("Pressure is written in atm (CHEMKIN) from the stored bar; energies in " + choice.energy_units + ".")
