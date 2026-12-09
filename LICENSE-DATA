@@ -168,8 +168,8 @@ Therefore:
         naming the license the record is released under: the release's
         `data_license`, or CC-BY-NC-4.0 for an ORCA-derived record
         (case-insensitive). The one compatibility rule is that a
-        CC-BY-4.0 attestation also covers CC-BY-NC-4.0. The publish check covers every
-        candidate the release ships, not only the selections, and it
+        CC-BY-4.0 attestation also covers CC-BY-NC-4.0. The publish
+        check covers every candidate the release ships, not only the selections, and it
         refuses rather than filters. Every released record line states
         its license, basis, attestation ref and attester.
 
