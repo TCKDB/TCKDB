@@ -7,54 +7,25 @@ say in ``request.reference_tier`` how many it left out. ``include_reference=true
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from tests.api.scientific._reference_routes import (
+    ANALYTICS_ROUTES,
+    BASE,
+    ECHO,
+    LIST_ROUTES,
+)
+from tests.api.scientific._reference_routes import (
+    approve_scientific as _approve_scientific,
+)
+from tests.api.scientific._reference_routes import (
+    url_for as _url,
+)
 from tests.services.scientific_read._factories import make_literature, set_review
 from tests.services.scientific_read._reference_world import KINDS, build_reference_world
-
-BASE = "/api/v1/scientific"
-ECHO = {"include_with": "include_reference=true", "counted": "records"}
-
-#: (route label, kind of the record the route lists, url template). ``{entry}`` / ``{reaction_entry}`` / ``{network}``.
-LIST_ROUTES = [
-    ("entry thermo", "thm", f"{BASE}/species-entries/{{entry}}/thermo"),
-    ("entry statmech", "sm", f"{BASE}/species-entries/{{entry}}/statmech"),
-    ("entry transport", "trn", f"{BASE}/species-entries/{{entry}}/transport"),
-    ("reaction kinetics", "kin", f"{BASE}/reaction-entries/{{reaction_entry}}/kinetics"),
-    ("thermo search", "thm", f"{BASE}/thermo/search?species_entry_ref={{entry}}"),
-    ("statmech search", "sm", f"{BASE}/statmech/search?species_entry_ref={{entry}}"),
-    ("transport search", "trn", f"{BASE}/transport/search?species_entry_ref={{entry}}"),
-    ("kinetics search", "kin", f"{BASE}/kinetics/search?reaction_entry_ref={{reaction_entry}}"),
-    ("network solve search", "nsolve", f"{BASE}/network-solves/search?network_ref={{network}}"),
-    ("network kinetics search", "nkin", f"{BASE}/network-kinetics/search?network_ref={{network}}"),
-]
-
-
-def _url(template: str, world, extra: str = "") -> str:
-    url = template.format(
-        entry=world.extra["species_entry"].public_ref,
-        reaction_entry=world.extra["reaction_entry"].public_ref,
-        network=world.extra["network"].public_ref,
-    )
-    return url + (("&" if "?" in url else "?") + extra if extra else "")
-
-
-def _approve_scientific(session, world) -> None:
-    types = {
-        "thm": SubmissionRecordType.thermo,
-        "kin": SubmissionRecordType.kinetics,
-        "sm": SubmissionRecordType.statmech,
-        "trn": SubmissionRecordType.transport,
-        "nsolve": SubmissionRecordType.network_solve,
-    }
-    for kind, record_type in types.items():
-        set_review(
-            session,
-            record_type=record_type,
-            record_id=world.records[f"{kind}_s"].id,
-            status=RecordReviewStatus.approved,
-        )
 
 
 @pytest.mark.parametrize(("label", "kind", "template"), LIST_ROUTES, ids=[r[0] for r in LIST_ROUTES])
@@ -69,10 +40,6 @@ def test_a_list_omits_reference_records_and_counts_them(client, db_session, labe
     assert world.ref(f"{kind}_s") in response.text, f"{label}: the scientific record is missing"
     assert world.ref(f"{kind}_r") not in response.text, f"{label}: the reference record is listed"
     assert body["request"]["reference_tier"] == {"not_shown": 1, **ECHO}, label
-
-
-#: Routes that aggregate or invert the product records rather than list them under one parent.
-ANALYTICS_ROUTES = [(f"analytics {kind}", f"{BASE}/analytics/{kind}") for kind in ("thermo", "kinetics", "statmech")]
 
 
 @pytest.mark.parametrize(("label", "url"), ANALYTICS_ROUTES, ids=[r[0] for r in ANALYTICS_ROUTES])
@@ -122,13 +89,17 @@ def test_a_post_search_omits_reference_records_and_counts_them(client, db_sessio
 
 @pytest.mark.parametrize(("label", "kind", "template"), LIST_ROUTES, ids=[r[0] for r in LIST_ROUTES])
 def test_the_switch_does_not_merge_reference_records_into_a_list(client, db_session, label, kind, template):
-    """The list itself arrives separately: with the switch the records are the same and the count is still reported."""
+    """With the switch the reference record is in ``reference_records`` and still not in ``records``; the count holds."""
     world = build_reference_world(db_session)
     plain = client.get(_url(template, world)).json()
     switched = client.get(_url(template, world, "include_reference=true"))
     assert switched.status_code == 200, switched.text
-    assert world.ref(f"{kind}_r") not in switched.text
     body = switched.json()
+    ref = world.ref(f"{kind}_r")
+    outside = {k: v for k, v in body.items() if k not in ("reference_records", "reference_pagination")}
+    assert ref not in json.dumps(outside), f"{label}: named outside the reference block"
+    assert ref in json.dumps(body["reference_records"]), label
+    assert body["records"] == plain["records"], label
     assert body["request"]["include_reference"] is True
     assert body["request"]["reference_tier"] == plain["request"]["reference_tier"]
 

@@ -161,8 +161,12 @@ def url_for(spec: RouteSpec, variant: Variant) -> str:
     return path
 
 
-def send(client, spec: RouteSpec, variant: Variant, *, profile: str, counter: Callable | None = None):
+def send(
+    client, spec: RouteSpec, variant: Variant, *, profile: str, counter: Callable | None = None, include_reference: bool = False
+):
     params = [*variant.query, ("profile", profile)]
+    if include_reference:
+        params.append(("include_reference", "true"))
     url = url_for(spec, variant)
     if spec.method == "GET":
         return client.get(url, params=params)

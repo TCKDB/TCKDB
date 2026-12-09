@@ -97,7 +97,9 @@ def body_text(response) -> str:
     return response.text
 
 
-def run_pass(client, db_session, specs, world, spy: GuardSpy, *, profile: str, with_ids: bool = False):
+def run_pass(
+    client, db_session, specs, world, spy: GuardSpy, *, profile: str, with_ids: bool = False, include_reference: bool = False
+):
     """Crawl every non-exempt, supported route under one profile.
 
     Returns ``{(route key, variant label): Result}``. A request that dies with ``RefGuardUnplaceable`` is recorded
@@ -119,7 +121,7 @@ def run_pass(client, db_session, specs, world, spy: GuardSpy, *, profile: str, w
                 spy.reset()
                 before = len(statements)
                 try:
-                    response = send(client, spec, variant, profile=profile)
+                    response = send(client, spec, variant, profile=profile, include_reference=include_reference)
                     result = Result(response.status_code, body_text(response))
                 except ref_guard.RefGuardUnplaceable:
                     result = Result(500, "")
