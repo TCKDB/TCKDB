@@ -666,6 +666,7 @@ def _nasa9_participant():
             nasa=None,
             nasa9_intervals=[_nasa9_interval(1, 200.0, 6000.0)],
             thermo=SimpleNamespace(phase="gas", reference_pressure_bar=1.01325),
+            license=None,
         )
     ]
     return species, [_control(), _reaction(["H-e", "O2-e"], ["HO2-e"], rate(), ref="R1")], {}

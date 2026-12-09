@@ -12,11 +12,9 @@ import json
 
 import pytest
 import yaml
-from sqlalchemy import select
 
-from app.db.models.common import CalculationType, KineticsCalculationRole, SubmissionRecordType
+from app.db.models.common import CalculationType, KineticsCalculationRole, KineticsDirection, SubmissionRecordType
 from app.db.models.kinetics import KineticsSourceCalculation
-from app.db.models.thermo import Thermo
 from app.services.data_license import DEFAULT_DATA_LICENSE, NC_LICENSE, ORCA_NOTICE_KEY, ORCA_NOTICE_TEXT
 from app.services.scientific_read.cantera_serialize import CANTERA_FILE, serialize_cantera, validate_cantera_mechanism
 from app.services.scientific_read.chemkin_serialize import (
@@ -27,12 +25,20 @@ from app.services.scientific_read.chemkin_serialize import (
 from app.services.scientific_read.export import SeedSelection, build_export_record_set, iter_export_ndjson
 from tests.services._orca_world import release_of
 from tests.services.scientific_read._factories import (
+    attach_thermo_nasa,
     attach_thermo_source_calculation,
     attach_transport_source_calculation,
     make_calculation,
+    make_chem_reaction,
+    make_kinetics,
+    make_reaction_entry,
+    make_species,
+    make_species_entry,
+    make_thermo_scalar,
     make_transport,
+    next_inchi_key,
 )
-from tests.services.scientific_read.test_export import _approve, _build_one_reaction
+from tests.services.scientific_read.test_export import _approve
 
 ORCA_BLOCK = {"identifier": NC_LICENSE, "notice_key": ORCA_NOTICE_KEY, "derived_from_programs": ["ORCA"]}
 PLAIN_BLOCK = {"identifier": DEFAULT_DATA_LICENSE, "notice_key": None, "derived_from_programs": []}
@@ -43,8 +49,10 @@ def _flat(text: str) -> str:
 
 
 def _mechanism(session, program: str):
-    """A + B <=> C. Species A's thermo and transport and the reaction's kinetics ran in ``program``; the rest in Gaussian."""
-    entry, (e_a, e_b, e_c), kin = _build_one_reaction(session)
+    """A + B <=> C. Species A's thermo and transport and the reaction's kinetics ran in ``program``; the rest in Gaussian.
+
+    The evidence is attached before each record is approved: an accepted record's evidence cannot change.
+    """
     chosen, other = release_of(session, program), release_of(session, "Gaussian")
 
     def calc(species_entry, release):
@@ -52,18 +60,33 @@ def _mechanism(session, program: str):
             session, type=CalculationType.sp, species_entry_id=species_entry.id, software_release_id=release.id
         )
 
-    thermo_a = session.scalar(select(Thermo).where(Thermo.species_entry_id == e_a.id))
-    attach_thermo_source_calculation(session, thermo=thermo_a, calculation=calc(e_a, chosen))
-    for species_entry in (e_a, e_b, e_c):
-        transport = make_transport(session, species_entry=species_entry)
+    def species(smiles, release):
+        sp = make_species(session, smiles=smiles, inchi_key=next_inchi_key("LX"))
+        entry = make_species_entry(session, sp)
+        thermo = make_thermo_scalar(session, species_entry=entry, backed=False)
+        thermo.phase = "gas"
+        thermo.reference_pressure_bar = 1.01325
+        attach_thermo_nasa(session, thermo=thermo)
+        attach_thermo_source_calculation(session, thermo=thermo, calculation=calc(entry, release))
+        _approve(session, SubmissionRecordType.thermo, thermo.id)
+        transport = make_transport(session, species_entry=entry, backed=False)
+        attach_transport_source_calculation(session, transport=transport, calculation=calc(entry, release))
         _approve(session, SubmissionRecordType.transport, transport.id)
-        attach_transport_source_calculation(
-            session, transport=transport, calculation=calc(species_entry, chosen if species_entry is e_a else other)
-        )
+        return entry
+
+    e_a, e_b, e_c = species("C", chosen), species("[O]", other), species("CO", other)
+    entry = make_reaction_entry(
+        session,
+        reaction=make_chem_reaction(session, reactants=[e_a.species, e_b.species], products=[e_c.species]),
+        reactant_entries=[e_a, e_b],
+        product_entries=[e_c],
+    )
+    kin = make_kinetics(session, reaction_entry=entry, backed=False, direction=KineticsDirection.forward)
     session.add(
         KineticsSourceCalculation(kinetics_id=kin.id, calculation_id=calc(e_a, chosen).id, role=KineticsCalculationRole.freq)
     )
     session.flush()
+    _approve(session, SubmissionRecordType.kinetics, kin.id)
     return entry, e_a
 
 
@@ -140,7 +163,9 @@ def test_chemkin_files_open_with_the_notice(db_session, name):
     text = serialize_chemkin(rs, options=ChemkinOptions()).files[name]
     block = _comment_block(text)
     assert _flat(ORCA_NOTICE_TEXT) in block
-    assert NC_LICENSE in block and DEFAULT_DATA_LICENSE in block
+    assert NC_LICENSE in block
+    # chem.inp holds the one kinetics record, which is the ORCA-derived one.
+    assert (DEFAULT_DATA_LICENSE in block) is (name != "chem.inp")
     assert all(len(line) <= 80 for line in text.splitlines() if line.startswith("!") and "ref=" not in line)
 
 

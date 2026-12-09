@@ -79,6 +79,8 @@ def test_the_whole_file_of_a_one_reaction_mechanism():
     assert mechanism(export).splitlines() == [
         "generator: TCKDB",
         "units: {length: cm, time: s, quantity: mol, activation-energy: cal/mol}",
+        "description: |",
+        "  TCKDB data license of the records in this file: CC-BY-4.0 (4 records).",
         "",
         "phases:",
         "- name: gas",
@@ -116,7 +118,7 @@ def test_the_whole_file_of_a_one_reaction_mechanism():
 
 def test_the_file_is_yaml_with_the_documented_sections():
     document = yaml.safe_load(mechanism(export_yaml(world()[:3], [_h_o2_ho2(rate())])))
-    assert list(document) == ["generator", "units", "phases", "species", "reactions"]
+    assert list(document) == ["generator", "units", "description", "phases", "species", "reactions"]
     assert document["units"] == {"length": "cm", "time": "s", "quantity": "mol", "activation-energy": "cal/mol"}
     (phase,) = document["phases"]
     assert phase["species"] == ["H1", "O2", "H1O2"]
@@ -844,6 +846,7 @@ def _nasa9_species(intervals, *, nasa=None, model_kind="nasa9"):
             nasa=nasa,
             nasa9_intervals=intervals,
             thermo=SimpleNamespace(phase="gas", reference_pressure_bar=1.01325),
+            license=None,
         )
     ]
     return sr

@@ -13,7 +13,11 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.schemas.reads.scientific_analytics import KineticsAnalyticsRecord, StatmechAnalyticsRecord, ThermoAnalyticsRecord
+from app.schemas.reads.scientific_analytics import (
+    KineticsAnalyticsRecord,
+    StatmechAnalyticsRecord,
+    ThermoAnalyticsRecord,
+)
 from app.schemas.reads.scientific_common import RecordLicenseBlock
 from app.schemas.reads.scientific_kinetics import KineticsRecord
 from app.schemas.reads.scientific_network import NetworkSolveCoreBlock

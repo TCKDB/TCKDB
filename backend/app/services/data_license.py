@@ -332,3 +332,25 @@ def notices_for(licenses: Iterable[RecordLicense]) -> dict[str, str]:
     """The notice text of every notice the licences cite, once each, by notice key."""
     ids = sorted({lic.notice_key for lic in licenses if lic.notice_key is not None})
     return {notice_key: NOTICES[notice_key] for notice_key in ids}
+
+
+def license_counts(licenses: Iterable[RecordLicense]) -> dict[str, int]:
+    """How many of ``licenses`` carry each identifier, in identifier order."""
+    counts: dict[str, int] = {}
+    for lic in licenses:
+        counts[lic.identifier] = counts.get(lic.identifier, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def merge_licenses(licenses: Iterable[RecordLicense], *, default: str = DEFAULT_DATA_LICENSE) -> RecordLicense:
+    """The licence of a document that draws on every one of ``licenses``: the terms of any program in any of them.
+
+    With none restricted (or none given) it is the ``default``.
+    """
+    restricted = [lic for lic in licenses if lic.notice_key is not None]
+    if not restricted:
+        return default_license(default)
+    programs = {name for lic in restricted for name in lic.derived_from_programs}
+    ordered = tuple(terms.program for terms in PROGRAM_TERMS if terms.program in programs)
+    first = restricted[0]
+    return RecordLicense(identifier=first.identifier, notice_key=first.notice_key, derived_from_programs=ordered)

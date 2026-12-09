@@ -19,8 +19,8 @@ from app.api.config import settings as default_settings
 from app.services.scientific_read.hidden_by_default import stamp_hidden_by_default
 from app.services.scientific_read.keyset import stamp_cursor_pagination
 from app.services.scientific_read.profile import stamp_read_profile
-from app.services.scientific_read.ref_guard import place_reference_subject, withhold_for_current_request
 from app.services.scientific_read.record_license import stamp_record_licenses
+from app.services.scientific_read.ref_guard import place_reference_subject, withhold_for_current_request
 from app.services.scientific_read.reference_tier import stamp_reference_tier
 from app.services.scientific_read.warning_views import reveal_warning_views
 

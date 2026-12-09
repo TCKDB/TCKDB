@@ -40525,6 +40525,14 @@
             "title": "Format",
             "type": "string"
           },
+          "license_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "How many of the chosen representations are shared under each license, by identifier.",
+            "title": "License Counts",
+            "type": "object"
+          },
           "license_notices": {
             "anyOf": [
               {
@@ -40541,7 +40549,7 @@
             "title": "License Notices"
           },
           "members": {
-            "description": "Each member of the node: determination, channel with directed endpoints, and the one chosen representation with its stored numbers.",
+            "description": "Each member of the node: determination, channel with directed endpoints, and the one chosen representation with its stored numbers and its license block.",
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -40599,6 +40607,7 @@
           "administrative",
           "provenance",
           "assumptions",
+          "license_counts",
           "members"
         ],
         "title": "NetworkSelectedKineticsExport",

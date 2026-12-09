@@ -32,6 +32,7 @@ from collections import Counter
 
 from app.api.error_contract import CodedValueError
 from app.db.models.common import KineticsModelKind
+from app.services.export_license import LicenseTally, comment_lines, marker
 from app.services.scientific_read.export import ExportGap, ExportRecordSet
 
 # The names marked unused are shared helpers other modules and tests import from here.
@@ -195,16 +196,21 @@ def _nasa_card(name: str, comp: Counter | dict[str, int], selected) -> list[str]
     return [*first, line2, line3, line4]
 
 
-def _build_therm_dat(species: SpeciesPlan) -> str:
+def _build_therm_dat(species: SpeciesPlan, tally: LicenseTally) -> str:
+    """``therm.dat``; ``tally`` takes the licence of every thermo record it holds."""
     lines = ["THERMO ALL", "   300.000  1000.000  5000.000"]
     for sr in species.species:
         se_id = sr.species_entry.id
         name = species.names[se_id]
-        lines.append(f"! {name}  {_species_structure_comment(sr)}  ref={sr.species.public_ref}")
+        selected = species.thermo[se_id]
+        tally.add(selected.license)
+        lines.append(
+            f"! {name}  {_species_structure_comment(sr)}  ref={sr.species.public_ref}{marker(selected.license)}"
+        )
         counts = element_counts(sr, species.compositions[se_id], ordered=False)
-        lines.extend(_nasa_card(name, counts, species.thermo[se_id]))
+        lines.extend(_nasa_card(name, counts, selected))
     lines.append("END")
-    return "\n".join(lines) + "\n"
+    return "\n".join([*comment_lines(tally), *lines]) + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -341,6 +347,7 @@ def _build_chem_inp(
     species: SpeciesPlan,
     options: ChemkinOptions,
     gaps: list[ExportGap],
+    tally: LicenseTally,
 ) -> tuple[str, int, int, int]:
     """``chem.inp``; the reaction lines written; the reaction records that held a kinetics record; and the lines
     there would be if every record with a direction were written."""
@@ -371,13 +378,16 @@ def _build_chem_inp(
     for rate in rates:
         blocks = _kinetics_lines(rate, species, options)
         assert len(blocks) == rate.terms
+        tally.add(rate.selected.license)
+        if marker(rate.selected.license):
+            lines.append(f"! {rate.kinetics.public_ref}{marker(rate.selected.license)}")
         for block in blocks:
             lines.extend(block)
             if rate.duplicate:
                 lines.append("    DUPLICATE")
         written += len(blocks)
     lines.append("END")
-    return "\n".join(lines) + "\n", written, reactions_with_kinetics, planned
+    return "\n".join([*comment_lines(tally), *lines]) + "\n", written, reactions_with_kinetics, planned
 
 
 # ---------------------------------------------------------------------------
@@ -389,8 +399,9 @@ def _build_tran_dat(
     record_set: ExportRecordSet,
     species: SpeciesPlan,
     gaps: list[ExportGap],
+    tally: LicenseTally,
 ) -> str:
-    """The tran.dat text, or ``""`` when no species produced a line."""
+    """The tran.dat text, or ``""`` when no species produced a line; ``tally`` takes the licence of every line."""
     written = plan_species_transport(record_set, species, gaps, requested=True, unit="tran.dat line")
     lines: list[str] = []
     for sr in species.species:
@@ -399,6 +410,7 @@ def _build_tran_dat(
         if planned is None:
             continue
         tr = planned.transport
+        tally.add(planned.license)
         dipole = tr.dipole_debye or 0.0
         polar = tr.polarizability_angstrom3 or 0.0
         zrot = tr.rotational_relaxation or 0.0
@@ -407,9 +419,9 @@ def _build_tran_dat(
             f"{tr.epsilon_over_k_k:>10.3f}{tr.sigma_angstrom:>10.3f}"
             f"{dipole:>10.3f}{polar:>10.3f}{zrot:>10.3f}"
             f"    ! {_species_structure_comment(sr)} ref={sr.species.public_ref}"
-            f" linearity={planned.geometry_source}"
+            f" linearity={planned.geometry_source}{marker(planned.license)}"
         )
-    return "\n".join(lines) + "\n" if lines else ""
+    return "\n".join([*comment_lines(tally), *lines]) + "\n" if lines else ""
 
 
 # ---------------------------------------------------------------------------
@@ -447,18 +459,23 @@ def serialize_chemkin(record_set: ExportRecordSet, *, options: ChemkinOptions | 
     )
     _refuse_names_the_card_cannot_hold(species)
 
-    therm_dat = _build_therm_dat(species)
+    total = LicenseTally()
+    therm_tally, chem_tally, tran_tally = LicenseTally(), LicenseTally(), LicenseTally()
+    therm_dat = _build_therm_dat(species, therm_tally)
     chem_inp, reaction_lines, reactions_with_kinetics, planned_reaction_lines = _build_chem_inp(
-        record_set, species, options, gaps
+        record_set, species, options, gaps, chem_tally
     )
+    total.extend(therm_tally)
+    total.extend(chem_tally)
     files: dict[str, str] = {"therm.dat": therm_dat, "chem.inp": chem_inp}
     # A tran.dat that lacks a species of the mechanism is not a neutral file: a
     # reader takes it and then fails the species it finds no line for. The file
     # is written only with a line for every species.
-    tran_text = _build_tran_dat(record_set, species, gaps) if options.include_transport else ""
-    tran_lines = len(tran_text.splitlines())
+    tran_text = _build_tran_dat(record_set, species, gaps, tran_tally) if options.include_transport else ""
+    tran_lines = sum(1 for line in tran_text.splitlines() if not line.startswith("!"))
     if tran_text and tran_lines == len(species.species):
         files["tran.dat"] = tran_text
+        total.extend(tran_tally)
         transport = {"written": True, "reason_code": None, "reason": None}
     elif tran_text:
         transport = {
@@ -482,6 +499,8 @@ def serialize_chemkin(record_set: ExportRecordSet, *, options: ChemkinOptions | 
         planned_reaction_lines=planned_reaction_lines,
         species=species.selected,
         species_entries=len(species.species),
+        license_counts=total.counts,
+        license_notices=total.notices,
     )
 
 

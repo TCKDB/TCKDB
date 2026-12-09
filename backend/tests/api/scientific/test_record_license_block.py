@@ -226,7 +226,6 @@ def test_every_product_subject_model_is_licensed():
 def test_every_response_holding_a_licensed_record_can_carry_the_notice():
     """A notice that has nowhere to go is a response that ships ORCA-derived data without it."""
     from app.services.scientific_read.record_license import LICENSED_MODELS
-
     from main import app
 
     schema = app.openapi()

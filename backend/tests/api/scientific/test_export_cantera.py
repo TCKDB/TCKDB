@@ -94,10 +94,12 @@ def test_cantera_and_chemkin_report_the_same_selection_for_one_request(client, d
 
     for header in ("X-TCKDB-Reaction-Lines", "X-TCKDB-Direction-Gaps"):
         assert cantera_response.headers[header] == chemkin_response.headers[header]
-    format_specific = {"generated_at", "transport", "transport_file"}
+    # The licence counts follow what each format writes: only Cantera wrote methane's transport record.
+    format_specific = {"generated_at", "transport", "transport_file", "license_counts"}
     assert {k: v for k, v in cantera_manifest.items() if k not in format_specific} == {
         k: v for k, v in chemkin_manifest.items() if k not in format_specific
     }
+    assert cantera_manifest["license_counts"] == {"CC-BY-4.0": 4} and chemkin_manifest["license_counts"] == {"CC-BY-4.0": 3}
     # One transport gap for methane's assumed linearity, one for methanol, which has no transport record.
     assert cantera_manifest["counts"]["gaps_by_kind"] == {"kinetics_reversible": 1, "transport": 2}
     # Methane has transport and methanol none: no tran.dat is written; the species entry is written and the phase

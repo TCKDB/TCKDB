@@ -75,7 +75,9 @@ from app.db.models.thermo import (
 )
 from app.db.models.transport import Transport, TransportSourceCalculation
 from app.schemas.reads.scientific_common import REVIEW_RANK
+from app.services.data_license import KINETICS, THERMO, TRANSPORT, RecordLicense, notices_for, record_licenses
 from app.services.document_formats import ARCHIVE, DATASET_RELEASE, EXPORT, current_header
+from app.services.export_license import LicenseTally
 from app.services.frequency_geometry_linearity import (
     GeometryLinearity,
     classify_xyz_linearity,
@@ -211,11 +213,14 @@ class SelectedThermo:
     review_status: RecordReviewStatus
     nasa9_intervals: list[ThermoNASA9Interval] = field(default_factory=list)
     wilhoit: ThermoWilhoit | None = None
+    #: Set by :func:`attach_licenses` once the record is selected; an export writes no record without it.
+    license: RecordLicense | None = None
 
     def to_dict(self) -> dict:
         d: dict = {
             "thermo_ref": self.thermo.public_ref,
             "review_status": self.review_status.value,
+            "license": _license_block(self.license),
             "scientific_origin": self.thermo.scientific_origin.value,
             "model_kind": self.model_kind,
             "phase": self.thermo.phase.value if self.thermo.phase is not None else None,
@@ -290,12 +295,14 @@ class SelectedThermo:
 class SelectedTransport:
     transport: Transport
     review_status: RecordReviewStatus
+    license: RecordLicense | None = None
 
     def to_dict(self) -> dict:
         t = self.transport
         return {
             "transport_ref": t.public_ref,
             "review_status": self.review_status.value,
+            "license": _license_block(self.license),
             "scientific_origin": t.scientific_origin.value,
             "sigma_angstrom": t.sigma_angstrom,
             "epsilon_over_k_k": t.epsilon_over_k_k,
@@ -303,6 +310,10 @@ class SelectedTransport:
             "polarizability_angstrom3": t.polarizability_angstrom3,
             "rotational_relaxation": t.rotational_relaxation,
         }
+
+
+def _license_block(lic: RecordLicense | None) -> dict | None:
+    return None if lic is None else lic.as_block()
 
 
 def _enum_value(x):
@@ -314,6 +325,7 @@ def _enum_value(x):
 class SelectedKinetics:
     kinetics: Kinetics
     review_status: RecordReviewStatus
+    license: RecordLicense | None = None
 
     def to_dict(self) -> dict:
         # Field names and block shapes mirror the reaction-kinetics read
@@ -333,6 +345,7 @@ class SelectedKinetics:
         return {
             "kinetics_ref": k.public_ref,
             "review_status": self.review_status.value,
+            "license": _license_block(self.license),
             "scientific_origin": k.scientific_origin.value,
             "model_kind": k.model_kind.value,
             "direction": _enum_value(k.direction),
@@ -571,6 +584,52 @@ class ReactionExportRecord:
         }
 
 
+def licenses_for_seed(
+    session: Session, *, species_entry_ids: Collection[int], reaction_entry_ids: Collection[int]
+) -> dict[tuple[str, int], RecordLicense]:
+    """The licence of every thermo and transport record of the species entries and every kinetics record of the
+    reaction entries, in one pass: a superset of what an export selects from them."""
+    roots: list[tuple[str, int]] = []
+    if species_entry_ids:
+        ids = list(species_entry_ids)
+        roots += [(THERMO, i) for i in session.scalars(select(Thermo.id).where(Thermo.species_entry_id.in_(ids)))]
+        roots += [(TRANSPORT, i) for i in session.scalars(select(Transport.id).where(Transport.species_entry_id.in_(ids)))]
+    if reaction_entry_ids:
+        ids = list(reaction_entry_ids)
+        roots += [(KINETICS, i) for i in session.scalars(select(Kinetics.id).where(Kinetics.reaction_entry_id.in_(ids)))]
+    return record_licenses(session, roots)
+
+
+def attach_licenses(
+    lookup: dict[tuple[str, int], RecordLicense],
+    species_records: Collection[SpeciesExportRecord],
+    reaction_records: Collection[ReactionExportRecord],
+) -> None:
+    """Give every selected record its licence. A record the lookup does not hold is an error, never a default."""
+    for sr in species_records:
+        for t in sr.thermos:
+            t.license = lookup[(THERMO, t.thermo.id)]
+        for tr in sr.transports:
+            tr.license = lookup[(TRANSPORT, tr.transport.id)]
+    for rr in reaction_records:
+        for k in rr.kinetics:
+            k.license = lookup[(KINETICS, k.kinetics.id)]
+
+
+def tally_licenses(
+    species_records: Collection[SpeciesExportRecord], reaction_records: Collection[ReactionExportRecord]
+) -> LicenseTally:
+    """The licences of every record the two lists hold."""
+    tally = LicenseTally()
+    for sr in species_records:
+        for record in (*sr.thermos, *sr.transports):
+            tally.add(record.license)
+    for rr in reaction_records:
+        for k in rr.kinetics:
+            tally.add(k.license)
+    return tally
+
+
 @dataclass
 class ExportRecordSet:
     seed: SeedSelection
@@ -589,9 +648,12 @@ class ExportRecordSet:
         # streaming generator that outlives the request-scoped context the
         # profile lives in.
         resolved = self.read_profile or current_read_profile()
+        tally = tally_licenses(self.species_records, self.reaction_records)
         return {
             "record_type": "manifest",
             "format": EXPORT_FORMAT,
+            "license_counts": tally.counts,
+            "license_notices": tally.notices,
             "contract": _projection_contract(),
             # Echoed in every dataset manifest, exactly as in every scientific
             # response, so a consumer never has to guess which contract the
@@ -626,6 +688,16 @@ class ExportRecordSet:
             yield _dumps(sr.to_ndjson())
         for rr in self.reaction_records:
             yield _dumps(rr.to_ndjson())
+
+
+def tally_records(tally: LicenseTally, record: SpeciesExportRecord | ReactionExportRecord) -> None:
+    """Add the licence of every record one export record holds."""
+    if isinstance(record, SpeciesExportRecord):
+        for held in (*record.thermos, *record.transports):
+            tally.add(held.license)
+    else:
+        for k in record.kinetics:
+            tally.add(k.license)
 
 
 def _dumps(obj: dict) -> str:
@@ -1294,6 +1366,9 @@ def build_export_record_set(
         generated_at=datetime.now(timezone.utc),
         read_profile=profile,
     )
+    lookup = licenses_for_seed(
+        session, species_entry_ids=ordered_species_ids, reaction_entry_ids=reaction_entry_ids
+    )
 
     for se_id in ordered_species_ids:
         record, gaps = _build_species_record(
@@ -1319,6 +1394,7 @@ def build_export_record_set(
             record_set.reaction_records.append(record)
         record_set.gaps.extend(gaps)
 
+    attach_licenses(lookup, record_set.species_records, record_set.reaction_records)
     return record_set
 
 
@@ -1496,9 +1572,16 @@ def _stream_ndjson(
     min_review_status: RecordReviewStatus | None,
 ) -> Iterator[str]:
     generated_at = datetime.now(timezone.utc)
+    # One pass over the seed answers every record the stream selects from it. The header's notices are those of every
+    # record of the seed, so they can include a notice that no streamed record ends up citing (the summary's are exact).
+    lookup = licenses_for_seed(
+        session, species_entry_ids=ordered_species_ids, reaction_entry_ids=reaction_entry_ids
+    )
+    tally = LicenseTally()
     header = {
         "record_type": "manifest",
         "format": EXPORT_FORMAT,
+        "license_notices": notices_for(lookup.values()),
         "contract": _projection_contract(),
         # Echoed in every dataset manifest, exactly as in every enveloped
         # scientific response.
@@ -1530,6 +1613,8 @@ def _stream_ndjson(
         gaps.extend(rec_gaps)
         if record is not None:
             n_species += 1
+            attach_licenses(lookup, [record], [])
+            tally_records(tally, record)
             yield from batcher.add(record.to_ndjson())
 
     for re_id in reaction_entry_ids:
@@ -1544,6 +1629,8 @@ def _stream_ndjson(
         gaps.extend(rec_gaps)
         if record is not None:
             n_reactions += 1
+            attach_licenses(lookup, [], [record])
+            tally_records(tally, record)
             yield from batcher.add(record.to_ndjson())
 
     yield from batcher.flush()
@@ -1552,6 +1639,8 @@ def _stream_ndjson(
         "record_type": "export_summary",
         "format": EXPORT_FORMAT,
         "generated_at": generated_at.isoformat(),
+        "license_counts": tally.counts,
+        "license_notices": tally.notices,
         "counts": {
             "species": n_species,
             "reactions": n_reactions,
@@ -1574,9 +1663,12 @@ __all__ = [
     "SelectedThermo",
     "SelectedTransport",
     "SpeciesExportRecord",
+    "attach_licenses",
     "build_export_record_set",
     "iter_export_ndjson",
+    "licenses_for_seed",
     "resolve_seed",
     "resolve_single_records",
     "select_candidate_ids",
+    "tally_licenses",
 ]

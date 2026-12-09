@@ -92,9 +92,9 @@ def test_chemkin_does_not_substitute_another_selected_candidate():
     from app.services.scientific_read.chemkin_serialize import ChemkinOptions, serialize_chemkin
     from app.services.scientific_read.export import ExportRecordSet, SeedSelection
 
-    unknown = SimpleNamespace(thermo=SimpleNamespace(phase=None, reference_pressure_bar=None), nasa=None)
+    unknown = SimpleNamespace(thermo=SimpleNamespace(phase=None, reference_pressure_bar=None), nasa=None, license=None)
     eligible = SimpleNamespace(thermo=SimpleNamespace(phase="gas", reference_pressure_bar=1.01325),
-                               nasa=SimpleNamespace(**nasa7()))
+                               nasa=SimpleNamespace(**nasa7()), license=None)
     species = SimpleNamespace(species_entry=SimpleNamespace(id=1, public_ref="spe_water"),
                               species=SimpleNamespace(id=1, smiles="O", public_ref="spc_water", kind=MoleculeKind.molecule, charge=0),
                               thermos=[unknown, eligible], transports=[], geometry_candidates=[])

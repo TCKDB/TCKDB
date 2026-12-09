@@ -85,7 +85,7 @@ def _species(sid: int, smiles: str, ref: str, kind: MoleculeKind = MoleculeKind.
         species_entry=se,
         species=sp,
         linearity=None,
-        thermos=[SimpleNamespace(model_kind="nasa", nasa=_nasa(),
+        thermos=[SimpleNamespace(model_kind="nasa", nasa=_nasa(), license=None,
                                  thermo=SimpleNamespace(phase="gas", reference_pressure_bar=1.01325))],
         transports=[],
     )

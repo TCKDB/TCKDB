@@ -83,9 +83,12 @@ class NetworkSelectedKineticsExport(ScientificResponse):
     administrative: bool
     provenance: dict[str, Any]
     assumptions: list[str]
+    license_counts: dict[str, int] = Field(
+        description="How many of the chosen representations are shared under each license, by identifier."
+    )
     members: list[dict[str, Any]] = Field(
         description="Each member of the node: determination, channel with directed endpoints, and the one chosen "
-        "representation with its stored numbers."
+        "representation with its stored numbers and its license block."
     )
     files: dict[str, str] | None = Field(default=None, description="CHEMKIN files by name; null for a native export.")
     equation_collisions: list[dict[str, Any]] = Field(

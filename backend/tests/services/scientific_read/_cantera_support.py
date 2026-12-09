@@ -293,7 +293,7 @@ def transport(**kw) -> SimpleNamespace:
         "rotational_relaxation": None,
     }
     base.update(kw)
-    return SimpleNamespace(transport=SimpleNamespace(**base))
+    return SimpleNamespace(transport=SimpleNamespace(**base), license=None)
 
 
 __all__ = [

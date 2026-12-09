@@ -232,7 +232,7 @@ def test_ndjson_stream_structure(db_session):
     assert all(line.endswith("\n") for line in lines)
 
     assert parsed[0]["record_type"] == "manifest"
-    assert parsed[0]["format"] == {"name": "tckdb.export", "version": 3}
+    assert parsed[0]["format"] == {"name": "tckdb.export", "version": 4}
     assert parsed[0]["contract"]["kind"] == "selected_scientific_projection"
     assert parsed[0]["contract"]["lossless"] is False
     assert parsed[0]["contract"]["reingestible"] is False
@@ -743,7 +743,7 @@ BENT_H2O_XYZ = "3\n\nO 0 0 0.12\nH 0 0.76 -0.48\nH 0 -0.76 -0.48"
 
 
 def _tran_dat_row(result) -> str:
-    return next(ln for ln in result.files["tran.dat"].splitlines() if ln.strip())
+    return next(ln for ln in result.files["tran.dat"].splitlines() if ln.strip() and not ln.startswith("!"))
 
 
 def _tran_dat_geometry_index(result) -> int:
