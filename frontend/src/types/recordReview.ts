@@ -192,11 +192,7 @@ export const ReviewQueueSubjectChemistrySchema = z.object({
     stereo_descriptor: z.string().nullable().default(null),
     stereo_resolution: z.enum(["resolved", "partial", "unresolved"]).nullable().default(null),
     isotope_key: z.string().nullable().default(null),
-    // The transition-state entry's OWN raw SMILES, kept separate from
-    // `formula`: the two can disagree (a reaction-shaped string the
-    // single-molecule formula parser rejects), and a reviewer needs to
-    // tell "never recorded" apart from "recorded, but no formula could
-    // be derived from it" -- see `ReviewQueuePage.tsx`'s TS heading.
+    canonical_smiles: z.string().nullable().default(null),
     unmapped_smiles: z.string().nullable().default(null),
 })
 export type ReviewQueueSubjectChemistry = z.infer<

@@ -135,7 +135,7 @@ function subject(records: Record<string, unknown>[], over: Record<string, unknow
     return {
         subject_type: "species_entry",
         subject_ref: "spe_h2o",
-        chemistry: chemistry({ formula: "H2O", multiplicity: 1, species_entry_kind: "minimum", electronic_state_kind: "ground" }),
+        chemistry: chemistry({ canonical_smiles: "O", formula: "H2O", multiplicity: 1, species_entry_kind: "minimum", electronic_state_kind: "ground" }),
         records,
         ...over,
     }
@@ -241,7 +241,7 @@ const CH4_CALC = subject(
     [record({ id: 12, record_type: "calculation", record_id: 123456, record_public_ref: "calc_ch4_opt" })],
     {
         subject_ref: "spe_ch4",
-        chemistry: chemistry({ formula: "CH4", multiplicity: 1 }),
+        chemistry: chemistry({ canonical_smiles: "C", formula: "CH4", multiplicity: 1 }),
     },
 )
 
