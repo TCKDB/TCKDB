@@ -10,7 +10,7 @@ function openNotice(event: MouseEvent<HTMLAnchorElement>, key: string) {
     event.preventDefault()
     details.open = true
     details.querySelector("summary")?.focus()
-    details.scrollIntoView?.({ block: "nearest" })
+    details.scrollIntoView?.({ block: "start" })
 }
 
 /**
