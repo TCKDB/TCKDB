@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.255.0
+
+`RejectionCode` gains `REFERENCE_PAGING_REQUIRES_INCLUDE_REFERENCE` and `INCLUDE_REFERENCE_NEEDS_SCIENTIFIC_ROUTE`. No client behaviour changed.
+
 ## 0.254.0
 
 `RejectionCode` gains `RECORD_IS_REFERENCE_TIER`. No client behaviour changed.

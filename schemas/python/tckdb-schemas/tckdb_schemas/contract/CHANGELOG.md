@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.3
+
+No schema changed. The refusal-code list gains `reference_paging_requires_include_reference` (422: `reference_offset`, `reference_limit` or `reference_cursor` sent without `include_reference=true`) and `include_reference_needs_scientific_route` (422: `include_reference=true` on a legacy list that is a bare array; `context.scientific_route` names the route that lists the reference records apart). With `include_reference=true`, a scientific list adds `reference_records` (or `reference_entries` on a species or reaction list) and `reference_pagination`.
+
 ## 0.207.2 - 2026-12-08
 
 No schema changed. The refusal-code list gains `record_is_reference_tier` (404: a detail read by ref names a record that is not calculation-backed; `context` holds `record_type` and `include_with`, the switch that serves it). Every scientific, lookup and legacy read accepts `include_reference`, and its `request` echo gains `reference_tier` (`not_shown`, `include_with`, `counted`).
