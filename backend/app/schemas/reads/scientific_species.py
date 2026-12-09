@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -285,6 +285,10 @@ class SpeciesBrowseRequest(SpeciesFilterRequest):
         default=None, ge=0.0, le=1.0
     )
 
+    #: List the species entries that hold no data (no calculation, conformer group, thermo, statmech or transport
+    #: record of any tier). Left out by default; ``request.without_data`` counts them.
+    include_without_data: bool = False
+
 
 # ---------------------------------------------------------------------------
 # Per-record shapes
@@ -449,6 +453,26 @@ class RequestEcho(ProfiledRequestEcho):
     include: list[str]
 
 
+class WithoutDataEcho(BaseModel):
+    """How many species entries with no deposited data a browse left out, and how to ask for them.
+
+    A bare entry has no calculation, conformer group, thermo, statmech or transport record of any tier; being named by a
+    reaction is not data. ``not_shown`` counts the bare entries that pass every other filter of the request and the
+    review statuses it shows, so it is the number ``include_without_data=true`` adds. It is present whether or not the
+    switch is set, and has the same value either way.
+    """
+
+    not_shown: int
+    include_with: Literal["include_without_data=true"] = "include_without_data=true"
+    counted: Literal["entries"] = "entries"
+
+
+class SpeciesBrowseRequestEcho(RequestEcho):
+    """:class:`RequestEcho` of a browse, which also counts the entries left out for holding no data."""
+
+    without_data: WithoutDataEcho
+
+
 if TYPE_CHECKING:
     ReferenceSpeciesScientificRecord = SpeciesScientificRecord
 else:
@@ -480,10 +504,9 @@ class ScientificSpeciesSearchResponse(ScientificResponse):
 class ScientificSpeciesBrowseResponse(ScientificSpeciesSearchResponse):
     """Response envelope for /api/v1/scientific/species/browse.
 
-    Field-for-field identical to :class:`ScientificSpeciesSearchResponse`
-    by design (see the endpoint's module docstring for why): a client's
-    parser for one search-response schema works unmodified against a
-    browse response. Declared as its own class, not a bare alias, so the
-    OpenAPI document and generated clients name the two surfaces
-    separately even though nothing about the shape differs.
+    The search envelope, with ``request.without_data`` added (see the endpoint's module docstring for why the two
+    surfaces are separate): a client's parser for one search-response schema works unmodified against a browse
+    response.
     """
+
+    request: SpeciesBrowseRequestEcho

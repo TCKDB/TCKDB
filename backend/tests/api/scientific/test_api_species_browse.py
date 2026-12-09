@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.api.config import settings
 from tests.services.scientific_read._factories import (
     make_species,
@@ -9,6 +11,22 @@ from tests.services.scientific_read._factories import (
     next_inchi_key,
     unique_smiles,
 )
+
+BROWSE = "/api/v1/scientific/species/browse"
+
+
+@pytest.fixture
+def client(client):
+    """A client whose browse reads also list entries with no data: these tests are about filters, shape and paging."""
+    get = client.get
+
+    def get_with_bare_entries(url, **kwargs):
+        if url.startswith(BROWSE) and "include_without_data" not in url:
+            url += ("&" if "?" in url else "?") + "include_without_data=true"
+        return get(url, **kwargs)
+
+    client.get = get_with_bare_entries
+    return client
 
 
 def test_get_with_no_query_params_returns_200_not_422(client, db_session):

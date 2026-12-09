@@ -39,7 +39,8 @@ def test_species_browse_leaves_reference_only_entries_out(client, db_session, pr
     entries = _species_entry_refs(body)
     assert world.entry_ref("ref") not in entries
     if profile == "exploratory":
-        assert {world.entry_ref(k) for k in ("sci", "empty", "calc", "mix_sci")} <= entries
+        assert {world.entry_ref(k) for k in ("sci", "calc", "mix_sci")} <= entries
+        assert world.entry_ref("empty") not in entries  # no data of any kind: left out by the data wall
         assert world.entry_ref("mix_ref") not in entries
 
 
@@ -146,9 +147,14 @@ def test_the_entry_keys_are_absent_without_the_switch(client, db_session):
         assert not [k for k in ("reference_entries", "reference_pagination", "reference_records") if k in body]
 
 
-def test_an_entry_with_no_product_records_stays_listed(client, db_session):
+def test_an_entry_with_no_product_records_is_not_reference_only(client, db_session):
+    """It is left out by the data wall, not this one: the switch for entries without data lists it, never the reference list."""
     world = build_entry_world(db_session)
-    assert world.entry_ref("empty") in _species_entry_refs(_species_browse(client, world, limit=200))
+    empty = world.entry_ref("empty")
+    assert empty not in _species_entry_refs(_species_browse(client, world, limit=200))
+    assert empty in _species_entry_refs(_species_browse(client, world, limit=200, include_without_data="true"))
+    both = _species_browse(client, world, limit=200, include_reference="true", include_without_data="true")
+    assert empty not in _species_entry_refs(both, "reference_entries")
     reactions = client.get(f"{BASE}/reactions/browse", params={"limit": 200}).json()
     assert world.reaction_ref("empty") in _reaction_refs(reactions)
 

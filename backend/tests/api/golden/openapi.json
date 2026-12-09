@@ -61022,7 +61022,7 @@
         "type": "object"
       },
       "ScientificSpeciesBrowseResponse": {
-        "description": "Response envelope for /api/v1/scientific/species/browse.\n\nField-for-field identical to :class:`ScientificSpeciesSearchResponse`\nby design (see the endpoint's module docstring for why): a client's\nparser for one search-response schema works unmodified against a\nbrowse response. Declared as its own class, not a bare alias, so the\nOpenAPI document and generated clients name the two surfaces\nseparately even though nothing about the shape differs.",
+        "description": "Response envelope for /api/v1/scientific/species/browse.\n\nThe search envelope, with ``request.without_data`` added (see the endpoint's module docstring for why the two\nsurfaces are separate): a client's parser for one search-response schema works unmodified against a browse\nresponse.",
         "properties": {
           "next_cursor": {
             "anyOf": [
@@ -61072,7 +61072,7 @@
             "description": "Present only with include_reference=true: the paging of reference_records."
           },
           "request": {
-            "$ref": "#/components/schemas/app__schemas__reads__scientific_species__RequestEcho"
+            "$ref": "#/components/schemas/SpeciesBrowseRequestEcho"
           },
           "review_status_by_ref": {
             "anyOf": [
@@ -63633,6 +63633,88 @@
           "species_key"
         ],
         "title": "SolveTransportSourceIn",
+        "type": "object"
+      },
+      "SpeciesBrowseRequestEcho": {
+        "description": ":class:`RequestEcho` of a browse, which also counts the entries left out for holding no data.",
+        "properties": {
+          "filter": {
+            "additionalProperties": true,
+            "title": "Filter",
+            "type": "object"
+          },
+          "hidden_by_default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiddenByDefault"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "include": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Include",
+            "type": "array"
+          },
+          "include_reference": {
+            "default": false,
+            "title": "Include Reference",
+            "type": "boolean"
+          },
+          "merged_refs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Merged Refs",
+            "type": "object"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ReadProfile",
+            "default": "exploratory"
+          },
+          "profile_recommendation": {
+            "$ref": "#/components/schemas/ProfileRecommendation",
+            "default": "none"
+          },
+          "profile_release_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Release Ref"
+          },
+          "reference_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceTierEcho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sort": {
+            "$ref": "#/components/schemas/OrderEcho"
+          },
+          "without_data": {
+            "$ref": "#/components/schemas/WithoutDataEcho"
+          }
+        },
+        "required": [
+          "filter",
+          "sort",
+          "include",
+          "without_data"
+        ],
+        "title": "SpeciesBrowseRequestEcho",
         "type": "object"
       },
       "SpeciesCalculationsSearchRecord": {
@@ -84169,6 +84251,32 @@
           }
         },
         "title": "WavefunctionDiagnosticPayload",
+        "type": "object"
+      },
+      "WithoutDataEcho": {
+        "description": "How many species entries with no deposited data a browse left out, and how to ask for them.\n\nA bare entry has no calculation, conformer group, thermo, statmech or transport record of any tier; being named by a\nreaction is not data. ``not_shown`` counts the bare entries that pass every other filter of the request and the\nreview statuses it shows, so it is the number ``include_without_data=true`` adds. It is present whether or not the\nswitch is set, and has the same value either way.",
+        "properties": {
+          "counted": {
+            "const": "entries",
+            "default": "entries",
+            "title": "Counted",
+            "type": "string"
+          },
+          "include_with": {
+            "const": "include_without_data=true",
+            "default": "include_without_data=true",
+            "title": "Include With",
+            "type": "string"
+          },
+          "not_shown": {
+            "title": "Not Shown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "not_shown"
+        ],
+        "title": "WithoutDataEcho",
         "type": "object"
       },
       "WorkflowToolDetailRead": {
@@ -125640,6 +125748,18 @@
             "schema": {
               "default": false,
               "title": "Include Deprecated",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "List species entries that hold no data: no calculation, conformer group, thermo, statmech or transport record. Left out by default; request.without_data counts them.",
+            "in": "query",
+            "name": "include_without_data",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "List species entries that hold no data: no calculation, conformer group, thermo, statmech or transport record. Left out by default; request.without_data counts them.",
+              "title": "Include Without Data",
               "type": "boolean"
             }
           },

@@ -34,7 +34,7 @@ def _entry(db_session, smiles: str, *, charge: int = 0, multiplicity: int = 1):
 
 def _browse(client, smiles: str, **filters) -> set[str]:
     params = "&".join(f"{k}={v}" for k, v in filters.items())
-    resp = client.get(f"{BROWSE}?mode=exact&query_smiles={quote(smiles, safe='')}&limit=200&{params}")
+    resp = client.get(f"{BROWSE}?mode=exact&query_smiles={quote(smiles, safe='')}&limit=200&include_without_data=true&{params}")
     assert resp.status_code == 200, resp.text
     return {r["species_ref"] for r in resp.json()["records"]}
 

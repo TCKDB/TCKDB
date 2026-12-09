@@ -62,12 +62,14 @@ from app.schemas.reads.scientific_species import (
     ScientificSpeciesBrowseResponse,
     ScientificSpeciesSearchResponse,
     SpeciesBrowseRequest,
+    SpeciesBrowseRequestEcho,
     SpeciesEntryAvailability,
     SpeciesEntryScientificRecord,
     SpeciesEntrySectionIds,
     SpeciesFilterRequest,
     SpeciesScientificRecord,
     SpeciesSearchRequest,
+    WithoutDataEcho,
 )
 from app.schemas.reads.scientific_structure_search import (
     DEFAULT_SIMILARITY_THRESHOLD,
@@ -585,6 +587,11 @@ def _apply_structure_filter(
 _ENTRY_WALL: ContextVar[bool] = ContextVar("tckdb_species_entry_wall", default=False)
 
 
+#: Whether browse leaves out the entries that hold no data (see :func:`_bare_species_entry`). Set by
+#: :func:`browse_species` for the length of a read; search never sets it, so a lookup by identifier still finds them.
+_DATA_WALL: ContextVar[bool] = ContextVar("tckdb_species_data_wall", default=False)
+
+
 def search_species(
     session: Session,
     request: SpeciesSearchRequest,
@@ -782,14 +789,20 @@ def _search_species(
 def browse_species(
     session: Session, request: SpeciesBrowseRequest, *, entry_wall: bool = False
 ) -> ScientificSpeciesBrowseResponse:
-    """:func:`_browse_species`, with the entry wall applied when ``entry_wall``."""
+    """:func:`_browse_species`, with the entry wall applied when ``entry_wall``.
+
+    Entries that hold no data are left out unless ``request.include_without_data``; the reference list, which holds
+    only entries with product records, has none to leave out.
+    """
     walled = entry_wall and reference_tier.wall_active()
     token = _ENTRY_WALL.set(walled)
+    data_token = _DATA_WALL.set(not request.include_without_data and not reference_tier.listing_is_reference())
     if walled:
         reference_tier.record_reference_entry_count(0, scope="species_entry")
     try:
         return _browse_species(session, request)
     finally:
+        _DATA_WALL.reset(data_token)
         _ENTRY_WALL.reset(token)
 
 
@@ -902,6 +915,7 @@ def _browse_species(
     ).subquery("candidate_species")
 
     _record_reference_entries(session, candidates, request, species_entry_ref_id=None)
+    without_data = WithoutDataEcho(not_shown=_count_bare_entries(session, candidates, request, visible))
 
     # See the docstring above: always drop a candidate species that
     # has entries but none currently visible, unconditionally -- not just
@@ -911,7 +925,7 @@ def _browse_species(
     )
     if total == 0:
         return _empty_browse_response(
-            request, includes, offset, limit, element_symbols, structure_query
+            request, includes, offset, limit, without_data, element_symbols, structure_query
         )
 
     _record_hidden_entries(session, candidates, request, species_entry_ref_id=None)
@@ -951,10 +965,11 @@ def _browse_species(
     )
 
     return ScientificSpeciesBrowseResponse(
-        request=RequestEcho(
+        request=SpeciesBrowseRequestEcho(
             filter=_browse_filter_echo(request, element_symbols, structure_query),
             sort=_size_first_sort_echo(request.mode) if _browse_orders_by_size(request, structure_query) else _DEFAULT_SORT_ECHO,
             include=sorted(includes),
+            without_data=without_data,
         ),
         review_summary=summary,
         records=returned_records,
@@ -1184,7 +1199,24 @@ def _entry_filter_predicates(
         predicates.append(SpeciesEntry.id == species_entry_ref_id)
     if walled and _ENTRY_WALL.get():
         predicates.append(reference_tier.entry_listed_predicate(reference_tier.reference_only_species_entry(SpeciesEntry.id)))
+    if walled and _DATA_WALL.get():
+        predicates.append(~_bare_species_entry(SpeciesEntry.id))
     return predicates
+
+
+def _bare_species_entry(id_column: Any) -> Any:
+    """SQL: the species entry owns no calculation, conformer group, thermo, statmech or transport row.
+
+    Whatever the row's review status or evidence basis. A reaction or network that names the entry is not data.
+    """
+    owned = (
+        (Calculation, Calculation.species_entry_id),
+        (ConformerGroup, ConformerGroup.species_entry_id),
+        (Thermo, Thermo.species_entry_id),
+        (Statmech, Statmech.species_entry_id),
+        (Transport, Transport.species_entry_id),
+    )
+    return and_(*(~select(model.id).where(fk == id_column).correlate_except(model).exists() for model, fk in owned))
 
 
 def _survives_entry_wall():
@@ -1229,6 +1261,34 @@ def _record_reference_entries(
         )
     )
     reference_tier.record_reference_entry_count(counted or 0, scope="species_entry")
+
+
+def _count_bare_entries(session: Session, candidates, request: SpeciesBrowseRequest, visible: set) -> int:
+    """How many entries of the candidate species hold no data (one aggregate), whether or not the read lists them.
+
+    Over the entries the request's own filters leave and the review statuses the read shows: the number
+    ``include_without_data=true`` adds.
+    """
+    if reference_tier.listing_is_reference():
+        return 0
+    entry_on = and_(
+        SpeciesEntry.species_id == candidates.c.id,
+        *_entry_filter_predicates(request, None, walled=False),
+    )
+    stmt, review = join_review(
+        select(func.count()).select_from(candidates.join(SpeciesEntry, entry_on)),
+        SpeciesEntry.id,
+        SubmissionRecordType.species_entry,
+    )
+    return (
+        session.scalar(
+            stmt.where(
+                _bare_species_entry(SpeciesEntry.id),
+                visible_review_filter(review, visible, record_type=SubmissionRecordType.species_entry),
+            )
+        )
+        or 0
+    )
 
 
 def _join_entries_and_reviews(
@@ -2020,6 +2080,8 @@ def _browse_filter_echo(
         echo["include_rejected"] = True
     if request.include_deprecated:
         echo["include_deprecated"] = True
+    if request.include_without_data:
+        echo["include_without_data"] = True
     return echo
 
 
@@ -2028,14 +2090,16 @@ def _empty_browse_response(
     includes: set[str],
     offset: int,
     limit: int,
+    without_data: WithoutDataEcho,
     element_symbols: list[str] | None = None,
     structure_query: tuple[StructureQueryKind, str] | None = None,
 ) -> ScientificSpeciesBrowseResponse:
     return ScientificSpeciesBrowseResponse(
-        request=RequestEcho(
+        request=SpeciesBrowseRequestEcho(
             filter=_browse_filter_echo(request, element_symbols, structure_query),
             sort=_size_first_sort_echo(request.mode) if _browse_orders_by_size(request, structure_query) else _DEFAULT_SORT_ECHO,
             include=sorted(includes),
+            without_data=without_data,
         ),
         review_summary=review_summary([]),
         records=[],

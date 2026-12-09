@@ -72,7 +72,8 @@ def build_world(session) -> World:
     Bare entries: ``a_bare``, ``a_bare_x`` (excited) and ``a_bare_v`` (van der Waals) on species A, which also has a
     data entry ``a_sci`` with a calculation at b3lyp; ``b_bare`` (a radical) and ``c_bare`` (a cation, not reviewed)
     each alone on their species; ``e_bare`` alone on a species, rejected. ``z`` is a species with no entry at all.
-    Every entry but ``c_bare`` and ``e_bare`` is approved. ``a_bare`` and ``b_bare`` are named by a reaction.
+    ``r_ref`` holds only a reference-tier thermo record. Every entry but ``c_bare`` and ``e_bare`` is approved.
+    ``a_bare`` and ``b_bare`` are named by a reaction.
     """
     w = World()
 
@@ -106,6 +107,9 @@ def build_world(session) -> World:
         workflow_tool_release_id=tool.id,
     )
     add("b_bare", sp_b)
+    # An entry whose only data is a reference-tier record is not bare.
+    sp_r = make_species(session, smiles="CCCCCCCCCS", inchi_key=next_inchi_key("BWR"))
+    make_thermo_scalar(session, species_entry=add("r_ref", sp_r), backed=False)
     add("c_bare", sp_c, status=None)
     add("e_bare", sp_e, status=RecordReviewStatus.rejected)
 
@@ -140,8 +144,8 @@ def build_data_world(session) -> DataWorld:
         w.species[key] = species
     make_conformer_group(session, w.entries["conformer"])
     make_calculation(session, type=CalculationType.opt, species_entry_id=w.entries["calculation"].id)
-    make_statmech(session, species_entry=w.entries["statmech"], backed=False)
-    make_transport(session, species_entry=w.entries["transport"], backed=False)
+    make_statmech(session, species_entry=w.entries["statmech"])
+    make_transport(session, species_entry=w.entries["transport"])
     make_thermo_scalar(session, species_entry=w.entries["thermo"], backed=True)
     make_thermo_scalar(session, species_entry=w.entries["reference"], backed=False)
     session.flush()
@@ -208,6 +212,7 @@ def test_a_reference_only_entry_is_not_bare(client, db_session, profile):
     without = body["request"]["without_data"]["not_shown"]
     reference = body["request"]["reference_tier"]["not_shown"]
     on = client.get(BROWSE, params={**params, "include_without_data": "true"}).json()
+    assert without == len(_entries_of(on).keys() - _entries_of(body).keys())
     # The switch adds the bare entry and not the reference-only one, which stays behind its own switch.
     assert w.ref("bare") in _entries_of(on) and w.ref("reference") not in _entries_of(on)
     assert on["request"]["reference_tier"]["not_shown"] == reference
@@ -222,12 +227,12 @@ def test_a_bare_entry_reads_as_an_entry_with_nothing(client, db_session):
     w = build_data_world(db_session)
     body = client.get(BROWSE, params={"limit": 200, "include_without_data": "true"}).json()
     entry = _entries_of(body)[w.ref("bare")]
-    assert entry["calculation_count"] == 0
     assert entry["availability"] == {
         "has_thermo": False,
         "has_statmech": False,
         "has_transport": False,
         "has_conformers": False,
+        "calculation_count": 0,
     }
 
 

@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Species browse leaves out entries with no data (Unreleased)
+
+- `GET /api/v1/scientific/species/browse` no longer lists a species entry that holds no calculation, conformer group, thermo, statmech or transport record of any tier. Being named by a reaction or network is not data. A species whose entries are all of this kind drops out of the list; one with other entries lists only those. `include_without_data=true` lists them in `records`, in the normal order, with `availability` all false and `calculation_count` 0.
+- `request.without_data` is on every browse response, under both profiles: `{"not_shown": N, "include_with": "include_without_data=true", "counted": "entries"}`. `N` counts the entries that pass every other filter and the review statuses the read shows, so it is what the switch adds, and it is the same with or without the switch. The switch is part of a cursor's signature: a cursor from one state is refused (422 `cursor_query_mismatch`) in the other.
+- Lookup by identifier (`/species/search`) is unchanged and still returns these entries. An entry whose only data is a reference-tier record is counted by `request.reference_tier`, not here. `tckdb-client` 0.256.0 takes `include_without_data`. No migration and no new environment variable.
+
 ## Web UI: reference records behind a Show toggle (Unreleased)
 
 - Each product section (entry thermo, statmech and transport; reaction kinetics; network solves and fits) and the species and reaction browse pages show "N reference records not shown" (or "entries") with a Show / Hide button. Show loads the reference list with `include_reference=true` into a separate block, "Reported values (not TCKDB scientific record)" ("Reported-only entries" on browse), paged on its own `reference_offset` / `reference_limit`.
