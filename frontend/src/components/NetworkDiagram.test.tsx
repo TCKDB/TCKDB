@@ -333,16 +333,34 @@ describe("NetworkDiagram: structure and keyboard", () => {
 })
 
 describe("NetworkDiagram: connectors that cross", () => {
-    // Zwitterion, hub and three states apart, all joined to the hub on one side: two connectors from the hub must nest.
-    const hub = [state("hH", "well", "NN"), state("hX", "well", "[NH-][NH3+]"), state("hY", "bimolecular", "N=N + [H][H]"), state("hZ", "bimolecular", "[N-]=[NH2+] + [H][H]")]
-    const hubEnergies = [energy("hH", 0), energy("hX", 180.1), energy("hY", 146.7), energy("hZ", 233.3)]
-    const hubChannels = [channel("c1", "isomerization", "hX", "hH"), channel("c2", "association", "hY", "hH"), channel("c3", "association", "hZ", "hH")]
-    const hubBarriers = [barrier("c1", 274.7 - 180.1, 274.7), barrier("c2", 414.4 - 146.7, 414.4), barrier("c3", 347.2 - 233.3, 347.2)]
+    // Two hubs joined to each other, each with two more states: no left to right order draws it without a crossing.
+    const states = [
+        state("l0", "well", "CC(C)C(=O)OO"), state("l1", "bimolecular", "CC(C)C(=O)O + [OH]"), state("l2", "bimolecular", "[CH3] + [CH]=O + O=C=O"),
+        state("l3", "well", "CC(C)[C](=O)OO"), state("l4", "bimolecular", "CC(C)C(=O)[O] + [OH]"), state("l5", "bimolecular", "C=C(C)C(=O)OO + [H][H]"),
+    ]
+    const energies = [energy("l0", 0), energy("l1", 96.2), energy("l2", 120.4), energy("l3", 88.1), energy("l4", 131.9), energy("l5", 99.3)]
+    const channels = [
+        channel("c1", "isomerization", "l3", "l0"), channel("c2", "dissociation", "l0", "l1"), channel("c3", "dissociation", "l3", "l2", false),
+        channel("c4", "exchange", "l4", "l3"), channel("c5", "exchange", "l5", "l0"),
+    ]
+    const barriers = [
+        barrier("c1", 205.5 - 88.1, 205.5), barrier("c2", 320.2, 320.2 - 96.2), barrier("c3", 260.9 - 88.1, 260.9 - 120.4),
+        barrier("c4", 240.0 - 131.9, 240.0 - 88.1), barrier("c5", 280.0 - 99.3, 280.0),
+    ]
 
     it("says so when connectors cross, and the links still name the two states each joins", () => {
-        renderDiagram({ states: hub, stateEnergies: hubEnergies, channels: hubChannels, channelBarriers: hubBarriers })
+        renderDiagram({ states, stateEnergies: energies, channels, channelBarriers: barriers })
         expect(screen.getByText(/Some connectors cross another, or pass a state they do not join/)).toBeInTheDocument()
-        expect(screen.getByRole("link", { name: /^Transition state of channel 2, association, at 414\.4 kJ\/mol, between N=N \+ \[H\]\[H\] and NN/ })).toBeInTheDocument()
+        expect(screen.getByRole("link", { name: /^Transition state of channel 2, dissociation, at 320\.2 kJ\/mol, between CC\(C\)C\(=O\)OO and CC\(C\)C\(=O\)O \+ \[OH\]/ })).toBeInTheDocument()
+    })
+
+    it("says nothing about crossings for a hub whose connectors can all be kept apart", () => {
+        const hub = [state("hH", "well", "NN"), state("hX", "well", "[NH-][NH3+]"), state("hY", "bimolecular", "N=N + [H][H]"), state("hZ", "bimolecular", "[N-]=[NH2+] + [H][H]")]
+        const hubEnergies = [energy("hH", 0), energy("hX", 180.1), energy("hY", 146.7), energy("hZ", 233.3)]
+        const hubChannels = [channel("c1", "isomerization", "hX", "hH"), channel("c2", "association", "hY", "hH"), channel("c3", "association", "hZ", "hH")]
+        const hubBarriers = [barrier("c1", 274.7 - 180.1, 274.7), barrier("c2", 414.4 - 146.7, 414.4), barrier("c3", 347.2 - 233.3, 347.2)]
+        renderDiagram({ states: hub, stateEnergies: hubEnergies, channels: hubChannels, channelBarriers: hubBarriers })
+        expect(screen.queryByText(/Some connectors cross/)).toBeNull()
     })
 
     it("says nothing about crossings for a pair", () => {

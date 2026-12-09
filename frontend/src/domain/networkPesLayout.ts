@@ -13,8 +13,8 @@ import { domainWithPadding, linearScale } from "./chartScale"
  * Connectivity layout: the states joined by accepted barriers form components. Each component is rooted at its most
  * connected state and walked outward, each state on its own slot between its children's subtrees. A cycle is laid out
  * from a spanning tree. Where that leaves a connector crossing another or an unrelated state, child orders, and for a
- * small component every left to right order, are scored on the drawn geometry and the fewest defects win; some
- * networks have no order without a crossing, and the plot says so. Components sit left to right, largest first. A state
+ * small component every left to right order with the gaps between neighbours opened wider where that helps, are scored on
+ * the drawn geometry and the fewest defects win; some networks have no layout without a crossing, and the plot says so. Components sit left to right, largest first. A state
  * with an energy and no accepted barrier is placed in its own group at the right, in energy order.
  */
 
@@ -242,7 +242,9 @@ export function computeNetworkPesLayout(
     const plotBottom = NETWORK_PES_HEIGHT - NETWORK_PES_MARGIN.bottom
     const yScale = linearScale(yDomain, [plotBottom, plotTop])
 
+    const widestLabelCaption = Math.max(0, ...resolvedInServedOrder.map((hash) => pesLevelCaptionWidth(labelOf(hash), energyByHash.get(hash)!)))
     const geometry: LayoutGeometry = {
+        slotPx: Math.max(NETWORK_PES_LEVEL_GAP, Math.ceil(widestLabelCaption) + NETWORK_PES_CAPTION_PAD),
         yOf: (hash) => yScale(energyByHash.get(hash)!),
         captionHalfOf: (hash) => pesLevelCaptionWidth(labelOf(hash), energyByHash.get(hash)!) / 2,
         edges: accepted.map(({ channel, heightKjMol }) => ({
@@ -463,6 +465,8 @@ function assignConnectivityLayout(
 
 /** The drawn geometry the layout search scores against: each level's pixel y and caption half width, and each accepted barrier's peak y. */
 interface LayoutGeometry {
+    /** Pixels per slot the search scores at: the least the final layout gives a slot. */
+    slotPx: number
     yOf: (hash: string) => number
     captionHalfOf: (hash: string) => number
     edges: { a: string; b: string; peakY: number }[]
@@ -476,11 +480,13 @@ interface TreeShape {
 
 type Point = [number, number]
 
-const SEARCH_GAP_PX = NETWORK_PES_LEVEL_GAP
 /** Scoring work the layout search may spend on one component, for the tree search and, separately, for trying every order. */
 const SEARCH_WORK_BUDGET = 4_000_000
 const SEARCH_MAX_ROOTS = 12
 const SEARCH_MAX_PERMUTED_CHILDREN = 4
+/** Gap widths, in slots, the layout may open between two neighbouring states, and the scoring work that search may spend. */
+const SEARCH_GAP_CHOICES = [1, 1.25, 1.5, 2, 3, 4, 5, 6]
+const SEARCH_STRETCH_BUDGET = 24_000_000
 const CROSSING_PENALTY = 1
 const THROUGH_PENALTY = 10
 const PENALTY_UNIT = 10000
@@ -489,63 +495,125 @@ const PENALTY_UNIT = 10000
 export const NETWORK_PES_CAPTION_TOP = 6
 export const NETWORK_PES_CAPTION_BOTTOM = 38
 
+const CROSS_EPSILON = 1e-9
+
+function opposite(x: number, y: number): boolean {
+    return (x > CROSS_EPSILON && y < -CROSS_EPSILON) || (x < -CROSS_EPSILON && y > CROSS_EPSILON)
+}
+
+/** A proper crossing: each segment's ends lie strictly on opposite sides of the other. Touching at an end does not count. */
+function crossesXY(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, x4: number, y4: number): boolean {
+    const side = (ox: number, oy: number, ax: number, ay: number, bx: number, by: number) => (ax - ox) * (by - oy) - (ay - oy) * (bx - ox)
+    return opposite(side(x3, y3, x4, y4, x1, y1), side(x3, y3, x4, y4, x2, y2)) && opposite(side(x1, y1, x2, y2, x3, y3), side(x1, y1, x2, y2, x4, y4))
+}
+
+/** True when the segment has an end inside the rectangle or crosses one of its sides. */
+function hitsRectXY(x1: number, y1: number, x2: number, y2: number, left: number, top: number, right: number, bottom: number): boolean {
+    if ((x1 > left && x1 < right && y1 > top && y1 < bottom) || (x2 > left && x2 < right && y2 > top && y2 < bottom)) return true
+    return crossesXY(x1, y1, x2, y2, left, top, right, top) || crossesXY(x1, y1, x2, y2, right, top, right, bottom)
+        || crossesXY(x1, y1, x2, y2, right, bottom, left, bottom) || crossesXY(x1, y1, x2, y2, left, bottom, left, top)
+}
+
 function segmentsCross(p1: Point, p2: Point, p3: Point, p4: Point): boolean {
-    const side = (o: Point, a: Point, b: Point) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    const opposite = (x: number, y: number) => (x > 1e-9 && y < -1e-9) || (x < -1e-9 && y > 1e-9)
-    return opposite(side(p3, p4, p1), side(p3, p4, p2)) && opposite(side(p1, p2, p3), side(p1, p2, p4))
+    return crossesXY(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1])
 }
 
 function segmentHitsRect(p1: Point, p2: Point, left: number, top: number, right: number, bottom: number): boolean {
-    const inside = (p: Point) => p[0] > left && p[0] < right && p[1] > top && p[1] < bottom
-    if (inside(p1) || inside(p2)) return true
-    const corners: Point[] = [[left, top], [right, top], [right, bottom], [left, bottom]]
-    return corners.some((corner, index) => segmentsCross(p1, p2, corner, corners[(index + 1) % 4]))
+    return hitsRectXY(p1[0], p1[1], p2[0], p2[1], left, top, right, bottom)
 }
 
-/** The three segments drawn for one barrier between two level x positions. */
-function connectorSegments(ax: number, ay: number, bx: number, by: number, peakY: number): [Point, Point][] {
-    const peakX = (ax + bx) / 2
-    const direction = Math.sign(bx - ax)
-    const first: Point = [peakX - NETWORK_PES_TS_BAR_HALF_WIDTH * direction, peakY]
-    const second: Point = [peakX + NETWORK_PES_TS_BAR_HALF_WIDTH * direction, peakY]
-    return [
-        [[ax + NETWORK_PES_LEVEL_HALF_WIDTH * direction, ay], first],
-        [first, second],
-        [second, [bx - NETWORK_PES_LEVEL_HALF_WIDTH * direction, by]],
-    ]
+/** A layout geometry indexed over the states of one component, so a score reads arrays, not maps. */
+interface ScoringGeometry {
+    slotPx: number
+    count: number
+    y: number[]
+    captionHalf: number[]
+    /** Per accepted barrier: the indices of its two states, and its peak y. */
+    edgeA: number[]
+    edgeB: number[]
+    peakY: number[]
+}
+
+function scoringGeometry(hashes: string[], geometry: LayoutGeometry): ScoringGeometry {
+    const index = new Map(hashes.map((hash, position) => [hash, position]))
+    return {
+        slotPx: geometry.slotPx,
+        count: hashes.length,
+        y: hashes.map((hash) => geometry.yOf(hash)),
+        captionHalf: hashes.map((hash) => Math.max(NETWORK_PES_LEVEL_HALF_WIDTH, geometry.captionHalfOf(hash))),
+        edgeA: geometry.edges.map((edge) => index.get(edge.a)!),
+        edgeB: geometry.edges.map((edge) => index.get(edge.b)!),
+        peakY: geometry.edges.map((edge) => edge.peakY),
+    }
 }
 
 /**
  * How badly a slot assignment draws: connectors crossing one another, and connectors crossing a state's bar or caption
  * other than their own ends', the latter weighted more, then the total span of the connectors so a tie picks the
- * compact drawing. It scores on a uniform slot width; the final pixel x only stretches that.
+ * compact drawing. It scores on a uniform slot width; the final pixel x only stretches that. `slots` is indexed like
+ * the geometry's states. A connector is three segments: up from its first state, across the transition-state bar, down.
  */
-function layoutCost(slots: Map<string, number>, geometry: LayoutGeometry): number {
-    const segmentsByEdge = geometry.edges.map(({ a, b, peakY }) =>
-        connectorSegments(slots.get(a)! * SEARCH_GAP_PX, geometry.yOf(a), slots.get(b)! * SEARCH_GAP_PX, geometry.yOf(b), peakY))
+function scoreSlots(slots: ArrayLike<number>, g: ScoringGeometry): number {
+    const edges = g.edgeA.length
+    const seg = new Float64Array(edges * 12)
+    for (let i = 0; i < edges; i++) {
+        const a = g.edgeA[i]
+        const b = g.edgeB[i]
+        const ax = slots[a] * g.slotPx
+        const bx = slots[b] * g.slotPx
+        const direction = Math.sign(bx - ax)
+        const peakX = (ax + bx) / 2
+        const firstX = peakX - NETWORK_PES_TS_BAR_HALF_WIDTH * direction
+        const secondX = peakX + NETWORK_PES_TS_BAR_HALF_WIDTH * direction
+        const o = i * 12
+        seg[o] = ax + NETWORK_PES_LEVEL_HALF_WIDTH * direction
+        seg[o + 1] = g.y[a]
+        seg[o + 2] = firstX
+        seg[o + 3] = g.peakY[i]
+        seg[o + 4] = firstX
+        seg[o + 5] = g.peakY[i]
+        seg[o + 6] = secondX
+        seg[o + 7] = g.peakY[i]
+        seg[o + 8] = secondX
+        seg[o + 9] = g.peakY[i]
+        seg[o + 10] = bx - NETWORK_PES_LEVEL_HALF_WIDTH * direction
+        seg[o + 11] = g.y[b]
+    }
+    // The segments' ends are consecutive: segment k of an edge runs from point k to point k + 1.
     let penalty = 0
-    for (let i = 0; i < segmentsByEdge.length; i++) {
-        for (let j = i + 1; j < segmentsByEdge.length; j++) {
-            for (const [p1, p2] of segmentsByEdge[i]) {
-                for (const [p3, p4] of segmentsByEdge[j]) if (segmentsCross(p1, p2, p3, p4)) penalty += CROSSING_PENALTY
+    for (let i = 0; i < edges; i++) {
+        for (let j = i + 1; j < edges; j++) {
+            for (let k = 0; k < 3; k++) {
+                const p = i * 12 + k * 4
+                for (let m = 0; m < 3; m++) {
+                    const q = j * 12 + m * 4
+                    if (crossesXY(seg[p], seg[p + 1], seg[p + 2], seg[p + 3], seg[q], seg[q + 1], seg[q + 2], seg[q + 3])) penalty += CROSSING_PENALTY
+                }
             }
         }
-        for (const [hash, slot] of slots) {
-            if (hash === geometry.edges[i].a || hash === geometry.edges[i].b) continue
-            const x = slot * SEARCH_GAP_PX
-            const y = geometry.yOf(hash)
-            const half = Math.max(NETWORK_PES_LEVEL_HALF_WIDTH, geometry.captionHalfOf(hash))
-            for (const [p1, p2] of segmentsByEdge[i]) {
-                if (segmentsCross(p1, p2, [x - NETWORK_PES_LEVEL_HALF_WIDTH, y], [x + NETWORK_PES_LEVEL_HALF_WIDTH, y])
-                    || segmentHitsRect(p1, p2, x - half, y + NETWORK_PES_CAPTION_TOP, x + half, y + NETWORK_PES_CAPTION_BOTTOM)) penalty += THROUGH_PENALTY
+        for (let state = 0; state < g.count; state++) {
+            if (state === g.edgeA[i] || state === g.edgeB[i]) continue
+            const x = slots[state] * g.slotPx
+            const y = g.y[state]
+            const half = g.captionHalf[state]
+            for (let k = 0; k < 3; k++) {
+                const p = i * 12 + k * 4
+                if (crossesXY(seg[p], seg[p + 1], seg[p + 2], seg[p + 3], x - NETWORK_PES_LEVEL_HALF_WIDTH, y, x + NETWORK_PES_LEVEL_HALF_WIDTH, y)
+                    || hitsRectXY(seg[p], seg[p + 1], seg[p + 2], seg[p + 3], x - half, y + NETWORK_PES_CAPTION_TOP, x + half, y + NETWORK_PES_CAPTION_BOTTOM)) penalty += THROUGH_PENALTY
             }
         }
     }
-    const span = geometry.edges.reduce((sum, { a, b }) => sum + Math.abs(slots.get(a)! - slots.get(b)!), 0)
+    let span = 0
+    for (let i = 0; i < edges; i++) span += Math.abs(slots[g.edgeA[i]] - slots[g.edgeB[i]])
     return penalty * PENALTY_UNIT + span
 }
 
-/** Rough operation count of one layoutCost call. */
+function layoutCost(slots: Map<string, number>, geometry: LayoutGeometry): number {
+    const hashes = [...slots.keys()]
+    return scoreSlots(hashes.map((hash) => slots.get(hash)!), scoringGeometry(hashes, geometry))
+}
+
+/** Rough operation count of one score. */
 function evaluationWork(geometry: LayoutGeometry, stateCount: number): number {
     const edges = geometry.edges.length
     return edges * edges * 9 + edges * stateCount * 12 + 1
@@ -564,6 +632,56 @@ function slotsFromShape(root: string, shape: TreeShape): Map<string, number> {
     }
     place(root)
     return slots
+}
+
+/** Slot of each state for states in left to right `order` (indices into the scoring geometry) and the gaps between neighbours. */
+function slotsOfOrder(order: number[], gaps: number[]): number[] {
+    const slots = new Array<number>(order.length)
+    let position = 0
+    order.forEach((state, index) => {
+        if (index > 0) position += gaps[index - 1]
+        slots[state] = position
+    })
+    return slots
+}
+
+interface Stretched {
+    order: number[]
+    gaps: number[]
+    cost: number
+}
+
+/**
+ * Opens the gaps between neighbouring states of a fixed left to right order, one gap at a time, keeping a change only
+ * when it scores strictly better. A wider gap lets a connector clear a state or another connector that no even spacing
+ * clears. Stops when nothing improves or the budget is spent.
+ */
+function stretchGaps(start: Stretched, g: ScoringGeometry, budget: { left: number }, work: number): Stretched {
+    const { order } = start
+    const gaps = start.gaps.slice()
+    let cost = start.cost
+    const trial = (candidate: number[]): number => {
+        budget.left -= work
+        return scoreSlots(slotsOfOrder(order, candidate), g)
+    }
+    let improved = true
+    while (improved && budget.left > 0 && cost >= PENALTY_UNIT) {
+        improved = false
+        for (let index = 0; index < gaps.length && budget.left > 0; index++) {
+            for (const choice of SEARCH_GAP_CHOICES) {
+                if (choice === gaps[index]) continue
+                const candidate = gaps.slice()
+                candidate[index] = choice
+                const candidateCost = trial(candidate)
+                if (candidateCost < cost) {
+                    cost = candidateCost
+                    gaps[index] = choice
+                    improved = true
+                }
+            }
+        }
+    }
+    return { order, gaps, cost }
 }
 
 function factorial(n: number): number {
@@ -612,8 +730,8 @@ function improveShape(root: string, shape: TreeShape, geometry: LayoutGeometry, 
  * Roots the component at its highest-degree member (ties: lowest energy, then served order) and walks outward. Each
  * state takes its own integer slot between its children's subtrees, so every subtree owns a contiguous slot range and
  * no two joined states share one. Where that default still draws a connector across another or across an unrelated bar
- * or caption, the child orders, the place of each state among its children and, last, the root and (for a small
- * component) the whole order are searched for the drawing with the fewest. Only spanning-tree edges are walked.
+ * or caption, the child orders, the place of each state among its children, the root and, last, (for a small component)
+ * the whole order with its gaps are searched for the drawing with the fewest. Only spanning-tree edges are walked.
  */
 function layoutComponentAsTree(
     members: string[],
@@ -669,15 +787,29 @@ function layoutComponentAsTree(
         }
     }
     let positions = slotsFromShape(bestRoot, found.shape)
-    if (found.cost >= PENALTY_UNIT && factorial(members.length) * work <= SEARCH_WORK_BUDGET) {
-        let bestCost = found.cost
-        for (const order of permutations([...members].sort((a, b) => tieBreak(a) - tieBreak(b)))) {
-            const candidate = new Map(order.map((hash, index) => [hash, index]))
-            const cost = layoutCost(candidate, local)
-            if (cost < bestCost) {
-                bestCost = cost
-                positions = candidate
-            }
+    let bestCost = found.cost
+    if (bestCost >= PENALTY_UNIT && factorial(members.length) * work <= SEARCH_WORK_BUDGET) {
+        // Every left to right order, each with the gaps between neighbours opened where that scores better. An order and
+        // its mirror draw alike, so only one of the two is tried.
+        const hashes = [...members].sort((a, b) => tieBreak(a) - tieBreak(b))
+        const g = scoringGeometry(hashes, local)
+        const unit = hashes.slice(1).map(() => 1)
+        const tried = permutations(hashes.map((_hash, index) => index))
+            .filter((order) => order[0] < order[order.length - 1])
+            .map((order) => ({ order, gaps: unit, cost: scoreSlots(slotsOfOrder(order, unit), g) }))
+            .sort((a, b) => a.cost - b.cost)
+        const budget = { left: SEARCH_STRETCH_BUDGET }
+        const results: Stretched[] = []
+        for (const candidate of tried) {
+            if (budget.left <= 0) break
+            results.push(stretchGaps(candidate, g, budget, work))
+            if (results[results.length - 1].cost < PENALTY_UNIT) break
+        }
+        results.sort((a, b) => a.cost - b.cost)
+        if (results[0].cost < bestCost) {
+            bestCost = results[0].cost
+            const slots = slotsOfOrder(results[0].order, results[0].gaps)
+            positions = new Map(hashes.map((hash, index) => [hash, slots[index]]))
         }
     }
     return { positions, rootHash: bestRoot }

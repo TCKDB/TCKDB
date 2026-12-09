@@ -34,9 +34,9 @@ dataset must never require a code release.
 ## Web UI: network energy levels below the network map (Unreleased)
 
 - The network page draws an "Energy levels" diagram under the network map: each state is a bar at its deposited energy, and a channel's transition state is a short bar, at the source energy plus the forward barrier, only where a barrier is deposited. The map, the k(T,P) heat map and the tables are unchanged.
-- Left to right position comes from which states the barriers connect and carries no meaning; the caption says so. A state with no deposited energy is named by its SMILES label in the caption and is not drawn. A state with an energy and no barrier sits in its own group.
+- Left to right position comes from which states the barriers connect and carries no meaning; the caption says so. A state with no deposited energy is named by its SMILES label in the caption and is not drawn. A state with an energy and no barrier sits in its own group. Neighbouring states are spaced further apart where that keeps one connector from crossing another or passing through a state, and where no spacing does, the caption says some connectors cross.
 - The axis states the energy zero and correction the deposit declares, in words, and a solve whose state energies mix scales is not drawn. A barrier is left off, with the reason, when it is on another scale, when its forward and reverse sides disagree by more than 0.05 kJ/mol, or when its channel or an end state is missing.
-- Bars link to the same states-table and channels-table rows as the map, can be focused with the keyboard, and the figure is described by its caption and the two tables. The diagram scrolls inside its own box on a narrow screen. It draws what the page already reads and makes no request.
+- Bars link to the same states-table and channels-table rows as the map, can be focused with the keyboard, and the figure is named by its caption and described by the two tables. The diagram scrolls inside its own box on a narrow screen. It draws what the page already reads and makes no request.
 - No migration and no new environment variable. Frontend only.
 
 ## Web UI: reference records behind a Show toggle (Unreleased)

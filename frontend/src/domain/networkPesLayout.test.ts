@@ -353,11 +353,12 @@ describe("computeNetworkPesLayout: x comes from connectivity", () => {
         expect(layout.isolatedStateHashes).toEqual(["s5", "s6"])
     })
 
-    it("draws a tree with no connector through another state, and at most the one crossing no left to right order avoids", () => {
+    it("draws a tree with no connector through another state and none across another", () => {
         const layout = plot(TREE_STATES, TREE_ENERGIES, TREE_CHANNELS, TREE_BARRIERS)
         expect(layout.saddles.length).toBeGreaterThan(1)
         expect(barsAndCaptionsCrossedByConnectors(layout)).toEqual([])
-        expect(findConnectorCrossings(layout).length).toBeLessThanOrEqual(1)
+        expect(findConnectorCrossings(layout)).toEqual([])
+        expect(layout.connectorsCross).toBe(false)
     })
 
     it("heights match source plus forward on every saddle of the tree", () => {
@@ -490,19 +491,22 @@ const LONG_BARRIERS = [
 ]
 
 describe("computeNetworkPesLayout: realistic trees draw cleanly", () => {
-    // The fewest crossings any left to right order gives these two networks, found by trying every order.
-    it("separates the joined states, and draws the fewest crossings, on the eight-state hydrazine-like network", () => {
+    it("separates the joined states and crosses no connector on the eight-state hydrazine-like network", () => {
         const layout = plot(DEMO_STATES, DEMO_ENERGIES, DEMO_CHANNELS, DEMO_BARRIERS)
         expect(layout.saddles).toHaveLength(4)
         expectJoinedStatesReadable(layout)
-        expect(findConnectorCrossings(layout).length).toBeLessThanOrEqual(1)
+        expect(findConnectorCrossings(layout)).toEqual([])
+        expect(layout.connectorsCross).toBe(false)
     })
 
-    it("separates the joined states, and draws the fewest crossings, with long SMILES captions", () => {
+    // Trying every left to right order of these six states, with every gap between neighbours one of 1 to 6 slots, none
+    // draws fewer than one crossing, so one is the least the layout can reach.
+    it("separates the joined states and draws the one crossing no layout avoids, with long SMILES captions", () => {
         const layout = plot(LONG_STATES, LONG_ENERGIES, LONG_CHANNELS, LONG_BARRIERS)
         expect(layout.saddles).toHaveLength(5)
         expectJoinedStatesReadable(layout)
-        expect(findConnectorCrossings(layout).length).toBeLessThanOrEqual(2)
+        expect(findConnectorCrossings(layout)).toHaveLength(1)
+        expect(layout.connectorsCross).toBe(true)
     })
 })
 
