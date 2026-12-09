@@ -143,9 +143,11 @@ describe("browse entries with no data", () => {
         await screen.findByText("NCC")
         await user.click(within(await line()).getByRole("button", { name: "Hide" }))
         await waitFor(() => expect(screen.queryByText("NCC")).not.toBeInTheDocument())
+        await screen.findByText("[CH3]")
         expect(window.location.search).not.toContain("include_without_data")
         const last = urls.filter((url) => url.pathname === SPECIES).at(-1)!
         expect(last.searchParams.has("include_without_data")).toBe(false)
+        expect(await line()).toHaveTextContent("1 entry with no data not shown")
     })
 
     it("a link carrying the switch sends it on the first request", async () => {

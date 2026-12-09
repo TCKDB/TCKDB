@@ -2,7 +2,7 @@ import { z } from "zod"
 import { levelOfTheorySchema, recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { scientificSpeciesRecordSchema } from "./scientificSpeciesSchemas"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
-import { listRequestEchoSchema, referenceTierOf, withReferenceEntries, type ReferenceTierEcho } from "./listEnvelope"
+import { listRequestEchoSchema, referenceTierOf, withoutDataOf, withReferenceEntries, type ReferenceTierEcho, type WithoutDataEcho } from "./listEnvelope"
 import { parsePagedRef, referencePageQuery } from "../domain/paging"
 
 /**
@@ -421,9 +421,11 @@ function sharedQueryParams(filters: BrowseFilters, offset: number, limit: number
 
 /** `species_entry_kind` is what actually distinguishes "species" from "vdw" on the wire -- both are the same endpoint, see `BROWSE_KINDS`'s doc comment. */
 export function buildSpeciesBrowseQuery(
-    kind: "species" | "vdw", filters: BrowseFilters, offset: number, limit: number,
+    kind: "species" | "vdw", filters: BrowseFilters, offset: number, limit: number, includeWithoutData = false,
 ): URLSearchParams {
     const query = sharedQueryParams(filters, offset, limit)
+    // Sent only when on: entries holding no data are left out of the default listing.
+    if (includeWithoutData) query.set("include_without_data", "true")
     query.set("species_entry_kind", kind === "vdw" ? "vdw_complex" : "minimum")
     // No `collapse`: a browse read lists every matching record and never picks one, and the server refuses
     // the parameter (422 `browse_parameter_removed`), so sending it would break this page.
@@ -731,32 +733,36 @@ const reactionBrowseResponseSchema = z.object({
 // Loaders
 // ---------------------------------------------------------------------------
 
-/** `referenceTier` counts the species or reaction entries the reference-tier wall left out; `null` where the read makes no statement. */
+/**
+ * `referenceTier` counts the species or reaction entries the reference-tier wall left out; `withoutData` the species
+ * entries holding no data of any tier. Each is `null` where the read makes no statement.
+ */
 export type BrowseResult =
-    | { kind: "species" | "vdw"; records: SpeciesBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null }
-    | { kind: "transition_state"; records: TransitionStateBrowseRecord[]; pagination: BrowsePagination; referenceTier: null }
-    | { kind: "reaction"; records: ReactionBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null }
+    | { kind: "species" | "vdw"; records: SpeciesBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null; withoutData: WithoutDataEcho | null }
+    | { kind: "transition_state"; records: TransitionStateBrowseRecord[]; pagination: BrowsePagination; referenceTier: null; withoutData: null }
+    | { kind: "reaction"; records: ReactionBrowseRecord[]; pagination: BrowsePagination; referenceTier: ReferenceTierEcho | null; withoutData: null }
 
+/** `includeWithoutData` lists the species entries that hold no data; it applies to species and vdw only. */
 export async function loadBrowse(
-    kind: BrowseKind, filters: BrowseFilters, offset: number, limit: number, signal?: AbortSignal,
+    kind: BrowseKind, filters: BrowseFilters, offset: number, limit: number, signal?: AbortSignal, includeWithoutData = false,
 ): Promise<BrowseResult> {
     if (kind === "transition_state") {
         const query = buildTransitionStateBrowseQuery(filters, offset, limit)
         const payload = await requestScientificJson(`/api/v1/scientific/transition-states/browse?${query}`, signal)
         const parsed = parseScientificResponse(transitionStateBrowseResponseSchema, payload, "transition state browse")
         // A count-only route: there is no reference list to open, so no count is offered.
-        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: null }
+        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: null, withoutData: null }
     }
     if (kind === "reaction") {
         const query = buildReactionBrowseQuery(filters, offset, limit)
         const payload = await requestScientificJson(`/api/v1/scientific/reactions/browse?${query}`, signal)
         const parsed = parseScientificResponse(reactionBrowseResponseSchema, payload, "reaction browse")
-        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed) }
+        return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed), withoutData: null }
     }
-    const query = buildSpeciesBrowseQuery(kind, filters, offset, limit)
+    const query = buildSpeciesBrowseQuery(kind, filters, offset, limit, includeWithoutData)
     const payload = await requestScientificJson(`/api/v1/scientific/species/browse?${query}`, signal)
     const parsed = parseScientificResponse(speciesBrowseResponseSchema, payload, "species browse")
-    return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed) }
+    return { kind, records: parsed.records, pagination: parsed.pagination, referenceTier: referenceTierOf(parsed), withoutData: withoutDataOf(parsed) }
 }
 
 // ---------------------------------------------------------------------------

@@ -61,6 +61,12 @@ export function countLineText(count: number, counted: "records" | "entries", exp
     return expanded ? `${count} reference ${noun}` : `${count} reference ${noun} not shown`
 }
 
+/** "3 entries with no data not shown" / "1 entry with no data shown", or `null` when there are none. */
+export function withoutDataLineText(count: number, shown: boolean): string | null {
+    if (count <= 0) return null
+    return `${count} ${count === 1 ? "entry" : "entries"} with no data ${shown ? "shown" : "not shown"}`
+}
+
 /** Cache key text for one entry's one page: `ref#offset:limit`. */
 export function pagedRef(ref: string, request: PageRequest): string {
     return `${ref}#${request.offset}:${request.limit}`
