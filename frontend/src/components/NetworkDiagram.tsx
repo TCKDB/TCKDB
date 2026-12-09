@@ -18,6 +18,9 @@ import { channelHandle } from "../domain/publicText"
 import { niceTicks } from "../domain/thermoCpChartLayout"
 import { useOverflows } from "../hooks/useOverflows"
 
+/** The smallest scale the diagram shrinks to before its box scrolls sideways. */
+const NETWORK_PES_MIN_SCALE = 0.8
+
 const KIND_CLASS: Record<string, string> = {
     isomerization: "net-pes-kind-isomerization",
     association: "net-pes-kind-association",
@@ -141,8 +144,7 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
             >
                 <svg
                     className="net-pes-svg"
-                    width={layout.width}
-                    height={layout.height}
+                    style={{ maxWidth: layout.width, minWidth: Math.round(layout.width * NETWORK_PES_MIN_SCALE) }}
                     viewBox={`0 0 ${layout.width} ${layout.height}`}
                     role="group"
                     aria-label="Energy levels"

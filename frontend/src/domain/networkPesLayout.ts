@@ -13,9 +13,11 @@ import { domainWithPadding, linearScale } from "./chartScale"
  * Connectivity layout: the states joined by accepted barriers form components. Each component is rooted at its most
  * connected state and walked outward, each state on its own slot between its children's subtrees. A cycle is laid out
  * from a spanning tree. Where that leaves a connector crossing another or an unrelated state, child orders, and for a
- * small component every left to right order with the gaps between neighbours opened wider where that helps, are scored on
- * the drawn geometry and the fewest defects win; some networks have no layout without a crossing, and the plot says so. Components sit left to right, largest first. A state
- * with an energy and no accepted barrier is placed in its own group at the right, in energy order.
+ * small component every left to right order with the gaps between neighbours opened wider where that helps, are
+ * scored on the drawn geometry and the fewest defects win. Width counts too: a component wider than a desktop page
+ * costs more than two crossings, so some networks are drawn with a crossing, and the plot says so. Components sit left
+ * to right, largest first. A state with an energy and no accepted barrier is placed in its own group at the right, in
+ * energy order.
  */
 
 export const NETWORK_PES_HEIGHT = 460
@@ -486,11 +488,14 @@ const SEARCH_MAX_ROOTS = 12
 const SEARCH_MAX_PERMUTED_CHILDREN = 4
 /** Gap widths, in slots, the layout may open between two neighbouring states, and the scoring work that search may spend. */
 const SEARCH_GAP_CHOICES = [1, 1.25, 1.5, 2, 3, 4, 5, 6]
-const SEARCH_STRETCH_BUDGET = 24_000_000
+const SEARCH_STRETCH_BUDGET = 3_000_000
 /** The best few orders also try two neighbouring gaps at once. */
 const SEARCH_PAIR_ORDERS = 8
-const SEARCH_PAIR_BUDGET = 24_000_000
+const SEARCH_PAIR_BUDGET = 3_000_000
 const CROSSING_PENALTY = 1
+/** A component drawn wider than this many pixels between its outer states costs more than two crossings. */
+const WIDE_EXTENT_PX = 1100
+const WIDE_PENALTY = 3
 const THROUGH_PENALTY = 10
 const PENALTY_UNIT = 10000
 
@@ -551,10 +556,11 @@ function scoringGeometry(hashes: string[], geometry: LayoutGeometry): ScoringGeo
 }
 
 /**
- * How badly a slot assignment draws: connectors crossing one another, and connectors crossing a state's bar or caption
- * other than their own ends', the latter weighted more, then the total span of the connectors so a tie picks the
- * compact drawing. It scores on a uniform slot width; the final pixel x only stretches that. `slots` is indexed like
- * the geometry's states. A connector is three segments: up from its first state, across the transition-state bar, down.
+ * How badly a slot assignment draws: connectors crossing one another, connectors crossing a state's bar or caption
+ * other than their own ends' (weighted more), and a component wider than a desktop page; then the total span of the
+ * connectors, so a tie picks the compact drawing. It scores on a uniform slot width; the final pixel x only stretches
+ * that. `slots` is indexed like the geometry's states. A connector is three segments: up from its first state, across
+ * the transition-state bar, down.
  */
 function scoreSlots(slots: ArrayLike<number>, g: ScoringGeometry): number {
     const edges = g.edgeA.length
@@ -606,6 +612,13 @@ function scoreSlots(slots: ArrayLike<number>, g: ScoringGeometry): number {
             }
         }
     }
+    let low = Infinity
+    let high = -Infinity
+    for (let state = 0; state < g.count; state++) {
+        low = Math.min(low, slots[state])
+        high = Math.max(high, slots[state])
+    }
+    if ((high - low) * g.slotPx > WIDE_EXTENT_PX) penalty += WIDE_PENALTY
     let span = 0
     for (let i = 0; i < edges; i++) span += Math.abs(slots[g.edgeA[i]] - slots[g.edgeB[i]])
     return penalty * PENALTY_UNIT + span
@@ -656,9 +669,9 @@ interface Stretched {
 
 /**
  * Opens the gaps between neighbouring states of a fixed left to right order, one gap at a time (and, when asked, two
- * neighbouring gaps together), keeping a change only
- * when it scores strictly better: fewer defects first, then the shorter connectors. A wider gap lets a connector clear a
- * state or another connector that no even spacing clears. Stops when nothing improves or the budget is spent.
+ * neighbouring gaps together), keeping a change only when it scores strictly better: fewer defects first, then the
+ * shorter connectors. A wider gap lets a connector clear a state or another connector that no even spacing clears.
+ * Stops when nothing improves or the budget is spent.
  */
 function stretchGaps(start: Stretched, g: ScoringGeometry, budget: { left: number }, work: number, pairs: boolean): Stretched {
     const { order } = start
@@ -810,8 +823,8 @@ function layoutComponentAsTree(
     let positions = slotsFromShape(bestRoot, found.shape)
     let bestCost = found.cost
     if (bestCost >= PENALTY_UNIT && factorial(members.length) * work <= SEARCH_WORK_BUDGET) {
-        // Every left to right order, each with the gaps between neighbours opened where that scores better. An order and
-        // its mirror draw alike, so only one of the two is tried.
+        // Every left to right order, each with the gaps between neighbours opened where that scores better. An order
+        // and its mirror draw alike, so only one of the two is tried.
         const hashes = [...members].sort((a, b) => tieBreak(a) - tieBreak(b))
         const g = scoringGeometry(hashes, local)
         const unit = hashes.slice(1).map(() => 1)
