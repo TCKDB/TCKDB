@@ -10,7 +10,13 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import event, select, text
 
-from app.db.models.common import KineticsCalculationRole, NetworkChannelRateTreatment
+from app.db.models.calculation import CalculationDependency
+from app.db.models.common import (
+    CalculationDependencyRole,
+    CalculationType,
+    KineticsCalculationRole,
+    NetworkChannelRateTreatment,
+)
 from app.db.models.kinetics import Kinetics, KineticsSourceCalculation
 from app.db.models.network_pdep import NetworkChannelMicroReaction, NetworkKinetics, NetworkSolveChannelTreatment
 from app.db.models.thermo import Thermo
@@ -24,8 +30,6 @@ from app.services.data_license import (
     record_licenses,
     record_licenses_by_ref,
 )
-from app.db.models.calculation import CalculationDependency
-from app.db.models.common import CalculationDependencyRole, CalculationType
 from tests.services._orca_world import PLANTERS, Root, make_world
 from tests.services.scientific_read._factories import make_calculation, make_software_release
 
@@ -256,8 +260,11 @@ def test_a_calculation_dependency_is_not_followed(db_session, role, child_progra
 
 
 def _conformer_group_with(db_session, *programs):
-    from tests.services.scientific_read._factories import make_conformer_group, make_conformer_observation
-    from tests.services.scientific_read._factories import make_calculation_with_conformer
+    from tests.services.scientific_read._factories import (
+        make_calculation_with_conformer,
+        make_conformer_group,
+        make_conformer_observation,
+    )
 
     world = make_world(db_session, "Gaussian")
     group = make_conformer_group(db_session, world.species_entry)

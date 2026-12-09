@@ -59,10 +59,10 @@ from app.db.models.statmech import StatmechTorsion
 from app.db.models.statmech_declaration import StatmechModelDeclaration, StatmechModelMember, StatmechModelSource
 from app.db.models.structure_determination import StructureDetermination, StructureDeterminationSource
 from tests.services.scientific_read._factories import (
+    attach_output_geometry,
     attach_statmech_source_calculation,
     attach_thermo_source_calculation,
     attach_transport_source_calculation,
-    attach_output_geometry,
     make_calculation,
     make_calculation_with_conformer,
     make_chem_reaction,
