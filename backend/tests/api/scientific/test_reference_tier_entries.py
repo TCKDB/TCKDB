@@ -54,6 +54,32 @@ def test_species_search_leaves_reference_only_entries_out(client, db_session):
     assert [r["species_ref"] for r in empty["records"]] == [world.species_ref("empty")]
 
 
+def test_species_search_counts_the_entries_of_a_species_it_leaves_out(client, db_session):
+    """Kills: an entry count taken after the wall drops a species whose entries are all reference-only."""
+    world = build_entry_world(db_session)
+    url = f"{BASE}/species/search"
+    only_ref = {"species_ref": world.species_ref("ref")}
+    off = client.get(url, params=only_ref).json()
+    assert off["records"] == [] and off["request"]["reference_tier"] == {"not_shown": 1, **ENTRY_ECHO}
+    on = client.get(url, params={**only_ref, "include_reference": "true"}).json()
+    assert on["request"]["reference_tier"] == {"not_shown": 1, **ENTRY_ECHO}
+    assert on["request"]["reference_tier"]["not_shown"] == len(_species_entry_refs(on, "reference_entries"))
+    assert on["reference_pagination"]["total"] == 1
+    mixed = {"species_ref": world.species_ref("mix")}
+    assert client.get(url, params=mixed).json()["request"]["reference_tier"]["not_shown"] == 1
+
+
+def test_species_search_counts_match_what_the_switch_lists(client, db_session):
+    """Kills: a search count that differs from the number of entries the reference list holds."""
+    world = build_entry_world(db_session)
+    for key, expected in (("ref", 1), ("sci", 0), ("mix", 1)):
+        params = {"species_ref": world.species_ref(key)}
+        off = client.get(f"{BASE}/species/search", params=params).json()
+        on = client.get(f"{BASE}/species/search", params={**params, "include_reference": "true"}).json()
+        assert off["request"]["reference_tier"]["not_shown"] == expected
+        assert on["request"]["reference_tier"]["not_shown"] == expected == len(_species_entry_refs(on, "reference_entries"))
+
+
 @pytest.mark.parametrize("profile", PROFILES)
 def test_reactions_browse_and_search_leave_reference_only_entries_out(client, db_session, profile):
     world = build_entry_world(db_session)
@@ -187,3 +213,39 @@ def test_entry_keyset_paging_across_a_boundary(client, db_session, surface):
     assert wanted_sci <= records_seen and not wanted_ref & records_seen
     assert wanted_ref <= reference_seen and not wanted_sci & reference_seen
     assert len(record_totals) == 1 and len(reference_totals) == 1
+
+
+@pytest.mark.parametrize(
+    ("route", "params"),
+    [
+        ("browse", {"family": "H_Abstraction"}),
+        ("browse", {"family": "R_Recombination"}),
+        ("browse", {"has_kinetics": "true"}),
+        ("browse", {"has_kinetics": "false"}),
+        ("browse", {"has_transition_state": "true"}),
+        ("browse", {"has_transition_state": "false"}),
+        ("search", {"family": "H_Abstraction"}),
+        ("search", {"family": "R_Recombination"}),
+    ],
+)
+def test_reaction_entry_counts_match_what_the_switch_lists_under_every_filter(client, db_session, route, params):
+    """Kills: counting reference-only reaction entries before the family or availability filters."""
+    from sqlalchemy import select
+
+    from app.db.models.reaction import ReactionFamily
+
+    world = build_entry_world(db_session)
+    entry = world.reactions["ref"]
+    entry.reaction_family_id = db_session.scalar(select(ReactionFamily.id).where(ReactionFamily.name == "H_Abstraction"))
+    db_session.flush()
+    if route == "search":
+        params = {**params, "reaction_ref": world.chem_reactions["ref"].public_ref}
+    counted = client.get(f"{BASE}/reactions/{route}", params={**params, "limit": 200}).json()
+    listed = client.get(f"{BASE}/reactions/{route}", params={**params, "limit": 200, "include_reference": "true"}).json()
+    not_shown = counted["request"]["reference_tier"]["not_shown"]
+    assert not_shown == listed["request"]["reference_tier"]["not_shown"]
+    assert not_shown == len(listed["reference_entries"]) == listed["reference_pagination"]["total"], params
+    expected = 0 if params.get("family") == "R_Recombination" or "true" in (
+        params.get("has_kinetics"), params.get("has_transition_state")
+    ) else 1
+    assert not_shown == expected, params

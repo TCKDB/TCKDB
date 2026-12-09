@@ -276,17 +276,6 @@ def search_reactions(
     }
     # An entry that stayed on a merged-away reaction is not a live record.
     entries = [e for e in entries if chem_reactions[e.reaction_id].merged_into_chem_reaction_id is None]
-    if walled:
-        entries = reference_tier.apply_entry_wall(
-            session,
-            SubmissionRecordType.reaction_entry,
-            entries,
-            include_rejected=request.include_rejected,
-            include_deprecated=request.include_deprecated,
-            min_review_status=request.min_review_status,
-        )
-    if not entries:
-        return _empty_response(request, includes, offset, limit)
 
     # Filter by family if requested.
     if request.family is not None:
@@ -300,6 +289,18 @@ def search_reactions(
             for e in entries
             if e.reaction_family_id == family.id
         ]
+    if walled:
+        entries, reference_only = reference_tier.apply_entry_wall(session, SubmissionRecordType.reaction_entry, entries)
+        reference_tier.count_reference_entries(
+            session,
+            SubmissionRecordType.reaction_entry,
+            reference_only,
+            include_rejected=request.include_rejected,
+            include_deprecated=request.include_deprecated,
+            min_review_status=request.min_review_status,
+        )
+    if not entries:
+        return _empty_response(request, includes, offset, limit)
 
     # Bulk fetch review badges for the entries.
     badges = fetch_review_badges(
@@ -561,17 +562,6 @@ def browse_reactions(
         ).all()
     }
     entries = [e for e in entries if chem_reactions[e.reaction_id].merged_into_chem_reaction_id is None]
-    if walled:
-        entries = reference_tier.apply_entry_wall(
-            session,
-            SubmissionRecordType.reaction_entry,
-            entries,
-            include_rejected=request.include_rejected,
-            include_deprecated=request.include_deprecated,
-            min_review_status=request.min_review_status,
-        )
-    if not entries:
-        return _empty_browse_response(request, offset, limit)
 
     if request.family is not None:
         family = session.scalar(
@@ -584,8 +574,27 @@ def browse_reactions(
             for e in entries
             if e.reaction_family_id == family.id
         ]
-        if not entries:
-            return _empty_browse_response(request, offset, limit)
+    if walled:
+        entries, reference_only = reference_tier.apply_entry_wall(session, SubmissionRecordType.reaction_entry, entries)
+        if reference_only and (request.has_kinetics is not None or request.has_transition_state is not None):
+            # The same availability filters the listing applies below, so the count equals the reference list.
+            availability = _compute_availability(session, [e.id for e in reference_only])
+            reference_only = [
+                e
+                for e in reference_only
+                if request.has_kinetics in (None, availability[e.id].has_kinetics)
+                and request.has_transition_state in (None, availability[e.id].has_transition_state)
+            ]
+        reference_tier.count_reference_entries(
+            session,
+            SubmissionRecordType.reaction_entry,
+            reference_only,
+            include_rejected=request.include_rejected,
+            include_deprecated=request.include_deprecated,
+            min_review_status=request.min_review_status,
+        )
+    if not entries:
+        return _empty_browse_response(request, offset, limit)
 
     badges = fetch_review_badges(
         session,

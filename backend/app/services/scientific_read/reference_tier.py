@@ -311,36 +311,51 @@ def reference_only_entry_ids(session: Session, kind: SubmissionRecordType, ids: 
     return set(session.scalars(select(model.id).where(model.id.in_(found), predicate)))
 
 
-def apply_entry_wall(
+def apply_entry_wall(session: Session, kind: SubmissionRecordType, entries: list[Any]) -> tuple[list[Any], list[Any]]:
+    """Split ``entries`` (ORM entry rows) by the entry wall: ``(the entries this listing keeps, the reference-only ones)``.
+
+    The scientific listing keeps the entries that are not reference-only, the reference listing the ones that are. The
+    caller narrows the reference-only entries by its own later filters and passes them to `count_reference_entries`.
+    """
+    if not entries or not wall_active():
+        return entries, []
+    only = reference_only_entry_ids(session, kind, (e.id for e in entries))
+    return [e for e in entries if (e.id in only) == listing_is_reference()], [e for e in entries if e.id in only]
+
+
+def count_reference_entries(
     session: Session,
     kind: SubmissionRecordType,
-    entries: list[Any],
+    reference_only: list[Any],
     *,
     include_rejected: bool,
     include_deprecated: bool,
     min_review_status: RecordReviewStatus | None = None,
-) -> list[Any]:
-    """Split ``entries`` (ORM entry rows) by the entry wall and count the reference-only ones the request would list.
+) -> None:
+    """Count the reference-only entries with a status the request's own filters allow, under either listing and profile.
 
-    The scientific list keeps the entries that are not reference-only, the reference list the ones that are. The count
-    is of reference-only entries with a status the request's own filters allow, under either listing and either profile.
+    ``reference_only`` must already be narrowed by every other filter the request applies, so the count equals what the
+    reference listing returns.
     """
-    if not entries or not wall_active():
-        return entries
-    only = reference_only_entry_ids(session, kind, (e.id for e in entries))
+    if not wall_active():
+        return
     statuses = count_statuses(
         include_rejected=include_rejected, include_deprecated=include_deprecated, min_review_status=min_review_status
     )
-    reviewed = dict(
-        session.execute(
-            select(RecordReview.record_id, RecordReview.status).where(
-                RecordReview.record_type == kind, RecordReview.record_id.in_(only)
-            )
-        ).all()
+    ids = [e.id for e in reference_only]
+    reviewed = (
+        dict(
+            session.execute(
+                select(RecordReview.record_id, RecordReview.status).where(
+                    RecordReview.record_type == kind, RecordReview.record_id.in_(ids)
+                )
+            ).all()
+        )
+        if ids
+        else {}
     )
-    counted = sum(1 for i in only if reviewed.get(i, RecordReviewStatus.not_reviewed) in statuses)
+    counted = sum(1 for i in ids if reviewed.get(i, RecordReviewStatus.not_reviewed) in statuses)
     record_reference_entry_count(counted, scope=kind.value)
-    return [e for e in entries if (e.id in only) == listing_is_reference()]
 
 
 # ---------------------------------------------------------------------------
@@ -474,6 +489,7 @@ __all__ = [
     "TIER_EXEMPT_SEGMENTS",
     "ReferenceCountHolder",
     "apply_entry_wall",
+    "count_reference_entries",
     "count_reference_from_badges",
     "count_reference_sql",
     "count_statuses",
