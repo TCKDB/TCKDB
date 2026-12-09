@@ -228,7 +228,8 @@ def test_entry_keyset_paging_across_a_boundary(client, db_session, surface):
         ("search", {"family": "R_Recombination"}),
     ],
 )
-def test_reaction_entry_counts_match_what_the_switch_lists_under_every_filter(client, db_session, route, params):
+@pytest.mark.parametrize("profile", PROFILES)
+def test_reaction_entry_counts_match_what_the_switch_lists_under_every_filter(client, db_session, route, params, profile):
     """Kills: counting reference-only reaction entries before the family or availability filters."""
     from sqlalchemy import select
 
@@ -240,6 +241,7 @@ def test_reaction_entry_counts_match_what_the_switch_lists_under_every_filter(cl
     db_session.flush()
     if route == "search":
         params = {**params, "reaction_ref": world.chem_reactions["ref"].public_ref}
+    params = {**params, "profile": profile}
     counted = client.get(f"{BASE}/reactions/{route}", params={**params, "limit": 200}).json()
     listed = client.get(f"{BASE}/reactions/{route}", params={**params, "limit": 200, "include_reference": "true"}).json()
     not_shown = counted["request"]["reference_tier"]["not_shown"]
