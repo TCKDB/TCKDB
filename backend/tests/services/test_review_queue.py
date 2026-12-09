@@ -280,11 +280,13 @@ class TestSubjectChemistry:
         assert subject.chemistry.formula is None
         assert subject.chemistry.unmapped_smiles is None
 
-    def test_transition_state_entry_canonical_smiles_is_its_stored_smiles(self, db_session):
+    def test_transition_state_entry_has_no_canonical_smiles(self, db_session):
+        """``unmapped_smiles`` is a depositor label, not an identity key, so it is not served as a canonical SMILES."""
         ts_entry = _ts_entry_subject(db_session, unmapped_smiles="[CH4]")
         result = list_review_queue(db_session, status=RecordReviewStatus.not_reviewed, limit=50, offset=0)
         subject = next(s for s in result.subjects if s.subject_ref == ts_entry.public_ref)
-        assert subject.chemistry.canonical_smiles == "[CH4]"
+        assert subject.chemistry.unmapped_smiles == "[CH4]"
+        assert subject.chemistry.canonical_smiles is None
 
     def test_transition_state_entry_with_no_smiles_has_no_canonical_smiles(self, db_session):
         ts_entry = _ts_entry_subject(db_session, unmapped_smiles=None)
