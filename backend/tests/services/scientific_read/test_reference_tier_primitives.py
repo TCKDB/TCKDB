@@ -7,7 +7,7 @@ import dataclasses
 import pytest
 from sqlalchemy import select
 
-from app.db.models.common import EvidenceBasis, RecordReviewStatus, SubmissionRecordType
+from app.db.models.common import EvidenceBasis, RecordReviewStatus, ScientificOriginKind, SubmissionRecordType
 from app.db.models.statmech import Statmech
 from app.services.evidence_basis import APPROVABLE_BASES, SCIENTIFIC_RECORD_BASES
 from app.services.scientific_read import reference_tier
@@ -208,3 +208,16 @@ def test_reported_as_covers_every_origin_and_solve_kind():
     from app.schemas.reads.scientific_common import ReportedAs
 
     assert {k.value for k in ScientificOriginKind} | {k.value for k in NetworkSolveKind} == set(typing.get_args(ReportedAs))
+
+
+def test_a_reference_item_without_stored_facts_fails_the_list(db_session):
+    """Kills: a missing fact that is labelled ``reported`` / ``none`` instead of failing the request."""
+    from app.services.scientific_read import reference_list
+
+    assert reference_list.reference_facts(db_session, ["thm_unknown", "zzz_unknown"]) == {}
+    with pytest.raises(reference_list.ReferenceFactsMissing):
+        reference_list.stored_fact({}, "thm_unknown", "reference_records[*]")
+    with pytest.raises(reference_list.ReferenceFactsMissing):
+        reference_list.stored_fact({}, None, "reference_records[*]")
+    fact = (ScientificOriginKind.computed.value, EvidenceBasis.none)
+    assert reference_list.stored_fact({"thm_a": fact}, "thm_a", "x") == fact

@@ -180,3 +180,53 @@ def test_a_lookup_with_a_scientific_record_in_the_reference_results_fails_closed
     finally:
         ref_guard.reset_ref_guard_context(context_token)
         reset_current_read_profile(profile_token)
+
+
+@pytest.fixture
+def one_shot_reference(db_session):
+    """A reaction found by SMILES whose only kinetics record is reference tier."""
+    reactant = make_species_entry(db_session, make_species(db_session, smiles="CC"))
+    product = make_species_entry(db_session, make_species(db_session, smiles="CCC"))
+    reaction = make_reaction_entry(
+        db_session,
+        reaction=make_chem_reaction(db_session, reactants=[reactant.species], products=[product.species]),
+        reactant_entries=[reactant],
+        product_entries=[product],
+    )
+    record = make_kinetics(db_session, reaction_entry=reaction, backed=False)
+    db_session.flush()
+    return record
+
+
+def _reaction_kinetics(client, extra=None):
+    return client.get(
+        "/api/v1/lookup/reaction-kinetics", params={"reactants": "CC", "products": "CCC", **(extra or {})}
+    ).json()
+
+
+def test_reaction_kinetics_none_carries_the_reference_count(client, one_shot_reference):
+    """Kills: a one-shot lookup that hides that reference kinetics exist."""
+    body = _reaction_kinetics(client)
+    assert "kinetics_none" in body["match"]["detail_codes"]
+    assert body["reference_tier"] == {"not_shown": 1, **ECHO}
+    assert "reference_results" not in body
+    assert "include_reference=true" in " ".join(body["match"]["details"])
+
+
+def test_reaction_kinetics_with_the_switch_returns_reference_results(client, one_shot_reference):
+    """Kills: a one-shot lookup that tells the caller to set the switch and then returns nothing under it."""
+    body = _reaction_kinetics(client, {"include_reference": "true"})
+    assert body["results"] == [] or all(r["resource_type"] != "kinetics" for r in body["results"])
+    (item,) = body["reference_results"]
+    assert item["resource_type"] == "kinetics" and item["tier"] == "reference"
+    assert item["id"] == one_shot_reference.id
+    assert item["entry_listed"] is True
+    assert "include_reference=true" not in " ".join(body["match"]["details"])
+
+
+@pytest.mark.parametrize(("path", "none_code", "key"), LOOKUPS)
+def test_the_none_detail_does_not_ask_for_a_switch_already_set(client, only_reference, path, none_code, key):
+    """Kills: a detail that says to repeat with the switch on a request that already carries it."""
+    body = _lookup(client, only_reference, path, key, "&include_reference=true").json()
+    detail = " ".join(body["match"]["details"])
+    assert "reference_results" in detail and "Repeat" not in detail

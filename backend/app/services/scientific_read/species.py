@@ -27,7 +27,7 @@ from typing import Any
 
 from rdkit import Chem, RDLogger
 from sqlalchemy import and_, case, func, not_, or_, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.api.error_contract import CodedValueError, reject_unsupported_filters
 from app.chemistry.stereo import NOT_STEREOGENIC, UNKNOWN, unrepresented_stereo_kinds
@@ -698,14 +698,14 @@ def _search_species(
     # The identity filter, as a subquery rather than a materialized id list —
     # the entry, count and ranking queries below all re-derive it in SQL, so
     # a match of any size stays a match rather than becoming bind parameters.
-    candidates = paging.restrict(
-        _candidate_species_stmt(
-            request,
-            species_ref_id=species_ref_id,
-            species_entry_ref_id=species_entry_ref_id,
-        ),
-        Species.id,
-    ).subquery("candidate_species")
+    candidate_stmt = _candidate_species_stmt(
+        request,
+        species_ref_id=species_ref_id,
+        species_entry_ref_id=species_entry_ref_id,
+    )
+    if _ENTRY_WALL.get() and not reference_tier.listing_is_reference():
+        candidate_stmt = candidate_stmt.where(_survives_entry_wall())
+    candidates = paging.restrict(candidate_stmt, Species.id).subquery("candidate_species")
 
     _record_reference_entries(session, candidates, request, species_entry_ref_id=species_entry_ref_id)
 
@@ -1184,6 +1184,18 @@ def _entry_filter_predicates(
     if walled and _ENTRY_WALL.get():
         predicates.append(reference_tier.entry_listed_predicate(reference_tier.reference_only_species_entry(SpeciesEntry.id)))
     return predicates
+
+
+def _survives_entry_wall():
+    """A species with no entries, or with one that is not reference-only: a species left with nothing under the wall is out."""
+    entry = aliased(SpeciesEntry)
+    has_entry = select(entry.id).where(entry.species_id == Species.id).exists()
+    has_listed_entry = (
+        select(entry.id)
+        .where(entry.species_id == Species.id, ~reference_tier.reference_only_species_entry(entry.id))
+        .exists()
+    )
+    return or_(~has_entry, has_listed_entry)
 
 
 def _record_reference_entries(

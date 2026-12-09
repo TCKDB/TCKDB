@@ -49,6 +49,9 @@ def test_species_search_leaves_reference_only_entries_out(client, db_session):
     assert _species_entry_refs(both) == {world.entry_ref("mix_sci")}
     only_ref = client.get(f"{BASE}/species/search", params={"species_ref": world.species_ref("ref")}).json()
     assert _species_entry_refs(only_ref) == set()
+    assert only_ref["records"] == [] and only_ref["pagination"]["total"] == 0
+    empty = client.get(f"{BASE}/species/search", params={"species_ref": world.species_ref("empty")}).json()
+    assert [r["species_ref"] for r in empty["records"]] == [world.species_ref("empty")]
 
 
 @pytest.mark.parametrize("profile", PROFILES)

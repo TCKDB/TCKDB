@@ -193,3 +193,18 @@ def test_a_rejected_reference_record_follows_the_requests_own_status_filters(cli
     wide = client.get(url, params={"include_reference": "true", "include_rejected": "true"}).json()
     assert _contains(wide["reference_records"], world.ref("thm_r")) == 1
     assert wide["request"]["reference_tier"]["not_shown"] == 1
+
+
+@pytest.mark.parametrize("profile", ["exploratory", "curated"])
+def test_a_reference_item_shows_the_reference_records_it_points_to(client, db_session, profile):
+    """A reference fit names its reference solve: inside the reference list the view is the reference one, as under
+    ``reference_record``. The same pointer is withheld from a scientific record (``test_reference_tier_nested_pointers``)."""
+    world = build_reference_world(db_session)
+    approve_scientific(db_session, world)
+    network = world.extra["network"].public_ref
+    body = client.get(
+        f"{BASE}/network-kinetics/search", params={"network_ref": network, "profile": profile, "include_reference": "true"}
+    ).json()
+    (item,) = [i for i in body["reference_records"] if world.ref("nkin_r") in json.dumps(i)]
+    assert world.ref("nsolve_r") in json.dumps(item)
+    assert world.ref("nsolve_r") not in json.dumps(body["records"])

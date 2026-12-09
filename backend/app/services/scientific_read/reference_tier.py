@@ -277,7 +277,11 @@ def reference_only_species_entry(id_column: Any) -> Any:
 
 
 def reference_only_reaction_entry(id_column: Any) -> Any:
-    """SQL: the reaction entry owns kinetics, none of it is scientific, and it has no transition state."""
+    """SQL: the reaction entry owns kinetics, none of it is scientific, and it has no transition state.
+
+    Known limit: a barrierless channel of a computed network has no transition state, so an entry that is one and also
+    holds an unlinked kinetics row counts as reference-only although scientific network kinetics exist for it.
+    """
     from app.db.models.kinetics import Kinetics
     from app.db.models.transition_state import TransitionState
 

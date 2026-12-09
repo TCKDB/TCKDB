@@ -358,12 +358,18 @@ def _state_reference_count(mb: _MatchBuilder, counted: int | None) -> None:
     """A lookup that found no product record says how many reference-tier ones it left out, in the ``*_none`` detail."""
     if not counted:
         return
+    from app.services.scientific_read import reference_tier
+
+    if reference_tier.include_reference():
+        note = f"{counted} reference-tier record(s) are listed under reference_results"
+    else:
+        note = (
+            f"{counted} reference-tier record(s) exist but are not listed. Repeat with include_reference=true to have "
+            "them returned under reference_results"
+        )
     for i, code in enumerate(mb.codes):
         if code in _PRODUCT_NONE_CODES:
-            mb.details[i] = (
-                f"{mb.details[i]}; {counted} reference-tier record(s) exist but are not listed. Repeat with "
-                "include_reference=true to have them returned under reference_results"
-            )
+            mb.details[i] = f"{mb.details[i]}; {note}"
 
 
 def _reference_results(
@@ -376,7 +382,7 @@ def _reference_results(
 ) -> list[LookupReferenceResultItem] | None:
     """With ``include_reference=true``: the reference-tier records of ``stmt``, as result items, in the display order."""
     from app.services.scientific_read import reference_tier
-    from app.services.scientific_read.reference_list import reference_facts, reference_listing
+    from app.services.scientific_read.reference_list import reference_facts, reference_listing, stored_fact
 
     if not (reference_tier.include_reference() and reference_tier.wall_active(record_type)):
         return None
@@ -386,10 +392,10 @@ def _reference_results(
     facts = reference_facts(session, [row.public_ref for row in rows])
     out: list[LookupReferenceResultItem] = []
     for row, item in zip(rows, items, strict=True):
-        reported_as, basis = facts.get(row.public_ref, ("reported", "none"))
+        reported_as, basis = stored_fact(facts, row.public_ref, "reference_results[*]")
         out.append(
             LookupReferenceResultItem(
-                **item.model_dump(), tier="reference", reported_as=reported_as, evidence_basis=getattr(basis, "value", str(basis))
+                **item.model_dump(), tier="reference", reported_as=reported_as, evidence_basis=basis.value
             )
         )
     _refuse_scientific_reference_results(out)
@@ -1708,21 +1714,12 @@ def lookup_reaction_kinetics(
         session.scalars(_display_ordered(stmt, Kinetics, SubmissionRecordType.kinetics, visibility)).all()
     )
 
-    if not all_kinetics:
-        mb.add(KINETICS_NONE, "reaction exists but no kinetics records found")
-    else:
-        mb.add(KINETICS_EXISTS, f"{len(all_kinetics)} kinetics record(s) found")
-        listed_ids = {e.id for e in entries}
-        unlisted = sorted({k.reaction_entry_id for k in all_kinetics} - listed_ids)
-        if unlisted:
-            mb.add(
-                REACTION_ENTRY_UNLISTED,
-                f"records on reaction entry id(s) {unlisted}, which this request does not list: the entry listing follows "
-                "the entry visibility, and an entry never withholds a record on it",
-            )
-        orientations = rate_orientations(session, all_kinetics)
-        for kin in all_kinetics:
-            results.append(LookupResultItem(
+    listed_ids = {e.id for e in entries}
+
+    def build(listed: list[Kinetics]) -> list[LookupResultItem]:
+        orientations = rate_orientations(session, listed)
+        return [
+            LookupResultItem(
                 resource_type="kinetics",
                 id=kin.id,
                 links=ResourceLink(
@@ -1731,9 +1728,25 @@ def lookup_reaction_kinetics(
                 ),
                 summary=_kinetics_summary(kin, orientations[kin.id]),
                 entry_listed=kin.reaction_entry_id in listed_ids,
-            ))
+            )
+            for kin in listed
+        ]
 
-    return _respond(query_echo, mb, results, hidden=hidden, entries_hidden=entries_hidden)
+    if not all_kinetics:
+        mb.add(KINETICS_NONE, "reaction exists but no kinetics records found")
+    else:
+        mb.add(KINETICS_EXISTS, f"{len(all_kinetics)} kinetics record(s) found")
+        unlisted = sorted({k.reaction_entry_id for k in all_kinetics} - listed_ids)
+        if unlisted:
+            mb.add(
+                REACTION_ENTRY_UNLISTED,
+                f"records on reaction entry id(s) {unlisted}, which this request does not list: the entry listing follows "
+                "the entry visibility, and an entry never withholds a record on it",
+            )
+        results.extend(build(all_kinetics))
+
+    reference = _reference_results(session, visibility, Kinetics, SubmissionRecordType.kinetics, stmt, build)
+    return _respond(query_echo, mb, results, hidden=hidden, entries_hidden=entries_hidden, reference_results=reference)
 
 
 # ---------------------------------------------------------------------------

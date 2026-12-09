@@ -80,6 +80,23 @@ def _ref_of(item: BaseModel) -> str | None:
     return node if isinstance(node, str) else None
 
 
+class ReferenceFactsMissing(RuntimeError):
+    """A reference item has no stored facts (origin, basis): the list fails rather than invent a label."""
+
+    def __init__(self, where: str, ref: str | None) -> None:
+        super().__init__(f"no stored origin or evidence basis for reference item {ref or '(no ref)'} at {where}")
+        self.where = where
+        self.ref = ref
+
+
+def stored_fact(facts: dict[str, tuple[str, EvidenceBasis]], ref: str | None, where: str) -> tuple[str, EvidenceBasis]:
+    """The stored ``(reported_as, evidence_basis)`` of ``ref``; raises when there is none."""
+    fact = facts.get(ref) if ref else None
+    if fact is None:
+        raise ReferenceFactsMissing(where, ref)
+    return fact
+
+
 def reference_facts(session: Session, refs: list[str]) -> dict[str, tuple[str, EvidenceBasis]]:
     """``ref -> (reported_as, evidence_basis)`` of reference-tier product records, one statement per record type."""
     by_prefix: dict[str, list[str]] = {}
@@ -124,7 +141,7 @@ def _convert(session: Session, items: list[BaseModel], model: type[BaseModel], *
         values = {name: getattr(item, name) for name in type(item).model_fields}
         extra: dict[str, Any] = {"tier": "reference"}
         if not entries:
-            reported_as, basis = facts.get(_ref_of(item) or "", ("reported", EvidenceBasis.none))
+            reported_as, basis = stored_fact(facts, _ref_of(item), f"{_RECORDS_KEY}[*] ({type(item).__name__})")
             extra.update(reported_as=reported_as, evidence_basis=basis)
         converted = model.model_construct(**values, **extra)
         private = getattr(item, "__pydantic_private__", None)
@@ -197,8 +214,10 @@ def attach_reference_list(
 
 
 __all__ = [
+    "ReferenceFactsMissing",
     "ReferencePage",
     "attach_reference_list",
     "reference_facts",
     "reference_listing",
+    "stored_fact",
 ]
