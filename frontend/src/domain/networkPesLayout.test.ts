@@ -503,7 +503,8 @@ describe("computeNetworkPesLayout: realistic trees draw cleanly", () => {
         expect(layout.connectorsCross).toBe(crossings.length > 0)
     })
 
-    // No order of these six states draws fewer than one crossing; the search budget may stop at two.
+    // No order of these six states draws fewer than one crossing, and the one-crossing layout is wider than the page
+    // allows, so the narrower two-crossing layout wins.
     it("separates the joined states and says connectors cross, with long SMILES captions", () => {
         const layout = plot(LONG_STATES, LONG_ENERGIES, LONG_CHANNELS, LONG_BARRIERS)
         expect(layout.saddles).toHaveLength(5)

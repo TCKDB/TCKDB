@@ -18,7 +18,7 @@ import { channelHandle } from "../domain/publicText"
 import { niceTicks } from "../domain/thermoCpChartLayout"
 import { useOverflows } from "../hooks/useOverflows"
 
-/** The smallest scale the diagram shrinks to before its box scrolls sideways. */
+/** The smallest scale the diagram shrinks to before its box scrolls sideways; see WIDE_EXTENT_PX in the layout. */
 const NETWORK_PES_MIN_SCALE = 0.8
 
 const KIND_CLASS: Record<string, string> = {
@@ -254,7 +254,7 @@ export function NetworkDiagram({ states, channels, stateEnergies, channelBarrier
                     <p>Deposited barriers join some states in a cycle, so their left to right order is arbitrary.</p>
                 )}
                 {layout.connectorsCross && (
-                    <p>Some connectors cross another, or pass a state they do not join, which this layout could not avoid. Each link is named by the two states it joins.</p>
+                    <p>Some connectors cross another or pass a state they do not join; drawing them apart would make the diagram wider than the page, or is not possible here. Each link is named by the two states it joins.</p>
                 )}
                 <p>Colour marks a channel&apos;s kind; the channels table names it in words.</p>
             </figcaption>

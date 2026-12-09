@@ -350,7 +350,7 @@ describe("NetworkDiagram: connectors that cross", () => {
 
     it("says so when connectors cross, and the links still name the two states each joins", () => {
         renderDiagram({ states, stateEnergies: energies, channels, channelBarriers: barriers })
-        expect(screen.getByText(/Some connectors cross another, or pass a state they do not join/)).toBeInTheDocument()
+        expect(screen.getByText(/Some connectors cross another or pass a state they do not join/)).toBeInTheDocument()
         expect(screen.getByRole("link", { name: /^Transition state of channel 2, dissociation, at 320\.2 kJ\/mol, between CC\(C\)C\(=O\)OO and CC\(C\)C\(=O\)O \+ \[OH\]/ })).toBeInTheDocument()
     })
 

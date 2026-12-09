@@ -493,7 +493,10 @@ const SEARCH_STRETCH_BUDGET = 3_000_000
 const SEARCH_PAIR_ORDERS = 8
 const SEARCH_PAIR_BUDGET = 3_000_000
 const CROSSING_PENALTY = 1
-/** A component drawn wider than this many pixels between its outer states costs more than two crossings. */
+/**
+ * A component drawn wider than this many pixels between its outer states costs more than two crossings. With the
+ * diagram's 0.8 minimum scale, this keeps a one-component network inside a desktop page.
+ */
 const WIDE_EXTENT_PX = 1100
 const WIDE_PENALTY = 3
 const THROUGH_PENALTY = 10
