@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Count, per product record type, the approved records with a required source that is not approved. Read-only.
 
-A statmech, thermo, kinetics, transport or network solve record is approved only while every source it rests on is
-approved (:mod:`app.services.review_sources`). A record approved earlier, or whose source was reopened since, may not
+A statmech, thermo, kinetics, transport or network solve record is refused approval unless every source it rests on
+is approved (:mod:`app.services.review_sources`). A record approved earlier, or whose source was reopened since, may not
 meet that. Nothing is changed: the report says how many records a new approval would refuse.
 
 Output: one row per record type with the number of ``approved`` records, those ``with_unapproved_sources``, and the

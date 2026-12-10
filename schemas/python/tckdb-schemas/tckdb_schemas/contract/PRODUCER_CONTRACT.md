@@ -234,7 +234,7 @@ The newest 5 entries of `schemas/python/tckdb-schemas/CHANGELOG.md`, copied verb
 
 ### 0.207.7 - 2026-12-10
 
-No schema changed. The refusal-code list gains `required_sources_not_approved` (409: a statmech, thermo, kinetics, transport or network solve record cannot move to `approved` while a calculation, statmech, transition-state entry or network solve it rests on is not approved; `context` holds `record_type`, `record_ref` and `required_sources`, each with `record_type`, `record_ref`, `role` and `review_status`). `POST /submissions/{id}/approve` approves records sources first and lists a record whose sources stay open in `skipped_records` with that reason and its `required_sources`. The `record_review` document format is version 2.
+No schema changed. The refusal-code list gains `required_sources_not_approved` (409: a statmech, thermo, kinetics, transport or network solve record is refused a move to `approved` unless every calculation, statmech, transition-state entry or network solve it rests on is approved at that moment; `context` holds `record_type`, `record_ref` and `required_sources`, each with `record_type`, `record_ref`, `role` and `review_status`). `POST /submissions/{id}/approve` approves records sources first and lists a record whose sources stay open in `skipped_records` with that reason and its `required_sources`. The `record_review` document format is version 2.
 
 ### 0.207.6 - 2026-12-10
 

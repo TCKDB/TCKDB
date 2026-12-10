@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.db.models.common import SubmissionAuditEventKind, SubmissionKind
 from app.db.models.submission import SubmissionAuditEvent
@@ -234,3 +234,36 @@ def test_a_transition_state_entry_in_the_submission_is_approved_before_the_kinet
     assert resp.status_code == 200, resp.text
     assert resp.json()["skipped_records"] == []
     assert review_status(db_session, T.kinetics, kinetics.id) == "approved"
+
+
+def test_record_without_review_row_refused_for_sources_names_a_derived_basis(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    login_as(_api_curator_user)
+    species_entry = entry(db_session)
+    statmech = make_statmech(db_session, species_entry=species_entry)
+    thermo = make_thermo_scalar(db_session, species_entry=species_entry, statmech_id=statmech.id)
+    back_with_outputs(db_session, T.thermo, thermo.id)
+    clean = make_thermo_scalar(db_session, species_entry=entry(db_session))
+    submission = _submission(db_session, _api_test_user, [(T.thermo, clean.id), *_calculations_of(db_session, (T.thermo, clean.id))])
+    # The refused record is linked without a review row of its own.
+    link_record(db_session, submission=submission, record_type=T.thermo, record_id=thermo.id)
+    # A review row cannot be deleted; the guard is off for this transaction so the case can be reached.
+    db_session.execute(text("ALTER TABLE record_review DISABLE TRIGGER trg_guard_record_review"))
+    db_session.execute(text("DELETE FROM record_review WHERE record_type = 'thermo' AND record_id = :i"), {"i": thermo.id})
+    assert review_status(db_session, T.thermo, thermo.id) is None
+
+    resp = _approve(client, db_session, submission, _api_curator_user)
+
+    assert resp.status_code == 200, resp.text
+    (skipped,) = resp.json()["skipped_records"]
+    assert skipped["record_ref"] == _ref(db_session, T.thermo, thermo.id)
+    assert skipped["reason"] == "required_sources_not_approved"
+    assert skipped["evidence_basis"] == "calculations_with_outputs"
+    assert [s["record_type"] for s in skipped["required_sources"]] == ["statmech"]
+
+
+def test_an_entry_never_carries_a_null_basis() -> None:
+    from app.services.record_review import unapprovable_entry
+
+    assert unapprovable_entry(T.thermo, "ref", None)["evidence_basis"] == "none"

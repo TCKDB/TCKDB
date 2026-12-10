@@ -44,9 +44,10 @@ the transaction, is ``calculations_with_outputs``
 Evidence gap guard: such a record also moves to ``approved`` only while it has no named gap
 (``evidence_gaps_open``, 409); an approved record that has one is neither revoked nor refused a re-stamp.
 
-Required-source guard: such a record also moves to ``approved`` only while every source it rests on is approved
-(``required_sources_not_approved``, 409; the sources are those of :mod:`app.services.review_sources`, identities
-never gate). A record that is approved already is not asked again. A bulk approval approves a source before the
+Required-source guard: such a record is refused a move to ``approved`` unless every source it rests on is approved
+at that moment (``required_sources_not_approved``, 409; the sources are those of :mod:`app.services.review_sources`,
+identities never gate). A source reopened later does not change a record that is approved already, and that record is
+not asked again. A bulk approval approves a source before the
 record resting on it and, given ``refused_out``, leaves a record whose sources stay open as it is and reports it.
 """
 
@@ -1164,7 +1165,7 @@ def _sources_conflict(
 
 
 def _refuse_unapproved_sources(session: Session, review: RecordReview) -> None:
-    """Refuse approving a product record while a source it rests on is not approved.
+    """Refuse approving a product record unless every source it rests on is approved at this moment.
 
     Only a status change into ``approved`` goes through here: a record that holds the approval is not asked again.
     """
@@ -1463,8 +1464,8 @@ def set_record_review_status(
     again in this transaction, and ``reviews_locked`` that it holds the roots and review rows of its whole batch. An approval locks the review rows of the
     record's supersession chain and of the sources it rests on before it judges them, and deprecates the
     approved records it replaces; ``chains`` says the caller holds those locks
-    for its whole batch and deprecates afterwards. A product record is approved only while every source it
-    rests on is approved (``required_sources_not_approved``, 409); ``sources_checked`` says the caller judged
+    for its whole batch and deprecates afterwards. A product record is refused approval unless every
+    source it rests on is approved at that moment (``required_sources_not_approved``, 409); ``sources_checked`` says the caller judged
     that for its whole batch. Other
     transitions are allowed for the creator if they meet the role check --
     self-deprecation and self-reopening are different trust problems than

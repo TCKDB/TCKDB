@@ -1,7 +1,8 @@
 """What an approved product record rests on.
 
-A thermo, statmech, kinetics, transport or network solve record is approved only
-while every source it rests on is approved. :data:`SOURCE_EDGES` is the one table
+A thermo, statmech, kinetics, transport or network solve record is refused
+approval unless every source it rests on is approved at that moment, or is
+approved by the same act. :data:`SOURCE_EDGES` is the one table
 of the sources that gate or are shown: each edge names the product record type, the source record
 type, the columns that join them and, for a link carrying a role, the roles that
 gate. A source is ``required`` (an approval waits for it) or an ``identity``

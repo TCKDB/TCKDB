@@ -3103,13 +3103,15 @@ CATALOGUE: tuple[ApiCode, ...] = (
             shape=Shape.relationship,
             note=(
                 "PATCH /record-reviews moving a statmech, thermo, kinetics, "
-                "transport or network solve record to approved while a "
-                "source it rests on is not approved: a calculation it cites "
+                "transport or network solve record to approved is refused "
+                "unless every source it rests on is approved at that moment: "
+                "a calculation it cites "
                 "in a role its evidence reads, a statmech it cites, its "
                 "transition-state entry, or, for a kinetics record fitted "
                 "from a network solve, that solve. Identities (species entry, "
                 "conformer group, reaction entry, network) never gate. A "
-                "record that is approved already is not asked again. The "
+                "record that is approved already is not asked again, whatever "
+                "became of its sources. The "
                 "context carries record_type, record_ref and "
                 "required_sources, each source as record_type, record_ref, "
                 "role and review_status. Approve the sources, then the "

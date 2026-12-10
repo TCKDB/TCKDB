@@ -689,7 +689,7 @@ def approve_required_sources(
 def approve_with_open_sources(
     session: Session, record_type: SubmissionRecordType, record_id: int, actor
 ) -> list[tuple[SubmissionRecordType, int]]:
-    """Approve a record through the service with its sources approved only while it is made.
+    """Approve a record through the service, approving its sources for that call alone.
 
     Each source goes back to the status it had, so a test can change one after the approval, as a record approved
     before the gate can.

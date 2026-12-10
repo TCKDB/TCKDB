@@ -264,8 +264,9 @@ echoed in the response's `request` block.
   a detail page, and the evidence a returned record links to (its source
   calculations, say), are shown with their review badge; only `rejected`
   and `deprecated` are withheld. A statmech, thermo, kinetics, transport
-  or network solve record is approved only while the calculations,
-  statmech and transition-state entry it rests on are approved, so a record
+  or network solve record is refused approval unless the calculations,
+  statmech and transition-state entry it rests on are approved at that
+  moment, so a record
   approved from now on rests on approved evidence. A record resting on a
   source that can never be approved, such as a reference-only statmech or a
   reported network solve, stays unapproved. A record approved
