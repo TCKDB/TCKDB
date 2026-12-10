@@ -492,12 +492,19 @@ def test_records_endpoint_distinguishes_reported_from_computed_solve(
         me_method=None,
     )
 
-    body = client.get(_records_url(lit.public_ref)).json()
+    # A reported solve holds no calculations, so it is reference tier: the default list leaves it out and counts it,
+    # and the switch serves it in the separate reference list.
+    plain = client.get(_records_url(lit.public_ref)).json()
+    assert [r["record_ref"] for r in plain["records"] if r["record_type"] == "network_solve"] == [computed.public_ref]
+    assert plain["request"]["reference_tier"]["not_shown"] == 1
+
+    body = client.get(_records_url(lit.public_ref, include_reference="true")).json()
     by_ref = {
         r["record_ref"]: r
-        for r in body["records"]
+        for r in [*body["records"], *body["reference_records"]]
         if r["record_type"] == "network_solve"
     }
+    assert {r["record_ref"] for r in body["reference_records"]} == {reported.public_ref}
     assert set(by_ref) == {computed.public_ref, reported.public_ref}
 
     assert by_ref[computed.public_ref]["network_solve_kind"] == "computed"
