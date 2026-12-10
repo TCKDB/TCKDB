@@ -138,7 +138,8 @@ def _convert(session: Session | None, items: list[BaseModel], model: type[BaseMo
     if entries:
         facts: dict[str, tuple[str, EvidenceBasis]] = {}
     else:
-        assert session is not None
+        if session is None:
+            raise TypeError("a record listing needs a session to read reference facts")
         facts = reference_facts(session, [r for r in (_ref_of(i) for i in items) if r])
     out: list[BaseModel] = []
     for item in items:
