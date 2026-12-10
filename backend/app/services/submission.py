@@ -70,10 +70,12 @@ from app.services.record_review import (
     bulk_set_record_review_status,
     lock_review_chains,
     records_replaced_through_submissions,
+    split_sources_unapproved_targets,
     split_superseded_targets,
     split_unapprovable_targets,
     unapprovable_entry,
 )
+from app.services.review_sources import required_source_keys
 from app.services.scientific_read.handles import (
     handle_type_mismatch_error,
     is_ref_handle,
@@ -548,14 +550,40 @@ SKIPPED_UNAPPROVABLE_REASON = "evidence_basis_not_approvable"
 #: Why a submission approval left a linked product record, backed as it needs, as it was.
 SKIPPED_GAPS_REASON = "evidence_gaps_open"
 
+#: Why a submission approval left a linked product record, backed as it needs, whose sources stay unapproved.
+SKIPPED_SOURCES_REASON = "required_sources_not_approved"
+
 
 def _skipped_reason(entry: dict) -> str:
-    """The basis keeps a record from approval first; a record that is backed is left for its gaps."""
+    """The basis keeps a record from approval first; a record that is backed is left for its gaps, then its sources."""
+    if "required_sources" in entry:
+        return SKIPPED_SOURCES_REASON
     return (
         SKIPPED_GAPS_REASON
         if entry.get("evidence_gaps") and entry["evidence_basis"] == EvidenceBasis.calculations_with_outputs.value
         else SKIPPED_UNAPPROVABLE_REASON
     )
+
+
+def _in_link_order(
+    linked: list[RecordRef],
+    after_basis: list[RecordRef],
+    approvable: list[RecordRef],
+    by_basis: list[dict],
+    by_sources: list[dict],
+) -> list[dict]:
+    """The entries of both splits, in the order of the ``linked`` targets they name."""
+    kept_by_basis = {(t.record_type, t.record_id) for t in after_basis}
+    kept = {(t.record_type, t.record_id) for t in approvable}
+    basis, sources = iter(by_basis), iter(by_sources)
+    out: list[dict] = []
+    for target in linked:
+        key = (target.record_type, target.record_id)
+        if key not in kept_by_basis:
+            out.append(next(basis))
+        elif key not in kept:
+            out.append(next(sources))
+    return out
 
 
 def _split_in_use(
@@ -770,9 +798,13 @@ def approve_submission(
     by public ref in the ``curator_approved`` event's ``details_json``.
 
     A linked statmech, thermo, kinetics, transport or network solve record
-    whose evidence basis is not approvable is left as it is too. The submission
+    whose evidence basis is not approvable is left as it is too, as is one
+    resting on a source (a calculation, statmech, transition-state entry or
+    network solve) that is neither approved nor approved by this call; records
+    are approved in dependency order, sources first. The submission
     still becomes ``approved``; each such record is listed, as ``{record_type,
-    record_ref, evidence_basis, reason}`` (public refs only), in the event's
+    record_ref, evidence_basis, reason}`` (public refs only, and the
+    ``required_sources`` for the second reason), in the event's
     ``details_json.skipped_unapprovable_records`` and in ``skipped_out``. When
     the submission links nothing that can be approved, the approval is
     refused. A linked record that is already approved counts as one that can
@@ -827,15 +859,22 @@ def approve_submission(
         deprecable, skipped_in_use = _split_in_use(session, old)
     # The roots and review rows of every chain and of every record the approval will deprecate, locked together
     # before anything is judged: a second locking step later would take rows out of order.
+    target_keys = [(t.record_type, t.record_id) for t in targets]
     lock_review_chains(
         session,
-        [(t.record_type, t.record_id) for t in targets],
+        target_keys,
         through_submissions=[submission.id],
-        also=[(t.record_type, t.record_id) for t in deprecable],
+        also=[
+            *((t.record_type, t.record_id) for t in deprecable),
+            *required_source_keys(session, [key for key in target_keys if key[0] in PRODUCT_RECORD_TYPES]),
+        ],
     )
     approvable, skipped = split_superseded_targets(session, targets)
     linked = approvable
     approvable, unapprovable = split_unapprovable_targets(session, approvable)
+    basis_approvable = approvable
+    approvable, source_refused = split_sources_unapproved_targets(session, approvable)
+    unapprovable = _in_link_order(linked, basis_approvable, approvable, unapprovable, source_refused)
     blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
     kept_standing: list[tuple[SubmissionRecordType, int]] = []
     calculations_left: list[dict[str, str]] = []
@@ -857,8 +896,8 @@ def approve_submission(
         raise RecordReviewConflict(
             "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, "
             "thermo, kinetics, transport or network solve records are not backed by calculations with output "
-            "files for every required role or leave a field unstated that approval needs; reject the submission "
-            "or leave it as it is.",
+            "files for every required role, leave a field unstated that approval needs, or rest on records that "
+            "are not approved; reject the submission or leave it as it is.",
             context={"submission_ref": submission.public_ref, "blocking_records": unapprovable},
         )
     sample = approval_sample(session, submission)
