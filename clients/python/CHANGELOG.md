@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.258.0
+
+`RejectionCode` gains `RELEASE_SELECTION_REFERENCE_TIER`. No client behaviour changed.
+
 ## 0.257.0
 
 `RejectionCode` gains `EXPORT_REF_REFERENCE_TIER`. No client behaviour changed.

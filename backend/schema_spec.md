@@ -1940,6 +1940,7 @@ Result table, immutable. Exactly one per release.
 - `data_license`, `code_license`, `citation_text` (snapshotted)
 - `content_sha256`
 - `selected_record_count`, `candidate_record_count`
+- `reference_tier_json` (nullable: the `reference_tier` block of the document, NULL under format 2 and 3)
 - `generated_at`, `created_by`
 - `public_ref` (`rman_...`)
 

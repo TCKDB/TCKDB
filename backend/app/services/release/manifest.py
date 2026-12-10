@@ -93,6 +93,7 @@ from app.services.release.artifacts import (
 )
 from app.services.release.record_rights import effective_licenses, linked_rights, rights_summary
 from app.services.release.records import encode_scalar
+from app.services.scientific_read.reference_tier import selection_reference_block
 from app.versioning import UnknownVersion, VersionRegistry
 
 
@@ -179,6 +180,7 @@ def _contract_block(*, ships: list[str], recovery_archive_format: VersionRef) ->
             "calculation_result_payloads_beyond_the_cited_level_of_theory_and_software",
             "geometries_fetch_via_the_geometry_endpoint_by_ref",
             "unselected_records_for_subjects_this_release_does_not_cover",
+            "reference_tier_records_counted_under_reference_tier",
         ],
     }
 
@@ -220,6 +222,9 @@ class ManifestSnapshot:
     # The data license, how many rights attestations stand behind the shipped
     # records, and a count per basis kind.
     rights_summary: dict[str, Any] | None = None
+    # The count of reference-tier records the release leaves out (format 4 and later); ``None`` on a manifest that
+    # states none.
+    reference_tier: dict[str, Any] | None = None
 
 
 def render_manifest_document(snapshot: ManifestSnapshot) -> dict[str, Any]:
@@ -291,14 +296,22 @@ def _render(snapshot: ManifestSnapshot) -> dict[str, Any]:
     }
 
 
+def _render_with_reference_tier(snapshot: ManifestSnapshot) -> dict[str, Any]:
+    """The current dataset-release document shape: the earlier shape and the ``reference_tier`` block."""
+    return {**_render(snapshot), "reference_tier": snapshot.reference_tier}
+
+
 #: Renderer per manifest format, bound once at import. Keyed on the (name, version) a row stores, not read from
 #: ``versions`` at call time, so a moved constant never changes how an already-frozen row renders. A future format
 #: version is registered beside this one (``current=False`` once superseded) for as long as a published release cites it.
 RENDERERS: VersionRegistry[Callable[[ManifestSnapshot], dict[str, Any]]] = VersionRegistry(
     "release_manifest_renderers", startup_checked=True
 )
-RENDERERS.register(versions.MANIFEST_FORMAT.name, versions.MANIFEST_FORMAT.version, _render, current=True)
-# Format 2 stores its ``rights`` block on the row, so the same renderer reproduces it.
+RENDERERS.register(
+    versions.MANIFEST_FORMAT.name, versions.MANIFEST_FORMAT.version, _render_with_reference_tier, current=True
+)
+# Formats 2 and 3 have no ``reference_tier`` block, so the earlier renderer reproduces them.
+RENDERERS.register(versions.MANIFEST_FORMAT.name, 3, _render, current=False)
 RENDERERS.register(versions.MANIFEST_FORMAT.name, 2, _render, current=False)
 RENDERERS.validate()
 
@@ -389,6 +402,7 @@ def freeze_manifest(
         ),
         selected_pairs=universe.selected_pairs,
     )
+    reference_tier = selection_reference_block(len(universe.reference_pairs))
     snapshot = ManifestSnapshot(
         release_ref=release.public_ref,
         tag=release.tag,
@@ -415,6 +429,7 @@ def freeze_manifest(
         candidate_record_count=candidate_count,
         artifacts=artifact_entries,
         rights_summary=summary,
+        reference_tier=reference_tier,
     )
     document = render_manifest_document(snapshot)
 
@@ -450,6 +465,7 @@ def freeze_manifest(
         curation_policy_criteria_json=snapshot.policy_criteria,
         contract_json=contract,
         rights_summary_json=summary,
+        reference_tier_json=reference_tier,
         document_json=document,
         content_sha256=manifest_digest(document),
         selected_record_count=selected_count,
@@ -548,6 +564,11 @@ def snapshot_from_manifest(manifest: ReleaseManifest) -> ManifestSnapshot:
         rights_summary=(
             dict(manifest.rights_summary_json)
             if manifest.rights_summary_json is not None
+            else None
+        ),
+        reference_tier=(
+            dict(manifest.reference_tier_json)
+            if manifest.reference_tier_json is not None
             else None
         ),
     )

@@ -4100,6 +4100,7 @@ Table release_manifest {
   curation_policy_criteria_json jsonb [not null, default: '{}'::jsonb']
   contract_json jsonb [not null]
   rights_summary_json jsonb
+  reference_tier_json jsonb
   document_json jsonb [not null]
   content_sha256 string [not null]
   selected_record_count bigint [not null]

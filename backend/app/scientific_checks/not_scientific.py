@@ -325,6 +325,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'release_not_published': _R01,
     'release_not_verified': _R01,
     'release_scoping_not_implemented': _R01,
+    'release_selection_reference_tier': _R01,
     'release_selects_nothing': _R01,
     'release_tag_taken': _R01,
     'release_withdrawn': _R01,

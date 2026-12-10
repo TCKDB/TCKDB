@@ -319,10 +319,9 @@ def test_corpus_growth_after_publication_does_not_break_the_release(
     published = {row.path: bytes(row.content) for row in manifest.artifacts}
     assert verify_release(db_session, draft_release).ok
 
-    from tests.services.scientific_read._factories import bare as _bare
     from tests.services.scientific_read._factories import make_thermo_scalar
-    make_thermo_scalar = _bare(make_thermo_scalar)
 
+    # A scientific record: a reference-tier one is not a candidate, so it would not grow the set.
     make_thermo_scalar(
         db_session, species_entry=species_entry, h298_kj_mol=-236.4, s298_j_mol_k=279.5
     )
@@ -439,7 +438,7 @@ def test_manifest_document_is_rebuildable_from_its_snapshot_columns(
     rebuilt = render_manifest_document(snapshot_from_manifest(manifest))
     assert rebuilt == dict(manifest.document_json)
     # The rights block is part of the document and of the snapshot.
-    assert (manifest.manifest_format_name, manifest.manifest_format_version) == ("tckdb.dataset_release", 3)
+    assert (manifest.manifest_format_name, manifest.manifest_format_version) == ("tckdb.dataset_release", 4)
     assert rebuilt["rights"] == manifest.rights_summary_json
     assert rebuilt["rights"]["data_license"] == "CC-BY-4.0"
     assert rebuilt["rights"]["attestation_count"] == 1

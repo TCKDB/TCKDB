@@ -361,6 +361,7 @@ class RejectionCode(str, Enum):
     RELEASE_NOT_DRAFT = "release_not_draft"
     RELEASE_NOT_PUBLISHED = "release_not_published"
     RELEASE_SCOPING_NOT_IMPLEMENTED = "release_scoping_not_implemented"
+    RELEASE_SELECTION_REFERENCE_TIER = "release_selection_reference_tier"
     RELEASE_SELECTS_NOTHING = "release_selects_nothing"
     RELEASE_TAG_TAKEN = "release_tag_taken"
     REQUEST_BODY_TOO_LARGE = "request_body_too_large"
@@ -762,6 +763,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.RELATIVE_CONFORMER_ENERGY_SCOPE_OWNER_MISMATCH,
         RejectionCode.RELATIVE_CONFORMER_ENERGY_UNSUPPORTED,
         RejectionCode.RELEASE_SCOPING_NOT_IMPLEMENTED,
+        RejectionCode.RELEASE_SELECTION_REFERENCE_TIER,
         RejectionCode.RELEASE_SELECTS_NOTHING,
         RejectionCode.RIGHTS_BASIS_INCOMPATIBLE,
         RejectionCode.RIGHTS_BASIS_MISSING,
@@ -1236,6 +1238,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.RELEASE_NOT_DRAFT: frozenset({409}),
     RejectionCode.RELEASE_NOT_PUBLISHED: frozenset({409}),
     RejectionCode.RELEASE_SCOPING_NOT_IMPLEMENTED: frozenset({422}),
+    RejectionCode.RELEASE_SELECTION_REFERENCE_TIER: frozenset({422}),
     RejectionCode.RELEASE_SELECTS_NOTHING: frozenset({422}),
     RejectionCode.RELEASE_TAG_TAKEN: frozenset({409}),
     RejectionCode.REQUEST_BODY_TOO_LARGE: frozenset({413}),

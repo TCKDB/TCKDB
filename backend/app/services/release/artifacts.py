@@ -6,11 +6,13 @@ A release ships four NDJSON files, and shipping all four is the point:
                               attribution (policy version, curator, rationale)
                               that makes it a recommendation rather than a
                               guess.
-``candidate_records.ndjson``  every record the selection was made *from*,
-                              selected or not, with its review state. A release
-                              that shipped only the winners would be exactly
-                              the "trust us" artifact this layer exists to
-                              avoid.
+``candidate_records.ndjson``  every scientific record the selection was made
+                              *from*, selected or not, with its review state.
+                              A release that shipped only the winners would be
+                              exactly the "trust us" artifact this layer exists
+                              to avoid. A reference-tier record is not a
+                              candidate; the manifest counts it under
+                              ``reference_tier``.
 ``review_history.ndjson``     the human review state and event log behind every
                               record above.
 ``selection_ledger.ndjson``   every selection row in the release including
@@ -72,6 +74,7 @@ from app.services.release.records import (
     cited_calculation_ids,
     encode_scalar,
     public_refs_for,
+    reference_tier_ids,
     serialize_records,
     subject_identities,
 )
@@ -289,12 +292,17 @@ class ReleaseRecordUniverse:
     """Every record a release ships, and how each got there.
 
     ``candidate_pairs`` is the complete set of ``(record_type, record_id)``
-    pairs that appear in ``candidate_records.ndjson``: every candidate for
-    every subject any selection row names, plus every record any selection
-    row ever named. It is computed here, once, and used by *both* the
+    pairs that appear in ``candidate_records.ndjson``: every scientific
+    candidate for every subject any selection row names, plus every standing
+    selection and every other record any selection row ever named that is not
+    reference tier. It is computed here, once, and used by *both* the
     renderer and the publish-time rights gate, so "what the gate checked" and
     "what the file contains" are the same set by construction rather than by
     two functions agreeing.
+
+    ``reference_pairs`` is the reference-tier records the release leaves out:
+    those owned by a subject it names, and those a selection ever named. A
+    standing selection is never one (it stays in ``candidate_pairs``).
     """
 
     state: SelectionState
@@ -310,6 +318,7 @@ class ReleaseRecordUniverse:
     subject_forward: dict[
         tuple[SubmissionRecordType, int], tuple[SubmissionRecordType, int]
     ] = field(default_factory=dict)
+    reference_pairs: set[tuple[SubmissionRecordType, int]] = field(default_factory=set)
 
 
 def _forward_subjects(
@@ -343,12 +352,16 @@ def release_record_universe(
     subject_pairs = recorded_subjects | set(subject_forward.values())
     ledger_pairs = {(row.record_type, row.record_id) for row in state.all_selections}
 
-    # Every candidate the selection was made from, per subject. Keyed by the
-    # (record_type, record_id) pair rather than by record id alone: two record
-    # types can share an integer id, and silently attributing a kinetics record
-    # to a species entry would be an invisible corruption of the release.
+    # Every scientific candidate the selection was made from, per subject.
+    # Keyed by the (record_type, record_id) pair rather than by record id
+    # alone: two record types can share an integer id, and silently
+    # attributing a kinetics record to a species entry would be an invisible
+    # corruption of the release.
     candidate_pairs: set[tuple[SubmissionRecordType, int]] = set()
     candidates_by_subject: dict[
+        tuple[SubmissionRecordType, int], tuple[SubmissionRecordType, int]
+    ] = {}
+    reference_owner: dict[
         tuple[SubmissionRecordType, int], tuple[SubmissionRecordType, int]
     ] = {}
     for record_type in sorted({rt for rt, _ in ledger_pairs}, key=lambda t: t.value):
@@ -363,18 +376,34 @@ def release_record_universe(
                 subject_type=subject_type,
                 subject_ids=subject_ids,
             )
-            for subject_id, ids in grouped.items():
+            for subject_id, ids in grouped.scientific.items():
                 for record_id in ids:
                     candidates_by_subject[(record_type, record_id)] = (
                         subject_type,
                         subject_id,
                     )
                 candidate_pairs |= {(record_type, rid) for rid in ids}
+            for subject_id, ids in grouped.reference.items():
+                for record_id in ids:
+                    reference_owner[(record_type, record_id)] = (subject_type, subject_id)
 
-    # Every record any selection ever named must appear, even if its subject
-    # linkage is unusual — never let the "recommended" file or the ledger
-    # reference something the release does not ship.
-    candidate_pairs |= selected_pairs | ledger_pairs
+    # A record a selection ever named is shipped unless it is reference tier now,
+    # so the "recommended" file and the ledger never reference a record the
+    # release does not carry. A standing selection is always shipped: it is
+    # rendered with its subject, and publication refuses one that turned
+    # reference tier.
+    reference_pairs = set(reference_owner)
+    for record_type in {rt for rt, _ in ledger_pairs}:
+        named = [rid for rt, rid in ledger_pairs if rt is record_type]
+        reference_pairs |= {
+            (record_type, rid)
+            for rid in reference_tier_ids(session, record_type=record_type, record_ids=named)
+        }
+    for pair in selected_pairs & reference_pairs:
+        if pair in reference_owner:
+            candidates_by_subject[pair] = reference_owner[pair]
+    reference_pairs -= selected_pairs
+    candidate_pairs |= selected_pairs | (ledger_pairs - reference_pairs)
 
     return ReleaseRecordUniverse(
         state=state,
@@ -384,6 +413,7 @@ def release_record_universe(
         candidate_pairs=candidate_pairs,
         candidates_by_subject=candidates_by_subject,
         subject_forward=subject_forward,
+        reference_pairs=reference_pairs,
     )
 
 
@@ -402,7 +432,8 @@ def render_artifacts(
     )
 
     all_pairs = universe.candidate_pairs
-    refs = _all_refs(session, all_pairs)
+    # A ledger record that turned reference tier is not in ``all_pairs`` but keeps its line, so its ref is looked up too.
+    refs = _all_refs(session, all_pairs | universe.ledger_pairs)
     payloads = _all_payloads(session, all_pairs)
     reviews = _review_state(session, all_pairs)
     subject_ref_map = _subject_refs(session, subject_pairs)
