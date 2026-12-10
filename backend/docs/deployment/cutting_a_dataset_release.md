@@ -45,8 +45,9 @@ You need:
 - **A release holds only scientific records.** A record whose stored evidence basis is not calculations with output
   files (a reference-tier record) cannot be selected: 422 `release_selection_reference_tier`, at selection, at
   supersession and again at publish, which names the selection and the record. It is not a candidate either:
-  `candidate_records.ndjson` and `review_history.ndjson` leave it out, and the manifest counts the ones the release's
-  subjects hold under `reference_tier`;
+  `candidate_records.ndjson` and `review_history.ndjson` leave it out, and the manifest counts under `reference_tier`
+  the ones its subjects own and the ones a superseded or withdrawn selection named that have since turned reference
+  tier;
 - a citation string;
 - a maintainer contact address that will still work in five years;
 - records actually in `approved` review state. This is **enforced**: a
@@ -477,8 +478,8 @@ Gives the Alembic revision and package versions the numbers were produced
 under. Then fetch `selected_records.ndjson` for the values, and
 `candidate_records.ndjson` + `review_history.ndjson` to see everything that was
 *not* selected and why the selected record was trusted. `reference_tier.not_shown` in the manifest document is how many
-reference-tier records the released subjects hold that the release leaves out; a release frozen under an earlier format
-has no such block. Disagreeing with a
+reference-tier records the release leaves out: those owned by a subject it names, and those a superseded or withdrawn
+selection named that have since turned reference tier; a release frozen under an earlier format has no such block. Disagreeing with a
 TCKDB recommendation should require no privileged access.
 
 ## 10. Known operational boundaries

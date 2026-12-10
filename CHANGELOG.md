@@ -29,7 +29,7 @@ dataset must never require a code release.
 
 - A release selection, a supersession and a publish refuse a reference-tier record (stored evidence basis not a scientific one) with 422 `release_selection_reference_tier`. The check runs before the approval check and at publish names the selection and the record.
 - `candidate_records.ndjson` and `review_history.ndjson` leave reference-tier records out. The stated rule is now "every scientific candidate": a record any selection ever named stays in the ledger but is counted, not shipped, once it is reference tier.
-- The manifest document gains `reference_tier: {not_shown, counted: "records", include_reference: "not_applicable"}`: how many reference-tier records of the released record types its subjects hold.
+- The manifest document gains `reference_tier: {not_shown, counted: "records", include_reference: "not_applicable"}`: how many reference-tier records the release leaves out: those owned by a subject it names, and those a superseded or withdrawn selection named that have since turned reference tier.
 - `tckdb.dataset_release` is version 4. Versions 2 and 3 stay readable, so a published release still verifies.
 - The publish-time rights gate covers the scientific candidates only; an unattested reference-tier record no longer blocks a publish.
 - Migration adds `release_manifest.reference_tier_json` (nullable, no data change). New refusal code `release_selection_reference_tier`. No new environment variable.
