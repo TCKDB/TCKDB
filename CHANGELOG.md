@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: releases leave reference-tier records out (Unreleased)
+
+- A release selection, a supersession and a publish refuse a reference-tier record (stored evidence basis not a scientific one) with 422 `release_selection_reference_tier`. The check runs before the approval check and at publish names the selection and the record.
+- `candidate_records.ndjson` and `review_history.ndjson` leave reference-tier records out. The stated rule is now "every scientific candidate": a record any selection ever named stays in the ledger but is counted, not shipped, once it is reference tier.
+- The manifest document gains `reference_tier: {not_shown, counted: "records", include_reference: "not_applicable"}`: how many reference-tier records of the released record types its subjects hold.
+- `tckdb.dataset_release` is version 4. Versions 2 and 3 stay readable, so a published release still verifies.
+- The publish-time rights gate covers the scientific candidates only; an unattested reference-tier record no longer blocks a publish.
+- Migration adds `release_manifest.reference_tier_json` (nullable, no data change). New refusal code `release_selection_reference_tier`. No new environment variable.
+
 ## Backend: exports leave reference-tier records out (Unreleased)
 
 - Every bulk export (`/scientific/export/ndjson`, `chemkin`, `cantera`, `ml/species.ndjson`, `ml/reactions.ndjson`) leaves reference-tier thermo, transport and kinetics records out, under both profiles, and counts them: `reference_tier: {not_shown, counted: "records", include_reference}` in the NDJSON header and `export_summary` (the same number), the ML `export_summary` and the CHEMKIN and Cantera `manifest.json`. A subject with only such records is a gap with `reason_code` `only_reference_tier`.

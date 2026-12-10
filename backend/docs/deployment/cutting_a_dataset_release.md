@@ -29,7 +29,7 @@ You need:
   deposited it carries a standing rights attestation naming exactly this
   release's `data_license` (422 `rights_basis_missing` /
   `rights_basis_incompatible`), and publishing re-checks the selections *and*
-  every unselected candidate the release ships (`candidate_rights_basis_*`).
+  every unselected scientific candidate the release ships (`candidate_rights_basis_*`).
   Deposits made with the upload's `rights` fragment are attested by the
   depositor automatically; for anything older, a curator records the basis
   with `POST /api/v1/submissions/{submission_ref}/rights-attestations` (`operator_own_data`
@@ -42,6 +42,11 @@ You need:
   both licenses: every record line states its own, the manifest carries the
   ORCA notice once and counts records per license, and already published
   releases still verify;
+- **A release holds only scientific records.** A record whose stored evidence basis is not calculations with output
+  files (a reference-tier record) cannot be selected: 422 `release_selection_reference_tier`, at selection, at
+  supersession and again at publish, which names the selection and the record. It is not a candidate either:
+  `candidate_records.ndjson` and `review_history.ndjson` leave it out, and the manifest counts the ones the release's
+  subjects hold under `reference_tier`;
 - a citation string;
 - a maintainer contact address that will still work in five years;
 - records actually in `approved` review state. This is **enforced**: a
@@ -263,6 +268,7 @@ curl -s https://<host>/api/v1/scientific/releases/2026.07.0/manifest \
          problems: .verification.problems,
          sha: .manifest.content_sha256,
          versions: .manifest.versions,
+         reference_tier: .manifest.document.reference_tier,
          artifacts: [.manifest.artifacts[] | {path, sha256, byte_count, record_count}]}'
 ```
 
@@ -456,8 +462,8 @@ In a paper:
 
 > Thermochemical and kinetic parameters were taken from TCKDB dataset release
 > **2026.07.0** (manifest SHA-256 `abc123…`, DOI `10.5281/zenodo.XXXXXXX`),
-> curated under policy `tckdb-benchmark` v1.0. The full candidate set and
-> review history behind every selected value are distributed with the release.
+> curated under policy `tckdb-benchmark` v1.0. Every scientific candidate and
+> the review history behind every selected value are distributed with the release.
 
 Cite the **software** separately using [`CITATION.cff`](../../../CITATION.cff).
 
@@ -470,7 +476,9 @@ curl -s https://<host>/api/v1/scientific/releases/<tag>/manifest | jq '.manifest
 Gives the Alembic revision and package versions the numbers were produced
 under. Then fetch `selected_records.ndjson` for the values, and
 `candidate_records.ndjson` + `review_history.ndjson` to see everything that was
-*not* selected and why the selected record was trusted. Disagreeing with a
+*not* selected and why the selected record was trusted. `reference_tier.not_shown` in the manifest document is how many
+reference-tier records the released subjects hold that the release leaves out; a release frozen under an earlier format
+has no such block. Disagreeing with a
 TCKDB recommendation should require no privileged access.
 
 ## 10. Known operational boundaries

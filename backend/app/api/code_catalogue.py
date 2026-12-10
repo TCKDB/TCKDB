@@ -1056,8 +1056,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
             shape=Shape.relationship,
             note=(
                 "Raised at publish over the records the release would ship "
-                "beside its selections -- every candidate for a covered "
-                "subject -- so a curator can tell a record they chose from "
+                "beside its selections -- every scientific candidate for a "
+                "covered subject -- so a curator can tell a record they chose from "
                 "one they did not. The sibling without the candidate_ prefix "
                 "is the same test on the standing selections."
             )),
@@ -2505,6 +2505,14 @@ CATALOGUE: tuple[ApiCode, ...] = (
             )),
     ApiCode("release_scoping_not_implemented", 422, Surface.message_prefix,
             "backend/app/services/scientific_read/profile.py"),
+    ApiCode("release_selection_reference_tier", 422, Surface.message_prefix,
+            "backend/app/services/release/curation.py",
+            note=(
+                "Raised at selection, at supersession and at publish when the record is reference tier (its stored "
+                "evidence basis is not a scientific one). It runs before the approval check, so a reference-tier "
+                "record is refused under this code and not as record_not_approved. At publish it names the "
+                "selection and the record. Select a scientific candidate."
+            )),
     ApiCode("release_selects_nothing", 422, Surface.message_prefix,
             "backend/app/services/release/manifest.py"),
     ApiCode("release_tag_taken", 409, Surface.message_prefix,

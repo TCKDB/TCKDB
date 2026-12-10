@@ -63,8 +63,8 @@ Three things are deliberately absent:
 | Status, badge and query words | 122 | 28 enums, declared in `backend/app/glossary/declarations.py` |
 | Identifier prefixes | 46 | `backend/app/services/public_refs.py` |
 | Trust check names | 173 | `backend/app/services/trust/rubrics.py` |
-| Refusal codes a caller can receive | 448 | `backend/app/api/code_catalogue.py` |
-| **total** | **789** | |
+| Refusal codes a caller can receive | 449 | `backend/app/api/code_catalogue.py` |
+| **total** | **790** | |
 
 ## How a record is named
 
@@ -847,7 +847,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `network_export_body_too_large` | a relationship — read `context` |
 | `request_body_too_large` | a relationship — read `context` |
 
-### HTTP 422 (349 codes)
+### HTTP 422 (350 codes)
 
 | Code | Names |
 | --- | --- |
@@ -1077,6 +1077,7 @@ There is deliberately no definition column: the refusal already sent you a sente
 | `relative_conformer_energy_scope_owner_mismatch` | a relationship — read `context` |
 | `relative_conformer_energy_unsupported` | a relationship — read `context` |
 | `release_scoping_not_implemented` | a thing |
+| `release_selection_reference_tier` | a thing |
 | `release_selects_nothing` | a thing |
 | `rights_basis_incompatible` | a relationship — read `context` |
 | `rights_basis_missing` | a relationship — read `context` |

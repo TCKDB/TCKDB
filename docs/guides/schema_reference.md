@@ -226,6 +226,7 @@ the gap.
 | `curation_policy_criteria_json` | JSONB | no | {}'::jsonb | — | — | not documented |
 | `contract_json` | JSONB | no | — | — | — | not documented |
 | `rights_summary_json` | JSONB | yes | — | — | — | not documented |
+| `reference_tier_json` | JSONB | yes | — | — | — | not documented |
 | `document_json` | JSONB | no | — | — | — | not documented |
 | `content_sha256` | VARCHAR(64) | no | — | — | — | not documented |
 | `selected_record_count` | BIGINT | no | — | — | — | not documented |
