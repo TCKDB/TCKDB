@@ -58,9 +58,10 @@ else:
     ReferenceSpeciesNameMatch = reference_item_model(SpeciesNameMatch, entry=True)
 
 REFERENCE_NAME_ENTRIES_DESCRIPTION = (
-    "Present only with include_reference=true: the species whose only entries are reference-only (request.reference_tier "
+    "Present only with include_reference=true: the species with at least one reference-only entry (request.reference_tier "
     "counts those entries, not these species), found by the same query in the same order, never merged into matches. "
-    "Unpaged: at most limit rows, with reference_truncated."
+    "A species with both a listed and a reference-only entry is in matches and here. Unpaged: at most limit rows, with "
+    "reference_truncated."
 )
 
 
