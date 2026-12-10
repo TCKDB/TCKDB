@@ -1158,7 +1158,7 @@ def _sources_conflict(
     named = ", ".join(f"{s['record_type']} ({s['role']}, {s['review_status']})" for s in sources)
     return RecordReviewConflict(
         f"required_sources_not_approved: this record rests on records that are not approved: {named}; "
-        "approve them first.",
+        "approve them first, or leave this record unapproved if a source cannot be approved.",
         context=context,
     )
 
@@ -1221,10 +1221,16 @@ def split_sources_unapproved_targets(
         return targets, []
     described = describe_sources(session, open_sources)
     refs = resolve_record_public_refs(session, list(open_sources))
+    derived: dict[_RecordKey, Evidence] = {}
+    for record_type in {key[0] for key in open_sources if key not in reviews}:
+        ids = {key[1] for key in open_sources if key[0] is record_type and key not in reviews}
+        for record_id, evidence in derive_evidence(session, record_type, ids).items():
+            derived[(record_type, record_id)] = evidence
     refused: dict[_RecordKey, dict[str, Any]] = {}
     for key in open_sources:
         review = reviews.get(key)
-        entry = unapprovable_entry(key[0], refs.get(key), review.evidence_basis if review else None, ())
+        basis = review.evidence_basis if review else derived.get(key, Evidence(EvidenceBasis.none)).basis
+        entry = unapprovable_entry(key[0], refs.get(key), basis, ())
         entry["required_sources"] = described[key]
         refused[key] = entry
     approvable = [t for t in targets if (t.record_type, t.record_id) not in refused]
@@ -1692,7 +1698,7 @@ def bulk_set_record_review_status(
     An approval approves the sources of a record before the record, whatever the order of ``targets``. A
     product target whose required sources are neither approved nor approved in the call is left as it is: it is
     appended to ``refused_out`` (see :func:`split_sources_unapproved_targets`), and the call raises
-    ``required_sources_not_approved`` instead, before it writes anything, when ``refused_out`` is not given.
+    ``required_sources_not_approved`` instead, when ``refused_out`` is not given.
     The rows returned are those of the targets that were not refused, in the order of ``targets``.
     """
     targets = list(targets)
@@ -1710,21 +1716,25 @@ def bulk_set_record_review_status(
             by_type.setdefault(record_type, set()).add(record_id)
         # One derivation per record type for the batch; a record without a review row is derived when its row is made.
         recheck_records(session, by_type)
-        targets, refused = split_sources_unapproved_targets(session, targets)
-        if refused:
-            if refused_out is None:
-                first = refused[0]
-                raise _sources_conflict(
-                    SubmissionRecordType(first["record_type"]), first.get("record_ref"), first["required_sources"]
-                )
+        approvable, refused = split_sources_unapproved_targets(session, targets)
+        if refused_out is None:
+            # The approval of each refused target judges it, so its other refusals come first.
+            judged_alone = {(target.record_type, target.record_id) for target in targets} - {
+                (target.record_type, target.record_id) for target in approvable
+            }
+        else:
+            judged_alone = set()
+            targets = approvable
             refused_out.extend(refused)
         keys = [(target.record_type, target.record_id) for target in targets]
         already_approved = approved_among(session, keys)
-        # A source is approved before the record resting on it; a record before another on one chain is approved
-        # first, so the later one replaces it.
+        # A target judged alone goes first, so its refusal is raised before anything is written. A source is
+        # approved before the record resting on it; a record before another on one chain is approved first, so the
+        # later one replaces it.
         order = sorted(
             range(len(targets)),
             key=lambda index: (
+                keys[index] not in judged_alone,
                 DEPENDENCY_RANK[keys[index][0]],
                 len(chains.predecessors(keys[index])),
                 len(chains.replaced.get(keys[index], [])),
@@ -1733,6 +1743,7 @@ def bulk_set_record_review_status(
     else:
         lock_reviews(session, keys)
         order = list(range(len(targets)))
+        judged_alone = set()
 
     out: dict[int, RecordReview] = {}
     for index in order:
@@ -1749,7 +1760,7 @@ def bulk_set_record_review_status(
             basis_rechecked=status is RecordReviewStatus.approved,
             chains=chains,
             reviews_locked=True,
-            sources_checked=True,
+            sources_checked=(target.record_type, target.record_id) not in judged_alone,
         )
     if chains is not None:
         _deprecate_replaced(session, [key for key in keys if key not in already_approved], chains, actor)

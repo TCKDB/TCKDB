@@ -2,7 +2,7 @@
 
 A thermo, statmech, kinetics, transport or network solve record is approved only
 while every source it rests on is approved. :data:`SOURCE_EDGES` is the one table
-of those sources: each edge names the product record type, the source record
+of the sources that gate or are shown: each edge names the product record type, the source record
 type, the columns that join them and, for a link carrying a role, the roles that
 gate. A source is ``required`` (an approval waits for it) or an ``identity``
 (shown, never gating).
@@ -11,7 +11,11 @@ Required sources are the calculations a record cites in a role the trust rubric
 or the evidence basis reads, a statmech it cites, the transition-state entry it
 is of, and, for a kinetics record bridged to a network fit, the solve behind the
 fit. The inputs of a composite calculation do not gate, and neither do the
-``imported`` links of a thermo or statmech record.
+``imported`` links of a thermo or statmech record. A network solve's cited
+transport records and the high-pressure kinetics of its channel treatments are
+inputs to it and do not gate either. A source that can never be approved, such
+as a reference-only statmech or a reported network solve, leaves the record
+resting on it unapproved.
 
 :func:`required_sources` reads every edge of a batch in one statement.
 :data:`DEPENDENCY_RANK` orders the types so that a source is approved before the

@@ -266,7 +266,9 @@ echoed in the response's `request` block.
   and `deprecated` are withheld. A statmech, thermo, kinetics, transport
   or network solve record is approved only while the calculations,
   statmech and transition-state entry it rests on are approved, so a record
-  approved from now on rests on approved evidence. A record approved
+  approved from now on rests on approved evidence. A record resting on a
+  source that can never be approved, such as a reference-only statmech or a
+  reported network solve, stays unapproved. A record approved
   earlier, or whose source was reopened since, can still rest on
   unreviewed evidence, and `curated` shows you that rather than hiding it. It reports
   `profile_recommendation: approved_floor_only`: the floor was applied to

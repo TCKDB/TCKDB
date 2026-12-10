@@ -7,7 +7,7 @@ import pytest
 from app.api.errors import RecordReviewConflict
 from app.db.models.app_user import AppUser
 from app.db.models.common import RecordReviewStatus
-from app.services.record_review import RecordRef, bulk_set_record_review_status
+from app.services.record_review import RecordRef, bulk_set_record_review_status, split_sources_unapproved_targets
 from tests._approval_sources_world import (
     T,
     approval_order,
@@ -17,6 +17,7 @@ from tests._approval_sources_world import (
     review_status,
 )
 from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.scientific_read._factories import make_statmech, make_thermo_scalar, set_review
 
 
@@ -137,3 +138,15 @@ def test_basis_refusal_still_raises(db_session, _api_curator_user) -> None:
 
     with pytest.raises(RecordReviewConflict, match="reference_record_not_approvable"):
         _bulk(db_session, _api_curator_user, [(T.thermo, thermo.id)], refused_out=[])
+
+
+def test_a_refused_record_with_no_review_row_still_names_its_derived_basis(db_session) -> None:
+    thermo = bare_factory(make_thermo_scalar)(db_session, species_entry=entry(db_session))
+    back_with_outputs(db_session, T.thermo, thermo.id)
+    approve_calculations(db_session, T.thermo, thermo.id, leave_roles=frozenset({"freq"}))
+    assert review_status(db_session, T.thermo, thermo.id) is None
+
+    approvable, refused = split_sources_unapproved_targets(db_session, [RecordRef(T.thermo, thermo.id)])
+
+    assert approvable == []
+    assert [entry_["evidence_basis"] for entry_ in refused] == ["calculations_with_outputs"]
