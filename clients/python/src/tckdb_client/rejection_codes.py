@@ -365,6 +365,7 @@ class RejectionCode(str, Enum):
     RELEASE_SELECTS_NOTHING = "release_selects_nothing"
     RELEASE_TAG_TAKEN = "release_tag_taken"
     REQUEST_BODY_TOO_LARGE = "request_body_too_large"
+    REQUIRED_SOURCES_NOT_APPROVED = "required_sources_not_approved"
     RIGHTS_ATTESTATION_NOT_DEPOSITOR = "rights_attestation_not_depositor"
     RIGHTS_ATTESTATION_REQUIRES_CURATOR = "rights_attestation_requires_curator"
     RIGHTS_BASIS_INCOMPATIBLE = "rights_basis_incompatible"
@@ -932,6 +933,7 @@ CONFLICT_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.RELEASE_NOT_DRAFT,
         RejectionCode.RELEASE_NOT_PUBLISHED,
         RejectionCode.RELEASE_TAG_TAKEN,
+        RejectionCode.REQUIRED_SOURCES_NOT_APPROVED,
         RejectionCode.SELECTION_ALREADY_STANDS,
         RejectionCode.SELECTION_ALREADY_SUPERSEDED,
         RejectionCode.SPECIES_NAME_DUPLICATE,
@@ -1242,6 +1244,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.RELEASE_SELECTS_NOTHING: frozenset({422}),
     RejectionCode.RELEASE_TAG_TAKEN: frozenset({409}),
     RejectionCode.REQUEST_BODY_TOO_LARGE: frozenset({413}),
+    RejectionCode.REQUIRED_SOURCES_NOT_APPROVED: frozenset({409}),
     RejectionCode.RIGHTS_ATTESTATION_NOT_DEPOSITOR: frozenset({403}),
     RejectionCode.RIGHTS_ATTESTATION_REQUIRES_CURATOR: frozenset({403}),
     RejectionCode.RIGHTS_BASIS_INCOMPATIBLE: frozenset({422}),

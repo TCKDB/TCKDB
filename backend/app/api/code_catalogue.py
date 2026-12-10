@@ -3098,6 +3098,32 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "return it: it leaves such a record as it is and lists it "
                 "in skipped_records with reason evidence_gaps_open."
             )),
+    ApiCode("required_sources_not_approved", 409, Surface.message_prefix,
+            "backend/app/services/record_review.py",
+            shape=Shape.relationship,
+            note=(
+                "PATCH /record-reviews moving a statmech, thermo, kinetics, "
+                "transport or network solve record to approved is refused "
+                "unless every source it rests on is approved at that moment: "
+                "a calculation it cites "
+                "in a role its evidence reads, a statmech it cites, its "
+                "transition-state entry, for a network solve the "
+                "high-pressure-limit kinetics its channel treatments cite, or, "
+                "for a kinetics record fitted from a network solve, that solve. "
+                "Identities (species entry, conformer group, reaction entry, "
+                "network, a solve's cited transport records) never gate. A "
+                "record that is approved already is not asked again, whatever "
+                "became of its sources. The "
+                "context carries record_type, record_ref and "
+                "required_sources, each source as record_type, record_ref, "
+                "role and review_status. Approve the sources, then the "
+                "record; a source that can never be approved (a "
+                "reference-only statmech, a reported network solve) leaves "
+                "the record unapproved. POST /submissions/{id}/approve does not return it: "
+                "it approves sources before the records resting on them and "
+                "lists a record whose sources stay open in skipped_records "
+                "with reason required_sources_not_approved."
+            )),
     ApiCode("submission_has_no_approvable_record", 409, Surface.message_prefix,
             "backend/app/services/submission.py",
             shape=Shape.relationship,

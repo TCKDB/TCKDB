@@ -38,7 +38,7 @@ from app.services.record_review import (
 )
 from app.services.submission import approve_submission
 from tests._approval_sample import check_required_records
-from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs
 from tests.services.scientific_read._factories import bare as bare_factory
 from tests.services.scientific_read._factories import (
     make_species,
@@ -607,6 +607,7 @@ class TestSelfApprovalRule:
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
         back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
+        approve_required_sources(db_session, SubmissionRecordType.thermo, thermo.id)
         ensure_record_review(
             db_session,
             record_type=SubmissionRecordType.thermo,
@@ -627,6 +628,7 @@ class TestSelfApprovalRule:
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
         back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
+        approve_required_sources(db_session, SubmissionRecordType.thermo, thermo.id)
         thermo.created_by = owner.id
         db_session.flush()
         self._deposit(db_session, owner, SubmissionRecordType.thermo, thermo.id)
@@ -646,6 +648,7 @@ class TestSelfApprovalRule:
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
         back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
+        approve_required_sources(db_session, SubmissionRecordType.thermo, thermo.id)
         thermo.created_by = depositor_a.id
         db_session.flush()
         self._deposit(db_session, depositor_a, SubmissionRecordType.thermo, thermo.id)
@@ -673,6 +676,7 @@ class TestSelfApprovalRule:
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
         back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
+        approve_required_sources(db_session, SubmissionRecordType.thermo, thermo.id)
         thermo.created_by = depositor.id
         db_session.flush()
         with pytest.raises(RecordSelfApprovalForbidden):
@@ -705,6 +709,7 @@ class TestSelfApprovalRule:
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
         back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
+        approve_required_sources(db_session, SubmissionRecordType.thermo, thermo.id)
         sub = self._deposit(db_session, other, SubmissionRecordType.thermo, thermo.id)
         self._deposit(db_session, first, SubmissionRecordType.thermo, thermo.id)
         check_required_records(db_session, sub.id, _user(db_session, "p2b_checker", AppUserRole.curator))
@@ -742,6 +747,7 @@ class TestSelfApprovalRule:
         _species, entry = self._entry(db_session)
         thermo = make_thermo_scalar(db_session, species_entry=entry)
         back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
+        approve_required_sources(db_session, SubmissionRecordType.thermo, thermo.id)
         sub = self._deposit(db_session, depositor, SubmissionRecordType.thermo, thermo.id)
         self._approve(db_session, approver, SubmissionRecordType.thermo, thermo.id)
         # The single-record route still refuses the depositor re-approving...

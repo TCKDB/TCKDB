@@ -329,13 +329,6 @@ _THERMO_STRONG_SOURCE_ROLES: frozenset[ThermoCalculationRole] = frozenset(
     }
 )
 
-_THERMO_REQUIRED_SOURCE_ROLES: frozenset[ThermoCalculationRole] = frozenset(
-    {
-        ThermoCalculationRole.opt,
-        ThermoCalculationRole.freq,
-    }
-)
-
 _NASA_COEFFICIENT_FIELDS: tuple[str, ...] = (
     "a1",
     "a2",
@@ -1102,13 +1095,6 @@ _STATMECH_STRONG_SOURCE_ROLES: frozenset[StatmechCalculationRole] = frozenset(
         StatmechCalculationRole.opt,
         StatmechCalculationRole.freq,
         StatmechCalculationRole.scan,
-    }
-)
-
-_STATMECH_REQUIRED_SOURCE_ROLES: frozenset[StatmechCalculationRole] = frozenset(
-    {
-        StatmechCalculationRole.opt,
-        StatmechCalculationRole.freq,
     }
 )
 

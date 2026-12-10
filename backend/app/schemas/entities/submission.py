@@ -95,13 +95,24 @@ class SubmissionSkippedRecordRead(BaseModel):
     reason: Literal["in_use_by_other_records"]
 
 
+class SubmissionRequiredSourceRead(BaseModel):
+    """A record that another record rests on and that is not approved, named by public ref."""
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+    role: str
+    review_status: RecordReviewStatus
+
+
 class SubmissionUnapprovedRecordRead(BaseModel):
     """A linked record an approval left as it was, named by public ref.
 
     ``evidence_basis`` says how far deposited calculations back the record;
     only ``calculations_with_outputs`` can be approved. ``evidence_gaps`` names
     the fields the record leaves unstated that approval needs; ``reason`` is
-    ``evidence_gaps_open`` when the record is backed and has one.
+    ``evidence_gaps_open`` when the record is backed and has one, and
+    ``required_sources_not_approved`` when a source it rests on is neither
+    approved nor approved by this approval: ``required_sources`` names each.
     ``superseded_record_refs`` names the approved records of a superseded
     submission this record would have replaced. They stay approved until it is.
     """
@@ -110,8 +121,9 @@ class SubmissionUnapprovedRecordRead(BaseModel):
     record_ref: str | None = None
     evidence_basis: EvidenceBasis
     evidence_gaps: list[EvidenceGap] = Field(default_factory=list)
-    reason: Literal["evidence_basis_not_approvable", "evidence_gaps_open"]
+    reason: Literal["evidence_basis_not_approvable", "evidence_gaps_open", "required_sources_not_approved"]
     superseded_record_refs: list[str] = Field(default_factory=list)
+    required_sources: list[SubmissionRequiredSourceRead] = Field(default_factory=list)
 
 
 class SubmissionKeptRecordRead(BaseModel):
@@ -170,7 +182,8 @@ class SubmissionApproveRead(SubmissionRead):
 
     ``skipped_records`` lists each linked statmech, thermo, kinetics, transport
     or network solve record that is not backed by calculations with output
-    files for every required role; its review status is unchanged.
+    files for every required role, or that rests on a record neither approved
+    nor approved by this approval; its review status is unchanged.
     ``approved_record_count`` is the number of linked records this approval
     moved to ``approved``. It is 0 when every record that could be approved
     already was, such as a submission of one approved species entry and an

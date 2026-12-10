@@ -49,7 +49,12 @@ from app.services.release.curation import (
     withdraw_selection,
 )
 from tests.services.release._attest import attest_thermo
-from tests.services.scientific_read._backing import back_with_outputs, stamped_basis
+from tests.services.scientific_read._backing import (
+    approve_in_the_database,
+    approve_required_sources,
+    back_with_outputs,
+    stamped_basis,
+)
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_dependency,
@@ -182,6 +187,7 @@ def released_thermo(db_session, curator):
     )
     db_session.flush()
     assert stamped_basis(db_session, SubmissionRecordType.thermo, thermo.id) is EvidenceBasis.calculations_with_outputs
+    approve_required_sources(db_session, SubmissionRecordType.thermo, thermo.id)
     set_record_review_status(
         db_session,
         record_type=SubmissionRecordType.thermo,
@@ -759,15 +765,9 @@ def released_without_artifacts(db_session, curator):
         )
     )
     back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
-    set_record_review_status(
-        db_session,
-        record_type=SubmissionRecordType.thermo,
-        record_id=thermo.id,
-        status=RecordReviewStatus.approved,
-        actor=curator,
-        note="approved for the empty-evidence fixture",
-    )
-    # Approval needs the logs; the release is cut after they are gone.
+    approve_in_the_database(db_session, SubmissionRecordType.thermo, thermo.id, curator)
+    # Approval needs the logs; the release is cut after they are gone. An approved calculation's artifacts are
+    # guarded, so its sources stay unapproved.
     db_session.execute(
         text(
             "DELETE FROM calculation_artifact WHERE calculation_id IN "
