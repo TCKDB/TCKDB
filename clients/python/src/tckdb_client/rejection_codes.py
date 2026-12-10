@@ -181,6 +181,7 @@ class RejectionCode(str, Enum):
     EXPORT_ENERGY_UNIT_UNKNOWN = "export_energy_unit_unknown"
     EXPORT_NO_REACTION_DIRECTION = "export_no_reaction_direction"
     EXPORT_NO_SPECIES_ENTRY = "export_no_species_entry"
+    EXPORT_REF_REFERENCE_TIER = "export_ref_reference_tier"
     EXPORT_REF_UNMATCHED = "export_ref_unmatched"
     EXPORT_SEED_EMPTY = "export_seed_empty"
     EXPORT_SEED_UNRESOLVED = "export_seed_unresolved"
@@ -619,6 +620,7 @@ VALIDATION_REJECTION_CODES: frozenset[RejectionCode] = frozenset(
         RejectionCode.EXPORT_ENERGY_UNIT_UNKNOWN,
         RejectionCode.EXPORT_NO_REACTION_DIRECTION,
         RejectionCode.EXPORT_NO_SPECIES_ENTRY,
+        RejectionCode.EXPORT_REF_REFERENCE_TIER,
         RejectionCode.EXPORT_REF_UNMATCHED,
         RejectionCode.EXPORT_SEED_EMPTY,
         RejectionCode.EXPORT_SEED_UNRESOLVED,
@@ -1054,6 +1056,7 @@ REJECTION_STATUSES: dict[RejectionCode, frozenset[int]] = {
     RejectionCode.EXPORT_ENERGY_UNIT_UNKNOWN: frozenset({422}),
     RejectionCode.EXPORT_NO_REACTION_DIRECTION: frozenset({422}),
     RejectionCode.EXPORT_NO_SPECIES_ENTRY: frozenset({422}),
+    RejectionCode.EXPORT_REF_REFERENCE_TIER: frozenset({422}),
     RejectionCode.EXPORT_REF_UNMATCHED: frozenset({422}),
     RejectionCode.EXPORT_SEED_EMPTY: frozenset({422}),
     RejectionCode.EXPORT_SEED_UNRESOLVED: frozenset({422}),

@@ -1732,7 +1732,6 @@ class NetworkSelectedKineticsExportRequest(TypedDict, total=False):
     allow_administrative_choice: bool
     energy_units: Literal["cal/mol", "kcal/mol", "j/mol", "kj/mol", "k"]
     naming_policy: Literal["formula", "public_ref"]
-    include_reported: bool
 
 
 class NetworkSelectedKineticsExport(TypedDict):
@@ -1752,6 +1751,7 @@ class NetworkSelectedKineticsExport(TypedDict):
     members: list[JSONDict]
     files: dict[str, str] | None
     equation_collisions: list[JSONDict]
+    reference_tier: JSONDict
 
 
 class ObservationRecord(TypedDict, total=False):

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.257.0
+
+`RejectionCode` gains `EXPORT_REF_REFERENCE_TIER`. `export_selected_network_kinetics` no longer takes `include_reported` (the server refuses the key) and `NetworkSelectedKineticsExport` gains `reference_tier`. `NetworkSelectedKineticsExportRequest` has no `include_reported`.
+
 ## 0.256.0
 
 `browse_species` and `iter_species_browse` take `include_without_data`. The browse response gains `request.without_data`, the count of entries with no data that the listing leaves out.
