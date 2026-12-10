@@ -58,6 +58,12 @@ def statement_timeout_connect_args(timeout_ms: int | None) -> dict[str, str]:
     return {"options": f"-c statement_timeout={int(timeout_ms)}"}
 
 
+#: Startup option that turns PostgreSQL JIT compilation off. Requests run many
+#: small statements, and a recursive CTE's cost estimate passes
+#: ``jit_above_cost`` whatever its size, so JIT spent seconds compiling
+#: statements that run in milliseconds.
+JIT_OFF_OPTION = "-c jit=off"
+
 #: "Use ``settings.db_statement_timeout_ms``" -- distinct from ``None``/``0``,
 #: which mean "no timeout" when passed explicitly.
 _FROM_SETTINGS: Any = object()
@@ -72,6 +78,9 @@ def create_app_engine(url: str, *, statement_timeout_ms: Any = _FROM_SETTINGS, *
     harness's engine and anything derived from either therefore share one
     mechanism (see :func:`_derive_stamp_engine`).
 
+    Every connection also runs with JIT off (:data:`JIT_OFF_OPTION`), by the
+    same startup-option mechanism.
+
     Deliberately *not* used by ``alembic/env.py``, which builds its own
     engine and gets no timeout: a migration can legitimately run one
     statement (an index build, a backfill ``UPDATE``) for far longer than a
@@ -80,7 +89,9 @@ def create_app_engine(url: str, *, statement_timeout_ms: Any = _FROM_SETTINGS, *
     if statement_timeout_ms is _FROM_SETTINGS:
         statement_timeout_ms = settings.db_statement_timeout_ms
     connect_args = dict(kwargs.pop("connect_args", None) or {})
-    for key, value in statement_timeout_connect_args(statement_timeout_ms).items():
+    startup = {**statement_timeout_connect_args(statement_timeout_ms)}
+    startup["options"] = f"{startup['options']} {JIT_OFF_OPTION}" if "options" in startup else JIT_OFF_OPTION
+    for key, value in startup.items():
         # An ``options`` string the caller already passed is extended, not lost.
         connect_args[key] = f"{connect_args[key]} {value}" if key in connect_args else value
     kwargs.setdefault("pool_pre_ping", True)

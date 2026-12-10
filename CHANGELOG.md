@@ -25,6 +25,11 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: database connections run without JIT compilation (Unreleased)
+
+- Every application database connection starts with PostgreSQL JIT off. The licence walk on product, calculation, geometry and conformer reads was JIT-compiled on every request, adding about three seconds to each read on a small server for a statement that runs in milliseconds.
+- No migration and no new environment variable.
+
 ## Backend: licence on calculation, geometry and conformer reads; per-record map in mechanism packages (Unreleased)
 
 - A product whose own software release is ORCA (thermo, statmech, kinetics, transport, network solve) reads `CC-BY-NC-4.0`, with or without a source calculation. The program a record, or any product its evidence reaches, ran in counts alongside its calculations.
