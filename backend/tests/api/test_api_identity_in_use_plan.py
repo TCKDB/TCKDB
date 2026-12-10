@@ -1,14 +1,15 @@
 """The statements ``identity_records_in_use`` issues read the indexes of the columns they filter.
 
 The statements are captured as the lookup issues them, on a world with a thermo deposit and a kinetics deposit. The
-tables are analyzed, their size estimate is raised to a realistic one, and the statements are planned with
+size estimate of the tables is raised to a realistic one, and the statements are planned with
 ``EXPLAIN (FORMAT JSON)`` and sequential scans disabled. For each (table, column) in ``INDEXED`` the test requires:
 
 * an index on the table leads with the column (catalog);
 * some plan node reads such an index on that table with the column in its ``Index Cond`` (an Index Scan, an Index Only
   Scan, or the Bitmap Index Scan under a Bitmap Heap Scan).
 
-No index is named: which one the planner picks varies with statistics. Companion tests show each check goes red: the
+No index is named: which one the planner picks varies with statistics. The size estimate is written to ``pg_class``
+(rolled back with the test), so the test needs a superuser connection. Companion tests show each check goes red: the
 column rewritten to ``(column + 0)`` in the captured statements, and the leading index dropped.
 """
 
@@ -62,9 +63,8 @@ def _lookup_statements(db_session, submission_ids: list[int]) -> list[tuple[str,
 
 
 def _pin_statistics(connection) -> None:
-    """Plan against analyzed tables of a size where an equality condition beats a full primary-key scan."""
+    """Plan as if the tables were large enough for an equality condition to beat a full primary-key scan."""
     tables = sorted({table for table, _ in INDEXED})
-    connection.execute(text("ANALYZE " + ", ".join(tables)))
     connection.execute(
         text(
             "UPDATE pg_class SET reltuples = 1000000, relpages = 1 WHERE oid = ANY(SELECT to_regclass(t) FROM unnest(CAST(:tables AS text[])) AS t)"
