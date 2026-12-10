@@ -2082,7 +2082,8 @@ def stamped_scientific(db_session):
     For a test that attaches its own evidence and reads it through the API: what it asserts is about that evidence, so
     the records must not be left out as reference tier, and adding calculations would change what it counts. It stamps
     each review row as it is written (and writes the not-reviewed row a product record built without one lacks), so it
-    adds no statement of its own. A test of the tier itself does not use it.
+    adds no statement of its own. A test of the tier itself does not use it. A ``reported`` network solve is not stamped: it
+    keeps the basis ``derive_basis`` gives it, which is reference tier.
 
     The stored basis then differs from what ``derive_basis`` returns for these records (they have no output logs), a state
     the deposit writer never produces. Without it 30 of its former 32 users fail on records the wall leaves out, so a
@@ -2092,7 +2093,7 @@ def stamped_scientific(db_session):
 
     from sqlalchemy import event
 
-    from app.db.models.common import EvidenceBasis, RecordReviewStatus, SubmissionRecordType
+    from app.db.models.common import EvidenceBasis, NetworkSolveKind, RecordReviewStatus, SubmissionRecordType
     from app.db.models.kinetics import Kinetics
     from app.db.models.network_pdep import NetworkSolve
     from app.db.models.record_review import RecordReview
@@ -2110,12 +2111,19 @@ def stamped_scientific(db_session):
     }
     inserted: list = []
 
+    def reported(session, obj) -> bool:
+        if obj.record_type is not SubmissionRecordType.network_solve or obj.record_id is None:
+            return False
+        solve = session.get(NetworkSolve, obj.record_id)
+        return solve is not None and solve.kind is NetworkSolveKind.reported
+
     def stamp(session, _context, _instances):
         for obj in [*session.new, *session.dirty]:
             if (
                 isinstance(obj, RecordReview)
                 and obj.record_type in PRODUCT_RECORD_TYPES
                 and obj.evidence_basis is not EvidenceBasis.calculations_with_outputs
+                and not reported(session, obj)
             ):
                 obj.evidence_basis = EvidenceBasis.calculations_with_outputs
         inserted.extend(obj for obj in session.new if type(obj) in record_types)
@@ -2123,12 +2131,13 @@ def stamped_scientific(db_session):
     def write_missing_reviews(session, _context):
         pending, inserted[:] = list(inserted), []
         for obj in pending:
+            is_reported = isinstance(obj, NetworkSolve) and obj.kind is NetworkSolveKind.reported
             session.add(
                 RecordReview(
                     record_type=record_types[type(obj)],
                     record_id=obj.id,
                     status=RecordReviewStatus.not_reviewed,
-                    evidence_basis=EvidenceBasis.calculations_with_outputs,
+                    evidence_basis=EvidenceBasis.none if is_reported else EvidenceBasis.calculations_with_outputs,
                     evidence_gaps=[],
                     basis_checked_at=datetime.now(timezone.utc),
                 )

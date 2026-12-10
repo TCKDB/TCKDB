@@ -391,8 +391,8 @@ def test_evidence_is_reported_as_declared_or_unavailable_and_never_as_verified(d
     assert set(a.evidence.values()) <= {"declared", "unavailable"}  # verified needs a verification not made here
 
 
-def test_a_reported_solve_needs_no_computed_inputs_to_be_assessed(db_session, world):
-    """No state energies, barriers or transition-state evidence are fabricated or demanded of a literature solve."""
+def test_a_reported_solve_is_never_assessed(db_session, world):
+    """A literature solve is reference tier: it is left out and counted, not assessed."""
     from app.db.models.common import NetworkSolveKind
 
     solve = add_solve(
@@ -402,6 +402,7 @@ def test_a_reported_solve_needs_no_computed_inputs_to_be_assessed(db_session, wo
         kind=NetworkSolveKind.reported,
         review=RecordReviewStatus.under_review,
     )
-    a = only(assess(db_session, channel_request(world)))
-    assert a.physically_eligible and a.solve_ref == solve.public_ref
+    result = assess(db_session, channel_request(world))
+    assert result.determination_assessments == ()
+    assert result.reference_not_shown == 1
     assert solve.state_energies == [] and solve.channel_barriers == [] and solve.source_calculations == []
