@@ -600,6 +600,28 @@ def licenses_for_seed(
     return record_licenses(session, roots)
 
 
+def streamed_roots(
+    session: Session,
+    roots: Collection[tuple[str, int]],
+    *,
+    min_review_status: RecordReviewStatus | None,
+    profile: ResolvedReadProfile | None,
+) -> list[tuple[str, int]]:
+    """The ``roots`` an export writes: those whose review status passes :func:`select_candidate_ids`' rule.
+
+    Reads the badges of each record type in one query.
+    """
+    visible = _export_visible_statuses(min_review_status, profile)
+    by_type: dict[str, list[int]] = {}
+    for kind, record_id in roots:
+        by_type.setdefault(kind, []).append(record_id)
+    kept: list[tuple[str, int]] = []
+    for kind, ids in by_type.items():
+        badges = fetch_review_badges(session, record_type=SubmissionRecordType(kind), record_ids=ids)
+        kept += [(kind, i) for i in ids if badges[i].status in visible]
+    return kept
+
+
 def attach_licenses(
     lookup: dict[tuple[str, int], RecordLicense],
     species_records: Collection[SpeciesExportRecord],
@@ -849,6 +871,23 @@ def _closure_species_entry_ids(
 # ---------------------------------------------------------------------------
 
 
+def _export_visible_statuses(
+    min_review_status: RecordReviewStatus | None, profile: ResolvedReadProfile | None
+) -> set[RecordReviewStatus]:
+    """The review statuses an export writes: the request's floor, narrowed by the read profile.
+
+    The floor is applied from the explicit ``profile`` as well, so a stream consumed after the request context is gone
+    still selects only what the profile shows (``visible_statuses`` reads the context variable).
+    """
+    visible = visible_statuses(
+        min_review_status=min_review_status,
+        include_rejected=False,
+        include_deprecated=False,
+    )
+    floor_profile = profile if profile is not None else current_read_profile()
+    return {s for s in visible if not status_hidden_under_profile(s, profile=floor_profile)}
+
+
 def select_candidate_ids(
     session: Session,
     *,
@@ -880,15 +919,7 @@ def select_candidate_ids(
     badges = fetch_review_badges(
         session, record_type=record_type, record_ids=ids
     )
-    visible = visible_statuses(
-        min_review_status=min_review_status,
-        include_rejected=False,
-        include_deprecated=False,
-    )
-    # The floor is applied from the explicit profile as well, so a stream consumed after the request context is gone
-    # still selects only what the profile shows (``visible_statuses`` reads the context variable).
-    floor_profile = profile if profile is not None else current_read_profile()
-    visible = {s for s in visible if not status_hidden_under_profile(s, profile=floor_profile)}
+    visible = _export_visible_statuses(min_review_status, profile)
     visible_ids = [i for i in ids if badges[i].status in visible]
     if not visible_ids:
         return [], {}
@@ -1572,16 +1603,17 @@ def _stream_ndjson(
     min_review_status: RecordReviewStatus | None,
 ) -> Iterator[str]:
     generated_at = datetime.now(timezone.utc)
-    # One pass over the seed answers every record the stream selects from it. The header's notices are those of every
-    # record of the seed, so they can include a notice that no streamed record ends up citing (the summary's are exact).
+    # One pass over the seed answers every record the stream selects from it. The header names the notices of the
+    # records the stream writes: those of the seed that pass the review rule the selection applies.
     lookup = licenses_for_seed(
         session, species_entry_ids=ordered_species_ids, reaction_entry_ids=reaction_entry_ids
     )
+    streamed = streamed_roots(session, list(lookup), min_review_status=min_review_status, profile=read_profile)
     tally = LicenseTally()
     header = {
         "record_type": "manifest",
         "format": EXPORT_FORMAT,
-        "license_notices": notices_for(lookup.values()),
+        "license_notices": notices_for(lookup[root] for root in streamed),
         "contract": _projection_contract(),
         # Echoed in every dataset manifest, exactly as in every enveloped
         # scientific response.

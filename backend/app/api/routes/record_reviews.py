@@ -224,6 +224,7 @@ def _queue_subjects(
                 stereo_resolution=subject.chemistry.stereo_resolution,
                 isotope_key=subject.chemistry.isotope_key,
                 unmapped_smiles=subject.chemistry.unmapped_smiles,
+                canonical_smiles=subject.chemistry.canonical_smiles,
             ),
             reaction=(
                 ReviewQueueReactionEquation(

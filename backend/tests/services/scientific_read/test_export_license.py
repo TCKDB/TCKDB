@@ -119,6 +119,41 @@ def test_ndjson_stream_labels_every_record(db_session, program):
     assert summary["license_counts"] == counts
 
 
+def _unreviewed_orca_thermo(session, entry):
+    """A second thermo on ``entry``, ORCA-derived and not reviewed, so the default review floor leaves it out."""
+    thermo = make_thermo_scalar(session, species_entry=entry, backed=False)
+    thermo.phase = "gas"
+    thermo.reference_pressure_bar = 1.01325
+    attach_thermo_nasa(session, thermo=thermo)
+    attach_thermo_source_calculation(
+        session,
+        thermo=thermo,
+        calculation=make_calculation(
+            session, type=CalculationType.sp, species_entry_id=entry.id, software_release_id=release_of(session, "ORCA").id
+        ),
+    )
+    return thermo
+
+
+def test_ndjson_header_names_no_notice_for_a_withheld_orca_record(db_session):
+    """The header's notices are those of the records the stream writes, not of every record of the seed."""
+    entry, e_a = _mechanism(db_session, "Gaussian")
+    withheld = _unreviewed_orca_thermo(db_session, e_a)
+    parsed = [json.loads(line) for line in iter_export_ndjson(db_session, seed=SeedSelection(reaction_refs=[entry.public_ref]))]
+    header, summary = parsed[0], parsed[-1]
+    streamed = {t["thermo_ref"] for p in parsed if p["record_type"] == "species" for t in p["thermos"]}
+    assert withheld.public_ref not in streamed
+    assert header["license_notices"] == {}
+    assert summary["license_notices"] == {}
+
+
+def test_ndjson_header_still_names_the_notice_of_a_streamed_orca_record(db_session):
+    entry, e_a = _mechanism(db_session, "ORCA")
+    _unreviewed_orca_thermo(db_session, e_a)
+    parsed = [json.loads(line) for line in iter_export_ndjson(db_session, seed=SeedSelection(reaction_refs=[entry.public_ref]))]
+    assert parsed[0]["license_notices"] == {ORCA_NOTICE_KEY: ORCA_NOTICE_TEXT}
+
+
 def test_the_record_set_manifest_states_the_licences_of_what_it_holds(db_session):
     entry, _ = _mechanism(db_session, "ORCA")
     manifest = build_export_record_set(db_session, seed=SeedSelection(reaction_refs=[entry.public_ref])).manifest()

@@ -10,7 +10,13 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import event, select, text
 
-from app.db.models.common import KineticsCalculationRole, NetworkChannelRateTreatment
+from app.db.models.calculation import CalculationDependency
+from app.db.models.common import (
+    CalculationDependencyRole,
+    CalculationType,
+    KineticsCalculationRole,
+    NetworkChannelRateTreatment,
+)
 from app.db.models.kinetics import Kinetics, KineticsSourceCalculation
 from app.db.models.network_pdep import NetworkChannelMicroReaction, NetworkKinetics, NetworkSolveChannelTreatment
 from app.db.models.thermo import Thermo
@@ -38,7 +44,19 @@ EULA_CLAUSE_7 = (
 
 #: A planter per place the walk must reach. The own-calculation cases are the control: a rule that reads only a
 #: record's own calculations passes them and fails every other row.
-CITED_ELSEWHERE = sorted(name for name in PLANTERS if name not in {"thermo_own", "statmech_own", "transport_own", "kinetics_own", "calculation_itself"})
+OWN = {
+    "thermo_own",
+    "statmech_own",
+    "transport_own",
+    "kinetics_own",
+    "calculation_itself",
+    "thermo_own_release",
+    "statmech_own_release",
+    "kinetics_own_release",
+    "transport_own_release",
+    "solve_own_release",
+}
+CITED_ELSEWHERE = sorted(name for name in PLANTERS if name not in OWN)
 
 
 def _licence(session, root: Root):
@@ -216,3 +234,77 @@ def test_the_notice_is_the_eula_wording():
 
 def test_clause_seven_is_verbatim_from_the_eula():
     assert ORCA_NOTICE_TEXT.split("Disclaimer of warranty (ORCA EULA clause 7): ", 1)[1] == EULA_CLAUSE_7
+
+
+@pytest.mark.parametrize(
+    "role", [CalculationDependencyRole.optimized_from, CalculationDependencyRole.single_point_on]
+)
+@pytest.mark.parametrize(("child_program", "parent_program"), [("Gaussian", "ORCA"), ("ORCA", "Gaussian")])
+def test_a_calculation_dependency_is_not_followed(db_session, role, child_program, parent_program):
+    """A dependency edge is enrichment: each calculation reads the licence of its own program alone."""
+    child_world = make_world(db_session, child_program)
+    parent = make_calculation(
+        db_session,
+        species_entry_id=child_world.species_entry.id,
+        software_release_id=make_software_release(db_session, name=parent_program, version="1.0").id,
+    )
+    child = child_world.calc(type=CalculationType.opt)
+    db_session.add(
+        CalculationDependency(parent_calculation_id=parent.id, child_calculation_id=child.id, dependency_role=role)
+    )
+    db_session.flush()
+    got = record_licenses(db_session, [("calculation", child.id), ("calculation", parent.id)])
+    own = {"ORCA": NC_LICENSE, "Gaussian": DEFAULT_DATA_LICENSE}
+    assert got[("calculation", child.id)].identifier == own[child_program]
+    assert got[("calculation", parent.id)].identifier == own[parent_program]
+
+
+def _conformer_group_with(db_session, *programs):
+    from tests.services.scientific_read._factories import (
+        make_calculation_with_conformer,
+        make_conformer_group,
+        make_conformer_observation,
+    )
+
+    world = make_world(db_session, "Gaussian")
+    group = make_conformer_group(db_session, world.species_entry)
+    for program in programs:
+        observation = make_conformer_observation(db_session, conformer_group=group)
+        calc = make_calculation_with_conformer(db_session, species_entry=world.species_entry, conformer_observation=observation)
+        calc.software_release_id = make_software_release(db_session, name=program, version="1.0").id
+    db_session.flush()
+    return group
+
+
+def test_a_conformer_group_reads_nc_when_any_held_calculation_is_orca(db_session):
+    group = _conformer_group_with(db_session, "Gaussian", "ORCA")
+    got = _licence(db_session, ("conformer_group", group.id))
+    assert got.identifier == NC_LICENSE and got.derived_from_programs == ("ORCA",)
+
+
+def test_a_conformer_group_holding_no_orca_reads_the_default(db_session):
+    group = _conformer_group_with(db_session, "Gaussian", "Molpro")
+    assert _licence(db_session, ("conformer_group", group.id)).identifier == DEFAULT_DATA_LICENSE
+
+
+def test_geometry_with_one_orca_producer_among_several_is_nc(db_session):
+    from tests.services.scientific_read._factories import attach_output_geometry, make_geometry
+
+    world = make_world(db_session, "Gaussian")
+    geometry = make_geometry(db_session)
+    for order, program in enumerate(("Gaussian", "ORCA"), start=1):
+        calc = make_calculation(
+            db_session,
+            type=CalculationType.opt,
+            species_entry_id=world.species_entry.id,
+            software_release_id=make_software_release(db_session, name=program, version="1.0").id,
+        )
+        attach_output_geometry(db_session, calculation=calc, geometry=geometry, output_order=order)
+    assert _licence(db_session, ("geometry", geometry.id)).identifier == NC_LICENSE
+
+
+def test_a_geometry_no_calculation_produced_reads_the_default(db_session):
+    from tests.services.scientific_read._factories import make_geometry
+
+    geometry = make_geometry(db_session)
+    assert _licence(db_session, ("geometry", geometry.id)).identifier == DEFAULT_DATA_LICENSE

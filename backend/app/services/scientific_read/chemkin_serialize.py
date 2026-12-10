@@ -203,7 +203,7 @@ def _build_therm_dat(species: SpeciesPlan, tally: LicenseTally) -> str:
         se_id = sr.species_entry.id
         name = species.names[se_id]
         selected = species.thermo[se_id]
-        tally.add(selected.license)
+        tally.add(selected.license, selected.thermo.public_ref)
         lines.append(
             f"! {name}  {_species_structure_comment(sr)}  ref={sr.species.public_ref}{marker(selected.license)}"
         )
@@ -378,7 +378,7 @@ def _build_chem_inp(
     for rate in rates:
         blocks = _kinetics_lines(rate, species, options)
         assert len(blocks) == rate.terms
-        tally.add(rate.selected.license)
+        tally.add(rate.selected.license, rate.kinetics.public_ref)
         if marker(rate.selected.license):
             lines.append(f"! {rate.kinetics.public_ref}{marker(rate.selected.license)}")
         for block in blocks:
@@ -410,7 +410,7 @@ def _build_tran_dat(
         if planned is None:
             continue
         tr = planned.transport
-        tally.add(planned.license)
+        tally.add(planned.license, tr.public_ref)
         dipole = tr.dipole_debye or 0.0
         polar = tr.polarizability_angstrom3 or 0.0
         zrot = tr.rotational_relaxation or 0.0
@@ -501,6 +501,7 @@ def serialize_chemkin(record_set: ExportRecordSet, *, options: ChemkinOptions | 
         species_entries=len(species.species),
         license_counts=total.counts,
         license_notices=total.notices,
+        licenses=total.by_ref,
     )
 
 

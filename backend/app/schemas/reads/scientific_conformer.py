@@ -41,6 +41,7 @@ from app.schemas.reads.scientific_calculation import (
 from app.schemas.reads.scientific_common import (
     LevelOfTheorySummary,
     ProfiledRequestEcho,
+    RecordLicenseBlock,
     RecordReviewBadge,
     ReviewStatusSummary,
     ScientificResponse,
@@ -189,6 +190,7 @@ class ConformerGroupCoreBlock(BaseModel):
     note: str | None = None
     created_at: datetime
     review: RecordReviewBadge
+    license: RecordLicenseBlock | None = None
     fingerprint: ConformerGroupFingerprint | None = None
     merged_into_conformer_group_ref: str | None = None
     wide_basin: bool | None = None
@@ -213,6 +215,7 @@ class ConformerObservationCoreBlock(BaseModel):
     note: str | None = None
     created_at: datetime
     review: RecordReviewBadge
+    license: RecordLicenseBlock | None = None
 
 
 class ConformerObservationSiblingCore(BaseModel):

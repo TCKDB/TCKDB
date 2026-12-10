@@ -226,6 +226,13 @@ class ReviewQueueSubjectChemistry(SchemaBase):
             "subject, which has no analogous raw-text fallback."
         ),
     )
+    canonical_smiles: str | None = Field(
+        default=None,
+        description=(
+            "The species' canonical SMILES. Set for species_entry subjects; null for every other subject type, "
+            "including transition states, which have no canonical SMILES."
+        ),
+    )
 
 
 class ReviewQueueReactionParticipantRead(SchemaBase, EntryFacetFields):

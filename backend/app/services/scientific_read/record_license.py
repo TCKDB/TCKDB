@@ -1,9 +1,9 @@
-"""The license block of every product record in a scientific read response.
+"""The license block of every licensed record in a scientific read response.
 
 One boundary hook (:func:`stamp_record_licenses`, called from ``apply_internal_ids_visibility``) walks the finished
 response, collects the public ref of every licensed record model in it, asks
 :func:`~app.services.data_license.record_licenses_by_ref` once, and writes each record's ``license`` block. The
-response envelope carries the notice texts those blocks cite, once, in ``license_notices``. A response with no product
+response envelope carries the notice texts those blocks cite, once, in ``license_notices``. A response with no licensed
 record in it costs no statement.
 """
 
@@ -18,14 +18,22 @@ from app.schemas.reads.scientific_analytics import (
     StatmechAnalyticsRecord,
     ThermoAnalyticsRecord,
 )
+from app.schemas.reads.scientific_calculation import CalculationCoreBlock
 from app.schemas.reads.scientific_common import RecordLicenseBlock
+from app.schemas.reads.scientific_conformer import ConformerGroupCoreBlock, ConformerObservationCoreBlock
+from app.schemas.reads.scientific_geometry import ScientificGeometryResponse
 from app.schemas.reads.scientific_kinetics import KineticsRecord
 from app.schemas.reads.scientific_network import NetworkSolveCoreBlock
 from app.schemas.reads.scientific_network_kinetics import NetworkKineticsCoreBlock
+from app.schemas.reads.scientific_species_calculations import CalculationCoreBlock as SpeciesCalculationCoreBlock
 from app.schemas.reads.scientific_statmech import StatmechCoreBlock
 from app.schemas.reads.scientific_thermo import ThermoRecord
 from app.schemas.reads.scientific_transport import TransportCoreBlock
 from app.services.data_license import (
+    CALCULATION,
+    CONFORMER_GROUP,
+    CONFORMER_OBSERVATION,
+    GEOMETRY,
     KINETICS,
     NETWORK_KINETICS,
     NETWORK_SOLVE,
@@ -51,6 +59,11 @@ LICENSED_MODELS: dict[type[BaseModel], tuple[str, str]] = {
     ThermoAnalyticsRecord: (THERMO, "thermo_ref"),
     KineticsAnalyticsRecord: (KINETICS, "kinetics_ref"),
     StatmechAnalyticsRecord: (STATMECH, "statmech_ref"),
+    CalculationCoreBlock: (CALCULATION, "calculation_ref"),
+    SpeciesCalculationCoreBlock: (CALCULATION, "calculation_ref"),
+    ScientificGeometryResponse: (GEOMETRY, "geometry_ref"),
+    ConformerGroupCoreBlock: (CONFORMER_GROUP, "conformer_group_ref"),
+    ConformerObservationCoreBlock: (CONFORMER_OBSERVATION, "conformer_observation_ref"),
 }
 
 _SCALARS = (str, int, float, bool, bytes, type(None))
@@ -90,10 +103,10 @@ def _collect(node: Any, found: list[tuple[BaseModel, str, str]]) -> None:
 
 
 def stamp_record_licenses(payload: BaseModel) -> None:
-    """Write the ``license`` block of every product record in ``payload``, and the envelope's ``license_notices``.
+    """Write the ``license`` block of every licensed record in ``payload``, and the envelope's ``license_notices``.
 
     Does nothing outside a scientific request (no session to ask) and nothing, at no cost, for a response holding no
-    product record.
+    licensed record.
 
     :raises LicenseNoticeUnplaceable: a record cites a notice and the response has no ``license_notices`` field.
     """

@@ -293,6 +293,7 @@ def transport(**kw) -> SimpleNamespace:
         "rotational_relaxation": None,
     }
     base.update(kw)
+    base.setdefault("public_ref", "trn_fake")
     return SimpleNamespace(transport=SimpleNamespace(**base), license=None)
 
 

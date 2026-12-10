@@ -1,6 +1,6 @@
 """The data licence of one record, and the notice some licences carry.
 
-A record is **derived from a program** when any calculation in its cited evidence ran in that program. A program that
+A record is **derived from a program** when it, or any calculation in its cited evidence, ran in that program. A program that
 sets terms on the data it produces is listed in :data:`PROGRAM_TERMS`; a record derived from one carries that program's
 licence and notice, every other record carries the default. The answer is computed from stored software provenance at
 the moment it is asked and is never stored.
@@ -113,6 +113,11 @@ TS_ENTRY = "transition_state_entry"
 NETWORK_SOLVE = "network_solve"
 NETWORK_KINETICS = "network_kinetics"
 CALCULATION = "calculation"
+GEOMETRY = "geometry"
+CONFORMER_GROUP = "conformer_group"
+CONFORMER_OBSERVATION = "conformer_observation"
+#: A program a node ran in; reached through a node's own ``software_release_id`` and never a root.
+SOFTWARE_RELEASE = "software_release"
 
 #: The kinds a record read by public ref may be, with the table that holds the ref.
 REF_TABLES: dict[str, str] = {
@@ -124,6 +129,9 @@ REF_TABLES: dict[str, str] = {
     NETWORK_SOLVE: "network_solve",
     NETWORK_KINETICS: "network_kinetics",
     CALCULATION: "calculation",
+    GEOMETRY: "geometry",
+    CONFORMER_GROUP: "conformer_group",
+    CONFORMER_OBSERVATION: "conformer_observation",
 }
 
 
@@ -139,11 +147,30 @@ class _Edge:
 
 
 #: Every citation the walk follows. ``w.id`` is the id of the node being expanded. Review status is not read: a
-#: withheld calculation is still evidence the record rests on. The inputs of an assembled composite are followed
-#: because the composite's energy is arithmetic over theirs. Other calculation dependency edges, the subject of a
+#: withheld calculation is still evidence the record rests on. A node's own software release is followed. The inputs
+#: of an assembled composite are followed because the composite's energy is arithmetic over theirs; a geometry is
+#: followed to the calculations that output it or wrote it as a scan, IRC or path-search point, a conformer group to
+#: its observations and an observation to the calculations it holds. Calculation dependency edges, the subject of a
 #: transition state statmech, a channel's microreactions and applied energy corrections are not cited evidence and
 #: are not followed.
 _EDGES: tuple[_Edge, ...] = (
+    *(
+        _Edge(kind, SOFTWARE_RELEASE, "software_release_id", table, "id = w.id")
+        for kind, table in (
+            (CALCULATION, "calculation"),
+            (THERMO, "thermo"),
+            (STATMECH, "statmech"),
+            (KINETICS, "kinetics"),
+            (TRANSPORT, "transport"),
+            (NETWORK_SOLVE, "network_solve"),
+        )
+    ),
+    *(
+        _Edge(GEOMETRY, CALCULATION, "calculation_id", table, "geometry_id = w.id")
+        for table in ("calculation_output_geometry", "calc_scan_point", "calc_irc_point", "calc_path_search_point")
+    ),
+    _Edge(CONFORMER_GROUP, CONFORMER_OBSERVATION, "id", "conformer_observation", "conformer_group_id = w.id"),
+    _Edge(CONFORMER_OBSERVATION, CALCULATION, "id", "calculation", "conformer_observation_id = w.id"),
     _Edge(THERMO, CALCULATION, "calculation_id", "thermo_source_calculation", "thermo_id = w.id"),
     _Edge(THERMO, STATMECH, "statmech_id", "thermo", "id = w.id"),
     _Edge(STATMECH, CALCULATION, "calculation_id", "statmech_source_calculation", "statmech_id = w.id"),
@@ -201,7 +228,7 @@ _EDGES: tuple[_Edge, ...] = (
 
 
 def _lateral_edges() -> str:
-    """The ``LATERAL`` body: one guarded, indexed lookup per edge.
+    """The ``LATERAL`` body: one guarded lookup per edge.
 
     The recursive term may name the recursive CTE once, so the branches live in a subquery that sees the node
     being expanded as ``w``. A branch whose ``src`` is another kind is skipped by its constant guard.
@@ -238,10 +265,9 @@ walk(root_key, kind, id) AS (
 hits AS (
     SELECT DISTINCT w.root_key, {_SOFTWARE_NAME_KEY} AS name_key
     FROM walk w
-    JOIN calculation c ON c.id = w.id
-    JOIN software_release sr ON sr.id = c.software_release_id
+    JOIN software_release sr ON sr.id = w.id
     JOIN software s ON s.id = sr.software_id
-    WHERE w.kind = '{CALCULATION}' AND {_SOFTWARE_NAME_KEY} = ANY(:program_keys)
+    WHERE w.kind = '{SOFTWARE_RELEASE}' AND {_SOFTWARE_NAME_KEY} = ANY(:program_keys)
 )
 SELECT r.root_key, h.name_key
 FROM roots r

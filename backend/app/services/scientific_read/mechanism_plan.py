@@ -146,6 +146,8 @@ class MechanismExport:
     #: The licences of the thermo, transport and kinetics records the files hold, and the notices they cite.
     license_counts: dict[str, int] = field(default_factory=dict)
     license_notices: dict[str, str] = field(default_factory=dict)
+    #: Public ref of each of those records -> the licence identifier it is shared under.
+    licenses: dict[str, str] = field(default_factory=dict)
 
     @property
     def direction_gaps(self) -> int:

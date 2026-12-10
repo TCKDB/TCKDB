@@ -1119,6 +1119,7 @@ class TestReviewQueueSubjectsApi:
             s for s in body["subjects"] if s["subject_ref"] == entry.public_ref
         )
         assert subject["chemistry"]["formula"] == "H2O"
+        assert subject["chemistry"]["canonical_smiles"] == species.smiles
         # NOT `assert "cannot be named" not in json.dumps(body)`: that phrase is
         # never emitted by any backend response (it is frontend copy), so the
         # assertion would pass against an unmodified main. An assertion that

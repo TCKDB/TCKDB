@@ -14826,6 +14826,16 @@
             ],
             "title": "Label"
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "merge_pending": {
             "anyOf": [
               {
@@ -15379,6 +15389,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "note": {
             "anyOf": [
@@ -55488,6 +55508,18 @@
         "additionalProperties": false,
         "description": "Best-effort chemistry context for a review-queue subject block.\n\nEvery field is independently optional. A ``None`` here is never a\nfailure to compute -- it is one of two honest facts: this subject type\ncarries no such axis at all (a conformer group has no stereo label to\nreport, ever), or the value genuinely was never recorded (a\ntransition-state entry's ``unmapped_smiles`` is optional and often\nabsent). See :mod:`app.services.review_queue` for which subject types\npopulate which fields and why.",
         "properties": {
+          "canonical_smiles": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The species' canonical SMILES. Set for species_entry subjects; null for every other subject type, including transition states, which have no canonical SMILES.",
+            "title": "Canonical Smiles"
+          },
           "electronic_state_kind": {
             "anyOf": [
               {
@@ -59318,6 +59350,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/GeometryIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
               },
               {
                 "type": "null"
@@ -86193,6 +86235,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
           },
@@ -88089,6 +88141,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLicenseBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"

@@ -665,7 +665,7 @@ def _nasa9_participant():
             model_kind="nasa9",
             nasa=None,
             nasa9_intervals=[_nasa9_interval(1, 200.0, 6000.0)],
-            thermo=SimpleNamespace(phase="gas", reference_pressure_bar=1.01325),
+            thermo=SimpleNamespace(public_ref="thm_fake", phase="gas", reference_pressure_bar=1.01325),
             license=None,
         )
     ]

@@ -845,7 +845,7 @@ def _nasa9_species(intervals, *, nasa=None, model_kind="nasa9"):
             model_kind=model_kind,
             nasa=nasa,
             nasa9_intervals=intervals,
-            thermo=SimpleNamespace(phase="gas", reference_pressure_bar=1.01325),
+            thermo=SimpleNamespace(public_ref="thm_fake", phase="gas", reference_pressure_bar=1.01325),
             license=None,
         )
     ]
@@ -926,7 +926,7 @@ def test_the_reference_state_rule_is_the_one_the_chemkin_export_applies(phase, p
     from app.services.scientific_read.chemkin_serialize import thermo_chemkin_incompatibilities
 
     selected = _species(1, "[H]", "H").thermos[0]
-    selected.thermo = SimpleNamespace(phase=phase, reference_pressure_bar=pressure)
+    selected.thermo = SimpleNamespace(public_ref="thm_fake", phase=phase, reference_pressure_bar=pressure)
     assert thermo_cantera_incompatibilities(selected) == [reason]
     assert thermo_chemkin_incompatibilities(selected.thermo, selected.nasa) == [
         reason.replace("Cantera export", "CHEMKIN")

@@ -95,7 +95,7 @@ def test_cantera_and_chemkin_report_the_same_selection_for_one_request(client, d
     for header in ("X-TCKDB-Reaction-Lines", "X-TCKDB-Direction-Gaps"):
         assert cantera_response.headers[header] == chemkin_response.headers[header]
     # The licence counts follow what each format writes: only Cantera wrote methane's transport record.
-    format_specific = {"generated_at", "transport", "transport_file", "license_counts"}
+    format_specific = {"generated_at", "transport", "transport_file", "license_counts", "licenses"}
     assert {k: v for k, v in cantera_manifest.items() if k not in format_specific} == {
         k: v for k, v in chemkin_manifest.items() if k not in format_specific
     }
