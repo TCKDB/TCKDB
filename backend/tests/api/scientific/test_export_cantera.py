@@ -325,6 +325,16 @@ def test_the_direction_header_counts_direction_gaps_and_no_other_gap(
 _UNREVIEWED = {"min_review_status": "not_reviewed"}
 
 
+def _named_with_the_switch(db_session, entry) -> dict:
+    """The body that names the deposited kinetics. A deposit cites no calculation, so it is reference tier."""
+    from sqlalchemy import select
+
+    from app.db.models.kinetics import Kinetics
+
+    ref = db_session.scalar(select(Kinetics.public_ref).where(Kinetics.reaction_entry_id == entry.id))
+    return _UNREVIEWED | {"seed": {"reaction_refs": [entry.public_ref]}, "kinetics_refs": [ref]}
+
+
 def _upload_h_recombination(client, db_session, falloff: dict):
     """Deposit ``H + H -> H2`` as a Troe rate through ``POST /uploads/kinetics`` and give its species thermo."""
     from sqlalchemy import select
@@ -367,7 +377,9 @@ def test_an_uploaded_falloff_rate_with_no_low_pressure_unit_is_withheld_from_the
     entry = _upload_h_recombination(client, db_session, {})
     login_as(_api_curator_user)
 
-    response = _post(client, "cantera", _UNREVIEWED | {"seed": {"reaction_refs": [entry.public_ref]}})
+    response = _post(
+        client, "cantera", _named_with_the_switch(db_session, entry), params={"include_reference": "true"}
+    )
 
     archive, manifest = _package(response)
     assert "reactions" not in yaml.safe_load(archive.read("mechanism.yaml"))
@@ -390,7 +402,9 @@ def test_an_uploaded_falloff_rate_is_written_with_each_limit_in_its_own_unit(
     entry = _upload_h_recombination(client, db_session, {"low_a_units": "cm6_molecule2_s"})
     login_as(_api_curator_user)
 
-    archive, manifest = _package(_post(client, "cantera", _UNREVIEWED | {"seed": {"reaction_refs": [entry.public_ref]}}))
+    archive, manifest = _package(
+        _post(client, "cantera", _named_with_the_switch(db_session, entry), params={"include_reference": "true"})
+    )
 
     assert manifest["gaps"] == []
     (reaction,) = yaml.safe_load(archive.read("mechanism.yaml"))["reactions"]

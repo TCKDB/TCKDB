@@ -25,13 +25,22 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: exports leave reference-tier records out (Unreleased)
+
+- Every bulk export (`/scientific/export/ndjson`, `chemkin`, `cantera`, `ml/species.ndjson`, `ml/reactions.ndjson`) leaves reference-tier thermo, transport and kinetics records out, under both profiles, and counts them: `reference_tier: {not_shown, counted: "records", include_reference}` in the NDJSON header and `export_summary` (the same number), the ML `export_summary` and the CHEMKIN and Cantera `manifest.json`. A subject with only such records is a gap with `reason_code` `only_reference_tier`.
+- A CHEMKIN or Cantera request that names a reference-tier ref in `thermo_refs`, `transport_refs` or `kinetics_refs` is refused with 422 `export_ref_reference_tier` unless it carries `?include_reference=true` (a query parameter; a body `include_reference` is refused). The named record is marked `tier=reference` on its comment line and `note`, and listed under `manifest.reference_records`. The review floor applies to it.
+- ML reaction records sum `delta_h298` from the scientific thermo of a participant that also has a reference-tier one; it was declined as ambiguous.
+- `POST /networks/{ref}/kinetics/export-selected`: `include_reported` is removed (refused as an unknown key) with the reported-solve annotation it gated, which no request could reach. The response gains `reference_tier`, and the export fails the request if the solve it resolves is reference tier.
+- Formats: `tckdb.export` 6, `tckdb.ml` 5. New refusal code `export_ref_reference_tier`.
+- No migration and no new environment variable.
+
 ## Backend: selections leave reference-tier records out (Unreleased)
 
 - The thermo, kinetics, statmech and network selections (and their `/manifest` downloads) never consider a reference-tier record, one whose stored evidence basis is not calculations with output files. It is not a candidate, is not in `excluded_by_review` and is not counted in `funnel`. A network solve of kind `reported` is one, so it is never selected.
 - The four responses carry `reference_tier: {not_shown, counted: "records", include_reference: "not_applicable"}`, and each manifest carries it under `population.reference_tier`. `not_shown` counts the reference-tier records the request's own filters and review options would have admitted, under both profiles. `include_reference` is accepted and echoed in `request`; it changes nothing in a selection.
 - A selection response or manifest that names a reference-tier record as a candidate or the answer fails the request.
 - Manifest formats: thermo 6, kinetics 7, statmech 6, network 5. A manifest of an earlier version is not replayable.
-- `POST /networks/{ref}/kinetics/export-selected` can no longer export a `reported` solve, because a selection never holds one; `include_reported` is still accepted.
+- `POST /networks/{ref}/kinetics/export-selected` can no longer export a `reported` solve, because a selection never holds one.
 - The conformer, calculation and transition-state selections are unchanged.
 - No migration and no new environment variable.
 

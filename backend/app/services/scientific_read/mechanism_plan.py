@@ -188,6 +188,7 @@ def refuse_export_without_species(
     floor: str | None = None,
     below_floor: Callable[[], int] | None = None,
     not_exportable: Callable[[], int] | None = None,
+    only_reference: Callable[[], int] | None = None,
 ) -> None:
     """Refuse a file that would hold no species entry, which its format cannot load.
 
@@ -197,6 +198,9 @@ def refuse_export_without_species(
     ``not_exportable`` counts the species whose thermo records were all left out as not describing the equilibrium
     ensemble with a stated enthalpy reference, and that no lower floor would give a record; like ``below_floor`` it is
     called only on a refusal, and the refusal then says so.
+    ``only_reference`` counts the species whose every qualifying thermo record is reference tier, whatever the floor,
+    and so left out; like the others it is called only on a refusal, and the refusal then says so. A reference-tier
+    record is included only when it is named, ``include_reference`` is set and the floor lets it in.
 
     :raises CodedValueError: ``export_no_species_entry`` (422).
     """
@@ -204,6 +208,14 @@ def refuse_export_without_species(
         return
     hidden = below_floor() if floor is not None and below_floor is not None else 0
     left_out = not_exportable() if not_exportable is not None else 0
+    only_reference = only_reference() if only_reference is not None else 0
+    reference_sentence = (
+        f" {only_reference} {'has' if only_reference == 1 else 'have'} only reference-tier thermo records, which an "
+        "export leaves out unless they are named in thermo_refs and the request is sent with include_reference=true "
+        "and a min_review_status that admits them."
+        if only_reference
+        else ""
+    )
     if hidden:
         detail = (
             f"This export would hold no species: {hidden} of its {export.species} species "
@@ -222,6 +234,9 @@ def refuse_export_without_species(
                 "state the equilibrium ensemble with an enthalpy reference of formation from the elements."
             )
             context["species_with_thermo_not_exportable"] = left_out
+        if only_reference:
+            detail += reference_sentence
+            context["species_with_only_reference_thermo"] = only_reference
         raise CodedValueError(CODE_EXPORT_NO_SPECIES_ENTRY, detail, context=context, message_prefix=False)
     detail = (
         f"This export would hold no species: none of its {export.species} species has a thermo record a species "
@@ -235,6 +250,9 @@ def refuse_export_without_species(
             "each."
         )
         context["species_with_thermo_not_exportable"] = left_out
+    if only_reference:
+        detail += reference_sentence
+        context["species_with_only_reference_thermo"] = only_reference
     raise CodedValueError(CODE_EXPORT_NO_SPECIES_ENTRY, detail, context=context, message_prefix=False)
 
 
@@ -1095,6 +1113,8 @@ class TransportPlan:
     geometry_source: str
     #: The licence of the selected transport record, as exported.
     license: object = None
+    #: What a reference-tier record the caller named states about itself; ``None`` for a scientific one.
+    reference: object = None
 
 
 def plan_transport(
@@ -1145,7 +1165,11 @@ def plan_transport(
                 ExportGap(kind="transport", ref=sr.species_entry.public_ref, detail=gap_detail)
             )
         written[se_id] = TransportPlan(
-            transport=tr, geometry_index=geom, geometry_source=geom_source, license=sr.transports[0].license
+            transport=tr,
+            geometry_index=geom,
+            geometry_source=geom_source,
+            license=sr.transports[0].license,
+            reference=sr.transports[0].reference,
         )
     return written
 

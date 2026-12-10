@@ -34,6 +34,7 @@ from tests.services.scientific_read._factories import (
     make_species_entry,
     next_inchi_key,
     set_review,
+    stamp_not_reviewed,
     unbacked,
 )
 
@@ -76,6 +77,8 @@ def _kinetics(
             )
         )
     db_session.flush()
+    if with_calc:
+        stamp_not_reviewed(db_session, SubmissionRecordType.kinetics, k.id)
     if status is not None:
         set_review(
             db_session,
@@ -171,10 +174,10 @@ def test_created_at_decides_not_id(db_session):
     by ``created_at`` wins, in the read and in the export."""
     entry = _reaction(db_session)
     newest_low_id = _kinetics(
-        db_session, entry, origin=ScientificOriginKind.computed, age_days=1
+        db_session, entry, origin=ScientificOriginKind.computed, age_days=1, with_calc=True
     )
     older_high_id = _kinetics(
-        db_session, entry, origin=ScientificOriginKind.experimental, age_days=20
+        db_session, entry, origin=ScientificOriginKind.experimental, age_days=20, with_calc=True
     )
     assert older_high_id.id > newest_low_id.id
 
@@ -193,7 +196,7 @@ def test_read_and_export_pick_the_same_record(db_session, approve_old):
         with_calc=True,
         status=RecordReviewStatus.approved if approve_old else None,
     )
-    new = _kinetics(db_session, entry, origin=ScientificOriginKind.experimental, age_days=1)
+    new = _kinetics(db_session, entry, origin=ScientificOriginKind.experimental, age_days=1, with_calc=True)
 
     expected = old.id if approve_old else new.id
     assert _read_first(db_session, entry) == expected

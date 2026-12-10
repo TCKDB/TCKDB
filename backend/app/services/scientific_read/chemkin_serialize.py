@@ -32,7 +32,7 @@ from collections import Counter
 
 from app.api.error_contract import CodedValueError
 from app.db.models.common import KineticsModelKind
-from app.services.export_license import LicenseTally, comment_lines, marker
+from app.services.export_license import LicenseTally, comment_lines, marker, reference_header, reference_marker
 from app.services.scientific_read.export import ExportGap, ExportRecordSet
 
 # The names marked unused are shared helpers other modules and tests import from here.
@@ -199,18 +199,21 @@ def _nasa_card(name: str, comp: Counter | dict[str, int], selected) -> list[str]
 def _build_therm_dat(species: SpeciesPlan, tally: LicenseTally) -> str:
     """``therm.dat``; ``tally`` takes the licence of every thermo record it holds."""
     lines = ["THERMO ALL", "   300.000  1000.000  5000.000"]
+    marked = 0
     for sr in species.species:
         se_id = sr.species_entry.id
         name = species.names[se_id]
         selected = species.thermo[se_id]
         tally.add(selected.license, selected.thermo.public_ref)
+        marked += selected.reference is not None
         lines.append(
             f"! {name}  {_species_structure_comment(sr)}  ref={sr.species.public_ref}{marker(selected.license)}"
+            f"{reference_marker(selected.reference)}"
         )
         counts = element_counts(sr, species.compositions[se_id], ordered=False)
         lines.extend(_nasa_card(name, counts, selected))
     lines.append("END")
-    return "\n".join([*comment_lines(tally), *lines]) + "\n"
+    return "\n".join([*comment_lines(tally), *reference_header(marked), *lines]) + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -359,10 +362,13 @@ def _build_chem_inp(
     lines.append("")
 
     lines.append("SPECIES")
+    marked = 0
     for sr in species.species:
+        reference = species.thermo[sr.species_entry.id].reference
+        marked += reference is not None
         lines.append(
             f"{species.names[sr.species_entry.id]}   ! {_species_structure_comment(sr)} "
-            f"ref={sr.species.public_ref}"
+            f"ref={sr.species.public_ref}{reference_marker(reference)}"
         )
     lines.append("END")
     lines.append("")
@@ -379,15 +385,18 @@ def _build_chem_inp(
         blocks = _kinetics_lines(rate, species, options)
         assert len(blocks) == rate.terms
         tally.add(rate.selected.license, rate.kinetics.public_ref)
-        if marker(rate.selected.license):
-            lines.append(f"! {rate.kinetics.public_ref}{marker(rate.selected.license)}")
+        if marker(rate.selected.license) or rate.selected.reference is not None:
+            marked += rate.selected.reference is not None
+            lines.append(
+                f"! {rate.kinetics.public_ref}{marker(rate.selected.license)}{reference_marker(rate.selected.reference)}"
+            )
         for block in blocks:
             lines.extend(block)
             if rate.duplicate:
                 lines.append("    DUPLICATE")
         written += len(blocks)
     lines.append("END")
-    return "\n".join([*comment_lines(tally), *lines]) + "\n", written, reactions_with_kinetics, planned
+    return "\n".join([*comment_lines(tally), *reference_header(marked), *lines]) + "\n", written, reactions_with_kinetics, planned
 
 
 # ---------------------------------------------------------------------------
@@ -404,6 +413,7 @@ def _build_tran_dat(
     """The tran.dat text, or ``""`` when no species produced a line; ``tally`` takes the licence of every line."""
     written = plan_species_transport(record_set, species, gaps, requested=True, unit="tran.dat line")
     lines: list[str] = []
+    marked = 0
     for sr in species.species:
         se_id = sr.species_entry.id
         planned = written.get(se_id)
@@ -411,6 +421,7 @@ def _build_tran_dat(
             continue
         tr = planned.transport
         tally.add(planned.license, tr.public_ref)
+        marked += planned.reference is not None
         dipole = tr.dipole_debye or 0.0
         polar = tr.polarizability_angstrom3 or 0.0
         zrot = tr.rotational_relaxation or 0.0
@@ -419,9 +430,9 @@ def _build_tran_dat(
             f"{tr.epsilon_over_k_k:>10.3f}{tr.sigma_angstrom:>10.3f}"
             f"{dipole:>10.3f}{polar:>10.3f}{zrot:>10.3f}"
             f"    ! {_species_structure_comment(sr)} ref={sr.species.public_ref}"
-            f" linearity={planned.geometry_source}{marker(planned.license)}"
+            f" linearity={planned.geometry_source}{marker(planned.license)}{reference_marker(planned.reference)}"
         )
-    return "\n".join([*comment_lines(tally), *lines]) + "\n" if lines else ""
+    return "\n".join([*comment_lines(tally), *reference_header(marked), *lines]) + "\n" if lines else ""
 
 
 # ---------------------------------------------------------------------------

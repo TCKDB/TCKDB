@@ -1701,6 +1701,18 @@ def refuse_reference_selection_subjects(session: Session, document: Any, *, fami
     return len(found)
 
 
+def refuse_reference_ref(session: Session, ref: str, *, model_name: str, field_path: str) -> None:
+    """Fail the request when ``ref`` names a reference-tier record, judged by its stored basis. A ref with no row fails too.
+
+    For a route outside the wall's request-level filters that serves one named record.
+
+    :raises ReferenceSubjectShown: the record is reference tier, or is not found.
+    """
+    row = _review_rows(session, {ref}).get(ref)
+    if row is None or is_reference_tier(row[1]):
+        raise ReferenceSubjectShown(model_name, field_path, ref.split("_", 1)[0])
+
+
 # ---------------------------------------------------------------------------
 # Boundary hook
 # ---------------------------------------------------------------------------

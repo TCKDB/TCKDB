@@ -294,7 +294,7 @@ def transport(**kw) -> SimpleNamespace:
     }
     base.update(kw)
     base.setdefault("public_ref", "trn_fake")
-    return SimpleNamespace(transport=SimpleNamespace(**base), license=None)
+    return SimpleNamespace(transport=SimpleNamespace(**base), license=None, reference=None)
 
 
 __all__ = [

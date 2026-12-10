@@ -849,8 +849,9 @@ def test_every_stream_issues_at_most_one_visibility_statement_per_batch(client, 
     The count is of EVERY statement of the guard's lookup shape the stream issues, not of calls through the seam. Budget:
     at most one per batch of ``EXPORT_BATCH_SIZE`` records, and a fixed setup cost of **zero** for the three NDJSON
     streams (their floors are subqueries of the statements that already read the rows). CHEMKIN builds its whole record
-    set first; its fixed cost is the two net calls on the finished files: the manifest withhold and the text refusal
-    (at most one lookup each, and only when the manifest or a file names a gated ref at all).
+    set first; its fixed cost is the named-record lookup (one statement for every ref the request names, which reads
+    the stored basis) and the two net calls on the finished files: the manifest withhold and the text refusal (at most one
+    lookup each, and only when the manifest or a file names a gated ref at all).
     """
     w = world
     give_writable_thermo(db_session, w)
@@ -871,7 +872,7 @@ def test_every_stream_issues_at_most_one_visibility_statement_per_batch(client, 
             visibility, review, total = _count_visibility_statements(db_session, send)
             counts[(name, size)] = (visibility, review, total)
             if name == "chemkin":
-                assert visibility <= 2, f"chemkin, batch {size}: {visibility} visibility statements"
+                assert visibility <= 3, f"chemkin, batch {size}: {visibility} visibility statements"
                 continue
             batches = -(-n_records[name] // size)
             assert n_records[name] > 3, f"{name}: the stream is too small to mean anything"

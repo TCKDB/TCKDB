@@ -21,7 +21,7 @@ from itertools import pairwise
 
 from app.db.models.common import KineticsModelKind
 from app.services.data_license import merge_licenses
-from app.services.export_license import LicenseTally, license_text, marker
+from app.services.export_license import LicenseTally, license_text, marker, reference_marker, reference_text
 from app.services.scientific_read.export import ExportGap, ExportRecordSet
 from app.services.scientific_read.mechanism_plan import (
     _FALLOFF_KINDS,
@@ -188,7 +188,7 @@ def _transport_lines(planned: TransportPlan) -> list[str]:
     ):
         if stored is not None:
             lines.append(f"    {field_name}: {_num(stored)}")
-    lines.append(f"    note: {_text('linearity=' + planned.geometry_source)}")
+    lines.append(f"    note: {_text('linearity=' + planned.geometry_source + reference_marker(planned.reference))}")
     return lines
 
 
@@ -220,6 +220,8 @@ def _rate_note(rate: RatePlan, names_by_entry_id: dict[int, str]) -> str:
     parts = [f"ref={rate.record.reaction_entry.public_ref}", f"kinetics={k.public_ref}"]
     if marker(rate.selected.license):
         parts.append(marker(rate.selected.license).strip())
+    if rate.selected.reference is not None:
+        parts.append(reference_marker(rate.selected.reference).strip())
     if getattr(k, "tmin_k", None) is not None:
         parts.append(f"tmin_k={_num(k.tmin_k)}")
     if getattr(k, "tmax_k", None) is not None:
@@ -383,10 +385,16 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
     for rate in rates:
         tally.add(rate.selected.license, rate.kinetics.public_ref)
 
+    marked = (
+        sum(thermo[sr.species_entry.id].reference is not None for sr in species)
+        + sum(t.reference is not None for t in transports.values())
+        + sum(rate.selected.reference is not None for rate in rates)
+    )
+    description = [*license_text(tally), *(["", *reference_text(marked)] if marked and tally.counts else reference_text(marked))]
     lines = [
         "generator: TCKDB",
         f"units: {{length: cm, time: s, quantity: mol, activation-energy: {energy_unit}}}",
-        *(["description: |", *(f"  {line}".rstrip() for line in license_text(tally))] if tally.counts else []),
+        *(["description: |", *(f"  {line}".rstrip() for line in description)] if description else []),
         "",
         "phases:",
         "- name: gas",
@@ -409,7 +417,7 @@ def serialize_cantera(record_set: ExportRecordSet, *, options: CanteraOptions | 
             lines.extend(_transport_lines(transports[se_id]))
         held = [thermo[se_id].license, transports[se_id].license if se_id in transports else None]
         lines.append(
-            f"  note: {_text(_species_structure_comment(sr) + ' ref=' + sr.species.public_ref + marker(merge_licenses(x for x in held if x is not None)))}"
+            f"  note: {_text(_species_structure_comment(sr) + ' ref=' + sr.species.public_ref + marker(merge_licenses(x for x in held if x is not None)) + reference_marker(thermo[se_id].reference))}"
         )
     reaction_lines = 0
     if rates:

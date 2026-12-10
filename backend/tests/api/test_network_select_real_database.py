@@ -209,7 +209,7 @@ def test_a_reported_solve_is_not_the_selected_node_so_export_selected_refuses_it
         json={
             "manifest": manifest.json(), "node_ref": committed.reported_determination,
             "representation_refs": [committed.reported_fit], "format": "chemkin",
-            "allow_administrative_choice": True, "include_reported": True,
+            "allow_administrative_choice": True,
         },
     )
     assert response.status_code == 422 and response.json()["code"] == "network_export_choice_not_allowed"

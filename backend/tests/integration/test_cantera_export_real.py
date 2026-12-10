@@ -162,8 +162,11 @@ def _run(db_session, name: str) -> dict:
     body = CanteraExportRequest(
         seed={"species_refs": sorted(species_refs), "reaction_refs": sorted(reaction_refs)},
         min_review_status=record_set.min_review_status,  # the same records the CHEMKIN export read
+        **real.named_refs(db_session, species_refs, reaction_refs),
     )
-    record_set, native = mechanism_export(body, db_session, options_type=CanteraOptions, serialize=serialize_cantera)
+    record_set, native = mechanism_export(
+        body, db_session, options_type=CanteraOptions, serialize=serialize_cantera, include_reference=True
+    )
     gas = load_yaml(native)
     rates, rates_compared = _evaluator_agreement(gas, record_set)
     thermo, thermo_compared = _thermo_agreement(gas, record_set)

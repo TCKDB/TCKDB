@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.5 - 2026-12-10
+
+No schema changed. The refusal-code list gains `export_ref_reference_tier` (422: a CHEMKIN or Cantera export names a reference-tier thermo, transport or kinetics record without the `include_reference` query parameter; `context.reference_refs`, `context.include_with` and `context.min_review_status`). `export_no_species_entry` may carry `context.species_with_only_reference_thermo` and `export_ref_unmatched` `context.min_review_status`.
+
 ## 0.207.4 - 2026-12-09
 
 No schema changed. A `rights.license` attestation of `CC-BY-4.0` also covers `CC-BY-NC-4.0`, the license of a record derived from ORCA output; an attestation of `CC-BY-NC-4.0` covers only itself. Every other license is matched exactly, as before.

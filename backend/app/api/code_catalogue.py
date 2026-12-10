@@ -1454,14 +1454,28 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "export and context.species_entries those the file would hold (0). "
                 "context.species_with_thermo_not_exportable counts the species whose thermo records were all left "
                 "out because they do not state the equilibrium ensemble with a formation enthalpy reference, and that "
-                "no lower min_review_status would give an exportable record."
+                "no lower min_review_status would give an exportable record. "
+                "context.species_with_only_reference_thermo counts the species whose every qualifying thermo "
+                "record is reference tier, whatever the review floor, which an export leaves out unless it is named, "
+                "include_reference is set and min_review_status admits it."
+            )),
+    ApiCode("export_ref_reference_tier", 422, Surface.coded_exception,
+            "backend/app/api/routes/scientific/export.py",
+            shape=Shape.relationship,
+            note=(
+                "A CHEMKIN or Cantera export named a thermo / transport / kinetics record that is reference tier "
+                "without the include_reference query parameter. context.reference_refs lists each record kind and "
+                "ref, context.include_with names what to send, and context.min_review_status is the floor, which "
+                "applies to a named reference-tier record like any other."
             )),
     ApiCode("export_ref_unmatched", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/export.py",
             shape=Shape.relationship,
             note=(
                 "A CHEMKIN export named a thermo / transport / kinetics ref that is not a candidate of any "
-                "species or reaction in the export. context.unmatched lists each record kind and ref."
+                "species or reaction in the export. context.unmatched lists each record kind and ref. "
+                "context.min_review_status is set when one of them is a reference-tier record named with "
+                "include_reference: it is a candidate only at a review floor it can reach, which is never approved."
             )),
     ApiCode("export_selection_ambiguous", 422, Surface.coded_exception,
             "backend/app/services/scientific_read/export.py",

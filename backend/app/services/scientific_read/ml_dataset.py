@@ -44,6 +44,9 @@ selection/trust machinery this reuses):
   The default is approved-class, so the export is clean-by-default. Thermo
   candidacy reuses the exact selection helpers behind the NDJSON/CHEMKIN
   export.
+* **Reference tier.** A reference-tier thermo or kinetics record is never
+  exported, and nothing can name one. ``export_summary.reference_tier`` counts
+  the distinct records left out of the lines written.
 * **No integer PKs.** Every emitted identifier is a public ref
   (``spc_`` / ``spe_`` / ``geom_`` / ``lot_`` / ...) or a content hash,
   never a database primary key.
@@ -725,11 +728,12 @@ def _species_thermo_blocks(
     *,
     min_review_status: RecordReviewStatus | None,
     profile: ResolvedReadProfile,
+    left_out: export_core.ReferenceTally | None = None,
 ) -> list[dict]:
     """Every qualifying species-scoped thermo summary, in display order (nothing is picked).
 
     Reuses the exact candidacy machinery behind the native/CHEMKIN export so
-    the trust semantics are identical.
+    the trust semantics are identical: a reference-tier thermo is never one, and ``left_out`` counts it.
     """
     chosen, status_by_id = export_core.select_candidate_ids(
         session,
@@ -739,6 +743,7 @@ def _species_thermo_blocks(
         record_type=SubmissionRecordType.thermo,
         min_review_status=min_review_status,
         profile=profile,
+        left_out=left_out,
     )
     blocks: list[dict] = []
     for thermo_id in chosen:
@@ -813,8 +818,13 @@ def _build_species_records(
     lot_cache: dict[int, dict | None],
     geom_cache: dict[int, _GeometryPayload],
     profile: ResolvedReadProfile,
+    left_out: export_core.ReferenceTally | None = None,
 ) -> list[MLSpeciesRecord]:
-    """Build the per-geometry ML records for one species entry."""
+    """Build the per-geometry ML records for one species entry.
+
+    ``left_out`` takes the reference-tier thermo the records would have carried; the caller keeps it only when the
+    species wrote a record.
+    """
     entry = session.get(SpeciesEntry, species_entry_id)
     if entry is None:  # pragma: no cover - race with delete
         return []
@@ -847,7 +857,7 @@ def _build_species_records(
         by_geometry.setdefault(gid, []).append(calc)
 
     thermo_blocks = _species_thermo_blocks(
-        session, species_entry_id, min_review_status=filters.min_review_status, profile=profile
+        session, species_entry_id, min_review_status=filters.min_review_status, profile=profile, left_out=left_out
     )
 
     records: list[MLSpeciesRecord] = []
@@ -1018,11 +1028,13 @@ def _stream_species(
     geom_cache: dict[int, _GeometryPayload] = {}
     n_species = 0
     n_skipped_untrusted = 0
+    left_out = export_core.ReferenceTally()
 
     for se_id in species_entry_ids:
         if _species_entry_review(session, se_id) not in visible:
             n_skipped_untrusted += 1
             continue
+        species_left_out = export_core.ReferenceTally()
         records = _build_species_records(
             session,
             se_id,
@@ -1031,7 +1043,10 @@ def _stream_species(
             lot_cache=lot_cache,
             geom_cache=geom_cache,
             profile=profile,
+            left_out=species_left_out,
         )
+        if records:
+            left_out.update(species_left_out)
         for record in records:
             n_species += 1
             line = record.to_ndjson()
@@ -1050,6 +1065,7 @@ def _stream_species(
             "generated_at": generated_at.isoformat(),
             "license_counts": license_counts(licenses),
             "license_notices": notices_for(licenses),
+            "reference_tier": left_out.block(export_core.NOT_APPLICABLE),
             "counts": {
                 "records": n_species,
                 "skipped_below_min_review_status": n_skipped_untrusted,
@@ -1168,8 +1184,10 @@ def _kinetics_blocks(
     *,
     min_review_status: RecordReviewStatus | None,
     profile: ResolvedReadProfile,
+    left_out: export_core.ReferenceTally | None = None,
 ) -> list[dict]:
-    """Selected Arrhenius kinetics for a reaction entry (read-time trust policy)."""
+    """Selected Arrhenius kinetics for a reaction entry (read-time trust policy; reference-tier kinetics is counted in
+    ``left_out`` and never selected)."""
     from app.db.models.kinetics import Kinetics
 
     chosen, status_by_id = export_core.select_candidate_ids(
@@ -1180,6 +1198,7 @@ def _kinetics_blocks(
         record_type=SubmissionRecordType.kinetics,
         min_review_status=min_review_status,
         profile=profile,
+        left_out=left_out,
     )
     out: list[dict] = []
     rows = [k for k in (session.get(Kinetics, kid) for kid in chosen) if k is not None]
@@ -1355,8 +1374,12 @@ def _delta_h298(
     product_ids: list[int],
     min_review_status: RecordReviewStatus | None,
     profile: ResolvedReadProfile,
+    left_out: export_core.ReferenceTally | None = None,
 ) -> tuple[float | None, str | None, list[str]]:
     """ΣH298(products) − ΣH298(reactants) from selected thermo (RDB7 ``dh``).
+
+    A reference-tier thermo is never a candidate, so a participant with one scientific and one reference-tier record has
+    one candidate. ``left_out`` counts the reference-tier thermo of every participant, whether or not the sum is taken.
 
     Declines -- returns ``(None, reason)`` -- instead of summing across
     mixed or unrecorded enthalpy bases. Every contributing thermo term must
@@ -1384,14 +1407,19 @@ def _delta_h298(
     """
 
     ambiguous = False
+    # Every participant is read, so the count does not depend on where the sum stops.
+    candidates_by_species = {
+        se_id: _species_thermo_blocks(
+            session, se_id, min_review_status=min_review_status, profile=profile, left_out=left_out
+        )
+        for se_id in dict.fromkeys([*reactant_ids, *product_ids])
+    }
 
     def _blocks(ids: list[int]) -> list[dict] | None:
         nonlocal ambiguous
         blocks: list[dict] = []
         for se_id in ids:
-            candidates = _species_thermo_blocks(
-                session, se_id, min_review_status=min_review_status, profile=profile
-            )
+            candidates = candidates_by_species[se_id]
             if len(candidates) > 1:
                 ambiguous = True
                 return None
@@ -1433,6 +1461,7 @@ def _build_reaction_record(
     lot_cache: dict[int, dict | None],
     geom_cache: dict[int, _GeometryPayload],
     profile: ResolvedReadProfile,
+    left_out: export_core.ReferenceTally | None = None,
 ) -> tuple[MLReactionRecord | None, str | None]:
     """Build one reaction record.
 
@@ -1492,7 +1521,7 @@ def _build_reaction_record(
             product_smiles.append(smiles)
 
     kinetics = _kinetics_blocks(
-        session, reaction_entry_id, min_review_status=filters.min_review_status, profile=profile
+        session, reaction_entry_id, min_review_status=filters.min_review_status, profile=profile, left_out=left_out
     )
 
     ts_blocks, barriers, barriers_unavailable = _ts_blocks_and_barriers(
@@ -1510,6 +1539,7 @@ def _build_reaction_record(
         product_ids=product_ids,
         min_review_status=filters.min_review_status,
         profile=profile,
+        left_out=left_out,
     )
 
     record = MLReactionRecord(
@@ -1616,6 +1646,7 @@ def _stream_reactions(
     n_delta_h298_ambiguous_thermo = 0
     n_barriers = 0
     n_ts_without_barrier = 0
+    left_out = export_core.ReferenceTally()
 
     for re_id in reaction_entry_ids:
         if _reaction_entry_review(session, re_id) not in visible:
@@ -1628,6 +1659,7 @@ def _stream_reactions(
             lot_cache=lot_cache,
             geom_cache=geom_cache,
             profile=profile,
+            left_out=left_out,
         )
         if delta_h_decline_reason == DELTA_H298_UNRECORDED_REFERENCE:
             n_delta_h298_unrecorded_reference += 1
@@ -1654,6 +1686,7 @@ def _stream_reactions(
             "generated_at": generated_at.isoformat(),
             "license_counts": license_counts(licenses),
             "license_notices": notices_for(licenses),
+            "reference_tier": left_out.block(export_core.NOT_APPLICABLE),
             "counts": {
                 "records": n_reactions,
                 # One barrier per transition-state entry and level at which the TS and every reactant have an energy.
