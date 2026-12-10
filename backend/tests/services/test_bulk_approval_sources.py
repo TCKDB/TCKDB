@@ -256,3 +256,33 @@ def test_dependency_depth_reports_a_cycle_as_blocked(db_session) -> None:
     assert blocked == {(T.network_solve, solve.id), (T.kinetics, kinetics.id)}
     assert depth[(T.thermo, free.id)] == 0
     assert depth[(T.thermo, free.id)] < depth[(T.kinetics, kinetics.id)]
+
+
+@pytest.mark.parametrize("order", ["solve_first", "kinetics_first"])
+def test_a_cycle_with_a_gapped_member_is_refused_by_the_split_whatever_the_order(db_session, order) -> None:
+    solve, kinetics = _cycle(db_session)
+    # The kinetics record carries a named gap, as a record left to the gap refusal does.
+    db_session.execute(
+        text(
+            "UPDATE record_review SET evidence_gaps = ARRAY['thermo_target_not_stated']::text[] "
+            "WHERE record_type = 'kinetics' AND record_id = :k"
+        ),
+        {"k": kinetics.id},
+    )
+    targets = [(T.network_solve, solve.id), (T.kinetics, kinetics.id)]
+    if order == "kinetics_first":
+        targets.reverse()
+
+    approvable, refused = split_sources_unapproved_targets(db_session, [RecordRef(t, i) for t, i in targets])
+
+    assert approvable == []
+    by_type = {e["record_type"]: e for e in refused}
+    assert set(by_type) == {"network_solve", "kinetics"}
+    assert [(s["record_type"], s["review_status"]) for s in by_type["network_solve"]["required_sources"]] == [
+        ("kinetics", "not_reviewed")
+    ]
+    assert [(s["record_type"], s["review_status"]) for s in by_type["kinetics"]["required_sources"]] == [
+        ("network_solve", "not_reviewed")
+    ]
+    for record_type, record_id in targets:
+        assert review_status(db_session, record_type, record_id) in (None, "not_reviewed")

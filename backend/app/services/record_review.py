@@ -1191,7 +1191,8 @@ def split_sources_unapproved_targets(
     has a named gap, is left to the approval to refuse for that. ``refused`` are the targets left, each as
     ``{record_type, record_ref, evidence_basis, required_sources}`` (public refs only), the sources being those
     still open: a source that is a refused target is named with its current status. Order is preserved.
-    Targets that rest on each other in a cycle are all refused. ``sources`` is :func:`required_sources` of the
+    Targets that rest on each other in a cycle, and those resting on one, are all refused here, whatever the order
+    of ``targets`` and whether or not one of them has a gap. ``sources`` is :func:`required_sources` of the
     product targets, when the caller holds it.
     """
     targets = list(targets)
@@ -1207,19 +1208,21 @@ def split_sources_unapproved_targets(
     reviews = get_reviews_for_records(session, targets=[RecordRef(t, i) for t, i in products])
     passed: set[_RecordKey] = set()
     open_sources: dict[_RecordKey, set[tuple[SubmissionRecordType, int, str]]] = {}
-    depth, _blocked = dependency_depth(session, keys, sources)
+    depth, blocked = dependency_depth(session, keys, sources)
     for key in sorted(keys, key=lambda key: depth[key]):
         review = reviews.get(key)
         left_to_approval = review is not None and (
             review.evidence_basis not in APPROVABLE_BASES or bool(review.evidence_gaps)
         )
-        if key[0] not in PRODUCT_RECORD_TYPES or key in held or left_to_approval:
+        if key[0] not in PRODUCT_RECORD_TYPES or key in held or (left_to_approval and key not in blocked):
             passed.add(key)
             continue
+        # A record in a cycle, or resting on one, is judged without counting its blocked sources as passed.
         found_open = {
             source
             for source in sources.get(key, ())
-            if (source[0], source[1]) not in approved and (source[0], source[1]) not in passed
+            if (source[0], source[1]) not in approved
+            and ((source[0], source[1]) not in passed or (source[0], source[1]) in blocked)
         }
         if found_open:
             open_sources[key] = found_open
