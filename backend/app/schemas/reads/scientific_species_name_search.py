@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
 from app.db.models.common import SpeciesNameKind, SpeciesNameSourceKind
-from app.schemas.reads.scientific_common import HiddenByDefault, OrderEcho, ProfiledRequestEcho, ScientificResponse
+from app.schemas.reads.scientific_common import (
+    HiddenByDefault,
+    OrderEcho,
+    ProfiledRequestEcho,
+    ScientificResponse,
+    is_unset,
+    reference_item_model,
+)
 
 NAME_ORDER_STATEMENT = (
     "Alphabetical by normalised name, then by species reference. This is not a ranking: the first match is not a "
@@ -44,9 +52,26 @@ class SpeciesNameMatch(BaseModel):
     source_kind: SpeciesNameSourceKind
 
 
+if TYPE_CHECKING:
+    ReferenceSpeciesNameMatch = SpeciesNameMatch
+else:
+    ReferenceSpeciesNameMatch = reference_item_model(SpeciesNameMatch, entry=True)
+
+REFERENCE_NAME_ENTRIES_DESCRIPTION = (
+    "Present only with include_reference=true: the species whose only entries are reference-only (request.reference_tier "
+    "counts those entries, not these species), found by the same query in the same order, never merged into matches. "
+    "Unpaged: at most limit rows, with reference_truncated."
+)
+
+
 class SpeciesNameSearchResponse(ScientificResponse):
     request: SpeciesNameSearchRequestEcho
     matches: list[SpeciesNameMatch]
     #: True when more species match than ``limit``; refine the query.
     truncated: bool
     order: OrderEcho
+    reference_entries: list[ReferenceSpeciesNameMatch] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_NAME_ENTRIES_DESCRIPTION
+    )
+    #: Present only with include_reference=true: true when more species match the reference list than ``limit``.
+    reference_truncated: bool | None = Field(default=None, exclude_if=is_unset)

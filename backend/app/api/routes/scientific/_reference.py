@@ -43,6 +43,14 @@ COUNT_ONLY_ROUTES: Mapping[tuple[str, str], str] = {
 }
 
 
+#: Scientific routes with a reference list that is not paged, each with why. They take no ``reference_*`` parameters.
+UNPAGED_REFERENCE_ROUTES: Mapping[tuple[str, str], str] = {
+    ("GET", "/api/v1/scientific/species/name-search"): (
+        "the list is never paged: its reference list takes the same limit and reports reference_truncated"
+    ),
+}
+
+
 def reference_paging(
     request: Request,
     reference_offset: int = Query(
@@ -77,4 +85,10 @@ def reference_paging(
     return ReferencePage(offset=reference_offset, limit=reference_limit, token=reference_cursor)
 
 
-__all__ = ["COUNT_ONLY_ROUTES", "REFERENCE_PAGING_PARAMETERS", "REFERENCE_PAGING_QUERY_KEYS", "reference_paging"]
+__all__ = [
+    "COUNT_ONLY_ROUTES",
+    "REFERENCE_PAGING_PARAMETERS",
+    "REFERENCE_PAGING_QUERY_KEYS",
+    "UNPAGED_REFERENCE_ROUTES",
+    "reference_paging",
+]

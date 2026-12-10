@@ -15,7 +15,7 @@ from app.api.deps import get_db
 from app.api.server_faults import ServerFaultRoute
 from app.schemas.reads.scientific_species_name_search import NameMatchMode, SpeciesNameSearchResponse
 from app.services.scientific_read.internal_ids import apply_internal_ids_visibility
-from app.services.scientific_read.species_name_search import search_species_names
+from app.services.scientific_read.species_name_search import attach_reference_matches, search_species_names
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/species")
 
@@ -37,5 +37,10 @@ def species_name_search(
     normalised name, then by species reference; that order is not a ranking. ``truncated`` is true when more species
     match than ``limit``: refine the query. A species merged into another is listed once, as the survivor. A malformed
     query is a 422 ``species_name_query_invalid``.
+
+    A species whose only entries hold reference records alone is left out; ``request.reference_tier`` counts those
+    entries, and ``include_reference=true`` lists the species apart under ``reference_entries``.
     """
-    return apply_internal_ids_visibility(search_species_names(session, q=q, match=match, limit=limit))
+    payload = search_species_names(session, q=q, match=match, limit=limit)
+    payload = attach_reference_matches(payload, session, q=q, match=match, limit=limit)
+    return apply_internal_ids_visibility(payload)
