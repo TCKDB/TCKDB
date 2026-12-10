@@ -14,10 +14,14 @@ import zipfile
 
 import pytest
 import yaml
+from sqlalchemy import select
 
+from app.db.models.common import RecordReviewStatus, SubmissionRecordType
+from app.db.models.thermo import Thermo
 from app.services.data_license import NC_LICENSE, ORCA_NOTICE_KEY
 from app.services.scientific_read.export import licenses_for_seed
 from tests.api.scientific._export_reference_world import EXPORT, ExportWorld, build_world
+from tests.services.scientific_read._factories import set_review
 
 FORMATS = pytest.mark.parametrize("fmt", ["chemkin", "cantera"])
 LOW = {"min_review_status": "not_reviewed"}
@@ -348,3 +352,23 @@ def test_chemkin_header_counts_a_marked_species_line_when_only_a_thermo_is_named
 
     assert sum("tier=reference" in line for line in chem.splitlines() if "ref=" in line) == 1
     assert "! This file holds 1 reference-tier record " in chem
+
+
+@FORMATS
+@pytest.mark.parametrize("status", [RecordReviewStatus.rejected, RecordReviewStatus.deprecated])
+def test_no_species_refusal_does_not_count_a_rejected_or_deprecated_reference_record(
+    client, db_session, world, fmt, status
+):
+    thermo_id = next(r.id for r in _thermos(db_session, world.refs["thermo_c_ref"]))
+    set_review(db_session, record_type=SubmissionRecordType.thermo, record_id=thermo_id, status=status)
+
+    response = post(client, fmt, {"seed": world.r2_seed()})
+
+    assert response.status_code == 422, response.text
+    payload = response.json()
+    assert payload["code"] == "export_no_species_entry"
+    assert payload["context"]["species_with_only_reference_thermo"] == 1
+
+
+def _thermos(session, public_ref):
+    return session.scalars(select(Thermo).where(Thermo.public_ref == public_ref)).all()

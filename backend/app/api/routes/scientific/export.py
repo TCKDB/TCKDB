@@ -84,7 +84,7 @@ from app.services.scientific_read.ml_dataset import (
     iter_ml_species_ndjson,
 )
 from app.services.scientific_read.profile import current_read_profile
-from app.services.scientific_read.reference_tier import INCLUDE_WITH, scientific_basis_clause
+from app.services.scientific_read.reference_tier import INCLUDE_WITH, count_statuses, scientific_basis_clause
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/export")
 
@@ -398,11 +398,12 @@ def mechanism_export(
         """Selected species with no thermo in the set that have a record the file could hold, whatever the floor.
 
         ``scientific`` picks records with a scientific basis; otherwise the reference-tier ones (a missing review row
-        included).
+        included), left at the statuses a count keeps: not the rejected or deprecated ones.
         """
         if scientific not in holdable:
             without = [r.species_entry.id for r in record_set.species_records if not r.thermos]
             basis = scientific_basis_clause(RecordReview)
+            kept = count_statuses(include_rejected=False, include_deprecated=False)
             holdable[scientific] = (
                 set(
                     session.scalars(
@@ -412,7 +413,12 @@ def mechanism_export(
                             (RecordReview.record_type == SubmissionRecordType.thermo) & (RecordReview.record_id == Thermo.id),
                         )
                         .where(
-                            basis if scientific else or_(RecordReview.evidence_basis.is_(None), ~basis),
+                            basis
+                            if scientific
+                            else (
+                                or_(RecordReview.evidence_basis.is_(None), ~basis)
+                                & or_(RecordReview.status.is_(None), RecordReview.status.in_(kept))
+                            ),
                             Thermo.species_entry_id.in_(without),
                             Thermo.thermodynamic_target_kind == ThermoTargetKind.equilibrium_ensemble,
                             Thermo.enthalpy_reference_kind == EnthalpyReferenceKind.formation_298k,
