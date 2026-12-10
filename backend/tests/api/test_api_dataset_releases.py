@@ -24,6 +24,7 @@ from app.db.models.app_user import AppUser
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.services.record_review import set_record_review_status
 from tests.services.release._attest import attest_thermo
+from tests.services.release._reference_tier_world import assert_reference
 from tests.services.scientific_read._backing import back_before_approval
 from tests.services.scientific_read._factories import (
     make_species,
@@ -105,9 +106,12 @@ def _publish(client, corpus, *, rationale="CCSD(T)-F12 composite; frequencies al
 
 
 def test_cite_and_reproduce_a_release_end_to_end(
-    client, login_as, _api_curator_user, corpus
+    client, login_as, _api_curator_user, corpus, db_session
 ):
     entry, chosen, other = corpus
+    # A reference-tier record of the same subject and type: not a candidate, and counted.
+    reference = make_thermo_scalar(db_session, species_entry=entry, h298_kj_mol=-1.0, s298_j_mol_k=1.0, backed=False)
+    assert_reference(db_session, SubmissionRecordType.thermo, reference.id)
     _as_curator(client, login_as, _api_curator_user)
     _publish(client, corpus)
 
@@ -132,8 +136,9 @@ def test_cite_and_reproduce_a_release_end_to_end(
 
     manifest = body["manifest"]
     document = manifest["document"]
-    assert manifest["manifest_format"] == {"name": "tckdb.dataset_release", "version": 3}
+    assert manifest["manifest_format"] == {"name": "tckdb.dataset_release", "version": 4}
     assert manifest["profile"] == "curated"
+    assert document["reference_tier"] == {"not_shown": 1, "counted": "records", "include_reference": "not_applicable"}
 
     # Version binding — what a reproducer needs to know.
     versions = manifest["versions"]
@@ -192,6 +197,8 @@ def test_cite_and_reproduce_a_release_end_to_end(
     # --- 6. …while all underlying candidates are still there. --------------
     candidates = {row["record_ref"]: row for row in lines("candidate_records.ndjson")}
     assert {chosen.public_ref, other.public_ref} <= set(candidates)
+    assert reference.public_ref not in set(candidates)
+    assert reference.public_ref not in {row["record_ref"] for row in lines("review_history.ndjson")}
     assert candidates[chosen.public_ref]["selected_in_release"] is True
     assert candidates[other.public_ref]["selected_in_release"] is False
     assert candidates[other.public_ref]["record"]["h298_kj_mol"] == pytest.approx(-228.1)
