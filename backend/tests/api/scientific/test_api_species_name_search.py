@@ -391,6 +391,38 @@ def test_the_read_sets_a_local_statement_timeout(client, db_session, monkeypatch
     )
 
 
+@pytest.mark.parametrize("switch", [False, True])
+def test_every_name_read_runs_after_the_local_limits(client, db_session, monkeypatch, switch):
+    """The entry count and the reference run read ``species_name`` too: all inside the limited savepoint."""
+    from tests.api.scientific.test_reference_tier_search_boxes import _named
+
+    monkeypatch.setattr(settings, "name_search_statement_timeout_ms", 321)
+    _named(db_session, "timedwall ref", "r")
+    seen = []
+
+    def _before(conn, cursor, statement, parameters, context, executemany):
+        seen.append(statement)
+
+    engine = db_session.connection().engine
+    event.listen(engine, "before_cursor_execute", _before)
+    try:
+        params = {"q": "timedwall ref", **({"include_reference": "true"} if switch else {})}
+        assert client.get(URL, params=params).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", _before)
+    limited, reads = False, 0
+    for statement in seen:
+        head = statement.lstrip().upper()
+        if statement == "SET LOCAL jit = off":
+            limited = True
+        elif head.startswith(("ROLLBACK TO SAVEPOINT", "RELEASE SAVEPOINT")):
+            limited = False
+        elif "species_name" in statement and head.startswith("SELECT"):
+            reads += 1
+            assert limited, statement
+    assert reads >= (3 if switch else 2)  # the list, the entry count, and under the switch the reference run
+
+
 def test_the_session_limit_is_restored_after_the_read(client, db_session, monkeypatch):
     monkeypatch.setattr(settings, "name_search_statement_timeout_ms", 321)
     before = db_session.scalar(text("SELECT current_setting('statement_timeout')"))
