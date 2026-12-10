@@ -240,6 +240,7 @@ class NetworkSolveEnergyTransferUpdate(SchemaBase):
 class NetworkSolveEnergyTransferRead(NetworkSolveEnergyTransferBase, ORMBaseSchema):
     """Read schema for energy transfer parameters."""
 
+    t_ref_k: float | None = None
     id: int
     solve_id: int
 

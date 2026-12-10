@@ -169,18 +169,17 @@ def test_statmech_create_rejects_duplicate_source_calculation_pairs() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_torsion_coordinate_has_exactly_one_definition() -> None:
-    """The atom quartet is defined once and inherited everywhere.
+def test_torsion_coordinate_has_exactly_one_write_definition() -> None:
+    """The atom quartet is defined once for every write payload.
 
     ``StatmechTorsionCoordinateIn``, ``StatmechTorsionCoordinateBase`` and
     ``StatmechTorsionCoordinateCreate`` share one definition: restated
     field-for-field and validator-for-validator copies would be two classes for
-    one concept in a generated client. The read schema inherits the one class
-    instead of restating its fields.
+    one concept in a generated client. The read schema states the same fields
+    without the distinct-atoms rule, which the table does not enforce.
     """
     from app.schemas.entities.statmech import StatmechTorsionCoordinateRead
 
-    assert StatmechTorsionCoordinateIn in StatmechTorsionCoordinateRead.__mro__
     quartet = {
         "coordinate_index",
         "atom1_index",
@@ -189,12 +188,10 @@ def test_torsion_coordinate_has_exactly_one_definition() -> None:
         "atom4_index",
     }
     assert quartet <= set(StatmechTorsionCoordinateIn.model_fields)
-    # The read schema adds only the parent link on top of the quartet.
+    assert StatmechTorsionCoordinateIn not in StatmechTorsionCoordinateRead.__mro__
     assert set(StatmechTorsionCoordinateRead.model_fields) == quartet | {"torsion_id"}
-    # And declares none of the quartet itself -- inheriting it is the point.
-    assert quartet.isdisjoint(
-        StatmechTorsionCoordinateRead.__annotations__.keys()
-    )
+    assert "validate_distinct_atoms" in StatmechTorsionCoordinateIn.__pydantic_decorators__.model_validators
+    assert not StatmechTorsionCoordinateRead.__pydantic_decorators__.model_validators
 
 
 def test_retired_torsion_coordinate_spellings_are_gone() -> None:

@@ -620,3 +620,27 @@ def test_the_applied_correction_route_reads_a_transition_state_target(client, db
     assert response.status_code == 200, response.text
     (item,) = [i for i in response.json()["items"] if i["id"] == row.id]
     assert item["target_transition_state_entry_id"] == ts_entry.id
+
+
+def test_the_applied_correction_list_filters_by_transition_state_target(client, db_session):
+    scheme = make_energy_correction_scheme(db_session)
+    wanted, other = _ts_entry(db_session), _ts_entry(db_session)
+    rows = {}
+    for name, ts_entry in (("wanted", wanted), ("other", other)):
+        rows[name] = make_applied_energy_correction(
+            db_session,
+            target_transition_state_entry=ts_entry,
+            scheme=scheme,
+            application_role=EnergyCorrectionApplicationRole.bac_total,
+        )
+        set_review(
+            db_session,
+            record_type=SubmissionRecordType.applied_energy_correction,
+            record_id=rows[name].id,
+            status=RecordReviewStatus.approved,
+        )
+    response = client.get(
+        "/api/v1/applied-energy-corrections", params={"target_transition_state_entry_id": wanted.id}
+    )
+    assert response.status_code == 200, response.text
+    assert [item["id"] for item in response.json()["items"]] == [rows["wanted"].id]

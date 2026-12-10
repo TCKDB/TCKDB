@@ -8,10 +8,9 @@ calculations by local key and live in ``tckdb_schemas.statmech_bits``
 (``StatmechSourceCalcIn``, ``StatmechTorsionIn``) — a depositor cannot
 know a row id, so no wire contract may ask for one.
 
-The atom-quartet coordinate shape has no id-versus-key distinction, so
-there is exactly one class for it repo-wide:
-``tckdb_schemas.statmech_bits.StatmechTorsionCoordinateIn``, reused here
-as both the create payload and the field home for the read schema.
+The atom-quartet coordinate payload has no id-versus-key distinction, so
+``tckdb_schemas.statmech_bits.StatmechTorsionCoordinateIn`` is reused here as
+the create payload.
 """
 
 from typing import Self
@@ -86,14 +85,15 @@ class StatmechSourceCalculationUpdate(SchemaBase):
     role: StatmechCalculationRole | None = None
 
 
-class StatmechTorsionCoordinateRead(StatmechTorsionCoordinateIn, ORMBaseSchema):
-    """Read schema for one torsional coordinate.
-
-    Inherits the five atom indices from the single coordinate class rather
-    than restating them; the only thing a read adds is the parent id.
-    """
+class StatmechTorsionCoordinateRead(ORMBaseSchema):
+    """Read schema for one torsional coordinate; the table does not require the atoms to differ."""
 
     torsion_id: int
+    coordinate_index: int = Field(ge=1)
+    atom1_index: int = Field(ge=1)
+    atom2_index: int = Field(ge=1)
+    atom3_index: int = Field(ge=1)
+    atom4_index: int = Field(ge=1)
 
 
 class StatmechTorsionCoordinateUpdate(SchemaBase):

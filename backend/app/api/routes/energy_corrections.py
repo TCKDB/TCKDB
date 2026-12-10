@@ -195,6 +195,7 @@ def list_applied_energy_corrections(
     pagination: PaginationParams = Depends(),
     target_species_entry_id: int | None = Query(None),
     target_reaction_entry_id: int | None = Query(None),
+    target_transition_state_entry_id: int | None = Query(None),
     scheme_id: int | None = Query(None),
     frequency_scale_factor_id: int | None = Query(None),
     application_role: EnergyCorrectionApplicationRole | None = Query(None),
@@ -210,6 +211,11 @@ def list_applied_energy_corrections(
         base = base.where(
             AppliedEnergyCorrection.target_reaction_entry_id
             == target_reaction_entry_id
+        )
+    if target_transition_state_entry_id is not None:
+        base = base.where(
+            AppliedEnergyCorrection.target_transition_state_entry_id
+            == target_transition_state_entry_id
         )
     if scheme_id is not None:
         base = base.where(AppliedEnergyCorrection.scheme_id == scheme_id)
