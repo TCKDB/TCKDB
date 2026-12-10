@@ -89,6 +89,7 @@ INDEPENDENT_FIELD_KINDS = {
     "kinetics_id": T.kinetics,
     "transport_id": T.transport,
     "transition_state_entry_id": T.transition_state_entry,
+    "target_transition_state_entry_id": T.transition_state_entry,
     "transition_state_id": T.transition_state,
     "network_id": T.network,
     "solve_id": T.network_solve,

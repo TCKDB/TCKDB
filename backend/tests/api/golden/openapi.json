@@ -1892,6 +1892,7 @@
         "type": "object"
       },
       "AppliedEnergyCorrectionRead": {
+        "description": "Read schema for an applied correction.",
         "properties": {
           "application_role": {
             "$ref": "#/components/schemas/EnergyCorrectionApplicationRole-Output"
@@ -1999,6 +2000,17 @@
               }
             ],
             "title": "Target Species Entry Id"
+          },
+          "target_transition_state_entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Transition State Entry Id"
           },
           "temperature_k": {
             "anyOf": [
@@ -70492,22 +70504,6 @@
             "title": "Coordinates",
             "type": "array"
           },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "created_by": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created By"
-          },
           "dimension": {
             "default": 1,
             "minimum": 1.0,
@@ -70595,9 +70591,8 @@
           }
         },
         "required": [
-          "id",
-          "created_at",
           "torsion_index",
+          "id",
           "statmech_id"
         ],
         "title": "StatmechTorsionRead",

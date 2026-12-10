@@ -185,9 +185,10 @@ class StatmechTorsionCreate(StatmechTorsionBase, SchemaBase):
         return self
 
 
-class StatmechTorsionRead(StatmechTorsionBase, TimestampedCreatedByReadSchema):
+class StatmechTorsionRead(StatmechTorsionBase, ORMBaseSchema):
     """Read schema for one statmech torsion."""
 
+    id: int
     statmech_id: int
     coordinates: list[StatmechTorsionCoordinateRead] = Field(default_factory=list)
 

@@ -35,7 +35,6 @@ from app.schemas.entities.energy_correction import (
     FrequencyScaleFactorRead,
 )
 from app.schemas.entities.kinetics import KineticsSourceCalculationRead
-from app.services.reaction_orientation import kinetics_reads
 from app.schemas.entities.network import (
     NetworkReactionRead,
     NetworkRead,
@@ -70,6 +69,7 @@ from app.schemas.entities.thermo import (
     ThermoWilhoitRead,
 )
 from app.schemas.entities.transport import TransportRead, TransportSourceCalculationRead
+from app.services.reaction_orientation import kinetics_reads
 from tests.services.scientific_read._factories import (
     attach_ecs_atom_param,
     attach_ecs_bond_param,
@@ -107,9 +107,9 @@ from tests.services.scientific_read._factories import (
     make_species_entry,
     make_statmech,
     make_thermo_scalar,
-    make_transport,
     make_transition_state,
     make_transition_state_entry,
+    make_transport,
     next_inchi_key,
     set_review,
 )
@@ -265,6 +265,7 @@ def test_a_network_kinetics_with_every_nested_row_validates(db_session, kind):
     for child, schema in zip(
         children,
         (NetworkKineticsChebyshevRead, NetworkKineticsPlogRead, NetworkKineticsPointRead),
+        strict=True,
     ):
         _validated(schema, child)
     _validated(NetworkKineticsRead, row)
@@ -342,9 +343,10 @@ def test_an_applied_correction_validates_whatever_role_its_source_serves(db_sess
 
 
 def test_the_applied_correction_route_reads_a_transition_state_target(client, db_session):
+    ts_entry = _ts_entry(db_session)
     row = make_applied_energy_correction(
         db_session,
-        target_transition_state_entry=_ts_entry(db_session),
+        target_transition_state_entry=ts_entry,
         scheme=make_energy_correction_scheme(db_session),
     )
     set_review(
@@ -356,4 +358,4 @@ def test_the_applied_correction_route_reads_a_transition_state_target(client, db
     response = client.get("/api/v1/applied-energy-corrections")
     assert response.status_code == 200, response.text
     (item,) = [i for i in response.json()["items"] if i["id"] == row.id]
-    assert item["target_transition_state_entry_id"] == row.target_transition_state_entry_id
+    assert item["target_transition_state_entry_id"] == ts_entry.id

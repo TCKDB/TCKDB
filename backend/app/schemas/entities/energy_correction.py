@@ -250,8 +250,9 @@ _SCHEME_ROLES: frozenset[EnergyCorrectionApplicationRole] = frozenset(
 # Not listed above — no role-source enforcement applied.
 
 
-class AppliedEnergyCorrectionBase(BaseModel):
-    # Exactly one target required
+class AppliedEnergyCorrectionFields(BaseModel):
+    """Stored fields of an applied correction, without the write-side rules."""
+
     target_species_entry_id: int | None = None
     target_reaction_entry_id: int | None = None
 
@@ -269,6 +270,10 @@ class AppliedEnergyCorrectionBase(BaseModel):
     value_unit: EnergyUnit
     temperature_k: float | None = Field(default=None, gt=0)
     note: str | None = None
+
+
+class AppliedEnergyCorrectionBase(AppliedEnergyCorrectionFields):
+    """Fields of an applied correction plus the rules a create payload must meet."""
 
     @model_validator(mode="after")
     def validate_exactly_one_target(self) -> Self:
@@ -352,6 +357,9 @@ class AppliedEnergyCorrectionUpdate(SchemaBase):
 
 
 class AppliedEnergyCorrectionRead(
-    AppliedEnergyCorrectionBase, TimestampedCreatedByReadSchema
+    AppliedEnergyCorrectionFields, TimestampedCreatedByReadSchema
 ):
+    """Read schema for an applied correction."""
+
+    target_transition_state_entry_id: int | None = None
     components: list[AppliedEnergyCorrectionComponentRead] = Field(default_factory=list)
