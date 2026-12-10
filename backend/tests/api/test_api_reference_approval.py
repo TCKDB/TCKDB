@@ -38,7 +38,7 @@ from app.services.record_review import (
 )
 from app.services.submission import create_submission, link_record
 from tests._approval_sample import check_required_as_logged_in_user
-from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs, stamped_basis
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_statmech_source_calculation,
@@ -192,6 +192,7 @@ def test_patch_approves_a_backed_record_of_every_product_type(
     assert refused.json()["code"] == "reference_record_not_approvable"
 
     back_with_outputs(db_session, record_type, record.id)
+    approve_required_sources(db_session, record_type, record.id)
     resp = client.patch(f"/api/v1/record-reviews/{record_type.value}/{record.id}", json={"status": "approved"})
 
     assert resp.status_code == 200, resp.text
@@ -220,6 +221,7 @@ def test_patch_approval_derives_the_basis_again_and_records_the_change(
         {"id": statmech.id},
     )
 
+    approve_required_sources(db_session, T.statmech, statmech.id)
     resp = client.patch(f"/api/v1/record-reviews/statmech/{statmech.id}", json={"status": "approved"})
 
     assert resp.status_code == 200, resp.text
@@ -295,6 +297,7 @@ def test_bulk_approval_of_a_list_with_one_unbacked_record_refuses_the_list(db_se
     bare = make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=TARGET)
     for record_type, record in ((T.statmech, backed), (T.thermo, bare)):
         ensure_record_review(db_session, record_type=record_type, record_id=record.id)
+    approve_required_sources(db_session, T.statmech, backed.id)
 
     with pytest.raises(RecordReviewConflict) as refused:
         bulk_set_record_review_status(
@@ -336,6 +339,14 @@ def test_the_database_refuses_an_approval_written_past_the_services(db_session, 
 # ---------------------------------------------------------------------------
 
 
+def _approve_outside_sources(session, records) -> None:
+    """Approve the sources of every backed record the submission does not link, as another submission's are."""
+    linked = frozenset((record_type, record.id) for record_type, record in records)
+    for record_type, record in records:
+        if stamped_basis(session, record_type, record.id) is EvidenceBasis.calculations_with_outputs:
+            approve_required_sources(session, record_type, record.id, skip=linked)
+
+
 def _submission(session, uploader_id, records):
     submission = create_submission(
         session, created_by=uploader_id, submission_kind=SubmissionKind.thermo, title="mixed"
@@ -345,6 +356,7 @@ def _submission(session, uploader_id, records):
         ensure_record_review(session, record_type=record_type, record_id=record.id, submission_id=submission.id)
         link_record(session, submission=submission, record_type=record_type, record_id=record.id)
     session.flush()
+    _approve_outside_sources(session, records)
     return submission
 
 
@@ -387,7 +399,7 @@ def test_submission_approval_skips_unbacked_records_and_reports_them(
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["status"] == "approved"
-    assert body["skipped_records"] == skipped
+    assert body["skipped_records"] == [{**entry, "required_sources": []} for entry in skipped]
     assert _status(db_session, T.species_entry, entry.id) is RecordReviewStatus.approved
     assert _status(db_session, T.statmech, backed.id) is RecordReviewStatus.approved
     assert _status(db_session, T.statmech, no_output.id) is RecordReviewStatus.not_reviewed
@@ -432,7 +444,8 @@ def test_submission_approval_with_every_record_backed_skips_nothing(
 NOTHING_APPROVABLE = (
     "submission_has_no_approvable_record: nothing this submission links can be approved: its statmech, thermo, "
     "kinetics, transport or network solve records are not backed by calculations with output files for every "
-    "required role or leave a field unstated that approval needs; reject the submission or leave it as it is."
+    "required role, leave a field unstated that approval needs, or rest on records that are not approved; reject the "
+    "submission or leave it as it is."
 )
 
 
@@ -565,6 +578,7 @@ def test_a_submission_with_an_identity_record_closes_and_every_read_shows_what_w
         text("SELECT calculation_id FROM statmech_source_calculation WHERE statmech_id = :id"), {"id": no_output.id}
     ):
         attach_artifact(db_session, calculation=db_session.get(Calculation, calculation_id))
+    approve_required_sources(db_session, T.statmech, no_output.id)
     patched = client.patch(f"/api/v1/record-reviews/statmech/{no_output.id}", json={"status": "approved"})
     assert patched.status_code == 200, patched.text
     assert _status(db_session, T.statmech, no_output.id) is RecordReviewStatus.approved
@@ -768,6 +782,7 @@ def test_submission_approval_splits_on_the_derived_basis_not_the_stored_one(
             "evidence_gaps": [],
             "reason": "evidence_basis_not_approvable",
             "superseded_record_refs": [],
+            "required_sources": [],
         }
     ]
     assert _status(db_session, T.statmech, lost.id) is RecordReviewStatus.not_reviewed
@@ -786,6 +801,7 @@ def test_bulk_approval_derives_the_basis_again_before_judging_it(db_session, log
     assert refused.value.context["evidence_basis"] == "calculations"
     assert _status(db_session, T.statmech, lost.id) is RecordReviewStatus.not_reviewed
 
+    approve_required_sources(db_session, T.statmech, gained.id)
     bulk_set_record_review_status(
         db_session, targets=[RecordRef(T.statmech, gained.id)], status=RecordReviewStatus.approved, actor=actor
     )
@@ -800,6 +816,7 @@ def test_the_database_refuses_an_approved_product_row_without_a_basis(db_session
     entry = _entry(db_session)
     statmech = _statmech(db_session, entry, logged=True)
     review = ensure_record_review(db_session, record_type=T.statmech, record_id=statmech.id)
+    approve_required_sources(db_session, T.statmech, statmech.id)
     bulk_set_record_review_status(
         db_session, targets=[RecordRef(T.statmech, statmech.id)], status=RecordReviewStatus.approved, actor=actor
     )
@@ -838,6 +855,7 @@ def _superseding(session, uploader_id, old, records):
         ensure_record_review(session, record_type=record_type, record_id=record.id, submission_id=submission.id)
         link_record(session, submission=submission, record_type=record_type, record_id=record.id)
     session.flush()
+    _approve_outside_sources(session, records)
     return submission
 
 
@@ -907,7 +925,7 @@ def test_a_skipped_replacement_leaves_the_record_it_would_replace_approved(
             "superseded_record_refs": [kept.public_ref],
         }
     ]
-    assert body["skipped_records"] == skipped
+    assert body["skipped_records"] == [{**entry, "required_sources": []} for entry in skipped]
     assert _statuses(db_session, kept, replaced, bare, backed) == [
         "approved",
         "deprecated",
@@ -944,6 +962,7 @@ def test_a_replacement_approved_later_by_patch_deprecates_the_record_it_replaces
     for calc in _source_calculations(db_session, bare):
         attach_artifact(db_session, calculation=calc)
     db_session.flush()
+    approve_required_sources(db_session, T.statmech, bare.id)
     approved = client.patch(f"/api/v1/record-reviews/statmech/{bare.id}", json={"status": "approved"})
 
     assert approved.status_code == 200, approved.text
@@ -970,6 +989,7 @@ def test_a_replacement_approved_later_in_bulk_deprecates_the_record_it_replaces(
     for calc in _source_calculations(db_session, bare):
         attach_artifact(db_session, calculation=calc)
     db_session.flush()
+    approve_required_sources(db_session, T.statmech, bare.id)
     bulk_set_record_review_status(
         db_session, targets=[RecordRef(T.statmech, bare.id)], status=RecordReviewStatus.approved, actor=actor
     )
@@ -1023,6 +1043,7 @@ def test_a_skipped_third_in_a_chain_leaves_the_first_approved_and_names_it(
     for calc in _source_calculations(db_session, third):
         attach_artifact(db_session, calculation=calc)
     db_session.flush()
+    approve_required_sources(db_session, T.statmech, third.id)
     approved = client.patch(f"/api/v1/record-reviews/statmech/{third.id}", json={"status": "approved"})
 
     assert approved.status_code == 200, approved.text
@@ -1120,6 +1141,7 @@ def test_a_record_replaced_through_a_submission_cannot_be_approved_again_while_i
     # With the replacement out of approved, the earlier record can stand again.
     reopened = client.patch(f"/api/v1/record-reviews/statmech/{backed.id}", json={"status": "under_review"})
     assert reopened.status_code == 200, reopened.text
+    approve_required_sources(db_session, T.statmech, replaced.id)
     again = client.patch(f"/api/v1/record-reviews/statmech/{replaced.id}", json={"status": "approved"})
     assert again.status_code == 200, again.text
     assert _statuses(db_session, replaced, backed) == ["approved", "under_review"]
@@ -1285,6 +1307,7 @@ def test_the_end_state_of_a_kept_records_calculations_does_not_depend_on_when_it
     for calc in _source_calculations(db_session, bare):
         attach_artifact(db_session, calculation=calc)
     db_session.flush()
+    approve_required_sources(db_session, T.statmech, bare.id)
 
     if path == "patch":
         approved = client.patch(f"/api/v1/record-reviews/statmech/{bare.id}", json={"status": "approved"})
@@ -1317,12 +1340,14 @@ def test_a_calculation_another_live_record_reads_stays_when_its_record_is_replac
         db_session, statmech=other, calculation=shared, role=StatmechCalculationRole.imported
     )
     ensure_record_review(db_session, record_type=T.statmech, record_id=other.id)
+    approve_required_sources(db_session, T.statmech, other.id)
     bulk_set_record_review_status(
         db_session, targets=[RecordRef(T.statmech, other.id)], status=RecordReviewStatus.approved, actor=actor
     )
     for calc in _source_calculations(db_session, bare):
         attach_artifact(db_session, calculation=calc)
     db_session.flush()
+    approve_required_sources(db_session, T.statmech, bare.id)
 
     bulk_set_record_review_status(
         db_session, targets=[RecordRef(T.statmech, bare.id)], status=RecordReviewStatus.approved, actor=actor
@@ -1340,9 +1365,11 @@ def test_a_replacement_in_a_bulk_with_a_record_that_replaces_nothing_still_depre
     kept, _, bare, _, new = _replaced_world(client, db_session, _api_test_user)
     _approve(client, new)
     free = _statmech(db_session, _entry(db_session), logged=True)
+    approve_required_sources(db_session, T.statmech, free.id)
     for calc in _source_calculations(db_session, bare):
         attach_artifact(db_session, calculation=calc)
     db_session.flush()
+    approve_required_sources(db_session, T.statmech, bare.id)
 
     bulk_set_record_review_status(
         db_session,
@@ -1372,6 +1399,7 @@ def test_a_bulk_approves_a_record_before_the_one_that_supersedes_it_by_an_edge_w
     _approve(client, _superseding(db_session, _api_test_user, old, [(T.statmech, a)]))
     b = _statmech(db_session, entry, logged=True)
     ensure_record_review(db_session, record_type=T.statmech, record_id=b.id)
+    approve_required_sources(db_session, T.statmech, b.id)
     bulk_set_record_review_status(
         db_session, targets=[RecordRef(T.statmech, b.id)], status=RecordReviewStatus.approved, actor=actor
     )
@@ -1437,6 +1465,7 @@ def test_a_calculation_under_review_is_left_and_named_when_the_replacement_is_ap
     for calc in _source_calculations(db_session, bare):
         attach_artifact(db_session, calculation=calc)
     db_session.flush()
+    approve_required_sources(db_session, T.statmech, bare.id)
 
     approved = client.patch(f"/api/v1/record-reviews/statmech/{bare.id}", json={"status": "approved"})
 

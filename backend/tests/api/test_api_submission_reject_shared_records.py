@@ -35,7 +35,7 @@ from tests.api.test_api_kinetics_declarations import (
 )
 from tests.api.test_api_provenance_warnings import _thermo_payload
 from tests.api.test_api_record_reviews import _hydrogen_conformer_payload
-from tests.services.scientific_read._backing import back_submission
+from tests.services.scientific_read._backing import approve_in_the_database, back_submission
 
 THERMO = "/api/v1/uploads/thermo"
 KINETICS = "/api/v1/uploads/kinetics"
@@ -587,8 +587,7 @@ def test_rejection_is_refused_when_a_record_the_deposit_created_is_approved(
     entry = (T.species_entry, only["species_entry_id"])
     login_as(_api_curator_user)
     back_submission(db_session, only["submission_id"], link_calculations=True)
-    patched = client.patch(f"/api/v1/record-reviews/thermo/{only['id']}", json={"status": "approved"})
-    assert patched.status_code == 200, patched.text
+    approve_in_the_database(db_session, T.thermo, only["id"], _api_curator_user)
 
     resp = _reject(client, only["submission_id"])
 

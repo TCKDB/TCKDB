@@ -45,6 +45,7 @@ from app.services.record_review import (
     get_record_review,
     set_record_review_status,
 )
+from tests.services.scientific_read._backing import approve_in_the_database, approve_with_open_sources
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_statmech_source_calculation,
@@ -456,9 +457,7 @@ def test_approving_a_record_with_no_review_row_stamps_its_basis_and_is_judged_on
             ),
             {"c": calculation_id, "h": f"{calculation_id:064x}"},
         )
-    set_record_review_status(
-        db_session, record_type=T.statmech, record_id=statmech.id, status=RecordReviewStatus.approved, actor=curator
-    )
+    approve_with_open_sources(db_session, T.statmech, statmech.id, curator)
 
     db_session.expire_all()
     review = get_record_review(db_session, record_type=T.statmech, record_id=statmech.id)
@@ -568,9 +567,7 @@ def test_an_approved_record_is_derived_again_and_keeps_its_status(db_session) ->
     for calc in (world.sp, world.freq):
         persist_artifact_batch(db_session, calculation_id=calc.id, artifacts=[_artifact()])
     for record in ((T.statmech, world.statmech.id), (T.thermo, world.thermo.id)):
-        set_record_review_status(
-            db_session, record_type=record[0], record_id=record[1], status=RecordReviewStatus.approved, actor=curator
-        )
+        approve_in_the_database(db_session, record[0], record[1], curator)
     approved = get_record_review(db_session, record_type=T.statmech, record_id=world.statmech.id)
     first_approved_at, reviewed_at, checked_at = (
         approved.first_approved_at,
@@ -584,7 +581,6 @@ def test_an_approved_record_is_derived_again_and_keeps_its_status(db_session) ->
     events = [
         ("created", None, "not_reviewed", None),
         ("basis_change", None, None, {"from_basis": "calculations", "to_basis": "calculations_with_outputs"}),
-        ("status_change", "not_reviewed", "approved", None),
     ]
     assert _events(db_session, T.statmech, world.statmech.id) == events
 
@@ -667,10 +663,14 @@ def test_a_record_out_of_approved_is_lowered_by_a_recheck(db_session) -> None:
     curator = _user(db_session, AppUserRole.curator)
     for calc in (world.sp, world.freq):
         persist_artifact_batch(db_session, calculation_id=calc.id, artifacts=[_artifact()])
-    for status in (RecordReviewStatus.approved, RecordReviewStatus.under_review):
-        set_record_review_status(
-            db_session, record_type=T.statmech, record_id=world.statmech.id, status=status, actor=curator
-        )
+    approve_in_the_database(db_session, T.statmech, world.statmech.id, curator)
+    set_record_review_status(
+        db_session,
+        record_type=T.statmech,
+        record_id=world.statmech.id,
+        status=RecordReviewStatus.under_review,
+        actor=curator,
+    )
 
     db_session.execute(text("DELETE FROM calculation_artifact WHERE calculation_id = :c"), {"c": world.freq.id})
     recheck_dependents_of_calculations(db_session, [world.freq.id])
@@ -770,9 +770,7 @@ def test_a_failed_derivation_fails_the_attach(db_session, monkeypatch, persist) 
 
 
 def _approve(session, curator, record_type, record_id) -> None:
-    set_record_review_status(
-        session, record_type=record_type, record_id=record_id, status=RecordReviewStatus.approved, actor=curator
-    )
+    approve_with_open_sources(session, record_type, record_id, curator)
 
 
 def _delete(session, admin, record_type, record) -> None:
@@ -930,9 +928,7 @@ def test_an_approved_record_is_not_refused_when_an_observation_move_would_lower_
     world.move_b_into_a(db_session)
     recheck_dependents_of_observations(db_session, [world.obs_b.id])
     curator = _user(db_session, AppUserRole.curator)
-    set_record_review_status(
-        db_session, record_type=T.thermo, record_id=world.thermo.id, status=RecordReviewStatus.approved, actor=curator
-    )
+    approve_in_the_database(db_session, T.thermo, world.thermo.id, curator)
     # The observation goes back to its own group: the record would rest on two conformers again.
     db_session.execute(
         text("UPDATE conformer_observation SET conformer_group_id = :b WHERE id = :o"),
@@ -958,9 +954,7 @@ def test_an_energy_that_names_a_second_conformer_is_stored_and_the_approval_kept
                observation=other)
     attach_thermo_source_calculation(db_session, thermo=world.thermo, calculation=sp, role=ThermoCalculationRole.sp)
     curator = _user(db_session, AppUserRole.curator)
-    set_record_review_status(
-        db_session, record_type=T.thermo, record_id=world.thermo.id, status=RecordReviewStatus.approved, actor=curator
-    )
+    approve_in_the_database(db_session, T.thermo, world.thermo.id, curator)
 
     log = ArtifactIn(
         kind="output_log", filename="sp.out", content_base64=base64.b64encode(_MOLPRO_LOG).decode()

@@ -638,11 +638,12 @@ def approve_required_sources(
     """Approve every source a record rests on that is not approved, sources before the records resting on them.
 
     A product source is backed first, and a calculation is given its output log: an approved calculation is
-    frozen. A source whose review does not allow approval (rejected) is left as it is. Those in ``skip`` are
-    left for the caller's own act, and their sources with them.
+    frozen. A source the service refuses to approve (rejected, or resting on a rejected identity) is left as it
+    is. Those in ``skip`` are left for the caller's own act, and their sources with them.
 
     :returns: the records approved, in the order they were.
     """
+    from app.api.errors import RecordReviewConflict
     from app.services.record_review import set_record_review_status
     from app.services.review_sources import DEPENDENCY_RANK, required_sources, review_statuses
 
@@ -668,12 +669,74 @@ def approve_required_sources(
     todo = [key for key in order if status.get(key, RecordReviewStatus.not_reviewed) in open_statuses]
     log_calculations(session, [i for t, i in todo if t is SubmissionRecordType.calculation])
     reviewer = _sources_reviewer(session)
+    approved: list[tuple[SubmissionRecordType, int]] = []
     for source_type, source_id in todo:
-        set_record_review_status(
-            session, record_type=source_type, record_id=source_id, status=RecordReviewStatus.approved, actor=reviewer
-        )
+        try:
+            with session.begin_nested():
+                set_record_review_status(
+                    session,
+                    record_type=source_type,
+                    record_id=source_id,
+                    status=RecordReviewStatus.approved,
+                    actor=reviewer,
+                )
+        except RecordReviewConflict:
+            continue
+        approved.append((source_type, source_id))
+    return approved
+
+
+def approve_with_open_sources(
+    session: Session, record_type: SubmissionRecordType, record_id: int, actor
+) -> list[tuple[SubmissionRecordType, int]]:
+    """Approve a record through the service with its sources approved only while it is made.
+
+    Each source goes back to the status it had, so a test can change one after the approval, as a record approved
+    before the gate can.
+
+    :returns: the sources approved and put back.
+    """
+    from sqlalchemy import select
+
+    from app.db.models.record_review import RecordReview
+    from app.services.record_review import set_record_review_status
+    from tests.services.scientific_read._factories import set_review
+
+    session.flush()
+    before = {(row.record_type, row.record_id): row.status for row in session.scalars(select(RecordReview))}
+    sources = approve_required_sources(session, record_type, record_id)
+    set_record_review_status(
+        session, record_type=record_type, record_id=record_id, status=RecordReviewStatus.approved, actor=actor
+    )
+    for source_type, source_id in sources:
+        status = before.get((source_type, source_id), RecordReviewStatus.not_reviewed)
+        set_review(session, record_type=source_type, record_id=source_id, status=status)
     session.expire_all()
-    return todo
+    return sources
+
+
+def approve_in_the_database(session: Session, record_type: SubmissionRecordType, record_id: int, actor) -> None:
+    """Approve a record by writing its review row, as an approval made before the source gate stands.
+
+    Its sources keep the status they have, so a test can change one afterwards. The record's review row is made
+    first and its basis derived again; no status event is written.
+    """
+    from sqlalchemy import text as sql
+
+    from app.services.evidence_basis_recheck import recheck_records
+    from app.services.record_review import ensure_record_review
+
+    review = ensure_record_review(session, record_type=record_type, record_id=record_id)
+    if record_type in PRODUCT_RECORD_TYPES:
+        recheck_records(session, {record_type: [record_id]})
+    session.execute(
+        sql(
+            "UPDATE record_review SET status = 'approved', reviewed_by = :u, reviewed_at = now(), "
+            "first_approved_at = now() WHERE id = :r"
+        ),
+        {"u": getattr(actor, "id", actor), "r": review.id},
+    )
+    session.expire_all()
 
 
 def back_before_approval(session: Session, record_type: SubmissionRecordType, record_id: int, status) -> None:
