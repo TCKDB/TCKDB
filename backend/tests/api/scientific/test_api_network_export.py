@@ -10,6 +10,7 @@ serialisation are a structured refusal.
 from __future__ import annotations
 
 import copy
+import json
 
 import pytest
 
@@ -520,7 +521,7 @@ def test_a_reported_solve_is_not_selected_so_no_export_of_it_is_accepted(client,
     manifest = manifest_of(client, world)
     assert manifest["outcome"] == "no_applicable_candidate"
     assert manifest["population"]["reference_tier"]["not_shown"] == 1
-    for options in ({}, {"format": "chemkin"}, {"format": "chemkin", "include_reported": True}):
+    for options in ({}, {"format": "chemkin"}):
         refused = export(client, world, manifest, det, [fit], **options)
         assert refused.status_code == 422 and code(refused) == "network_export_choice_not_allowed", options
 
@@ -731,13 +732,51 @@ def test_the_verified_digest_is_the_digest_an_honest_caller_holds(client, db_ses
     assert changed["provenance"]["verified"]["manifest_digest"] != out["provenance"]["verified"]["manifest_digest"]
 
 
-def test_the_request_echo_says_whether_reported_rates_were_asked_for(client, db_session, world):
+def test_include_reported_is_refused_as_an_unknown_body_key_and_query_key(client, db_session, world):
     computed = add_solve(db_session, world, fits=[fit_spec("assoc")], protocol=protocol(A_))
     det, fit = computed._dets["d_assoc"].public_ref, computed._fits[0].public_ref
     manifest = manifest_of(client, world)
-    assert export(client, world, manifest, det, [fit]).json()["request"]["include_reported"] is False
-    asked = export(client, world, manifest, det, [fit], format="chemkin", include_reported=True).json()
-    assert asked["request"]["include_reported"] is True
+
+    in_body = export(client, world, manifest, det, [fit], include_reported=True)
+    assert in_body.status_code == 422, in_body.text
+    assert "include_reported" in json.dumps(in_body.json()) and "extra_forbidden" in json.dumps(in_body.json())
+
+    in_query = client.post(
+        f"/api/v1/scientific/networks/{world.ref}/kinetics/export-selected",
+        json={"manifest": manifest, "node_ref": det, "representation_refs": [fit]},
+        params={"include_reported": "true"},
+    )
+    assert in_query.status_code == 422, in_query.text
+    assert "post_search_fields_must_be_in_body" in json.dumps(in_query.json())
+
+    ok = export(client, world, manifest, det, [fit])
+    assert ok.status_code == 200 and "include_reported" not in ok.json()["request"]
+
+
+def test_export_reports_the_selection_reference_count(client, db_session, world):
+    _reported_world(db_session, world)
+    computed = add_solve(db_session, world, fits=[fit_spec("assoc")], protocol=protocol(B_), review=S.approved)
+    det, fit = computed._dets["d_assoc"].public_ref, computed._fits[0].public_ref
+    manifest = manifest_of(client, world)
+    assert manifest["population"]["reference_tier"]["not_shown"] == 1
+
+    out = export(client, world, manifest, det, [fit]).json()
+
+    assert out["reference_tier"] == {"not_shown": 1, "counted": "records", "include_reference": "not_applicable"}
+    assert out["reference_tier"] == manifest["population"]["reference_tier"]
+
+
+def test_export_selected_fails_closed_on_a_reference_tier_solve(db_session, world):
+    """The selection never offers a reference-tier solve; the export checks the stored basis of the one it resolved anyway."""
+    from app.services.network_selection.export import refuse_reference_solve
+    from app.services.scientific_read.ref_guard import ReferenceSubjectShown
+
+    reported, _, _ = _reported_world(db_session, world)
+    computed = add_solve(db_session, world, fits=[fit_spec("assoc")], protocol=protocol(B_), review=S.approved)
+
+    refuse_reference_solve(db_session, computed.public_ref)
+    with pytest.raises(ReferenceSubjectShown):
+        refuse_reference_solve(db_session, reported.public_ref)
 
 
 # -- licences ----------------------------------------------------------------------------------------------------
