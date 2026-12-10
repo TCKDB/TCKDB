@@ -248,6 +248,44 @@ local development environments and automation.
 
 When the harness creates a test database (`_apply_test_database_diagnostics` in `backend/tests/conftest.py`) it sets `log_lock_waits = on`, `deadlock_timeout = 1s` (Postgres's default, pinned because the lock-wait line fires at that value), and loads `auto_explain` with a 3 s threshold (`log_analyze = off`, nested statements on). This exists because one `statement_timeout` (30 s, sqlstate 57014) hit a browse count query in CI that takes under a millisecond locally, and nothing recorded why. What each piece shows: a statement that waits on a lock for over a second logs the waiter and holder pids to the Postgres server log (the CI service container's log is printed when the job ends); a stalled runner shows only indirectly, as other statements logged by `auto_explain` for taking over 3 s. `auto_explain` logs only statements that finish, so it never records the statement a `statement_timeout` cancelled. For that, a `handle_error` hook on the test engine (`_explain_statement_on_timeout`) catches sqlstate 57014, runs a plain `EXPLAIN` (never `ANALYZE`) of the cancelled statement on a separate connection with its own 5 s timeout, and prints it to stderr between `TCKDB-TIMEOUT-PLAN` markers, so it appears in the failed test's captured output. That connection cannot see the test's uncommitted rows, so the plan is the planner's estimate from table-level statistics. When no plan can be produced the hook still prints a reason: `TCKDB-TIMEOUT-PLAN unavailable (<error>, <sqlstate>)`, or `(executemany)` / `(already an EXPLAIN)`; a `QueryCanceled` (57014) there means the `EXPLAIN` itself waited past its 5 s bound, which points at a lock wait. The hook is registered on the harness `db_engine` only (the engine `client` and `db_session` use), not on the derived stamp engine or on engines that individual real-database tests build for themselves; a class-wide `Engine` listener was rejected because it would also fire for the admin and probe engines. All of this is test harness only and changes no application or deployed configuration. The settings need a role that may `ALTER DATABASE ... SET` (superuser, as in CI and the compose database); otherwise the harness emits a `RuntimeWarning` (shown in the pytest warnings summary) and carries on. The `_get` helpers in three curated scientific read tests also assert a 200 and show the response body, so a failed request reads as its error rather than as a `KeyError`.
 
+## Example gallery
+
+`scripts/dev/example_gallery.py` records one example of every read and export route of a running instance: the request,
+the status, the key response headers and the body. It works against any instance (a hosted one, a demo build, a local
+dev database) because it finds its subjects through the API: a species with several thermo records, a network with a
+solve, a calculation with artifacts, and so on. A kind of subject the instance does not hold is reported in
+`coverage.md`, not treated as a failure.
+
+```bash
+TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
+    --base-url https://tckdb.example.org --out gallery/ \
+    [--openapi-file backend/tests/api/golden/openapi.json] [--delay 0.25] [--timeout 30] [--max-probe 10]
+```
+
+- **HTTP only.** It uses the standard library and httpx, so it can run from outside the instance or inside the API
+  container. The key is read from `TCKDB_API_KEY`, sent as `X-API-Key` and never printed or written.
+- **Reads only.** Every GET is requested except the account and operator families (`/admin`, `/auth`, `/submissions`,
+  `/record-reviews`, `/machine-review`, `/jobs`, `/curation`, health and status) and the raw artifact download. A POST
+  is sent only when it is tagged `scientific` and listed in `READ_ONLY_POSTS` (search, select, manifest, relative
+  energies, evaluate, export). Every other POST, and every PATCH, PUT and DELETE, is counted in `coverage.md` and never
+  sent. A test pins the list against the app's OpenAPI document, so a new scientific POST must be classed as a read or a
+  write before the suite passes.
+- **Etiquette.** Requests are sequential, with a pause between them and a timeout per request. A timeout is recorded
+  and the run goes on. A 429 is retried after its `Retry-After`, at most twice. Select, manifest and export POSTs share
+  the write rate limit, so a full run against a small host takes a few minutes.
+- **No OpenAPI route.** A hosted instance serves `/openapi.json` only when `EXPOSE_API_REFERENCE` is true; otherwise pass
+  `--openapi-file` (the golden document of the deployed commit).
+- **Output.** `examples.json` holds the metadata, the subjects found and six sections (browse and search, record reads,
+  selections, exports, releases, refusals). JSON bodies keep their shape with every array cut to three items and the
+  original length noted under `truncated`. NDJSON, CHEMKIN and Cantera bodies are written under `files/`, zips unpacked
+  into one folder each. Routes with `include_reference` or `profile` get a variant for it. `coverage.md` lists the run
+  metadata, the subjects not found, and every route without an example with its reason.
+- **Exit code.** 0 when the run completed, whatever statuses it recorded; 2 when it could not start (no OpenAPI document,
+  or the instance was unreachable).
+
+The CHEMKIN and NDJSON exports need a curator or admin key; with a weaker key their 401 or 403 is recorded and
+`coverage.md` says so. Tests: `backend/tests/scripts/test_example_gallery.py`.
+
 ## Profiling slow tests
 
 `test-profile.sh` runs the requested subset with `--durations=50` so
