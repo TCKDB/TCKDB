@@ -134,8 +134,13 @@ def reference_facts(session: Session, refs: list[str]) -> dict[str, tuple[str, E
     return out
 
 
-def _convert(session: Session, items: list[BaseModel], model: type[BaseModel], *, entries: bool) -> list[BaseModel]:
-    facts = {} if entries else reference_facts(session, [r for r in (_ref_of(i) for i in items) if r])
+def _convert(session: Session | None, items: list[BaseModel], model: type[BaseModel], *, entries: bool) -> list[BaseModel]:
+    if entries:
+        facts: dict[str, tuple[str, EvidenceBasis]] = {}
+    else:
+        if session is None:
+            raise TypeError("a record listing needs a session to read reference facts")
+        facts = reference_facts(session, [r for r in (_ref_of(i) for i in items) if r])
     out: list[BaseModel] = []
     for item in items:
         values = {name: getattr(item, name) for name in type(item).model_fields}
@@ -149,6 +154,11 @@ def _convert(session: Session, items: list[BaseModel], model: type[BaseModel], *
             converted.__pydantic_private__ = dict(private)
         out.append(converted)
     return out
+
+
+def reference_entry_items(items: list[BaseModel], model: type[BaseModel]) -> list[BaseModel]:
+    """``items`` of an entry listing as ``model`` (the route's item plus ``tier``), for a route that builds its own list."""
+    return _convert(None, items, model, entries=True)
 
 
 @contextmanager
@@ -217,6 +227,7 @@ __all__ = [
     "ReferenceFactsMissing",
     "ReferencePage",
     "attach_reference_list",
+    "reference_entry_items",
     "reference_facts",
     "reference_listing",
     "stored_fact",

@@ -6,7 +6,11 @@ import typing
 
 from pydantic import BaseModel
 
-from app.api.routes.scientific._reference import COUNT_ONLY_ROUTES, REFERENCE_PAGING_PARAMETERS
+from app.api.routes.scientific._reference import (
+    COUNT_ONLY_ROUTES,
+    REFERENCE_PAGING_PARAMETERS,
+    UNPAGED_REFERENCE_ROUTES,
+)
 from app.services.scientific_read import ref_guard
 from app.services.scientific_read.reference_tier import tier_exempt
 
@@ -94,6 +98,16 @@ def test_reference_paging_parameters_are_declared_exactly_where_a_reference_list
             name = ok.get("$ref", "").rsplit("/", 1)[-1]
             schema = spec["components"]["schemas"].get(name, {})
             has_list = bool({"reference_records", "reference_entries"} & set(schema.get("properties", {})))
-            if has_list != (declared == set(REFERENCE_PAGING_PARAMETERS)) or (declared and declared != set(REFERENCE_PAGING_PARAMETERS)):
+            expected = set() if (method.upper(), path) in UNPAGED_REFERENCE_ROUTES else set(REFERENCE_PAGING_PARAMETERS)
+            if declared != (expected if has_list else set()):
                 wrong.append(f"{method.upper()} {path}: list={has_list} params={sorted(declared)}")
     assert not wrong, wrong
+
+
+def test_unpaged_reference_routes_exist_and_have_a_reference_list(client):
+    """Kills: a stale unpaged entry, or one whose route lost its reference list."""
+    routes = {(method, path): route for method, path, route in _routes(client.app)}
+    assert set(UNPAGED_REFERENCE_ROUTES) <= set(routes), sorted(set(UNPAGED_REFERENCE_ROUTES) - set(routes))
+    for key, reason in UNPAGED_REFERENCE_ROUTES.items():
+        assert reason
+        assert {"reference_records", "reference_entries"} & set(routes[key].response_model.model_fields), key

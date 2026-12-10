@@ -276,6 +276,18 @@ def reference_only_species_entry(id_column: Any) -> Any:
     return and_(has_product, ~has_scientific, ~has_calculation)
 
 
+def reference_only_species_entry_sql(id_sql: str) -> str:
+    """:func:`reference_only_species_entry` as SQL text over the entry-id expression ``id_sql``, for hand-written statements.
+
+    The values are code constants, never request input, so they are rendered into the text.
+    """
+    from sqlalchemy import literal_column
+    from sqlalchemy.dialects import postgresql
+
+    predicate = reference_only_species_entry(literal_column(id_sql))
+    return str(predicate.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+
+
 def reference_only_reaction_entry(id_column: Any) -> Any:
     """SQL: the reaction entry owns kinetics, none of it is scientific, and it has no transition state.
 
@@ -508,6 +520,7 @@ __all__ = [
     "reference_only_entry_ids",
     "reference_only_reaction_entry",
     "reference_only_species_entry",
+    "reference_only_species_entry_sql",
     "reference_predicate",
     "reference_tier_not_found",
     "reset_count_holder",

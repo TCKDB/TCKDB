@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.api.routes.scientific._common import OFFSET_DESCRIPTION, CursorQuery, parse_include
 from app.api.routes.scientific._profile import PROFILE_QUERY_KEYS
+from app.api.routes.scientific._reference import REFERENCE_PAGING_QUERY_KEYS, reference_paging
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.common import RecordReviewStatus
 from app.schemas.reads.scientific_structure_search import (
@@ -31,6 +32,7 @@ from app.schemas.reads.scientific_structure_search import (
 from app.services.scientific_read.internal_ids import (
     apply_internal_ids_visibility,
 )
+from app.services.scientific_read.reference_list import ReferencePage, attach_reference_list
 from app.services.scientific_read.structure_search import (
     search_species_by_structure,
 )
@@ -43,9 +45,22 @@ router = APIRouter(route_class=ServerFaultRoute, prefix="/species")
 # reactions, calculations, ...).
 # The router-level ``?profile=`` dependency puts these two keys on every
 # scientific operation, POSTs included, so they must be allowed through the
-# "search fields belong in the body" guard. Everything else is still
+# "search fields belong in the body" guard, with the paging keys of the reference list. Everything else is still
 # rejected rather than silently ignored.
-_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
+_POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS) | REFERENCE_PAGING_QUERY_KEYS
+
+
+def _with_reference_list(
+    session: Session, request: ScientificSpeciesStructureSearchRequest, reference_page: ReferencePage
+) -> ScientificSpeciesStructureSearchResponse:
+    """The search, and under ``include_reference=true`` its reference-only entries apart under ``reference_entries``."""
+    payload = search_species_by_structure(session, request)
+    return attach_reference_list(
+        payload,
+        session,
+        reference_page,
+        lambda page: search_species_by_structure(session, request.model_copy(update=page.as_update())),
+    )
 
 
 @router.get(
@@ -54,6 +69,7 @@ _POST_ALLOWED_QS_KEYS: set[str] = set(PROFILE_QUERY_KEYS)
 )
 def species_structure_search_get(
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
     query_smiles: str | None = Query(None),
     query_smarts: str | None = Query(None),
     query_inchi: str | None = Query(None),
@@ -110,9 +126,7 @@ def species_structure_search_get(
         cursor=cursor,
         limit=limit,
     )
-    return apply_internal_ids_visibility(
-        search_species_by_structure(session, request)
-    )
+    return apply_internal_ids_visibility(_with_reference_list(session, request, reference_page))
 
 
 @router.post(
@@ -123,6 +137,7 @@ def species_structure_search_post(
     request: Request,
     body: ScientificSpeciesStructureSearchRequest,
     session: Session = Depends(get_db),
+    reference_page: ReferencePage = Depends(reference_paging),
 ) -> ScientificSpeciesStructureSearchResponse:
     """RDKit-backed structure search at species-entry grain (POST form).
 
@@ -141,6 +156,4 @@ def species_structure_search_post(
                 "all search fields in the JSON body."
             ),
         )
-    return apply_internal_ids_visibility(
-        search_species_by_structure(session, body)
-    )
+    return apply_internal_ids_visibility(_with_reference_list(session, body, reference_page))

@@ -20,6 +20,7 @@ from app.db.models.species import Species, SpeciesEntry
 from app.db.models.species_name import SpeciesName
 from app.services.public_refs import PREFIXES
 from app.services.species_name_normalisation import normalise_name
+from tests.api.scientific._reference_entry_worlds import make_named_species
 from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
@@ -389,6 +390,38 @@ def test_the_read_sets_a_local_statement_timeout(client, db_session, monkeypatch
     assert seen.index("SET LOCAL statement_timeout = 321") < next(
         i for i, s in enumerate(seen) if "species_name" in s and s.lstrip().upper().startswith("SELECT")
     )
+
+
+@pytest.mark.parametrize("switch", [False, True])
+def test_every_name_read_runs_after_the_local_limits(client, db_session, monkeypatch, switch):
+    """The entry count and the reference run read ``species_name`` too: all inside the limited savepoint."""
+    monkeypatch.setattr(settings, "name_search_statement_timeout_ms", 321)
+    make_named_species(db_session, "timedwall ref", "r")
+    seen = []
+
+    def _before(conn, cursor, statement, parameters, context, executemany):
+        seen.append(statement)
+
+    engine = db_session.connection().engine
+    event.listen(engine, "before_cursor_execute", _before)
+    try:
+        params = {"q": "timedwall ref", **({"include_reference": "true"} if switch else {})}
+        assert client.get(URL, params=params).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", _before)
+    timed, jit, reads = False, False, 0
+    for statement in seen:
+        head = statement.lstrip().upper()
+        if statement == "SET LOCAL statement_timeout = 321":
+            timed = True
+        elif statement == "SET LOCAL jit = off":
+            jit = True
+        elif head.startswith(("ROLLBACK TO SAVEPOINT", "RELEASE SAVEPOINT")):
+            timed = jit = False
+        elif "species_name" in statement and head.startswith("SELECT"):
+            reads += 1
+            assert timed and jit, statement
+    assert reads >= (3 if switch else 2)  # the list, the entry count, and under the switch the reference run
 
 
 def test_the_session_limit_is_restored_after_the_read(client, db_session, monkeypatch):

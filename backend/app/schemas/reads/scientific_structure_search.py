@@ -27,6 +27,7 @@ detail endpoints when callers want to drill in.
 from __future__ import annotations
 
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
@@ -38,14 +39,19 @@ from app.db.models.common import (
     StereoResolution,
 )
 from app.schemas.reads.scientific_common import (
+    REFERENCE_ENTRIES_DESCRIPTION,
+    REFERENCE_PAGINATION_DESCRIPTION,
     CursorToken,
     OrderEcho,
     Pagination,
     ProfiledRequestEcho,
     RecordReviewBadge,
+    ReferencePagination,
     ReviewStatusSummary,
     ScientificResponse,
     WatermarkEcho,
+    is_unset,
+    reference_item_model,
 )
 
 # ---------------------------------------------------------------------------
@@ -229,6 +235,14 @@ class RequestEcho(ProfiledRequestEcho):
     include: list[str] = Field(default_factory=list)
 
 
+if TYPE_CHECKING:
+    ReferenceScientificSpeciesStructureSearchRecord = ScientificSpeciesStructureSearchRecord
+else:
+    ReferenceScientificSpeciesStructureSearchRecord = reference_item_model(
+        ScientificSpeciesStructureSearchRecord, entry=True
+    )
+
+
 class ScientificSpeciesStructureSearchResponse(ScientificResponse):
     """Response envelope for /scientific/species/structure-search."""
 
@@ -240,6 +254,15 @@ class ScientificSpeciesStructureSearchResponse(ScientificResponse):
     next_cursor: str | None = None
     #: The snapshot a cursor traversal is pinned to (set on every page that can continue a traversal).
     watermark: WatermarkEcho | None = None
+
+    #: With include_reference=true: the matched entries that exist only for reference records (see
+    #: ``request.reference_tier``), in the route's own order and never merged into ``records``.
+    reference_entries: list[ReferenceScientificSpeciesStructureSearchRecord] | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_ENTRIES_DESCRIPTION
+    )
+    reference_pagination: ReferencePagination | None = Field(
+        default=None, exclude_if=is_unset, description=REFERENCE_PAGINATION_DESCRIPTION
+    )
 
 
 __all__ = [

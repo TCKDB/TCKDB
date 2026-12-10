@@ -221,3 +221,22 @@ def test_a_reference_item_without_stored_facts_fails_the_list(db_session):
         reference_list.stored_fact({}, None, "reference_records[*]")
     fact = (ScientificOriginKind.computed.value, EvidenceBasis.none)
     assert reference_list.stored_fact({"thm_a": fact}, "thm_a", "x") == fact
+
+
+def test_reference_only_species_entry_sql_matches_the_orm_predicate(db_session):
+    """Kills: a raw-SQL form of the entry predicate that drifts from the ORM one it is compiled from."""
+    from sqlalchemy import text
+
+    from tests.services.scientific_read._reference_world import build_entry_world
+
+    world = build_entry_world(db_session)
+    keys = ("sci", "ref", "empty", "calc", "mix_sci", "mix_ref")
+    ids = [world.entries[k].id for k in keys]
+    predicate = reference_tier.reference_only_species_entry_sql("se.id")
+    raw = set(
+        db_session.scalars(
+            text(f"SELECT se.id FROM species_entry AS se WHERE se.id = ANY(:ids) AND {predicate}"), {"ids": ids}
+        )
+    )
+    orm = reference_tier.reference_only_entry_ids(db_session, SubmissionRecordType.species_entry, ids)
+    assert raw == orm == {world.entries["ref"].id, world.entries["mix_ref"].id}
