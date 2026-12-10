@@ -424,13 +424,60 @@ def plan_review_rows(
     return rows, intended
 
 
+def _approve_sources(session, key, actor) -> int | None:
+    """Approve what the product ``key`` rests on, sources first, through the application's status function.
+
+    A source that is itself a product record needs its own sources approved first, so the whole chain is
+    walked. The work is one savepoint: when any source cannot be approved (reference tier, a gap, a rejected
+    record) nothing is kept.
+
+    :returns: the number of sources approved, or ``None`` when one cannot be.
+    """
+    from app.api.errors import DomainError, RecordReviewConflict
+    from app.db.models.common import RecordReviewStatus
+    from app.services.record_review import set_record_review_status
+    from app.services.review_sources import dependency_depth, required_sources, review_statuses
+
+    chain: dict = {}
+    pending = [key]
+    while pending:
+        current = pending.pop()
+        for source_type, source_id, _role in required_sources(session, [current]).get(current, ()):
+            source = (source_type, source_id)
+            if source not in chain and source != key:
+                chain[source] = None
+                pending.append(source)
+    status = review_statuses(session, chain)
+    order = [k for k in chain if status.get(k) is not RecordReviewStatus.approved]
+    depth, blocked = dependency_depth(session, order)
+    if blocked:
+        return None
+    made = 0
+    try:
+        with session.begin_nested():
+            for source_type, source_id in sorted(order, key=lambda k: depth[k]):
+                set_record_review_status(
+                    session,
+                    record_type=source_type,
+                    record_id=source_id,
+                    status=RecordReviewStatus.approved,
+                    actor=actor,
+                )
+                made += 1
+    except (DomainError, RecordReviewConflict):
+        return None
+    return made
+
+
 def stamp_product_reviews(session, intended: dict[str, list[tuple[int, int]]]) -> dict[str, dict]:
     """Stamp every product review row with its derived basis and approve the drawn approvals that are backed.
 
     Uses the application's own derivation and status function, so the stored basis is what the rows support
-    and an approval is one the application would make.
+    and an approval is one the application would make: a record's required sources are approved first, and a
+    drawn approval whose sources cannot be approved is left out.
 
-    :returns: per record type, the approvals drawn, made, and left out for want of backing.
+    :returns: per record type, the approvals drawn, made, left out for want of backing or because a required
+        source cannot be approved, and the sources approved for them.
     """
     from sqlalchemy import text
 
@@ -439,9 +486,8 @@ def stamp_product_reviews(session, intended: dict[str, list[tuple[int, int]]]) -
     from app.services.evidence_basis_recheck import recheck_records
     from app.services.record_review import set_record_review_status
 
-    report: dict[str, dict] = {}
+    # Every type is stamped before any approval, so a product source is judged on its own stored basis.
     for name in sorted(PRODUCT_REVIEW_TYPES):
-        record_type = SubmissionRecordType(name)
         record_ids = list(
             session.scalars(
                 text(
@@ -452,7 +498,10 @@ def stamp_product_reviews(session, intended: dict[str, list[tuple[int, int]]]) -
             )
         )
         for start in range(0, len(record_ids), 1000):
-            recheck_records(session, {record_type: record_ids[start : start + 1000]})
+            recheck_records(session, {SubmissionRecordType(name): record_ids[start : start + 1000]})
+    report: dict[str, dict] = {}
+    for name in sorted(PRODUCT_REVIEW_TYPES):
+        record_type = SubmissionRecordType(name)
         drawn = dict(intended.get(name, []))
         backed = list(
             session.scalars(
@@ -463,18 +512,27 @@ def stamp_product_reviews(session, intended: dict[str, list[tuple[int, int]]]) -
                 {"t": name, "ids": sorted(drawn)},
             )
         )
+        made = sources_approved = 0
         for record_id in backed:
+            actor = session.get(AppUser, drawn[record_id])
+            approved_sources = _approve_sources(session, (record_type, record_id), actor)
+            if approved_sources is None:
+                continue
             set_record_review_status(
                 session,
                 record_type=record_type,
                 record_id=record_id,
                 status=RecordReviewStatus.approved,
-                actor=session.get(AppUser, drawn[record_id]),
+                actor=actor,
             )
+            made += 1
+            sources_approved += approved_sources
         report[name] = {
             "approvals_drawn": len(drawn),
-            "approvals_made": len(backed),
+            "approvals_made": made,
             "approvals_left_out_not_backed": len(drawn) - len(backed),
+            "approvals_left_out_sources_not_approvable": len(backed) - made,
+            "sources_approved": sources_approved,
         }
     return report
 
