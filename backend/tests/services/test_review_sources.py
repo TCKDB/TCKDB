@@ -2,27 +2,43 @@
 
 from __future__ import annotations
 
-from sqlalchemy import event
+from sqlalchemy import event, select, text
 
 from app.db.models.common import (
+    NetworkKineticsModelKind,
     KineticsCalculationRole,
     NetworkSolveCalculationRole,
     StatmechCalculationRole,
     ThermoCalculationRole,
     TransportCalculationRole,
 )
+from app.db.models.network_pdep import NetworkChannel, NetworkSolveTransport
+from app.db.models.reaction import ReactionEntry
+from app.db.models.species import SpeciesEntry
 from app.services import review_sources
 from app.services.evidence_basis_recheck import CALCULATION_LINKS
 from app.services.review_sources import (
-    DEPENDENCY_RANK,
     SOURCE_EDGES,
+    dependency_depth,
     required_source_keys,
     required_sources,
     unapproved_required,
 )
 from app.services.trust import evaluator, rubrics
-from tests._approval_sources_world import T, approve, approve_calculations, entry, linked_calculations
-from tests.services.scientific_read._factories import make_thermo_scalar
+from tests._approval_sources_world import (
+    T,
+    approve,
+    approve_calculations,
+    entry,
+    linked_calculations,
+    solve_with_hp_kinetics,
+)
+from tests.services.scientific_read._factories import (
+    make_kinetics,
+    make_network_kinetics,
+    make_thermo_scalar,
+    make_transport,
+)
 
 _KINETICS_ROLES = frozenset({"reactant_energy", "product_energy", "ts_energy", "freq"})
 _NETWORK_ROLES = frozenset({"well_energy", "barrier_energy", "well_freq", "barrier_freq"})
@@ -95,7 +111,16 @@ EXPECTED = {
         None,
         "required",
     ),
+    (
+        T.network_solve,
+        T.kinetics,
+        "network_solve_channel_treatment.high_pressure_kinetics_id",
+        "high_pressure_kinetics",
+        None,
+        "required",
+    ),
     (T.kinetics, T.network_solve, "kinetics.network_kinetics_id", "network_solve", None, "required"),
+    (T.network_solve, T.transport, "network_solve_transport.transport_id", "transport", None, "identity"),
     (T.thermo, T.species_entry, "thermo.species_entry_id", "species_entry", None, "identity"),
     (T.statmech, T.species_entry, "statmech.species_entry_id", "species_entry", None, "identity"),
     (T.transport, T.species_entry, "transport.species_entry_id", "species_entry", None, "identity"),
@@ -181,12 +206,39 @@ def test_rubrics_keeps_no_role_copies() -> None:
     assert not hasattr(rubrics, "_STATMECH_REQUIRED_SOURCE_ROLES")
 
 
-def test_dependency_rank_orders_every_required_edge() -> None:
-    for edge in SOURCE_EDGES:
-        if edge.kind == "required":
-            assert DEPENDENCY_RANK[edge.source_type] < DEPENDENCY_RANK[edge.product_type], edge.name
-        else:
-            assert DEPENDENCY_RANK[edge.source_type] == 0, edge.name
+def test_dependency_depth_puts_every_source_before_the_record_resting_on_it(db_session) -> None:
+    solve, hp = solve_with_hp_kinetics(db_session)
+    bridged = make_kinetics(db_session, reaction_entry=db_session.get(ReactionEntry, hp.reaction_entry_id))
+    fit = make_network_kinetics(
+        db_session,
+        channel=db_session.scalars(select(NetworkChannel).where(NetworkChannel.network_id == solve.network_id)).one(),
+        solve=solve,
+        model_kind=NetworkKineticsModelKind.chebyshev,
+    )
+    bridged.network_kinetics_id = fit.id
+    db_session.flush()
+    keys = [(T.kinetics, bridged.id), (T.network_solve, solve.id), (T.kinetics, hp.id)]
+    sources = [c for k in keys for c, _ in linked_calculations(db_session, *k)]
+
+    depth = dependency_depth(db_session, [*keys, *((T.calculation, c) for c in sources)])
+
+    assert depth[(T.kinetics, hp.id)] < depth[(T.network_solve, solve.id)] < depth[(T.kinetics, bridged.id)]
+    for key in keys:
+        for calculation, _role in linked_calculations(db_session, *key):
+            assert depth[(T.calculation, calculation)] < depth[key]
+
+
+def test_a_solve_cites_transport_as_an_identity_and_high_pressure_kinetics_as_a_requirement(db_session) -> None:
+    solve, kinetics = solve_with_hp_kinetics(db_session)
+    species_entry_id = db_session.scalar(text("SELECT species_entry_id FROM network_state_participant LIMIT 1"))
+    transport = make_transport(db_session, species_entry=db_session.get(SpeciesEntry, species_entry_id))
+    db_session.add(NetworkSolveTransport(solve_id=solve.id, species_entry_id=species_entry_id, transport_id=transport.id))
+    db_session.flush()
+
+    found = required_sources(db_session, [(T.network_solve, solve.id)])[(T.network_solve, solve.id)]
+
+    assert (T.kinetics, kinetics.id, "high_pressure_kinetics") in found
+    assert T.transport not in {source_type for source_type, _, _ in found}
 
 
 def test_unapproved_required_reports_ref_role_status_and_missing_row_as_not_reviewed(db_session) -> None:

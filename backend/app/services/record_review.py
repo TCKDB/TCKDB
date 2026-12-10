@@ -94,7 +94,7 @@ from app.services.record_models import RECORD_MODELS
 from app.services.record_refs import resolve_record_public_refs
 from app.services.review_row_locks import lock_record_roots, lock_reviews
 from app.services.review_sources import (
-    DEPENDENCY_RANK,
+    dependency_depth,
     describe_sources,
     required_source_keys,
     required_sources,
@@ -1201,7 +1201,8 @@ def split_sources_unapproved_targets(
     reviews = get_reviews_for_records(session, targets=[RecordRef(t, i) for t, i in products])
     passed: set[_RecordKey] = set()
     open_sources: dict[_RecordKey, set[tuple[SubmissionRecordType, int, str]]] = {}
-    for key in sorted(keys, key=lambda key: DEPENDENCY_RANK[key[0]]):
+    depth = dependency_depth(session, keys)
+    for key in sorted(keys, key=lambda key: depth[key]):
         review = reviews.get(key)
         left_to_approval = review is not None and (
             review.evidence_basis not in APPROVABLE_BASES or bool(review.evidence_gaps)
@@ -1728,6 +1729,7 @@ def bulk_set_record_review_status(
             targets = approvable
             refused_out.extend(refused)
         keys = [(target.record_type, target.record_id) for target in targets]
+        depth = dependency_depth(session, keys)
         already_approved = approved_among(session, keys)
         # A target judged alone goes first, so its refusal is raised before anything is written. A source is
         # approved before the record resting on it; a record before another on one chain is approved first, so the
@@ -1736,7 +1738,7 @@ def bulk_set_record_review_status(
             range(len(targets)),
             key=lambda index: (
                 keys[index] not in judged_alone,
-                DEPENDENCY_RANK[keys[index][0]],
+                depth[keys[index]],
                 len(chains.predecessors(keys[index])),
                 len(chains.replaced.get(keys[index], [])),
             ),

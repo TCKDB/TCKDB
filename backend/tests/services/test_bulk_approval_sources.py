@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 
 from app.api.errors import RecordReviewConflict
 from app.db.models.app_user import AppUser
-from app.db.models.common import RecordReviewStatus
+from app.db.models.common import NetworkKineticsModelKind, RecordReviewStatus
+from app.db.models.network_pdep import NetworkChannel
+from app.db.models.reaction import ReactionEntry
 from app.services.record_review import RecordRef, bulk_set_record_review_status, split_sources_unapproved_targets
 from tests._approval_sources_world import (
     T,
@@ -15,10 +18,11 @@ from tests._approval_sources_world import (
     approve_calculations,
     entry,
     review_status,
+    solve_with_hp_kinetics,
 )
 from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import bare as bare_factory
-from tests.services.scientific_read._factories import make_statmech, make_thermo_scalar, set_review
+from tests.services.scientific_read._factories import make_kinetics, make_network_kinetics, make_statmech, make_thermo_scalar, set_review
 
 
 def _bulk(session, curator_id: int, targets, **kwargs):
@@ -150,3 +154,55 @@ def test_a_refused_record_with_no_review_row_still_names_its_derived_basis(db_se
 
     assert approvable == []
     assert [entry_["evidence_basis"] for entry_ in refused] == ["calculations_with_outputs"]
+
+
+@pytest.mark.parametrize("order", ["solve_first", "kinetics_first"])
+def test_solve_and_its_high_pressure_kinetics_in_one_call_either_order(db_session, _api_curator_user, order) -> None:
+    solve, kinetics = solve_with_hp_kinetics(db_session)
+    approve_calculations(db_session, T.network_solve, solve.id)
+    approve_calculations(db_session, T.kinetics, kinetics.id)
+    targets = [(T.network_solve, solve.id), (T.kinetics, kinetics.id)]
+    if order == "kinetics_first":
+        targets.reverse()
+
+    rows = _bulk(db_session, _api_curator_user, targets)
+
+    assert [r.record_id for r in rows] == [i for _, i in targets]
+    assert review_status(db_session, T.network_solve, solve.id) == "approved"
+    assert review_status(db_session, T.kinetics, kinetics.id) == "approved"
+    assert approval_order(db_session, targets) == [(T.kinetics, kinetics.id), (T.network_solve, solve.id)]
+
+
+def test_solve_with_high_pressure_kinetics_outside_the_call_is_refused_alone(db_session, _api_curator_user) -> None:
+    solve, kinetics = solve_with_hp_kinetics(db_session)
+    approve_calculations(db_session, T.network_solve, solve.id)
+    out: list = []
+
+    rows = _bulk(db_session, _api_curator_user, [(T.network_solve, solve.id)], refused_out=out)
+
+    assert rows == []
+    assert [(s["record_type"], s["role"]) for s in out[0]["required_sources"]] == [("kinetics", "high_pressure_kinetics")]
+    assert review_status(db_session, T.kinetics, kinetics.id) in (None, "not_reviewed")
+
+
+def test_a_kinetics_bridged_to_a_solve_and_a_solve_citing_a_kinetics_go_through_in_one_call(
+    db_session, _api_curator_user
+) -> None:
+    solve, hp = solve_with_hp_kinetics(db_session)
+    approve_calculations(db_session, T.network_solve, solve.id)
+    approve_calculations(db_session, T.kinetics, hp.id)
+    bridged = make_kinetics(db_session, reaction_entry=db_session.get(ReactionEntry, hp.reaction_entry_id))
+    fit = make_network_kinetics(
+        db_session,
+        channel=db_session.scalars(select(NetworkChannel).where(NetworkChannel.network_id == solve.network_id)).one(),
+        solve=solve,
+        model_kind=NetworkKineticsModelKind.chebyshev,
+    )
+    bridged.network_kinetics_id = fit.id
+    db_session.flush()
+    approve_calculations(db_session, T.kinetics, bridged.id)
+    targets = [(T.kinetics, bridged.id), (T.network_solve, solve.id), (T.kinetics, hp.id)]
+
+    _bulk(db_session, _api_curator_user, targets)
+
+    assert approval_order(db_session, targets) == [(T.kinetics, hp.id), (T.network_solve, solve.id), (T.kinetics, bridged.id)]

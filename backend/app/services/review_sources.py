@@ -11,15 +11,16 @@ gate. A source is ``required`` (an approval waits for it) or an ``identity``
 Required sources are the calculations a record cites in a role the trust rubric
 or the evidence basis reads, a statmech it cites, the transition-state entry it
 is of, and, for a kinetics record bridged to a network fit, the solve behind the
-fit. The inputs of a composite calculation do not gate, and neither do the
-``imported`` links of a thermo or statmech record. A network solve's cited
-transport records and the high-pressure kinetics of its channel treatments are
-inputs to it and do not gate either. A source that can never be approved, such
+fit. A network solve also requires the high-pressure-limit kinetics its channel
+treatments cite. The inputs of a composite calculation do not gate, and neither
+do the ``imported`` links of a thermo or statmech record. The transport records a
+solve cites for its species are identities: shown, never gating, because a
+library value is a record that can never be approved. A source that can never be approved, such
 as a reference-only statmech or a reported network solve, leaves the record
 resting on it unapproved.
 
 :func:`required_sources` reads every edge of a batch in one statement.
-:data:`DEPENDENCY_RANK` orders the types so that a source is approved before the
+:func:`dependency_depth` orders a batch so that a source is approved before the
 record resting on it.
 """
 
@@ -48,16 +49,6 @@ T = SubmissionRecordType
 Key = tuple[SubmissionRecordType, int]
 Source = tuple[SubmissionRecordType, int, str]
 EdgeKind = Literal["required", "identity"]
-
-#: Order of approval: a source type ranks below every type that rests on it.
-DEPENDENCY_RANK: dict[SubmissionRecordType, int] = {
-    **dict.fromkeys(SubmissionRecordType, 0),
-    T.statmech: 1,
-    T.transport: 1,
-    T.network_solve: 1,
-    T.thermo: 2,
-    T.kinetics: 2,
-}
 
 _IMPORTED = "imported"
 
@@ -217,6 +208,14 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         "WHERE b.solve_id = ANY(:ids)",
     ),
     _edge(
+        T.network_solve,
+        T.kinetics,
+        "network_solve_channel_treatment.high_pressure_kinetics_id",
+        "high_pressure_kinetics",
+        "SELECT t.solve_id, t.high_pressure_kinetics_id, {label} FROM network_solve_channel_treatment t "
+        "WHERE t.solve_id = ANY(:ids) AND t.high_pressure_kinetics_id IS NOT NULL",
+    ),
+    _edge(
         T.kinetics,
         T.network_solve,
         "kinetics.network_kinetics_id",
@@ -247,6 +246,14 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         "transport.species_entry_id",
         "species_entry",
         "SELECT t.id, t.species_entry_id, {label} FROM transport t WHERE t.id = ANY(:ids)",
+        kind="identity",
+    ),
+    _edge(
+        T.network_solve,
+        T.transport,
+        "network_solve_transport.transport_id",
+        "transport",
+        "SELECT t.solve_id, t.transport_id, {label} FROM network_solve_transport t WHERE t.solve_id = ANY(:ids)",
         kind="identity",
     ),
     _edge(
@@ -335,6 +342,31 @@ def required_sources(session: Session, keys: Iterable[Key]) -> dict[Key, set[Sou
     return dict(found)
 
 
+def dependency_depth(session: Session, keys: Iterable[Key]) -> dict[Key, int]:
+    """Per record of ``keys``, the length of the longest chain of records of ``keys`` it rests on, 0 for none.
+
+    Sorting by it approves a source before the record resting on it, whatever their types: a solve rests on
+    kinetics and a kinetics record can rest on a solve. Records in a cycle are cut off at the batch size.
+    """
+    ordered = list(dict.fromkeys(keys))
+    wanted = set(ordered)
+    sources = {
+        key: {(t, i) for t, i, _ in found if (t, i) in wanted and (t, i) != key}
+        for key, found in required_sources(session, ordered).items()
+    }
+    depth = dict.fromkeys(ordered, 0)
+    for _ in range(len(ordered)):
+        changed = False
+        for key, found in sources.items():
+            longest = max((depth[source] + 1 for source in found), default=0)
+            if longest > depth[key]:
+                depth[key] = longest
+                changed = True
+        if not changed:
+            break
+    return depth
+
+
 def required_source_keys(session: Session, keys: Iterable[Key]) -> set[Key]:
     """The records ``keys`` wait for, without their roles."""
     return {(source_type, source_id) for sources in required_sources(session, keys).values() for source_type, source_id, _ in sources}
@@ -403,12 +435,12 @@ def unapproved_required(session: Session, keys: Iterable[Key]) -> dict[Key, list
 
 
 __all__ = [
-    "DEPENDENCY_RANK",
     "KINETICS_REQUIRED_SOURCE_ROLES",
     "SOURCE_EDGES",
     "STATMECH_REQUIRED_SOURCE_ROLES",
     "THERMO_REQUIRED_SOURCE_ROLES",
     "SourceEdge",
+    "dependency_depth",
     "describe_sources",
     "required_source_keys",
     "required_sources",

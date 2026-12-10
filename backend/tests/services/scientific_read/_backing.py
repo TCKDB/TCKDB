@@ -645,7 +645,7 @@ def approve_required_sources(
     """
     from app.api.errors import RecordReviewConflict
     from app.services.record_review import set_record_review_status
-    from app.services.review_sources import DEPENDENCY_RANK, required_sources, review_statuses
+    from app.services.review_sources import required_sources, review_statuses
 
     session.flush()
     order: list[tuple[SubmissionRecordType, int]] = []
@@ -663,7 +663,6 @@ def approve_required_sources(
             order.append(source)
 
     visit((record_type, record_id))
-    order.sort(key=lambda key: DEPENDENCY_RANK[key[0]])
     open_statuses = {RecordReviewStatus.not_reviewed, RecordReviewStatus.under_review, RecordReviewStatus.deprecated}
     status = review_statuses(session, order)
     todo = [key for key in order if status.get(key, RecordReviewStatus.not_reviewed) in open_statuses]

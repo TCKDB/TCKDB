@@ -266,7 +266,8 @@ echoed in the response's `request` block.
   and `deprecated` are withheld. A statmech, thermo, kinetics, transport
   or network solve record is refused approval unless the calculations,
   statmech and transition-state entry it rests on are approved at that
-  moment, so a record
+  moment (a network solve also needs the high-pressure kinetics its channel
+  treatments cite, never its transport records), so a record
   approved from now on rests on approved evidence. A record resting on a
   source that can never be approved, such as a reference-only statmech or a
   reported network solve, stays unapproved. A record approved

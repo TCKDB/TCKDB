@@ -6,20 +6,28 @@ The oracle reads the link tables directly, so a test that uses it does not depen
 
 from __future__ import annotations
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.db.models.common import (
     CalculationType,
+    NetworkChannelRateTreatment,
+    NetworkStateKind,
     RecordReviewStatus,
     SubmissionRecordType,
     ThermoCalculationRole,
 )
+from app.db.models.network_pdep import NetworkChannelMicroReaction, NetworkSolveChannelTreatment
 from tests.services.scientific_read._backing import log_calculations
 from tests.services.scientific_read._factories import (
     attach_thermo_source_calculation,
     make_calculation,
     make_chem_reaction,
+    make_kinetics,
+    make_network,
+    make_network_channel,
+    make_network_solve,
+    make_network_state,
     make_reaction_entry,
     make_species,
     make_species_entry,
@@ -214,3 +222,36 @@ def approval_order(session: Session, keys) -> list[tuple[SubmissionRecordType, i
     )
     wanted = set(keys)
     return [(SubmissionRecordType(t), i) for t, i in rows if (SubmissionRecordType(t), i) in wanted]
+
+
+def solve_with_path(session):
+    """A solve of a network whose one channel has a saddle-point path: ``(solve, channel, transition state entry)``."""
+    network = make_network(session)
+    well = make_network_state(session, network=network, kind=NetworkStateKind.well, composition_hash="w" * 64)
+    other = make_network_state(session, network=network, kind=NetworkStateKind.bimolecular, composition_hash="b" * 64)
+    from app.db.models.network_pdep import NetworkStateParticipant
+
+    session.add(NetworkStateParticipant(state_id=well.id, species_entry_id=entry(session).id, stoichiometry=1))
+    session.flush()
+    channel = make_network_channel(session, network=network, source_state=well, sink_state=other)
+    rxe, _ts, tse = reaction_world(session)
+    session.add(NetworkChannelMicroReaction(channel_id=channel.id, reaction_entry_id=rxe.id, transition_state_entry_id=tse.id))
+    session.flush()
+    return make_network_solve(session, network=network), channel, tse
+
+
+def solve_with_hp_kinetics(session):
+    """A solve whose one channel path is an inverse Laplace transform of a kinetics record: ``(solve, kinetics)``."""
+    solve, channel, _tse = solve_with_path(session)
+    path = session.scalars(select(NetworkChannelMicroReaction).where(NetworkChannelMicroReaction.channel_id == channel.id)).one()
+    kinetics = make_kinetics(session, reaction_entry=path.reaction_entry)
+    session.add(
+        NetworkSolveChannelTreatment(
+            solve_id=solve.id,
+            channel_microreaction_id=path.id,
+            treatment=NetworkChannelRateTreatment.inverse_laplace_transform,
+            high_pressure_kinetics_id=kinetics.id,
+        )
+    )
+    session.flush()
+    return solve, kinetics

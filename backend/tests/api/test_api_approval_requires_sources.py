@@ -6,10 +6,11 @@ Covers the single-record route for each product type, the roles and edges that g
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.db.models.common import (
     CalculationType,
+    NetworkChannelRateTreatment,
     NetworkKineticsModelKind,
     NetworkStateKind,
     RecordReviewStatus,
@@ -20,7 +21,8 @@ from app.db.models.kinetics import (
     KineticsInterpretationAssignment,
     KineticsTunnelingApplication,
 )
-from app.db.models.network_pdep import NetworkChannelMicroReaction
+from app.db.models.species import SpeciesEntry
+from app.db.models.network_pdep import NetworkChannelMicroReaction, NetworkSolveChannelTreatment, NetworkSolveTransport
 from app.services.record_refs import resolve_record_public_refs
 from tests._approval_sources_world import (
     T,
@@ -30,6 +32,8 @@ from tests._approval_sources_world import (
     extra_calculation,
     linked_calculations,
     reaction_world,
+    solve_with_hp_kinetics,
+    solve_with_path,
     review_status,
     sources_of,
 )
@@ -554,26 +558,10 @@ def test_network_solve_state_energy_source_gates(client, db_session, login_as, _
     assert _patch(client, T.network_solve, solve.id).status_code == 200
 
 
-def _solve_with_path(session):
-    """A solve of a network whose one channel has a saddle-point path: ``(solve, channel, transition state entry)``."""
-    network = make_network(session)
-    well = make_network_state(session, network=network, kind=NetworkStateKind.well, composition_hash="w" * 64)
-    other = make_network_state(session, network=network, kind=NetworkStateKind.bimolecular, composition_hash="b" * 64)
-    from app.db.models.network_pdep import NetworkStateParticipant
-
-    session.add(NetworkStateParticipant(state_id=well.id, species_entry_id=entry(session).id, stoichiometry=1))
-    session.flush()
-    channel = make_network_channel(session, network=network, source_state=well, sink_state=other)
-    rxe, _ts, tse = reaction_world(session)
-    session.add(NetworkChannelMicroReaction(channel_id=channel.id, reaction_entry_id=rxe.id, transition_state_entry_id=tse.id))
-    session.flush()
-    return make_network_solve(session, network=network), channel, tse
-
-
 @pytest.mark.parametrize("role", ["well_energy", "barrier_energy", "well_freq", "barrier_freq"])
 def test_network_solve_required_link_gates(client, db_session, login_as, _api_curator_user, role) -> None:
     login_as(_api_curator_user)
-    solve, _channel, tse = _solve_with_path(db_session)
+    solve, _channel, tse = solve_with_path(db_session)
     owner = {"transition_state_entry_id": tse.id} if role.startswith("barrier") else {}
     if not owner:
         owner = {"species_entry_id": db_session.scalar(text("SELECT species_entry_id FROM network_state_participant LIMIT 1"))}
@@ -598,7 +586,7 @@ def test_network_solve_excluded_roles_do_not_gate(client, db_session, login_as, 
 
 def test_network_solve_channel_barrier_source_and_ts_entry_gate(client, db_session, login_as, _api_curator_user) -> None:
     login_as(_api_curator_user)
-    solve, _channel, tse = _solve_with_path(db_session)
+    solve, _channel, tse = solve_with_path(db_session)
     (barrier,) = approve_calculations(
         db_session, T.network_solve, solve.id, leave_roles=frozenset({"channel_barrier"}), approve_ts=False
     )
@@ -641,10 +629,62 @@ def test_network_solve_state_energy_source_row_gates(client, db_session, login_a
     _refused(resp, db_session, T.network_solve, solve.id, sources=[(T.calculation, extra.id, "state_energy_source", "not_reviewed")])
 
 
+def test_solve_refused_while_high_pressure_kinetics_unapproved(client, db_session, login_as, _api_curator_user) -> None:
+    login_as(_api_curator_user)
+    solve, kinetics = solve_with_hp_kinetics(db_session)
+    approve_calculations(db_session, T.network_solve, solve.id)
+
+    resp = _patch(client, T.network_solve, solve.id)
+
+    _refused(
+        resp,
+        db_session,
+        T.network_solve,
+        solve.id,
+        sources=[(T.kinetics, kinetics.id, "high_pressure_kinetics", "not_reviewed")],
+    )
+
+
+def test_solve_approved_once_high_pressure_kinetics_is_approved(client, db_session, login_as, _api_curator_user) -> None:
+    login_as(_api_curator_user)
+    solve, kinetics = solve_with_hp_kinetics(db_session)
+    approve_calculations(db_session, T.network_solve, solve.id)
+    assert _patch(client, T.network_solve, solve.id).status_code == 409
+    approve_calculations(db_session, T.kinetics, kinetics.id)
+    approve(db_session, T.kinetics, kinetics.id)
+
+    resp = _patch(client, T.network_solve, solve.id)
+
+    assert resp.status_code == 200, resp.text
+    assert review_status(db_session, T.network_solve, solve.id) == "approved"
+
+
+def test_solve_with_reference_tier_transport_is_approved(client, db_session, login_as, _api_curator_user) -> None:
+    login_as(_api_curator_user)
+    solve, _channel, _tse = solve_with_path(db_session)
+    species_entry_id = db_session.scalar(text("SELECT species_entry_id FROM network_state_participant LIMIT 1"))
+    transport = make_transport(db_session, species_entry=db_session.get(SpeciesEntry, species_entry_id), backed=False)
+    db_session.add(NetworkSolveTransport(solve_id=solve.id, species_entry_id=species_entry_id, transport_id=transport.id))
+    db_session.flush()
+    approve_calculations(db_session, T.network_solve, solve.id)
+    assert review_status(db_session, T.transport, transport.id) in (None, "not_reviewed")
+    basis = db_session.scalar(
+        text("SELECT evidence_basis::text FROM record_review WHERE record_type = 'transport' AND record_id = :i"),
+        {"i": transport.id},
+    )
+    assert basis == "none"
+    assert _patch(client, T.transport, transport.id).status_code == 409
+
+    resp = _patch(client, T.network_solve, solve.id)
+
+    assert resp.status_code == 200, resp.text
+    assert review_status(db_session, T.network_solve, solve.id) == "approved"
+
+
 def test_bridged_kinetics_refused_while_solve_unapproved(client, db_session, login_as, _api_curator_user) -> None:
     login_as(_api_curator_user)
     kinetics, _rxe, _ts, _tse = _kinetics(db_session)
-    solve, channel, _barrier_ts = _solve_with_path(db_session)
+    solve, channel, _barrier_ts = solve_with_path(db_session)
     fit = make_network_kinetics(
         db_session, channel=channel, solve=solve, model_kind=NetworkKineticsModelKind.chebyshev
     )
@@ -661,7 +701,7 @@ def test_bridged_kinetics_refused_while_solve_unapproved(client, db_session, log
 
 def test_network_never_gates_solve(client, db_session, login_as, _api_curator_user) -> None:
     login_as(_api_curator_user)
-    solve, _channel, tse = _solve_with_path(db_session)
+    solve, _channel, tse = solve_with_path(db_session)
     approve_calculations(db_session, T.network_solve, solve.id)
     approve(db_session, T.transition_state_entry, tse.id)
     assert review_status(db_session, T.network, solve.network_id) in (None, "not_reviewed")
