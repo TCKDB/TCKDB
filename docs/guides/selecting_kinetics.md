@@ -107,7 +107,7 @@ is zero), so a curated answer is the same whether or not such records exist. The
 matter: an unreviewed source calculation is read and shown with its badge, and only a rejected or deprecated one is withheld. Under the exploratory profile, records below the floor are listed with their
 reason (at most 100, with the total in `excluded_count`).
 
-A reference-tier record (one with no calculation output files behind it) is never a candidate and is not listed in
+A reference-tier record (one whose stored evidence basis is not `calculations_with_outputs`, or that has no review row) is never a candidate and is not listed in
 `excluded_by_review`. `reference_tier.not_shown` counts those the request's own filters and review options would have
 admitted, under either profile. `include_reference` does not apply to a selection (`reference_tier.include_reference` is
 `not_applicable`).

@@ -87,10 +87,11 @@ assessment and the administrative order, as public refs only, with a SHA-256 dig
 with no database at two levels: the assessments are recomputed from the captured facts, then the decision from those
 assessments, and both are compared with what the manifest records.
 
-A reference-tier solve (one with no calculation output files behind it, which includes every `reported` solve) is never a
+A reference-tier solve (one whose stored evidence basis is not `calculations_with_outputs`, or that has no review row) is never a
 candidate and is not listed in `excluded_by_review`. `reference_tier.not_shown` counts those the request's own filters and
 review options would have admitted, under either profile. `include_reference` does not apply to a selection
-(`reference_tier.include_reference` is `not_applicable`).
+(`reference_tier.include_reference` is `not_applicable`). A `reported` solve always has the basis `none`, so it is
+reference tier.
 
 The digest is a checksum, **not a signature**: anyone can recompute it after editing a document. Replay re-derives the
 reasoning from the captured inputs and checks that the document agrees with itself (including that its review basis, read
