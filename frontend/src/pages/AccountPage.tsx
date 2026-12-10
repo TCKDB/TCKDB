@@ -8,6 +8,7 @@ import "../refs-disclosure.css"
 import { useAuth } from "../hooks/useAuth"
 import type { ApiKeyCreateResponse, ApiKeyMetadata } from "../types/auth"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { TableScroll } from "../components/TableScroll"
 
 const isoDate = (value?: string | null) => (value ? value.slice(0, 10) : "never")
 
@@ -185,7 +186,7 @@ export default function AccountPage() {
                 keysState.keys.length === 0 ? (
                     <p>No API keys yet.</p>
                 ) : (
-                    <div className="table-scroll">
+                    <TableScroll label="Your API keys">
                         <table className="data-table" aria-label="Your API keys">
                             <thead>
                                 <tr>
@@ -222,7 +223,7 @@ export default function AccountPage() {
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 )
             )}
         </section>

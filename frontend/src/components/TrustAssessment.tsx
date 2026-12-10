@@ -6,6 +6,7 @@ import { checkAsks, meaningOf, tokenWords } from "../domain/apiVocabulary"
 import { readerTokenLabel } from "../domain/readerChecks"
 import { liveMadeUnder } from "../domain/madeUnder"
 import { reviewPillClass } from "../domain/reviewPillFormat"
+import { TableScroll } from "./TableScroll"
 import "../trust-assessment.css"
 
 // The trust verdict of a record, worded from the API vocabulary guide (`domain/apiVocabulary`): the meaning of each token and
@@ -61,7 +62,7 @@ export function TrustChecks({ evidence, label = "Every trust check", stacked = f
     return (
         <div className={stacked ? "trust-checks trust-checks--stacked" : "trust-checks"}>
             <Disclosure summary="Every check" count={checks.length} defaultOpen={attention}>
-                <div className="table-scroll table-scroll--compact" tabIndex={0} role="region" aria-label={label}>
+                <TableScroll always label={label} className="table-scroll--compact">
                     <table className="data-table trust-checks-table">
                         <thead>
                             <tr><th scope="col">Check</th><th scope="col">Outcome</th><th scope="col">What it asks</th></tr>
@@ -79,7 +80,7 @@ export function TrustChecks({ evidence, label = "Every trust check", stacked = f
                             })}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </Disclosure>
         </div>
     )

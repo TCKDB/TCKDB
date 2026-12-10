@@ -77,7 +77,7 @@ function profile(level: typeof lotA, program: string, tse: string, version = pro
 
 const profileRead = (ref: string, profiles: object[]) => ({ request: { hidden_by_default: null, hidden_by_default_by_scope: {} }, reaction_entry_ref: ref, profiles, unavailable: [], cited_by_kinetics: [] })
 
-type Options = { records?: object[]; overviewPayload?: object; profiles?: Record<string, object[]>; entryOf?: Record<string, string>; positionOf?: Record<string, number>; onProfile?: (ref: string) => void }
+type Options = { records?: object[]; overviewPayload?: object; profiles?: Record<string, object[]>; entryOf?: Record<string, string>; positionOf?: Record<string, number>; onProfile?: (ref: string) => void; notices?: Record<string, string> }
 
 function handlers(options: Options = {}) {
     const records = options.records ?? [K1, K2, K3, K4].map(kinetics)
@@ -94,7 +94,7 @@ function handlers(options: Options = {}) {
             const offset = Number(url.searchParams.get("offset") ?? 0)
             const limit = Number(url.searchParams.get("limit") ?? 50)
             const slice = rows.slice(offset, offset + limit)
-            return HttpResponse.json({ review_summary: summary, records: slice, pagination: { offset, limit, returned: slice.length, total: rows.length }, request: sortEcho })
+            return HttpResponse.json({ review_summary: summary, records: slice, pagination: { offset, limit, returned: slice.length, total: rows.length }, request: sortEcho, ...(options.notices ? { license_notices: options.notices } : {}) })
         }),
         http.get("/api/v1/scientific/reaction-entries/:ref/energy-profile", ({ params }) => { options.onProfile?.(String(params.ref)); return HttpResponse.json(profileRead(String(params.ref), profiles[String(params.ref)] ?? [])) }),
     ]
@@ -485,5 +485,21 @@ describe("reaction compare page and the reference tier", () => {
         for (const url of urls) {
             expect(url.search).not.toMatch(/include_reference|reference_(offset|limit|cursor)/)
         }
+    })
+})
+
+describe("reaction compare page licences", () => {
+    const KEY = "orca-eula-2025-06"
+    const NC = { identifier: "CC-BY-NC-4.0", notice_key: KEY, derived_from_programs: ["ORCA"] }
+    const BY = { identifier: "CC-BY-4.0", notice_key: null, derived_from_programs: [] }
+
+    it("heads each column with its own licence and shows the ORCA notice once", async () => {
+        const withLicense = [K1, K2, K3].map((spec, index) => ({ ...kinetics(spec), license: index === 2 ? NC : BY }))
+        await open({ records: withLicense, notices: { [KEY]: "This record contains data from the ORCA quantum chemistry program.\n\nCommercial use needs a separate licence." } })
+        const grid = await table()
+        expect(within(grid).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(2)
+        expect(within(grid).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(1)
+        expect(within(grid).getAllByRole("link", { name: "Contains ORCA data" })).toHaveLength(1)
+        expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })

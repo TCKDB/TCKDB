@@ -37,6 +37,7 @@ import { OrderNote } from "./OrderNote"
 import { SectionHeading } from "./PageSections"
 import { ReviewChip } from "./ReviewChip"
 import { ValueLink } from "./ValueLink"
+import { TableScroll } from "./TableScroll"
 
 const INTRO = "kJ/mol relative to the reactants. One level and program each, spin aside; none is chosen."
 
@@ -194,7 +195,7 @@ function GroupRows({ title, points, sum, kj, labels, showSpin }: {
 function ProfileTable({ profile, labels, single, tsWords }: { profile: EnergyProfileRecord; labels: ReadonlyMap<string, string>; single: boolean; tsWords: (ref: string) => string }) {
     const ts = profile.transition_state
     return (
-        <div className="table-scroll energy-profile-scroll" tabIndex={0} role="region" aria-label="Points of the selected energy profile">
+        <TableScroll always label="Points of the selected energy profile" className="energy-profile-scroll">
             <table className="data-table energy-profile-table">
                 <caption className="energy-profile-caption-table">Every point of the selected profile and the calculation it comes from</caption>
                 <thead>
@@ -221,7 +222,7 @@ function ProfileTable({ profile, labels, single, tsWords }: { profile: EnergyPro
                     <GroupRows title="Products" points={profile.products} sum={profile.energy_hartree.products} kj={profile.relative_kj_mol.products} labels={labels} showSpin={mixesSpin(profile)} />
                 </tbody>
             </table>
-        </div>
+        </TableScroll>
     )
 }
 
@@ -347,7 +348,7 @@ function CitedEnergies({ read, labels, recordNumbers, recordsAt }: { read: Energ
         <div className="energy-profile-cited">
             <h3 className="t-heading-2">Energies a record cites</h3>
             <p className="note">Named by the records; not combined with the profiles.</p>
-            <div className="table-scroll energy-profile-scroll" tabIndex={0} role="region" aria-label="Energies cited by records">
+            <TableScroll always label="Energies cited by records" className="energy-profile-scroll">
                 <table className="data-table energy-profile-table">
                     <caption className="energy-profile-caption-table">Calculations cited by each record on this entry</caption>
                     <thead>
@@ -365,7 +366,7 @@ function CitedEnergies({ read, labels, recordNumbers, recordsAt }: { read: Energ
                         {rows.map(({ ref, position, calculation }) => <CitedRow key={`${ref}-${calculation.role}-${calculation.calculation_ref}`} keyRef={ref} position={position} calculation={calculation} labels={labels} recordsAt={recordsAt} />)}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </div>
     )
 }

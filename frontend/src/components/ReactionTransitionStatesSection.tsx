@@ -10,6 +10,7 @@ import { ReviewChip } from "./ReviewChip"
 import { deriveProductLevelsFromSourceCalculations } from "../domain/productLevels"
 import { buildCalculationsByRef } from "../domain/reactionKineticsLevels"
 import { softwareLabel } from "../domain/provenanceFormat"
+import { TableScroll } from "./TableScroll"
 
 const STAGE_ORDER = ["ts_opt", "ts_freq", "ts_sp", "ts_irc", "ts_guess"]
 const STAGE_LABEL: Record<string, string> = {
@@ -136,7 +137,7 @@ function TransitionStateBlock({ ts, words, calculationsByRef }: {
             <p className="reaction-ts-picture-link"><Link to={`/transition-state-entries/${ts.transition_state_entry_ref}`}>Picture and 3D view{" "}<span className="reaction-ts-picture-link-for">of {words.toLowerCase()}</span></Link></p>
 
             <p className="t-label reaction-ts-stage-label">Calculations by stage</p>
-            <div className="table-scroll">
+            <TableScroll label={`Calculations for ${words.toLowerCase()}`}>
                 <table className="data-table" aria-label={`Calculations for ${words.toLowerCase()}`}>
                     <thead>
                         <tr>
@@ -164,7 +165,7 @@ function TransitionStateBlock({ ts, words, calculationsByRef }: {
                         })}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
 
             <dl className="kv-list reaction-product-levels">
                 <ProductLevelsFact levels={levels} />

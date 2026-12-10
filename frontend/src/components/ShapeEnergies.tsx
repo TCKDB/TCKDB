@@ -8,6 +8,7 @@ import { LevelLabel } from "./LevelLabel"
 import { RecordLink } from "./RecordLink"
 import { ReviewChip } from "./ReviewChip"
 import { ValueLink } from "./ValueLink"
+import { TableScroll } from "./TableScroll"
 
 const KIND_WORDS = { sp: "Single-point energy", opt: "Final energy of the optimisation" } as const
 const USUAL_ENERGY_KIND = { sp: "electronic_energy", opt: "final_energy" } as const
@@ -47,7 +48,7 @@ function CalculationLinks({ members, numbers }: { members: readonly ShapeCalcula
 }
 
 function Region({ label, children }: { label: string; children: ReactNode }) {
-    return <div className="table-scroll" tabIndex={0} role="region" aria-label={label}>{children}</div>
+    return <TableScroll always label={label}>{children}</TableScroll>
 }
 
 /**

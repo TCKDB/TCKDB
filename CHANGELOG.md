@@ -33,6 +33,14 @@ dataset must never require a code release.
 - `GET /api/v1/record-reviews/queue`: `chemistry.canonical_smiles` is the species' canonical SMILES for a species entry subject; null for every other subject type, transition states included.
 - No migration and no new environment variable.
 
+## Web UI: record licences, network energy wording, scrollable tables, review-queue SMILES (Unreleased)
+
+- Each thermo, statmech, transport and kinetics record, each reported record, each reported network solve and fit, and each column on the molecule and reaction compare pages shows its licence: "CC BY 4.0" or "CC BY-NC 4.0 (non-commercial)", linked to the Creative Commons page. A record whose licence needs a notice also says "Contains ORCA data", linking to the notice. A licence identifier the page has no words for shows nothing. The network page states the licence of its solve.
+- The notice text comes from the response's `license_notices` and is shown once per page, collapsed, under the page content, however many records point at it. A group of records with identical values lists each member's licence in its table. `license` and `license_notices` are read as optional on every scientific read, so the calculation, geometry and conformer pages pick them up when the API sends them.
+- The sentence under "Energies" on the network page is built from the zero and correction the solve's energy rows declare, in the same words as the energy diagram's axis, and says the energies use more than one convention when they mix. "Carries an energy for N of M states" no longer says "relative electronic-only".
+- A sideways-scrolling table is a labelled, keyboard-focusable region while it overflows. Every table scroller now goes through one shared component.
+- The review queue names a species entry by its canonical SMILES, never its formula, and says "SMILES not available" when the API sends none. A transition-state subject is headed "Transition state". No migration and no new environment variable.
+
 ## Species browse leaves out entries with no data (Unreleased)
 
 - `GET /api/v1/scientific/species/browse` no longer lists a species entry that holds no calculation, conformer group, thermo, statmech or transport record of any tier. Being named by a reaction or network is not data. A species whose entries are all of this kind drops out of the list; one with other entries lists only those. `include_without_data=true` lists them in `records`, in the normal order, with `availability` all false and `calculation_count` 0.

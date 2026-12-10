@@ -38,6 +38,7 @@ import { publicCitationText } from "../domain/literatureCitation"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { CatalogueCard, NotCatalogued } from "../components/CatalogueCard"
 import { CATALOGUE_SLOTS, levelCatalogueSubtitle, slotNoun, type CatalogueSlot } from "../domain/methodCatalogue"
+import { TableScroll } from "../components/TableScroll"
 
 const LEVEL_OF_THEORY_LEDE = ledeText`Method, basis set and other settings.`
 
@@ -193,7 +194,7 @@ function SoftwareSection({ breakdown, available }: {
         <section className="ledger-section" aria-labelledby="lot-software-heading">
             <SectionHeading id="lot-software-heading">Observed software</SectionHeading>
             {available && (software.length > 0 || workflowTools.length > 0) ? (
-                <div className="table-scroll">
+                <TableScroll label="Software and workflow tools observed at this level of theory">
                     <table className="data-table" aria-label="Software and workflow tools observed at this level of theory">
                         <thead>
                             <tr>
@@ -222,7 +223,7 @@ function SoftwareSection({ breakdown, available }: {
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : (
                 <p className="empty-projection">No software usage is recorded for this level of theory.</p>
             )}
@@ -415,7 +416,7 @@ function FrequencyScaleFactorSection({ groups, available }: { groups: LevelOfThe
                             {group.frequency_scale_factor_count > 1 && (
                                 <p className="note">{group.frequency_scale_factor_count} deposits gave this value. Each keeps its own ref below.</p>
                             )}
-                            <div className="table-scroll">
+                            <TableScroll label={`Frequency scale factor provenance for ${deposited(group.value)?.value ?? group.value}`}>
                                 <table className="data-table" aria-label={`Frequency scale factor provenance for ${deposited(group.value)?.value ?? group.value}`}>
                                     <thead>
                                         <tr>
@@ -436,7 +437,7 @@ function FrequencyScaleFactorSection({ groups, available }: { groups: LevelOfThe
                                         ))}
                                     </tbody>
                                 </table>
-                            </div>
+                            </TableScroll>
                         </Disclosure>
                     </div>
                 ))
@@ -463,7 +464,7 @@ function UsageSection({ rows, available, total }: { rows: LevelOfTheoryUsage[] |
                 Calculations at this level of theory
             </SectionHeading>
             {available && list.length > 0 ? (
-                <div className="table-scroll">
+                <TableScroll label="Calculations at this level of theory">
                     <table className="data-table" aria-label="Calculations at this level of theory">
                         <thead>
                             <tr>
@@ -486,7 +487,7 @@ function UsageSection({ rows, available, total }: { rows: LevelOfTheoryUsage[] |
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : (
                 <p className="empty-projection">No calculations are recorded at this level of theory.</p>
             )}

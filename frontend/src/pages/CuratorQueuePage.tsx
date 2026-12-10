@@ -34,6 +34,7 @@ import {
     type CuratorTask,
     type CuratorTaskState,
 } from "../types/curatorTask"
+import { TableScroll } from "../components/TableScroll"
 
 /**
  * Machine findings: machine-review findings waiting on a person.
@@ -763,7 +764,7 @@ export default function CuratorQueuePage() {
             {load.status === "ready" && load.tasks.length > 0 && (
                 <>
                     <h2 className="admin-visually-hidden">Tasks</h2>
-                    <div className="table-scroll admin-task-scroll">
+                    <TableScroll label="Curator tasks" className="admin-task-scroll">
                         <table className="data-table" aria-label="Curator tasks">
                             <thead>
                                 <tr>
@@ -1000,7 +1001,7 @@ export default function CuratorQueuePage() {
                                 })}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 </>
             )}
 

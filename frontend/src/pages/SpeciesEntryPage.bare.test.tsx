@@ -151,6 +151,7 @@ describe("a species entry with no data", () => {
         const urls = recordRequests(server)
         await open({ reactions: 1 })
         await screen.findByRole("region", { name: "No data deposited" })
+        await waitFor(() => expect(scopedReads(urls)).toHaveLength(1))
         const scoped = scopedReads(urls)
         expect(scoped).toHaveLength(1)
         expect(scoped[0].searchParams.getAll("reactant_entry_refs")).toEqual([ENTRY])

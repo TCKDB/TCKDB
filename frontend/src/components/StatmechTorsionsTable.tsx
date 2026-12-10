@@ -1,5 +1,6 @@
 import { RecordLink } from "./RecordLink"
 import type { StatmechRecord } from "../api/statmechApi"
+import { TableScroll } from "./TableScroll"
 
 const statusLabel = (status: string) => status.replaceAll("_", " ")
 
@@ -22,7 +23,7 @@ export function TorsionsTable({ rows }: { rows: StatmechRecord["torsions"] }) {
         return <p className="empty-projection">The archive returned no torsion rows.</p>
     }
     return (
-        <div className="table-scroll">
+        <TableScroll label="Torsions">
             <table className="data-table" aria-label="Torsions">
                 <thead>
                     <tr>
@@ -51,6 +52,6 @@ export function TorsionsTable({ rows }: { rows: StatmechRecord["torsions"] }) {
                     ))}
                 </tbody>
             </table>
-        </div>
+        </TableScroll>
     )
 }

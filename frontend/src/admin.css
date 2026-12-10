@@ -382,6 +382,12 @@
     letter-spacing: var(--type-heading-2-tracking);
 }
 
+/* `code.data` sets its own 13px mono size, which reads as tiny inside the heading-size name. */
+.review-subject-heading code.data {
+    font-size: inherit;
+    overflow-wrap: anywhere;
+}
+
 /* A chip after the formula -- spin word, then any facet that makes this
    entry different from its siblings (stereo label, isotopologue, excited
    state). Quiet by design: the formula is what a reviewer scans for, these

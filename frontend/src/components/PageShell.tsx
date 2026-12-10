@@ -4,6 +4,7 @@ import { PageSectionsProvider } from "./PageSections"
 import { TableOfContents } from "./TableOfContents"
 import { Breadcrumbs, type Crumb } from "./Breadcrumbs"
 import { NARROW_QUERY, useMediaQuery } from "../hooks/useMediaQuery"
+import { LicenceNoticeList, LicenceNoticesProvider } from "./LicenceNotices"
 import { createLiveViewerSlot, LiveViewerSlotContext } from "../hooks/useLiveViewerSlot"
 
 /**
@@ -21,7 +22,8 @@ import { createLiveViewerSlot, LiveViewerSlotContext } from "../hooks/useLiveVie
  * Wide screens: the side column follows the content in the markup and is placed on the left by the grid, so the
  * skip link lands on the content, not on a dozen contents links.
  * Narrow screens: the single "Contents" disclosure comes first and `side` follows the content.
- * The shell also owns the page's one live 3D viewer slot (`ViewerStage`).
+ * The shell also owns the page's one live 3D viewer slot (`ViewerStage`), and the page's licence notices: sections
+ * register the notices their records need, and each is shown once after the content, collapsed.
  */
 export function PageShell({ crumbs, identity, children, contents = "list", side }: {
     crumbs?: readonly Crumb[]
@@ -35,6 +37,7 @@ export function PageShell({ crumbs, identity, children, contents = "list", side 
     return (
         <LiveViewerSlotContext.Provider value={viewerSlot}>
             <PageSectionsProvider>
+                <LicenceNoticesProvider>
                 <div className="page-shell">
                     <div className="page-shell-layout">
                         {narrow && contents === "list" && <TableOfContents />}
@@ -46,6 +49,7 @@ export function PageShell({ crumbs, identity, children, contents = "list", side 
                                 </div>
                             )}
                             {children}
+                            <LicenceNoticeList />
                         </div>
                         {(!narrow || side !== undefined) && (
                             <aside className="page-shell-side">
@@ -55,6 +59,7 @@ export function PageShell({ crumbs, identity, children, contents = "list", side 
                         )}
                     </div>
                 </div>
+                </LicenceNoticesProvider>
             </PageSectionsProvider>
         </LiveViewerSlotContext.Provider>
     )

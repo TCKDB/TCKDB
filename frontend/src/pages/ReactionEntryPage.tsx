@@ -40,6 +40,8 @@ import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { equationText } from "../domain/reactionEquation"
 import { ReactionFamilyNote, ReactionFamilyValue } from "../components/ReactionFamilyValue"
+import { TableScroll } from "../components/TableScroll"
+import { LicenceNoticesFor } from "../components/LicenceNotices"
 
 /**
  * Reaction entry: the record page for one deposited `rxe_` entry. Its identity header builds its own markup because
@@ -276,6 +278,7 @@ function EntryDetail({ record }: { record: ReactionFullRecord }) {
 
                 <section className="ledger-section" aria-labelledby="kinetics-heading">
                     <SectionHeading id="kinetics-heading">Numbers for this entry</SectionHeading>
+                    <LicenceNoticesFor response={record} />
                     {/* Counts this entry's own rate records; the reaction-level count is not served here. */}
                     {kinetics.length >= 2 && <p><Link className="compare-link" to={`/reactions/${entry.reaction_ref}/compare`}>Compare these values</Link></p>}
                     <ReactionKineticsSection
@@ -379,7 +382,7 @@ function ParticipantsTable({ label, participants }: {
     return (
         <>
             <h3 className="t-heading-2">{label}</h3>
-            <div className="table-scroll">
+            <TableScroll label={`${label === "Reactants" ? "Reactant" : "Product"} participants`}>
                 <table className="data-table" aria-label={`${label === "Reactants" ? "Reactant" : "Product"} participants`}>
                     <thead>
                         <tr>
@@ -403,7 +406,7 @@ function ParticipantsTable({ label, participants }: {
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </>
     )
 }
@@ -417,7 +420,7 @@ function NetworkSection({ state }: { state: NetworksState }) {
         return <p className="empty-projection">No pressure-dependent network in this archive admits this reaction entry.</p>
     }
     return (
-        <div className="table-scroll">
+        <TableScroll label="Pressure-dependent networks admitting this reaction entry">
             <table className="data-table" aria-label="Pressure-dependent networks admitting this reaction entry">
                 <thead>
                     <tr>
@@ -450,6 +453,6 @@ function NetworkSection({ state }: { state: NetworksState }) {
                     ))}
                 </tbody>
             </table>
-        </div>
+        </TableScroll>
     )
 }

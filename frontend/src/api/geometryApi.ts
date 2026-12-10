@@ -1,6 +1,7 @@
 import { entryFacetFields } from "./scientificSchemas"
 import { z } from "zod"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
+import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 // ---------------------------------------------------------------------------
 // Shape notes (from
@@ -125,7 +126,9 @@ const geometryIdentitySchema = z.object({
 }).passthrough()
 
 const geometryRecordSchema = z.object({
+    ...licenseNoticesShape,
     geometry_ref: z.string(),
+    license: recordLicenseSchema.nullish(),
     natoms: z.number(),
     geom_hash: z.string(),
     format: z.string(),

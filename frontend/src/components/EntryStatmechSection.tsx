@@ -6,7 +6,7 @@ import { calculationWords, conformerGroupWords, recordWords } from "../domain/re
 import type { ReactNode } from "react"
 import { createContext, useContext, useEffect } from "react"
 import { RecordNumbersProvider } from "./RecordNumbers"
-import { numberedWords } from "../domain/recordNumbers"
+import { numberedWords, recordOwnerName } from "../domain/recordNumbers"
 import { useRecordNumbers } from "../hooks/useRecordNumbers"
 import { Link } from "react-router-dom"
 import "../conformer-group.css"
@@ -56,6 +56,10 @@ import { SectionErrorBoundary } from "./SectionErrorBoundary"
 import { SourceCalculationsTable } from "./SourceCalculationsTable"
 import { TorsionsTable } from "./StatmechTorsionsTable"
 import { SupersessionNotice } from "./SupersessionNotice"
+import { TableScroll } from "./TableScroll"
+import { TableRegionOwnerContext } from "./tableRegionOwnerContext"
+import { LicenceLabel } from "./LicenceLabel"
+import { LicenceNoticesFor } from "./LicenceNotices"
 
 /**
  * A record's own geometry/frequency/energy levels of theory: the server's
@@ -120,7 +124,7 @@ export function StatmechReferenceTier({ entryRef, response }: { entryRef: string
             noun="reported statmech value"
         >
             {(items, offset) => items.map((item, index) => (
-                <ReferenceCard key={item.statmech.statmech_ref} id={`statmech-reported-${item.statmech.statmech_ref}`} heading={`Reported statmech value ${offset + index + 1}`} facts={item}>
+                <ReferenceCard key={item.statmech.statmech_ref} id={`statmech-reported-${item.statmech.statmech_ref}`} heading={`Reported statmech value ${offset + index + 1}`} facts={item} license={item.statmech.license}>
                     <StatmechReferenceBody record={item} />
                 </ReferenceCard>
             ))}
@@ -235,6 +239,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
         <SettingsStateContext.Provider value={settingsState}>
             <DepositWideWarnings headingId="statmech-deposit-warnings">
             <section className="ledger-section" aria-labelledby="statmech-heading">
+                <LicenceNoticesFor response={response} />
                 <div className="ledger-heading">
                     <p className="eyebrow">Deposited evidence</p>
                     <SectionHeading id="statmech-heading">Statistical mechanics</SectionHeading>
@@ -302,7 +307,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                 rowState={(record, data) => arrayRowState(record.available_sections.has_electronic_levels, data)}
             >
                 {(_record, rows) => (rows && rows.length > 0 ? (
-                    <div className="table-scroll table-scroll--compact">
+                    <TableScroll label="Electronic levels" className="table-scroll--compact">
                         <table className="data-table" aria-label="Electronic levels">
                             {/* `.t-preserve-case` keeps these symbols and units in their own case. */}
                             <thead><tr><th scope="col">Level</th><th className="t-preserve-case" scope="col">Energy (cm⁻¹)</th><th scope="col">Degeneracy</th></tr></thead>
@@ -316,7 +321,7 @@ function StatmechList({ entryRef, listKey, meta, onPage, linkedNote, response, c
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 ) : <p className="empty-projection">The archive returned no electronic-level rows.</p>)}
             </StatmechLazySection>
 
@@ -495,6 +500,7 @@ function StatmechRecordCard({ record, conformers, sourceCalcsState, frequenciesS
             <div className="science-record-heading">
                 <h3 id={`statmech-heading-${core.statmech_ref}`}>{numberedWords(`${statusLabel(core.scientific_origin)} statmech record`, core.statmech_ref, numbers)}</h3>
                 <span className="value-pill value-pill--muted">{statusLabel(core.review.status)}</span>
+                <LicenceLabel license={core.license} />
                 <HardFailFlag trust={record.trust} />
             </div>
             <StatmechRecordBody
@@ -896,6 +902,8 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
 }) {
     const numbers = useRecordNumbers()
     const headingId = `identical-refs-${records[0].statmech.statmech_ref}`
+    const groupOwner = recordOwnerName(records[0].statmech.statmech_ref, numbers)
+    const groupRegionLabel = groupOwner ? `Records sharing these identical values, ${groupOwner}` : "Records sharing these identical values"
     const levelsByRecord = records.map((record) => statmechRecordProductLevels(record, sourceCalcsState))
     const readyLevels = levelsByRecord.filter((levels): levels is ProductLevels => levels !== "loading" && levels !== "error")
     const showNotation = anyNotation(readyLevels)
@@ -903,7 +911,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
     return (
         <section aria-labelledby={headingId}>
             <h4 className="model-block-heading" id={headingId}>Records in this group</h4>
-            <div className="table-scroll table-scroll--compact">
+            <TableScroll label={groupRegionLabel} className="table-scroll--compact">
                 {/* "Record software" and "Workflow tool" sit in a second row per
                     record (spanning the remaining columns, same `.note` weight
                     as every other secondary provenance line on this page) rather
@@ -914,6 +922,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
                         <tr>
                             <th scope="col">Record</th>
                             <th scope="col">Review</th>
+                            <th scope="col">Licence</th>
                             <ProductLevelsTableHead showNotation={showNotation} />
                             <th scope="col">Opt calc</th>
                             <th scope="col">Freq calc</th>
@@ -938,6 +947,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
                                 <tr key={ref}>
                                     <td data-label="Record">{recordWords(numbers.get(ref) ?? index + 1)}</td>
                                     <td data-label="Review">{statusLabel(record.statmech.review.status)}</td>
+                                    <td data-label="Licence"><LicenceLabel license={record.statmech.license} /></td>
                                     <StatmechLevelsRowCells levels={levelsByRecord[index]} showNotation={showNotation} />
                                     <td data-label="Opt calc"><RecordCalcRefsCell type="opt" refs={sourceCalcRefsByRole(sourceCalcsState, ref, "opt")} /></td>
                                     <td data-label="Freq calc"><RecordCalcRefsCell type="freq" refs={sourceCalcRefsByRole(sourceCalcsState, ref, "freq")} /></td>
@@ -945,7 +955,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
                                     <td data-label="Source freq calcs"><RecordCalcRefsCell type="freq" refs={freqCalcRefs(frequenciesState, ref)} /></td>
                                 </tr>,
                                 <tr key={`${ref}-provenance`} className="data-table-provenance-row">
-                                    <td colSpan={6 + LEVEL_COLUMN_COUNT}>
+                                    <td colSpan={7 + LEVEL_COLUMN_COUNT}>
                                         Software: {softwareLabel(record.software_release) ?? "not recorded"}
                                         {" · "}Workflow tool: {toolReleaseLabel(record.workflow_tool_release) ?? "not recorded"}
                                     </td>
@@ -954,7 +964,7 @@ function IdenticalStatmechGroupRefs({ records, sourceCalcsState, frequenciesStat
                         })}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </section>
     )
 }
@@ -1184,6 +1194,7 @@ function StatmechLazySection<T>({
                         <div className="science-record-heading">
                             {/* The same numbered "<origin> statmech record N" title the record's own card uses. */}
                             <h3>{numberedWords(`${statusLabel(record.statmech.scientific_origin)} statmech record`, ref, numbers)}</h3>
+                            <LicenceLabel license={record.statmech.license} />
                         </div>
                         {status === "populated" && data !== undefined
                             ? (
@@ -1195,7 +1206,9 @@ function StatmechLazySection<T>({
                                         </p>
                                     )}
                                 >
-                                    <LazyRowBody record={record} data={data} render={children} />
+                                    <TableRegionOwnerContext.Provider value={recordOwnerName(record.statmech.statmech_ref, numbers)}>
+                                        <LazyRowBody record={record} data={data} render={children} />
+                                    </TableRegionOwnerContext.Provider>
                                 </SectionErrorBoundary>
                             )
                             : (
@@ -1272,7 +1285,7 @@ function ConformerAndReviewSection({ records, conformersState, reviewState, onOp
                 {status.status === "ready" && "Conformer context & review history loaded."}
             </p>
             {status.status === "ready" && (
-                <div className="table-scroll table-scroll--compact">
+                <TableScroll label="Conformer context and review history" className="table-scroll--compact">
                     <table className="data-table" aria-label="Conformer context and review history">
                         <thead>
                             <tr>
@@ -1317,7 +1330,7 @@ function ConformerAndReviewSection({ records, conformersState, reviewState, onOp
                             })}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             )}
         </Disclosure>
     )

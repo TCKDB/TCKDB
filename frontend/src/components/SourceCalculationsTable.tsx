@@ -1,6 +1,7 @@
 import { RecordLink } from "./RecordLink"
 import { calculationWords } from "../domain/recordWords"
 import { LevelLabel } from "./LevelLabel"
+import { TableScroll } from "./TableScroll"
 
 const statusLabel = (status: string) => status.replaceAll("_", " ")
 
@@ -36,7 +37,7 @@ export function SourceCalculationsTable({ rows }: { rows: SourceCalculationRow[]
         return <p className="empty-projection">The archive returned no source-calculation rows.</p>
     }
     return (
-        <div className="table-scroll table-scroll--compact">
+        <TableScroll label="Source calculations" className="table-scroll--compact">
             <table className="data-table" aria-label="Source calculations">
                 <thead>
                     <tr>
@@ -59,6 +60,6 @@ export function SourceCalculationsTable({ rows }: { rows: SourceCalculationRow[]
                     ))}
                 </tbody>
             </table>
-        </div>
+        </TableScroll>
     )
 }

@@ -33,6 +33,7 @@ import {
     type CoordinateUnitMode,
 } from "../domain/geometryXyz"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { TableScroll } from "../components/TableScroll"
 
 type ElementDisplayMode = "symbol" | "number"
 
@@ -307,7 +308,7 @@ function CoordinateTableSection({ atoms, atomsAvailability, natoms, unit, onUnit
                 </div>
             )}
             {atomsAvailability === "populated" ? (
-                <div className="table-scroll" tabIndex={0} role="region" aria-label="Table of coordinates">
+                <TableScroll always label="Table of coordinates">
                     <table className="data-table coordinate-table" aria-label="Coordinates">
                         <thead>
                             <tr>
@@ -333,7 +334,7 @@ function CoordinateTableSection({ atoms, atomsAvailability, natoms, unit, onUnit
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : (
                 <SectionEmptyMessage
                     availability={atomsAvailability}
@@ -377,7 +378,7 @@ function ProvenanceSection({ title, description, links, availability, showRole, 
         <section className="ledger-section" aria-labelledby={headingId}>
             <SectionHeading id={headingId} intro={description}>{title}</SectionHeading>
             {availability === "populated" ? (
-                <div className="table-scroll" tabIndex={0} role="region" aria-label={`Table of ${title.toLowerCase()}`}>
+                <TableScroll always label={`Table of ${title.toLowerCase()}`}>
                     <table className="data-table" aria-label={`${title} for this geometry`}>
                         <thead>
                             <tr>
@@ -398,7 +399,7 @@ function ProvenanceSection({ title, description, links, availability, showRole, 
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : (
                 <SectionEmptyMessage availability={availability} emptyText={emptyText} />
             )}

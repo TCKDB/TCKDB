@@ -5,6 +5,7 @@ import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery, type Pa
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { pickDepositWarnings, depositWarningsEnvelopeSchema, type DepositWarnings } from "./depositWarningsSchema"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
+import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 // ---------------------------------------------------------------------------
 // Shape notes (from
@@ -89,6 +90,7 @@ const literatureSchema = z.object({
 
 const transportCoreSchema = z.object({
     transport_ref: z.string(),
+    license: recordLicenseSchema.nullish(),
     scientific_origin: z.string(),
     sigma_angstrom: z.number().nullable().optional(),
     epsilon_over_k_k: z.number().nullable().optional(),
@@ -158,6 +160,7 @@ const reviewStatusSummarySchema = z.object({
 }).passthrough()
 
 const transportListResponseSchema = z.object({
+    ...licenseNoticesShape,
     review_summary: reviewStatusSummarySchema,
     records: z.array(transportRecordSchema),
     pagination: paginationSchema,

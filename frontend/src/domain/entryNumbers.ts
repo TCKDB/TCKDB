@@ -1,3 +1,4 @@
+import type { RecordLicense } from "../api/licenseSchema"
 import { lotLabel, type LevelOfTheory } from "../api/scientificSchemas"
 import type { OrderEcho } from "../api/listEnvelope"
 import type { StatmechRecord } from "../api/statmechApi"
@@ -51,6 +52,8 @@ export type NumberRow = {
     describes: Describes | null
     /** The conformer group this record is traced to or declared for, so an evidence link lands where the record is listed. */
     conformerGroupRef: string | null
+    /** The licence block the record carries, when the archive sent one. */
+    license: RecordLicense | null
 }
 
 export const NO_LEVEL_KEY = "No level of theory recorded"
@@ -249,6 +252,7 @@ export function thermoRow(record: ThermoRecord): NumberRow {
         ),
         describes,
         conformerGroupRef: provenance?.conformer_group_ref ?? describes.groupRef ?? null,
+        license: record.license ?? null,
     }
 }
 
@@ -278,6 +282,7 @@ export function statmechRow(record: StatmechRecord): NumberRow {
         programs: programsOf(softwareLabel(record.software_release), toolReleaseLabel(record.workflow_tool_release)),
         describes: null,
         conformerGroupRef: null,
+        license: core.license ?? null,
     }
 }
 
@@ -318,6 +323,7 @@ export function transportRow(record: TransportRecord): NumberRow {
         ),
         describes: null,
         conformerGroupRef: null,
+        license: core.license ?? null,
     }
 }
 

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react"
 import "../data-table.css"
 import { OrderNote } from "./OrderNote"
+import { TableScroll } from "./TableScroll"
 
 export type DataColumn<R> = {
     key: string
@@ -71,7 +72,7 @@ export function DataTable<R>({ caption, label, rows, rowKey, columns, order }: {
                         <button type="button" className="data-table-reset" onClick={reset}>Back to the archive's order</button></p>
                     : <OrderNote order={order} />}
             </div>
-            <div className="table-scroll data-table-scroll" tabIndex={0} role="region" aria-label={label}>
+            <TableScroll always label={label} className="data-table-scroll">
                 <table className="data-table data-table-grid">
                     <caption className="data-table-caption">{caption}</caption>
                     <thead>
@@ -107,7 +108,7 @@ export function DataTable<R>({ caption, label, rows, rowKey, columns, order }: {
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </>
     )
 }

@@ -577,6 +577,11 @@
     outline-offset: 3px;
 }
 
+.table-scroll:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
 /* ---------------------------------------------------------------------
  * `.t-preserve-case` -- see the long comment beside `--type-kicker-
  * transform` (top of this file) for why this class exists at all: three

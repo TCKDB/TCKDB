@@ -6,6 +6,7 @@ import { firstPageRequest, pageQuery, parsePagedRef, referencePageQuery, type Pa
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { pickDepositWarnings, depositWarningsEnvelopeSchema, type DepositWarnings } from "./depositWarningsSchema"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
+import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 // ---------------------------------------------------------------------------
 // Shape notes (from
@@ -134,6 +135,7 @@ const frequencyScaleFactorSummarySchema = z.object({
 
 const statmechCoreSchema = z.object({
     statmech_ref: z.string(),
+    license: recordLicenseSchema.nullish(),
     scientific_origin: z.string(),
     statmech_treatment: z.string().nullable().optional(),
     rigid_rotor_kind: z.string().nullable().optional(),
@@ -276,6 +278,7 @@ const reviewStatusSummarySchema = z.object({
 }).passthrough()
 
 export const statmechListResponseSchema = z.object({
+    ...licenseNoticesShape,
     review_summary: reviewStatusSummarySchema,
     records: z.array(statmechRecordSchema),
     pagination: paginationSchema,

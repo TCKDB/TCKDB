@@ -5,6 +5,7 @@ import { loadEntryThermoPresence } from "./thermoApi"
 import { depositWarningsEnvelopeShape, emptyDepositWarnings, mergeDepositWarnings, pickDepositWarnings, type DepositWarnings } from "./depositWarningsSchema"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
 import { listRequestEchoSchema, paginationSchema, referenceTierOf, withReferenceList, type ReferenceTierEcho } from "./listEnvelope"
+import { licenseNoticesShape, mergeLicenseNotices, pickLicenseNotices, recordLicenseSchema, type LicenseNotices, type RecordLicense } from "./licenseSchema"
 import { firstPageRequest, parsePagedRef, referencePageQuery } from "../domain/paging"
 
 /**
@@ -171,6 +172,7 @@ const reviewStatusSummarySchema = z.object({
 
 const networkDetailResponseSchema = z.object({
     ...depositWarningsEnvelopeShape,
+    ...licenseNoticesShape,
     request: listRequestEchoSchema.optional(),
     review_summary: reviewStatusSummarySchema,
     record: z.object({
@@ -212,8 +214,9 @@ const channelBarrierSchema = z.object({
 
 const solveDetailResponseSchema = z.object({
     ...depositWarningsEnvelopeShape,
+    ...licenseNoticesShape,
     record: z.object({
-        network_solve: z.object({ network_solve_ref: z.string() }).passthrough(),
+        network_solve: z.object({ network_solve_ref: z.string(), license: recordLicenseSchema.nullish() }).passthrough(),
         state_energies: z.array(stateEnergySchema).nullable().optional(),
         channel_barriers: z.array(channelBarrierSchema).nullable().optional(),
     }).passthrough(),
@@ -281,6 +284,10 @@ export type NetworkFullRecord = {
      * solve as an empty one silently understates the archive.
      */
     solveEnergiesUnavailable: boolean
+    /** The licence block of the solve the energies came from; `null` when there is no solve, it is unreadable or it states none. */
+    solveLicense: RecordLicense | null
+    /** Notice text by key, from the network read and the solve read. */
+    licenseNotices: LicenseNotices
 }
 
 type SolveFetch =
@@ -393,6 +400,8 @@ export async function loadNetworkEntry(
         stateEnergies: solveDetail.status === "ok" ? (solveDetail.detail.record.state_energies ?? null) : null,
         channelBarriers: solveDetail.status === "ok" ? (solveDetail.detail.record.channel_barriers ?? null) : null,
         solveEnergiesUnavailable: solveDetail.status === "unavailable",
+        solveLicense: solveDetail.status === "ok" ? (solveDetail.detail.record.network_solve.license ?? null) : null,
+        licenseNotices: mergeLicenseNotices(pickLicenseNotices(detail), solveDetail.status === "ok" ? pickLicenseNotices(solveDetail.detail) : null),
     }
 }
 
@@ -414,6 +423,7 @@ export async function loadNetworkTopology(ref: string, signal?: AbortSignal): Pr
 // ---------------------------------------------------------------------------
 
 const searchBaseSchema = z.object({
+    ...licenseNoticesShape,
     pagination: paginationSchema,
     request: listRequestEchoSchema.optional(),
 }).passthrough()
@@ -421,6 +431,7 @@ const searchBaseSchema = z.object({
 const referenceSolveSchema = z.object({
     network_solve: z.object({
         network_solve_ref: z.string(),
+        license: recordLicenseSchema.nullish(),
         kind: z.string(),
         me_method: z.string().nullish(),
         interpolation_model: z.string().nullish(),
@@ -435,6 +446,7 @@ const referenceSolveSchema = z.object({
 const referenceFitSchema = z.object({
     network_kinetics: z.object({
         network_kinetics_ref: z.string(),
+        license: recordLicenseSchema.nullish(),
         model_kind: z.string(),
         tmin_k: z.number().nullish(),
         tmax_k: z.number().nullish(),

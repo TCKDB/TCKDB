@@ -16,6 +16,7 @@ import {
 import { geometryWords } from "../domain/recordWords"
 import { useOverflows } from "../hooks/useOverflows"
 import { RecordLink } from "./RecordLink"
+import { TableScroll } from "./TableScroll"
 
 const W = 720
 const H_ENERGY = 260
@@ -236,7 +237,7 @@ function markerWords(point: PathPoint): string {
 
 function PathTable({ profile, label }: { profile: PathProfile; label: string }) {
     return (
-        <div className="table-scroll path-figure-scroll" tabIndex={0} role="region" aria-label={label}>
+        <TableScroll always label={label} className="path-figure-scroll">
             <table className="data-table path-figure-table">
                 <caption className="path-figure-caption-table">Every stored point, in the order drawn</caption>
                 <thead>
@@ -268,7 +269,7 @@ function PathTable({ profile, label }: { profile: PathProfile; label: string }) 
                     ))}
                 </tbody>
             </table>
-        </div>
+        </TableScroll>
     )
 }
 

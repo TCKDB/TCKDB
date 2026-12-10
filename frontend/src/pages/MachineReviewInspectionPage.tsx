@@ -41,6 +41,7 @@ import type {
     AdminMachineReviewUnmappedFinding,
     AdminSubmissionMachineReviewInspection,
 } from "../types/machineReviewInspection"
+import { TableScroll } from "../components/TableScroll"
 
 /**
  * Machine-review inspection, for curators and admins.
@@ -346,7 +347,7 @@ function SubmissionPicker() {
                     <p className="admin-count" role="status">
                         Showing {shownOffset + 1}–{shownOffset + page.items.length} of {page.total} submissions
                     </p>
-                    <div className="table-scroll">
+                    <TableScroll label="Submissions">
                         <table className="data-table" aria-label="Submissions">
                             <thead>
                                 <tr>
@@ -422,7 +423,7 @@ function SubmissionPicker() {
                                 })}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 </>
             )}
 

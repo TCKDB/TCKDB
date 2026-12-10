@@ -25,6 +25,7 @@ import { niceTicks, seriesColor } from "../domain/thermoCpChartLayout"
 import { Disclosure } from "./Disclosure"
 import { QuantityValue, EVALUATED_NOTE } from "./QuantityValue"
 import { evaluated } from "../domain/quantityFormat"
+import { TableScroll } from "./TableScroll"
 
 // ---------------------------------------------------------------------------
 // Hand-rolled SVG, no charting library -- same precedent `ThermoCpChart.tsx`
@@ -262,7 +263,7 @@ export function ArrheniusChart({ kinetics, recordNumbers }: { kinetics: Reaction
                                 summary={<code className="data">{`k(T) table — ${recordText(record.kinetics_ref)}`}</code>}
                                 count={displayRows.length}
                             >
-                                <div className="table-scroll">
+                                <TableScroll label={`k(T) for ${recordText(record.kinetics_ref)}`}>
                                     <table className="data-table kinetics-k-table" aria-label={`k(T) for ${recordText(record.kinetics_ref)}`}>
                                         <caption>k(T) = A·T^n·exp(−Ea/(R·T)){unitLabel ? `, in ${unitLabel}` : ""}</caption>
                                         <thead>
@@ -282,7 +283,7 @@ export function ArrheniusChart({ kinetics, recordNumbers }: { kinetics: Reaction
                                             ))}
                                         </tbody>
                                     </table>
-                                </div>
+                                </TableScroll>
                                 <p className="note">{EVALUATED_NOTE}</p>
                             </Disclosure>
                         )

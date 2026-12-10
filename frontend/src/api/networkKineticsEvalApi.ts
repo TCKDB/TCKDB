@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { licenseNoticesShape, pickLicenseNotices, type LicenseNotices } from "./licenseSchema"
 import { parseScientificResponse, requestScientificJsonPost } from "./scientificTransport"
 
 /**
@@ -47,6 +48,7 @@ const batchFitSchema = z.object({
 }).passthrough()
 
 const batchEvaluateResponseSchema = z.object({
+    ...licenseNoticesShape,
     network_ref: z.string().optional(),
     fits: z.array(batchFitSchema).default([]),
 }).passthrough()
@@ -64,7 +66,7 @@ export async function loadNetworkKtpEvaluation(
     temperaturesK: readonly number[],
     pressuresBar: readonly number[],
     signal?: AbortSignal,
-): Promise<{ fits: NetworkKtpFit[] }> {
+): Promise<{ fits: NetworkKtpFit[]; licenseNotices: LicenseNotices }> {
     const endpoint = `/api/v1/scientific/networks/${encodeURIComponent(networkRef)}/kinetics/evaluate`
     const payload = await requestScientificJsonPost(
         endpoint,
@@ -72,5 +74,5 @@ export async function loadNetworkKtpEvaluation(
         signal,
     )
     const parsed = parseScientificResponse(batchEvaluateResponseSchema, payload, "network k(T,P) evaluation")
-    return { fits: parsed.fits }
+    return { fits: parsed.fits, licenseNotices: pickLicenseNotices(parsed) }
 }

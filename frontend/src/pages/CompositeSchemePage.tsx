@@ -26,6 +26,7 @@ import { deposited } from "../domain/quantityFormat"
 import { useCompositeScheme } from "../hooks/useCompositeScheme"
 import type { CompositeSchemeRecord, CompositeSchemeTerm } from "../api/methodsApi"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
+import { TableScroll } from "../components/TableScroll"
 
 const COMPOSITE_SCHEME_LEDE = ledeText`How a composite energy is defined, and which levels of theory name it.`
 
@@ -158,7 +159,7 @@ function TermBlock({ term }: { term: CompositeSchemeTerm }) {
                 <div><dt>Weights</dt><dd>{linearityText(term)}</dd></div>
                 {expression && <div className="kv-list--wide"><dt>As a sum</dt><dd><code className="data">{expression}</code></dd></div>}
             </dl>
-            <div className="table-scroll">
+            <TableScroll label={`Inputs of term ${term.position + 1}`}>
                 <table className="data-table" aria-label={`Inputs of term ${term.position + 1}`}>
                     <thead>
                         <tr>
@@ -187,7 +188,7 @@ function TermBlock({ term }: { term: CompositeSchemeTerm }) {
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
         </div>
     )
 }
@@ -202,7 +203,7 @@ function BoundLevelsSection({ record }: { record: CompositeSchemeRecord }) {
                 Levels of theory bound to this recipe
             </SectionHeading>
             {rows.length > 0 ? (
-                <div className="table-scroll">
+                <TableScroll label="Levels of theory bound to this composite recipe">
                     <table className="data-table" aria-label="Levels of theory bound to this composite recipe">
                         <thead>
                             <tr>
@@ -219,7 +220,7 @@ function BoundLevelsSection({ record }: { record: CompositeSchemeRecord }) {
                             ))}
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             ) : (
                 <p className="empty-projection">No level of theory is bound to this recipe.</p>
             )}

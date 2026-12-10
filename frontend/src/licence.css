@@ -1,0 +1,32 @@
+.licence-label {
+    font: var(--type-note-font);
+    color: var(--muted);
+}
+
+.licence-label a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.licence-notices {
+    margin-top: 1.5rem;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.licence-notice-text {
+    margin: 0.5rem 0 0;
+}
+
+.licence-notices details {
+    scroll-margin-top: 4.5rem;
+    scroll-margin-bottom: 5rem;
+}
+
+/* In a table cell the licence name keeps to one line, and only the flag after it wraps. */
+@media (min-width: 641px) {
+    .data-table td .licence-label a:first-child {
+        white-space: nowrap;
+    }
+}

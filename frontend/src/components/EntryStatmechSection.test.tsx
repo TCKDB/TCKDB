@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import type { ConformerProjection } from "../api/speciesEntryApi"
@@ -17,6 +17,8 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
 afterEach(() => {
     server.resetHandlers()
     cleanup()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
 })
 afterAll(() => server.close())
 
@@ -535,6 +537,37 @@ describe("EntryStatmechSection", () => {
         expect(within(twoRow).getByText("hindered rotor")).toBeVisible()
         expect(twoRow.querySelector('a[href="/calculations/calc_scan_1"]')).not.toBeNull()
         expect(twoRow.textContent).not.toContain("calc_scan_1")
+    })
+
+    it("names the scrolling torsion tables of different records apart", async () => {
+        class Observer {
+            private callback: () => void
+            constructor(callback: () => void) { this.callback = callback }
+            observe() { this.callback() }
+            disconnect() {}
+        }
+        vi.stubGlobal("ResizeObserver", Observer)
+        vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900)
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300)
+        const torsion = {
+            torsion_index: 0, treatment_kind: "hindered_rotor", symmetry_number: 3,
+            dimension: 1, top_description: null, invalidated_reason: null, note: null,
+            source_scan_calculation_ref: "calc_scan_1", coordinates: [],
+        }
+        server.use(http.get(ENDPOINT, () => {
+            const has = { ...baseRecord().available_sections, has_torsions: true }
+            return HttpResponse.json(mockResponse([
+                baseRecord({ available_sections: has, torsions: [torsion] }),
+                baseRecord({ statmech: { ...baseRecord().statmech, statmech_ref: "sm_two" }, available_sections: has, torsions: [torsion] }),
+            ]))
+        }))
+        page()
+        await screen.findByText("sm_one")
+        fireEvent.click(screen.getByText("Torsions"))
+        const section = screen.getByText("Torsions").closest("details") as HTMLDetailsElement
+        await within(section).findByText("Torsions loaded.")
+        expect(await within(section).findByRole("region", { name: "Torsions, record 1" })).toBeInTheDocument()
+        expect(await within(section).findByRole("region", { name: "Torsions, record 2" })).toBeInTheDocument()
     })
 
     it("renders invalidated_reason as its own column, never silently dropped — a torsion the archive marked invalid must not look identical to a sound one", async () => {
@@ -1068,21 +1101,21 @@ describe("EntryStatmechSection: identical-value records group under one card", (
 
     // An eighth column ("Workflow tool") would clip at
     // the `.table-scroll` edge at 1920 with no scroll affordance. The structural
-    // guarantee this table keeps is "at most 9 columns (6 original,
-    // ALWAYS plus the three Geometry/Frequencies/Energy level-of-theory
-    // columns) -- "Record software"/"Workflow tool" render as a
+    // guarantee this table keeps is "at most 10 columns (6 original, the
+    // Licence column, ALWAYS plus the three Geometry/Frequencies/Energy
+    // level-of-theory columns) -- "Record software"/"Workflow tool" render as a
     // provenance row beneath each record's own row instead of two more
     // columns.
-    it("keeps the group table to at most 9 columns, with software/workflow tool on a provenance row instead", async () => {
+    it("keeps the group table to at most 10 columns, with software/workflow tool on a provenance row instead", async () => {
         server.use(http.get(ENDPOINT, () => HttpResponse.json(mockResponse(identicalClones()))))
         page()
         await screen.findByText("3 records with identical values")
         const refsTable = screen.getByRole("table", { name: "Records sharing these identical values" })
         const headerCells = within(refsTable).getAllByRole("columnheader")
-        // 6 original columns + the three Geometry/Frequencies/Energy level
+        // 6 original columns + Licence + the three Geometry/Frequencies/Energy level
         // columns, ALWAYS shown now regardless of whether this fixture's
         // clones' own levels agree.
-        expect(headerCells.length).toBeLessThanOrEqual(9)
+        expect(headerCells.length).toBeLessThanOrEqual(10)
         expect(headerCells.map((cell) => cell.textContent)).toEqual(expect.arrayContaining(["Geometry", "Frequencies", "Energy"]))
         expect(headerCells.map((cell) => cell.textContent)).not.toContain("Level of theory")
         expect(headerCells.map((cell) => cell.textContent)).not.toContain("Record software")
@@ -1095,6 +1128,21 @@ describe("EntryStatmechSection: identical-value records group under one card", (
             // Spans every remaining column, not a 7th/8th cell of its own.
             expect(row.querySelector("td")?.getAttribute("colspan")).toBe(String(headerCells.length))
         })
+    })
+
+    it("gives each member of the group its own licence cell and no single label on the group heading", async () => {
+        const by = { identifier: "CC-BY-4.0", notice_key: null, derived_from_programs: [] }
+        const nc = { identifier: "CC-BY-NC-4.0", notice_key: "orca-eula-2025-06", derived_from_programs: ["ORCA"] }
+        const clones = identicalClones().map((record, index) => ({ ...record, statmech: { ...record.statmech, license: index === 0 ? by : nc } }))
+        server.use(http.get(ENDPOINT, () => HttpResponse.json({ ...mockResponse(clones), license_notices: { "orca-eula-2025-06": "ORCA notice text." } })))
+        page()
+        await screen.findByText("3 records with identical values")
+        const table = screen.getByRole("table", { name: "Records sharing these identical values" })
+        expect(within(table).getByRole("columnheader", { name: "Licence" })).toBeInTheDocument()
+        expect(within(table).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(1)
+        expect(within(table).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(2)
+        const group = table.closest("article") as HTMLElement
+        expect(group.querySelector(":scope > .science-record-heading .licence-label")).toBeNull()
     })
 
     // "Record

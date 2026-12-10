@@ -2,6 +2,7 @@ import { z } from "zod"
 import { levelOfTheorySchema, productLevelsSchema, recordReviewSchema, entryFacetFields, reactionEntryDepositorSuppliedSchema } from "./scientificSchemas"
 import { parseScientificResponse, requestScientificJson, ScientificApiError } from "./scientificTransport"
 import { assessmentsSchema, trustFragmentSchema } from "./trustSchema"
+import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 /**
  * `GET /scientific/reaction-entries/{ref}/full` --
@@ -175,6 +176,7 @@ const rateOrientationSchema = z.object({
 
 export const kineticsRecordSchema = z.object({
     kinetics_ref: z.string(),
+    license: recordLicenseSchema.nullish(),
     scientific_origin: z.string(),
     model_kind: z.string(),
     // Relative to the reaction entry as written; `rate_orientation` names the species.
@@ -305,6 +307,7 @@ const reviewStatusSummarySchema = z.object({
 // ---------------------------------------------------------------------------
 
 const reactionFullResponseSchema = z.object({
+    ...licenseNoticesShape,
     reaction_entry: reactionEntrySummarySchema,
     review_summary: reviewStatusSummarySchema,
     species: speciesSectionSchema.nullable().optional(),

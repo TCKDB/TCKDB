@@ -11,7 +11,7 @@ import {
     setRecordReviewStatus,
 } from "../api/recordReviewsApi"
 import { spinWord } from "../domain/chemistryFormat"
-import { Formula } from "../components/Formula"
+import { SpeciesFace } from "../components/Formula"
 import { ReactionEquation } from "../components/ReactionEquation"
 import { facetChips } from "../domain/recordFacets"
 import { blockingAvailability, okProviders } from "../domain/machineReviewProviders"
@@ -179,24 +179,9 @@ function NewTabNote() {
 }
 
 /**
- * The subject block's heading: what the chemistry IS, not what it is
- * called. Defect #4 -- nothing on screen said a species entry was a
- * hydrogen atom, C9H8, or a C9H9 radical with stereo label R.
- *
- * Three shapes:
- * - `species_entry`: formula (from `species.smiles`, via the RDKit
- *   cartridge) plus spin word plus the SAME facet chips
- *   (`domain/recordFacets.ts`) every other species surface renders --
- *   reused, not reinvented.
- * - `transition_state_entry`: formula from the entry's OWN
- *   `unmapped_smiles` (never the reaction it sits on -- see
- *   `app/services/review_queue.py`'s "naming a transition-state subject")
- *   plus spin word. No facet chips: a transition state carries none of
- *   those axes.
- * - anything else (a conformer group, a reaction entry, an orphaned row):
- *   no formula is available without a second container hop this surface
- *   deliberately does not take (see that module's docstring) -- the
- *   heading says plainly what KIND of record this is instead of guessing.
+ * The subject block's heading: what the chemistry is. A species entry or transition state is named by its canonical
+ * SMILES, never its formula; with no SMILES the name slot holds the record type and a caveat line says so. Species
+ * entries add the spin word and the shared facet chips. Any other subject names its record type.
  */
 function SubjectHeading({ subject }: { subject: ReviewQueueSubject }) {
     if (subject.subject_type === null || subject.subject_ref === null) {
@@ -246,14 +231,9 @@ function SubjectHeading({ subject }: { subject: ReviewQueueSubject }) {
         return (
             <>
                 <h2 className="review-subject-heading">
-                    {subject.chemistry.formula ? (
-                        <Formula value={subject.chemistry.formula} />
+                    {subject.chemistry.canonical_smiles ? (
+                        <SpeciesFace smiles={subject.chemistry.canonical_smiles} />
                     ) : (
-                        // An honest "we don't have this" is a CAVEAT, never a
-                        // name -- the name slot always holds a name. See the
-                        // transition_state_entry branch below, where the
-                        // same rule applies to a caveat that is common
-                        // rather than a near-unreachable edge case.
                         recordTypeGroupLabel("species_entry", 1)
                     )}
                     {spin && <span className="review-subject-chip">{spin}</span>}
@@ -263,10 +243,8 @@ function SubjectHeading({ subject }: { subject: ReviewQueueSubject }) {
                         </span>
                     ))}
                 </h2>
-                {!subject.chemistry.formula && (
-                    <p className="review-subject-caveat admin-absent">
-                        formula not available
-                    </p>
+                {!subject.chemistry.canonical_smiles && (
+                    <p className="review-subject-caveat admin-absent">SMILES not available</p>
                 )}
             </>
         )
@@ -274,48 +252,12 @@ function SubjectHeading({ subject }: { subject: ReviewQueueSubject }) {
 
     if (subject.subject_type === "transition_state_entry") {
         const spin = spinWord(subject.chemistry.multiplicity)
-        // Two DIFFERENT absences, told apart honestly rather than
-        // collapsed into one sentence (they are not collapsed):
-        // `unmapped_smiles` is the candidate's OWN saddle-point SMILES,
-        // never a "reaction SMILES" -- that word was simply wrong, not
-        // just terse -- and it can be present while `formula` is still
-        // null, because it can be a reaction-shaped string
-        // (`"[CH3].[H]>>C"`) that a single-molecule parser rejects. That
-        // is "recorded, but no formula could be derived from it", a
-        // different fact from "nothing was ever recorded", and showing
-        // the same "not recorded" sentence for both would be false in
-        // the first case, not merely unhelpful.
-        const smilesRecordedButUnparsed =
-            !subject.chemistry.formula && subject.chemistry.unmapped_smiles
         return (
             <>
                 <h2 className="review-subject-heading">
-                    {/* The name slot always holds a name -- the record
-                        type, when there is no formula to show instead --
-                        never the caveat. See the species_entry branch
-                        above and this component's own module comment for
-                        why: an apology standing where every other
-                        subject's name stands is the "cannot be named"
-                        defect happening again, in a new place. */}
-                    {subject.chemistry.formula ? (
-                        <Formula value={subject.chemistry.formula} />
-                    ) : (
-                        "Transition state"
-                    )}
+                    Transition state
                     {spin && <span className="review-subject-chip">{spin}</span>}
                 </h2>
-                {!subject.chemistry.formula &&
-                    (smilesRecordedButUnparsed ? (
-                        <p className="review-subject-caveat admin-absent">
-                            {/* The SMILES itself is not printed: it is depositor-typed and
-                                unparsed, and the queue is readable by any signed-in account. */}
-                            no formula could be derived from this candidate's own SMILES
-                        </p>
-                    ) : (
-                        <p className="review-subject-caveat admin-absent">
-                            no SMILES recorded for this candidate
-                        </p>
-                    ))}
             </>
         )
     }

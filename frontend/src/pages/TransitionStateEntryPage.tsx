@@ -52,6 +52,7 @@ import { useScientificRecord } from "../hooks/useScientificRecord"
 import { useTransitionStateSiblings } from "../hooks/useTransitionStateSiblings"
 import { useDocumentTitle } from "../hooks/useDocumentTitle"
 import { ReactionFamilyNote, ReactionFamilyValue } from "../components/ReactionFamilyValue"
+import { TableScroll } from "../components/TableScroll"
 
 const statusLabel = (status: string) => status.replaceAll("_", " ")
 const isoDate = (value?: string | null) => (value ? value.slice(0, 10) : "not recorded")
@@ -337,7 +338,7 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
                     <SectionHeading id="checks-heading" intro={<>Not recorded means not deposited, not failed. <GuideLink to="not-recorded">What does “not recorded” mean?</GuideLink></>}>
                         Checks
                     </SectionHeading>
-                    <div className="table-scroll tse-scroll" tabIndex={0} role="region" aria-label="Checks on this transition state">
+                    <TableScroll always label="Checks on this transition state" className="tse-scroll">
                         <table className="data-table tse-checks-table">
                             <thead>
                                 <tr>
@@ -366,7 +367,7 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 </section>
 
                 <section className="ledger-section" aria-labelledby="trust-irc-heading">
@@ -585,7 +586,7 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
                     onlyDefaultReviewRow ? (
                         <p className="empty-projection">Not yet reviewed — no review events recorded.</p>
                     ) : (
-                        <div className="table-scroll">
+                        <TableScroll label="Review history">
                             <table className="data-table" aria-label="Review history">
                                 <thead>
                                     <tr>
@@ -604,7 +605,7 @@ function EntryDetail({ record }: { record: TransitionStateEntryRecord }) {
                                     ))}
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
                     )
                 ) : (
                     <SectionEmptyMessage
@@ -830,7 +831,7 @@ function SectionEmptyMessage({ availability, emptyText, contradicted }: {
 
 function CalculationTable({ calculations }: { calculations: Calculation[] }) {
     return (
-        <div className="table-scroll tse-scroll tse-calc-scroll" tabIndex={0} role="region" aria-label="Calculations of this transition state">
+        <TableScroll always label="Calculations of this transition state" className="tse-scroll tse-calc-scroll">
         <table className="data-table" aria-label="Calculations of this transition state">
             <thead>
                 <tr>
@@ -870,6 +871,6 @@ function CalculationTable({ calculations }: { calculations: Calculation[] }) {
                 ))}
             </tbody>
         </table>
-        </div>
+        </TableScroll>
     )
 }

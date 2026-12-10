@@ -8,6 +8,7 @@ import {
     entryFacetFields,
 } from "./scientificSchemas"
 import { parseScientificResponse, requestScientificJson } from "./scientificTransport"
+import { licenseNoticesShape, recordLicenseSchema } from "./licenseSchema"
 
 const geometryLinkSchema = z.object({
     calculation_ref: z.string(),
@@ -77,6 +78,7 @@ const selectionSchema = z.object({
 
 const observationCoreSchema = z.object({
     conformer_observation_ref: z.string(),
+    license: recordLicenseSchema.nullish(),
     scientific_origin: z.string().nullable().optional(),
     note: z.string().nullable().optional(),
     created_at: z.string().nullable().optional(),
@@ -134,6 +136,7 @@ const observationRecordSchema: z.ZodType<Omit<ConformerObservation, "depositWarn
 const response = z.object({
     record: observationRecordSchema,
     ...depositWarningsEnvelopeShape,
+    ...licenseNoticesShape,
 }).passthrough()
 
 export async function loadConformerObservation(

@@ -9,3 +9,9 @@ export function numberedWords(words: string, ref: string, numbers: RecordNumberi
     const position = numbers.get(ref)
     return position && (numbers.size > 1 || position > 1) ? `${words} ${position}` : words
 }
+
+/** "record 2" for a record of a list of several, to tell its scrolling regions from the others'; null for the only one. */
+export function recordOwnerName(ref: string, numbers: RecordNumbering): string | null {
+    const position = numbers.get(ref)
+    return position && (numbers.size > 1 || position > 1) ? `record ${position}` : null
+}

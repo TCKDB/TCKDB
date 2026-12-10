@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { RecordNumbersProvider } from "./RecordNumbers"
-import { numberedWords } from "../domain/recordNumbers"
+import { numberedWords, recordOwnerName } from "../domain/recordNumbers"
 import { useRecordNumbers } from "../hooks/useRecordNumbers"
 import { RecordLink } from "./RecordLink"
 import { RefsDisclosure } from "./RefsDisclosure"
@@ -37,6 +37,10 @@ import { SectionErrorBoundary } from "./SectionErrorBoundary"
 import { SourceCalculationsTable } from "./SourceCalculationsTable"
 import { SupersessionNotice } from "./SupersessionNotice"
 import { LiteratureCitation } from "./LiteratureCitation"
+import { TableScroll } from "./TableScroll"
+import { TableRegionOwnerContext } from "./tableRegionOwnerContext"
+import { LicenceLabel } from "./LicenceLabel"
+import { LicenceNoticesFor } from "./LicenceNotices"
 
 // ---------------------------------------------------------------------------
 // Same entry-scoped-LIST design as `EntryStatmechSection.tsx`, with only two
@@ -81,7 +85,7 @@ export function TransportReferenceTier({ entryRef, response }: { entryRef: strin
             noun="reported transport value"
         >
             {(items, offset) => items.map((item, index) => (
-                <ReferenceCard key={item.transport.transport_ref} id={`transport-reported-${item.transport.transport_ref}`} heading={`Reported transport value ${offset + index + 1}`} facts={item}>
+                <ReferenceCard key={item.transport.transport_ref} id={`transport-reported-${item.transport.transport_ref}`} heading={`Reported transport value ${offset + index + 1}`} facts={item} license={item.transport.license}>
                     <TransportRecordBody record={item} reference />
                 </ReferenceCard>
             ))}
@@ -146,6 +150,7 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
         <RecordNumbersProvider refs={records.map((record) => record.transport.transport_ref)} offset={pagination.offset}>
             <DepositWideWarnings headingId="transport-deposit-warnings">
             <section className="ledger-section" aria-labelledby="transport-heading">
+                <LicenceNoticesFor response={response} />
                 <div className="ledger-heading">
                     <p className="eyebrow">Deposited evidence</p>
                     <SectionHeading id="transport-heading">Transport</SectionHeading>
@@ -207,7 +212,7 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
                 rowState={(record, data) => arrayRowState(record.available_sections.has_review, data)}
             >
                 {(_record, rows) => (rows && rows.length > 0 ? (
-                    <div className="table-scroll table-scroll--compact">
+                    <TableScroll label="Review history" className="table-scroll--compact">
                         <table className="data-table" aria-label="Review history">
                             <thead><tr><th scope="col">Status</th><th scope="col">Reviewed at</th><th scope="col">Note</th></tr></thead>
                             <tbody>
@@ -220,7 +225,7 @@ function TransportList({ entryRef, listKey, meta, onPage, linkedNote, response }
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 ) : <p className="empty-projection">The archive returned no review-history rows.</p>)}
             </TransportLazySection>
 
@@ -237,6 +242,7 @@ function TransportRecordCard({ record }: { record: TransportRecord }) {
             <div className="science-record-heading">
                 <h3 id={`transport-heading-${core.transport_ref}`}>{numberedWords(`${statusLabel(core.scientific_origin)} transport record`, core.transport_ref, numbers)}</h3>
                 <span className="value-pill value-pill--muted">{statusLabel(core.review.status)}</span>
+                <LicenceLabel license={core.license} />
                 <HardFailFlag trust={record.trust} />
             </div>
             <TransportRecordBody record={record} />
@@ -367,6 +373,7 @@ function TransportLazySection<T>({
                     <div key={ref} className="science-record card">
                         <div className="science-record-heading">
                             <h3>{`Transport record ${numbers.get(ref) ?? index + 1}`}</h3>
+                            <LicenceLabel license={record.transport.license} />
                         </div>
                         {status === "populated" && data !== undefined
                             ? (
@@ -378,7 +385,9 @@ function TransportLazySection<T>({
                                         </p>
                                     )}
                                 >
-                                    <LazyRowBody record={record} data={data} render={children} />
+                                    <TableRegionOwnerContext.Provider value={recordOwnerName(record.transport.transport_ref, numbers)}>
+                                        <LazyRowBody record={record} data={data} render={children} />
+                                    </TableRegionOwnerContext.Provider>
                                 </SectionErrorBoundary>
                             )
                             : (

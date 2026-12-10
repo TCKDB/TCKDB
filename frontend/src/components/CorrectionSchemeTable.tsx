@@ -1,6 +1,7 @@
 import type { CorrectionTerm } from "../api/methodsApi"
 import { publicChemistryKey } from "../domain/publicText"
 import { ENERGY_DISPLAY_UNITS, energyUnitLabel, type EnergyDisplayUnit } from "../domain/energyUnits"
+import { TableScroll } from "./TableScroll"
 
 /**
  * The one rendering of an energy-correction scheme's own parameter table --
@@ -53,7 +54,7 @@ function formatUnits(units?: string | null): string | null {
 
 function SimpleParamTable({ caption, rows, unitLabel }: { caption: "Element" | "Bond"; rows: CorrectionTerm[]; unitLabel: string | null }) {
     return (
-        <div className="table-scroll">
+        <TableScroll label={`${caption} correction parameters`}>
             <table className="data-table correction-param-table" aria-label={`${caption} correction parameters`}>
                 <thead>
                     <tr>
@@ -70,7 +71,7 @@ function SimpleParamTable({ caption, rows, unitLabel }: { caption: "Element" | "
                     ))}
                 </tbody>
             </table>
-        </div>
+        </TableScroll>
     )
 }
 
@@ -94,7 +95,7 @@ function ComponentParamTables({ rows, unitLabel }: { rows: CorrectionTerm[]; uni
             {[...byKind.entries()].map(([kind, kindRows]) => (
                 <div key={kind} className="correction-component-group">
                     <h4 className="t-heading-2">{COMPONENT_KIND_LABELS[kind] ?? kind.replaceAll("_", " ")}</h4>
-                    <div className="table-scroll">
+                    <TableScroll label={`${COMPONENT_KIND_LABELS[kind] ?? kind} correction parameters`}>
                         <table className="data-table correction-param-table" aria-label={`${COMPONENT_KIND_LABELS[kind] ?? kind} correction parameters`}>
                             <thead>
                                 <tr>
@@ -111,7 +112,7 @@ function ComponentParamTables({ rows, unitLabel }: { rows: CorrectionTerm[]; uni
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 </div>
             ))}
         </>
