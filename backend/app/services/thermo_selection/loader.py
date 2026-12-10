@@ -39,6 +39,7 @@ from app.db.models.thermo import (
 )
 from app.services.scientific_read.common import fetch_review_badges, visible_statuses
 from app.services.scientific_read.ref_guard import unavailable_refs
+from app.services.scientific_read.reference_tier import selection_reference_count, split_reference
 from app.services.scientific_read.thermo import THERMO_TRUST_EAGER_LOADS, _classify_model_kind
 from app.services.selection_filters import filter_by_provenance, resolve_level_of_theory_ref
 from app.services.selection_kernel.requested import review_default
@@ -56,6 +57,7 @@ class PopulationScan:
 
     ``considered`` counts the rows the read profile shows; ``removed_by_filters`` those the caller's filters (and own
     review floor) removed; ``terminal_excluded`` those a not-lifted review default removed, by default name.
+    ``reference_not_shown`` counts the reference-tier rows the selection left out; they are in no other count.
     """
 
     species_entry_id: int
@@ -69,6 +71,7 @@ class PopulationScan:
     removed_by_filters: int = 0
     removed_by_floor: int = 0
     terminal_excluded: dict[str, int] = field(default_factory=dict)
+    reference_not_shown: int = 0
 
     @property
     def over_cap(self) -> bool:
@@ -151,7 +154,8 @@ def scan_population(session: Session, *, species_entry_id: int, request: H298Req
     In order: rows the read profile hides are not part of this request's world (never counted, never listed); the
     caller's filters narrow the rest; a rejected or deprecated row is kept out unless the request lifted that default;
     a row below the caller's own review floor is kept out; the remainder is the population. Rows kept out by review are
-    listed with why, so a disclosure never silently drops one.
+    listed with why, so a disclosure never silently drops one. A reference-tier row is never part of the population and
+    never listed: it is only counted.
 
     :raises NotFoundError: if the species entry does not exist.
     """
@@ -168,7 +172,8 @@ def scan_population(session: Session, *, species_entry_id: int, request: H298Req
     profile_visible = frozenset(visible_statuses(min_review_status=None, include_rejected=True, include_deprecated=True))
     all_ids = list(session.scalars(select(Thermo.id).where(Thermo.species_entry_id == species_entry_id).order_by(Thermo.id)))
     badges = fetch_review_badges(session, record_type=SubmissionRecordType.thermo, record_ids=all_ids)
-    ids = [i for i in all_ids if badges[i].status in profile_visible]
+    scientific, reference = split_reference(badges, all_ids)
+    ids = [i for i in scientific if badges[i].status in profile_visible]
     status = {i: badges[i].status for i in ids}
     kept = apply_filters(session, ids, request.filters)
     population: list[int] = []
@@ -197,6 +202,14 @@ def scan_population(session: Session, *, species_entry_id: int, request: H298Req
         removed_by_filters=len(ids) - len(kept),
         removed_by_floor=below_floor,
         terminal_excluded=terminal_excluded,
+        reference_not_shown=selection_reference_count(
+            badges,
+            reference,
+            keep=lambda ref_ids: apply_filters(session, ref_ids, request.filters),
+            include_rejected=elig.include_rejected,
+            include_deprecated=elig.include_deprecated,
+            min_review_status=request.min_review_status,
+        ),
     )
 
 

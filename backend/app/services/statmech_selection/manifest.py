@@ -51,6 +51,7 @@ from app.services.manifest_formats import (
 )
 from app.services.scientific_read.common import check_read_profile_block, evidence_usable_statuses
 from app.services.scientific_read.profile import CURATED_REVIEW_FLOOR
+from app.services.scientific_read.reference_tier import selection_reference_block
 from app.services.selection_kernel import assessment_semantics as semantics
 from app.services.selection_kernel.requested import expected_candidate_statuses
 from app.services.statmech_selection.assessment import StatmechAssessment, assess_candidate
@@ -81,7 +82,8 @@ from app.versioning import same_value
 #: verdict under those settings, and the population records the funnel. Version 4: ``read_profile`` records the review statuses whose linked
 #: evidence the profile withheld; under ``curated`` a not-reviewed or under-review record is shown as
 #: evidence and only a rejected or deprecated one is a token. Version 5: a calculation holds no ``quality``.
-MANIFEST_FORMAT_VERSION = 5
+#: Version 6: the population records ``reference_tier`` (the reference-tier records left out) and its counts exclude them.
+MANIFEST_FORMAT_VERSION = 6
 MANIFEST_FORMAT_NAME = "statmech_selection_manifest"
 MANIFEST_FORMATS = new_format_registry(
     "statmech_selection_manifest_formats", MANIFEST_FORMAT_NAME, MANIFEST_FORMAT_VERSION
@@ -170,6 +172,7 @@ def _population(result: StatmechQualification, *, withhold_excluded: bool) -> di
         "excluded_by_review": [] if withhold_excluded else [dict(e) for e in result.excluded_by_review],
         "excluded_by_review_withheld": withhold_excluded,
         "funnel": dict(result.funnel),
+        "reference_tier": selection_reference_block(result.reference_not_shown),
     }
 
 

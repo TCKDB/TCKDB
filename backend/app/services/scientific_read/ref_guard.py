@@ -190,7 +190,7 @@ from app.schemas.reads.scientific_transition_state import (
 )
 from app.schemas.reads.scientific_transport import TransportSourceCalculationSummary
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
-from app.services.public_refs import PREFIXES
+from app.services.public_refs import PREFIXES, PUBLIC_REF_BODY_LEN
 from app.services.scientific_read import handles
 from app.services.scientific_read.common import evidence_withheld_under_profile
 from app.services.scientific_read.handles import status_hidden_under_profile
@@ -1608,6 +1608,100 @@ def refuse_hidden_refs_in_text(session: Session, texts: Mapping[str, str], *, pr
 
 
 # ---------------------------------------------------------------------------
+# Selections
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SelectionFamily:
+    """Where a selection document names the records it chooses among.
+
+    ``prefixes`` are the ref prefixes of the family's records; ``keys`` the document keys whose values (a ref, or lists of
+    them, nested) are the candidates, the chosen record and the lists that order or disclose them; ``skip`` the keys whose
+    subtree holds nested evidence (supersession notices, ensemble members) that is not a candidate.
+    """
+
+    prefixes: frozenset[str]
+    keys: frozenset[str]
+    skip: frozenset[str] = frozenset()
+
+
+_DISCLOSURE_KEYS = frozenset({"unresolved_refs", "unsupported_refs", "fronts", "administrative_order", "selected_ref"})
+
+SELECTION_FAMILIES: Mapping[str, SelectionFamily] = {
+    "thermo": SelectionFamily(frozenset({"thm"}), _DISCLOSURE_KEYS | {"thermo_ref"}),
+    "kinetics": SelectionFamily(
+        frozenset({"kin"}), _DISCLOSURE_KEYS | {"kinetics_ref", "kinetics_refs", "representation_refs", "representative_ref"}
+    ),
+    "statmech": SelectionFamily(
+        frozenset({"sm", "smd"}),
+        _DISCLOSURE_KEYS | {"candidate_ref", "sole_eligible_ref", "administrative_ref"},
+        frozenset({"supersession", "members", "member_refs", "request"}),
+    ),
+    "network": SelectionFamily(
+        frozenset({"nsolve", "nkin"}),
+        _DISCLOSURE_KEYS | {"solve_ref", "node_ref", "kinetics_refs", "fit_refs", "ungrouped_fit_refs"},
+    ),
+}
+
+
+#: A public ref, or a bundle node ``<ref>/<key>`` that starts with one.
+_SELECTION_REF = re.compile(r"^([a-z]+)_[a-z0-9]{" + str(PUBLIC_REF_BODY_LEN) + r"}(?:/|\Z)")
+
+
+def _selection_refs(node: Any, spec: SelectionFamily, path: str, found: dict[str, str], *, named: bool = False) -> None:
+    """Collect ``ref -> path`` for the family's refs held under a subject key (``named``), anywhere below ``node``."""
+    if isinstance(node, str):
+        match = _SELECTION_REF.match(node) if named else None
+        if match is not None and match.group(1) in spec.prefixes:
+            found.setdefault(node.split("/", 1)[0], path)
+    elif isinstance(node, Mapping):
+        for key, value in node.items():
+            if key in spec.skip:
+                continue
+            _selection_refs(value, spec, f"{path}.{key}", found, named=key in spec.keys)
+    elif isinstance(node, (list, tuple)):
+        for i, value in enumerate(node):
+            _selection_refs(value, spec, f"{path}[{i}]", found, named=named)
+
+
+def refuse_reference_selection_subjects(session: Session, document: Any, *, family: str) -> int:
+    """Fail the request when a selection document (a response model or a manifest dict) names a reference-tier record.
+
+    Reads only the keys that hold the family's candidates and answer (:data:`SELECTION_FAMILIES`), under either profile and
+    on any route, and judges each ref by its stored basis. Returns how many refs it checked, so a test can tell a clean
+    document from one it never looked at.
+
+    :raises ReferenceSubjectShown: a candidate or the chosen record is reference tier; the selection's filter is missing.
+    """
+    spec = SELECTION_FAMILIES[family]
+    node = document.model_dump(mode="json") if isinstance(document, BaseModel) else document
+    found: dict[str, str] = {}
+    _selection_refs(node, spec, family, found)
+    if not found:
+        return 0
+    declarations = [ref for ref in found if ref.startswith("smd_")]
+    judged = {ref: ref for ref in found if not ref.startswith("smd_")}
+    if declarations:
+        from app.db.models.statmech import Statmech
+        from app.db.models.statmech_declaration import StatmechModelDeclaration
+
+        judged.update(
+            session.execute(
+                select(StatmechModelDeclaration.public_ref, Statmech.public_ref)
+                .join(Statmech, Statmech.id == StatmechModelDeclaration.statmech_id)
+                .where(StatmechModelDeclaration.public_ref.in_(declarations))
+            ).tuples().all()
+        )
+    rows = _review_rows(session, set(judged.values()))
+    for ref in sorted(found):
+        target = judged.get(ref)
+        if target in rows and is_reference_tier(rows[target][1]):
+            raise ReferenceSubjectShown(f"{family}_selection", found[ref], ref.split("_", 1)[0])
+    return len(found)
+
+
+# ---------------------------------------------------------------------------
 # Boundary hook
 # ---------------------------------------------------------------------------
 
@@ -1710,6 +1804,7 @@ __all__ = [
     "GATED_TYPES",
     "POINTER_FIELDS",
     "POINTER_MODELS",
+    "SELECTION_FAMILIES",
     "SUBJECT_IDENTITY",
     "UNGATED_REVIEWABLE",
     "UNGATED_SUBJECTS",
@@ -1721,6 +1816,7 @@ __all__ = [
     "RefSets",
     "ReferenceSubjectShown",
     "ScientificSubjectInReferenceList",
+    "SelectionFamily",
     "SubjectNotShown",
     "WithheldSite",
     "WithholdReport",
@@ -1734,6 +1830,7 @@ __all__ = [
     "place_reference_subject",
     "refs_present",
     "refuse_hidden_refs_in_text",
+    "refuse_reference_selection_subjects",
     "reset_ref_guard_context",
     "route_matches",
     "set_ref_guard_context",

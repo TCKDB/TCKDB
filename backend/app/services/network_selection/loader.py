@@ -67,6 +67,7 @@ from app.services.network_selection.models import (
 )
 from app.services.scientific_read.common import fetch_review_badges, visible_statuses
 from app.services.scientific_read.network_declarations import solve_ref_is_visible
+from app.services.scientific_read.reference_tier import selection_reference_count, split_reference
 from app.services.selection_filters import filter_by_provenance
 from app.services.selection_kernel.requested import review_default
 
@@ -94,6 +95,8 @@ class PopulationScan:
     removed_by_filters: int = 0
     removed_by_floor: int = 0
     terminal_excluded: dict[str, int] = field(default_factory=dict)
+    #: The reference-tier solves the selection left out (a reported solve is one); they are in no other count.
+    reference_not_shown: int = 0
 
 
 def _profile_visible() -> frozenset[RecordReviewStatus]:
@@ -131,7 +134,8 @@ def scan_population(session: Session, *, request: NetworkRequest) -> PopulationS
     """Resolve the network, partition its solves by review state, count against every bound; load nothing else.
 
     A solve the read profile hides is dropped without trace. A solve the caller's own floor or the terminal
-    states exclude is listed with why. The population is every row whose status passes the effective floor
+    states exclude is listed with why. A reference-tier solve (a reported one is) is never part of the population and
+    never listed: it is only counted. The population is every row whose status passes the effective floor
     (the caller's ``min_review_status`` combined with the profile floor) and is neither rejected nor deprecated.
 
     :raises NotFoundError: the network does not exist.
@@ -165,7 +169,8 @@ def scan_population(session: Session, *, request: NetworkRequest) -> PopulationS
     all_ids = list(session.scalars(select(NetworkSolve.id).where(NetworkSolve.network_id == network.id).order_by(NetworkSolve.id)))
     badges = fetch_review_badges(session, record_type=SubmissionRecordType.network_solve, record_ids=all_ids)
     visible = _profile_visible()
-    ids = [i for i in all_ids if badges[i].status in visible]
+    scientific, reference = split_reference(badges, all_ids)
+    ids = [i for i in scientific if badges[i].status in visible]
     status = {i: badges[i].status for i in ids}
     kept = apply_filters(session, ids, request.filters)
     population_list: list[int] = []
@@ -287,6 +292,14 @@ def scan_population(session: Session, *, request: NetworkRequest) -> PopulationS
         removed_by_filters=len(ids) - len(kept),
         removed_by_floor=below_floor,
         terminal_excluded=terminal_excluded,
+        reference_not_shown=selection_reference_count(
+            badges,
+            reference,
+            keep=lambda ref_ids: apply_filters(session, ref_ids, request.filters),
+            include_rejected=elig.include_rejected,
+            include_deprecated=elig.include_deprecated,
+            min_review_status=request.min_review_status,
+        ),
     )
 
 

@@ -25,7 +25,7 @@ from app.schemas.reads.scientific_selection_common import (
     CalculationProvenanceFilters,
     CandidateEligibility,
     FindingsEligibilityIn,
-    SelectionStepsAnswer,
+    ProductSelectionAnswer,
 )
 from app.services.public_refs import PREFIXES, PUBLIC_REF_BODY_LEN
 from app.services.selection_kernel.requested import OFFER_FINDINGS, Eligibility
@@ -400,7 +400,7 @@ class StatmechSelectionIntegrity(BaseModel):
     note: str
 
 
-class StatmechSelectionResponse(SelectionStepsAnswer):
+class StatmechSelectionResponse(ProductSelectionAnswer):
     """The outcome of a statmech selection and everything it rests on, public refs only.
 
     ``outcome`` is the scientific outcome (a valid negative answer is HTTP 200). ``selection`` carries at most one

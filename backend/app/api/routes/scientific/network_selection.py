@@ -40,7 +40,7 @@ from app.services.network_selection.public import (
     run_selection,
 )
 from app.services.scientific_read.profile import stamp_read_profile
-from app.services.scientific_read.ref_guard import attach_review_statuses
+from app.services.scientific_read.ref_guard import attach_review_statuses, refuse_reference_selection_subjects
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/networks")
 
@@ -95,6 +95,7 @@ def select_network_kinetics(
     selection = run_selection(session, network_ref=network_ref, body=body)
     manifest = redact_manifest(selection.manifest, withhold_excluded=profile_has_floor())
     payload = build_response(selection, body=body, manifest=manifest)
+    refuse_reference_selection_subjects(session, payload, family="network")
     stamp_read_profile(payload)
     attach_review_statuses(payload)
     return payload
@@ -123,6 +124,7 @@ def select_network_kinetics_manifest(
     check_request_refs(session, body)
     selection = run_selection(session, network_ref=network_ref, body=body)
     manifest = redact_manifest(selection.manifest, withhold_excluded=profile_has_floor())
+    refuse_reference_selection_subjects(session, manifest, family="network")
     return JSONResponse(
         manifest,
         headers={"Content-Disposition": f'attachment; filename="network_selection_{network_ref}.json"'},

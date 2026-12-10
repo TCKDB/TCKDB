@@ -56,6 +56,7 @@ from app.services.scientific_read.common import (
     visible_statuses,
 )
 from app.services.scientific_read.ref_guard import unavailable_refs
+from app.services.scientific_read.reference_tier import selection_reference_count, split_reference
 from app.services.scientific_read.supersession import fetch_supersession_notices
 from app.services.selection_filters import filter_by_provenance
 from app.services.selection_kernel.requested import review_default
@@ -128,6 +129,8 @@ class PopulationScan:
     removed_by_filters: int = 0
     removed_by_floor: int = 0
     terminal_excluded: dict[str, int] = field(default_factory=dict)
+    #: The reference-tier candidates the selection left out; they are in no other count.
+    reference_not_shown: int = 0
     #: The evidence rule: the statuses at which a source calculation or a declared member is not withheld
     #: (``evidence_shown``) and may be used (``evidence_usable``, over the caller's own floor). The profile's record floor
     #: decides the candidates only. Under exploratory they equal ``profile_statuses`` and ``effective_statuses``.
@@ -323,6 +326,8 @@ def _recipe_array_items(recipe: Any) -> int:
 def scan_population(session: Session, *, request: StatmechRequest, owner_id: int) -> PopulationScan:
     """Partition the target's candidates by review state; load nothing else.
 
+    A reference-tier candidate is never part of the population and never listed: it is only counted.
+
     :raises NotFoundError: the target does not exist or the profile hides it (the two are not told apart), or an explicit
         candidate names nothing in this target's authorized population (unknown, another target's and hidden read alike).
     :raises CodedValueError: a bound exceeded, or a population this release does not evaluate.
@@ -340,17 +345,19 @@ def scan_population(session: Session, *, request: StatmechRequest, owner_id: int
     rows = session.execute(
         select(Statmech.id, Statmech.public_ref).where(_owner_column(kind) == owner_id).order_by(Statmech.id)
     ).all()
-    ids = [r.id for r in rows]
+    all_ids = [r.id for r in rows]
     refs = {r.id: r.public_ref for r in rows}
     declaration_ref = dict(
         session.execute(
             select(StatmechModelDeclaration.statmech_id, StatmechModelDeclaration.public_ref).where(
-                StatmechModelDeclaration.statmech_id.in_(ids)
+                StatmechModelDeclaration.statmech_id.in_(all_ids)
             )
         ).tuples().all()
-    ) if ids else {}
-    badges = fetch_review_badges(session, record_type=SubmissionRecordType.statmech, record_ids=ids)
-    ids = [i for i in ids if badges[i].status in profile]
+    ) if all_ids else {}
+    badges = fetch_review_badges(session, record_type=SubmissionRecordType.statmech, record_ids=all_ids)
+    # A reference-tier record is never a candidate: an explicit ``model_refs`` naming one reads as an unknown candidate.
+    scientific, reference = split_reference(badges, all_ids)
+    ids = [i for i in scientific if badges[i].status in profile]
     considered = len(ids)
 
     if request.population.kind is PopulationKind.model_revisions:
@@ -367,6 +374,7 @@ def scan_population(session: Session, *, request: StatmechRequest, owner_id: int
             )
         chosen = {by_candidate[w] for w in wanted}
         ids = [i for i in ids if i in chosen]
+        reference = []  # the caller named the population; a reference record is not in it
 
     status = {i: badges[i].status for i in ids}
     kept = apply_filters(session, ids, request.filters)
@@ -408,6 +416,14 @@ def scan_population(session: Session, *, request: StatmechRequest, owner_id: int
         removed_by_filters=considered - len(kept),
         removed_by_floor=below_floor,
         terminal_excluded=terminal_excluded,
+        reference_not_shown=selection_reference_count(
+            badges,
+            reference,
+            keep=lambda ref_ids: apply_filters(session, ref_ids, request.filters),
+            include_rejected=request.eligibility.include_rejected,
+            include_deprecated=request.eligibility.include_deprecated,
+            min_review_status=request.min_review_status,
+        ),
     )
 
 

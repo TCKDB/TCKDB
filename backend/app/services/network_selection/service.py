@@ -181,4 +181,5 @@ def assess_network(
                 for i in scan.solve_ids
             ],
         ),
+        reference_not_shown=scan.reference_not_shown,
     )
