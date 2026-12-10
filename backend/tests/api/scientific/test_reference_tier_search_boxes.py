@@ -88,6 +88,15 @@ def test_name_search_switch_lists_reference_only_species_apart(client, db_sessio
     assert on["request"]["reference_tier"] == {"not_shown": 1, **ENTRY_ECHO}
 
 
+def test_name_search_species_with_both_kinds_of_entry_is_in_both_lists(client, db_session):
+    """A species with a listed entry and a reference-only entry is in ``matches`` and in ``reference_entries``."""
+    mixed = make_named_species(db_session, "wallb both", "sr")
+    body = client.get(NAME_URL, params={"q": "wallb both", "include_reference": "true"}).json()
+    assert _refs(body) == [mixed.public_ref]
+    assert _refs(body, "reference_entries") == [mixed.public_ref]
+    assert body["request"]["reference_tier"] == {"not_shown": 1, **ENTRY_ECHO}
+
+
 def test_name_search_without_the_switch_has_no_reference_keys(client, db_session):
     make_named_species(db_session, "wallk keys", "r")
     body = client.get(NAME_URL, params={"q": "wallk keys"}).json()
@@ -231,6 +240,35 @@ def test_structure_search_reference_count_is_the_same_on_every_page(client, db_s
     assert first["request"]["reference_tier"]["not_shown"] == 3
     assert second["request"]["reference_tier"] == first["request"]["reference_tier"]
     assert second["reference_pagination"]["total"] == first["reference_pagination"]["total"] == 3
+
+
+def _approved_scientific_then_unreviewed_reference(db_session, species) -> None:
+    """Three approved scientific entries, then three newer reference-only ones with no review."""
+    for i in range(3):
+        entry = make_species_entry(db_session, species, term_symbol=TERMS[i])
+        make_thermo_scalar(db_session, species_entry=entry, backed=True)
+        set_review(
+            db_session, record_type=SubmissionRecordType.species_entry, record_id=entry.id, status=RecordReviewStatus.approved
+        )
+    for i in range(3, 6):
+        entry = make_species_entry(db_session, species, term_symbol=TERMS[i])
+        make_thermo_scalar(db_session, species_entry=entry, backed=False)
+
+
+@pytest.mark.parametrize("method", _METHODS)
+@pytest.mark.parametrize("mode", list(_QUERIES))
+def test_structure_search_curated_reference_count_is_the_same_on_every_page(client, db_session, mode, method):
+    """Kills: a snapshot that covers the counted reference-only entries by the profile's visible statuses.
+
+    Under the curated profile the unreviewed reference-only entries are counted but not visible, and they are newer
+    than every approved scientific entry.
+    """
+    _approved_scientific_then_unreviewed_reference(db_session, _structure_species(db_session))
+    first = _search(client, method, mode, profile="curated", extra={"limit": 2})
+    second = _search(client, method, mode, profile="curated", extra={"limit": 2, "cursor": first["next_cursor"]})
+    assert second["pagination"]["mode"] == "cursor"
+    assert first["request"]["reference_tier"]["not_shown"] == 3
+    assert second["request"]["reference_tier"] == first["request"]["reference_tier"]
 
 
 def _scientific_then_reference(db_session, species) -> set[str]:
