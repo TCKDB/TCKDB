@@ -75,7 +75,7 @@ from app.services.record_review import (
     split_unapprovable_targets,
     unapprovable_entry,
 )
-from app.services.review_sources import required_source_keys
+from app.services.review_sources import required_source_keys, required_sources
 from app.services.scientific_read.handles import (
     handle_type_mismatch_error,
     is_ref_handle,
@@ -860,20 +860,22 @@ def approve_submission(
     # The roots and review rows of every chain and of every record the approval will deprecate, locked together
     # before anything is judged: a second locking step later would take rows out of order.
     target_keys = [(t.record_type, t.record_id) for t in targets]
+    product_keys = [key for key in target_keys if key[0] in PRODUCT_RECORD_TYPES]
+    found = required_sources(session, product_keys)
     lock_review_chains(
         session,
         target_keys,
         through_submissions=[submission.id],
         also=[
             *((t.record_type, t.record_id) for t in deprecable),
-            *required_source_keys(session, [key for key in target_keys if key[0] in PRODUCT_RECORD_TYPES]),
+            *required_source_keys(session, product_keys, found),
         ],
     )
     approvable, skipped = split_superseded_targets(session, targets)
     linked = approvable
     approvable, unapprovable = split_unapprovable_targets(session, approvable)
     basis_approvable = approvable
-    approvable, source_refused = split_sources_unapproved_targets(session, approvable)
+    approvable, source_refused = split_sources_unapproved_targets(session, approvable, sources=found)
     unapprovable = _in_link_order(linked, basis_approvable, approvable, unapprovable, source_refused)
     blocking = _blocking_records(session, approvable, RecordReviewStatus.approved)
     kept_standing: list[tuple[SubmissionRecordType, int]] = []

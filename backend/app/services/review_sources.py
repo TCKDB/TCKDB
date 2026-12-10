@@ -1,8 +1,8 @@
 """What an approved product record rests on.
 
 A thermo, statmech, kinetics, transport or network solve record is refused
-approval unless every source it rests on is approved at that moment, or is
-approved by the same act. :data:`SOURCE_EDGES` is the one table
+approval unless every required source it rests on is approved at that moment
+(sources in the same act are approved first). :data:`SOURCE_EDGES` is the one table
 of the sources that gate or are shown: each edge names the product record type, the source record
 type, the columns that join them and, for a link carrying a role, the roles that
 gate. A source is ``required`` (an approval waits for it) or an ``identity``
@@ -15,9 +15,10 @@ fit. A network solve also requires the high-pressure-limit kinetics its channel
 treatments cite. The inputs of a composite calculation do not gate, and neither
 do the ``imported`` links of a thermo or statmech record. The transport records a
 solve cites for its species are identities: shown, never gating, because a
-library value is a record that can never be approved. A source that can never be approved, such
-as a reference-only statmech or a reported network solve, leaves the record
-resting on it unapproved.
+library value is a record that can never be approved. A source that can never be
+approved, such as a reference-only statmech or a reported network solve, leaves the
+record resting on it unapproved. Records that rest on each other in a cycle are all
+refused, each naming the other as an unapproved source.
 
 :func:`required_sources` reads every edge of a batch in one statement.
 :func:`dependency_depth` orders a batch so that a source is approved before the
@@ -342,34 +343,52 @@ def required_sources(session: Session, keys: Iterable[Key]) -> dict[Key, set[Sou
     return dict(found)
 
 
-def dependency_depth(session: Session, keys: Iterable[Key]) -> dict[Key, int]:
-    """Per record of ``keys``, the length of the longest chain of records of ``keys`` it rests on, 0 for none.
+def dependency_depth(
+    session: Session, keys: Iterable[Key], found: dict[Key, set[Source]] | None = None
+) -> tuple[dict[Key, int], set[Key]]:
+    """``(depth, blocked)`` of ``keys``: per record, the longest chain of ``keys`` it rests on, 0 for none.
 
-    Sorting by it approves a source before the record resting on it, whatever their types: a solve rests on
-    kinetics and a kinetics record can rest on a solve. Records in a cycle are cut off at the batch size.
+    Sorting by depth approves a source before the record resting on it, whatever their types: a solve rests on
+    kinetics and a kinetics record can rest on a solve. ``blocked`` are the records in a cycle of required sources
+    or resting on one; they come last, and none of them can be approved first, so each is refused for the
+    unapproved source it names. ``found`` is the result of :func:`required_sources` for ``keys``, when the caller
+    holds it; it is read otherwise. Kahn's algorithm: linear in records and edges.
     """
     ordered = list(dict.fromkeys(keys))
     wanted = set(ordered)
+    if found is None:
+        found = required_sources(session, ordered)
     sources = {
-        key: {(t, i) for t, i, _ in found if (t, i) in wanted and (t, i) != key}
-        for key, found in required_sources(session, ordered).items()
+        key: {(t, i) for t, i, _ in rows if (t, i) in wanted and (t, i) != key}
+        for key, rows in found.items()
+        if key in wanted
     }
+    dependents: dict[Key, list[Key]] = defaultdict(list)
+    waiting = {key: len(rows) for key, rows in sources.items()}
+    for key, rows in sources.items():
+        for source in rows:
+            dependents[source].append(key)
     depth = dict.fromkeys(ordered, 0)
-    for _ in range(len(ordered)):
-        changed = False
-        for key, found in sources.items():
-            longest = max((depth[source] + 1 for source in found), default=0)
-            if longest > depth[key]:
-                depth[key] = longest
-                changed = True
-        if not changed:
-            break
-    return depth
+    ready = [key for key in ordered if not waiting.get(key)]
+    while ready:
+        source = ready.pop()
+        for key in dependents.get(source, ()):
+            depth[key] = max(depth[key], depth[source] + 1)
+            waiting[key] -= 1
+            if not waiting[key]:
+                ready.append(key)
+    blocked = {key for key, count in waiting.items() if count}
+    last = max(depth.values(), default=0) + 1
+    for key in blocked:
+        depth[key] = last
+    return depth, blocked
 
 
-def required_source_keys(session: Session, keys: Iterable[Key]) -> set[Key]:
-    """The records ``keys`` wait for, without their roles."""
-    return {(source_type, source_id) for sources in required_sources(session, keys).values() for source_type, source_id, _ in sources}
+def required_source_keys(session: Session, keys: Iterable[Key], found: dict[Key, set[Source]] | None = None) -> set[Key]:
+    """The records ``keys`` wait for, without their roles; ``found`` is :func:`required_sources` of ``keys`` if held."""
+    if found is None:
+        found = required_sources(session, keys)
+    return {(source_type, source_id) for sources in found.values() for source_type, source_id, _ in sources}
 
 
 def review_statuses(session: Session, keys: Iterable[Key]) -> dict[Key, RecordReviewStatus]:

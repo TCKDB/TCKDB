@@ -220,7 +220,9 @@ def test_dependency_depth_puts_every_source_before_the_record_resting_on_it(db_s
     keys = [(T.kinetics, bridged.id), (T.network_solve, solve.id), (T.kinetics, hp.id)]
     sources = [c for k in keys for c, _ in linked_calculations(db_session, *k)]
 
-    depth = dependency_depth(db_session, [*keys, *((T.calculation, c) for c in sources)])
+    depth, blocked = dependency_depth(db_session, [*keys, *((T.calculation, c) for c in sources)])
+
+    assert blocked == set()
 
     assert depth[(T.kinetics, hp.id)] < depth[(T.network_solve, solve.id)] < depth[(T.kinetics, bridged.id)]
     for key in keys:

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.api.errors import RecordReviewConflict
 from app.db.models.app_user import AppUser
@@ -11,6 +13,7 @@ from app.db.models.common import NetworkKineticsModelKind, RecordReviewStatus
 from app.db.models.network_pdep import NetworkChannel
 from app.db.models.reaction import ReactionEntry
 from app.services.record_review import RecordRef, bulk_set_record_review_status, split_sources_unapproved_targets
+from app.services.review_sources import dependency_depth
 from tests._approval_sources_world import (
     T,
     approval_order,
@@ -212,3 +215,44 @@ def test_a_kinetics_bridged_to_a_solve_and_a_solve_citing_a_kinetics_go_through_
     _bulk(db_session, _api_curator_user, targets)
 
     assert approval_order(db_session, targets) == [(T.kinetics, hp.id), (T.network_solve, solve.id), (T.kinetics, bridged.id)]
+
+
+def _cycle(db_session):
+    """A solve and its high-pressure kinetics, the kinetics then re-bridged to that solve in SQL."""
+    solve, kinetics = solve_with_hp_kinetics(db_session)
+    channel = db_session.scalars(select(NetworkChannel).where(NetworkChannel.network_id == solve.network_id)).one()
+    fit = make_network_kinetics(db_session, channel=channel, solve=solve, model_kind=NetworkKineticsModelKind.chebyshev)
+    db_session.execute(text("UPDATE kinetics SET network_kinetics_id = :f WHERE id = :k"), {"f": fit.id, "k": kinetics.id})
+    approve_calculations(db_session, T.network_solve, solve.id)
+    approve_calculations(db_session, T.kinetics, kinetics.id)
+    return solve, kinetics
+
+
+def test_records_resting_on_each_other_are_both_refused_and_nothing_is_approved(db_session, _api_curator_user) -> None:
+    solve, kinetics = _cycle(db_session)
+    targets = [(T.network_solve, solve.id), (T.kinetics, kinetics.id)]
+    out: list = []
+
+    started = time.monotonic()
+    rows = _bulk(db_session, _api_curator_user, targets, refused_out=out)
+
+    assert time.monotonic() - started < 10
+    assert rows == []
+    assert {e["record_type"] for e in out} == {"network_solve", "kinetics"}
+    named = {e["record_type"]: [(s["record_type"], s["review_status"]) for s in e["required_sources"]] for e in out}
+    assert named["network_solve"] == [("kinetics", "not_reviewed")]
+    assert named["kinetics"] == [("network_solve", "not_reviewed")]
+    for record_type, record_id in targets:
+        assert review_status(db_session, record_type, record_id) in (None, "not_reviewed")
+
+
+def test_dependency_depth_reports_a_cycle_as_blocked(db_session) -> None:
+    solve, kinetics = _cycle(db_session)
+    free = make_thermo_scalar(db_session, species_entry=entry(db_session))
+    keys = [(T.network_solve, solve.id), (T.kinetics, kinetics.id), (T.thermo, free.id)]
+
+    depth, blocked = dependency_depth(db_session, keys)
+
+    assert blocked == {(T.network_solve, solve.id), (T.kinetics, kinetics.id)}
+    assert depth[(T.thermo, free.id)] == 0
+    assert depth[(T.thermo, free.id)] < depth[(T.kinetics, kinetics.id)]

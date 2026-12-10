@@ -1178,7 +1178,10 @@ def _refuse_unapproved_sources(session: Session, review: RecordReview) -> None:
 
 
 def split_sources_unapproved_targets(
-    session: Session, targets: Iterable[RecordRef]
+    session: Session,
+    targets: Iterable[RecordRef],
+    *,
+    sources: Optional[dict[_RecordKey, set[tuple[SubmissionRecordType, int, str]]]] = None,
 ) -> tuple[list[RecordRef], list[dict[str, Any]]]:
     """Split ``targets`` into ``(approvable, refused)`` by the sources each product target rests on.
 
@@ -1188,11 +1191,14 @@ def split_sources_unapproved_targets(
     has a named gap, is left to the approval to refuse for that. ``refused`` are the targets left, each as
     ``{record_type, record_ref, evidence_basis, required_sources}`` (public refs only), the sources being those
     still open: a source that is a refused target is named with its current status. Order is preserved.
+    Targets that rest on each other in a cycle are all refused. ``sources`` is :func:`required_sources` of the
+    product targets, when the caller holds it.
     """
     targets = list(targets)
     keys = list(dict.fromkeys((t.record_type, t.record_id) for t in targets))
     products = [key for key in keys if key[0] in PRODUCT_RECORD_TYPES]
-    sources = required_sources(session, products)
+    if sources is None:
+        sources = required_sources(session, products)
     if not sources:
         return targets, []
     held = approved_among(session, products)
@@ -1201,7 +1207,7 @@ def split_sources_unapproved_targets(
     reviews = get_reviews_for_records(session, targets=[RecordRef(t, i) for t, i in products])
     passed: set[_RecordKey] = set()
     open_sources: dict[_RecordKey, set[tuple[SubmissionRecordType, int, str]]] = {}
-    depth = dependency_depth(session, keys)
+    depth, _blocked = dependency_depth(session, keys, sources)
     for key in sorted(keys, key=lambda key: depth[key]):
         review = reviews.get(key)
         left_to_approval = review is not None and (
@@ -1712,13 +1718,14 @@ def bulk_set_record_review_status(
         # the chains and of every source are locked in one stable order, so concurrent bulk approvals cannot
         # deadlock by receiving targets in opposite orders.
         products = [key for key in keys if key[0] in PRODUCT_RECORD_TYPES]
-        chains = lock_review_chains(session, keys, also=required_source_keys(session, products))
+        found = required_sources(session, products)
+        chains = lock_review_chains(session, keys, also=required_source_keys(session, products, found))
         by_type: dict[SubmissionRecordType, set[int]] = {}
         for record_type, record_id in products:
             by_type.setdefault(record_type, set()).add(record_id)
         # One derivation per record type for the batch; a record without a review row is derived when its row is made.
         recheck_records(session, by_type)
-        approvable, refused = split_sources_unapproved_targets(session, targets)
+        approvable, refused = split_sources_unapproved_targets(session, targets, sources=found)
         if refused_out is None:
             # The approval of each refused target judges it, so its other refusals come first.
             judged_alone = {(target.record_type, target.record_id) for target in targets} - {
@@ -1729,7 +1736,7 @@ def bulk_set_record_review_status(
             targets = approvable
             refused_out.extend(refused)
         keys = [(target.record_type, target.record_id) for target in targets]
-        depth = dependency_depth(session, keys)
+        depth, _blocked = dependency_depth(session, keys, found)
         already_approved = approved_among(session, keys)
         # A target judged alone goes first, so its refusal is raised before anything is written. A source is
         # approved before the record resting on it; a record before another on one chain is approved first, so the
