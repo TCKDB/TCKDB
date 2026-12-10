@@ -10,7 +10,7 @@ import importlib
 
 import pytest
 
-from app.services.scientific_read.ref_guard import ReferenceSubjectShown
+from app.services.scientific_read.ref_guard import ReferenceSubjectShown, refuse_reference_selection_subjects
 from tests.api.scientific._selection_reference_world import KINDS, build_case
 
 LOADERS = {
@@ -138,3 +138,13 @@ def test_a_reference_subject_reaching_a_selection_raises(client, case_for, kind,
         case.post(client)
     with pytest.raises(ReferenceSubjectShown):
         case.post(client, manifest=True)
+
+
+def test_the_guard_checks_refs_in_a_real_response_and_a_real_manifest(client, db_session, case_for, kind):
+    """A guard that looked at nothing would pass a clean document too: the count says it found the candidates."""
+    case = case_for(kind)
+    for manifest in (False, True):
+        response = case.post(client, manifest=manifest)
+        assert response.status_code == 200, response.text
+        checked = refuse_reference_selection_subjects(db_session, response.json(), family=kind)
+        assert checked > 0, (kind, manifest)
