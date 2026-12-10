@@ -508,10 +508,11 @@ def _keyset_page(
     visible_clause = f"{_REVIEW_STATUS_EXPR} = ANY(:visible_statuses)"
     listed_expr = _listed(match_expr)
     if paging.resume is None:
-        snapshot_clause = f"({listed_expr}) AND {visible_clause}"
+        shown = f"({_listed('TRUE')}) AND {visible_clause}"
         if reference_tier.wall_active() and not reference_tier.listing_is_reference():
             counted = f"({_reference_only_sql()}) AND {_REVIEW_STATUS_EXPR} = ANY(:reference_statuses)"
-            snapshot_clause = f"({snapshot_clause}) OR (({match_expr}) AND {counted})"
+            shown = f"({shown}) OR ({counted})"
+        snapshot_clause = f"({match_expr}) AND ({shown})"
         max_id = session.execute(
             text(f"SELECT max(se.id) {base_from} WHERE {snapshot_clause}"),
             {**params, "reference_statuses": _visible_status_values(reference_statuses)},
