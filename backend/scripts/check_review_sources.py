@@ -89,14 +89,15 @@ def _print(report: dict, *, listing: bool) -> None:
             print(f"  {row['record_type']} {row['record_ref']}: {named}")
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, session_factory=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--json", action="store_true", help="Print the report as JSON, with every counted record.")
     parser.add_argument("--list", action="store_true", help="Name every counted record by public ref.")
     args = parser.parse_args(argv)
-    from app.api.deps import SessionLocal
+    if session_factory is None:
+        from app.api.deps import SessionLocal as session_factory
 
-    with SessionLocal() as session:
+    with session_factory() as session:
         session.execute(text("SET TRANSACTION READ ONLY"))
         report = build_report(session)
         session.rollback()

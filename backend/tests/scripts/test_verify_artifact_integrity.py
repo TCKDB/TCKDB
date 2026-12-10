@@ -766,7 +766,8 @@ def released_without_artifacts(db_session, curator):
     )
     back_with_outputs(db_session, SubmissionRecordType.thermo, thermo.id)
     approve_in_the_database(db_session, SubmissionRecordType.thermo, thermo.id, curator)
-    # Approval needs the logs; the release is cut after they are gone.
+    # Approval needs the logs; the release is cut after they are gone. An approved calculation's artifacts are
+    # guarded, so its sources stay unapproved.
     db_session.execute(
         text(
             "DELETE FROM calculation_artifact WHERE calculation_id IN "

@@ -124,24 +124,22 @@ class _Session:
         return self
 
 
-def test_main_prints_the_list_and_exits_zero(db_session, monkeypatch, capsys) -> None:
+def test_main_prints_the_list_and_exits_zero(db_session, capsys) -> None:
     module = _load()
     rejected = _world(db_session)[2][0]
-    monkeypatch.setattr("app.api.deps.SessionLocal", _Session(db_session))
 
-    code = module.main(["--list"])
+    code = module.main(["--list"], session_factory=_Session(db_session))
 
     out = capsys.readouterr().out
     assert code == 0
     assert "thermo" in out and rejected.public_ref in out and "rejected" in out
 
 
-def test_main_json_is_the_report(db_session, monkeypatch, capsys) -> None:
+def test_main_json_is_the_report(db_session, capsys) -> None:
     module = _load()
     _world(db_session)
-    monkeypatch.setattr("app.api.deps.SessionLocal", _Session(db_session))
 
-    code = module.main(["--json"])
+    code = module.main(["--json"], session_factory=_Session(db_session))
 
     assert code == 0
     assert json.loads(capsys.readouterr().out)["by_record_type"]["thermo"]["with_unapproved_sources"] == 3

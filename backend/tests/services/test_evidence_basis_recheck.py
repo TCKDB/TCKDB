@@ -928,7 +928,7 @@ def test_an_approved_record_is_not_refused_when_an_observation_move_would_lower_
     world.move_b_into_a(db_session)
     recheck_dependents_of_observations(db_session, [world.obs_b.id])
     curator = _user(db_session, AppUserRole.curator)
-    approve_in_the_database(db_session, T.thermo, world.thermo.id, curator)
+    approve_with_open_sources(db_session, T.thermo, world.thermo.id, curator)
     # The observation goes back to its own group: the record would rest on two conformers again.
     db_session.execute(
         text("UPDATE conformer_observation SET conformer_group_id = :b WHERE id = :o"),
