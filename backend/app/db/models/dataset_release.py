@@ -500,6 +500,13 @@ class ReleaseManifest(Base, CreatedByMixin, PublicRefMixin):
         JSONB, nullable=True
     )
 
+    # The ``reference_tier`` block as rendered at publication (``tckdb.dataset_release`` 4 and later): how many
+    # reference-tier records the release leaves out. ``NULL`` on a manifest frozen under format 2 or 3, whose document
+    # has no such block.
+    reference_tier_json: Mapped[Optional[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=True
+    )
+
     # --- integrity ---------------------------------------------------------
     # The frozen document, served verbatim to anyone resolving the citation.
     # ``content_sha256`` is its canonical-serialization digest.

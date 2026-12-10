@@ -163,6 +163,6 @@ def reference_records_of_every_pinnable_type(session) -> dict[str, ReferenceReco
         SubmissionRecordType.network_solve, solve, SubmissionRecordType.network, network.id
     )
 
-    for name, rec in out.items():
+    for rec in out.values():
         assert_reference(session, rec.record_type, rec.row.id)
     return out

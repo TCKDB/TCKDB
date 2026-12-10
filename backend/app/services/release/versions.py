@@ -29,7 +29,7 @@ from app.services.document_formats import REVIEW_POLICY as REVIEW_POLICY_NAME
 #:
 #: The document carries a ``rights`` block: the data license, the number of rights attestations standing behind the
 #: shipped records, a count per basis kind, a record count per licence and the text of each notice a shipped record
-#: cites.
+#: cites. It also carries a ``reference_tier`` block: the count of reference-tier records the release leaves out.
 MANIFEST_FORMAT: VersionRef = FORMATS.current(DATASET_RELEASE)
 
 #: The *recovery* archive contract, recorded in the manifest purely so a reader can see that it is a different thing.

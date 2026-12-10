@@ -32,15 +32,18 @@ from sqlalchemy import Table, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models.common import SubmissionRecordType
+from app.db.models.common import EvidenceBasis, SubmissionRecordType
 from app.db.models.dataset_release import SELECTABLE_RECORD_TYPES
 from app.db.models.kinetics import Kinetics
 from app.db.models.network_pdep import NetworkSolve
+from app.db.models.record_review import RecordReview
 from app.db.models.statmech import Statmech
 from app.db.models.thermo import Thermo
 from app.db.models.transition_state import TransitionStateEntry
 from app.db.models.transport import Transport
+from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 from app.services.scientific_read.internal_ids import is_internal_id_key
+from app.services.scientific_read.reference_tier import is_reference_tier
 
 
 @dataclass(frozen=True)
@@ -331,7 +334,9 @@ class CandidateOwner:
 #:
 #: This is what makes "you can still retrieve the underlying candidates" a
 #: property of the release rather than a promise: a release ships not only what
-#: a curator chose but every record it was chosen *from*.
+#: a curator chose but every scientific record it was chosen *from*. A
+#: reference-tier record is owned by the subject but is not a candidate
+#: (:func:`candidate_ids_for_subjects`).
 CANDIDATE_SOURCES: dict[SubmissionRecordType, tuple[CandidateOwner, ...]] = {
     SubmissionRecordType.thermo: (
         CandidateOwner(Thermo, "species_entry_id", SubmissionRecordType.species_entry),
@@ -1032,14 +1037,52 @@ def cited_calculation_ids(
     return {k: sorted(set(v)) for k, v in out.items()}
 
 
+def stored_bases(
+    session: Session, *, record_type: SubmissionRecordType, record_ids: list[int]
+) -> dict[int, EvidenceBasis | None]:
+    """The stored evidence basis of each product record (``None``: no review row, or no basis stored).
+
+    Empty for a type that carries no basis (a transition state entry).
+    """
+    if record_type not in PRODUCT_RECORD_TYPES or not record_ids:
+        return {}
+    found = dict(
+        session.execute(
+            select(RecordReview.record_id, RecordReview.evidence_basis).where(
+                RecordReview.record_type == record_type, RecordReview.record_id.in_(sorted(set(record_ids)))
+            )
+        ).all()
+    )
+    return {record_id: found.get(record_id) for record_id in record_ids}
+
+
+def reference_tier_ids(
+    session: Session, *, record_type: SubmissionRecordType, record_ids: list[int]
+) -> set[int]:
+    """The ids among ``record_ids`` whose stored basis is reference tier."""
+    bases = stored_bases(session, record_type=record_type, record_ids=record_ids)
+    return {record_id for record_id, basis in bases.items() if is_reference_tier(basis)}
+
+
+@dataclass(frozen=True)
+class SubjectCandidates:
+    """The records of one type owned by each subject, split by tier. Both map a subject id to record ids, ascending."""
+
+    scientific: dict[int, list[int]]
+    reference: dict[int, list[int]]
+
+
 def candidate_ids_for_subjects(
     session: Session,
     *,
     record_type: SubmissionRecordType,
     subject_type: SubmissionRecordType,
     subject_ids: list[int],
-) -> dict[int, list[int]]:
-    """Every candidate record id of ``record_type`` owned by a ``subject_type``, grouped by subject id.
+) -> SubjectCandidates:
+    """Every record of ``record_type`` owned by a ``subject_type``, grouped by subject id and split by tier.
+
+    The scientific records are the candidates. A reference-tier record (stored evidence basis not
+    scientific) is never one; it is returned apart so the release can count it.
 
     The owner is picked by ``subject_type``; a subject type that does not own
     the record type has no candidates (an integer id is never read across
@@ -1053,14 +1096,17 @@ def candidate_ids_for_subjects(
         )
     owner = next((o for o in CANDIDATE_SOURCES[record_type] if o.subject_type is subject_type), None)
     if owner is None or not subject_ids:
-        return {}
+        return SubjectCandidates({}, {})
     model = owner.model
     fk = getattr(model, owner.fk_attr)
-    stmt = select(model.id, fk).where(fk.in_(subject_ids)).order_by(model.id)
-    out: dict[int, list[int]] = {}
-    for record_id, subject_id in session.execute(stmt):
-        out.setdefault(subject_id, []).append(record_id)
-    return out
+    rows = session.execute(select(model.id, fk).where(fk.in_(subject_ids)).order_by(model.id)).all()
+    reference = reference_tier_ids(session, record_type=record_type, record_ids=[record_id for record_id, _ in rows])
+    scientific_by_subject: dict[int, list[int]] = {}
+    reference_by_subject: dict[int, list[int]] = {}
+    for record_id, subject_id in rows:
+        target = reference_by_subject if record_id in reference else scientific_by_subject
+        target.setdefault(subject_id, []).append(record_id)
+    return SubjectCandidates(scientific_by_subject, reference_by_subject)
 
 
 def public_refs_for(
@@ -1084,12 +1130,15 @@ __all__ = [
     "RECORD_VALUE_TABLES",
     "ChildTable",
     "RefResolver",
+    "SubjectCandidates",
     "UnsupportedRecordTypeError",
     "calculation_provenance",
     "candidate_ids_for_subjects",
     "cited_calculation_ids",
     "encode_scalar",
     "public_refs_for",
+    "reference_tier_ids",
     "serialize_records",
+    "stored_bases",
     "subject_identities",
 ]

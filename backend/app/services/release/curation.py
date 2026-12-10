@@ -46,9 +46,11 @@ from app.services.release.records import (
     RECORD_TABLES,
     CandidateOwner,
     public_refs_for,
+    stored_bases,
 )
 from app.services.rights import license_permits
 from app.services.scientific_read.profile import CURATED_REVIEW_FLOOR
+from app.services.scientific_read.reference_tier import is_reference_tier
 from app.services.species_merge import canonical_id
 
 
@@ -233,22 +235,27 @@ def publish_release(session: Session, release: DatasetRelease) -> DatasetRelease
     and publishing it then would put an unapproved value under a citable
     recommendation.
 
+    A standing selection whose record has become reference tier since it was
+    pinned is refused first, under its own code.
+
     Re-checks the rights basis too, and over a *wider* set than the
     selections: everything the release will ship. ``candidate_records.ndjson``
-    carries every candidate for every covered subject, selected or not, so a
-    gate on selections alone would still publish unlicensed bytes -- an
-    ordinary upload for a released species between selection and publication
-    is enough. See :func:`_assert_standing_selections_still_releasable`.
+    carries every scientific candidate for every covered subject, selected or
+    not, so a gate on selections alone would still publish unlicensed bytes --
+    an ordinary upload for a released species between selection and
+    publication is enough. See :func:`_assert_standing_selections_still_releasable`.
 
     :raises ReleaseCurationError: the release is not a draft, a standing
-        selection now names a record below the approval floor, or a record the
-        release would ship has no compatible rights basis.
+        selection now names a reference-tier record or one below the approval
+        floor, or a record the release would ship has no compatible rights
+        basis.
     """
     if release.status is not DatasetReleaseStatus.draft:
         raise ReleaseStateConflict(
             f"release_not_draft: cannot publish a release in status "
             f"{release.status.value!r}."
         )
+    _assert_standing_selections_not_reference_tier(session, release)
     _assert_standing_selections_still_approved(session, release)
     _assert_standing_selections_still_releasable(session, release)
     release.status = DatasetReleaseStatus.published
@@ -257,10 +264,8 @@ def publish_release(session: Session, release: DatasetRelease) -> DatasetRelease
     return release
 
 
-def _assert_standing_selections_still_approved(
-    session: Session, release: DatasetRelease
-) -> None:
-    """Every selection that will ship must still be approved at publish time."""
+def _standing_selections(session: Session, release: DatasetRelease) -> list[ReleaseSelection]:
+    """The selections that will ship: not superseded, not a withdrawal."""
     rows = list(
         session.scalars(
             select(ReleaseSelection)
@@ -271,13 +276,36 @@ def _assert_standing_selections_still_approved(
     superseded_ids = {
         row.supersedes_selection_id for row in rows if row.supersedes_selection_id
     }
-    standing = [
+    return [
         row
         for row in rows
         if row.id not in superseded_ids
         and row.action is not ReleaseSelectionAction.withdraw
     ]
+
+
+def _assert_standing_selections_not_reference_tier(
+    session: Session, release: DatasetRelease
+) -> None:
+    """No selection that will ship may name a record whose stored basis is now reference tier."""
+    standing = _standing_selections(session, release)
+    reasons = _reference_tier_reasons(
+        session, {(row.record_type, row.record_id) for row in standing}
+    )
     for row in standing:
+        reason = reasons.get((row.record_type, row.record_id))
+        if reason is not None:
+            raise ReleaseCurationError(
+                f"release_selection_reference_tier: selection {row.public_ref} cannot "
+                f"be published -- {reason}"
+            )
+
+
+def _assert_standing_selections_still_approved(
+    session: Session, release: DatasetRelease
+) -> None:
+    """Every selection that will ship must still be approved at publish time."""
+    for row in _standing_selections(session, release):
         try:
             _assert_record_is_approved(
                 session, record_type=row.record_type, record_id=row.record_id
@@ -300,7 +328,7 @@ def _assert_standing_selections_still_releasable(
       ``rights_basis_incompatible``, the same codes the selection was checked
       against when appended (an attestation can be superseded to a different
       license in between);
-    * the **rest of the candidate set** -- every other record that
+    * the **rest of the candidate set** -- every other scientific record that
       ``candidate_records.ndjson`` would carry, refused as
       ``candidate_rights_basis_missing`` / ``candidate_rights_basis_incompatible``
       so a curator can tell "the record you chose" from "a record you did not
@@ -308,8 +336,9 @@ def _assert_standing_selections_still_releasable(
 
     The set is taken from :func:`release_record_universe`, the same function
     the renderer uses, so the gate covers exactly what the file contains.
-    **Refuse, never filter**: dropping an unattested candidate from the file
-    would falsify the release's claim that every candidate is retrievable.
+    **Refuse, never filter**, among scientific candidates: dropping an unattested one from the file would
+    falsify the release's claim that every scientific candidate is retrievable. A reference-tier record is not a
+    candidate; the file leaves it out and the manifest counts it under ``reference_tier``.
     """
     universe = release_record_universe(session, release)
     standing = {(row.record_type, row.record_id) for row in universe.state.active}
@@ -541,6 +570,48 @@ def resolve_selectable_record(session: Session, record_ref: str) -> ResolvedCand
     )
 
 
+def _reference_tier_reasons(
+    session: Session, pairs: set[tuple[SubmissionRecordType, int]]
+) -> dict[tuple[SubmissionRecordType, int], str]:
+    """Why each reference-tier record among ``pairs`` cannot be pinned; a record that is not reference tier is absent.
+
+    The tier is the record's *stored* evidence basis, the one every read applies. A record with no review row has no
+    basis and is reference tier. A type that carries no basis (a transition state entry) is never reference tier.
+    """
+    reasons: dict[tuple[SubmissionRecordType, int], str] = {}
+    by_type: dict[SubmissionRecordType, list[int]] = {}
+    for record_type, record_id in pairs:
+        by_type.setdefault(record_type, []).append(record_id)
+    for record_type, ids in by_type.items():
+        bases = stored_bases(session, record_type=record_type, record_ids=ids)
+        refs = public_refs_for(session, record_type=record_type, record_ids=sorted(bases))
+        for record_id, basis in bases.items():
+            if not is_reference_tier(basis):
+                continue
+            stated = basis.value if basis is not None else "none stored"
+            reasons[(record_type, record_id)] = (
+                f"{refs.get(record_id) or f'a {record_type.value} record'} is a reference-tier record "
+                f"(evidence basis: {stated}), and a release holds only scientific records. "
+                "Select a scientific candidate."
+            )
+    return reasons
+
+
+def _assert_record_is_not_reference_tier(
+    session: Session, *, record_type: SubmissionRecordType, record_id: int
+) -> None:
+    """A release may only recommend a scientific record, never a reference-tier one.
+
+    An approved record is never reference tier, so this refuses only a record the approval check would also refuse.
+    It runs first so that the reason stated is the tier, not the missing approval.
+
+    :raises ReleaseCurationError: ``release_selection_reference_tier``.
+    """
+    reason = _reference_tier_reasons(session, {(record_type, record_id)}).get((record_type, record_id))
+    if reason is not None:
+        raise ReleaseCurationError(f"release_selection_reference_tier: {reason}")
+
+
 def _assert_record_is_approved(
     session: Session, *, record_type: SubmissionRecordType, record_id: int
 ) -> None:
@@ -722,7 +793,8 @@ def add_selection(
     """Append a first selection of ``record_id`` for ``subject_id``.
 
     :raises ReleaseCurationError: the release is not a draft, the record type
-        is not selectable, the record is below the approval floor, no
+        is not selectable, the record is reference tier, the record is below
+        the approval floor, no
         compatible rights basis stands for its deposit, the record or subject
         does not exist or does not match, or the subject already has a
         standing selection in this release (use :func:`supersede_selection` —
@@ -738,6 +810,7 @@ def add_selection(
         raise ReleaseCurationError("rationale_required: a selection needs a reason.")
 
     lock_record_for_selection(session, record_type=record_type, record_id=record_id)
+    _assert_record_is_not_reference_tier(session, record_type=record_type, record_id=record_id)
     _assert_record_is_approved(
         session, record_type=record_type, record_id=record_id
     )
@@ -803,8 +876,8 @@ def supersede_selection(
     decision is an insert.
 
     :raises ReleaseCurationError: the release is not a draft, the row has
-        already been superseded, the replacement is below the approval floor,
-        or it does not belong to the same subject.
+        already been superseded, the replacement is reference tier or below the
+        approval floor, or it does not belong to the same subject.
     """
     release = superseded.dataset_release
     _assert_draft(release)
@@ -818,6 +891,9 @@ def supersede_selection(
         )
 
     lock_record_for_selection(
+        session, record_type=superseded.record_type, record_id=record_id
+    )
+    _assert_record_is_not_reference_tier(
         session, record_type=superseded.record_type, record_id=record_id
     )
     _assert_record_is_approved(

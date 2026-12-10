@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-import pytest
-
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.services.record_review import set_record_review_status
 from app.services.release.curation import add_selection, publish_release
-from app.services.release.manifest import freeze_manifest, live_divergence, render_manifest_document, snapshot_from_manifest, verify_release
+from app.services.release.manifest import (
+    freeze_manifest,
+    live_divergence,
+    render_manifest_document,
+    snapshot_from_manifest,
+    verify_release,
+)
 from tests.services.release._attest import deposit_and_attest
 from tests.services.release._earlier_format import freeze_under_format_three
 from tests.services.release._reference_tier_world import add_reference_records
