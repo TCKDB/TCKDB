@@ -1,0 +1,1091 @@
+"""``scripts/dev/example_gallery.py`` records one example per read route and makes no write.
+
+The script is driven in process with the FastAPI TestClient over the curated sweep world plus the export reference
+world. Every call goes through :class:`RecordingClient`, which forwards a request only when it passes this file's OWN
+read predicate (independent of the script's allowlist), so a script that tried a write would be seen and blocked.
+
+The populated run is expensive (a large world, several hundred requests), so it is made once per process by
+:func:`populated` and read by the tests that need it; everything it needs from the database is captured in that run.
+"""
+
+from __future__ import annotations
+
+import ast
+import fnmatch
+import importlib.util
+import io
+import itertools
+import json
+import math
+import sys
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+import pytest
+
+from tests.api.scientific import _export_reference_world as export_world
+from tests.api.scientific._curated_sweep_world import build_sweep_world, give_writable_thermo
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = BACKEND_ROOT / "scripts" / "dev" / "example_gallery.py"
+GOLDEN_OPENAPI = BACKEND_ROOT / "tests" / "api" / "golden" / "openapi.json"
+SCI = "/api/v1/scientific"
+
+SECTIONS = ["Browse and search", "Record reads", "Selections", "Exports", "Releases", "Refusals"]
+OPERATOR_PREFIXES = (
+    "/api/v1/admin",
+    "/api/v1/auth",
+    "/api/v1/submissions",
+    "/api/v1/record-reviews",
+    "/api/v1/machine-review",
+    "/api/v1/jobs",
+    "/api/v1/curation",
+)
+
+#: This file's own idea of a read POST: under the scientific surface, and one of these verbs. Deliberately not the
+#: script's constant, so the two can disagree and the disagreement is a failure.
+READ_VERBS = {
+    "search",
+    "structure-search",
+    "select",
+    "manifest",
+    "relative-energies",
+    "compare",
+    "evaluate",
+    "export-selected",
+    "chemkin",
+    "cantera",
+}
+
+
+def load_script():
+    spec = importlib.util.spec_from_file_location("example_gallery", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["example_gallery"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def is_read_request(method: str, path: str) -> bool:
+    if method == "GET":
+        return True
+    return method == "POST" and path.startswith(SCI + "/") and path.rstrip("/").rsplit("/", 1)[-1] in READ_VERBS
+
+
+class RecordingClient:
+    """Forwards a request only when it is a read; anything else is blocked with a synthetic 599 and listed."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.calls: list[tuple[str, str]] = []
+        self.blocked: list[tuple[str, str]] = []
+
+    def request(self, method, url, **kwargs):
+        path = url.split("?", 1)[0]
+        self.calls.append((method, path))
+        if not is_read_request(method, path):
+            self.blocked.append((method, path))
+            return httpx.Response(599, json={"detail": "blocked by the test"}, request=httpx.Request(method, "http://x" + path))
+        return self.inner.request(method, url, **kwargs)
+
+
+def golden_openapi() -> dict:
+    return json.loads(GOLDEN_OPENAPI.read_text())
+
+
+def mkref(prefix: str, seed: str = "a") -> str:
+    return f"{prefix}_{seed * 26}"
+
+
+@dataclass
+class Raw:
+    """A non-JSON answer."""
+
+    content: bytes
+    content_type: str
+
+
+@dataclass
+class Call:
+    method: str
+    path: str
+    params: dict | None
+    body: object
+
+
+class StubClient:
+    """An instance that answers the routes it is given with 200 and everything else with 404; no database."""
+
+    def __init__(self, routes: dict):
+        self.routes = list(routes.items())
+        self.calls: list[Call] = []
+
+    def request(self, method, url, params=None, json=None, timeout=None):
+        path = url.split("?", 1)[0]
+        self.calls.append(Call(method, path, params, json))
+        request = httpx.Request(method, "http://stub" + path)
+        for (verb, pattern), answer in self.routes:
+            if verb == method and fnmatch.fnmatchcase(path, pattern):
+                answer = answer(params, json) if callable(answer) else answer
+                if isinstance(answer, Raw):
+                    return httpx.Response(200, content=answer.content, headers={"content-type": answer.content_type}, request=request)
+                return httpx.Response(200, json=answer, request=request)
+        return httpx.Response(404, json={"code": "resource_not_found", "detail": "none", "context": {}}, request=request)
+
+    def posts(self, suffix: str) -> list[Call]:
+        return [c for c in self.calls if c.method == "POST" and c.path.endswith(suffix)]
+
+    def gets(self, suffix: str) -> list[Call]:
+        return [c for c in self.calls if c.method == "GET" and c.path.endswith(suffix)]
+
+
+def run_stub(routes: dict, out_dir, **kwargs):
+    stub = StubClient(routes)
+    module = load_script()
+    kwargs.setdefault("post_delay", 0)
+    result = module.run_gallery(stub, out_dir, openapi=golden_openapi(), delay=0, sleep=lambda _s: None, **kwargs)
+    return stub, module, result
+
+
+SPE_A, SPE_B = mkref("spe", "a"), mkref("spe", "b")
+
+
+def thermo_world(b_target: dict | None = None) -> dict:
+    """Entry A has two thermo records stating a target on a conformer group; entry B has three, stating ``b_target``."""
+    a_target = {"kind": "single_conformer", "conformer_group_ref": mkref("cg", "a")}
+    return {
+        ("POST", f"{SCI}/species-entries/*/thermo/select"): {},
+        ("GET", f"{SCI}/species/browse"): {
+            "records": [
+                {
+                    "species_ref": mkref("spc"),
+                    "canonical_smiles": "C",
+                    "charge": 0,
+                    "multiplicity": 1,
+                    "entries": [
+                        {"species_entry_ref": ref, "availability": {"has_thermo": True}} for ref in (SPE_A, SPE_B)
+                    ],
+                }
+            ],
+            "reference_entries": [],
+        },
+        ("GET", f"{SCI}/species-entries/{SPE_A}/thermo"): {
+            "records": [
+                {"thermo_ref": mkref("thm", "a"), "thermodynamic_target": a_target},
+                {"thermo_ref": mkref("thm", "b"), "thermodynamic_target": a_target},
+            ],
+            "reference_records": [{"thermo_ref": mkref("thm", "r")}],
+        },
+        ("GET", f"{SCI}/species-entries/{SPE_B}/thermo"): {
+            "records": [{"thermo_ref": mkref("thm", c), "thermodynamic_target": b_target} for c in "cde"],
+            "reference_records": [],
+        },
+    }
+
+
+def run(client, out_dir, *, openapi=None, **kwargs):
+    module = load_script()
+    return module, module.run_gallery(
+        client,
+        out_dir,
+        openapi=openapi if openapi is not None else client.inner.app.openapi() if hasattr(client, "inner") else client.app.openapi(),
+        delay=0,
+        sleep=lambda _seconds: None,
+        **kwargs,
+    )
+
+
+def sections_of(examples_json: dict) -> dict[str, list[dict]]:
+    return {section["name"]: section["examples"] for section in examples_json["sections"]}
+
+
+def all_examples(examples_json: dict) -> list[dict]:
+    return [example for section in examples_json["sections"] for example in section["examples"]]
+
+
+# ---------------------------------------------------------------------------
+# The populated run, made once.
+# ---------------------------------------------------------------------------
+
+_POPULATED: dict = {}
+
+
+def _row_counts(db_session) -> dict[str, int]:
+    from sqlalchemy import func, select
+
+    from app.db.models.calculation import Calculation, CalculationArtifact, CalculationWavefunctionDiagnostic
+    from app.db.models.dataset_release import DatasetRelease
+    from app.db.models.kinetics import Kinetics
+    from app.db.models.network import Network
+    from app.db.models.network_pdep import NetworkSolve
+    from app.db.models.reaction import ReactionEntry
+    from app.db.models.software import Software
+    from app.db.models.species import ConformerGroup, Species, SpeciesEntry
+    from app.db.models.species_name import SpeciesName
+    from app.db.models.statmech import Statmech
+    from app.db.models.thermo import Thermo
+    from app.db.models.transition_state import TransitionState, TransitionStateEntry
+    from app.db.models.transport import Transport
+    from app.db.models.workflow import WorkflowTool
+
+    models = {
+        "release": DatasetRelease,
+        "network": Network,
+        "network_solve": NetworkSolve,
+        "calculation_with_artifacts": CalculationArtifact,
+        "calculation": Calculation,
+        "calculation_wavefunction_diagnostic": CalculationWavefunctionDiagnostic,
+        "transition_state": TransitionState,
+        "transition_state_entry": TransitionStateEntry,
+        "reaction_entry": ReactionEntry,
+        "reaction_entry_with_kinetics": Kinetics,
+        "species": Species,
+        "species_entry": SpeciesEntry,
+        "species_name": SpeciesName,
+        "conformer_group": ConformerGroup,
+        "statmech": Statmech,
+        "transport": Transport,
+        "thermo": Thermo,
+        "software": Software,
+        "workflow_tool": WorkflowTool,
+    }
+    return {kind: db_session.scalar(select(func.count()).select_from(model)) for kind, model in models.items()}
+
+
+def add_entry_with_no_target(db_session) -> None:
+    """A species entry whose thermo states no target, which the sweep and export worlds do not hold."""
+    from tests.services.scientific_read._factories import (
+        make_species,
+        make_species_entry,
+        make_thermo_scalar,
+        next_inchi_key,
+    )
+
+    species = make_species(db_session, smiles="[He]", inchi_key=next_inchi_key("NT"))
+    entry = make_species_entry(db_session, species)
+    make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=None)
+
+
+def add_conformers_with_energies(db_session) -> dict[str, str]:
+    """An approved species entry whose two conformer groups have a declared energy at a level no other entry uses."""
+    from tests.api.scientific.test_api_relative_conformer_energies import conformer
+    from tests.services.scientific_read._factories import make_lot
+    from tests.services.structure_selection._support import make_world
+
+    world = make_world(db_session)
+    level = make_lot(db_session, method="ccsd(t)", basis="cc-pvtz")
+    reference, _ = conformer(world, -76.400, approve=True, lot=level)
+    conformer(world, -76.401, approve=True, lot=level)
+    world.settle()
+    return {"species_entry": world.entry.public_ref, "level": level.public_ref, "reference": reference.public_ref}
+
+
+def populated(client, db_session, login_as, _api_curator_user, tmp_path_factory) -> dict:
+    """Build the world, run the gallery once as a curator, and keep everything the tests read."""
+    if _POPULATED:
+        return _POPULATED
+    world = build_sweep_world(db_session)
+    give_writable_thermo(db_session, world)
+    export_world.build_world(db_session)
+    add_entry_with_no_target(db_session)
+    energy_world = add_conformers_with_energies(db_session)
+    login_as(world.extra["curator"].id)
+
+    out = tmp_path_factory.mktemp("gallery")
+    recorder = RecordingClient(client)
+    module, result = run(recorder, out, max_probe=40)
+
+    examples_json = json.loads((out / "examples.json").read_text())
+    fresh = {}
+    for example in all_examples(examples_json):
+        if example.get("truncated") and example["method"] == "GET" and example["status"] == 200:
+            response = client.get(example["path"], params=example["query"])
+            body = response.json()
+            fresh = {
+                "example_path": example["path"],
+                "example_query": example["query"],
+                "stored": example["response_body"],
+                "truncated": example["truncated"],
+                "fresh_body": body,
+            }
+            break
+    _POPULATED.update(
+        module=module,
+        result=result,
+        out=out,
+        recorder=recorder,
+        examples=examples_json,
+        coverage_md=(out / "coverage.md").read_text(),
+        counts=_row_counts(db_session),
+        energy_world=energy_world,
+        fresh=fresh,
+    )
+    return _POPULATED
+
+
+@pytest.fixture
+def gallery(client, db_session, login_as, _api_curator_user, tmp_path_factory):
+    return populated(client, db_session, login_as, _api_curator_user, tmp_path_factory)
+
+
+# ---------------------------------------------------------------------------
+# No write
+# ---------------------------------------------------------------------------
+
+
+def test_the_gallery_makes_no_write(gallery):
+    """Kills: the script sending a deposit, review, curation or auth call; a PATCH, PUT or DELETE."""
+    recorder = gallery["recorder"]
+    assert recorder.blocked == []
+    methods = {method for method, _ in recorder.calls}
+    assert methods <= {"GET", "POST"}
+    posts = [path for method, path in recorder.calls if method == "POST"]
+    # Not vacuous: the run really made selections and exports.
+    assert any(path.endswith("/select") for path in posts), posts
+    assert any("/export/" in path for path in posts), posts
+    assert all(path.startswith(SCI + "/") for path in posts)
+
+
+def test_no_write_check_goes_red_without_the_read_only_filter(client, tmp_path, monkeypatch):
+    """The mutation check: with the read-only filter gone, the script reaches a write route and the recorder blocks it."""
+    module = load_script()
+    monkeypatch.setattr(module, "is_read_only_post", lambda *args, **kwargs: True)
+    recorder = RecordingClient(client)
+    module.run_gallery(recorder, tmp_path, openapi=client.app.openapi(), delay=0, sleep=lambda _s: None)
+    assert recorder.blocked, "a script that calls every POST must be caught by the recorder"
+    assert any(not path.startswith(SCI + "/") for method, path in recorder.blocked if method == "POST")
+
+
+def test_every_scientific_post_is_classed_in_exactly_one_set(client):
+    """A new scientific POST fails this until someone puts it in READ_ONLY_POSTS or UNCALLED_SCIENTIFIC_POSTS."""
+    module = load_script()
+    openapi = client.app.openapi()
+    scientific_posts = {
+        path for path, ops in openapi["paths"].items() if "scientific" in ops.get("post", {}).get("tags", [])
+    }
+    assert scientific_posts
+    reads, uncalled = set(module.READ_ONLY_POSTS), set(module.UNCALLED_SCIENTIFIC_POSTS)
+    assert not reads & uncalled, "a POST is either read or uncalled, not both"
+    assert reads | uncalled == scientific_posts, {
+        "unclassified": sorted(scientific_posts - reads - uncalled),
+        "not in the app": sorted((reads | uncalled) - scientific_posts),
+    }
+    for path in reads | uncalled:
+        assert "post" in openapi["paths"][path]
+    # The classifier sends only the reads, and a POST outside both sets is a write.
+    for path, ops in openapi["paths"].items():
+        if "post" in ops:
+            assert module.is_read_only_post("POST", path, ops["post"]) is (path in reads), path
+            assert module.classify("POST", path, ops["post"]) == ("read" if path in reads else "write"), path
+
+
+def test_a_scientific_post_outside_both_sets_is_a_write_and_never_called(tmp_path):
+    """Kills: a new writing POST being sent because it carries the scientific tag, refusal examples included."""
+    module = load_script()
+    openapi = golden_openapi()
+    path = f"{SCI}/export/chemkin"
+    module.READ_ONLY_POSTS = module.READ_ONLY_POSTS - {path}
+    assert module.classify("POST", path, openapi["paths"][path]["post"]) == "write"
+    stub = StubClient(thermo_world())
+    module.run_gallery(stub, tmp_path, openapi=openapi, delay=0, sleep=lambda _s: None)
+    assert not [call for call in stub.calls if call.path == path], "the refusals must obey the classification too"
+    unmutated = StubClient(thermo_world())
+    load_script().run_gallery(unmutated, tmp_path / "again", openapi=openapi, delay=0, sleep=lambda _s: None)
+    assert [call for call in unmutated.calls if call.path == path], "the world does reach the export when it is a read"
+
+
+def test_operator_routes_are_never_requested(gallery):
+    """Kills: calling an account, operator or raw-download route; leaving one out of coverage.md."""
+    paths = [path for _, path in gallery["recorder"].calls]
+    for prefix in OPERATOR_PREFIXES:
+        assert not [p for p in paths if p.startswith(prefix)], prefix
+    assert not [p for p in paths if p.endswith("/download")]
+    assert not [p for p in paths if p in ("/api/v1/health", "/api/v1/readyz", "/api/v1/meta")]
+    coverage = gallery["examples"]["coverage"]
+    by_code = {(entry["method"], entry["path"]): entry["reason_code"] for entry in coverage}
+    assert by_code[("GET", "/api/v1/admin/users")] == "excluded_operator_route"
+    assert by_code[("GET", "/api/v1/auth/me")] == "excluded_operator_route"
+    assert by_code[("GET", "/api/v1/scientific/artifacts/{sha256}/download")] == "excluded_raw_download"
+    assert "/api/v1/admin/users" in gallery["coverage_md"]
+
+
+# ---------------------------------------------------------------------------
+# Sections, subjects, coverage
+# ---------------------------------------------------------------------------
+
+
+def test_every_section_has_examples_and_subjects_are_found(gallery):
+    """Kills: a section that is empty; a subject kind the discovery never finds on a world that holds it."""
+    examples = gallery["examples"]
+    assert [section["name"] for section in examples["sections"]] == SECTIONS
+    for section in examples["sections"]:
+        assert section["examples"], section["name"]
+    for example in all_examples(examples):
+        for key in ("section", "title", "description", "method", "path", "query", "request_body", "status", "headers"):
+            assert key in example, (key, example["path"])
+    subjects = examples["subjects"]
+    for kind in (
+        "species_entry_multi_thermo",
+        "species_entry_reference_only",
+        "reaction_entry_with_kinetics",
+        "transition_state",
+        "network",
+        "network_solve",
+        "calculation_with_artifacts",
+        "reference_thermo",
+        "thermo_no_target",
+        "conformer_group",
+    ):
+        assert subjects[kind] is not None, kind
+        assert subjects[kind]["ref"]
+    assert subjects["release"] is None
+    assert "no release in this instance" in gallery["coverage_md"]
+    meta = examples["meta"]
+    assert meta["api_version"] == "0.1.0"
+    assert meta["openapi_source"] == "instance"
+    assert meta["request_count"] > 100
+
+
+def test_a_skipped_route_really_had_no_subject(gallery):
+    """Kills: coverage.md blaming a missing subject on an instance that holds one."""
+    coverage = gallery["examples"]["coverage"]
+    skipped = [entry for entry in coverage if entry["reason_code"] == "no_subject"]
+    assert skipped, "the world has no release, so at least the release routes are skipped"
+    counts = gallery["counts"]
+    for entry in skipped:
+        kind = entry["kind"]
+        assert kind in counts, f"unmapped subject kind {kind!r}: map it to its table in _row_counts"
+        assert counts[kind] == 0, (entry["method"], entry["path"], kind)
+        assert entry["path"] in gallery["coverage_md"]
+    assert any(entry["kind"] == "release" for entry in skipped)
+
+
+def test_truncation_notes_the_original_length():
+    module = load_script()
+    body = {"a": list(range(7)), "b": {"c": [{"d": list(range(5))}, {"d": [1]}, {"d": []}, {"d": [9, 9]}]}, "e": [1, 2]}
+    cut, noted = module.truncate_json(body)
+    assert cut["a"] == [0, 1, 2]
+    assert cut["e"] == [1, 2]
+    assert len(cut["b"]["c"]) == 3
+    assert cut["b"]["c"][0]["d"] == [0, 1, 2]
+    assert noted == {"/a": 7, "/b/c": 4, "/b/c/0/d": 5}
+    # The input is not changed.
+    assert len(body["a"]) == 7
+
+
+def test_truncation_in_the_run_matches_a_fresh_request(gallery):
+    """Kills: a stored list of 3 whose noted length is not the real one."""
+    fresh = gallery["fresh"]
+    assert fresh, "no truncated example in the run"
+    for pointer, original in fresh["truncated"].items():
+        node = fresh["fresh_body"]
+        stored = fresh["stored"]
+        for part in pointer.lstrip("/").split("/"):
+            part = part.replace("~1", "/").replace("~0", "~")
+            node = node[int(part)] if isinstance(node, list) else node[part]
+            stored = stored[int(part)] if isinstance(stored, list) else stored[part]
+        assert len(node) == original
+        assert len(stored) == 3
+
+
+def test_variants_and_refusals_are_recorded(gallery):
+    """Kills: no include_reference or curated variant; the fixed refusals missing."""
+    examples = all_examples(gallery["examples"])
+    template = f"{SCI}/species-entries/{{species_entry_id}}/thermo"
+    mine = [e for e in examples if e["path_template"] == template]
+    variants = {e["variant"] for e in mine}
+    assert {None, "include_reference", "profile_curated"} <= variants, variants
+    reference = next(e for e in mine if e["variant"] == "include_reference")
+    assert reference["query"]["include_reference"] is True or reference["query"]["include_reference"] == "true"
+    # Every route that declares include_reference has the variant (unless it never answered 200).
+    by_route: dict[tuple[str, str], set] = {}
+    for example in examples:
+        by_route.setdefault((example["method"], example["path_template"]), set()).add(example["variant"])
+    openapi = json.loads(GOLDEN_OPENAPI.read_text())
+    missing = []
+    for (method, template), seen in by_route.items():
+        op = openapi["paths"].get(template, {}).get(method.lower())
+        if not op or template.startswith("/api/v1/applied"):
+            continue
+        declares = any(p["name"] == "include_reference" for p in op.get("parameters", []))
+        base_ok = any(e["status"] == 200 for e in examples if (e["method"], e["path_template"], e["variant"]) == (method, template, None))
+        if declares and base_ok and "include_reference" not in seen:
+            missing.append((method, template))
+    assert not missing, missing
+
+    refusals = {e["refusal"]: e for e in sections_of(gallery["examples"])["Refusals"]}
+    assert refusals["unknown_ref"]["status"] == 404
+    assert refusals["unknown_query_key"]["status"] == 422
+    assert refusals["unknown_query_key"]["response_body"]["code"] == "unknown_query_parameter"
+    assert refusals["export_reference_ref"]["status"] == 422
+    assert refusals["export_reference_ref"]["response_body"]["code"] == "export_ref_reference_tier"
+    assert "export_no_target" in refusals
+    assert refusals["export_ambiguous"]["response_body"]["code"] == "export_selection_ambiguous"
+
+
+def test_exports_are_written_as_files(gallery):
+    """Kills: an export body stored inline, or a zip left packed."""
+    out = gallery["out"]
+    files = sorted(p.relative_to(out / "files").as_posix() for p in (out / "files").rglob("*") if p.is_file())
+    assert any(name.endswith(".ndjson") for name in files), files
+    assert any(name.endswith("/manifest.json") for name in files), files
+    assert any(name.endswith("chem.inp") for name in files), files
+    exports = sections_of(gallery["examples"])["Exports"]
+    with_files = [e for e in exports if e.get("files")]
+    assert with_files
+    for example in with_files:
+        for name in example["files"]:
+            assert (out / "files" / name).is_file(), name
+            assert ".." not in Path(name).parts
+
+
+# ---------------------------------------------------------------------------
+# Request inputs come from what the instance holds
+# ---------------------------------------------------------------------------
+
+
+def reaction_world(coverage_records: list) -> dict:
+    return {
+        ("GET", f"{SCI}/reactions/browse"): {
+            "records": [
+                {
+                    "reaction_entry_ref": mkref("rxe"),
+                    "reaction_ref": mkref("rxn"),
+                    "availability": {"has_kinetics": True},
+                    "reactants": [{"participant_index": 0, "species_entry_ref": mkref("spe", "r"), "smiles": "C"}],
+                    "products": [{"participant_index": 0, "species_entry_ref": mkref("spe", "p"), "smiles": "CC"}],
+                }
+            ]
+        },
+        ("GET", f"{SCI}/reaction-entries/*/kinetics"): {"records": coverage_records},
+        ("POST", f"{SCI}/reaction-entries/*/kinetics/select"): {},
+    }
+
+
+def test_the_kinetics_select_window_lies_inside_the_records_stated_range(tmp_path):
+    """Kills: a window that is never read (a fixed 500 to 1500 K) and so asks outside a record that covers 1200 to 1800 K."""
+    records = [
+        {"temperature_coverage": None},
+        {"temperature_coverage": {"record_min_k": 1200.0, "record_max_k": 1800.0, "covers_requested_range": True}},
+    ]
+    stub, _, _ = run_stub(reaction_world(records), tmp_path)
+    selects = stub.posts("/kinetics/select")
+    assert selects
+    for select in selects:
+        low, high = select.body["temperature_min_k"], select.body["temperature_max_k"]
+        assert 1200.0 < low < high < 1800.0
+        assert (low, high) != (500.0, 1500.0)
+
+
+def test_a_kinetics_record_with_no_stated_range_is_skipped_not_guessed(tmp_path):
+    stub, _, result = run_stub(reaction_world([{"temperature_coverage": {"record_min_k": None, "record_max_k": None}}]), tmp_path)
+    assert not stub.posts("/kinetics/select")
+    skipped = [c for c in result.coverage if "/reaction-entries/" in c["path"] and c["path"].endswith("/kinetics/select")]
+    assert skipped and "no temperature range" in skipped[0]["reason"]
+
+
+FIT = {"tmin_k": 1500.0, "tmax_k": 2500.0, "pmin_bar": 5.0, "pmax_bar": 50.0}
+
+
+def network_world(fits: list[dict]) -> dict:
+    network = mkref("net")
+    return {
+        ("GET", f"{SCI}/networks/browse"): {"records": [{"network": {"network_ref": network}, "evidence_summary": {"solve_count": 1}}]},
+        ("GET", f"{SCI}/network-kinetics/search"): {
+            "records": [{"network_kinetics": {"network_kinetics_ref": mkref("nkin", c), **fit}} for c, fit in zip("abc", fits, strict=False)]
+        },
+        ("GET", f"{SCI}/network-kinetics/*/evaluate"): {"points": []},
+        ("POST", f"{SCI}/networks/*/kinetics/evaluate"): {"fits": []},
+    }
+
+
+def test_network_evaluate_points_lie_inside_a_fit_that_does_not_cover_one_bar_or_1000_k(tmp_path):
+    """Kills: a fixed 1000 K, 1 bar point, which a fit valid only from 1500 K and 5 bar answers out of range."""
+    stub, _, _ = run_stub(network_world([FIT]), tmp_path)
+    gets, posts = stub.gets("/evaluate"), stub.posts("/kinetics/evaluate")
+    assert gets and posts
+    expected = (2000.0, math.sqrt(5.0 * 50.0))
+    points = [(call.params["temperature_k"], call.params["pressure_bar"]) for call in gets]
+    points += [(call.body["temperature_k"][0], call.body["pressure_bar"][0]) for call in posts]
+    for t, p in points:
+        assert (t, p) == pytest.approx(expected)
+        assert FIT["tmin_k"] <= t <= FIT["tmax_k"] and FIT["pmin_bar"] <= p <= FIT["pmax_bar"]
+
+
+def test_a_network_evaluation_point_is_inside_every_fit_when_they_share_one(tmp_path):
+    other = {"tmin_k": 1800.0, "tmax_k": 3000.0, "pmin_bar": 20.0, "pmax_bar": 200.0}
+    stub, _, _ = run_stub(network_world([FIT, other]), tmp_path)
+    posts = stub.posts("/kinetics/evaluate")
+    assert posts
+    for post in posts:
+        t, p = post.body["temperature_k"][0], post.body["pressure_bar"][0]
+        for fit in (FIT, other):
+            assert fit["tmin_k"] <= t <= fit["tmax_k"] and fit["pmin_bar"] <= p <= fit["pmax_bar"]
+
+
+def test_a_network_with_no_readable_fit_range_is_skipped_not_evaluated_at_a_guess(tmp_path):
+    stub, _, result = run_stub(network_world([{"tmin_k": None, "tmax_k": None, "pmin_bar": None, "pmax_bar": None}]), tmp_path)
+    assert not stub.posts("/kinetics/evaluate")
+    assert any(c["path"].endswith("/kinetics/evaluate") and c["reason_code"] == "no_subject" for c in result.coverage)
+
+
+@pytest.mark.parametrize(
+    "own_target, expected",
+    [
+        (None, {"kind": "equilibrium_ensemble"}),
+        ({"kind": "single_conformer", "conformer_group_ref": mkref("cg", "b")}, {"kind": "single_conformer", "conformer_group_ref": mkref("cg", "b")}),
+    ],
+)
+def test_the_thermo_target_comes_from_the_entry_it_is_sent_with(tmp_path, own_target, expected):
+    """Kills: entry B (the one with most records) being sent entry A's conformer group, which A's thermo stated."""
+    stub, _, _ = run_stub(thermo_world(own_target), tmp_path)
+    selects = stub.posts("/thermo/select")
+    assert selects
+    for select in selects:
+        assert SPE_B in select.path
+        assert select.body == {"target": expected}
+
+
+def test_relative_energies_use_a_level_where_the_reference_has_an_energy(gallery):
+    """Kills: the first level seen anywhere in the run, which the reference conformer has no energy at."""
+    subject = gallery["energy_world"]
+    mine = [
+        e
+        for e in all_examples(gallery["examples"])
+        if "/conformers/relative-energies" in e["path_template"] and e["variant"] is None and e["section"] != "Refusals"
+    ]
+    assert len(mine) == 4
+    for example in mine:
+        assert example["status"] == 200, example["path"]
+        assert subject["species_entry"] in example["path"]
+        body = example["request_body"]
+        assert body["reference_conformer_ref"]
+        levels = [body["level"]] if "level" in body else [body["candidate"]["level"], body["reference"]["level"]]
+        assert {lot["level_of_theory_ref"] for lot in levels} == {subject["level"]}
+    plain = next(e for e in mine if e["path_template"].endswith("/relative-energies"))
+    out = plain["response_body"]
+    assert out["outcome"] == "relative_energies"
+    values = [m["relative_energy_kj_mol"] for m in out["members"] if m["status"] in {"present", "reference"}]
+    assert len(values) == 2 and all(isinstance(v, float) for v in values)
+    assert any(v != 0.0 for v in values)
+    compare = next(e for e in mine if e["path_template"].endswith("/relative-energies/compare"))
+    assert compare["response_body"]["outcome"] == "compared"
+
+
+def test_calculation_sub_results_are_asked_of_a_calculation_that_holds_one(gallery):
+    """Kills: every sub-result read taking the first harvested calculation id and so answering 404."""
+    template = "/api/v1/calculations/{calculation_id}/"
+    examples = [e for e in all_examples(gallery["examples"]) if e["path_template"].startswith(template) and e["variant"] is None]
+    by_route = {e["path_template"][len(template):]: e for e in examples}
+    holds = ("sp-result", "freq-result", "hessian", "scan-result", "irc-result", "path-search-result", "geometry-validation")
+    for name in holds:
+        assert by_route[name]["status"] == 200, (name, by_route[name]["path"])
+    assert by_route["sp-result"]["subject"]["calculation_id"] != "1"
+    assert len({by_route[name]["subject"]["calculation_id"] for name in holds}) > 1
+    # No calculation holds a wavefunction diagnostic: a 404 is recorded, once, and coverage says all candidates were tried.
+    assert gallery["counts"]["calculation_wavefunction_diagnostic"] == 0
+    assert by_route["wavefunction-diagnostic"]["status"] == 404
+    assert len([e for e in examples if e["path_template"].endswith("/wavefunction-diagnostic")]) == 1
+    entry = next(c for c in gallery["examples"]["coverage"] if c["path"].endswith("/wavefunction-diagnostic"))
+    assert "ids probed: none holds one" in entry["reason"]
+    assert "ids probed: none holds one" in gallery["coverage_md"]
+    for name in holds:
+        assert not any(c["path"].endswith("/" + name) and c["path"].startswith("/api/v1/calculations") for c in gallery["examples"]["coverage"])
+
+
+RELATIVE = f"{SCI}/species-entries/{{species_entry_ref}}/conformers/relative-energies"
+NETWORK_MANIFEST = f"{SCI}/networks/{{network_ref}}/kinetics/select/manifest"
+
+
+def discovery_post_world() -> dict:
+    """An instance in which both discovery POSTs (the relative-energies probe, the network selection manifest) are reachable."""
+    fit = {"network_kinetics_ref": mkref("nkin"), **FIT}
+    world = network_world([FIT])
+    world.update(
+        {
+            ("GET", f"{SCI}/conformers/search"): {
+                "records": [
+                    {
+                        "conformer_group": {"conformer_group_ref": mkref("cg")},
+                        "species": {"species_entry_ref": SPE_A},
+                        "evidence_summary": {"levels_of_theory": {"sp": [{"level_of_theory_ref": mkref("lot")}]}},
+                    }
+                ]
+            },
+            ("GET", f"{SCI}/network-solves/search"): {"records": [{"network_solve": {"network_solve_ref": mkref("nsolve")}}]},
+            ("GET", f"{SCI}/network-solves/*"): {
+                "record": {
+                    "network_solve": {
+                        "determinations": [{"channel_key": "assoc", "observable": "product_resolved_coefficient"}],
+                        "target": {"partition": {"retained": ["h"]}},
+                    },
+                    "bath_gas": [{"species_entry_ref": SPE_B}],
+                    "kinetics": [fit],
+                }
+            },
+            ("POST", f"{SCI}/species-entries/*/conformers/relative-energies"): {"outcome": "reference_unavailable"},
+            ("POST", NETWORK_MANIFEST.replace("{network_ref}", "*")): {},
+        }
+    )
+    return world
+
+
+@pytest.mark.parametrize(
+    "template, suffix",
+    [(RELATIVE, "/conformers/relative-energies"), (NETWORK_MANIFEST, "/kinetics/select/manifest")],
+)
+def test_a_discovery_post_outside_the_read_only_set_is_never_sent(tmp_path, template, suffix):
+    """Kills: the two POSTs the script sends from discovery checking only that the route exists."""
+    control = StubClient(discovery_post_world())
+    load_script().run_gallery(control, tmp_path / "control", openapi=golden_openapi(), delay=0, post_delay=0, sleep=lambda _s: None)
+    assert [c for c in control.posts(suffix) if "/networks/" in c.path or "/relative-energies" in c.path], "the world reaches it"
+
+    module = load_script()
+    module.READ_ONLY_POSTS = module.READ_ONLY_POSTS - {template}
+    stub = StubClient(discovery_post_world())
+    module.run_gallery(stub, tmp_path / "mutated", openapi=golden_openapi(), delay=0, post_delay=0, sleep=lambda _s: None)
+    sent = [c.path for c in stub.calls if c.method == "POST" and c.path.endswith(suffix)]
+    network_manifest = [p for p in sent if "/networks/" in p] if "networks" in template else sent
+    assert not network_manifest, network_manifest
+
+
+KEY = 'k3y"echo-this'
+
+
+def echo_world() -> dict:
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("member.txt", f"inside the zip {KEY}")
+    return {
+        ("GET", f"{SCI}/reactions/browse"): {"records": [], "echo": KEY},
+        ("GET", f"{SCI}/methods"): Raw(f"a text export that echoes {KEY}".encode(), "text/plain"),
+        ("GET", f"{SCI}/basis-sets"): Raw(archive.getvalue(), "application/zip"),
+    }
+
+
+def everything_written(out: Path) -> str:
+    return "\n".join(p.read_bytes().decode("utf-8", errors="replace") for p in sorted(out.rglob("*")) if p.is_file())
+
+
+def test_the_key_is_redacted_from_a_json_body_a_text_export_and_a_zip_member(tmp_path):
+    """Kills: the key reaching examples.json, coverage.md or files/ when the instance echoes it."""
+    escaped = json.dumps(KEY)[1:-1]
+    _, _, _ = run_stub(echo_world(), tmp_path / "plain")
+    leaked = everything_written(tmp_path / "plain")
+    # Without redaction the echo is everywhere: the check can fail.
+    assert KEY in leaked and escaped in leaked
+    assert len(list((tmp_path / "plain" / "files").rglob("*.*"))) >= 2
+
+    _, _, _ = run_stub(echo_world(), tmp_path / "safe", secret=KEY)
+    out = tmp_path / "safe"
+    for name in ("examples.json", "coverage.md"):
+        assert KEY not in (out / name).read_text() and escaped not in (out / name).read_text()
+    files = [p for p in (out / "files").rglob("*") if p.is_file()]
+    assert len(files) >= 2
+    for path in files:
+        assert KEY.encode() not in path.read_bytes() and escaped.encode() not in path.read_bytes(), path
+    assert "<redacted>" in everything_written(out)
+
+
+@pytest.mark.parametrize("bad", ["../x", "a/../b", "a//b", "./a", "/abs", "a/.", "..", ""])
+def test_an_unsafe_release_artifact_path_is_skipped_not_requested(tmp_path, bad):
+    """Kills: a crafted manifest making the artifact route resolve ``..`` to another path."""
+    release = mkref("rel")
+
+    def world(path):
+        return {
+            ("GET", f"{SCI}/releases"): {"records": [{"release_ref": release}]},
+            ("GET", f"{SCI}/releases/*/manifest"): {"files": [{"path": path}]},
+        }
+
+    safe, _, _ = run_stub(world("files/a.json"), tmp_path / "safe")
+    assert [c for c in safe.gets("files/a.json") if "/releases/" in c.path], "a plain path is requested"
+
+    stub, _, result = run_stub(world(bad), tmp_path / "bad")
+    assert not [c for c in stub.calls if "/releases/" in c.path and "/artifacts/" in c.path]
+    entry = next(c for c in result.coverage if c["path"].endswith("/artifacts/{artifact_path}"))
+    assert entry["reason_code"] == "unsafe_artifact_path"
+    assert "artifacts/{artifact_path}" in (tmp_path / "bad" / "coverage.md").read_text()
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class TimedStub(StubClient):
+    def __init__(self, routes, clock: Clock):
+        super().__init__(routes)
+        self.clock = clock
+        self.times: list[tuple[str, float]] = []
+
+    def request(self, method, url, **kwargs):
+        self.times.append((method, self.clock.now))
+        return super().request(method, url, **kwargs)
+
+
+def test_posts_are_spaced_by_the_post_delay_and_gets_are_not(tmp_path):
+    """Kills: a run that sends its select, manifest and export POSTs faster than the write rate limit allows."""
+    clock = Clock()
+    stub = TimedStub(discovery_post_world(), clock)
+    load_script().run_gallery(
+        stub, tmp_path, openapi=golden_openapi(), delay=0.25, post_delay=2.1, sleep=clock.sleep, clock=lambda: clock.now
+    )
+    posts = [t for method, t in stub.times if method == "POST"]
+    assert len(posts) >= 5
+    assert all(b - a >= 2.1 - 1e-9 for a, b in itertools.pairwise(posts))
+    gets = [t for method, t in stub.times if method == "GET"]
+    assert any(b - a < 2.1 for a, b in itertools.pairwise(gets)), "GETs keep the short delay"
+    # About 30 a minute at most: the run's POSTs fit the app's write bucket.
+    assert (len(posts) - 1) * 60 / (posts[-1] - posts[0]) <= 30
+
+
+# ---------------------------------------------------------------------------
+# A response the script cannot interpret
+# ---------------------------------------------------------------------------
+
+
+def test_a_malformed_body_is_recorded_and_the_run_still_writes_its_files(tmp_path):
+    """Kills: a KeyError in discovery or in one route aborting the run before examples.json and coverage.md exist."""
+    routes = {
+        # Discovery reads ``species_entry_ref`` from each entry: this one has none.
+        ("GET", f"{SCI}/species/browse"): {"records": [{"entries": [{"availability": {"has_thermo": True}}]}]},
+        # A route's own query value comes from ``rows[0]["value"]``: this row has none.
+        ("GET", f"{SCI}/meta/software"): {"results": [{"label": "no value here"}]},
+        ("GET", f"{SCI}/reactions/browse"): {"records": []},
+    }
+    _, _, result = run_stub(routes, tmp_path)
+    assert (tmp_path / "examples.json").is_file() and (tmp_path / "coverage.md").is_file()
+    document = json.loads((tmp_path / "examples.json").read_text())
+    assert [section["name"] for section in document["sections"]] == SECTIONS
+    text = (tmp_path / "coverage.md").read_text()
+    sentence = "script could not interpret the response (KeyError)"
+    assert f"`GET {SCI}/species/browse` [uninterpretable_response]: {sentence}" in text
+    assert f"`GET {SCI}/meta/software-versions` [uninterpretable_response]: {sentence}" in text
+    # The run went on: a later route has its example.
+    later = [e for e in result.examples if e["path_template"] == f"{SCI}/reactions/browse"]
+    assert later and later[0]["status"] == 200
+
+
+# ---------------------------------------------------------------------------
+# Hostile zip member names
+# ---------------------------------------------------------------------------
+
+HOSTILE = ["../x", "/abs", "a/../../b", "C:\\Windows\\x", "..\\..\\y", "/../z", "a/./b"]
+
+
+@pytest.mark.parametrize("name", HOSTILE)
+def test_safe_member_is_relative_and_never_climbs(name):
+    member = load_script().safe_member(name)
+    assert member is not None
+    assert not member.startswith("/") and ".." not in member.split("/") and ":" not in member
+
+
+def test_safe_member_of_nothing_is_none():
+    module = load_script()
+    assert module.safe_member("../..") is None and module.safe_member("") is None and module.safe_member("/") is None
+
+
+@pytest.mark.parametrize("name", HOSTILE)
+def test_write_file_refuses_a_name_that_leaves_the_files_directory(tmp_path, name):
+    out = tmp_path / "out"
+    gallery = load_script().Gallery(None, None, out, None)
+    gallery.write_file(name, b"data")
+    written = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert all((out / "files").resolve() in p.resolve().parents for p in written), written
+
+
+def test_an_unzipped_archive_with_hostile_members_stays_inside_files(tmp_path):
+    out = tmp_path / "out"
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name in [*HOSTILE, "ok/file.txt"]:
+            archive.writestr(name, "payload")
+    gallery = load_script().Gallery(None, None, out, None)
+    names = gallery.unzip(buffer.getvalue(), "slug")
+    assert "slug/ok/file.txt" in names and names == sorted(set(names))
+    files = out / "files"
+    written = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert len(written) == len(names)
+    assert all(files.resolve() in p.resolve().parents for p in written), written
+    assert all((files / name).is_file() for name in names)
+
+
+# ---------------------------------------------------------------------------
+# Empty instance, timeouts, key, exit codes
+# ---------------------------------------------------------------------------
+
+
+def test_an_empty_instance_writes_coverage_that_says_so(client, tmp_path):
+    module = load_script()
+    result = module.run_gallery(client, tmp_path, openapi=client.app.openapi(), delay=0, sleep=lambda _s: None)
+    examples = json.loads((tmp_path / "examples.json").read_text())
+    coverage = (tmp_path / "coverage.md").read_text()
+    assert result.examples is not None
+    assert "no species with several thermo records in this instance" in coverage
+    assert "no network in this instance" in coverage
+    assert examples["subjects"]["network"] is None
+    assert [section["name"] for section in examples["sections"]] == SECTIONS
+
+
+def test_a_timeout_is_recorded_and_the_run_continues(client, tmp_path):
+    class Slow:
+        def request(self, method, url, **kwargs):
+            if url.split("?", 1)[0] == f"{SCI}/species/browse":
+                raise httpx.ReadTimeout("slow")
+            return client.request(method, url, **kwargs)
+
+    module = load_script()
+    module.run_gallery(Slow(), tmp_path, openapi=client.app.openapi(), delay=0, sleep=lambda _s: None)
+    examples = all_examples(json.loads((tmp_path / "examples.json").read_text()))
+    slow = [e for e in examples if e["path_template"] == f"{SCI}/species/browse"]
+    assert slow and all(e["status"] == "timeout" for e in slow)
+    later = [e for e in examples if e["path_template"] == f"{SCI}/reactions/browse"]
+    assert later and later[0]["status"] == 200
+    coverage = json.loads((tmp_path / "examples.json").read_text())["coverage"]
+    assert any(c["reason_code"] == "timeout" and c["path"] == f"{SCI}/species/browse" for c in coverage)
+
+
+def test_a_429_is_retried_after_retry_after_at_most_twice(client, tmp_path):
+    seen = {"count": 0}
+    sleeps: list[float] = []
+
+    class Limited:
+        def request(self, method, url, **kwargs):
+            if url.split("?", 1)[0] == f"{SCI}/species/browse":
+                seen["count"] += 1
+                return httpx.Response(429, headers={"Retry-After": "3"}, json={}, request=httpx.Request(method, "http://x"))
+            return client.request(method, url, **kwargs)
+
+    module = load_script()
+    module.run_gallery(Limited(), tmp_path, openapi=client.app.openapi(), delay=0, sleep=sleeps.append)
+    examples = all_examples(json.loads((tmp_path / "examples.json").read_text()))
+    browse = [e for e in examples if e["path_template"] == f"{SCI}/species/browse" and e["variant"] is None]
+    assert browse and browse[0]["status"] == 429
+    assert 3.0 in sleeps
+    assert seen["count"] % 3 == 0 and seen["count"] >= 3
+
+
+def test_a_429_gets_exactly_two_retries_and_a_capped_wait():
+    class Always429:
+        def __init__(self, retry_after):
+            self.calls = 0
+            self.retry_after = retry_after
+
+        def request(self, method, url, **kwargs):
+            self.calls += 1
+            return httpx.Response(429, headers={"Retry-After": self.retry_after}, json={}, request=httpx.Request(method, "http://x"))
+
+    module = load_script()
+    sleeps: list[float] = []
+    stub = Always429("3")
+    reply = module.Runner(stub, delay=0, timeout=1, sleep=sleeps.append).call("GET", "/x")
+    assert (reply.status, stub.calls, sleeps) == (429, 3, [3.0, 3.0])
+    sleeps.clear()
+    module.Runner(Always429("9999"), delay=0, timeout=1, sleep=sleeps.append).call("GET", "/x")
+    assert sleeps == [60.0, 60.0]
+
+
+def test_the_api_key_never_reaches_output(client, tmp_path, monkeypatch, capsys):
+    from tests.conftest import _TEST_API_KEY
+
+    module = load_script()
+    monkeypatch.setenv("TCKDB_API_KEY", _TEST_API_KEY)
+    openapi_file = tmp_path / "openapi.json"
+    openapi_file.write_text(json.dumps(client.app.openapi()))
+    out = tmp_path / "out"
+    code = module.main(
+        ["--base-url", "http://testserver", "--out", str(out), "--openapi-file", str(openapi_file), "--delay", "0"],
+        client=client,
+    )
+    assert code == 0
+    captured = capsys.readouterr()
+    assert _TEST_API_KEY not in captured.out + captured.err
+    for path in out.rglob("*"):
+        if path.is_file():
+            assert _TEST_API_KEY.encode() not in path.read_bytes(), path
+    assert captured.out.strip(), "a short summary is printed"
+
+
+def test_exit_code_is_2_without_an_openapi_document(client, tmp_path, capsys):
+    module = load_script()
+
+    class NoOpenapi:
+        def request(self, method, url, **kwargs):
+            if url.split("?", 1)[0] == "/openapi.json":
+                return httpx.Response(404, json={}, request=httpx.Request(method, "http://x" + url))
+            return client.request(method, url, **kwargs)
+
+    code = module.main(["--base-url", "http://testserver", "--out", str(tmp_path / "a"), "--delay", "0"], client=NoOpenapi())
+    assert code == 2
+    assert len(capsys.readouterr().err.strip().splitlines()) == 1
+
+    openapi_file = tmp_path / "openapi.json"
+    openapi_file.write_text(GOLDEN_OPENAPI.read_text())
+    code = module.main(
+        ["--base-url", "http://testserver", "--out", str(tmp_path / "b"), "--openapi-file", str(openapi_file), "--delay", "0"],
+        client=NoOpenapi(),
+    )
+    assert code == 0
+
+
+# ---------------------------------------------------------------------------
+# Static properties of the script
+# ---------------------------------------------------------------------------
+
+
+def test_the_script_imports_only_stdlib_and_httpx():
+    tree = ast.parse(SCRIPT.read_text())
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0, "no relative imports"
+            names.add((node.module or "").split(".")[0])
+    assert names
+    assert all(name in sys.stdlib_module_names or name == "httpx" for name in names), names
+
+
+def test_ref_prefixes_match_the_app():
+    from app.services.public_refs import PREFIXES
+
+    module = load_script()
+    expected = {
+        "species": "Species",
+        "species_entry": "SpeciesEntry",
+        "reaction": "ChemReaction",
+        "reaction_entry": "ReactionEntry",
+        "transition_state": "TransitionState",
+        "transition_state_entry": "TransitionStateEntry",
+        "network": "Network",
+        "network_solve": "NetworkSolve",
+        "network_kinetics": "NetworkKinetics",
+        "calculation": "Calculation",
+        "statmech": "Statmech",
+        "transport": "Transport",
+        "thermo": "Thermo",
+        "kinetics": "Kinetics",
+        "conformer_group": "ConformerGroup",
+        "conformer_observation": "ConformerObservation",
+        "level_of_theory": "LevelOfTheory",
+        "literature": "Literature",
+        "energy_correction_scheme": "EnergyCorrectionScheme",
+        "frequency_scale_factor": "FrequencyScaleFactor",
+        "composite_scheme": "CompositeScheme",
+        "geometry": "Geometry",
+        "release": "DatasetRelease",
+    }
+    assert dict(module.KIND_PREFIX) == {kind: PREFIXES[model] for kind, model in expected.items()}
+    assert set(module.REF_PREFIXES) == set(module.KIND_PREFIX.values())
+
+
+def test_the_script_never_writes_the_key_or_request_headers():
+    source = SCRIPT.read_text()
+    assert "TCKDB_API_KEY" in source
+    assert source.count("X-API-Key") == 1
