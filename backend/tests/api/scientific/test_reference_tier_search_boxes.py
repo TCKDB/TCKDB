@@ -261,6 +261,21 @@ def test_structure_search_page_is_full_when_reference_only_entries_rank_first(cl
     assert walked == sci
 
 
+@pytest.mark.parametrize("mode", ["substructure", "similarity", "exact"])
+def test_structure_search_reference_count_is_the_same_on_every_page(client, db_session, mode):
+    """Kills: a cursor watermark over the listed entries only, which drops newer reference-only entries from the count.
+
+    The reference-only entries are newer than every scientific one, so a bound at the newest scientific id excludes them.
+    """
+    _scientific_then_reference(db_session, _structure_species(db_session))
+    first = _search(client, "GET", mode, switch=True, extra={"limit": 2})
+    second = _search(client, "GET", mode, switch=True, extra={"limit": 2, "cursor": first["next_cursor"]})
+    assert second["pagination"]["mode"] == "cursor"
+    assert first["request"]["reference_tier"]["not_shown"] == 3
+    assert second["request"]["reference_tier"] == first["request"]["reference_tier"]
+    assert second["reference_pagination"]["total"] == first["reference_pagination"]["total"] == 3
+
+
 def _scientific_then_reference(db_session, species) -> set[str]:
     """Three scientific entries, then three approved reference-only ones. Returns the scientific refs."""
     sci = set()
