@@ -43,11 +43,6 @@ class NetworkSelectedKineticsExportRequest(BaseModel):
     energy_units: Literal["cal/mol", "kcal/mol", "j/mol", "kj/mol", "k"] = Field(
         default="cal/mol", description="CHEMKIN REACTIONS energy unit. An unknown unit is refused, never replaced."
     )
-    include_reported: bool = Field(
-        default=False,
-        description="CHEMKIN only: a solve of kind 'reported' (rates transcribed from a publication) is written into a "
-        "mechanism only when this is true, and then annotated with its literature.",
-    )
     naming_policy: Literal["formula", "public_ref"] = "formula"
 
     @field_validator("representation_refs")
@@ -65,7 +60,6 @@ class NetworkExportRequestEcho(ProfiledRequestEcho):
     node_ref: str
     format: Literal["native", "chemkin"]
     allow_administrative_choice: bool
-    include_reported: bool = False
 
 
 class NetworkSelectedKineticsExport(ScientificResponse):
@@ -93,4 +87,8 @@ class NetworkSelectedKineticsExport(ScientificResponse):
     files: dict[str, str] | None = Field(default=None, description="CHEMKIN files by name; null for a native export.")
     equation_collisions: list[dict[str, Any]] = Field(
         default_factory=list, description="Chosen channels sharing both endpoints. Reported, never summed."
+    )
+    reference_tier: dict[str, Any] = Field(
+        description="How many reference-tier solves the selection left out (the verified selection's own block). A "
+        "reference-tier solve is never exported: include_reference does not apply to this export."
     )

@@ -24,6 +24,9 @@ Native output preserves solve, determination and representation provenance and t
 channel. CHEMKIN output is forward-only (``=>``): no reverse coefficient is derived from reversibility, and no
 thermodynamics are written, so there is no reverse or thermo assumption to make. Both are recorded in the output.
 
+A reference-tier solve (a reported one) is never a node of a selection and is never exported: the solve is checked by
+its stored basis before anything is written, and the response carries the selection's count of those it left out.
+
 Every chosen fit carries the licence it is shared under, and the output states each notice a fit's licence cites once
 (``license_notices``) with the number of fits per licence (``license_counts``); CHEMKIN opens with them as comments.
 """
@@ -72,6 +75,7 @@ from app.services.scientific_read.chemkin_serialize import (
     structure_comment,
 )
 from app.services.scientific_read.profile import current_read_profile
+from app.services.scientific_read.ref_guard import refuse_reference_ref
 from app.services.selection_kernel import Outcome
 
 logger = logging.getLogger(__name__)
@@ -107,7 +111,6 @@ class ExportChoice:
     allow_administrative_choice: bool = False
     energy_units: str = "cal/mol"
     naming_policy: str = "formula"
-    include_reported: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -386,7 +389,7 @@ def _species_content(session: Session, refs: set[str]) -> dict[str, dict[str, An
 
 
 def _solve_origin(session: Session, manifest: dict[str, Any], solve_ref: str) -> dict[str, Any]:
-    """The solve's kind (from the verified manifest) and the literature a reported solve was transcribed from.
+    """The solve's kind (from the verified manifest) and the literature it cites.
 
     The DOI is carried only when the registry resolved the literature row.
     """
@@ -398,6 +401,17 @@ def _solve_origin(session: Session, manifest: dict[str, Any], solve_ref: str) ->
     ).first()
     literature_ref, doi = (row[0], verified_doi(row[1], row[2])) if row is not None else (None, None)
     return {"solve_ref": solve_ref, "solve_kind": kind, "literature_ref": literature_ref, "literature_doi": doi}
+
+
+def refuse_reference_solve(session: Session, solve_ref: str) -> None:
+    """Fail the request when the solve to export is reference tier, judged by its stored basis.
+
+    A selection never offers such a solve, so this is the net under it: an export route is outside the wall's
+    request-level filters, which would not catch one.
+
+    :raises ReferenceSubjectShown: the solve is reference tier, or has no review row.
+    """
+    refuse_reference_ref(session, solve_ref, model_name="network_export", field_path="solve_ref")
 
 
 def _endpoints(manifest: dict[str, Any], channel_key: str) -> dict[str, Any]:
@@ -485,10 +499,10 @@ def _chemkin_problems(fit: dict[str, Any]) -> list[str]:
 
 
 def _reaction_block(
-    equation: str, fit: dict[str, Any], energy_units: str, origin_note: str = ""
+    equation: str, fit: dict[str, Any], energy_units: str, notes: str = ""
 ) -> list[str]:
     lines = [
-        f"{equation}   1.0000E+00 0.000 0.0000   ! TCKDB {fit['kinetics_ref']}{origin_note} "
+        f"{equation}   1.0000E+00 0.000 0.0000   ! TCKDB {fit['kinetics_ref']}{notes} "
         f"(k(T,P) is in the {fit['model_kind'].upper()} block)"
     ]
     if fit["model_kind"] == "plog":
@@ -530,14 +544,6 @@ def _chemkin_files(
     forms: list[dict[str, Any]] = [
         {"reason": p["reason"], "species_ref": p["species_ref"]} for p in problems
     ]
-    reported = origin["solve_kind"] == "reported"
-    if reported and not choice.include_reported:
-        # Mechanism export: a transcribed rate must not enter a mechanism file undisclosed, and comments are
-        # routinely stripped by the simulators that read it. Emitting one is therefore a named, deliberate act.
-        forms.append(
-            {"reason": "reported_solve_requires_include_reported", "solve_kind": "reported",
-             "literature_ref": origin["literature_ref"]}
-        )
     equations: dict[str, list[str]] = {}
     blocks: list[tuple[str, dict[str, Any]]] = []
     for member in members:
@@ -564,15 +570,6 @@ def _chemkin_files(
         )
     elements = _elements({i: compositions[ref] for i, ref in enumerate(sorted(compositions))})
     lines = comment_lines(tally)
-    origin_note = ""
-    if reported:
-        cited = origin["literature_ref"] + (f" doi:{origin['literature_doi']}" if origin["literature_doi"] else "")
-        origin_note = f" [reported; literature {cited}]"
-        lines += [
-            f"! TCKDB: solve {origin['solve_ref']} is kind=reported. Its rates were transcribed from the literature "
-            f"({cited}), not derived by TCKDB.",
-            "! Requested explicitly with include_reported; every reaction below carries the same note.",
-        ]
     lines += ["ELEMENTS", " ".join(elements) or " ", "END", "", "SPECIES"]
     for ref in sorted(names):
         comment = structure_comment(
@@ -586,7 +583,7 @@ def _chemkin_files(
         lines.append(f"{names[ref]}   ! {comment} ref={species[ref]['species_ref']}")
     lines += ["END", "", f"REACTIONS {_EA_UNIT_HEADERS.get(choice.energy_units.lower(), 'CAL/MOLE')} MOLES"]
     for equation, fit in blocks:
-        lines.extend(_reaction_block(equation, fit, choice.energy_units, origin_note + marker(fit["_license"])))
+        lines.extend(_reaction_block(equation, fit, choice.energy_units, marker(fit["_license"])))
     lines += ["END", ""]
     return {"chem.inp": "\n".join(lines)}, collisions
 
@@ -668,6 +665,7 @@ def export_selected(
             reason="not_an_eligible_node",
         )
     chosen = _check_representations(members, choice)
+    refuse_reference_solve(session, solve_ref)
     fits = _load_fits(session, network_ref, solve_ref, list(chosen.values()))
     licenses = record_licenses(session, [(NETWORK_KINETICS, fit["_fit"].id) for fit in fits.values()])
     tally = LicenseTally()
@@ -715,6 +713,8 @@ def export_selected(
         "members": _native_members(members, fits, species, origin),
         "files": None,
         "equation_collisions": [],
+        # The selection's own count of the reference-tier solves it left out, verified against the server's reading.
+        "reference_tier": live["population"]["reference_tier"],
     }
     if choice.format == "chemkin":
         files, collisions = _chemkin_files(members, fits, manifest, species, choice, origin, tally)
@@ -723,10 +723,6 @@ def export_selected(
         result["assumptions"].append("Pressure is written in atm (CHEMKIN) from the stored bar; energies in " + choice.energy_units + ".")
     else:
         result["equation_collisions"] = _native_collisions(members)
-    if origin["solve_kind"] == "reported":
-        result["assumptions"].append(
-            "The solve is kind=reported: its rates were transcribed from the cited literature, not derived by TCKDB."
-        )
     logger.info(
         "network selected export: actor=%s network=%s digest=%s format=%s members=%d administrative=%s",
         actor, network_ref, manifest["digest"]["value"], choice.format, len(members), administrative,

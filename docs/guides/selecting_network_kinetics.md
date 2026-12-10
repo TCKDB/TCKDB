@@ -123,7 +123,11 @@ selection, an incomplete membership or an unsupported form.
 
 **Literature-reported rates.** A solve of kind `reported` holds rates transcribed from a publication. A selection never
 considers one, so it is never in a manifest and the export refuses a choice that names its fits
-(`network_export_choice_not_allowed`). `include_reported` is still accepted and echoed; it has nothing to apply to.
+(`network_export_choice_not_allowed`). The export also reads the stored basis of the solve it resolved and fails the
+request if it is reference tier, so no path writes a reported solve into a mechanism file. `include_reported` is not a
+field of the request: a body `include_reported` is refused as an unknown key and a query-string one with
+`post_search_fields_must_be_in_body`. The response carries `reference_tier`, the selection's own count of the
+reference-tier solves it left out.
 
 **What is pinned, and what is echoed.** Each captured fit carries a digest of its stored numbers (coefficients, units,
 domain), so editing a coefficient in place makes a saved manifest `network_export_manifest_stale`. The bounds are the

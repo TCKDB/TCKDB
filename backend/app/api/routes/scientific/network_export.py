@@ -79,7 +79,6 @@ def export_selected_network_kinetics(
             allow_administrative_choice=body.allow_administrative_choice,
             energy_units=body.energy_units,
             naming_policy=body.naming_policy,
-            include_reported=body.include_reported,
         ),
         require_snapshot=not session.info.get(SNAPSHOT_OPT_OUT, False),
         actor=user.username if user is not None else "anonymous",
@@ -90,7 +89,6 @@ def export_selected_network_kinetics(
             "node_ref": body.node_ref,
             "format": body.format,
             "allow_administrative_choice": body.allow_administrative_choice,
-            "include_reported": body.include_reported,
         },
         **result,
     )
