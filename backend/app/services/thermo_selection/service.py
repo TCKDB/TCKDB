@@ -118,7 +118,7 @@ def select_h298(
             subject=load_subject(session, species_entry_id)[1], total_rows=scan.total_rows,
             visible_candidates=len(scan.population_ids), cap=scan.cap,
             excluded_by_review=excluded, candidates=[], decision=None, outcome=Outcome.bounded_search_exceeded,
-            funnel=funnel(scan, []),
+            funnel=funnel(scan, []), reference_not_shown=scan.reference_not_shown,
         )
         return H298Selection(
             outcome=Outcome.bounded_search_exceeded, selected_ref=None, assessments=(), decision=None,
@@ -155,7 +155,7 @@ def select_h298(
         subject=loaded.subject, total_rows=scan.total_rows,
         visible_candidates=len(scan.population_ids), cap=scan.cap, excluded_by_review=excluded,
         candidates=rows, decision=decision, outcome=decision.outcome,
-        funnel=funnel(scan, [v for _, _, v in rows]),
+        funnel=funnel(scan, [v for _, _, v in rows]), reference_not_shown=scan.reference_not_shown,
     )
     unresolved = tuple(a.thermo_ref for a in assessments if a.applicability is Applicability.unresolved)
     unsupported = tuple(a.thermo_ref for a in assessments if a.applicability is Applicability.unsupported)

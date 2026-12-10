@@ -57,7 +57,8 @@ ASSESSMENT_SEMANTICS = new_current_only_registry(
 #: workflow tool, method family, DFT rung, scientific origin), and the provenance fields are matched through ONE source
 #: calculation (version 4 matched level of theory and software through any, independently). A decision recorded
 #: under version 4 means something else and is not replayable.
-MANIFEST_FORMAT_VERSION = 5
+#: Version 6: the population records ``reference_tier`` (the reference-tier records left out) and its counts exclude them.
+MANIFEST_FORMAT_VERSION = 6
 MANIFEST_FORMAT_NAME = "thermo_selection_manifest"
 MANIFEST_FORMATS = new_format_registry(
     "thermo_selection_manifest_formats", MANIFEST_FORMAT_NAME, MANIFEST_FORMAT_VERSION

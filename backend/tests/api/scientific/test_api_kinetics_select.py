@@ -376,7 +376,7 @@ def test_the_manifest_route_downloads_the_same_decision_and_replays_without_the_
     assert wire["outcome"] == select["outcome"] == "incomparable_alternatives"
     assert wire["decision"]["fronts"] == select["fronts"]
     assert wire["policy"] == {"name": "kinetics_selection", "version": 1}
-    assert wire["format"] == {"name": "kinetics_selection_manifest", "version": 6}
+    assert wire["format"] == {"name": "kinetics_selection_manifest", "version": 7}
     assert wire["snapshot_isolation"] in {"read committed", "repeatable read", "serializable"}
     assert "max_candidates" not in wire["request"] and wire["request"]["profile"] == "exploratory"
     assert replay_matches(wire)
@@ -421,6 +421,7 @@ def _keys(value):
 #: Every integer the response may hold, by exact path: counts, orders and ordinals, never a row id.
 ALLOWED_RESPONSE_INTEGER_PATHS = {
     "disclosures.visible_candidates", "disclosures.excluded_count", "determinations[].representation_count",
+    "reference_tier.not_shown",
     "candidates[].applicability_declaration.version", "candidates[].applicability_declaration.reaction_order",
     "candidates[].protocol.version",
     "candidates[].rate_orientation.consumes[].stoichiometry", "candidates[].rate_orientation.produces[].stoichiometry",

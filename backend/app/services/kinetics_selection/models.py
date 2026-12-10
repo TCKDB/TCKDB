@@ -553,3 +553,5 @@ class KineticsAssessmentResult:
     verdicts: dict[str, Verdict] = field(default_factory=dict)
     #: The recorded funnel (``selection_kernel.requested.funnel``).
     funnel: dict[str, Any] = field(default_factory=dict)
+    #: The reference-tier records the selection left out (``reference_tier.selection_reference_count``).
+    reference_not_shown: int = 0

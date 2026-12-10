@@ -88,6 +88,8 @@ class StatmechQualification:
     verdicts: dict[str, Verdict] = field(default_factory=dict)
     #: The recorded funnel (``selection_kernel.requested.funnel``).
     funnel: dict[str, Any] = field(default_factory=dict)
+    #: The reference-tier candidates the selection left out (``reference_tier.selection_reference_count``).
+    reference_not_shown: int = 0
 
 
 def _excluded(session: Session, scan_excluded: tuple[tuple[int, RecordReviewStatus | None, str], ...]) -> tuple[dict[str, str], ...]:
@@ -178,4 +180,5 @@ def qualify_target(
             terminal_excluded=scan.terminal_excluded,
             verdicts=list(verdicts.values()),
         ),
+        reference_not_shown=scan.reference_not_shown,
     )

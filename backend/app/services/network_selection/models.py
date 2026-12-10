@@ -720,3 +720,5 @@ class NetworkAssessmentResult:
     notes: tuple[str, ...] = ()
     #: The recorded funnel, counted in solves (``selection_kernel.requested.funnel``).
     funnel: dict[str, Any] = field(default_factory=dict)
+    #: The reference-tier solves the selection left out (``reference_tier.selection_reference_count``).
+    reference_not_shown: int = 0

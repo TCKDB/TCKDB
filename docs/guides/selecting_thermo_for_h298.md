@@ -116,6 +116,10 @@ The same visibility rules as the other `/scientific/` reads apply.
   `terminal_review_status`), because each is already reachable through the
   ordinary read endpoints.
 - `review.effective_floor` always says which floor was applied.
+- A reference-tier record (one whose stored evidence basis is not `calculations_with_outputs`, or that has no review row) is never a candidate and is not listed in
+  `excluded_by_review`. `reference_tier.not_shown` counts those the request's own filters and review options would
+  have admitted, under either profile. `include_reference` does not apply to a selection
+  (`reference_tier.include_reference` is `not_applicable`).
 
 ## Replaying a decision
 

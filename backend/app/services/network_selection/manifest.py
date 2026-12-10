@@ -62,6 +62,7 @@ from app.services.network_selection.models import (
 )
 from app.services.scientific_read.common import linked_evidence_withheld_values
 from app.services.scientific_read.profile import current_read_profile
+from app.services.scientific_read.reference_tier import selection_reference_block
 from app.services.selection_kernel.requested import OFFER_REVIEW, Eligibility, UnreadableEligibility, review_default
 from app.versioning import same_value
 
@@ -72,8 +73,8 @@ from app.versioning import same_value
 #: longer holds rules, rule matches, pair checks, edges, overridden or unused edges, opposing pairs or cycles, and the
 #: request no longer holds an objective, a reference model or reference outputs. Version 3: the request records its
 #: filters and its eligibility settings, and the population records the funnel (counted in solves). Version 4: ``visibility`` records the review statuses
-#: whose linked evidence the profile withheld.
-MANIFEST_FORMAT_VERSION = 4
+#: whose linked evidence the profile withheld. Version 5: the population records ``reference_tier`` (the reference-tier records left out) and its counts exclude them.
+MANIFEST_FORMAT_VERSION = 5
 MANIFEST_FORMAT_NAME = "network_selection_manifest"
 MANIFEST_FORMATS = new_format_registry(
     "network_selection_manifest_formats", MANIFEST_FORMAT_NAME, MANIFEST_FORMAT_VERSION
@@ -126,6 +127,7 @@ def build_manifest(result: NetworkAssessmentResult, decision: NetworkDecision) -
             "excluded_count": result.excluded_count,
             "excluded_by_review": [dict(e) for e in result.excluded_by_review],
             "funnel": dict(result.funnel),
+            "reference_tier": selection_reference_block(result.reference_not_shown),
         },
         "solves": [s.to_dict() for s in sorted(result.solves, key=lambda s: s.id_rank)],
         "assessments": {

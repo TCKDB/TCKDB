@@ -37,6 +37,8 @@ from tests.services.scientific_read._factories import (
 )
 from tests.services.thermo_selection._support import make_thermo, protocol, species_entry_for
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 EQUILIBRIUM = {"target": {"kind": "equilibrium_ensemble"}}
 DEFAULTS = ["rejected_review_status", "deprecated_review_status", "evidence_hard_fail", "confirmed_blocking_findings"]
 
@@ -466,7 +468,7 @@ def test_a_decision_records_its_provenance_filters_and_an_earlier_manifest_forma
     request = {"filters": {"method_family": ["dft"], "software": "gaussian", "scientific_origin": "computed"}}
     manifest = post(client, methane, request, manifest=True).json()
     assert manifest["request"]["filters"] == {"method_family": ["dft"], "software": "gaussian", "scientific_origin": "computed"}
-    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 5}
+    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 6}
     assert replay_matches(manifest)
     earlier = copy.deepcopy(manifest)
     earlier["format"]["version"] = 4  # level and software were matched through any, independently

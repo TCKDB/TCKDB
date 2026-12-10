@@ -41,6 +41,7 @@ from app.schemas.reads.scientific_selection_common import (
     ELIGIBILITY_DEPRECATED,
     ELIGIBILITY_ENTRY_STATUS,
     ELIGIBILITY_REJECTED,
+    SelectionReferenceTier,
 )
 from app.schemas.reads.scientific_statmech_selection import (
     StatmechSelectionCandidate,
@@ -300,6 +301,7 @@ def build_response(selection: StatmechSelection) -> StatmechSelectionResponse:
         ),
         coverage=decision["coverage"],
         candidates=candidates,
+        reference_tier=SelectionReferenceTier(**population["reference_tier"]),
         fronts=ordering["fronts"],
         administrative_order=ordering["administrative_order"],
         administrative_key=ordering["admin_key"],

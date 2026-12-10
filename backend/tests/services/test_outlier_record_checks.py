@@ -18,6 +18,8 @@ from tests.services.scientific_read._factories import set_review
 from tests.services.test_kinetics_outlier import _rate, _reaction_entry
 from tests.services.test_thermo_outlier import _entry, _lot, _record
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 T = SubmissionRecordType
 O = ScientificCheckOutcome  # noqa: E741
 

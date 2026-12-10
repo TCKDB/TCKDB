@@ -29,6 +29,8 @@ from tckdb_mcp.errors import MCPToolError
 from tckdb_mcp.http_client import TCKDBHttpClient
 from tckdb_mcp.server import dispatch_tool
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 TOOL = "tckdb_select_species_entry_thermo"
 BASE = "http://testserver/api/v1"
 

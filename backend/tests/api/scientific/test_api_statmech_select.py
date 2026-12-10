@@ -175,6 +175,7 @@ def test_no_database_id_appears_in_either_document(client, db_session):
         assert not [k for k in keys(document) if k == "id" or k.endswith("_id")]
 
 
+@pytest.mark.usefixtures("stamped_scientific")
 def test_under_the_curated_profile_what_the_floor_hides_is_neither_listed_nor_counted_nor_in_the_manifest(client, db_session):
     from app.db.models.common import RecordReviewStatus, ScientificOriginKind, SubmissionRecordType
     from app.db.models.statmech import Statmech

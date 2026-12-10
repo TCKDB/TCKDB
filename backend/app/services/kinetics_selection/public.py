@@ -61,6 +61,7 @@ from app.schemas.reads.scientific_selection_common import (
     ELIGIBILITY_DEPRECATED,
     ELIGIBILITY_HARD_FAILED_EVIDENCE,
     ELIGIBILITY_REJECTED,
+    SelectionReferenceTier,
 )
 from app.services.kinetics_selection.models import (
     MAX_CANDIDATES,
@@ -362,6 +363,7 @@ def build_response(
             KineticsSelectionDetermination(**d) for d in manifest["determinations"]
         ],
         candidates=candidates,
+        reference_tier=SelectionReferenceTier(**population["reference_tier"]),
         **answer_steps(
             request_filters=request["filters"],
             eligibility_record=request["eligibility"],

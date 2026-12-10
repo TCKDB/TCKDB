@@ -1430,7 +1430,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -1449,6 +1449,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 3,
      "visible_candidates": 3
@@ -1755,7 +1760,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -1774,6 +1779,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 4,
      "visible_candidates": 4
@@ -2030,7 +2040,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -2049,6 +2059,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 3,
      "visible_candidates": 3
@@ -2286,7 +2301,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -2305,6 +2320,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 3,
      "visible_candidates": 3
@@ -2505,7 +2525,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -2524,6 +2544,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 2,
      "visible_candidates": 2
@@ -2722,7 +2747,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -2741,6 +2766,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 2,
      "visible_candidates": 2
@@ -2829,7 +2859,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "no_applicable_candidate",
     "policy": {
@@ -2848,6 +2878,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 0,
      "visible_candidates": 0
@@ -3037,7 +3072,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -3056,6 +3091,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 2,
      "visible_candidates": 2
@@ -3308,7 +3348,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -3327,6 +3367,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 3,
      "visible_candidates": 3
@@ -3529,7 +3574,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -3548,6 +3593,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 2,
      "visible_candidates": 2
@@ -3748,7 +3798,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -3767,6 +3817,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 2,
      "visible_candidates": 2
@@ -3967,7 +4022,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -3986,6 +4041,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 2,
      "visible_candidates": 2
@@ -4186,7 +4246,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -4205,6 +4265,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 2,
      "visible_candidates": 2
@@ -4509,7 +4574,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -4528,6 +4593,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 4,
      "visible_candidates": 4
@@ -4836,7 +4906,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -4855,6 +4925,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 4,
      "visible_candidates": 4
@@ -5163,7 +5238,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -5182,6 +5257,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 4,
      "visible_candidates": 4
@@ -5331,7 +5411,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "sole_eligible_candidate",
     "policy": {
@@ -5350,6 +5430,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 1,
      "visible_candidates": 1
@@ -5545,7 +5630,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -5564,6 +5649,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 2,
      "visible_candidates": 2
@@ -5868,7 +5958,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -5887,6 +5977,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 4,
      "visible_candidates": 4
@@ -6143,7 +6238,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -6162,6 +6257,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 3,
      "visible_candidates": 3
@@ -6364,7 +6464,7 @@
     },
     "format": {
      "name": "thermo_selection_manifest",
-     "version": 5
+     "version": 6
     },
     "outcome": "incomparable_alternatives",
     "policy": {
@@ -6383,6 +6483,11 @@
       "removed_by_filters": 0,
       "removed_by_floor": 0,
       "unit": "candidates"
+     },
+     "reference_tier": {
+      "counted": "records",
+      "include_reference": "not_applicable",
+      "not_shown": 0
      },
      "thermo_rows_for_entry": 2,
      "visible_candidates": 2

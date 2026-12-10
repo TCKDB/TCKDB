@@ -11,6 +11,7 @@ from app.workflows.thermo import persist_thermo_upload
 from tests.integration.test_chemkin_round_trip_real import FORMIC, _import_payloads
 
 EQUILIBRIUM = {"target": {"kind": "equilibrium_ensemble"}}
+NOT_SHOWN_ONE = {"not_shown": 1, "counted": "records", "include_reference": "not_applicable"}
 
 
 def _select(client, row):
@@ -19,7 +20,8 @@ def _select(client, row):
     )
 
 
-def test_every_formic_acid_species_selects_its_sole_candidate(db_session, client):
+def test_no_formic_acid_species_selects_its_imported_record(db_session, client):
+    """An imported record has no calculations behind it: a selection leaves it out, counts it, and selects nothing."""
     _mech, _resolved, _normalized, built = _import_payloads(FORMIC)
     assert len(built.thermo) == 123
 
@@ -33,11 +35,18 @@ def test_every_formic_acid_species_selects_its_sole_candidate(db_session, client
         assert response.status_code == 200, response.text
         body = response.json()
         outcomes[body["outcome"]] += 1
-        assert body["selection"]["thermo_ref"] == row.public_ref
-        (candidate,) = body["candidates"]
-        assert candidate["target_declared_by"] == "chemkin_format"
+        assert body["selection"] is None
+        assert body["candidates"] == []
+        assert row.public_ref not in response.text
+        assert body["reference_tier"] == NOT_SHOWN_ONE
 
-    assert outcomes == {"sole_eligible_candidate": 123}
+        manifest = client.post(
+            f"/api/v1/scientific/species-entries/{row.species_entry.public_ref}/thermo/select/manifest", json=EQUILIBRIUM
+        )
+        assert manifest.status_code == 200, manifest.text
+        assert manifest.json()["population"]["reference_tier"] == NOT_SHOWN_ONE
+
+    assert outcomes == {"no_applicable_candidate": 123}
 
 
 def test_an_imported_record_is_reference_tier_and_its_read_says_the_format_declared_the_target(db_session, client):
