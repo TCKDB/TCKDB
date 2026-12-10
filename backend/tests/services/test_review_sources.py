@@ -5,8 +5,8 @@ from __future__ import annotations
 from sqlalchemy import event, select, text
 
 from app.db.models.common import (
-    NetworkKineticsModelKind,
     KineticsCalculationRole,
+    NetworkKineticsModelKind,
     NetworkSolveCalculationRole,
     StatmechCalculationRole,
     ThermoCalculationRole,

@@ -22,7 +22,13 @@ from tests._approval_sources_world import (
 )
 from tests.services.scientific_read._backing import back_with_outputs
 from tests.services.scientific_read._factories import bare as bare_factory
-from tests.services.scientific_read._factories import make_kinetics, make_network_kinetics, make_statmech, make_thermo_scalar, set_review
+from tests.services.scientific_read._factories import (
+    make_kinetics,
+    make_network_kinetics,
+    make_statmech,
+    make_thermo_scalar,
+    set_review,
+)
 
 
 def _bulk(session, curator_id: int, targets, **kwargs):

@@ -6,13 +6,11 @@ Covers the single-record route for each product type, the roles and edges that g
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import text
 
 from app.db.models.common import (
     CalculationType,
-    NetworkChannelRateTreatment,
     NetworkKineticsModelKind,
-    NetworkStateKind,
     RecordReviewStatus,
     SubmissionRecordType,
 )
@@ -21,8 +19,8 @@ from app.db.models.kinetics import (
     KineticsInterpretationAssignment,
     KineticsTunnelingApplication,
 )
+from app.db.models.network_pdep import NetworkSolveTransport
 from app.db.models.species import SpeciesEntry
-from app.db.models.network_pdep import NetworkChannelMicroReaction, NetworkSolveChannelTreatment, NetworkSolveTransport
 from app.services.record_refs import resolve_record_public_refs
 from tests._approval_sources_world import (
     T,
@@ -32,9 +30,9 @@ from tests._approval_sources_world import (
     extra_calculation,
     linked_calculations,
     reaction_world,
+    review_status,
     solve_with_hp_kinetics,
     solve_with_path,
-    review_status,
     sources_of,
 )
 from tests.services.scientific_read._backing import back_with_outputs, log_calculations
@@ -46,10 +44,8 @@ from tests.services.scientific_read._factories import (
     make_kinetics,
     make_literature,
     make_network,
-    make_network_channel,
     make_network_kinetics,
     make_network_solve,
-    make_network_state,
     make_statmech,
     make_thermo_scalar,
     make_transition_state_entry,
