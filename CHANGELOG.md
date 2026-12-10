@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: name and structure search leave out reference-only entries (Unreleased)
+
+- `GET /scientific/species/name-search` and `GET` / `POST /scientific/species/structure-search` leave out species entries that exist only for reference records, under both profiles. The rule is the one species search and browse use: the entry owns thermo, statmech or transport records, none of them scientific, and has no calculation of its own.
+- The wall is part of each route's SQL, so `limit`, `truncated`, `pagination.total`, the review summary, ranking and cursors are those of the listed entries. Name search lists a species when it has a listed entry; a species with entries of both kinds is in both lists.
+- `request.reference_tier` carries the count: `{not_shown, include_with, counted: "entries"}`, zero when nothing was left out. Name search counts the reference-only entries of every species its query matches, not only the page.
+- With `include_reference=true`, name search adds `reference_entries` (each item with `tier: "reference"`) and `reference_truncated`. The list is not paged: it takes the same `limit`. Structure search adds `reference_entries` and `reference_pagination`, paged by `reference_offset`, `reference_limit` and `reference_cursor`, which POST now accepts in the query string. Without the switch none of these keys is present.
+- An entry with no product records is unchanged: it stays listed and is not counted.
+- No migration and no new environment variable.
+
 ## Backend: database connections run without JIT compilation (Unreleased)
 
 - Every application database connection starts with PostgreSQL JIT off. The licence walk on product, calculation, geometry and conformer reads was JIT-compiled on every request, adding about three seconds to each read on a small server for a statement that runs in milliseconds.
