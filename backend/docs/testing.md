@@ -277,6 +277,11 @@ TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
   (found by asking the route), and a thermo target taken from the entry it is sent for. A detail route that answers 404
   for its first id (a calculation sub-result, say) is asked about up to `--max-probe` other candidate ids; a 404 is
   recorded only when none holds one, and `coverage.md` says so.
+- **Subjects beyond the first page.** Thermo and kinetics the first browse page does not show are found through the
+  analytics lists, and transport through its search with `include_reference=true`, whose reference-tier records sit
+  under their own keys. A route that cannot be filled says why: a network solve that states no determination is
+  skipped for that, a comparison of relative energies is skipped when the instance states no second protocol, and the
+  name search is queried with a discovered name, label or formula.
 - **Etiquette.** Requests are sequential, with a pause between them and a timeout per request. POSTs are spaced by at
   least `--post-delay` (default 2.1 s), because select, manifest, evaluate and export POSTs share the key's write
   budget of 30 per minute: a run uses that budget for its duration, so do not run it with a key that is needed for
