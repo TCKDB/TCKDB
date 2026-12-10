@@ -86,7 +86,7 @@ def committed(scratch_engine):
         )
         session.flush()
         set_review(session, world, solve, S.approved)
-        # A reported solve has no calculations and cannot be approved: it is read where unreviewed records are.
+        # A reported solve has no calculations: its basis is reference tier, so a selection never considers it.
         reported = add_solve(
             session,
             world,
@@ -111,7 +111,7 @@ def committed(scratch_engine):
 
 
 def question(refs, floor: str | None = "approved"):
-    """The selection request; at the approved floor the unreviewed reported solve is not a candidate."""
+    """The selection request; the reported solve is reference tier and is never a candidate, at any floor."""
     return {
         **({"min_review_status": floor} if floor else {}),
         "scope": "single_channel",

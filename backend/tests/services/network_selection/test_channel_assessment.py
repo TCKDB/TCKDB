@@ -405,4 +405,4 @@ def test_a_reported_solve_is_never_assessed(db_session, world):
     result = assess(db_session, channel_request(world))
     assert result.determination_assessments == ()
     assert result.reference_not_shown == 1
-    assert solve.state_energies == [] and solve.channel_barriers == [] and solve.source_calculations == []
+    assert solve.public_ref not in repr(result)
