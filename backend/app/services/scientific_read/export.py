@@ -1303,7 +1303,7 @@ def _only_reference_gap(kind: str, ref: str, left_out: ReferenceTally, *, can_na
         if can_name
         else "This export never includes a reference-tier record."
     )
-    return ExportGap(kind=kind, ref=ref, detail=detail, reason_code=REASON_ONLY_REFERENCE_TIER)
+    return ExportGap(kind, ref, detail, REASON_ONLY_REFERENCE_TIER)
 
 
 def _build_species_record(
@@ -1596,7 +1596,7 @@ def resolve_single_records(
     kinetics_refs: list[str] | None = None,
     include_transport: bool = True,
     left_out_thermo_refs: Collection[str] = (),
-    reference_refs: Collection[str] = (),
+    reference_subjects: Mapping[str, tuple[str, int]] | None = None,
 ) -> None:
     """Reduce a record set to at most one thermo, transport and kinetics record per subject, WITHOUT picking.
 
@@ -1609,8 +1609,9 @@ def resolve_single_records(
     ``left_out_thermo_refs`` are thermo records already removed from the set. They are not candidates, and naming one
     is not an unmatched ref.
 
-    ``reference_refs`` are the named refs that are reference-tier records (admitted by the caller). One of them that is
-    still not a candidate fell below the review floor, which applies to it like any record; the refusal says so.
+    ``reference_subjects`` maps each named reference-tier ref (admitted by the caller) to its subject. One of them whose
+    subject is in the set and that is still not a candidate fell below the review floor, which applies to it like any
+    record; the refusal says so.
 
     ``include_transport=False`` leaves transport out entirely: the transport file is not written, so transport
     candidates are neither resolved nor can they make the export refuse (and named transport refs are not checked).
@@ -1673,7 +1674,12 @@ def resolve_single_records(
     )
     floor_context: dict = {}
     floor = record_set.min_review_status
-    if floor is not None and any(ref in set(reference_refs) for _, ref in unmatched):
+    in_set = {("species_entry", sr.species_entry.id) for sr in record_set.species_records} | {
+        ("reaction_entry", rr.reaction_entry.id) for rr in record_set.reaction_records
+    }
+    if floor is not None and any(
+        (subject := (reference_subjects or {}).get(ref)) is not None and subject in in_set for _, ref in unmatched
+    ):
         floor_context["min_review_status"] = floor.value
         unmatched_sentence += (
             f"A named reference-tier record is a candidate only if its status passes min_review_status "
@@ -1711,6 +1717,8 @@ class NamedReferenceRecords:
     ids: Mapping[SubmissionRecordType, frozenset[int]]
     #: ``{"record_kind", "ref"}`` of each, sorted.
     refs: list[dict]
+    #: Each one's ref -> (``"species_entry"`` or ``"reaction_entry"``, that subject's id).
+    subjects: Mapping[str, tuple[str, int]] = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         return bool(self.refs)
@@ -1742,7 +1750,13 @@ def named_reference_records(
         wanted = set(named[kind])
         if wanted:
             parts.append(
-                select(literal(kind).label("kind"), model.id, model.public_ref, RecordReview.evidence_basis)
+                select(
+                    literal(kind).label("kind"),
+                    model.id,
+                    model.public_ref,
+                    RecordReview.evidence_basis,
+                    (Kinetics.reaction_entry_id if model is Kinetics else model.species_entry_id).label("subject_id"),
+                )
                 .select_from(model)
                 .outerjoin(
                     RecordReview, (RecordReview.record_type == record_type) & (RecordReview.record_id == model.id)
@@ -1751,15 +1765,22 @@ def named_reference_records(
             )
     ids: dict[SubmissionRecordType, frozenset[int]] = {}
     refs: list[dict] = []
+    subjects: dict[str, tuple[str, int]] = {}
     if parts:
         rows = session.execute(parts[0] if len(parts) == 1 else union_all(*parts)).all()
         record_types = {kind: record_type for kind, _model, record_type in _NAMEABLE}
         for kind in named:
-            reference = [(record_id, ref) for k, record_id, ref, basis in rows if k == kind and is_reference_tier(basis)]
+            reference = [
+                (record_id, ref, subject_id)
+                for k, record_id, ref, basis, subject_id in rows
+                if k == kind and is_reference_tier(basis)
+            ]
             if reference:
-                ids[record_types[kind]] = frozenset(record_id for record_id, _ in reference)
-                refs += [{"record_kind": kind, "ref": ref} for _, ref in sorted(reference, key=lambda r: r[1])]
-    return NamedReferenceRecords(ids, refs)
+                ids[record_types[kind]] = frozenset(record_id for record_id, _, _ in reference)
+                refs += [{"record_kind": kind, "ref": ref} for _, ref, _ in sorted(reference, key=lambda r: r[1])]
+                subject_kind = "reaction_entry" if kind == "kinetics" else "species_entry"
+                subjects.update({ref: (subject_kind, subject_id) for _, ref, subject_id in reference})
+    return NamedReferenceRecords(ids, refs, subjects)
 
 
 def _selected_by_type(record_set: ExportRecordSet) -> dict[SubmissionRecordType, list]:

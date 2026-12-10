@@ -1456,8 +1456,8 @@ CATALOGUE: tuple[ApiCode, ...] = (
                 "out because they do not state the equilibrium ensemble with a formation enthalpy reference, and that "
                 "no lower min_review_status would give an exportable record. "
                 "context.species_with_only_reference_thermo counts the species whose every qualifying thermo "
-                "record is reference tier, which an export leaves out unless it is named and include_reference "
-                "is set; no lower min_review_status gives them a record."
+                "record is reference tier, whatever the review floor, which an export leaves out unless it is named, "
+                "include_reference is set and min_review_status admits it."
             )),
     ApiCode("export_ref_reference_tier", 422, Surface.coded_exception,
             "backend/app/api/routes/scientific/export.py",

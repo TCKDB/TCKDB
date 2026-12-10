@@ -315,3 +315,36 @@ def test_the_switch_does_not_bypass_the_review_floor(client, world, fmt):
     assert payload["context"]["min_review_status"] == "approved"
     assert "min_review_status" in payload["detail"]
     assert re.search(r"reference", payload["detail"])
+
+
+@FORMATS
+def test_a_named_reference_record_outside_the_seed_does_not_blame_the_floor(client, world, fmt):
+    body = {"seed": world.r1_seed(), **LOW, "thermo_refs": [world.refs["thermo_c_ref"]]}
+
+    response = post(client, fmt, body, include_reference="true")
+
+    assert response.status_code == 422, response.text
+    payload = response.json()
+    assert payload["code"] == "export_ref_unmatched"
+    assert "min_review_status" not in payload["context"]
+    assert "min_review_status" not in payload["detail"]
+
+
+@FORMATS
+def test_no_species_refusal_counts_reference_only_species_under_the_default_floor(client, world, fmt):
+    response = post(client, fmt, {"seed": world.r2_seed()})
+
+    assert response.status_code == 422, response.text
+    payload = response.json()
+    assert payload["code"] == "export_no_species_entry"
+    assert payload["context"]["species_with_only_reference_thermo"] == 2
+    assert "include_reference=true" in payload["detail"]
+
+
+def test_chemkin_header_counts_a_marked_species_line_when_only_a_thermo_is_named(client, world):
+    body = {"seed": world.r1_seed(), **LOW, "thermo_refs": [world.refs["thermo_a_ref"]]}
+
+    chem = package(post(client, "chemkin", body, include_reference="true"))["chem.inp"]
+
+    assert sum("tier=reference" in line for line in chem.splitlines() if "ref=" in line) == 1
+    assert "! This file holds 1 reference-tier record " in chem

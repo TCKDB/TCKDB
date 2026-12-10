@@ -365,6 +365,7 @@ def _build_chem_inp(
     marked = 0
     for sr in species.species:
         reference = species.thermo[sr.species_entry.id].reference
+        marked += reference is not None
         lines.append(
             f"{species.names[sr.species_entry.id]}   ! {_species_structure_comment(sr)} "
             f"ref={sr.species.public_ref}{reference_marker(reference)}"

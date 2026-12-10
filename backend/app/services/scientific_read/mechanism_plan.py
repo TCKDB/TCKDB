@@ -188,7 +188,7 @@ def refuse_export_without_species(
     floor: str | None = None,
     below_floor: Callable[[], int] | None = None,
     not_exportable: Callable[[], int] | None = None,
-    only_reference: int = 0,
+    only_reference: Callable[[], int] | None = None,
 ) -> None:
     """Refuse a file that would hold no species entry, which its format cannot load.
 
@@ -198,8 +198,9 @@ def refuse_export_without_species(
     ``not_exportable`` counts the species whose thermo records were all left out as not describing the equilibrium
     ensemble with a stated enthalpy reference, and that no lower floor would give a record; like ``below_floor`` it is
     called only on a refusal, and the refusal then says so.
-    ``only_reference`` counts the species whose every qualifying thermo record is reference tier and so left out; no
-    lower floor gives them one, and the refusal says so.
+    ``only_reference`` counts the species whose every qualifying thermo record is reference tier, whatever the floor,
+    and so left out; like the others it is called only on a refusal, and the refusal then says so. A reference-tier
+    record is included only when it is named, ``include_reference`` is set and the floor lets it in.
 
     :raises CodedValueError: ``export_no_species_entry`` (422).
     """
@@ -207,9 +208,11 @@ def refuse_export_without_species(
         return
     hidden = below_floor() if floor is not None and below_floor is not None else 0
     left_out = not_exportable() if not_exportable is not None else 0
+    only_reference = only_reference() if only_reference is not None else 0
     reference_sentence = (
         f" {only_reference} {'has' if only_reference == 1 else 'have'} only reference-tier thermo records, which an "
-        "export leaves out unless they are named in thermo_refs and the request is sent with include_reference=true."
+        "export leaves out unless they are named in thermo_refs and the request is sent with include_reference=true "
+        "and a min_review_status that admits them."
         if only_reference
         else ""
     )

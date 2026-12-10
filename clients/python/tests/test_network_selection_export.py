@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 from conftest import make_client
-from tckdb_client import NetworkSelectedKineticsExport, NetworkSelectedKineticsExportRequest, TCKDBClient
+from tckdb_client import NetworkSelectedKineticsExport, TCKDBClient
 from tckdb_client.errors import TCKDBHTTPError
 
 NETWORK = "net_abc123def456"
@@ -135,9 +135,10 @@ def test_the_signature_names_the_choice_and_no_rule_or_id_parameter():
     assert "format" in NetworkSelectedKineticsExport.__annotations__
 
 
-def test_the_retired_include_reported_switch_is_not_a_parameter():
-    params = set(inspect.signature(TCKDBClient.export_selected_network_kinetics).parameters)
-    assert "include_reported" not in params
-    assert "include_reported" not in NetworkSelectedKineticsExport.__annotations__
-    assert "include_reported" not in NetworkSelectedKineticsExportRequest.__annotations__
-    assert "reference_tier" in NetworkSelectedKineticsExport.__annotations__
+def test_include_reported_is_forwarded_only_when_given():
+    seen, handler = _recorder()
+    with _client(handler) as client:
+        client.export_selected_network_kinetics(NETWORK, **CHOICE, format="chemkin", include_reported=True)
+        client.export_selected_network_kinetics(NETWORK, **CHOICE, include_reported=None)
+    assert json.loads(seen[0].content)["include_reported"] is True
+    assert "include_reported" not in json.loads(seen[1].content)

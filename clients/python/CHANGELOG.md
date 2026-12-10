@@ -2,7 +2,7 @@
 
 ## 0.257.0
 
-`RejectionCode` gains `EXPORT_REF_REFERENCE_TIER`. `export_selected_network_kinetics` no longer takes `include_reported` (the server refuses the key) and `NetworkSelectedKineticsExport` gains `reference_tier`. `NetworkSelectedKineticsExportRequest` has no `include_reported`.
+`RejectionCode` gains `EXPORT_REF_REFERENCE_TIER`. No client behaviour changed.
 
 ## 0.256.0
 

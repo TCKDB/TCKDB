@@ -24,7 +24,7 @@ species/reaction) take the records the request names or refuse (``export_selecti
   and geometry per level, and one electronic forward barrier per entry and
   level.
 
-A reference-tier record (values with no calculation output files behind them) is never exported by default: every
+A reference-tier record (values not backed by calculations with output files) is never exported by default: every
 export leaves them out and counts them under ``reference_tier``. Only a CHEMKIN or Cantera export can include one, and
 only one it is told to by name.
 
@@ -43,7 +43,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 from tckdb_schemas.coded_error import CodedValidationError
 
@@ -63,7 +63,6 @@ from app.services.scientific_read.chemkin_serialize import (
     serialize_chemkin,
 )
 from app.services.scientific_read.export import (
-    REASON_ONLY_REFERENCE_TIER,
     ExportRecordSet,
     SeedSelection,
     build_export_record_set,
@@ -347,8 +346,8 @@ def mechanism_export(
         floor = body.min_review_status
         raise CodedValueError(
             CODE_EXPORT_REF_REFERENCE_TIER,
-            f"{len(named.refs)} named record(s) are reference tier: values with no calculation output files behind "
-            "them, which an export leaves out. To include them, name them and send the request with "
+            f"{len(named.refs)} named record(s) are reference tier: values not backed by calculations with output "
+            "files, which an export leaves out. To include them, name them and send the request with "
             f"{INCLUDE_WITH}; the review floor still applies to them, and a reference-tier record is never approved.",
             context={
                 "reference_refs": named.refs,
@@ -379,7 +378,7 @@ def mechanism_export(
         kinetics_refs=body.kinetics_refs,
         include_transport=body.include_transport,
         left_out_thermo_refs=left_out.thermo_refs,
-        reference_refs=[r["ref"] for r in named.refs],
+        reference_subjects=named.subjects,
     )
     if named:
         mark_reference_records(session, record_set)
@@ -393,23 +392,27 @@ def mechanism_export(
     refuse_export_without_reaction_line(result)
 
     floor = body.min_review_status
-    exportable_below_floor: set[int] | None = None
+    holdable: dict[bool, set[int]] = {}
 
-    def species_exportable_below_floor() -> set[int]:
-        """Selected species with no thermo in the set that have a record the file could hold, below the floor."""
-        nonlocal exportable_below_floor
-        if exportable_below_floor is None:
+    def species_with_holdable_thermo(*, scientific: bool) -> set[int]:
+        """Selected species with no thermo in the set that have a record the file could hold, whatever the floor.
+
+        ``scientific`` picks records with a scientific basis; otherwise the reference-tier ones (a missing review row
+        included).
+        """
+        if scientific not in holdable:
             without = [r.species_entry.id for r in record_set.species_records if not r.thermos]
-            exportable_below_floor = (
+            basis = scientific_basis_clause(RecordReview)
+            holdable[scientific] = (
                 set(
                     session.scalars(
                         select(Thermo.species_entry_id)
-                        .join(
+                        .outerjoin(
                             RecordReview,
                             (RecordReview.record_type == SubmissionRecordType.thermo) & (RecordReview.record_id == Thermo.id),
                         )
                         .where(
-                            scientific_basis_clause(RecordReview),
+                            basis if scientific else or_(RecordReview.evidence_basis.is_(None), ~basis),
                             Thermo.species_entry_id.in_(without),
                             Thermo.thermodynamic_target_kind == ThermoTargetKind.equilibrium_ensemble,
                             Thermo.enthalpy_reference_kind == EnthalpyReferenceKind.formation_298k,
@@ -420,25 +423,27 @@ def mechanism_export(
                 if without
                 else set()
             )
-        return exportable_below_floor
+        return holdable[scientific]
 
     def below_floor() -> int:
         """Selected species with a record the file could hold, none of it at or above the floor."""
-        return len(species_exportable_below_floor())
+        return len(species_with_holdable_thermo(scientific=True))
 
     def not_exportable() -> int:
         """Selected species whose thermo records the file cannot hold, and that no lower floor would give one."""
         emptied = left_out.emptied_species_entry_ids
-        return len(emptied - species_exportable_below_floor()) if floor is not None else len(emptied)
+        return len(emptied - species_with_holdable_thermo(scientific=True)) if floor is not None else len(emptied)
+
+    def only_reference() -> int:
+        """Selected species whose every thermo record the file could hold is reference tier, whatever the floor."""
+        return len(species_with_holdable_thermo(scientific=False) - species_with_holdable_thermo(scientific=True))
 
     refuse_export_without_species(
         result,
         floor=floor.value if floor is not None else None,
         below_floor=below_floor,
         not_exportable=not_exportable,
-        only_reference=len(
-            {g.ref for g in record_set.gaps if g.kind == "thermo" and g.reason_code == REASON_ONLY_REFERENCE_TIER}
-        ),
+        only_reference=only_reference,
     )
     return record_set, result
 

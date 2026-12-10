@@ -70,8 +70,8 @@ def reference_text(count: int) -> list[str]:
     if not count:
         return []
     return [
-        f"This file holds {count} reference-tier record{'s' if count != 1 else ''} (no calculation output files "
-        "behind them); each is marked on its own comment line."
+        f"This file holds {count} reference-tier record{'s' if count != 1 else ''} (not backed by calculations "
+        "with output files); each is marked on its own comment line."
     ]
 
 
