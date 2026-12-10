@@ -14,6 +14,7 @@ import ast
 import fnmatch
 import importlib.util
 import io
+import itertools
 import json
 import math
 import sys
@@ -99,6 +100,14 @@ def mkref(prefix: str, seed: str = "a") -> str:
 
 
 @dataclass
+class Raw:
+    """A non-JSON answer."""
+
+    content: bytes
+    content_type: str
+
+
+@dataclass
 class Call:
     method: str
     path: str
@@ -119,7 +128,10 @@ class StubClient:
         request = httpx.Request(method, "http://stub" + path)
         for (verb, pattern), answer in self.routes:
             if verb == method and fnmatch.fnmatchcase(path, pattern):
-                return httpx.Response(200, json=answer(params, json) if callable(answer) else answer, request=request)
+                answer = answer(params, json) if callable(answer) else answer
+                if isinstance(answer, Raw):
+                    return httpx.Response(200, content=answer.content, headers={"content-type": answer.content_type}, request=request)
+                return httpx.Response(200, json=answer, request=request)
         return httpx.Response(404, json={"code": "resource_not_found", "detail": "none", "context": {}}, request=request)
 
     def posts(self, suffix: str) -> list[Call]:
@@ -132,6 +144,7 @@ class StubClient:
 def run_stub(routes: dict, out_dir, **kwargs):
     stub = StubClient(routes)
     module = load_script()
+    kwargs.setdefault("post_delay", 0)
     result = module.run_gallery(stub, out_dir, openapi=golden_openapi(), delay=0, sleep=lambda _s: None, **kwargs)
     return stub, module, result
 
@@ -680,6 +693,156 @@ def test_calculation_sub_results_are_asked_of_a_calculation_that_holds_one(galle
     assert "ids probed: none holds one" in gallery["coverage_md"]
     for name in holds:
         assert not any(c["path"].endswith("/" + name) and c["path"].startswith("/api/v1/calculations") for c in gallery["examples"]["coverage"])
+
+
+RELATIVE = f"{SCI}/species-entries/{{species_entry_ref}}/conformers/relative-energies"
+NETWORK_MANIFEST = f"{SCI}/networks/{{network_ref}}/kinetics/select/manifest"
+
+
+def discovery_post_world() -> dict:
+    """An instance in which both discovery POSTs (the relative-energies probe, the network selection manifest) are reachable."""
+    fit = {"network_kinetics_ref": mkref("nkin"), **FIT}
+    world = network_world([FIT])
+    world.update(
+        {
+            ("GET", f"{SCI}/conformers/search"): {
+                "records": [
+                    {
+                        "conformer_group": {"conformer_group_ref": mkref("cg")},
+                        "species": {"species_entry_ref": SPE_A},
+                        "evidence_summary": {"levels_of_theory": {"sp": [{"level_of_theory_ref": mkref("lot")}]}},
+                    }
+                ]
+            },
+            ("GET", f"{SCI}/network-solves/search"): {"records": [{"network_solve": {"network_solve_ref": mkref("nsolve")}}]},
+            ("GET", f"{SCI}/network-solves/*"): {
+                "record": {
+                    "network_solve": {
+                        "determinations": [{"channel_key": "assoc", "observable": "product_resolved_coefficient"}],
+                        "target": {"partition": {"retained": ["h"]}},
+                    },
+                    "bath_gas": [{"species_entry_ref": SPE_B}],
+                    "kinetics": [fit],
+                }
+            },
+            ("POST", f"{SCI}/species-entries/*/conformers/relative-energies"): {"outcome": "reference_unavailable"},
+            ("POST", NETWORK_MANIFEST.replace("{network_ref}", "*")): {},
+        }
+    )
+    return world
+
+
+@pytest.mark.parametrize(
+    "template, suffix",
+    [(RELATIVE, "/conformers/relative-energies"), (NETWORK_MANIFEST, "/kinetics/select/manifest")],
+)
+def test_a_discovery_post_outside_the_read_only_set_is_never_sent(tmp_path, template, suffix):
+    """Kills: the two POSTs the script sends from discovery checking only that the route exists."""
+    control = StubClient(discovery_post_world())
+    load_script().run_gallery(control, tmp_path / "control", openapi=golden_openapi(), delay=0, post_delay=0, sleep=lambda _s: None)
+    assert [c for c in control.posts(suffix) if "/networks/" in c.path or "/relative-energies" in c.path], "the world reaches it"
+
+    module = load_script()
+    module.READ_ONLY_POSTS = module.READ_ONLY_POSTS - {template}
+    stub = StubClient(discovery_post_world())
+    module.run_gallery(stub, tmp_path / "mutated", openapi=golden_openapi(), delay=0, post_delay=0, sleep=lambda _s: None)
+    sent = [c.path for c in stub.calls if c.method == "POST" and c.path.endswith(suffix)]
+    network_manifest = [p for p in sent if "/networks/" in p] if "networks" in template else sent
+    assert not network_manifest, network_manifest
+
+
+KEY = 'k3y"echo-this'
+
+
+def echo_world() -> dict:
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("member.txt", f"inside the zip {KEY}")
+    return {
+        ("GET", f"{SCI}/reactions/browse"): {"records": [], "echo": KEY},
+        ("GET", f"{SCI}/methods"): Raw(f"a text export that echoes {KEY}".encode(), "text/plain"),
+        ("GET", f"{SCI}/basis-sets"): Raw(archive.getvalue(), "application/zip"),
+    }
+
+
+def everything_written(out: Path) -> str:
+    return "\n".join(p.read_bytes().decode("utf-8", errors="replace") for p in sorted(out.rglob("*")) if p.is_file())
+
+
+def test_the_key_is_redacted_from_a_json_body_a_text_export_and_a_zip_member(tmp_path):
+    """Kills: the key reaching examples.json, coverage.md or files/ when the instance echoes it."""
+    escaped = json.dumps(KEY)[1:-1]
+    _, _, _ = run_stub(echo_world(), tmp_path / "plain")
+    leaked = everything_written(tmp_path / "plain")
+    # Without redaction the echo is everywhere: the check can fail.
+    assert KEY in leaked and escaped in leaked
+    assert len(list((tmp_path / "plain" / "files").rglob("*.*"))) >= 2
+
+    _, _, _ = run_stub(echo_world(), tmp_path / "safe", secret=KEY)
+    out = tmp_path / "safe"
+    for name in ("examples.json", "coverage.md"):
+        assert KEY not in (out / name).read_text() and escaped not in (out / name).read_text()
+    files = [p for p in (out / "files").rglob("*") if p.is_file()]
+    assert len(files) >= 2
+    for path in files:
+        assert KEY.encode() not in path.read_bytes() and escaped.encode() not in path.read_bytes(), path
+    assert "<redacted>" in everything_written(out)
+
+
+@pytest.mark.parametrize("bad", ["../x", "a/../b", "a//b", "./a", "/abs", "a/.", "..", ""])
+def test_an_unsafe_release_artifact_path_is_skipped_not_requested(tmp_path, bad):
+    """Kills: a crafted manifest making the artifact route resolve ``..`` to another path."""
+    release = mkref("rel")
+
+    def world(path):
+        return {
+            ("GET", f"{SCI}/releases"): {"records": [{"release_ref": release}]},
+            ("GET", f"{SCI}/releases/*/manifest"): {"files": [{"path": path}]},
+        }
+
+    safe, _, _ = run_stub(world("files/a.json"), tmp_path / "safe")
+    assert [c for c in safe.gets("files/a.json") if "/releases/" in c.path], "a plain path is requested"
+
+    stub, _, result = run_stub(world(bad), tmp_path / "bad")
+    assert not [c for c in stub.calls if "/releases/" in c.path and "/artifacts/" in c.path]
+    entry = next(c for c in result.coverage if c["path"].endswith("/artifacts/{artifact_path}"))
+    assert entry["reason_code"] == "unsafe_artifact_path"
+    assert "artifacts/{artifact_path}" in (tmp_path / "bad" / "coverage.md").read_text()
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class TimedStub(StubClient):
+    def __init__(self, routes, clock: Clock):
+        super().__init__(routes)
+        self.clock = clock
+        self.times: list[tuple[str, float]] = []
+
+    def request(self, method, url, **kwargs):
+        self.times.append((method, self.clock.now))
+        return super().request(method, url, **kwargs)
+
+
+def test_posts_are_spaced_by_the_post_delay_and_gets_are_not(tmp_path):
+    """Kills: a run that sends its select, manifest and export POSTs faster than the write rate limit allows."""
+    clock = Clock()
+    stub = TimedStub(discovery_post_world(), clock)
+    load_script().run_gallery(
+        stub, tmp_path, openapi=golden_openapi(), delay=0.25, post_delay=2.1, sleep=clock.sleep, clock=lambda: clock.now
+    )
+    posts = [t for method, t in stub.times if method == "POST"]
+    assert len(posts) >= 5
+    assert all(b - a >= 2.1 - 1e-9 for a, b in itertools.pairwise(posts))
+    gets = [t for method, t in stub.times if method == "GET"]
+    assert any(b - a < 2.1 for a, b in itertools.pairwise(gets)), "GETs keep the short delay"
+    # About 30 a minute at most: the run's POSTs fit the app's write bucket.
+    assert (len(posts) - 1) * 60 / (posts[-1] - posts[0]) <= 30
 
 
 # ---------------------------------------------------------------------------

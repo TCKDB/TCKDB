@@ -516,20 +516,39 @@ def encode_params(params: dict | None) -> dict | None:
 
 
 class Runner:
-    """The one place a request leaves the script: sequential, with a pause, a timeout and a bounded 429 retry."""
+    """The one place a request leaves the script: sequential, with a pause, a timeout and a bounded 429 retry.
 
-    def __init__(self, client: Any, *, delay: float, timeout: float, sleep: Callable[[float], None]):
+    POSTs are also spaced by ``post_delay``, so a run stays inside the write rate limit of the key.
+    """
+
+    def __init__(
+        self,
+        client: Any,
+        *,
+        delay: float,
+        timeout: float,
+        sleep: Callable[[float], None],
+        post_delay: float = 0.0,
+        clock: Callable[[], float] = time.monotonic,
+    ):
         self.client = client
         self.delay = delay
+        self.post_delay = post_delay
         self.timeout = timeout
         self.sleep = sleep
+        self.clock = clock
         self.count = 0
+        self.last_post: float | None = None
 
     def call(self, method: str, url: str, *, params: dict | None = None, body: Any = None) -> Reply:
         retries = 0
         while True:
             if self.count and self.delay:
                 self.sleep(self.delay)
+            if method == "POST" and self.post_delay:
+                if self.last_post is not None and self.post_delay > self.clock() - self.last_post:
+                    self.sleep(self.post_delay - (self.clock() - self.last_post))
+                self.last_post = self.clock()
             self.count += 1
             try:
                 response = self.client.request(method, url, params=encode_params(params), json=body, timeout=self.timeout)
@@ -852,6 +871,11 @@ class Context:
         path = find_first(manifest, ("path",)) if manifest else None
         self.release_artifact_path = path if isinstance(path, str) else None
 
+    @staticmethod
+    def unsafe_artifact_path(path: str) -> bool:
+        """A path with an empty, ``.`` or ``..`` segment, or a leading ``/``, could resolve to another route."""
+        return path.startswith("/") or any(part in {"", ".", ".."} for part in path.split("/"))
+
     def _catalogue(self) -> None:
         for path, attr in ((f"{SCI}/methods", "method_handle"), (f"{SCI}/basis-sets", "basis_handle")):
             body = self.get(path)
@@ -911,6 +935,11 @@ class Context:
 
     RELATIVE_ENERGIES = f"{SCI}/species-entries/{{species_entry_ref}}/conformers/relative-energies"
 
+    def sendable(self, method: str, template: str) -> bool:
+        """Whether a route is in the document and classed a read, which every POST the script sends must be."""
+        route = self.routes.get((method, template))
+        return route is not None and route.kind == "read"
+
     def _relative_energies(self) -> None:
         """Find a conformer group and a level at which it has an energy, by asking the relative-energies route.
 
@@ -918,7 +947,7 @@ class Context:
         the route answers with a reference value is kept. When none does, the first candidate stands, so the example
         shows what a user gets from this instance.
         """
-        if ("POST", self.RELATIVE_ENERGIES) not in self.routes or ("GET", f"{SCI}/conformers/search") not in self.routes:
+        if not self.sendable("POST", self.RELATIVE_ENERGIES) or ("GET", f"{SCI}/conformers/search") not in self.routes:
             return
         search = self.routes[("GET", f"{SCI}/conformers/search")]
         rows: list = []
@@ -1006,9 +1035,11 @@ class Context:
                 return self.sha256
             raise Skip("no_subject", "calculation_with_artifacts")
         if name == "artifact_path":
-            if self.release_artifact_path:
-                return self.release_artifact_path
-            raise Skip("no_subject", "release")
+            if self.release_artifact_path is None:
+                raise Skip("no_subject", "release")
+            if self.unsafe_artifact_path(self.release_artifact_path):
+                raise Skip("unsafe_artifact_path", None, "the release manifest names an artifact path with an empty, '.' or '..' segment or a leading '/'")
+            return self.release_artifact_path
         if name in {"method_handle", "basis_set_handle"}:
             handle = self.method_handle if name == "method_handle" else self.basis_handle
             if handle:
@@ -1233,6 +1264,8 @@ def export_selected_body(ctx: Context, runner_call: Callable[..., Reply], profil
     network = ctx.ref("network")
     if not network:
         raise Skip("no_subject", "network")
+    if not ctx.sendable("POST", f"{SCI}/networks/{{network_ref}}/kinetics/select/manifest"):
+        raise Skip("unfillable_body", None, "the selection manifest route is not classed as a read")
     body = network_body(ctx)
     key = (network, profile or "exploratory")
     if key not in ctx.manifests:
@@ -1280,6 +1313,11 @@ class GalleryResult:
     subjects: dict
     meta: dict
     out_dir: Path
+
+
+def redaction_forms(secret: str | None) -> list[str]:
+    """The key as written raw and as escaped inside a JSON string."""
+    return [secret, json.dumps(secret)[1:-1]] if secret else []
 
 
 def slugify(text: str) -> str:
@@ -1526,8 +1564,8 @@ class Gallery:
         if self.files_dir.resolve() not in target.parents:
             return
         target.parent.mkdir(parents=True, exist_ok=True)
-        if self.secret:
-            data = data.replace(self.secret.encode(), b"<redacted>")
+        for form in redaction_forms(self.secret):
+            data = data.replace(form.encode(), b"<redacted>")
         target.write_bytes(data)
 
     def unzip(self, content: bytes, slug: str) -> list[str]:
@@ -1833,16 +1871,18 @@ def run_gallery(
     openapi_source: str = "instance",
     base_url: str = "",
     delay: float = 0.25,
+    post_delay: float = 2.1,
     timeout: float = 30.0,
     max_probe: int = 10,
     sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
     now: Callable[[], datetime] | None = None,
     secret: str | None = None,
 ) -> GalleryResult:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(out / "files", ignore_errors=True)
-    runner = Runner(client, delay=delay, timeout=timeout, sleep=sleep)
+    runner = Runner(client, delay=delay, timeout=timeout, sleep=sleep, post_delay=post_delay, clock=clock)
     routes = list_routes(openapi)
     ctx = Context(runner, routes, max_probe, openapi)
     status = runner.call("GET", f"{API}/status")
@@ -1912,8 +1952,8 @@ def run_gallery(
         sum(1 for r in routes if r.kind == "write"),
         sum(1 for r in routes if r.kind == "excluded"),
     )
-    if secret:
-        text, markdown = text.replace(secret, "<redacted>"), markdown.replace(secret, "<redacted>")
+    for form in redaction_forms(secret):
+        text, markdown = text.replace(form, "<redacted>"), markdown.replace(form, "<redacted>")
     (out / "examples.json").write_text(text)
     (out / "coverage.md").write_text(markdown)
     return GalleryResult(gallery.examples, coverage, subjects, meta, out)
@@ -1952,6 +1992,7 @@ def main(argv: list[str] | None = None, *, client: Any = None) -> int:
     parser.add_argument("--openapi-file", help="used when the instance does not serve /openapi.json")
     parser.add_argument("--delay", type=float, default=0.25, help="seconds between requests")
     parser.add_argument("--timeout", type=float, default=30.0, help="seconds before a request is recorded as a timeout")
+    parser.add_argument("--post-delay", type=float, default=2.1, help="minimum seconds between POSTs (the write rate limit)")
     parser.add_argument("--max-probe", type=int, default=10, help="candidates probed per kind of subject")
     args = parser.parse_args(argv)
 
@@ -1974,6 +2015,7 @@ def main(argv: list[str] | None = None, *, client: Any = None) -> int:
             openapi_source=source,
             base_url=args.base_url,
             delay=args.delay,
+            post_delay=args.post_delay,
             timeout=args.timeout,
             max_probe=args.max_probe,
             secret=key,

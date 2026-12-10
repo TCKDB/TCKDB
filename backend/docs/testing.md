@@ -259,7 +259,7 @@ solve, a calculation with artifacts, and so on. A kind of subject the instance d
 ```bash
 TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
     --base-url https://tckdb.example.org --out gallery/ \
-    [--openapi-file backend/tests/api/golden/openapi.json] [--delay 0.25] [--timeout 30] [--max-probe 10]
+    [--openapi-file backend/tests/api/golden/openapi.json] [--delay 0.25] [--post-delay 2.1] [--timeout 30] [--max-probe 10]
 ```
 
 - **HTTP only.** It uses the standard library and httpx, so it can run from outside the instance or inside the API
@@ -270,18 +270,23 @@ TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
   energies, evaluate, export). Every other POST, and every PATCH, PUT and DELETE, is counted in `coverage.md` and never
   sent. A test requires every scientific POST of the app's OpenAPI document to be in exactly one of `READ_ONLY_POSTS`
   and `UNCALLED_SCIENTIFIC_POSTS` (scientific POSTs that write or are never called), so a new one fails the suite until
-  someone classes it.
+  someone classes it. The POSTs the script sends while discovering subjects go through the same classification.
 - **Inputs come from the data.** A request is built from what the instance holds: a kinetics selection inside the
   temperature range the record states, a network evaluation inside the fit's temperature and pressure range (the
   midpoint of T and the geometric mean of P), relative energies at a level where the reference conformer has an energy
   (found by asking the route), and a thermo target taken from the entry it is sent for. A detail route that answers 404
   for its first id (a calculation sub-result, say) is asked about up to `--max-probe` other candidate ids; a 404 is
   recorded only when none holds one, and `coverage.md` says so.
-- **Etiquette.** Requests are sequential, with a pause between them and a timeout per request. A timeout is recorded
-  and the run goes on. A 429 is retried after its `Retry-After`, at most twice. Select, manifest and export POSTs share
-  the write rate limit, so a full run against a small host takes a few minutes.
+- **Etiquette.** Requests are sequential, with a pause between them and a timeout per request. POSTs are spaced by at
+  least `--post-delay` (default 2.1 s), because select, manifest, evaluate and export POSTs share the key's write
+  budget of 30 per minute: a run uses that budget for its duration, so do not run it with a key that is needed for
+  other writes. A timeout is recorded and the run goes on. A 429 is retried after its `Retry-After`, at most twice. A
+  full run takes a few minutes.
 - **No OpenAPI route.** A hosted instance serves `/openapi.json` only when `EXPOSE_API_REFERENCE` is true; otherwise pass
   `--openapi-file` (the golden document of the deployed commit).
+- **Key and paths.** The key is replaced by `<redacted>` in every output file, including text exports and zip members.
+  A release artifact path with an empty, `.` or `..` segment, or a leading `/`, is never requested and is listed in
+  `coverage.md`.
 - **Output.** `examples.json` holds the metadata, the subjects found and six sections (browse and search, record reads,
   selections, exports, releases, refusals). JSON bodies keep their shape with every array cut to three items and the
   original length noted under `truncated`. NDJSON, CHEMKIN and Cantera bodies are written under `files/`, zips unpacked
