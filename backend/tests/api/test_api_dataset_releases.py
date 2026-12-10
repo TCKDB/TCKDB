@@ -143,7 +143,7 @@ def test_cite_and_reproduce_a_release_end_to_end(
     # Version binding — what a reproducer needs to know.
     versions = manifest["versions"]
     assert versions["alembic_revision"]
-    assert versions["review_policy"] == {"name": "record_review", "version": 1}
+    assert versions["review_policy"] == {"name": "record_review", "version": 2}
     assert versions["recovery_archive"] == {"name": "tckdb.archive", "version": 1}
     assert set(versions) == {
         "alembic_revision",
