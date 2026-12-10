@@ -1,0 +1,246 @@
+"""The rule of what a record rests on: the edge table, its roles, its order and its reads."""
+
+from __future__ import annotations
+
+from sqlalchemy import event
+
+from app.db.models.common import (
+    KineticsCalculationRole,
+    NetworkSolveCalculationRole,
+    StatmechCalculationRole,
+    ThermoCalculationRole,
+    TransportCalculationRole,
+)
+from app.services import review_sources
+from app.services.evidence_basis_recheck import CALCULATION_LINKS
+from app.services.review_sources import (
+    DEPENDENCY_RANK,
+    SOURCE_EDGES,
+    required_source_keys,
+    required_sources,
+    unapproved_required,
+)
+from app.services.trust import evaluator, rubrics
+from tests._approval_sources_world import T, approve, approve_calculations, entry, linked_calculations
+from tests.services.scientific_read._factories import make_thermo_scalar
+
+_KINETICS_ROLES = frozenset({"reactant_energy", "product_energy", "ts_energy", "freq"})
+_NETWORK_ROLES = frozenset({"well_energy", "barrier_energy", "well_freq", "barrier_freq"})
+
+#: ``(product, source, name, role label or None, gating roles or None, class)``.
+EXPECTED = {
+    (T.thermo, T.calculation, "thermo_source_calculation.calculation_id", None, frozenset({"opt", "freq", "sp", "composite"}), "required"),
+    (
+        T.statmech,
+        T.calculation,
+        "statmech_source_calculation.calculation_id",
+        None,
+        frozenset({"opt", "freq", "sp", "scan", "composite"}),
+        "required",
+    ),
+    (T.kinetics, T.calculation, "kinetics_source_calculation.calculation_id", None, _KINETICS_ROLES, "required"),
+    (T.transport, T.calculation, "transport_source_calculation.calculation_id", None, frozenset({"full_transport"}), "required"),
+    (T.network_solve, T.calculation, "network_solve_source_calculation.calculation_id", None, _NETWORK_ROLES, "required"),
+    (T.network_solve, T.calculation, "network_solve_state_energy.source_calculation_id", "state_energy", None, "required"),
+    (T.network_solve, T.calculation, "network_solve_state_energy_source.calculation_id", "state_energy_source", None, "required"),
+    (T.network_solve, T.calculation, "network_solve_channel_barrier.source_calculation_id", "channel_barrier", None, "required"),
+    (T.statmech, T.calculation, "statmech_torsion.source_scan_calculation_id", "torsion_scan", None, "required"),
+    (T.thermo, T.statmech, "thermo.statmech_id", "statmech", None, "required"),
+    (
+        T.kinetics,
+        T.statmech,
+        "kinetics_interpretation_assignment.statmech_id",
+        "interpretation_statmech",
+        None,
+        "required",
+    ),
+    (
+        T.kinetics,
+        T.transition_state_entry,
+        "kinetics_interpretation_assignment.transition_state_entry_id",
+        "interpretation_transition_state",
+        None,
+        "required",
+    ),
+    (
+        T.kinetics,
+        T.transition_state_entry,
+        "kinetics_determination.target_transition_state_entry_id",
+        "determination_transition_state",
+        None,
+        "required",
+    ),
+    (
+        T.kinetics,
+        T.transition_state_entry,
+        "kinetics_tunneling_application.transition_state_entry_id",
+        "tunneling_transition_state",
+        None,
+        "required",
+    ),
+    (
+        T.kinetics,
+        T.transition_state_entry,
+        "calculation.transition_state_entry_id",
+        "ts_calculation_transition_state",
+        _KINETICS_ROLES,
+        "required",
+    ),
+    (T.statmech, T.transition_state_entry, "statmech.transition_state_entry_id", "transition_state", None, "required"),
+    (
+        T.network_solve,
+        T.transition_state_entry,
+        "network_solve_channel_barrier.transition_state_entry_id",
+        "barrier_transition_state",
+        None,
+        "required",
+    ),
+    (T.kinetics, T.network_solve, "kinetics.network_kinetics_id", "network_solve", None, "required"),
+    (T.thermo, T.species_entry, "thermo.species_entry_id", "species_entry", None, "identity"),
+    (T.statmech, T.species_entry, "statmech.species_entry_id", "species_entry", None, "identity"),
+    (T.transport, T.species_entry, "transport.species_entry_id", "species_entry", None, "identity"),
+    (T.thermo, T.conformer_group, "thermo.target_conformer_group_id", "conformer_group", None, "identity"),
+    (
+        T.statmech,
+        T.conformer_group,
+        "statmech_model_declaration.conformer_group_id",
+        "conformer_group",
+        None,
+        "identity",
+    ),
+    (T.statmech, T.conformer_group, "statmech_model_member.conformer_group_id", "conformer_group", None, "identity"),
+    (T.kinetics, T.reaction_entry, "kinetics.reaction_entry_id", "reaction_entry", None, "identity"),
+    (T.network_solve, T.network, "network_solve.network_id", "network", None, "identity"),
+}
+
+
+def _row(edge):
+    return (
+        edge.product_type,
+        edge.source_type,
+        edge.name,
+        edge.role,
+        None if edge.roles is None else frozenset(edge.roles),
+        edge.kind,
+    )
+
+
+def test_source_edges_match_expected_table() -> None:
+    assert {_row(edge) for edge in SOURCE_EDGES} == EXPECTED
+    assert len(SOURCE_EDGES) == len(EXPECTED)
+
+
+def test_every_calculation_link_is_classified() -> None:
+    names = {(edge.product_type, edge.name) for edge in SOURCE_EDGES}
+    for link in CALCULATION_LINKS:
+        assert (link.record_type, f"{link.table}.{link.calculation_column}") in names
+
+
+def test_role_filters_name_every_enum_member_except_the_excluded() -> None:
+    by_name = {edge.name: edge for edge in SOURCE_EDGES}
+
+    def left_out(name: str, enum) -> set[str]:
+        return {member.value for member in enum} - set(by_name[name].roles)
+
+    assert left_out("thermo_source_calculation.calculation_id", ThermoCalculationRole) == {"imported"}
+    assert left_out("statmech_source_calculation.calculation_id", StatmechCalculationRole) == {"imported"}
+    assert left_out("network_solve_source_calculation.calculation_id", NetworkSolveCalculationRole) == {
+        "master_equation_run",
+        "fit_source",
+    }
+    assert left_out("kinetics_source_calculation.calculation_id", KineticsCalculationRole) == {
+        "irc",
+        "master_equation",
+        "fit_source",
+    }
+    assert left_out("transport_source_calculation.calculation_id", TransportCalculationRole) == {
+        "dipole",
+        "polarizability",
+        "supporting_geometry",
+    }
+
+
+def test_evaluator_constants_are_the_ones_used() -> None:
+    by_name = {edge.name: edge for edge in SOURCE_EDGES}
+    assert review_sources.THERMO_REQUIRED_SOURCE_ROLES is evaluator.THERMO_REQUIRED_SOURCE_ROLES
+    assert review_sources.STATMECH_REQUIRED_SOURCE_ROLES is evaluator.STATMECH_REQUIRED_SOURCE_ROLES
+    assert review_sources.KINETICS_REQUIRED_SOURCE_ROLES is evaluator.KINETICS_REQUIRED_SOURCE_ROLES
+    assert {r.value for r in evaluator.THERMO_REQUIRED_SOURCE_ROLES} <= set(
+        by_name["thermo_source_calculation.calculation_id"].roles
+    )
+    assert {r.value for r in evaluator.STATMECH_REQUIRED_SOURCE_ROLES} <= set(
+        by_name["statmech_source_calculation.calculation_id"].roles
+    )
+    assert {r.value for r in evaluator.KINETICS_REQUIRED_SOURCE_ROLES} == set(
+        by_name["kinetics_source_calculation.calculation_id"].roles
+    )
+
+
+def test_rubrics_keeps_no_role_copies() -> None:
+    assert not hasattr(rubrics, "_THERMO_REQUIRED_SOURCE_ROLES")
+    assert not hasattr(rubrics, "_STATMECH_REQUIRED_SOURCE_ROLES")
+
+
+def test_dependency_rank_orders_every_required_edge() -> None:
+    for edge in SOURCE_EDGES:
+        if edge.kind == "required":
+            assert DEPENDENCY_RANK[edge.source_type] < DEPENDENCY_RANK[edge.product_type], edge.name
+        else:
+            assert DEPENDENCY_RANK[edge.source_type] == 0, edge.name
+
+
+def test_unapproved_required_reports_ref_role_status_and_missing_row_as_not_reviewed(db_session) -> None:
+    thermo = make_thermo_scalar(db_session, species_entry=entry(db_session))
+    key = (T.thermo, thermo.id)
+    calculations = linked_calculations(db_session, T.thermo, thermo.id)
+    assert {role for _, role in calculations} == {"sp", "freq"}
+
+    found = unapproved_required(db_session, [key])[key]
+
+    assert sorted((s["role"], s["review_status"]) for s in found) == [("freq", "not_reviewed"), ("sp", "not_reviewed")]
+    assert all(s["record_type"] == "calculation" and s["record_ref"].startswith("calc_") for s in found)
+    assert found == sorted(found, key=lambda s: (s["record_type"], s["record_ref"], s["role"]))
+    assert set(found[0]) == {"record_type", "record_ref", "role", "review_status"}
+
+    approve_calculations(db_session, T.thermo, thermo.id)
+    assert unapproved_required(db_session, [key]) == {}
+
+
+def test_required_sources_lists_calculations_and_never_identities(db_session) -> None:
+    thermo = make_thermo_scalar(db_session, species_entry=entry(db_session))
+    key = (T.thermo, thermo.id)
+
+    found = required_sources(db_session, [key])
+
+    assert {source_type for source_type, _, _ in found[key]} == {T.calculation}
+    assert required_source_keys(db_session, [key]) == {(T.calculation, c) for c, _ in linked_calculations(db_session, T.thermo, thermo.id)}
+
+
+def test_a_record_that_is_not_a_product_has_no_required_sources(db_session) -> None:
+    species_entry = entry(db_session)
+    approve(db_session, T.species_entry, species_entry.id)
+
+    assert required_sources(db_session, [(T.species_entry, species_entry.id)]) == {}
+
+
+def test_required_sources_is_one_statement_per_batch(db_session) -> None:
+    thermos = [make_thermo_scalar(db_session, species_entry=entry(db_session)) for _ in range(6)]
+    db_session.flush()
+    statements: list[str] = []
+
+    def count(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        required_sources(db_session, [(T.thermo, thermos[0].id)])
+        one = len(statements)
+        statements.clear()
+        found = required_sources(db_session, [(T.thermo, t.id) for t in thermos])
+        many = len(statements)
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+
+    assert one == many == 1
+    assert len(found) == 6
