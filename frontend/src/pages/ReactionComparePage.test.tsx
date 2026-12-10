@@ -500,6 +500,6 @@ describe("reaction compare page licences", () => {
         expect(within(grid).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(2)
         expect(within(grid).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(1)
         expect(within(grid).getAllByRole("link", { name: "Contains ORCA data" })).toHaveLength(1)
-        expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
+        expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })

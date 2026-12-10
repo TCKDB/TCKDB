@@ -253,7 +253,7 @@ describe("NetworkEntryPage licences", () => {
         const fact = term.nextElementSibling as HTMLElement
         expect(within(fact).getByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toBeInTheDocument()
         expect(within(fact).getByRole("link", { name: "Contains ORCA data" })).toBeInTheDocument()
-        expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
+        expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
         expect(screen.getByText("ORCA notice", { selector: "summary" }).closest("details")).not.toHaveAttribute("open")
     })
 
@@ -294,6 +294,6 @@ describe("NetworkEntryPage licences", () => {
         expect(within(fits).getByRole("columnheader", { name: "Licence" })).toBeInTheDocument()
         expect(within(fits).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(1)
         // Only the two opened listings carry the notice, and both carry it: the page still shows it once.
-        expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
+        expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })

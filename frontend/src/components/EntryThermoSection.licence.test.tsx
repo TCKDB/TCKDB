@@ -61,7 +61,7 @@ describe("thermo records and licences", () => {
         expect(screen.getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(1)
         expect(screen.getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(2)
         expect(screen.getAllByRole("link", { name: "Contains ORCA data" })).toHaveLength(2)
-        expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
+        expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
         const card = screen.getByText("thm_nc1").closest("article") as HTMLElement
         expect(within(card).getByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toBeInTheDocument()
         const byCard = screen.getByText("thm_by").closest("article") as HTMLElement
@@ -95,7 +95,7 @@ describe("thermo records and licences", () => {
         const group = table.closest("article") as HTMLElement
         expect(group.querySelector(":scope > .science-record-heading .licence-label")).toBeNull()
         fireEvent.click(screen.getByText(/Show all 3 records individually/))
-        expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
+        expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })
 

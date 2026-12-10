@@ -294,6 +294,6 @@ describe("molecule compare page licences", () => {
         expect(within(table).getAllByRole("link", { name: "CC BY 4.0" })).toHaveLength(1)
         expect(within(table).getAllByRole("link", { name: "CC BY-NC 4.0 (non-commercial)" })).toHaveLength(2)
         expect(within(table).getAllByRole("link", { name: "Contains ORCA data" })).toHaveLength(2)
-        expect(screen.getAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
+        expect(await screen.findAllByText(/ORCA quantum chemistry program/)).toHaveLength(1)
     })
 })
