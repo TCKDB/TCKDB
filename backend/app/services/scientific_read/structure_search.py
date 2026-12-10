@@ -489,6 +489,7 @@ def _keyset_page(
     *,
     match_expr: str,
     params: dict[str, Any],
+    reference_statuses: set[RecordReviewStatus],
     select_extra: str,
     keys: list[tuple[str, str, str]],
     total: int,
@@ -498,15 +499,25 @@ def _keyset_page(
     ``keys`` is ``(sql expression, "asc"|"desc", result column)`` in sort order, ending in the unique entry id. The
     "strictly after" predicate is the lexicographic expansion ``keyset_predicate`` builds for SQLAlchemy columns,
     written out as text because these queries are raw SQL.
+
+    ``match_expr`` is the matched set before the wall. The page holds the entries the list being built shows; the
+    traversal's snapshot also covers the reference-only entries the scientific listing counts, so the count is the same
+    on every page.
     """
     base_from = f"FROM species_entry AS se JOIN species AS sp ON sp.id = se.species_id {_REVIEW_JOIN}"
     visible_clause = f"{_REVIEW_STATUS_EXPR} = ANY(:visible_statuses)"
+    listed_expr = _listed(match_expr)
     if paging.resume is None:
+        snapshot_clause = f"({listed_expr}) AND {visible_clause}"
+        if reference_tier.wall_active() and not reference_tier.listing_is_reference():
+            counted = f"({_reference_only_sql()}) AND {_REVIEW_STATUS_EXPR} = ANY(:reference_statuses)"
+            snapshot_clause = f"({snapshot_clause}) OR (({match_expr}) AND {counted})"
         max_id = session.execute(
-            text(f"SELECT max(se.id) {base_from} WHERE {match_expr} AND {visible_clause}"), params
+            text(f"SELECT max(se.id) {base_from} WHERE {snapshot_clause}"),
+            {**params, "reference_statuses": _visible_status_values(reference_statuses)},
         ).scalar()
         paging.begin(max_id)
-    where = [f"({match_expr})", visible_clause]
+    where = [f"({listed_expr})", visible_clause]
     bind = dict(params)
     if paging.resume is not None:
         last = paging.resume.last_values
@@ -600,8 +611,9 @@ def _run_substructure_query(
     page = _keyset_page(
         session,
         paging,
-        match_expr=_listed(match_expr),
+        match_expr=match_expr,
         params=params,
+        reference_statuses=reference_statuses,
         select_extra="",
         keys=[(_REVIEW_RANK_EXPR, "asc", "review_rank"), ("se.id", "desc", "species_entry_id")],
         total=_visible_total(counts, visible),
@@ -658,8 +670,9 @@ def _run_similarity_query(
     page = _keyset_page(
         session,
         paging,
-        match_expr=_listed(match_expr),
+        match_expr=match_expr,
         params=params,
+        reference_statuses=reference_statuses,
         select_extra=f"{score_expr} AS similarity_score,",
         keys=[
             (score_expr, "desc", "similarity_score"),
@@ -749,8 +762,9 @@ def _run_exact_query(
     page = _keyset_page(
         session,
         paging,
-        match_expr=_listed(match_expr),
+        match_expr=match_expr,
         params=params,
+        reference_statuses=reference_statuses,
         select_extra="",
         keys=[(_REVIEW_RANK_EXPR, "asc", "review_rank"), ("se.id", "desc", "species_entry_id")],
         total=_visible_total(counts, visible),
