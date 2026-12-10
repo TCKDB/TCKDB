@@ -108,6 +108,14 @@ class Raw:
 
 
 @dataclass
+class Fail:
+    """An answer with a status other than 200."""
+
+    status: int
+    body: object
+
+
+@dataclass
 class Call:
     method: str
     path: str
@@ -129,6 +137,8 @@ class StubClient:
         for (verb, pattern), answer in self.routes:
             if verb == method and fnmatch.fnmatchcase(path, pattern):
                 answer = answer(params, json) if callable(answer) else answer
+                if isinstance(answer, Fail):
+                    return httpx.Response(answer.status, json=answer.body, request=request)
                 if isinstance(answer, Raw):
                     return httpx.Response(200, content=answer.content, headers={"content-type": answer.content_type}, request=request)
                 return httpx.Response(200, json=answer, request=request)
@@ -769,10 +779,12 @@ TRANSPORT_REF = mkref("trn", "t")
 def transport_world() -> dict:
     """Transport that is all reference tier: the default lists are empty and the records sit under their own keys."""
     reference = {
-        "transport_ref": TRANSPORT_REF,
-        "scientific_origin": "computed",
-        "sigma_angstrom": 3.62,
-        "epsilon_over_k_k": 344.72221857636055,
+        "transport": {
+            "transport_ref": TRANSPORT_REF,
+            "scientific_origin": "computed",
+            "sigma_angstrom": 3.62,
+            "epsilon_over_k_k": 344.72221857636055,
+        },
         "tier": "reference",
         "reported_as": "computed",
         "evidence_basis": "none",
@@ -791,7 +803,7 @@ def transport_world() -> dict:
 
     return {
         ("GET", f"{SCI}/transport/search"): scientific_search,
-        ("GET", f"{SCI}/transport/{TRANSPORT_REF}"): {"record": {"transport_ref": TRANSPORT_REF}},
+        ("GET", f"{SCI}/transport/{TRANSPORT_REF}"): {"record": {"transport": {"transport_ref": TRANSPORT_REF}}},
         ("GET", "/api/v1/transport"): legacy_list,
         ("GET", "/api/v1/transport/1"): {"id": 1},
     }
@@ -804,6 +816,19 @@ def test_transport_that_is_all_reference_tier_is_found_through_its_reference_lis
     assert stub.gets(f"/transport/{TRANSPORT_REF}"), "the scientific detail read is asked about the found record"
     assert stub.gets("/api/v1/transport/1"), "the legacy detail read is asked about an id the reference list named"
     assert not [c for c in result.coverage if c["reason_code"] == "no_subject" and c.get("kind") == "transport"]
+
+
+def test_a_variant_that_is_refused_does_not_change_why_a_detail_route_is_skipped(tmp_path):
+    """Kills: a refused include_reference variant (422 on a bare-array list) turning "no transport" into "the list answered 422"."""
+    refused = Fail(422, {"code": "include_reference_needs_scientific_route", "detail": "x", "context": {}})
+
+    def legacy_list(params, _body):
+        return refused if (params or {}).get("include_reference") == "true" else {"items": [], "total": 0, "skip": 0, "limit": 5}
+
+    _, _, result = run_stub({("GET", "/api/v1/transport"): legacy_list}, tmp_path)
+    (entry,) = skipped(result, "/transport/{transport_id}", "GET")
+    assert entry["reason_code"] == "no_subject"
+    assert "answered 422" not in entry["reason"]
 
 
 def solve_world(solves: dict[str, dict]) -> dict:
@@ -846,6 +871,17 @@ def test_a_solve_that_declares_no_determination_is_skipped_for_that_reason_not_a
         assert entry["reason_code"] == "unfillable_body"
         assert "no network solve" not in entry["reason"]
         assert "determination" in entry["reason"]
+
+
+def test_a_solve_with_null_or_malformed_parts_is_skipped_alone(tmp_path):
+    """Kills: a null bath_gas or kinetics, or one malformed solve, losing the whole network step."""
+    nulled = {**BARE_SOLVE, "bath_gas": None, "kinetics": None}
+    malformed = {"network_solve": "not an object"}
+    solves = {mkref("nsolve", "c"): nulled, mkref("nsolve", "d"): malformed, SOLVE_FULL: FULL_SOLVE}
+    stub, _, result = run_stub(solve_world(solves), tmp_path)
+    assert result.subjects["network"] is not None
+    assert result.subjects["network_solve"]["ref"] == SOLVE_FULL
+    assert stub.posts("/kinetics/select")
 
 
 def test_the_selection_routes_use_a_solve_that_states_what_a_request_needs(tmp_path):
@@ -921,22 +957,22 @@ def test_kinetics_on_a_later_page_of_reactions_is_found_through_the_kinetics_lis
     assert not skipped(result, "/kinetics/select", within="/reaction-entries/")
 
 
-def test_a_kinetics_record_without_temperature_coverage_falls_back_to_its_tmin_and_tmax(tmp_path):
-    """Kills: skipping the selection as "no temperature range" when the record states tmin_k and tmax_k."""
-    stub, _, result = run_stub(kinetics_elsewhere_world({"kinetics_ref": mkref("kin"), "tmin_k": 1200.0, "tmax_k": 1800.0}), tmp_path)
-    selects = stub.posts("/kinetics/select")
-    assert selects
-    for select in selects:
-        assert 1200.0 < select.body["temperature_min_k"] < select.body["temperature_max_k"] < 1800.0
-    assert not skipped(result, "/kinetics/select", within="/reaction-entries/")
-
-
 def test_the_range_of_the_kinetics_list_row_is_used_when_the_read_states_none(tmp_path):
-    """Kills: skipping the selection when only the list row, not the record read, states the range."""
-    stub, _, _ = run_stub(kinetics_elsewhere_world({"kinetics_ref": mkref("kin")}), tmp_path)
+    """Kills: skipping the selection as "no temperature range" when the read's coverage is unset but the list row states one."""
+    unset = {
+        "requested_min_k": None,
+        "requested_max_k": None,
+        "record_min_k": None,
+        "record_max_k": None,
+        "covers_requested_range": True,
+        "overlap_fraction": None,
+        "extrapolation_distance_k": 0.0,
+    }
+    stub, _, result = run_stub(kinetics_elsewhere_world({"kinetics_ref": mkref("kin"), "temperature_coverage": unset}), tmp_path)
     selects = stub.posts("/kinetics/select")
     assert selects
     assert all(300.0 < s.body["temperature_min_k"] < s.body["temperature_max_k"] < 3000.0 for s in selects)
+    assert not skipped(result, "/kinetics/select", within="/reaction-entries/")
 
 
 SPE_MANY, SPE_LONE, SPE_REFERENCE = mkref("spe", "m"), mkref("spe", "n"), mkref("spe", "o")
@@ -1039,6 +1075,17 @@ def test_the_name_search_query_comes_from_a_discovered_species(tmp_path):
     assert queries and "H2N2" in queries
     assert all(len(q) >= 2 for q in queries), "a one-letter stereo label is not a valid query and is not sent"
     assert not skipped(result, "/species/name-search", "GET")
+
+
+def test_a_name_search_with_no_curated_name_asks_one_formula_and_says_so(tmp_path):
+    """Kills: up to five formula queries that all answer nothing, when the instance exposes no curated name."""
+    world = species_page_world()
+    world[("GET", f"{SCI}/species/name-search")] = {"matches": [], "truncated": False}
+    stub, _, result = run_stub(world, tmp_path)
+    asked = [call.params["q"] for call in stub.gets("/species/name-search") if not {"include_reference", "profile"} & set(call.params)]
+    assert asked == ["H2N2"]
+    (entry,) = skipped(result, "/species/name-search", "GET")
+    assert entry["reason_code"] == "no_curated_names"
 
 
 LEVEL_A, LEVEL_B = mkref("lot", "a"), mkref("lot", "b")

@@ -431,16 +431,23 @@ def _number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _range(low: Any, high: Any) -> tuple[float, float] | None:
+    return (float(low), float(high)) if _number(low) and _number(high) and 0 < low < high else None
+
+
 def record_window(records: list) -> tuple[float, float] | None:
-    """The temperature range the first kinetics record states: in ``temperature_coverage``, else ``tmin_k`` and ``tmax_k``."""
+    """The temperature range the first kinetics record states in ``temperature_coverage``, if any."""
     for record in records:
-        if not isinstance(record, dict):
-            continue
-        coverage = record.get("temperature_coverage") or {}
-        for low, high in ((coverage.get("record_min_k"), coverage.get("record_max_k")), (record.get("tmin_k"), record.get("tmax_k"))):
-            if _number(low) and _number(high) and 0 < low < high:
-                return float(low), float(high)
+        coverage = record.get("temperature_coverage") if isinstance(record, dict) else None
+        found = _range((coverage or {}).get("record_min_k"), (coverage or {}).get("record_max_k"))
+        if found:
+            return found
     return None
+
+
+def row_window(row: Any) -> tuple[float, float] | None:
+    """The range a kinetics list row states in ``tmin_k`` and ``tmax_k``."""
+    return _range(row.get("tmin_k"), row.get("tmax_k")) if isinstance(row, dict) else None
 
 
 def states_target(item: Any) -> bool:
@@ -709,12 +716,16 @@ class Context:
             for item in node:
                 self.harvest(item)
 
-    def note_route_reply(self, route: Route, reply: Reply) -> None:
-        """A list route names the ids its detail routes take: keep them, and whether the list could be read."""
+    def note_route_reply(self, route: Route, reply: Reply, *, variant: bool = False) -> None:
+        """A list route names the ids its detail routes take: keep them, and whether the default list could be read.
+
+        A variant's reply adds ids but never changes the status noted for the list.
+        """
         last = route.path.rsplit("/", 1)[-1]
         if route.method != "GET" or last.startswith("{") or route.path.startswith(SCI + "/"):
             return
-        self.listing[last] = reply.status
+        if not variant:
+            self.listing[last] = reply.status
         body = reply.json() if reply.ok else None
         lists = [body] if isinstance(body, list) else [body.get("items"), body.get("reference_items")] if isinstance(body, dict) else []
         bucket = self.ids.setdefault(last, [])
@@ -869,7 +880,7 @@ class Context:
         for record, row in pairs:
             kinetics = self.get(f"{SCI}/reaction-entries/{record['reaction_entry_ref']}/kinetics", include_reference=True, limit=5)
             if isinstance(kinetics, dict) and kinetics.get("records"):
-                self.kinetics_window = record_window(kinetics["records"]) or record_window([row])
+                self.kinetics_window = record_window(kinetics["records"]) or row_window(row)
                 self.subjects["reaction_entry_with_kinetics"] = {
                     "ref": record["reaction_entry_ref"],
                     "role": "reaction entry with a kinetics record",
@@ -933,10 +944,14 @@ class Context:
             solves = self.get(route.path, include_reference=True, limit=5, **query)
             rows = solves.get("records", []) if isinstance(solves, dict) else []
             for row in rows[: self.max_probe]:
-                solve = row["network_solve"]["network_solve_ref"]
-                detail = self.get(f"{SCI}/network-solves/{solve}", include=["all"])
-                record = detail.get("record") if isinstance(detail, dict) else None
-                usable = not network_facts(record)[1]
+                try:
+                    solve = row["network_solve"]["network_solve_ref"]
+                    detail = self.get(f"{SCI}/network-solves/{solve}", include=["all"])
+                    record = detail.get("record") if isinstance(detail, dict) else None
+                    usable = not network_facts(record)[1]
+                except (KeyError, TypeError, AttributeError, IndexError):
+                    self.errors.append({"method": "GET", "path": f"{SCI}/network-solves/{{network_solve_ref_or_id}}", "exception": "MalformedSolve"})
+                    continue
                 if "network_solve" not in self.pick or usable:
                     self.pick["network_solve"] = solve
                     self.subjects["network_solve"] = {"ref": solve, "role": "network solve"}
@@ -1321,11 +1336,12 @@ def inner_window(source: dict) -> dict[str, float]:
 
 def network_facts(record: dict | None) -> tuple[dict, list[str]]:
     """What a network selection request is built from, and the facts of the solve record that it does not state."""
-    solve = (record or {}).get("network_solve", {})
+    record = record or {}
+    solve = record.get("network_solve") or {}
     determinations = solve.get("determinations") or []
     retained = ((solve.get("target") or {}).get("partition") or {}).get("retained")
-    bath = [b["species_entry_ref"] for b in (record or {}).get("bath_gas", []) if b.get("species_entry_ref")]
-    window = inner_window(next((f for f in (record or {}).get("kinetics", []) if f.get("tmin_k") is not None), solve))
+    bath = [b["species_entry_ref"] for b in record.get("bath_gas") or [] if b.get("species_entry_ref")]
+    window = inner_window(next((f for f in record.get("kinetics") or [] if f.get("tmin_k") is not None), solve))
     facts = {"determinations": determinations, "retained": retained, "bath": bath, "window": window}
     wanted = (("determination", determinations), ("retained states", retained), ("bath gas", bath), ("temperature and pressure range", window))
     return facts, [name for name, value in wanted if not value]
@@ -1537,7 +1553,8 @@ class Gallery:
                     out.append(Attempt(dict(base_query), body, unfiltered=not flt))
             return out
         if route.method == "GET" and path.endswith("/species/name-search"):
-            return [Attempt({**base_query, "q": query}) for query in ctx.name_queries()[:5]]
+            # With no curated name seen, a formula is a guess: one is asked, and the answer says what it was.
+            return [Attempt({**base_query, "q": query}) for query in ctx.name_queries()[: 5 if ctx.names else 1]]
         if route.method == "GET":
             return [Attempt(self.get_query(route, base_query))]
         body = self.post_body(route, profile)
@@ -1770,6 +1787,15 @@ class Gallery:
         self.record(route, values, attempt, reply, variant=None)
         if reply.ok:
             self.ctx.harvest(reply.json())
+            if route.path.endswith("/species/name-search") and not self.ctx.names and not has_rows(reply.json()):
+                self.coverage.append(
+                    {
+                        "method": route.method,
+                        "path": route.path,
+                        "reason_code": "no_curated_names",
+                        "reason": "the example answered no match: the instance exposes no curated species name, so one formula was asked",
+                    }
+                )
         self.ctx.note_route_reply(route, reply)
         self.after_base(route, values, attempt, reply)
 
@@ -1797,7 +1823,7 @@ class Gallery:
             if label == "profile_curated" and reply.ok and base_reply.ok and self.same_answer(base_reply, reply):
                 continue
             if label == "include_reference":
-                self.ctx.note_route_reply(route, reply)
+                self.ctx.note_route_reply(route, reply, variant=True)
             self.record(route, values, varied, reply, variant=label)
 
     @staticmethod
