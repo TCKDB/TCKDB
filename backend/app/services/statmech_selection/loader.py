@@ -374,8 +374,8 @@ def scan_population(session: Session, *, request: StatmechRequest, owner_id: int
             )
         chosen = {by_candidate[w] for w in wanted}
         ids = [i for i in ids if i in chosen]
-        reference = []  # the caller named the population; a reference record is not in it
 
+    owner_excludes = entry_gates and (owner_status in _TERMINAL or owner_status not in effective)
     status = {i: badges[i].status for i in ids}
     kept = apply_filters(session, ids, request.filters)
     population: list[int] = []
@@ -390,7 +390,7 @@ def scan_population(session: Session, *, request: StatmechRequest, owner_id: int
         elif status[i] not in own:
             excluded.append((i, status[i], REASON_BELOW_FLOOR))
             below_floor += 1
-        elif entry_gates and (owner_status in _TERMINAL or owner_status not in effective):
+        elif owner_excludes:
             excluded.append((i, owner_status, REASON_OWNER_BELOW_FLOOR))
             terminal_excluded[ELIGIBILITY_ENTRY_STATUS] = terminal_excluded.get(ELIGIBILITY_ENTRY_STATUS, 0) + 1
         else:
@@ -416,7 +416,10 @@ def scan_population(session: Session, *, request: StatmechRequest, owner_id: int
         removed_by_filters=considered - len(kept),
         removed_by_floor=below_floor,
         terminal_excluded=terminal_excluded,
-        reference_not_shown=selection_reference_count(
+        # A reference-tier model counts only where a scientific one would have been a candidate: an excluded owner counts none.
+        reference_not_shown=0
+        if owner_excludes
+        else selection_reference_count(
             badges,
             reference,
             keep=lambda ref_ids: apply_filters(session, ref_ids, request.filters),

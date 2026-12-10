@@ -88,7 +88,8 @@ outcome is returned and the qualified subset stays visible.
 A reference-tier model (one whose stored evidence basis is not `calculations_with_outputs`, or that has no review row) is never a candidate and is not listed in
 `excluded_by_review`; naming one in `population.model_refs` is the same 404 as any other unknown candidate.
 `reference_tier.not_shown` counts those the request's own filters and review options would have admitted, under either
-profile. `include_reference` does not apply to a selection (`reference_tier.include_reference` is `not_applicable`).
+profile. `include_reference` does not apply to a selection (`reference_tier.include_reference` is `not_applicable`). A transition-state entry that is below the floor or rejected excludes its scientific models, and
+then counts no reference model either; naming `population.model_refs` does not narrow the count.
 
 ## Refusals
 
