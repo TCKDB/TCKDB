@@ -184,6 +184,19 @@ def test_conformers_search_carries_license_blocks(client, db_session):
     assert _notices(body) == NOTICES
 
 
+@pytest.mark.parametrize(("program", "block", "notices"), [("ORCA", ORCA_BLOCK, NOTICES), ("Gaussian", PLAIN_BLOCK, None)])
+def test_reaction_full_conformers_carry_license_blocks(client, db_session, program, block, notices):
+    world = make_world(db_session, program)
+    group, _ = conformer_in_world(world)
+    resp = client.get(f"{BASE}/reaction-entries/{world.reaction_entry.public_ref}/full?include=conformers")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    items = [item for participant in body["conformers"] for item in participant["conformer_groups"]]
+    assert [item["conformer_group"]["conformer_group_ref"] for item in items] == [group.public_ref]
+    assert items[0]["conformer_group"]["license"] == block
+    assert _notices(body) == notices
+
+
 @pytest.mark.parametrize("limit", [1, 6])
 def test_calculation_and_conformer_pages_cost_one_licence_statement(client, db_session, limit):
     world = make_world(db_session, "ORCA")

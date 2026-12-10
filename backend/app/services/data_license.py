@@ -228,7 +228,7 @@ _EDGES: tuple[_Edge, ...] = (
 
 
 def _lateral_edges() -> str:
-    """The ``LATERAL`` body: one guarded, indexed lookup per edge.
+    """The ``LATERAL`` body: one guarded lookup per edge.
 
     The recursive term may name the recursive CTE once, so the branches live in a subquery that sees the node
     being expanded as ``w``. A branch whose ``src`` is another kind is skipped by its constant guard.

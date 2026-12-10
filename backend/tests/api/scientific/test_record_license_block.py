@@ -228,6 +228,20 @@ def _component_names(cls) -> set[str]:
     return {cls.__name__, f"{cls.__module__.replace('.', '__')}__{cls.__name__}"}
 
 
+def _licensed_component_names() -> set[str]:
+    """Every OpenAPI name of a licensed model or of a subclass of one (the reference-tier records, for example)."""
+    from app.services.scientific_read.record_license import LICENSED_MODELS
+
+    seen: set[type] = set()
+    pending = list(LICENSED_MODELS)
+    while pending:
+        cls = pending.pop()
+        if cls not in seen:
+            seen.add(cls)
+            pending.extend(cls.__subclasses__())
+    return {name for cls in seen for name in _component_names(cls)}
+
+
 def _responses_missing_notice(schema: dict, licensed: set[str]) -> tuple[list[tuple[str, str, str]], list[str]]:
     """The 200 JSON responses that reach a licensed component and lack ``license_notices``, and every one checked."""
     components = schema["components"]["schemas"]
@@ -260,12 +274,11 @@ def _responses_missing_notice(schema: dict, licensed: set[str]) -> tuple[list[tu
 def test_every_response_holding_a_licensed_record_can_carry_the_notice():
     """A notice that has nowhere to go is a response that ships ORCA-derived data without it."""
     from app.schemas.reads import scientific_calculation, scientific_species_calculations
-    from app.services.scientific_read.record_license import LICENSED_MODELS
     from main import app
 
     schema = app.openapi()
     components = schema["components"]["schemas"]
-    licensed = {name for cls in LICENSED_MODELS for name in _component_names(cls)}
+    licensed = _licensed_component_names()
     # Two classes are called CalculationCoreBlock, so OpenAPI names both by module; the guard must know those names.
     for cls in (scientific_calculation.CalculationCoreBlock, scientific_species_calculations.CalculationCoreBlock):
         assert _component_names(cls) - {"CalculationCoreBlock"} <= set(components), cls
@@ -279,10 +292,9 @@ def test_every_response_holding_a_licensed_record_can_carry_the_notice():
 def test_the_guard_flags_a_response_that_embeds_a_calculation_block_without_notices():
     """Mutation check: a synthetic response embedding the module-named calculation block must be reported."""
     from app.schemas.reads import scientific_calculation
-    from app.services.scientific_read.record_license import LICENSED_MODELS
 
     block = f"{scientific_calculation.CalculationCoreBlock.__module__.replace('.', '__')}__CalculationCoreBlock"
-    licensed = {name for cls in LICENSED_MODELS for name in _component_names(cls)}
+    licensed = _licensed_component_names()
     assert block in licensed
 
     def schema(response_properties: dict) -> dict:

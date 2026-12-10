@@ -127,8 +127,9 @@ the header of each export (a comment block in CHEMKIN and Cantera files).
 
 Calculations, geometries and conformers carry a license by the same
 rule. A calculation is ORCA-derived when it ran in ORCA or an input of
-its composite did; a geometry when a calculation that output it, or wrote it as a scan, IRC or path-search point, did; a
-conformer group or observation when a calculation it holds did. The
+its composite did; a geometry when a calculation that output it, or
+wrote it as a scan, IRC or path-search point, did; a conformer group
+or observation when a calculation it holds did. The
 calculations a calculation depends on (what it was optimised from, for
 example) are not followed. A mechanism package's `manifest.json` maps
 each record in it to its license.
