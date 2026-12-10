@@ -25,6 +25,16 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: selections leave reference-tier records out (Unreleased)
+
+- The thermo, kinetics, statmech and network selections (and their `/manifest` downloads) never consider a reference-tier record, one whose stored evidence basis is not calculations with output files. It is not a candidate, is not in `excluded_by_review` and is not counted in `funnel`. A network solve of kind `reported` is one, so it is never selected.
+- The four responses carry `reference_tier: {not_shown, counted: "records", include_reference: "not_applicable"}`, and each manifest carries it under `population.reference_tier`. `not_shown` counts the reference-tier records the request's own filters and review options would have admitted, under both profiles. `include_reference` is accepted and echoed in `request`; it changes nothing in a selection.
+- A selection response or manifest that names a reference-tier record as a candidate or the answer fails the request.
+- Manifest formats: thermo 6, kinetics 7, statmech 6, network 5. A manifest of an earlier version is not replayable.
+- `POST /networks/{ref}/kinetics/export-selected` can no longer export a `reported` solve, because a selection never holds one; `include_reported` is still accepted.
+- The conformer, calculation and transition-state selections are unchanged.
+- No migration and no new environment variable.
+
 ## Backend: name and structure search leave out reference-only entries (Unreleased)
 
 - `GET /scientific/species/name-search` and `GET` / `POST /scientific/species/structure-search` leave out species entries that exist only for reference records, under both profiles. The rule is the one species search and browse use: the entry owns thermo, statmech or transport records, none of them scientific, and has no calculation of its own.

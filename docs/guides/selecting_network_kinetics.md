@@ -87,6 +87,11 @@ assessment and the administrative order, as public refs only, with a SHA-256 dig
 with no database at two levels: the assessments are recomputed from the captured facts, then the decision from those
 assessments, and both are compared with what the manifest records.
 
+A reference-tier solve (one with no calculation output files behind it, which includes every `reported` solve) is never a
+candidate and is not listed in `excluded_by_review`. `reference_tier.not_shown` counts those the request's own filters and
+review options would have admitted, under either profile. `include_reference` does not apply to a selection
+(`reference_tier.include_reference` is `not_applicable`).
+
 The digest is a checksum, **not a signature**: anyone can recompute it after editing a document. Replay re-derives the
 reasoning from the captured inputs and checks that the document agrees with itself (including that its review basis, read
 profile and captured solves are consistent), but it does not authenticate where those inputs came from. Only the export
@@ -115,10 +120,9 @@ snapshot and requires everything scientific to match. Each refusal is a 422, not
 `administrative: true`: a display-order choice, not a method claim. It never bypasses an empty
 selection, an incomplete membership or an unsupported form.
 
-**Literature-reported rates.** A solve of kind `reported` holds rates transcribed from a publication, and a
-mechanism file has no field for provenance (comments are routinely stripped). So a `reported` solve is written into CHEMKIN
-only when you pass `include_reported: true`; otherwise it is an `network_export_unsupported_form` refusal naming the
-literature. When included, the file opens with a note and every reaction carries `[reported; literature ...]`. Native output always carries `solve_kind` and `literature_ref`, so it is not gated.
+**Literature-reported rates.** A solve of kind `reported` holds rates transcribed from a publication. A selection never
+considers one, so it is never in a manifest and the export refuses a choice that names its fits
+(`network_export_choice_not_allowed`). `include_reported` is still accepted and echoed; it has nothing to apply to.
 
 **What is pinned, and what is echoed.** Each captured fit carries a digest of its stored numbers (coefficients, units,
 domain), so editing a coefficient in place makes a saved manifest `network_export_manifest_stale`. The bounds are the

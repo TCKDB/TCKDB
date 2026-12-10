@@ -85,6 +85,11 @@ display order; nothing is ranked). The tasks are `rotational_component`, `vibrat
 With qualified models next to undecided ones, a request for the entire requested domain is not certified: the unresolved
 outcome is returned and the qualified subset stays visible.
 
+A reference-tier model (one with no calculation output files behind it) is never a candidate and is not listed in
+`excluded_by_review`; naming one in `population.model_refs` is the same 404 as any other unknown candidate.
+`reference_tier.not_shown` counts those the request's own filters and review options would have admitted, under either
+profile. `include_reference` does not apply to a selection (`reference_tier.include_reference` is `not_applicable`).
+
 ## Refusals
 
 A population over a bound (500 candidates, 25,000 nested rows, a dependency traversal past depth 8, a 10 MiB manifest) is a
