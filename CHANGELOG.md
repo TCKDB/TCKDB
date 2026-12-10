@@ -25,6 +25,15 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: approving a product requires approved sources (Unreleased)
+
+- A statmech, thermo, kinetics, transport or network solve record cannot move to `approved` while a source it rests on is not approved. The sources are the calculations in the roles its evidence reads (thermo and statmech: every role except `imported`, and a statmech's torsion scan sources; kinetics: reactant energy, product energy, TS energy and frequency; transport: full transport; network solve: well and barrier energies and frequencies, and the sources of its state energies and channel barriers), the statmech it cites, and its transition-state entry. A kinetics record fitted from a network solve is gated by that solve. Composite inputs and identity records (species entry, conformer group, reaction entry, network) never gate.
+- `PATCH /record-reviews` answers 409 `required_sources_not_approved`, with `record_type`, `record_ref` and `required_sources` (each `record_type`, `record_ref`, `role`, `review_status`) in `context`. Only a change into `approved` is checked; a record already approved is not asked again, and nothing is migrated.
+- Bulk and submission approval approve in dependency order, sources first. A record whose sources stay unapproved is refused on its own: `POST /submissions/{id}/approve` leaves it as it is and lists it in `skipped_records` with reason `required_sources_not_approved` and its `required_sources`, and approves the rest. When nothing the submission links can be approved it answers 409 `submission_has_no_approvable_record`.
+- The `record_review` document format is version 2; a dataset release manifest states it under `versions.review_policy`.
+- `backend/scripts/check_review_sources.py` counts the approved records that already have an unapproved source (read-only; `--json`, `--list`).
+- No migration and no new environment variable. `tckdb-schemas` 0.207.7, `tckdb-client` 0.259.0.
+
 ## Backend: releases leave reference-tier records out (Unreleased)
 
 - A release selection, a supersession and a publish refuse a reference-tier record (stored evidence basis not a scientific one) with 422 `release_selection_reference_tier`. The check runs before the approval check and at publish names the selection and the record.

@@ -263,9 +263,12 @@ echoed in the response's `request` block.
   browse, select or export returns only records at or above `approved`. The *evidence rule*:
   a detail page, and the evidence a returned record links to (its source
   calculations, say), are shown with their review badge; only `rejected`
-  and `deprecated` are withheld. Review approves a claim and does not
-  cascade, so an approved record can rest on unreviewed evidence, and
-  `curated` shows you that rather than hiding it. It reports
+  and `deprecated` are withheld. A statmech, thermo, kinetics, transport
+  or network solve record is approved only while the calculations,
+  statmech and transition-state entry it rests on are approved, so a record
+  approved from now on rests on approved evidence. A record approved
+  earlier, or whose source was reopened since, can still rest on
+  unreviewed evidence, and `curated` shows you that rather than hiding it. It reports
   `profile_recommendation: approved_floor_only`: the floor was applied to
   the records returned, and nothing further is claimed.
 
