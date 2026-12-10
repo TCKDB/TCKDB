@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.services.record_review import set_record_review_status
+from app.services.release.artifacts import release_record_universe, render_artifacts
 from app.services.release.curation import add_selection, publish_release
 from app.services.release.manifest import (
     freeze_manifest,
@@ -12,6 +13,7 @@ from app.services.release.manifest import (
     snapshot_from_manifest,
     verify_release,
 )
+from app.services.release.records import candidate_ids_for_subjects
 from tests.services.release._attest import deposit_and_attest
 from tests.services.release._earlier_format import freeze_under_format_three
 from tests.services.release._reference_tier_world import add_reference_records
@@ -69,8 +71,36 @@ def test_new_manifests_are_format_four_and_rebuild_from_columns(
     assert render_manifest_document(snapshot_from_manifest(manifest)) == manifest.document_json
 
 
+def _owned_candidates(db_session, universe):
+    """Every record the release's subjects own, split by tier as the candidate rule splits them."""
+    scientific: set = set()
+    reference: set = set()
+    for record_type in sorted({rt for rt, _ in universe.ledger_pairs}, key=lambda t: t.value):
+        for subject_type in sorted({st for st, _ in universe.subject_pairs}, key=lambda t: t.value):
+            grouped = candidate_ids_for_subjects(
+                db_session,
+                record_type=record_type,
+                subject_type=subject_type,
+                subject_ids=sorted(sid for st, sid in universe.subject_pairs if st is subject_type),
+            )
+            scientific |= {(record_type, rid) for ids in grouped.scientific.values() for rid in ids}
+            reference |= {(record_type, rid) for ids in grouped.reference.values() for rid in ids}
+    return scientific, reference
+
+
+def _candidate_file_differs(db_session, release, manifest) -> bool:
+    (stored,) = [a for a in manifest.artifacts if a.path == "candidate_records.ndjson"]
+    (live,) = [a for a in render_artifacts(db_session, release) if a.path == "candidate_records.ndjson"]
+    return live.sha256 != stored.sha256
+
+
 def test_demo_shaped_release_still_verifies(db_session, draft_release, curator, species_entry, thermo_candidates):
-    """Thermo, kinetics and one transition-state entry, all approved and backed by output logs: no reference-tier record."""
+    """Thermo, kinetics and one transition-state entry, all approved and backed by output logs: no reference-tier record.
+
+    Frozen under the earlier candidate rule, the stored files are what a release published then holds. The new rule
+    must render them again byte for byte, which holds only because nothing here is reference tier, so the test first
+    states that.
+    """
     first, _second = thermo_candidates
     ts_entry = make_ts_entry(db_session)
     reaction_entry = ts_entry.transition_state.reaction_entry
@@ -112,8 +142,52 @@ def test_demo_shaped_release_still_verifies(db_session, draft_release, curator, 
         subject=ts_entry.transition_state,
     )
     publish_release(db_session, draft_release)
-    freeze_under_format_three(db_session, draft_release, created_by=curator.id)
+
+    universe = release_record_universe(db_session, draft_release)
+    scientific, reference = _owned_candidates(db_session, universe)
+    assert reference == set()
+    assert universe.reference_pairs == set()
+    assert scientific >= universe.selected_pairs
+    assert universe.candidate_pairs == scientific | reference
+
+    manifest = freeze_under_format_three(db_session, draft_release, created_by=curator.id)
 
     assert verify_release(db_session, draft_release).problems == []
+    assert not _candidate_file_differs(db_session, draft_release, manifest)
     divergence = live_divergence(db_session, draft_release)
-    assert not [line for line in divergence.differences if line.endswith(".ndjson") or ".ndjson:" in line], divergence.differences
+    assert not [line for line in divergence.differences if ".ndjson" in line], divergence.differences
+
+
+def test_a_release_holding_a_reference_candidate_still_verifies_but_would_render_differently(
+    db_session, draft_release, curator, species_entry, thermo_candidates
+):
+    """Where a subject owns a reference-tier record, the new candidate rule is not a no-op.
+
+    A release frozen before the change stored that record as a candidate. Its bytes are re-hashed, not re-rendered, so
+    it verifies; rendering it again now leaves the record out, and the live comparison says so.
+    """
+    first, _second = thermo_candidates
+    world = add_reference_records(db_session, species_entry, curator=curator)
+    _select(db_session, draft_release, curator, record_type=THERMO, record=first, subject_type=SPECIES, subject=species_entry)
+    publish_release(db_session, draft_release)
+
+    universe = release_record_universe(db_session, draft_release)
+    scientific, reference = _owned_candidates(db_session, universe)
+    assert reference >= {(THERMO, row.id) for row in world.reference_thermo}
+    assert universe.reference_pairs == reference
+    assert universe.candidate_pairs == scientific | universe.selected_pairs
+    assert not universe.candidate_pairs & reference
+
+    manifest = freeze_under_format_three(db_session, draft_release, created_by=curator.id)
+
+    (stored,) = [a for a in manifest.artifacts if a.path == "candidate_records.ndjson"]
+    stored_text = stored.content.decode()
+    assert all(row.public_ref in stored_text for row in world.reference_thermo)
+    report = verify_release(db_session, draft_release)
+    assert report.problems == []
+    assert report.ok
+    assert _candidate_file_differs(db_session, draft_release, manifest)
+    divergence = live_divergence(db_session, draft_release)
+    assert any(line.startswith("candidate_records.ndjson: live content differs") for line in divergence.differences)
+    (live,) = [a for a in render_artifacts(db_session, draft_release) if a.path == "candidate_records.ndjson"]
+    assert not any(row.public_ref in live.content.decode() for row in world.reference_thermo)
