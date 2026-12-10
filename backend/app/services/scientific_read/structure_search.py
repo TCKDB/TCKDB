@@ -31,12 +31,17 @@ substructure query (e.g. ``[#6]`` matching nearly every row) returns at
 most ``limit`` rows to Python. The exact post-filter ``total`` is
 computed by a separate aggregate query that derives both the total and
 the per-status review summary in one scan.
+
+An entry that exists only for reference records (``reference_tier.reference_only_species_entry``) is left out of the
+scientific listing, counted, and listed apart under ``include_reference=true``. The wall is part of the SQL that
+orders and pages, so ``total``, the page and the cursor are those of the listed entries.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import select, text
@@ -66,6 +71,7 @@ from app.schemas.reads.scientific_structure_search import (
     StructureQueryKind,
     StructureSearchMode,
 )
+from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
     build_pagination,
     fetch_review_badges,
@@ -142,6 +148,12 @@ def search_species_by_structure(
         include_deprecated=request.include_deprecated,
     )
 
+    reference_statuses = reference_tier.count_statuses(
+        include_rejected=request.include_rejected,
+        include_deprecated=request.include_deprecated,
+        min_review_status=request.min_review_status,
+    )
+
     # Dispatch to the per-mode SQL builder. Each builder runs:
     #   1. an aggregate query that returns ``{status: count}`` over the
     #      whole post-filter candidate set (used for ``total`` + the
@@ -154,6 +166,7 @@ def search_species_by_structure(
             query_kind=query_kind,
             query_value=query_value,
             visible=visible,
+            reference_statuses=reference_statuses,
             paging=paging,
             multiplicity=request.multiplicity,
         )
@@ -164,6 +177,7 @@ def search_species_by_structure(
             query_value=query_value,
             threshold=threshold,
             visible=visible,
+            reference_statuses=reference_statuses,
             paging=paging,
             multiplicity=request.multiplicity,
         )
@@ -174,6 +188,7 @@ def search_species_by_structure(
             query_value=query_value,
             isomeric=request.isomeric,
             visible=visible,
+            reference_statuses=reference_statuses,
             paging=paging,
             multiplicity=request.multiplicity,
         )
@@ -362,38 +377,67 @@ def _visible_status_values(
     return [s.value for s in visible]
 
 
+@lru_cache(maxsize=1)
+def _reference_only_sql() -> str:
+    """The reference-only species entry predicate over ``se.id``, compiled once from the shared definition."""
+    return reference_tier.reference_only_species_entry_sql("se.id")
+
+
+def _listed(match_expr: str) -> str:
+    """``match_expr`` narrowed to the entries the list being built holds: not reference-only, or only those."""
+    if not reference_tier.wall_active():
+        return match_expr
+    negation = "" if reference_tier.listing_is_reference() else "NOT "
+    return f"({match_expr}) AND {negation}({_reference_only_sql()})"
+
+
 def _aggregate_status_counts(
     session: Session,
     *,
     match_expr: str,
     params: dict[str, Any],
+    reference_statuses: set[RecordReviewStatus],
 ) -> dict[str, int]:
     """Run ``GROUP BY review_status`` aggregate over the matched set.
 
     Returns ``{status_value: count}`` for every status that has at least
-    one matching row, visible or not: the caller keeps the visible statuses
+    one entry of the list being built, visible or not: the caller keeps the visible statuses
     for ``total`` and the review summary, and reports the statuses the
     default hid (``hidden_by_default``) from the same single statement.
 
+    Under the wall the one statement also tells reference-only entries from the rest. The scientific listing records the
+    reference-only entries whose status is in ``reference_statuses`` as the count; either listing keeps only the rows
+    of its own kind.
+
     The query touches each matching row server-side exactly once but
-    never returns per-row data — the wire result is at most five rows
-    (one per ``RecordReviewStatus`` value), independent of how broad the
+    never returns per-row data — the wire result is at most ten rows
+    (one per ``RecordReviewStatus`` value and kind), independent of how broad the
     cartridge match is.
     """
+    walled = reference_tier.wall_active()
+    flag = f"({_reference_only_sql()})" if walled else "FALSE"
     sql = text(
         f"""
         SELECT
             {_REVIEW_STATUS_EXPR} AS review_status,
+            {flag} AS reference_only,
             COUNT(*) AS cnt
         FROM species_entry AS se
         JOIN species AS sp ON sp.id = se.species_id
         {_REVIEW_JOIN}
         WHERE {match_expr}
-        GROUP BY {_REVIEW_STATUS_EXPR}
+        GROUP BY 1, 2
         """
     )
     rows = session.execute(sql, params).all()
-    return {row.review_status: int(row.cnt) for row in rows}
+    if walled and not reference_tier.listing_is_reference():
+        kept = {status.value for status in reference_statuses}
+        reference_tier.record_reference_entry_count(
+            sum(int(row.cnt) for row in rows if row.reference_only and row.review_status in kept),
+            scope=SubmissionRecordType.species_entry.value,
+        )
+    listing_reference = reference_tier.listing_is_reference()
+    return {row.review_status: int(row.cnt) for row in rows if bool(row.reference_only) == listing_reference or not walled}
 
 
 def _visible_total(counts: dict[str, int], visible: set[RecordReviewStatus]) -> int:
@@ -513,6 +557,7 @@ def _run_substructure_query(
     query_kind: StructureQueryKind,
     query_value: str,
     visible: set[RecordReviewStatus],
+    reference_statuses: set[RecordReviewStatus],
     paging: Paging,
     multiplicity: int | None = None,
 ) -> tuple[dict[str, int], Page]:
@@ -550,12 +595,12 @@ def _run_substructure_query(
     }
     match_expr = _bound(paging, match_expr, params, multiplicity)
     counts = _aggregate_status_counts(
-        session, match_expr=match_expr, params=params
+        session, match_expr=match_expr, params=params, reference_statuses=reference_statuses
     )
     page = _keyset_page(
         session,
         paging,
-        match_expr=match_expr,
+        match_expr=_listed(match_expr),
         params=params,
         select_extra="",
         keys=[(_REVIEW_RANK_EXPR, "asc", "review_rank"), ("se.id", "desc", "species_entry_id")],
@@ -571,6 +616,7 @@ def _run_similarity_query(
     query_value: str,
     threshold: float,
     visible: set[RecordReviewStatus],
+    reference_statuses: set[RecordReviewStatus],
     paging: Paging,
     multiplicity: int | None = None,
 ) -> tuple[dict[str, int], Page]:
@@ -607,12 +653,12 @@ def _run_similarity_query(
     }
     match_expr = _bound(paging, match_expr, params, multiplicity)
     counts = _aggregate_status_counts(
-        session, match_expr=match_expr, params=params
+        session, match_expr=match_expr, params=params, reference_statuses=reference_statuses
     )
     page = _keyset_page(
         session,
         paging,
-        match_expr=match_expr,
+        match_expr=_listed(match_expr),
         params=params,
         select_extra=f"{score_expr} AS similarity_score,",
         keys=[
@@ -641,6 +687,7 @@ def _run_exact_query(
     query_value: str,
     isomeric: bool = False,
     visible: set[RecordReviewStatus],
+    reference_statuses: set[RecordReviewStatus],
     paging: Paging,
     multiplicity: int | None = None,
 ) -> tuple[dict[str, int], Page]:
@@ -697,12 +744,12 @@ def _run_exact_query(
             match_expr += " AND (" + " OR ".join(clauses) + ")"
     match_expr = _bound(paging, match_expr, params, multiplicity)
     counts = _aggregate_status_counts(
-        session, match_expr=match_expr, params=params
+        session, match_expr=match_expr, params=params, reference_statuses=reference_statuses
     )
     page = _keyset_page(
         session,
         paging,
-        match_expr=match_expr,
+        match_expr=_listed(match_expr),
         params=params,
         select_extra="",
         keys=[(_REVIEW_RANK_EXPR, "asc", "review_rank"), ("se.id", "desc", "species_entry_id")],

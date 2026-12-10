@@ -168,8 +168,8 @@ def test_name_search_species_with_an_entry_without_product_records_is_listed_as_
 
 # --- structure search -------------------------------------------------------------------------------------------------
 
-#: A structure no other test deposits, so a substructure, similarity or exact search finds only the test's own entries.
-_SMILES = "FC(F)(F)C#CC(C)(C)C1CC1(Cl)Br"
+#: A structure no other test deposits and with no stereo element, so every search mode finds only the test's entries.
+_SMILES = "ClC(Cl)(Cl)C#CC(C)(C)C1CC1"
 
 _QUERIES = {
     "substructure": {"mode": "substructure", "query_smiles": _SMILES},
