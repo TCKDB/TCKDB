@@ -51057,6 +51057,193 @@
         "title": "ReferenceScientificNetworkSolveRecord",
         "type": "object"
       },
+      "ReferenceScientificSpeciesStructureSearchRecord": {
+        "properties": {
+          "charge": {
+            "title": "Charge",
+            "type": "integer"
+          },
+          "electronic_state_kind": {
+            "$ref": "#/components/schemas/SpeciesEntryStateKind"
+          },
+          "electronic_state_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Electronic State Label"
+          },
+          "endpoint": {
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "inchi_key": {
+            "title": "Inchi Key",
+            "type": "string"
+          },
+          "isotope_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isotope Key"
+          },
+          "match": {
+            "$ref": "#/components/schemas/StructureMatchSummary"
+          },
+          "multiplicity": {
+            "title": "Multiplicity",
+            "type": "integer"
+          },
+          "review": {
+            "$ref": "#/components/schemas/RecordReviewBadge"
+          },
+          "smiles": {
+            "title": "Smiles",
+            "type": "string"
+          },
+          "species_entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Entry Id",
+            "x-tckdb-policy-hidden": true
+          },
+          "species_entry_kind": {
+            "$ref": "#/components/schemas/StationaryPointKind"
+          },
+          "species_entry_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Entry Label"
+          },
+          "species_entry_ref": {
+            "title": "Species Entry Ref",
+            "type": "string"
+          },
+          "species_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Id",
+            "x-tckdb-policy-hidden": true
+          },
+          "species_ref": {
+            "title": "Species Ref",
+            "type": "string"
+          },
+          "stereo_descriptor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stereo Descriptor"
+          },
+          "stereo_kind": {
+            "$ref": "#/components/schemas/StereoKind"
+          },
+          "stereo_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stereo Label"
+          },
+          "stereo_not_represented": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stereo Not Represented",
+            "type": "array"
+          },
+          "stereo_resolution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StereoResolution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stereo_smiles": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stereo Smiles"
+          },
+          "term_symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term Symbol"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "species_ref",
+          "species_entry_ref",
+          "smiles",
+          "inchi_key",
+          "charge",
+          "multiplicity",
+          "stereo_kind",
+          "species_entry_kind",
+          "electronic_state_kind",
+          "match",
+          "review",
+          "endpoint",
+          "tier"
+        ],
+        "title": "ReferenceScientificSpeciesStructureSearchRecord",
+        "type": "object"
+      },
       "ReferenceScientificStatmechRecord": {
         "properties": {
           "assessments": {
@@ -51416,6 +51603,55 @@
           "evidence_basis"
         ],
         "title": "ReferenceScientificTransportRecord",
+        "type": "object"
+      },
+      "ReferenceSpeciesNameMatch": {
+        "properties": {
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SpeciesNameKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "smiles": {
+            "title": "Smiles",
+            "type": "string"
+          },
+          "source_kind": {
+            "$ref": "#/components/schemas/SpeciesNameSourceKind"
+          },
+          "species_ref": {
+            "title": "Species Ref",
+            "type": "string"
+          },
+          "tier": {
+            "const": "reference",
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "species_ref",
+          "formula",
+          "smiles",
+          "name",
+          "kind",
+          "source_kind",
+          "tier"
+        ],
+        "title": "ReferenceSpeciesNameMatch",
         "type": "object"
       },
       "ReferenceSpeciesScientificRecord": {
@@ -62629,6 +62865,32 @@
             "title": "Records",
             "type": "array"
           },
+          "reference_entries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceScientificSpeciesStructureSearchRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the species or reaction entries that exist only for reference records (request.reference_tier counts them), in the route's own order, never merged into records. A species row holds only its reference-only entries; a species with entries of both kinds is in both lists. Paged by reference_offset, reference_limit and reference_cursor.",
+            "title": "Reference Entries"
+          },
+          "reference_pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferencePagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the paging of reference_records."
+          },
           "request": {
             "$ref": "#/components/schemas/app__schemas__reads__scientific_structure_search__RequestEcho"
           },
@@ -66406,6 +66668,32 @@
           },
           "order": {
             "$ref": "#/components/schemas/OrderEcho"
+          },
+          "reference_entries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceSpeciesNameMatch"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only with include_reference=true: the species whose only entries are reference-only (request.reference_tier counts those entries, not these species), found by the same query in the same order, never merged into matches. Unpaged: at most limit rows, with reference_truncated.",
+            "title": "Reference Entries"
+          },
+          "reference_truncated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Truncated"
           },
           "request": {
             "$ref": "#/components/schemas/SpeciesNameSearchRequestEcho"
@@ -127211,7 +127499,7 @@
     },
     "/api/v1/scientific/species/name-search": {
       "get": {
-        "description": "Species whose name matches ``q`` exactly or begins with it, after normalisation.\n\nNames are curated by TCKDB, so a molecule with no curated name is not found here. Matches are alphabetical by\nnormalised name, then by species reference; that order is not a ranking. ``truncated`` is true when more species\nmatch than ``limit``: refine the query. A species merged into another is listed once, as the survivor. A malformed\nquery is a 422 ``species_name_query_invalid``.",
+        "description": "Species whose name matches ``q`` exactly or begins with it, after normalisation.\n\nNames are curated by TCKDB, so a molecule with no curated name is not found here. Matches are alphabetical by\nnormalised name, then by species reference; that order is not a ranking. ``truncated`` is true when more species\nmatch than ``limit``: refine the query. A species merged into another is listed once, as the survivor. A malformed\nquery is a 422 ``species_name_query_invalid``.\n\nA species whose only entries hold reference records alone is left out; ``request.reference_tier`` counts those\nentries, and ``include_reference=true`` lists the species apart under ``reference_entries``.",
         "operationId": "species_name_search_api_v1_scientific_species_name_search_get",
         "parameters": [
           {
@@ -127994,6 +128282,52 @@
               "title": "Include Reference",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
+            }
           }
         ],
         "responses": {
@@ -128066,6 +128400,52 @@
               "description": "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored evidence basis is not calculations with output files. Lists, searches and counts never include them; request.reference_tier says how many were left out. A detail read of one answers 404 record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports and releases are not affected.",
               "title": "Include Reference",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+            "in": "query",
+            "name": "reference_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Offset of the reference list; needs include_reference=true. Cannot be combined with reference_cursor.",
+              "minimum": 0,
+              "title": "Reference Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size of the reference list; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size of the reference list; needs include_reference=true.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Reference Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+            "in": "query",
+            "name": "reference_cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "reference_pagination.next_cursor of the previous page; needs include_reference=true.",
+              "title": "Reference Cursor"
             }
           }
         ],
