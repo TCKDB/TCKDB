@@ -13,8 +13,10 @@ How a route is classed
 * Every GET is a read, except the operator and account families in ``EXCLUDED_PREFIXES`` and the raw artifact download,
   which are listed in coverage.md and never requested.
 * A POST is a read only when it is tagged ``scientific`` in the OpenAPI document AND its path is in
-  ``READ_ONLY_POSTS`` (search, select, manifest, relative energies, evaluate, export). Any other POST, and every PATCH,
-  PUT and DELETE, is a write: it is counted in coverage.md and never sent.
+  ``READ_ONLY_POSTS`` (search, select, manifest, relative energies, evaluate, export). Every scientific POST must be
+  in exactly one of ``READ_ONLY_POSTS`` and ``UNCALLED_SCIENTIFIC_POSTS`` (scientific POSTs that write or are never
+  called); a test fails on a POST in neither. Any other POST, and every PATCH, PUT and DELETE, is a write: it is
+  counted in coverage.md and never sent.
 
 The key is read from ``TCKDB_API_KEY``, sent as a header and never printed or written. Exit code 0 means the run
 completed, whatever statuses it recorded; 2 means it could not start.
@@ -25,6 +27,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -34,7 +37,7 @@ import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable
+from typing import Any, Callable, TypeGuard
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -88,6 +91,9 @@ READ_ONLY_POSTS = frozenset(
         f"{SCI}/transport/search",
     }
 )
+
+#: The scientific POST routes that write or are never called. A new scientific POST is in neither set until classed.
+UNCALLED_SCIENTIFIC_POSTS: frozenset[str] = frozenset()
 
 #: GET families that are account or operator routes, not scientific reads.
 EXCLUDED_PREFIXES = (
@@ -207,6 +213,22 @@ SEGMENT_KIND = {
     "workflow-tool-releases": "workflow_tool_release",
     "workflow-tools": "workflow_tool",
 }
+
+#: Calculation sub-route -> the calculation types that can hold its result; others are probed after those.
+SUBRESULT_TYPES = {
+    "sp-result": ("sp",),
+    "freq-result": ("freq",),
+    "hessian": ("freq",),
+    "scan-result": ("scan",),
+    "scan-points": ("scan",),
+    "scan-coordinates": ("scan",),
+    "irc-result": ("irc",),
+    "irc-points": ("irc",),
+    "path-search-result": ("path_search",),
+    "path-search-points": ("path_search",),
+    "opt-result": ("opt",),
+}
+CALCULATION_TYPES = ("opt", "freq", "sp", "irc", "scan", "path_search", "conf", "composite")
 
 #: Every subject kind the run reports, and the sentence coverage.md uses when the instance holds none.
 SUBJECT_ABSENT = {
@@ -401,6 +423,20 @@ def refs_in(node: Any, kind: str) -> list[str]:
     return found
 
 
+def _number(value: Any) -> TypeGuard[float]:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def record_window(records: list) -> tuple[float, float] | None:
+    """The temperature range the first kinetics record states in ``temperature_coverage``, if any."""
+    for record in records:
+        coverage = record.get("temperature_coverage") if isinstance(record, dict) else None
+        low, high = (coverage or {}).get("record_min_k"), (coverage or {}).get("record_max_k")
+        if _number(low) and _number(high) and 0 < low < high:
+            return float(low), float(high)
+    return None
+
+
 def has_rows(body: Any) -> bool:
     if isinstance(body, dict):
         for key in ("records", "items", "matches"):
@@ -553,7 +589,12 @@ class Context:
         self.reaction: dict[str, Any] = {}
         self.thermo_target: dict[str, Any] = {"kind": "equilibrium_ensemble"}
         self.kinetics_window: tuple[float, float] | None = None
+        self.fit_ranges: dict[str, dict[str, Any]] = {}
+        self.network_fits: list[dict[str, Any]] = []
         self.conformer: dict[str, str] | None = None
+        self.energy_subject: dict[str, Any] | None = None
+        self.calc_by_type: dict[str, list[int]] = {}
+        self.errors: list[dict[str, str]] = []
         self.sha256: str | None = None
         self.release_artifact_path: str | None = None
         self.method_handle: str | None = None
@@ -640,17 +681,23 @@ class Context:
     # -- discovery ---------------------------------------------------------
 
     def discover(self) -> None:
-        for step in (
-            self._species,
-            self._reactions,
-            self._transition_states,
-            self._networks,
-            self._artifacts,
-            self._releases,
-            self._catalogue,
-            self._conformers,
+        """Run each step; a step that cannot read its response is recorded and the others still run."""
+        for step, path in (
+            (self._species, f"{SCI}/species/browse"),
+            (self._reactions, f"{SCI}/reactions/browse"),
+            (self._transition_states, f"{SCI}/transition-states/browse"),
+            (self._networks, f"{SCI}/networks/browse"),
+            (self._artifacts, f"{SCI}/artifacts/search"),
+            (self._releases, f"{SCI}/releases"),
+            (self._catalogue, f"{SCI}/methods"),
+            (self._conformers, f"{SCI}/conformers/search"),
+            (self._relative_energies, f"{SCI}/conformers/search"),
+            (self._calculations, f"{API}/calculations"),
         ):
-            step()
+            try:
+                step()
+            except Exception as exc:
+                self.errors.append({"method": "GET", "path": path, "exception": type(exc).__name__})
 
     def _species(self) -> None:
         body = self.get(f"{SCI}/species/browse", include_reference=True, limit=50)
@@ -663,6 +710,7 @@ class Context:
         with_thermo = [pair for pair in entries if pair[0].get("availability", {}).get("has_thermo")]
         probe = (with_thermo or entries)[: self.max_probe]
         best: tuple[int, dict, dict] | None = None
+        targets: dict[str, dict] = {}
         for entry, record in probe:
             ref = entry["species_entry_ref"]
             thermo = self.get(f"{SCI}/species-entries/{ref}/thermo", include_reference=True, limit=50)
@@ -679,14 +727,15 @@ class Context:
                     self.reference_thermo_entry = ref
                     self.pick["reference_thermo"] = item["thermo_ref"]
                     self.subjects["reference_thermo"] = {"ref": item["thermo_ref"], "role": "reference-tier thermo record"}
+            target = next((r.get("thermodynamic_target") for r in records if r.get("thermodynamic_target")), None)
+            if isinstance(target, dict) and target.get("kind"):
+                targets[ref] = {k: target[k] for k in ("kind", "conformer_group_ref") if target.get(k)}
             if best is None or len(records) > best[0]:
                 best = (len(records), entry, record)
-                target = next((r.get("thermodynamic_target") for r in records if r.get("thermodynamic_target")), None)
-                if isinstance(target, dict) and target.get("kind"):
-                    self.thermo_target = {k: target[k] for k in ("kind", "conformer_group_ref") if target.get(k)}
         chosen = best[1:] if best else (entries[0] if entries else None)
         if chosen:
             entry, record = chosen
+            self.thermo_target = targets.get(entry["species_entry_ref"]) or {"kind": "equilibrium_ensemble"}
             self.pick["species_entry"] = entry["species_entry_ref"]
             if record.get("species_ref"):
                 self.pick["species"] = record["species_ref"]
@@ -718,10 +767,7 @@ class Context:
             kinetics = self.get(f"{SCI}/reaction-entries/{record['reaction_entry_ref']}/kinetics", include_reference=True, limit=5)
             if isinstance(kinetics, dict) and kinetics.get("records"):
                 chosen = record
-                low = find_first(kinetics["records"][0], ("tmin_k", "temperature_min_k", "t_min_k"))
-                high = find_first(kinetics["records"][0], ("tmax_k", "temperature_max_k", "t_max_k"))
-                if isinstance(low, (int, float)) and isinstance(high, (int, float)) and low < high:
-                    self.kinetics_window = (float(low), float(high))
+                self.kinetics_window = record_window(kinetics["records"])
                 self.subjects["reaction_entry_with_kinetics"] = {
                     "ref": record["reaction_entry_ref"],
                     "role": "reaction entry with a kinetics record",
@@ -762,6 +808,14 @@ class Context:
         network = (with_solve or records)[0]["network"]["network_ref"]
         self.pick["network"] = network
         self.subjects["network"] = {"ref": network, "role": "network" + (" with a solve" if with_solve else "")}
+        self.network_fits = []
+        fits = self.get(f"{SCI}/network-kinetics/search", include_reference=True, limit=50, network_ref=network)
+        for row in fits.get("records", []) if isinstance(fits, dict) else []:
+            fit = self.note_fit(row.get("network_kinetics"))
+            if fit:
+                self.network_fits.append(fit)
+        if self.network_fits:
+            self.pick["network_kinetics"] = self.network_fits[0]["ref"]
         route = self.routes.get(("GET", f"{SCI}/network-solves/search"))
         if route is None:
             return
@@ -824,6 +878,84 @@ class Context:
                 self.subjects["conformer_group"] = {"ref": group, "role": "conformer group"}
                 return
 
+    def note_fit(self, fit: Any) -> dict[str, Any] | None:
+        """A network kinetics fit's ref and validity range, kept when all four bounds are numbers."""
+        if not isinstance(fit, dict) or not isinstance(fit.get("network_kinetics_ref"), str):
+            return None
+        bounds = {key: fit.get(key) for key in ("tmin_k", "tmax_k", "pmin_bar", "pmax_bar")}
+        if not all(_number(value) for value in bounds.values()):
+            return None
+        noted = {"ref": fit["network_kinetics_ref"], **bounds}
+        self.fit_ranges[noted["ref"]] = noted
+        return noted
+
+    def fit_range(self, ref: str) -> dict[str, Any] | None:
+        if ref not in self.fit_ranges:
+            body = self.get(f"{SCI}/network-kinetics/{ref}")
+            record = body.get("record") if isinstance(body, dict) else None
+            self.note_fit(record.get("network_kinetics") if isinstance(record, dict) else None)
+        return self.fit_ranges.get(ref)
+
+    def _calculations(self) -> None:
+        """List calculations of each type, so a sub-result route is asked about a calculation of the right type."""
+        route = self.routes.get(("GET", f"{API}/calculations"))
+        if route is None or "type" not in route.query_names:
+            return
+        schema = next(p.get("schema", {}) for p in route.query_params if p["name"] == "type")
+        for kind in self.enum_values(schema) or list(CALCULATION_TYPES):
+            body = self.get(route.path, type=kind, limit=min(self.max_probe, 100))
+            items = body.get("items") if isinstance(body, dict) else None
+            ids = [i["id"] for i in items or [] if isinstance(i, dict) and isinstance(i.get("id"), int)]
+            if ids:
+                self.calc_by_type[kind] = ids
+
+    RELATIVE_ENERGIES = f"{SCI}/species-entries/{{species_entry_ref}}/conformers/relative-energies"
+
+    def _relative_energies(self) -> None:
+        """Find a conformer group and a level at which it has an energy, by asking the relative-energies route.
+
+        Candidates come from the conformer search, which lists the levels of each group's calculations; the first one
+        the route answers with a reference value is kept. When none does, the first candidate stands, so the example
+        shows what a user gets from this instance.
+        """
+        if ("POST", self.RELATIVE_ENERGIES) not in self.routes or ("GET", f"{SCI}/conformers/search") not in self.routes:
+            return
+        search = self.routes[("GET", f"{SCI}/conformers/search")]
+        rows: list = []
+        flags = [{flag: True} for flag in SEARCH_FLAGS if flag in search.query_names]
+        for flt in flags + self.search_filters(search.query_names, search.query_params):
+            body = self.get(search.path, limit=50, **flt)
+            rows = body.get("records", []) if isinstance(body, dict) else []
+            if rows:
+                break
+        candidates: list[dict[str, str]] = []
+        for row in rows:
+            group = row.get("conformer_group", {}).get("conformer_group_ref")
+            entry = row.get("species", {}).get("species_entry_ref")
+            by_kind = row.get("evidence_summary", {}).get("levels_of_theory", {})
+            kinds = sorted(by_kind, key=lambda kind: (kind != "sp", kind))
+            for kind in kinds:
+                for lot in by_kind[kind]:
+                    ref = lot.get("level_of_theory_ref")
+                    if group and entry and ref and not lot.get("composite_scheme"):
+                        found = {"species_entry": entry, "conformer_group": group, "level": ref}
+                        if found not in candidates:
+                            candidates.append(found)
+        fallback = None
+        for candidate in candidates[: self.max_probe]:
+            path = self.RELATIVE_ENERGIES.format(species_entry_ref=quote(candidate["species_entry"], safe=""))
+            reply = self.runner.call("POST", path, body=relative_energy_request(candidate["conformer_group"], candidate["level"]))
+            answer = reply.json() if reply.ok else None
+            answer = answer if isinstance(answer, dict) else {}
+            outcome = answer.get("outcome")
+            if outcome == "relative_energies":
+                recipe = established_recipe(answer.get("level", {}).get("recipe_facts"))
+                self.energy_subject = {**candidate, "recipe": recipe} if recipe else candidate
+                return
+            if outcome == "reference_only" and fallback is None:
+                fallback = candidate
+        self.energy_subject = fallback or (candidates[0] if candidates else None)
+
     # -- filling a route ---------------------------------------------------
 
     def id_keys(self, path: str, param: str) -> list[str]:
@@ -840,6 +972,20 @@ class Context:
         if segment == "transition-states" and "/entries/" in path:
             return ["transition_state_entry_id", "entries", "transition_state_entries"]
         return [segment]
+
+    def id_candidates(self, route: Route, param: str) -> list[int]:
+        """Ids a detail route can be asked about: for a calculation sub-result, those of a type that can hold it first."""
+        ids: list[int] = []
+        parts = route.path.split("/")
+        if len(parts) > 5 and parts[3] == "calculations":
+            for kind in SUBRESULT_TYPES.get(parts[5], ()):
+                ids += self.calc_by_type.get(kind, [])
+        for key in self.id_keys(route.path, param):
+            ids += self.ids.get(key, [])
+        if len(parts) > 3 and parts[3] == "calculations":
+            for found in self.calc_by_type.values():
+                ids += found
+        return list(dict.fromkeys(ids))
 
     def id_kind(self, path: str, param: str) -> str:
         key = self.id_keys(path, param)[0]
@@ -870,6 +1016,8 @@ class Context:
             raise Skip("no_subject", "method" if name == "method_handle" else "basis_set")
         if scientific and name in PARAM_KIND:
             kind = PARAM_KIND[name]
+            if kind == "species_entry" and "/relative-energies" in route.path and self.energy_subject:
+                return self.energy_subject["species_entry"]
             if kind == "species_entry" and self.conformer and ("/conformers" in route.path or "/calculations/select" in route.path):
                 return self.conformer["species_entry"]
             value = self.ref(kind)
@@ -877,9 +1025,9 @@ class Context:
                 return value
             raise Skip("no_subject", kind)
         keys = self.id_keys(route.path, name)
-        for key in keys:
-            if self.ids.get(key):
-                return str(self.ids[key][0])
+        candidates = self.id_candidates(route, name)
+        if candidates:
+            return str(candidates[0])
         state = self.listing.get(keys[0])
         kind = self.id_kind(route.path, name)
         if state is not None and not (isinstance(state, int) and 200 <= state < 300):
@@ -894,8 +1042,6 @@ class Context:
             "charge": lambda: s.get("charge"),
             "multiplicity": lambda: s.get("multiplicity"),
             "q": lambda: self.names[0] if self.names else None,
-            "temperature_k": lambda: 1000.0,
-            "pressure_bar": lambda: 1.0,
             "species_entry_id": lambda: next(iter(self.ids.get("species_entry_id", [])), None),
             "reaction_entry_id": lambda: next(iter(self.ids.get("reaction_entry_id", [])), None),
             "species_entry_ids": lambda: (self.ids.get("species_entry_id") or [])[:2] or None,
@@ -951,7 +1097,9 @@ def thermo_body(ctx: Context) -> dict:
 def kinetics_body(ctx: Context) -> dict:
     if not ctx.reaction.get("reactant_entries"):
         raise Skip("no_subject", "reaction_entry")
-    low, high = ctx.kinetics_window or (500.0, 1500.0)
+    if ctx.kinetics_window is None:
+        raise Skip("unfillable_body", None, "the kinetics record states no temperature range to select within")
+    low, high = inner_range(*ctx.kinetics_window)
     return {
         "reactant_side": ctx.reaction["reactant_entries"],
         "target": {"kind": "whole_reaction"},
@@ -981,14 +1129,35 @@ def statmech_body(ctx: Context) -> dict:
     }
 
 
+def evaluation_point(fits: list[dict[str, Any]]) -> tuple[float, float] | None:
+    """A (temperature K, pressure bar) inside every fit's range, or inside the first fit's when they share no point.
+
+    Temperature is the midpoint and pressure the geometric mean, since a fit spans orders of magnitude of pressure.
+    """
+
+    def inside(group: list[dict[str, Any]]) -> tuple[float, float] | None:
+        t_low, t_high = max(f["tmin_k"] for f in group), min(f["tmax_k"] for f in group)
+        p_low, p_high = max(f["pmin_bar"] for f in group), min(f["pmax_bar"] for f in group)
+        if t_low > t_high or p_low > p_high:
+            return None
+        return (t_low + t_high) / 2, math.sqrt(p_low * p_high) if p_low > 0 else (p_low + p_high) / 2
+
+    return (inside(fits) if fits else None) or (inside(fits[:1]) if fits else None)
+
+
+def inner_range(low: float, high: float) -> tuple[float, float]:
+    """The middle half of a range, which a request inside it is sure to fall in."""
+    return low + 0.25 * (high - low), high - 0.25 * (high - low)
+
+
 def inner_window(source: dict) -> dict[str, float]:
-    """The middle half of a fit's or solve's temperature and pressure range, which a request inside it is sure to fall in."""
+    """The middle half of a fit's or solve's temperature and pressure range."""
     out = {}
     for low, high in (("tmin_k", "tmax_k"), ("pmin_bar", "pmax_bar")):
         a, b = source.get(low), source.get(high)
         if a is None or b is None:
             return {}
-        out[low], out[high] = a + 0.25 * (b - a), b - 0.25 * (b - a)
+        out[low], out[high] = inner_range(a, b)
     return out
 
 
@@ -1023,29 +1192,40 @@ def network_body(ctx: Context) -> dict:
     return body
 
 
-def relative_energy_body(ctx: Context, *, compare: bool) -> dict:
-    level = ctx.ref("level_of_theory")
-    if not ctx.conformer or not level:
-        raise Skip("no_subject", "conformer_group")
-    body: dict[str, Any] = {
-        "reference_conformer_ref": ctx.conformer["conformer_group"],
+def established_recipe(facts: Any) -> dict | None:
+    """A recipe narrowing by one fact the energies' own protocol states, so a comparison has two different protocols."""
+    by_name = {f["name"]: f for f in facts or [] if isinstance(f, dict) and f.get("state") == "known" and f.get("value")}
+    for name in ("spin_treatment", "relativistic_treatment", "core_treatment"):
+        if name in by_name:
+            return {
+                "version": 1,
+                "source": {"origin": "producer_declared", "producer": "arc"},
+                name: {"state": "known", "value": by_name[name]["value"]},
+            }
+    return None
+
+
+def relative_energy_request(group: str, level: str) -> dict:
+    return {
+        "reference_conformer_ref": group,
         "energy_kind": "electronic_energy",
         "certificate": "local_minimum_any_surface",
-    }
-    if not compare:
-        body["level"] = {"level_of_theory_ref": level}
-        return body
-    body["candidate"] = {
         "level": {"level_of_theory_ref": level},
-        "recipe": {
-            "version": 1,
-            "source": {"origin": "producer_declared", "producer": "arc"},
-            "spin_treatment": {"state": "known", "value": "restricted"},
-        },
     }
-    body["reference"] = {"level": {"level_of_theory_ref": level}}
-    body["pairing"] = "same_basin"
-    return body
+
+
+def relative_energy_body(ctx: Context, *, compare: bool) -> dict:
+    """The reference conformer and level found by discovery, at which the reference has an energy."""
+    if not ctx.energy_subject:
+        raise Skip("no_subject", "conformer_group")
+    body = relative_energy_request(ctx.energy_subject["conformer_group"], ctx.energy_subject["level"])
+    if not compare:
+        return body
+    level = body.pop("level")
+    candidate: dict[str, Any] = {"level": level}
+    if ctx.energy_subject.get("recipe"):
+        candidate["recipe"] = ctx.energy_subject["recipe"]
+    return {**body, "candidate": candidate, "reference": {"level": level}, "pairing": "same_basin"}
 
 
 def export_selected_body(ctx: Context, runner_call: Callable[..., Reply], profile: str | None) -> dict:
@@ -1107,7 +1287,10 @@ def slugify(text: str) -> str:
 
 
 def safe_member(name: str) -> str | None:
-    parts = [p for p in PurePosixPath(name.replace("\\", "/")).parts if p not in {"", ".", "..", "/"}]
+    """A zip member name as a relative path: no root, no ``..``, no drive letter."""
+    parts = [
+        p for p in PurePosixPath(name.replace("\\", "/")).parts if p not in {"", ".", "..", "/"} and not re.fullmatch(r"[A-Za-z]:", p)
+    ]
     return "/".join(parts) or None
 
 
@@ -1121,6 +1304,7 @@ class Gallery:
         self.examples: list[dict] = []
         self.coverage: list[dict] = []
         self.slugs: set[str] = set()
+        self.probed: dict[tuple[str, str], int] = {}
         self.ambiguous_recorded = False
 
     # -- building attempts -------------------------------------------------
@@ -1128,8 +1312,14 @@ class Gallery:
     def fill_route(self, route: Route) -> tuple[dict[str, str], dict]:
         values = {name: self.ctx.path_value(route, name) for name in route.path_params}
         query: dict[str, Any] = {}
+        if route.method == "GET" and route.path.endswith("/evaluate") and {"temperature_k", "pressure_bar"} <= route.query_names:
+            fit = self.ctx.fit_range(next(iter(values.values()), ""))
+            point = evaluation_point([fit] if fit else [])
+            if point is None:
+                raise Skip("unfillable_query", None, "the fit's validity range could not be read")
+            query["temperature_k"], query["pressure_bar"] = point
         for param in route.query_params:
-            if param.get("required"):
+            if param.get("required") and param["name"] not in query:
                 value = self.ctx.query_value(param["name"])
                 if value is None:
                     raise Skip("unfillable_query", None, "needs a query value the script cannot derive")
@@ -1231,7 +1421,10 @@ class Gallery:
         if "/relative-energies" in path:
             return relative_energy_body(ctx, compare=False)
         if path.endswith("/kinetics/evaluate"):
-            return {"temperature_k": [1000.0], "pressure_bar": [1.0]}
+            point = evaluation_point(ctx.network_fits)
+            if point is None:
+                raise Skip("no_subject", "network_kinetics")
+            return {"temperature_k": [point[0]], "pressure_bar": [point[1]]}
         return {}
 
     # -- requests ----------------------------------------------------------
@@ -1351,11 +1544,35 @@ class Gallery:
                 relative = f"{slug}/{member}"
                 self.write_file(relative, archive.read(info))
                 names.append(relative)
-        return sorted(names)
+        return sorted(set(names))
 
     # -- one route ---------------------------------------------------------
 
     def process(self, route: Route) -> None:
+        """Record one route; a response the script cannot interpret is noted in coverage, not raised."""
+        try:
+            self._process(route)
+        except Exception as exc:
+            self.coverage.append(uninterpretable(route.method, route.path, type(exc).__name__))
+
+    def probe_ids(self, route: Route, values: dict[str, str], attempt: Attempt, reply: Reply) -> tuple[dict, Reply]:
+        """A detail route that answered 404 for its first id is asked about the other candidate ids, up to --max-probe."""
+        ctx = self.ctx
+        if reply.status != 404 or route.method != "GET" or len(route.path_params) != 1 or route.path.startswith(SCI + "/"):
+            return values, reply
+        name = route.path_params[0]
+        candidates = [str(i) for i in ctx.id_candidates(route, name) if str(i) != values.get(name)]
+        probed = 1
+        for candidate in candidates[: max(ctx.max_probe - 1, 0)]:
+            probed += 1
+            found = {name: candidate}
+            answer = self.send(route, found, attempt)
+            if answer.ok:
+                return found, answer
+        self.probed[route.key] = probed
+        return values, reply
+
+    def _process(self, route: Route) -> None:
         try:
             values, base_query = self.fill_route(route)
             if route.path.endswith(("/export/chemkin", "/export/cantera")):
@@ -1366,6 +1583,7 @@ class Gallery:
             self.skip(route, skip)
             return
         attempt, reply = self.best(route, values, attempts)
+        values, reply = self.probe_ids(route, values, attempt, reply)
         self.record(route, values, attempt, reply, variant=None)
         if reply.ok:
             self.ctx.harvest(reply.json())
@@ -1408,7 +1626,7 @@ class Gallery:
         """Once every route has been read, ask again those that lacked a subject or a filter the first pass could not know."""
         for route in reads:
             wanted = [e for e in self.coverage if (e["method"], e["path"]) == route.key and e["reason_code"] in {"no_subject", "non_2xx"}]
-            if not wanted:
+            if not wanted or route.key in self.probed:
                 continue
             self.coverage = [e for e in self.coverage if (e["method"], e["path"]) != route.key]
             self.examples = [e for e in self.examples if (e["method"], e["path_template"]) != route.key or e["section"] == "Refusals"]
@@ -1492,13 +1710,15 @@ class Gallery:
             body = reply.json()
             detail = body.get("code") if isinstance(body, dict) and isinstance(body.get("code"), str) else None
             code, reason = "non_2xx", f"answered {status}" + (f" ({detail})" if detail else "")
+            if status == 404 and route.key in self.probed:
+                reason += f" for each of the {self.probed[route.key]} ids probed: none holds one"
         self.coverage.append({"method": route.method, "path": route.path, "reason_code": code, "reason": reason})
 
     # -- refusals ----------------------------------------------------------
 
     def refusals(self) -> None:
         ctx = self.ctx
-        routes = ctx.routes
+        routes = {key: route for key, route in ctx.routes.items() if route.kind == "read"}
         transport = routes.get(("GET", f"{SCI}/transport/{{transport_ref_or_id}}"))
         if transport:
             ref = "trn_" + "a" * 26
@@ -1545,10 +1765,25 @@ class Gallery:
         reply = self.send(route, values, attempt)
         self.record(route, values, attempt, reply, variant=None, section="Refusals", refusal=slug, title=title, description=description)
 
+    def guarded_refusals(self) -> None:
+        try:
+            self.refusals()
+        except Exception as exc:
+            self.coverage.append(uninterpretable("POST", f"{SCI}/export/chemkin", type(exc).__name__))
+
 
 # ---------------------------------------------------------------------------
 # Output
 # ---------------------------------------------------------------------------
+
+
+def uninterpretable(method: str, path: str, exception: str) -> dict:
+    return {
+        "method": method,
+        "path": path,
+        "reason_code": "uninterpretable_response",
+        "reason": f"script could not interpret the response ({exception})",
+    }
 
 
 def variant_rank(variant: str | None) -> int:
@@ -1612,16 +1847,19 @@ def run_gallery(
     ctx = Context(runner, routes, max_probe, openapi)
     status = runner.call("GET", f"{API}/status")
     revision = "unavailable"
-    if status.ok and isinstance(status.json(), dict):
-        revision = status.json().get("components", {}).get("database", {}).get("alembic_revision") or "unavailable"
+    try:
+        revision = status.json()["components"]["database"]["alembic_revision"] or "unavailable"
+    except (KeyError, TypeError, AttributeError):
+        pass
     ctx.discover()
     gallery = Gallery(ctx, runner, out, secret)
+    gallery.coverage.extend(uninterpretable(e["method"], e["path"], e["exception"]) for e in ctx.errors)
 
     reads = sorted((r for r in routes if r.kind == "read"), key=lambda r: (bool(r.path_params), r.path, r.method))
     for route in reads:
         gallery.process(route)
     gallery.retry_unanswered(reads)
-    gallery.refusals()
+    gallery.guarded_refusals()
 
     for route in routes:
         if route.kind == "excluded":

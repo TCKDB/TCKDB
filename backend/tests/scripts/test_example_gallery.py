@@ -11,9 +11,14 @@ The populated run is expensive (a large world, several hundred requests), so it 
 from __future__ import annotations
 
 import ast
+import fnmatch
 import importlib.util
+import io
 import json
+import math
 import sys
+import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
@@ -85,6 +90,88 @@ class RecordingClient:
         return self.inner.request(method, url, **kwargs)
 
 
+def golden_openapi() -> dict:
+    return json.loads(GOLDEN_OPENAPI.read_text())
+
+
+def mkref(prefix: str, seed: str = "a") -> str:
+    return f"{prefix}_{seed * 26}"
+
+
+@dataclass
+class Call:
+    method: str
+    path: str
+    params: dict | None
+    body: object
+
+
+class StubClient:
+    """An instance that answers the routes it is given with 200 and everything else with 404; no database."""
+
+    def __init__(self, routes: dict):
+        self.routes = list(routes.items())
+        self.calls: list[Call] = []
+
+    def request(self, method, url, params=None, json=None, timeout=None):
+        path = url.split("?", 1)[0]
+        self.calls.append(Call(method, path, params, json))
+        request = httpx.Request(method, "http://stub" + path)
+        for (verb, pattern), answer in self.routes:
+            if verb == method and fnmatch.fnmatchcase(path, pattern):
+                return httpx.Response(200, json=answer(params, json) if callable(answer) else answer, request=request)
+        return httpx.Response(404, json={"code": "resource_not_found", "detail": "none", "context": {}}, request=request)
+
+    def posts(self, suffix: str) -> list[Call]:
+        return [c for c in self.calls if c.method == "POST" and c.path.endswith(suffix)]
+
+    def gets(self, suffix: str) -> list[Call]:
+        return [c for c in self.calls if c.method == "GET" and c.path.endswith(suffix)]
+
+
+def run_stub(routes: dict, out_dir, **kwargs):
+    stub = StubClient(routes)
+    module = load_script()
+    result = module.run_gallery(stub, out_dir, openapi=golden_openapi(), delay=0, sleep=lambda _s: None, **kwargs)
+    return stub, module, result
+
+
+SPE_A, SPE_B = mkref("spe", "a"), mkref("spe", "b")
+
+
+def thermo_world(b_target: dict | None = None) -> dict:
+    """Entry A has two thermo records stating a target on a conformer group; entry B has three, stating ``b_target``."""
+    a_target = {"kind": "single_conformer", "conformer_group_ref": mkref("cg", "a")}
+    return {
+        ("POST", f"{SCI}/species-entries/*/thermo/select"): {},
+        ("GET", f"{SCI}/species/browse"): {
+            "records": [
+                {
+                    "species_ref": mkref("spc"),
+                    "canonical_smiles": "C",
+                    "charge": 0,
+                    "multiplicity": 1,
+                    "entries": [
+                        {"species_entry_ref": ref, "availability": {"has_thermo": True}} for ref in (SPE_A, SPE_B)
+                    ],
+                }
+            ],
+            "reference_entries": [],
+        },
+        ("GET", f"{SCI}/species-entries/{SPE_A}/thermo"): {
+            "records": [
+                {"thermo_ref": mkref("thm", "a"), "thermodynamic_target": a_target},
+                {"thermo_ref": mkref("thm", "b"), "thermodynamic_target": a_target},
+            ],
+            "reference_records": [{"thermo_ref": mkref("thm", "r")}],
+        },
+        ("GET", f"{SCI}/species-entries/{SPE_B}/thermo"): {
+            "records": [{"thermo_ref": mkref("thm", c), "thermodynamic_target": b_target} for c in "cde"],
+            "reference_records": [],
+        },
+    }
+
+
 def run(client, out_dir, *, openapi=None, **kwargs):
     module = load_script()
     return module, module.run_gallery(
@@ -115,7 +202,7 @@ _POPULATED: dict = {}
 def _row_counts(db_session) -> dict[str, int]:
     from sqlalchemy import func, select
 
-    from app.db.models.calculation import Calculation, CalculationArtifact
+    from app.db.models.calculation import Calculation, CalculationArtifact, CalculationWavefunctionDiagnostic
     from app.db.models.dataset_release import DatasetRelease
     from app.db.models.kinetics import Kinetics
     from app.db.models.network import Network
@@ -136,6 +223,7 @@ def _row_counts(db_session) -> dict[str, int]:
         "network_solve": NetworkSolve,
         "calculation_with_artifacts": CalculationArtifact,
         "calculation": Calculation,
+        "calculation_wavefunction_diagnostic": CalculationWavefunctionDiagnostic,
         "transition_state": TransitionState,
         "transition_state_entry": TransitionStateEntry,
         "reaction_entry": ReactionEntry,
@@ -167,6 +255,20 @@ def add_entry_with_no_target(db_session) -> None:
     make_thermo_scalar(db_session, species_entry=entry, thermodynamic_target_kind=None)
 
 
+def add_conformers_with_energies(db_session) -> dict[str, str]:
+    """An approved species entry whose two conformer groups have a declared energy at a level no other entry uses."""
+    from tests.api.scientific.test_api_relative_conformer_energies import conformer
+    from tests.services.scientific_read._factories import make_lot
+    from tests.services.structure_selection._support import make_world
+
+    world = make_world(db_session)
+    level = make_lot(db_session, method="ccsd(t)", basis="cc-pvtz")
+    reference, _ = conformer(world, -76.400, approve=True, lot=level)
+    conformer(world, -76.401, approve=True, lot=level)
+    world.settle()
+    return {"species_entry": world.entry.public_ref, "level": level.public_ref, "reference": reference.public_ref}
+
+
 def populated(client, db_session, login_as, _api_curator_user, tmp_path_factory) -> dict:
     """Build the world, run the gallery once as a curator, and keep everything the tests read."""
     if _POPULATED:
@@ -175,6 +277,7 @@ def populated(client, db_session, login_as, _api_curator_user, tmp_path_factory)
     give_writable_thermo(db_session, world)
     export_world.build_world(db_session)
     add_entry_with_no_target(db_session)
+    energy_world = add_conformers_with_energies(db_session)
     login_as(world.extra["curator"].id)
 
     out = tmp_path_factory.mktemp("gallery")
@@ -203,6 +306,7 @@ def populated(client, db_session, login_as, _api_curator_user, tmp_path_factory)
         examples=examples_json,
         coverage_md=(out / "coverage.md").read_text(),
         counts=_row_counts(db_session),
+        energy_world=energy_world,
         fresh=fresh,
     )
     return _POPULATED
@@ -241,21 +345,42 @@ def test_no_write_check_goes_red_without_the_read_only_filter(client, tmp_path, 
     assert any(not path.startswith(SCI + "/") for method, path in recorder.blocked if method == "POST")
 
 
-def test_read_only_post_allowlist_is_every_scientific_post(client):
-    """A new scientific POST fails this until someone classes it as a read or a write."""
+def test_every_scientific_post_is_classed_in_exactly_one_set(client):
+    """A new scientific POST fails this until someone puts it in READ_ONLY_POSTS or UNCALLED_SCIENTIFIC_POSTS."""
     module = load_script()
     openapi = client.app.openapi()
     scientific_posts = {
         path for path, ops in openapi["paths"].items() if "scientific" in ops.get("post", {}).get("tags", [])
     }
     assert scientific_posts
-    assert set(module.READ_ONLY_POSTS) == scientific_posts
-    for path in module.READ_ONLY_POSTS:
+    reads, uncalled = set(module.READ_ONLY_POSTS), set(module.UNCALLED_SCIENTIFIC_POSTS)
+    assert not reads & uncalled, "a POST is either read or uncalled, not both"
+    assert reads | uncalled == scientific_posts, {
+        "unclassified": sorted(scientific_posts - reads - uncalled),
+        "not in the app": sorted((reads | uncalled) - scientific_posts),
+    }
+    for path in reads | uncalled:
         assert "post" in openapi["paths"][path]
-    # And the classifier agrees with the set, in both directions.
+    # The classifier sends only the reads, and a POST outside both sets is a write.
     for path, ops in openapi["paths"].items():
         if "post" in ops:
-            assert module.is_read_only_post("POST", path, ops["post"]) is (path in scientific_posts), path
+            assert module.is_read_only_post("POST", path, ops["post"]) is (path in reads), path
+            assert module.classify("POST", path, ops["post"]) == ("read" if path in reads else "write"), path
+
+
+def test_a_scientific_post_outside_both_sets_is_a_write_and_never_called(tmp_path):
+    """Kills: a new writing POST being sent because it carries the scientific tag, refusal examples included."""
+    module = load_script()
+    openapi = golden_openapi()
+    path = f"{SCI}/export/chemkin"
+    module.READ_ONLY_POSTS = module.READ_ONLY_POSTS - {path}
+    assert module.classify("POST", path, openapi["paths"][path]["post"]) == "write"
+    stub = StubClient(thermo_world())
+    module.run_gallery(stub, tmp_path, openapi=openapi, delay=0, sleep=lambda _s: None)
+    assert not [call for call in stub.calls if call.path == path], "the refusals must obey the classification too"
+    unmutated = StubClient(thermo_world())
+    load_script().run_gallery(unmutated, tmp_path / "again", openapi=openapi, delay=0, sleep=lambda _s: None)
+    assert [call for call in unmutated.calls if call.path == path], "the world does reach the export when it is a read"
 
 
 def test_operator_routes_are_never_requested(gallery):
@@ -401,6 +526,231 @@ def test_exports_are_written_as_files(gallery):
         for name in example["files"]:
             assert (out / "files" / name).is_file(), name
             assert ".." not in Path(name).parts
+
+
+# ---------------------------------------------------------------------------
+# Request inputs come from what the instance holds
+# ---------------------------------------------------------------------------
+
+
+def reaction_world(coverage_records: list) -> dict:
+    return {
+        ("GET", f"{SCI}/reactions/browse"): {
+            "records": [
+                {
+                    "reaction_entry_ref": mkref("rxe"),
+                    "reaction_ref": mkref("rxn"),
+                    "availability": {"has_kinetics": True},
+                    "reactants": [{"participant_index": 0, "species_entry_ref": mkref("spe", "r"), "smiles": "C"}],
+                    "products": [{"participant_index": 0, "species_entry_ref": mkref("spe", "p"), "smiles": "CC"}],
+                }
+            ]
+        },
+        ("GET", f"{SCI}/reaction-entries/*/kinetics"): {"records": coverage_records},
+        ("POST", f"{SCI}/reaction-entries/*/kinetics/select"): {},
+    }
+
+
+def test_the_kinetics_select_window_lies_inside_the_records_stated_range(tmp_path):
+    """Kills: a window that is never read (a fixed 500 to 1500 K) and so asks outside a record that covers 1200 to 1800 K."""
+    records = [
+        {"temperature_coverage": None},
+        {"temperature_coverage": {"record_min_k": 1200.0, "record_max_k": 1800.0, "covers_requested_range": True}},
+    ]
+    stub, _, _ = run_stub(reaction_world(records), tmp_path)
+    selects = stub.posts("/kinetics/select")
+    assert selects
+    for select in selects:
+        low, high = select.body["temperature_min_k"], select.body["temperature_max_k"]
+        assert 1200.0 < low < high < 1800.0
+        assert (low, high) != (500.0, 1500.0)
+
+
+def test_a_kinetics_record_with_no_stated_range_is_skipped_not_guessed(tmp_path):
+    stub, _, result = run_stub(reaction_world([{"temperature_coverage": {"record_min_k": None, "record_max_k": None}}]), tmp_path)
+    assert not stub.posts("/kinetics/select")
+    skipped = [c for c in result.coverage if "/reaction-entries/" in c["path"] and c["path"].endswith("/kinetics/select")]
+    assert skipped and "no temperature range" in skipped[0]["reason"]
+
+
+FIT = {"tmin_k": 1500.0, "tmax_k": 2500.0, "pmin_bar": 5.0, "pmax_bar": 50.0}
+
+
+def network_world(fits: list[dict]) -> dict:
+    network = mkref("net")
+    return {
+        ("GET", f"{SCI}/networks/browse"): {"records": [{"network": {"network_ref": network}, "evidence_summary": {"solve_count": 1}}]},
+        ("GET", f"{SCI}/network-kinetics/search"): {
+            "records": [{"network_kinetics": {"network_kinetics_ref": mkref("nkin", c), **fit}} for c, fit in zip("abc", fits, strict=False)]
+        },
+        ("GET", f"{SCI}/network-kinetics/*/evaluate"): {"points": []},
+        ("POST", f"{SCI}/networks/*/kinetics/evaluate"): {"fits": []},
+    }
+
+
+def test_network_evaluate_points_lie_inside_a_fit_that_does_not_cover_one_bar_or_1000_k(tmp_path):
+    """Kills: a fixed 1000 K, 1 bar point, which a fit valid only from 1500 K and 5 bar answers out of range."""
+    stub, _, _ = run_stub(network_world([FIT]), tmp_path)
+    gets, posts = stub.gets("/evaluate"), stub.posts("/kinetics/evaluate")
+    assert gets and posts
+    expected = (2000.0, math.sqrt(5.0 * 50.0))
+    points = [(call.params["temperature_k"], call.params["pressure_bar"]) for call in gets]
+    points += [(call.body["temperature_k"][0], call.body["pressure_bar"][0]) for call in posts]
+    for t, p in points:
+        assert (t, p) == pytest.approx(expected)
+        assert FIT["tmin_k"] <= t <= FIT["tmax_k"] and FIT["pmin_bar"] <= p <= FIT["pmax_bar"]
+
+
+def test_a_network_evaluation_point_is_inside_every_fit_when_they_share_one(tmp_path):
+    other = {"tmin_k": 1800.0, "tmax_k": 3000.0, "pmin_bar": 20.0, "pmax_bar": 200.0}
+    stub, _, _ = run_stub(network_world([FIT, other]), tmp_path)
+    posts = stub.posts("/kinetics/evaluate")
+    assert posts
+    for post in posts:
+        t, p = post.body["temperature_k"][0], post.body["pressure_bar"][0]
+        for fit in (FIT, other):
+            assert fit["tmin_k"] <= t <= fit["tmax_k"] and fit["pmin_bar"] <= p <= fit["pmax_bar"]
+
+
+def test_a_network_with_no_readable_fit_range_is_skipped_not_evaluated_at_a_guess(tmp_path):
+    stub, _, result = run_stub(network_world([{"tmin_k": None, "tmax_k": None, "pmin_bar": None, "pmax_bar": None}]), tmp_path)
+    assert not stub.posts("/kinetics/evaluate")
+    assert any(c["path"].endswith("/kinetics/evaluate") and c["reason_code"] == "no_subject" for c in result.coverage)
+
+
+@pytest.mark.parametrize(
+    "own_target, expected",
+    [
+        (None, {"kind": "equilibrium_ensemble"}),
+        ({"kind": "single_conformer", "conformer_group_ref": mkref("cg", "b")}, {"kind": "single_conformer", "conformer_group_ref": mkref("cg", "b")}),
+    ],
+)
+def test_the_thermo_target_comes_from_the_entry_it_is_sent_with(tmp_path, own_target, expected):
+    """Kills: entry B (the one with most records) being sent entry A's conformer group, which A's thermo stated."""
+    stub, _, _ = run_stub(thermo_world(own_target), tmp_path)
+    selects = stub.posts("/thermo/select")
+    assert selects
+    for select in selects:
+        assert SPE_B in select.path
+        assert select.body == {"target": expected}
+
+
+def test_relative_energies_use_a_level_where_the_reference_has_an_energy(gallery):
+    """Kills: the first level seen anywhere in the run, which the reference conformer has no energy at."""
+    subject = gallery["energy_world"]
+    mine = [
+        e
+        for e in all_examples(gallery["examples"])
+        if "/conformers/relative-energies" in e["path_template"] and e["variant"] is None and e["section"] != "Refusals"
+    ]
+    assert len(mine) == 4
+    for example in mine:
+        assert example["status"] == 200, example["path"]
+        assert subject["species_entry"] in example["path"]
+        body = example["request_body"]
+        assert body["reference_conformer_ref"]
+        levels = [body["level"]] if "level" in body else [body["candidate"]["level"], body["reference"]["level"]]
+        assert {lot["level_of_theory_ref"] for lot in levels} == {subject["level"]}
+    plain = next(e for e in mine if e["path_template"].endswith("/relative-energies"))
+    out = plain["response_body"]
+    assert out["outcome"] == "relative_energies"
+    values = [m["relative_energy_kj_mol"] for m in out["members"] if m["status"] in {"present", "reference"}]
+    assert len(values) == 2 and all(isinstance(v, float) for v in values)
+    assert any(v != 0.0 for v in values)
+    compare = next(e for e in mine if e["path_template"].endswith("/relative-energies/compare"))
+    assert compare["response_body"]["outcome"] == "compared"
+
+
+def test_calculation_sub_results_are_asked_of_a_calculation_that_holds_one(gallery):
+    """Kills: every sub-result read taking the first harvested calculation id and so answering 404."""
+    template = "/api/v1/calculations/{calculation_id}/"
+    examples = [e for e in all_examples(gallery["examples"]) if e["path_template"].startswith(template) and e["variant"] is None]
+    by_route = {e["path_template"][len(template):]: e for e in examples}
+    holds = ("sp-result", "freq-result", "hessian", "scan-result", "irc-result", "path-search-result", "geometry-validation")
+    for name in holds:
+        assert by_route[name]["status"] == 200, (name, by_route[name]["path"])
+    assert by_route["sp-result"]["subject"]["calculation_id"] != "1"
+    assert len({by_route[name]["subject"]["calculation_id"] for name in holds}) > 1
+    # No calculation holds a wavefunction diagnostic: a 404 is recorded, once, and coverage says all candidates were tried.
+    assert gallery["counts"]["calculation_wavefunction_diagnostic"] == 0
+    assert by_route["wavefunction-diagnostic"]["status"] == 404
+    assert len([e for e in examples if e["path_template"].endswith("/wavefunction-diagnostic")]) == 1
+    entry = next(c for c in gallery["examples"]["coverage"] if c["path"].endswith("/wavefunction-diagnostic"))
+    assert "ids probed: none holds one" in entry["reason"]
+    assert "ids probed: none holds one" in gallery["coverage_md"]
+    for name in holds:
+        assert not any(c["path"].endswith("/" + name) and c["path"].startswith("/api/v1/calculations") for c in gallery["examples"]["coverage"])
+
+
+# ---------------------------------------------------------------------------
+# A response the script cannot interpret
+# ---------------------------------------------------------------------------
+
+
+def test_a_malformed_body_is_recorded_and_the_run_still_writes_its_files(tmp_path):
+    """Kills: a KeyError in discovery or in one route aborting the run before examples.json and coverage.md exist."""
+    routes = {
+        # Discovery reads ``species_entry_ref`` from each entry: this one has none.
+        ("GET", f"{SCI}/species/browse"): {"records": [{"entries": [{"availability": {"has_thermo": True}}]}]},
+        # A route's own query value comes from ``rows[0]["value"]``: this row has none.
+        ("GET", f"{SCI}/meta/software"): {"results": [{"label": "no value here"}]},
+        ("GET", f"{SCI}/reactions/browse"): {"records": []},
+    }
+    _, _, result = run_stub(routes, tmp_path)
+    assert (tmp_path / "examples.json").is_file() and (tmp_path / "coverage.md").is_file()
+    document = json.loads((tmp_path / "examples.json").read_text())
+    assert [section["name"] for section in document["sections"]] == SECTIONS
+    text = (tmp_path / "coverage.md").read_text()
+    sentence = "script could not interpret the response (KeyError)"
+    assert f"`GET {SCI}/species/browse` [uninterpretable_response]: {sentence}" in text
+    assert f"`GET {SCI}/meta/software-versions` [uninterpretable_response]: {sentence}" in text
+    # The run went on: a later route has its example.
+    later = [e for e in result.examples if e["path_template"] == f"{SCI}/reactions/browse"]
+    assert later and later[0]["status"] == 200
+
+
+# ---------------------------------------------------------------------------
+# Hostile zip member names
+# ---------------------------------------------------------------------------
+
+HOSTILE = ["../x", "/abs", "a/../../b", "C:\\Windows\\x", "..\\..\\y", "/../z", "a/./b"]
+
+
+@pytest.mark.parametrize("name", HOSTILE)
+def test_safe_member_is_relative_and_never_climbs(name):
+    member = load_script().safe_member(name)
+    assert member is not None
+    assert not member.startswith("/") and ".." not in member.split("/") and ":" not in member
+
+
+def test_safe_member_of_nothing_is_none():
+    module = load_script()
+    assert module.safe_member("../..") is None and module.safe_member("") is None and module.safe_member("/") is None
+
+
+@pytest.mark.parametrize("name", HOSTILE)
+def test_write_file_refuses_a_name_that_leaves_the_files_directory(tmp_path, name):
+    out = tmp_path / "out"
+    gallery = load_script().Gallery(None, None, out, None)
+    gallery.write_file(name, b"data")
+    written = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert all((out / "files").resolve() in p.resolve().parents for p in written), written
+
+
+def test_an_unzipped_archive_with_hostile_members_stays_inside_files(tmp_path):
+    out = tmp_path / "out"
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name in [*HOSTILE, "ok/file.txt"]:
+            archive.writestr(name, "payload")
+    gallery = load_script().Gallery(None, None, out, None)
+    names = gallery.unzip(buffer.getvalue(), "slug")
+    assert "slug/ok/file.txt" in names and names == sorted(set(names))
+    files = out / "files"
+    written = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert len(written) == len(names)
+    assert all(files.resolve() in p.resolve().parents for p in written), written
+    assert all((files / name).is_file() for name in names)
 
 
 # ---------------------------------------------------------------------------

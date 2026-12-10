@@ -268,8 +268,15 @@ TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
   `/record-reviews`, `/machine-review`, `/jobs`, `/curation`, health and status) and the raw artifact download. A POST
   is sent only when it is tagged `scientific` and listed in `READ_ONLY_POSTS` (search, select, manifest, relative
   energies, evaluate, export). Every other POST, and every PATCH, PUT and DELETE, is counted in `coverage.md` and never
-  sent. A test pins the list against the app's OpenAPI document, so a new scientific POST must be classed as a read or a
-  write before the suite passes.
+  sent. A test requires every scientific POST of the app's OpenAPI document to be in exactly one of `READ_ONLY_POSTS`
+  and `UNCALLED_SCIENTIFIC_POSTS` (scientific POSTs that write or are never called), so a new one fails the suite until
+  someone classes it.
+- **Inputs come from the data.** A request is built from what the instance holds: a kinetics selection inside the
+  temperature range the record states, a network evaluation inside the fit's temperature and pressure range (the
+  midpoint of T and the geometric mean of P), relative energies at a level where the reference conformer has an energy
+  (found by asking the route), and a thermo target taken from the entry it is sent for. A detail route that answers 404
+  for its first id (a calculation sub-result, say) is asked about up to `--max-probe` other candidate ids; a 404 is
+  recorded only when none holds one, and `coverage.md` says so.
 - **Etiquette.** Requests are sequential, with a pause between them and a timeout per request. A timeout is recorded
   and the run goes on. A 429 is retried after its `Retry-After`, at most twice. Select, manifest and export POSTs share
   the write rate limit, so a full run against a small host takes a few minutes.
@@ -279,7 +286,9 @@ TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
   selections, exports, releases, refusals). JSON bodies keep their shape with every array cut to three items and the
   original length noted under `truncated`. NDJSON, CHEMKIN and Cantera bodies are written under `files/`, zips unpacked
   into one folder each. Routes with `include_reference` or `profile` get a variant for it. `coverage.md` lists the run
-  metadata, the subjects not found, and every route without an example with its reason.
+  metadata, the subjects not found, and every route without an example with its reason. A response whose shape the
+  script cannot read is listed as `script could not interpret the response (<exception type>)`; the files are written
+  whether or not the run was complete.
 - **Exit code.** 0 when the run completed, whatever statuses it recorded; 2 when it could not start (no OpenAPI document,
   or the instance was unreachable).
 
