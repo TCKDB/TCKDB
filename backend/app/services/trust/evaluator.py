@@ -130,7 +130,7 @@ def fitting_interval_is_definitionally_invalid(t_low: float, t_high: float) -> b
     return not (0 < t_low < t_high)
 
 
-_KINETICS_REQUIRED_SOURCE_ROLES: frozenset[KineticsCalculationRole] = frozenset(
+KINETICS_REQUIRED_SOURCE_ROLES: frozenset[KineticsCalculationRole] = frozenset(
     {
         KineticsCalculationRole.reactant_energy,
         KineticsCalculationRole.product_energy,
@@ -164,7 +164,7 @@ def _detect_kinetics_hard_fail(kinetics: Kinetics) -> Optional[HardFailReason]:
             return HardFailReason.invalid_temperature_range
 
     for link in kinetics.source_calculations:
-        if link.role not in _KINETICS_REQUIRED_SOURCE_ROLES:
+        if link.role not in KINETICS_REQUIRED_SOURCE_ROLES:
             continue
         calc = link.calculation
         if calc is not None and _detect_calculation_hard_fail(calc) is not None:
@@ -173,14 +173,14 @@ def _detect_kinetics_hard_fail(kinetics: Kinetics) -> Optional[HardFailReason]:
     return None
 
 
-_THERMO_REQUIRED_SOURCE_ROLES: frozenset[ThermoCalculationRole] = frozenset(
+THERMO_REQUIRED_SOURCE_ROLES: frozenset[ThermoCalculationRole] = frozenset(
     {
         ThermoCalculationRole.opt,
         ThermoCalculationRole.freq,
     }
 )
 
-_STATMECH_REQUIRED_SOURCE_ROLES: frozenset[StatmechCalculationRole] = frozenset(
+STATMECH_REQUIRED_SOURCE_ROLES: frozenset[StatmechCalculationRole] = frozenset(
     {
         StatmechCalculationRole.opt,
         StatmechCalculationRole.freq,
@@ -272,7 +272,7 @@ def _detect_thermo_hard_fail(thermo: Thermo) -> Optional[HardFailReason]:
         return HardFailReason.invalid_temperature_range
 
     for link in thermo.source_calculations:
-        if link.role not in _THERMO_REQUIRED_SOURCE_ROLES:
+        if link.role not in THERMO_REQUIRED_SOURCE_ROLES:
             continue
         calc = link.calculation
         if calc is not None and _detect_calculation_hard_fail(calc) is not None:
@@ -331,7 +331,7 @@ def _detect_statmech_hard_fail(
     if any(torsion.dimension < 1 for torsion in statmech.torsions):
         return HardFailReason.invalid_torsion_dimension
 
-    required_roles = set(_STATMECH_REQUIRED_SOURCE_ROLES)
+    required_roles = set(STATMECH_REQUIRED_SOURCE_ROLES)
     if _statmech_has_torsions_or_torsion_treatment(statmech):
         required_roles.add(StatmechCalculationRole.scan)
 
