@@ -610,10 +610,78 @@ def review_basis(
     }
 
 
+_SOURCES_REVIEWER = "approval_sources_reviewer"
+
+
+def _sources_reviewer(session: Session):
+    """The admin that approves the sources of a record under test: it deposits nothing, so the self-approval rule never fires."""
+    from sqlalchemy import select
+
+    from app.db.models.app_user import AppUser
+    from app.db.models.common import AppUserRole
+
+    user = session.scalar(select(AppUser).where(AppUser.username == _SOURCES_REVIEWER))
+    if user is None:
+        user = AppUser(username=_SOURCES_REVIEWER, role=AppUserRole.admin)
+        session.add(user)
+        session.flush()
+    return user
+
+
+def approve_required_sources(
+    session: Session,
+    record_type: SubmissionRecordType,
+    record_id: int,
+    *,
+    skip: frozenset[tuple[SubmissionRecordType, int]] = frozenset(),
+) -> list[tuple[SubmissionRecordType, int]]:
+    """Approve every source a record rests on that is not approved, sources before the records resting on them.
+
+    A product source is backed first, and a calculation is given its output log: an approved calculation is
+    frozen. A source whose review does not allow approval (rejected) is left as it is. Those in ``skip`` are
+    left for the caller's own act, and their sources with them.
+
+    :returns: the records approved, in the order they were.
+    """
+    from app.services.record_review import set_record_review_status
+    from app.services.review_sources import DEPENDENCY_RANK, required_sources, review_statuses
+
+    session.flush()
+    order: list[tuple[SubmissionRecordType, int]] = []
+    seen: set[tuple[SubmissionRecordType, int]] = set(skip)
+
+    def visit(key: tuple[SubmissionRecordType, int]) -> None:
+        for source_type, source_id, _role in sorted(required_sources(session, [key]).get(key, ()), key=repr):
+            source = (source_type, source_id)
+            if source in seen:
+                continue
+            seen.add(source)
+            if source_type in PRODUCT_RECORD_TYPES:
+                back_with_outputs(session, source_type, source_id)
+            visit(source)
+            order.append(source)
+
+    visit((record_type, record_id))
+    order.sort(key=lambda key: DEPENDENCY_RANK[key[0]])
+    open_statuses = {RecordReviewStatus.not_reviewed, RecordReviewStatus.under_review, RecordReviewStatus.deprecated}
+    status = review_statuses(session, order)
+    todo = [key for key in order if status.get(key, RecordReviewStatus.not_reviewed) in open_statuses]
+    log_calculations(session, [i for t, i in todo if t is SubmissionRecordType.calculation])
+    reviewer = _sources_reviewer(session)
+    for source_type, source_id in todo:
+        set_record_review_status(
+            session, record_type=source_type, record_id=source_id, status=RecordReviewStatus.approved, actor=reviewer
+        )
+    session.expire_all()
+    return todo
+
+
 def back_before_approval(session: Session, record_type: SubmissionRecordType, record_id: int, status) -> None:
-    """Back a product record that is about to be approved; nothing for another status or record type."""
+    """Back a product record that is about to be approved and approve what it rests on; nothing for another status or type."""
     if getattr(status, "value", status) == "approved":
         back_if_product(session, record_type, record_id)
+        if record_type in PRODUCT_RECORD_TYPES:
+            approve_required_sources(session, record_type, record_id)
 
 
 _STORED: set[str] = set()
@@ -639,7 +707,9 @@ def store_backing_logs(since: frozenset[str] | None = None) -> None:
 def back_submission(session: Session, submission_id: int, *, link_calculations: bool = False) -> None:
     """Back every product record a submission links, so that approving the submission approves them.
 
-    With ``link_calculations`` the added calculations are linked to the submission too, as a deposit's own are.
+    The sources of those records that the submission does not link are approved here, as another submission's are.
+    With ``link_calculations`` the added calculations are linked to the submission too, as a deposit's own are, and
+    are approved by its approval.
     """
     from app.db.models.submission import SubmissionRecordLink
 
@@ -661,6 +731,14 @@ def back_submission(session: Session, submission_id: int, *, link_calculations: 
                 )
             )
         session.flush()
+    linked = {(SubmissionRecordType(record_type), record_id) for record_type, record_id in _rows(
+        session,
+        "SELECT record_type::text, record_id FROM submission_record_link WHERE submission_id = :id",
+        id=submission_id,
+    )}
+    for record_type, record_id in sorted(linked, key=lambda key: (key[0].value, key[1])):
+        if record_type in PRODUCT_RECORD_TYPES:
+            approve_required_sources(session, record_type, record_id, skip=frozenset(linked))
 
 
 def withhold_added_if_product(session: Session, record_type: SubmissionRecordType, record_id: int) -> None:
