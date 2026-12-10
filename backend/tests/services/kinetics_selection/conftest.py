@@ -43,3 +43,9 @@ def unpooled_engine(db_engine):
         yield engine
     finally:
         engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _scientific_records(stamped_scientific):
+    """The selection tests build records without calculations behind them; store them as scientific so the wall keeps them."""
+    yield

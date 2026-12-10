@@ -113,7 +113,7 @@ def test_a_decision_replays_from_its_manifest_alone_at_both_levels():
 def test_the_manifest_holds_an_ordering_block_and_no_rule_edge_or_conflict_field():
     manifest = make_manifest()
     assert set(manifest["decision"]["ordering"]) == {"fronts", "administrative_order", "admin_key"}
-    assert "protocol" not in manifest["decision"] and manifest["format"] == {"name": "statmech_selection_manifest", "version": 5}
+    assert "protocol" not in manifest["decision"] and manifest["format"] == {"name": "statmech_selection_manifest", "version": 6}
     assert replay_matches(manifest)
 
 

@@ -176,6 +176,7 @@ ALLOWED_INTEGER_PATHS = {
     "subject.products[].charge", "subject.products[].multiplicity",
     "request.max_candidates", "request.pressure", "population.kinetics_rows_for_entry",
     "population.visible_candidates", "population.assessed", "population.excluded_count",
+    "population.reference_tier.not_shown",
     "candidates[].id_rank", "candidates[].arrhenius_terms", "candidates[].reactant_stoichiometries[]",
     "candidates[].product_stoichiometries[]", "candidates[].applicability.version", "candidates[].protocol.version",
     "candidates[].applicability.reaction_order", "determinations[].representation_count",

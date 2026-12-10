@@ -12,7 +12,7 @@ from app.services.scientific_read.ref_guard import (
     ReferenceSubjectShown,
     refuse_reference_selection_subjects,
 )
-from tests.services.scientific_read._factories import make_conformer_group
+from tests.services.scientific_read._factories import make_conformer_group, make_literature
 from tests.services.scientific_read._reference_world import build_reference_world
 
 #: ``(family, key that holds the ref, world key prefix)``.
@@ -56,6 +56,7 @@ def test_a_reference_declaration_is_judged_through_its_statmech(db_session, worl
             schema_version=1,
             scope_kind=StatmechModelScopeKind.basin,
             conformer_group_id=make_conformer_group(db_session, entry).id,
+            literature_id=make_literature(db_session).id,
             recipe={},
             content_hash="d" * 64,
         )

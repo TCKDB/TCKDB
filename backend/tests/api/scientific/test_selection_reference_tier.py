@@ -69,7 +69,7 @@ def test_only_reference_records_select_nothing_and_are_counted(client, case_for,
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["outcome"] == EMPTY_OUTCOME[kind]
-    assert body["candidates"] == [] and body["funnel"]["considered"] == 0
+    assert body["candidates" if kind != "network" else "solves"] == [] and body["funnel"]["considered"] == 0
     assert body["reference_tier"] == not_shown(n)
     for ref in case.reference_refs:
         assert ref not in response.text
@@ -83,7 +83,7 @@ def test_only_reference_records_select_nothing_and_are_counted(client, case_for,
 EMPTY_OUTCOME = {
     "thermo": "no_applicable_candidate",
     "kinetics": "no_applicable_candidate",
-    "statmech": "no_applicable_candidate",
+    "statmech": "no_candidates",
     "network": "no_applicable_candidate",
 }
 

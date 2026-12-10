@@ -514,21 +514,15 @@ def _reported_world(db_session, world):
     return solve, solve._dets["d_assoc"].public_ref, solve._fits[0].public_ref
 
 
-def test_a_reported_solve_reaches_chemkin_only_when_asked_for_and_then_with_its_literature(client, db_session, world):
-    """A transcribed rate must not enter a mechanism file undisclosed."""
-    solve, det, fit = _reported_world(db_session, world)
+def test_a_reported_solve_is_not_selected_so_no_export_of_it_is_accepted(client, db_session, world):
+    """A transcribed rate is a literature value: selection leaves it out, and an export naming it is not the selected node."""
+    _, det, fit = _reported_world(db_session, world)
     manifest = manifest_of(client, world)
-    refused = export(client, world, manifest, det, [fit], format="chemkin")
-    assert code(refused) == "network_export_unsupported_form"
-    (form,) = context(refused)["forms"]
-    assert form["reason"] == "reported_solve_requires_include_reported" and form["literature_ref"].startswith("lit_")
-    out = export(client, world, manifest, det, [fit], format="chemkin", include_reported=True).json()
-    text = out["files"]["chem.inp"]
-    literature = out["provenance"]["origin"]["literature_ref"]
-    assert literature and f"[reported; literature {literature}" in text and "kind=reported" in _origin_comment(text)
-    assert "not derived by TCKDB" in text and any("transcribed" in a for a in out["assumptions"])
-    native = export(client, world, manifest, det, [fit]).json()  # native carries the kind, so it is not gated
-    assert native["members"][0]["solve_kind"] == "reported" and native["members"][0]["literature_ref"] == literature
+    assert manifest["outcome"] == "no_applicable_candidate"
+    assert manifest["population"]["reference_tier"]["not_shown"] == 1
+    for options in ({}, {"format": "chemkin"}, {"format": "chemkin", "include_reported": True}):
+        refused = export(client, world, manifest, det, [fit], **options)
+        assert refused.status_code == 422 and code(refused) == "network_export_choice_not_allowed", options
 
 
 def test_a_reported_solve_cannot_be_approved_and_the_curated_selection_does_not_hold_it(client, db_session, world):
@@ -536,7 +530,7 @@ def test_a_reported_solve_cannot_be_approved_and_the_curated_selection_does_not_
     from app.services.record_review import RecordReviewConflict, set_record_review_status
 
     solve, _, _ = _reported_world(db_session, world)
-    assert manifest_of(client, world)["outcome"] == "sole_eligible_candidate"
+    assert manifest_of(client, world)["outcome"] == "no_applicable_candidate"
     with pytest.raises(RecordReviewConflict, match="^reference_record_not_approvable: "):
         set_record_review_status(
             db_session, record_type=SubmissionRecordType.network_solve, record_id=solve.id, status=S.approved, actor=world.actor
@@ -738,45 +732,12 @@ def test_the_verified_digest_is_the_digest_an_honest_caller_holds(client, db_ses
 
 
 def test_the_request_echo_says_whether_reported_rates_were_asked_for(client, db_session, world):
-    _, det, fit = _reported_world(db_session, world)
+    computed = add_solve(db_session, world, fits=[fit_spec("assoc")], protocol=protocol(A_))
+    det, fit = computed._dets["d_assoc"].public_ref, computed._fits[0].public_ref
     manifest = manifest_of(client, world)
     assert export(client, world, manifest, det, [fit]).json()["request"]["include_reported"] is False
     asked = export(client, world, manifest, det, [fit], format="chemkin", include_reported=True).json()
     assert asked["request"]["include_reported"] is True
-
-
-def _export_with_literature(client, db_session, world, *, title_source):
-    from sqlalchemy import select
-
-    from app.db.models.literature import Literature
-
-    solve, det, fit = _reported_world(db_session, world)
-    literature = db_session.scalars(select(Literature).where(Literature.id == solve.literature_id)).one()
-    literature.doi = "10.1000/example.doi"
-    literature.title_source = title_source
-    db_session.flush()
-    out = export(client, world, manifest_of(client, world), det, [fit], format="chemkin", include_reported=True).json()
-    return literature, out["files"]["chem.inp"]
-
-
-def test_a_resolved_literature_doi_is_written_beside_its_ref_in_the_chemkin_annotation(client, db_session, world):
-    from app.db.models.common import LiteratureTitleSource
-
-    literature, text = _export_with_literature(
-        client, db_session, world, title_source=LiteratureTitleSource.resolved_metadata
-    )
-    assert f"literature {literature.public_ref} doi:10.1000/example.doi]" in text
-    assert f"({literature.public_ref} doi:10.1000/example.doi)" in _origin_comment(text)
-
-
-def test_a_depositor_typed_literature_doi_is_left_out_of_the_chemkin_annotation(client, db_session, world):
-    from app.db.models.common import LiteratureTitleSource
-
-    literature, text = _export_with_literature(
-        client, db_session, world, title_source=LiteratureTitleSource.depositor_supplied
-    )
-    assert f"literature {literature.public_ref}]" in text
-    assert "10.1000/example.doi" not in text
 
 
 # -- licences ----------------------------------------------------------------------------------------------------
