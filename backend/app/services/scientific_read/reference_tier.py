@@ -44,8 +44,8 @@ REFERENCE_TIER_CODE = "record_is_reference_tier"
 #: the segment.
 TIER_EXEMPT_SEGMENTS: Mapping[str, str] = {
     "select": "a selection applies the wall itself and never considers reference records; the switch does not apply to it",
-    "export": "an export reads the whole population itself; the switch does not apply to it here",
-    "export-selected": "an export of a selection; the switch does not apply to it here",
+    "export": "an export applies the wall itself, from each record's stored basis (and counts what it leaves out); the switch only admits a CHEMKIN or Cantera record the request names",
+    "export-selected": "an export of a selection, which never holds a reference-tier record; it checks the stored basis of its solve",
 }
 
 #: Route-template prefixes outside the wall, each with the reason.

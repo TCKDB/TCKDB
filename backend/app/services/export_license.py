@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import textwrap
 from collections.abc import Iterable
+from typing import Any
 
 from app.services.data_license import RecordLicense, default_license, license_counts, notices_for
 
@@ -53,6 +54,32 @@ def marker(lic: RecordLicense | None) -> str:
     return f" license={lic.identifier}" if lic is not None and lic.notice_key is not None else ""
 
 
+def reference_marker(facts: Any) -> str:
+    """`` tier=reference literature=<ref>`` for a reference-tier record the caller named, else nothing.
+
+    ``facts`` is the record's ``reference`` (``None`` for a scientific record). The marker sits on a comment, never on
+    a data line.
+    """
+    if facts is None:
+        return ""
+    return " tier=reference" + (f" literature={facts.literature_ref}" if facts.literature_ref else "")
+
+
+def reference_text(count: int) -> list[str]:
+    """The statement a file carries about the reference-tier records it holds, as plain lines (none when it holds none)."""
+    if not count:
+        return []
+    return [
+        f"This file holds {count} reference-tier record{'s' if count != 1 else ''} (no calculation output files "
+        "behind them); each is marked on its own comment line."
+    ]
+
+
+def reference_header(count: int, *, prefix: str = "!") -> list[str]:
+    """:func:`reference_text` as the comment line that opens a text file."""
+    return [f"{prefix} {line}" for line in reference_text(count)]
+
+
 def _paragraphs(text: str) -> list[str]:
     return [p for p in text.split("\n\n") if p.strip()]
 
@@ -79,4 +106,13 @@ def comment_lines(tally: LicenseTally, *, prefix: str = "!") -> list[str]:
     return [f"{prefix} {line}".rstrip() for line in license_text(tally)]
 
 
-__all__ = ["COMMENT_WIDTH", "LicenseTally", "comment_lines", "license_text", "marker"]
+__all__ = [
+    "COMMENT_WIDTH",
+    "LicenseTally",
+    "comment_lines",
+    "license_text",
+    "marker",
+    "reference_header",
+    "reference_marker",
+    "reference_text",
+]

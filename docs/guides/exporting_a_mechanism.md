@@ -121,6 +121,36 @@ is written as zero.
 A third-body collider is written under the name its species has in the file.
 No file of an export contains a database id.
 
+## Reference-tier records
+
+A reference-tier record is a thermo, transport or kinetics record whose stored evidence basis is not calculations with
+output files: a value deposited with no calculation behind it, such as one imported from a mechanism file. No export
+includes one by default, under either read profile, and none picks one.
+
+- **Left out and counted.** `manifest.reference_tier` (CHEMKIN and Cantera) and the `reference_tier` of the NDJSON
+  header and trailing `export_summary` and of the ML `export_summary` are `{not_shown, counted: "records",
+  include_reference}`. `not_shown` counts the distinct reference-tier records at or above `min_review_status` that the
+  export left out. The default `min_review_status` is `approved` and a reference-tier record is never approved, so the
+  count is 0 there; lower the floor to see it. `include_reference` is `named_records` for CHEMKIN and Cantera, where a
+  record can be named, and `not_applicable` for NDJSON and ML, where it cannot.
+- **A subject with only reference-tier records** has no record to write: a `thermo` or `kinetics` gap with
+  `reason_code` `only_reference_tier`. When no species can be written for that reason,
+  `export_no_species_entry` carries `species_with_only_reference_thermo`, and lowering the floor does not help.
+- **Naming one.** A reference-tier ref in `thermo_refs`, `transport_refs` or `kinetics_refs` is refused with 422
+  `export_ref_reference_tier` (`context.reference_refs`, `context.include_with`) unless the request is sent with the
+  `include_reference=true` query parameter. It is not a body field; a body `include_reference` is refused. The switch
+  admits only what is named, and the review floor applies to a named record as to any other, so a named
+  reference-tier record needs `min_review_status` lowered as well (otherwise `export_ref_unmatched`).
+- **Marked.** A named reference-tier record is written with `tier=reference` and its `literature=<ref>` on its own comment line:
+  the species comment of `therm.dat` and `chem.inp`, the `! <kinetics ref>` line of `chem.inp`, the `tran.dat`
+  species comment, and the `note` of the Cantera species, transport and reaction. A file that holds one opens with a
+  comment line counting them. Never on a data line, so the cards and rate lines are those of an unmarked export.
+- **Listed.** `manifest.reference_records` has one entry per such record the files hold (`record_kind`, `ref`,
+  `subject_ref`, `reported_as`, `evidence_basis`, `literature_ref`, `literature_doi`); it is `[]` when none was named.
+  `manifest.licenses` covers it like every packaged record.
+- **ML exports** leave reference-tier thermo and kinetics out. A participant with one scientific and one
+  reference-tier thermo has one candidate, so `delta_h298` is summed from the scientific record.
+
 ## The manifest
 
 `manifest.json` states what was written and what was not:
@@ -134,6 +164,7 @@ No file of an export contains a database id.
   it is false a `reason_code` and `reason`. The Cantera block also has
   `phase_model`. Neither block counts species; a species whose transport is
   missing is a `transport` gap.
+- `reference_tier` and `reference_records`: see Reference-tier records.
 
 Read the gaps before using the file. A gap of kind `kinetics` is a reaction
 that is not in the file. A gap of kind `kinetics_units_assumed` is a reaction

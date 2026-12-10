@@ -34,11 +34,11 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select, union_all
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.error_contract import CodedValueError
@@ -58,12 +58,14 @@ from app.db.models.common import (
 )
 from app.db.models.geometry import Geometry
 from app.db.models.kinetics import Kinetics, KineticsBathGas, KineticsThirdBodyEfficiency
+from app.db.models.literature import Literature
 from app.db.models.reaction import (
     ChemReaction,
     ReactionEntry,
     ReactionEntryStructureParticipant,
     ReactionFamily,
 )
+from app.db.models.record_review import RecordReview
 from app.db.models.species import Species, SpeciesEntry
 from app.db.models.statmech import Statmech, StatmechSourceCalculation
 from app.db.models.thermo import (
@@ -74,7 +76,7 @@ from app.db.models.thermo import (
     ThermoWilhoit,
 )
 from app.db.models.transport import Transport, TransportSourceCalculation
-from app.schemas.reads.scientific_common import REVIEW_RANK
+from app.schemas.reads.scientific_common import REVIEW_RANK, RecordReviewBadge, verified_doi
 from app.services.data_license import KINETICS, THERMO, TRANSPORT, RecordLicense, notices_for, record_licenses
 from app.services.document_formats import ARCHIVE, DATASET_RELEASE, EXPORT, current_header
 from app.services.export_license import LicenseTally
@@ -95,12 +97,21 @@ from app.services.scientific_read.profile import (
     ResolvedReadProfile,
     current_read_profile,
 )
+from app.services.scientific_read.reference_tier import (
+    INCLUDE_WITH,
+    count_statuses,
+    is_reference_tier,
+    selection_reference_block,
+)
 
 logger = logging.getLogger(__name__)
 
 #: Schema tag for the selected scientific projection.  This is intentionally
 #: distinct from the future ``tckdb.archive`` lossless archive contract.
 EXPORT_FORMAT = current_header(EXPORT)
+
+#: The ``reason_code`` of a gap whose every qualifying record is reference tier.
+REASON_ONLY_REFERENCE_TIER = "only_reference_tier"
 
 #: Hard cap on ``all`` exports (guards the "no silent bulk scan" posture).
 DEFAULT_ALL_CAP = 50_000
@@ -191,7 +202,8 @@ class ExportGap:
     kind: str
     ref: str  # public ref of the species_entry / reaction_entry
     detail: str
-    #: Why a record was left out, as a code; set with ``thermo_ref`` on a thermo record a mechanism file cannot hold.
+    #: Why a record was left out, as a code: set with ``thermo_ref`` on a thermo record a mechanism file cannot hold,
+    #: and ``only_reference_tier`` on a subject whose every qualifying record is reference tier.
     reason_code: str | None = None
     thermo_ref: str | None = None  # public ref of the thermo record left out
 
@@ -205,6 +217,75 @@ class ExportGap:
 
 
 @dataclass
+class ReferenceTally:
+    """The reference-tier records an export left out, as distinct ``(record type, id)`` pairs.
+
+    A record is counted once however many places it would have been written (a species' thermo copied onto every
+    geometry row, a thermo reused across reactions).
+    """
+
+    seen: set[tuple[SubmissionRecordType, int]] = field(default_factory=set)
+
+    def add(self, record_type: SubmissionRecordType, record_id: int) -> None:
+        self.seen.add((record_type, record_id))
+
+    def update(self, other: ReferenceTally) -> None:
+        self.seen |= other.seen
+
+    def discard_type(self, record_type: SubmissionRecordType) -> None:
+        self.seen = {item for item in self.seen if item[0] is not record_type}
+
+    def __len__(self) -> int:
+        return len(self.seen)
+
+    def block(self, include_reference: str) -> dict:
+        """The ``reference_tier`` block of a manifest or summary (the shape of a selection's own block)."""
+        return {**selection_reference_block(len(self.seen)), "include_reference": include_reference}
+
+
+#: ``include_reference`` of the block: an export that cannot name a record, and one that can (CHEMKIN, Cantera).
+NOT_APPLICABLE = "not_applicable"
+NAMED_RECORDS = "named_records"
+
+
+def keep_scientific(
+    badges: Mapping[int, RecordReviewBadge],
+    ids: Iterable[int],
+    *,
+    record_type: SubmissionRecordType,
+    min_review_status: RecordReviewStatus | None,
+    admit: Collection[int] = (),
+    left_out: ReferenceTally | None = None,
+) -> list[int]:
+    """``ids`` without the reference-tier records (those in ``admit`` stay), in the given order.
+
+    An export reads the whole population itself, so the wall's helpers are off on it; the stored basis on the badge
+    decides. A record left out is counted in ``left_out`` when its status passes the request's own review options (the
+    read profile's floor is not applied, as for every other count of the wall).
+    """
+    counted = count_statuses(
+        include_rejected=False, include_deprecated=False, min_review_status=min_review_status
+    )
+    kept: list[int] = []
+    for record_id in ids:
+        badge = badges[record_id]
+        if not badge.reference_tier or record_id in admit:
+            kept.append(record_id)
+        elif left_out is not None and badge.status in counted:
+            left_out.add(record_type, record_id)
+    return kept
+
+
+@dataclass
+class ReferenceFacts:
+    """What a record that is reference tier states about itself, for a file that includes one named by the caller."""
+
+    evidence_basis: str | None = None
+    literature_ref: str | None = None
+    literature_doi: str | None = None
+
+
+@dataclass
 class SelectedThermo:
     thermo: Thermo
     nasa: ThermoNASA | None
@@ -215,6 +296,8 @@ class SelectedThermo:
     wilhoit: ThermoWilhoit | None = None
     #: Set by :func:`attach_licenses` once the record is selected; an export writes no record without it.
     license: RecordLicense | None = None
+    #: Set by :func:`mark_reference_records` on a reference-tier record the caller named.
+    reference: ReferenceFacts | None = None
 
     def to_dict(self) -> dict:
         d: dict = {
@@ -296,6 +379,7 @@ class SelectedTransport:
     transport: Transport
     review_status: RecordReviewStatus
     license: RecordLicense | None = None
+    reference: ReferenceFacts | None = None
 
     def to_dict(self) -> dict:
         t = self.transport
@@ -326,6 +410,7 @@ class SelectedKinetics:
     kinetics: Kinetics
     review_status: RecordReviewStatus
     license: RecordLicense | None = None
+    reference: ReferenceFacts | None = None
 
     def to_dict(self) -> dict:
         # Field names and block shapes mirror the reaction-kinetics read
@@ -606,8 +691,10 @@ def streamed_roots(
     *,
     min_review_status: RecordReviewStatus | None,
     profile: ResolvedReadProfile | None,
+    left_out: ReferenceTally | None = None,
 ) -> list[tuple[str, int]]:
-    """The ``roots`` an export writes: those whose review status passes :func:`select_candidate_ids`' rule.
+    """The ``roots`` an export writes: those whose review status passes :func:`select_candidate_ids`' rule and that
+    are not reference tier (:func:`keep_scientific`; the ones it leaves out are counted in ``left_out``).
 
     Reads the badges of each record type in one query.
     """
@@ -617,8 +704,12 @@ def streamed_roots(
         by_type.setdefault(kind, []).append(record_id)
     kept: list[tuple[str, int]] = []
     for kind, ids in by_type.items():
-        badges = fetch_review_badges(session, record_type=SubmissionRecordType(kind), record_ids=ids)
-        kept += [(kind, i) for i in ids if badges[i].status in visible]
+        record_type = SubmissionRecordType(kind)
+        badges = fetch_review_badges(session, record_type=record_type, record_ids=ids)
+        scientific = keep_scientific(
+            badges, ids, record_type=record_type, min_review_status=min_review_status, left_out=left_out
+        )
+        kept += [(kind, i) for i in scientific if badges[i].status in visible]
     return kept
 
 
@@ -663,6 +754,9 @@ class ExportRecordSet:
     gaps: list[ExportGap] = field(default_factory=list)
     #: ``all_matching`` (every qualifying record is present) or ``named`` (a single-record format: the request named them).
     records_mode: str = "all_matching"
+    #: The reference-tier records left out, and what ``include_reference`` means to this export.
+    reference_tally: ReferenceTally = field(default_factory=ReferenceTally)
+    include_reference: str = NOT_APPLICABLE
 
     def manifest(self) -> dict:
         # The resolved read profile is captured eagerly at build time rather
@@ -691,6 +785,7 @@ class ExportRecordSet:
                 if self.min_review_status is not None
                 else None
             ),
+            "reference_tier": self.reference_tally.block(self.include_reference),
             "counts": {
                 "species": len(self.species_records),
                 "reactions": len(self.reaction_records),
@@ -897,8 +992,14 @@ def select_candidate_ids(
     record_type: SubmissionRecordType,
     min_review_status: RecordReviewStatus | None,
     profile: ResolvedReadProfile | None = None,
+    left_out: ReferenceTally | None = None,
+    admit: Collection[int] = (),
 ) -> tuple[list[int], dict[int, RecordReviewStatus]]:
     """Return every trust-filtered candidate id for one parent, in display order.
+
+    A reference-tier record is never a candidate (:func:`keep_scientific`), under either profile and whether or not the
+    request's context applies the wall: ``left_out`` counts the ones it dropped, and ``admit`` lists the ids of
+    reference-tier records the caller named, which stay.
 
     ``profile`` is the read profile whose review floor applies. Callers that run inside a streaming generator pass
     the one they captured while the request was alive: the context variable cannot be trusted there. ``None`` reads
@@ -920,7 +1021,10 @@ def select_candidate_ids(
         session, record_type=record_type, record_ids=ids
     )
     visible = _export_visible_statuses(min_review_status, profile)
-    visible_ids = [i for i in ids if badges[i].status in visible]
+    scientific = keep_scientific(
+        badges, ids, record_type=record_type, min_review_status=min_review_status, admit=admit, left_out=left_out
+    )
+    visible_ids = [i for i in scientific if badges[i].status in visible]
     if not visible_ids:
         return [], {}
     review_by = {i: badges[i].status for i in visible_ids}
@@ -1186,12 +1290,31 @@ def _transport_linearity_witness(
     return None, None
 
 
+def _only_reference_gap(kind: str, ref: str, left_out: ReferenceTally, *, can_name: bool) -> ExportGap:
+    """The gap of a subject whose every qualifying record of ``kind`` is reference tier, and so left out."""
+    n = len(left_out)
+    detail = (
+        f"no qualifying {kind} record is scientific: {n} reference-tier record{'s' if n != 1 else ''} at or above "
+        "min_review_status "
+        f"{'was' if n == 1 else 'were'} left out. "
+    )
+    detail += (
+        f"To include one, name it in {kind}_refs and set {INCLUDE_WITH}."
+        if can_name
+        else "This export never includes a reference-tier record."
+    )
+    return ExportGap(kind=kind, ref=ref, detail=detail, reason_code=REASON_ONLY_REFERENCE_TIER)
+
+
 def _build_species_record(
     session: Session,
     species_entry_id: int,
     *,
     min_review_status: RecordReviewStatus | None,
     profile: ResolvedReadProfile,
+    tally: ReferenceTally,
+    admit: Mapping[SubmissionRecordType, Collection[int]] | None = None,
+    can_name: bool = False,
 ) -> tuple[SpeciesExportRecord | None, list[ExportGap]]:
     entry = session.get(SpeciesEntry, species_entry_id)
     if entry is None:  # pragma: no cover - race with delete
@@ -1201,7 +1324,9 @@ def _build_species_record(
         return None, []
 
     gaps: list[ExportGap] = []
+    admit = admit or {}
 
+    thermo_left = ReferenceTally()
     thermo_ids, thermo_status = select_candidate_ids(
         session,
         model=Thermo,
@@ -1210,11 +1335,16 @@ def _build_species_record(
         record_type=SubmissionRecordType.thermo,
         min_review_status=min_review_status,
         profile=profile,
+        left_out=thermo_left,
+        admit=admit.get(SubmissionRecordType.thermo, ()),
     )
+    tally.update(thermo_left)
     thermos = _load_selected_thermos(session, thermo_ids, thermo_status)
     if not thermos:
         gaps.append(
-            ExportGap(
+            _only_reference_gap("thermo", entry.public_ref, thermo_left, can_name=can_name)
+            if thermo_left
+            else ExportGap(
                 kind="thermo",
                 ref=entry.public_ref,
                 detail="no qualifying thermo record at or above min_review_status",
@@ -1229,6 +1359,8 @@ def _build_species_record(
         record_type=SubmissionRecordType.transport,
         min_review_status=min_review_status,
         profile=profile,
+        left_out=tally,
+        admit=admit.get(SubmissionRecordType.transport, ()),
     )
     transports = [
         SelectedTransport(
@@ -1265,6 +1397,9 @@ def _build_reaction_record(
     min_review_status: RecordReviewStatus | None,
     species_entry_ref_by_id: dict[int, str],
     profile: ResolvedReadProfile,
+    tally: ReferenceTally,
+    admit: Mapping[SubmissionRecordType, Collection[int]] | None = None,
+    can_name: bool = False,
 ) -> tuple[ReactionExportRecord | None, list[ExportGap]]:
     entry = session.get(ReactionEntry, reaction_entry_id)
     if entry is None:  # pragma: no cover - race with delete
@@ -1290,6 +1425,7 @@ def _build_reaction_record(
             product_refs.append(ref)
 
     gaps: list[ExportGap] = []
+    kin_left = ReferenceTally()
     kin_ids, kin_status = select_candidate_ids(
         session,
         model=Kinetics,
@@ -1298,7 +1434,10 @@ def _build_reaction_record(
         record_type=SubmissionRecordType.kinetics,
         min_review_status=min_review_status,
         profile=profile,
+        left_out=kin_left,
+        admit=(admit or {}).get(SubmissionRecordType.kinetics, ()),
     )
+    tally.update(kin_left)
     # Batch-load the chosen kinetics rows WITH their pressure-dependent /
     # third-body children (and collider species) eager-loaded, so the
     # session-less ``SelectedKinetics.to_dict`` never triggers a lazy load
@@ -1330,7 +1469,9 @@ def _build_reaction_record(
             )
     if not kinetics:
         gaps.append(
-            ExportGap(
+            _only_reference_gap("kinetics", entry.public_ref, kin_left, can_name=can_name)
+            if kin_left
+            else ExportGap(
                 kind="kinetics",
                 ref=entry.public_ref,
                 detail="no qualifying kinetics record at or above min_review_status",
@@ -1359,12 +1500,16 @@ def build_export_record_set(
     seed: SeedSelection,
     min_review_status: RecordReviewStatus | None = DEFAULT_MIN_REVIEW_STATUS,
     all_cap: int = DEFAULT_ALL_CAP,
+    admit_reference: Mapping[SubmissionRecordType, Collection[int]] | None = None,
 ) -> ExportRecordSet:
     """Build the full in-memory export record set.
 
     Resolves the seed, computes the species closure, and runs read-time
     selection per record. Used by the CHEMKIN serializer (which needs the
     whole mechanism) and directly by unit tests.
+
+    A reference-tier record is left out and counted (``record_set.reference_tally``), except the ones ``admit_reference``
+    lists by id per record type: records the caller named, for a format that can be told which to hold.
 
     :raises ValueError: 422 for an empty/unresolvable seed or an ``all``
         request over the cap.
@@ -1396,6 +1541,7 @@ def build_export_record_set(
         min_review_status=min_review_status,
         generated_at=datetime.now(timezone.utc),
         read_profile=profile,
+        include_reference=NAMED_RECORDS,
     )
     lookup = licenses_for_seed(
         session, species_entry_ids=ordered_species_ids, reaction_entry_ids=reaction_entry_ids
@@ -1407,6 +1553,9 @@ def build_export_record_set(
             se_id,
             min_review_status=min_review_status,
             profile=profile,
+            tally=record_set.reference_tally,
+            admit=admit_reference,
+            can_name=True,
         )
         if record is not None:
             record_set.species_records.append(record)
@@ -1420,6 +1569,9 @@ def build_export_record_set(
             min_review_status=min_review_status,
             species_entry_ref_by_id=species_entry_ref_by_id,
             profile=profile,
+            tally=record_set.reference_tally,
+            admit=admit_reference,
+            can_name=True,
         )
         if record is not None:
             record_set.reaction_records.append(record)
@@ -1444,6 +1596,7 @@ def resolve_single_records(
     kinetics_refs: list[str] | None = None,
     include_transport: bool = True,
     left_out_thermo_refs: Collection[str] = (),
+    reference_refs: Collection[str] = (),
 ) -> None:
     """Reduce a record set to at most one thermo, transport and kinetics record per subject, WITHOUT picking.
 
@@ -1455,6 +1608,9 @@ def resolve_single_records(
 
     ``left_out_thermo_refs`` are thermo records already removed from the set. They are not candidates, and naming one
     is not an unmatched ref.
+
+    ``reference_refs`` are the named refs that are reference-tier records (admitted by the caller). One of them that is
+    still not a candidate fell below the review floor, which applies to it like any record; the refusal says so.
 
     ``include_transport=False`` leaves transport out entirely: the transport file is not written, so transport
     candidates are neither resolved nor can they make the export refuse (and named transport refs are not checked).
@@ -1515,6 +1671,14 @@ def resolve_single_records(
         if unmatched
         else ""
     )
+    floor_context: dict = {}
+    floor = record_set.min_review_status
+    if floor is not None and any(ref in set(reference_refs) for _, ref in unmatched):
+        floor_context["min_review_status"] = floor.value
+        unmatched_sentence += (
+            f"A named reference-tier record is a candidate only if its status passes min_review_status "
+            f"'{floor.value}', and a reference-tier record is never approved: lower min_review_status to include it. "
+        )
     if ambiguous:
         raise CodedValueError(
             "export_selection_ambiguous",
@@ -1527,15 +1691,174 @@ def resolve_single_records(
                 "ambiguous": ambiguous,
                 "unmatched": unmatched_context,
                 "resolve_with": ["select_endpoint", "explicit_refs"],
+                **floor_context,
             },
         )
     if unmatched:
         raise CodedValueError(
             "export_ref_unmatched",
             unmatched_sentence.strip(),
-            context={"ambiguous": [], "unmatched": unmatched_context},
+            context={"ambiguous": [], "unmatched": unmatched_context, **floor_context},
         )
     record_set.records_mode = "named"
+
+
+@dataclass(frozen=True)
+class NamedReferenceRecords:
+    """The reference-tier records among the refs a request names."""
+
+    #: Their ids by record type, to admit to the record set.
+    ids: Mapping[SubmissionRecordType, frozenset[int]]
+    #: ``{"record_kind", "ref"}`` of each, sorted.
+    refs: list[dict]
+
+    def __bool__(self) -> bool:
+        return bool(self.refs)
+
+
+_NAMEABLE = (
+    ("thermo", Thermo, SubmissionRecordType.thermo),
+    ("transport", Transport, SubmissionRecordType.transport),
+    ("kinetics", Kinetics, SubmissionRecordType.kinetics),
+)
+
+
+def named_reference_records(
+    session: Session,
+    *,
+    thermo_refs: Collection[str] = (),
+    transport_refs: Collection[str] = (),
+    kinetics_refs: Collection[str] = (),
+    include_transport: bool = True,
+) -> NamedReferenceRecords:
+    """Which of the named refs are reference-tier records, judged by their stored basis. One statement for all the kinds.
+
+    A ref that names no record is not here (a typo is ``export_ref_unmatched``), and named transport refs are not read
+    when transport is not written.
+    """
+    named = {"thermo": thermo_refs, "transport": transport_refs if include_transport else (), "kinetics": kinetics_refs}
+    parts = []
+    for kind, model, record_type in _NAMEABLE:
+        wanted = set(named[kind])
+        if wanted:
+            parts.append(
+                select(literal(kind).label("kind"), model.id, model.public_ref, RecordReview.evidence_basis)
+                .select_from(model)
+                .outerjoin(
+                    RecordReview, (RecordReview.record_type == record_type) & (RecordReview.record_id == model.id)
+                )
+                .where(model.public_ref.in_(wanted))
+            )
+    ids: dict[SubmissionRecordType, frozenset[int]] = {}
+    refs: list[dict] = []
+    if parts:
+        rows = session.execute(parts[0] if len(parts) == 1 else union_all(*parts)).all()
+        record_types = {kind: record_type for kind, _model, record_type in _NAMEABLE}
+        for kind in named:
+            reference = [(record_id, ref) for k, record_id, ref, basis in rows if k == kind and is_reference_tier(basis)]
+            if reference:
+                ids[record_types[kind]] = frozenset(record_id for record_id, _ in reference)
+                refs += [{"record_kind": kind, "ref": ref} for _, ref in sorted(reference, key=lambda r: r[1])]
+    return NamedReferenceRecords(ids, refs)
+
+
+def _selected_by_type(record_set: ExportRecordSet) -> dict[SubmissionRecordType, list]:
+    return {
+        SubmissionRecordType.thermo: [t for sr in record_set.species_records for t in sr.thermos],
+        SubmissionRecordType.transport: [t for sr in record_set.species_records for t in sr.transports],
+        SubmissionRecordType.kinetics: [k for rr in record_set.reaction_records for k in rr.kinetics],
+    }
+
+
+def _row_of(selected: SelectedThermo | SelectedTransport | SelectedKinetics) -> Thermo | Transport | Kinetics:
+    return (
+        selected.thermo if isinstance(selected, SelectedThermo)
+        else selected.transport if isinstance(selected, SelectedTransport)
+        else selected.kinetics
+    )
+
+
+def mark_reference_records(session: Session, record_set: ExportRecordSet) -> None:
+    """State on every selected record that is reference tier what it is: its stored basis and its literature.
+
+    Only a record the caller named can be one (:func:`select_candidate_ids` leaves out the rest), so a set with none
+    reads nothing. The writers mark each such record in the file.
+    """
+    by_type = _selected_by_type(record_set)
+    flagged: list[tuple[SelectedThermo | SelectedTransport | SelectedKinetics, str | None]] = []
+    for record_type, selected in by_type.items():
+        if not selected:
+            continue
+        basis_by_id = dict(
+            session.execute(
+                select(RecordReview.record_id, RecordReview.evidence_basis).where(
+                    RecordReview.record_type == record_type,
+                    RecordReview.record_id.in_([_row_of(x).id for x in selected]),
+                )
+            ).all()
+        )
+        for x in selected:
+            basis = basis_by_id.get(_row_of(x).id)
+            if is_reference_tier(basis):
+                flagged.append((x, None if basis is None else basis.value))
+    if not flagged:
+        return
+    literature_ids = {lid for x, _ in flagged if (lid := _row_of(x).literature_id) is not None}
+    literature = (
+        {
+            row.id: row
+            for row in session.execute(
+                select(Literature.id, Literature.public_ref, Literature.title_source, Literature.doi).where(
+                    Literature.id.in_(literature_ids)
+                )
+            ).all()
+        }
+        if literature_ids
+        else {}
+    )
+    for x, basis in flagged:
+        lit = literature.get(_row_of(x).literature_id)
+        x.reference = ReferenceFacts(
+            evidence_basis=basis,
+            literature_ref=None if lit is None else lit.public_ref,
+            literature_doi=None if lit is None else verified_doi(lit.title_source, lit.doi),
+        )
+
+
+def reference_record_entries(record_set: ExportRecordSet, held: Collection[str]) -> list[dict]:
+    """The manifest's ``reference_records``: one entry per marked reference-tier record whose ref is in ``held``.
+
+    ``held`` is the refs the files hold (a record the format could not write is not a record of the export).
+    """
+    entries: list[dict] = []
+
+    def entry(kind: str, selected, ref: str, subject_ref: str, origin) -> None:
+        facts = selected.reference
+        if facts is None or ref not in held:
+            return
+        entries.append(
+            {
+                "tier": "reference",
+                "record_kind": kind,
+                "ref": ref,
+                "subject_ref": subject_ref,
+                "reported_as": origin.value,
+                "evidence_basis": facts.evidence_basis,
+                "literature_ref": facts.literature_ref,
+                "literature_doi": facts.literature_doi,
+            }
+        )
+
+    for sr in record_set.species_records:
+        subject = sr.species_entry.public_ref
+        for t in sr.thermos:
+            entry("thermo", t, t.thermo.public_ref, subject, t.thermo.scientific_origin)
+        for tr in sr.transports:
+            entry("transport", tr, tr.transport.public_ref, subject, tr.transport.scientific_origin)
+    for rr in record_set.reaction_records:
+        for k in rr.kinetics:
+            entry("kinetics", k, k.kinetics.public_ref, rr.reaction_entry.public_ref, k.kinetics.scientific_origin)
+    return sorted(entries, key=lambda e: (e["record_kind"], e["ref"]))
 
 
 def iter_export_ndjson(
@@ -1608,8 +1931,12 @@ def _stream_ndjson(
     lookup = licenses_for_seed(
         session, species_entry_ids=ordered_species_ids, reaction_entry_ids=reaction_entry_ids
     )
-    streamed = streamed_roots(session, list(lookup), min_review_status=min_review_status, profile=read_profile)
+    header_left_out = ReferenceTally()
+    streamed = streamed_roots(
+        session, list(lookup), min_review_status=min_review_status, profile=read_profile, left_out=header_left_out
+    )
     tally = LicenseTally()
+    left_out = ReferenceTally()
     header = {
         "record_type": "manifest",
         "format": EXPORT_FORMAT,
@@ -1626,6 +1953,7 @@ def _stream_ndjson(
         "min_review_status": (
             min_review_status.value if min_review_status is not None else None
         ),
+        "reference_tier": header_left_out.block(NOT_APPLICABLE),
     }
     yield _dumps(header) + "\n"
 
@@ -1641,6 +1969,7 @@ def _stream_ndjson(
             se_id,
             min_review_status=min_review_status,
             profile=read_profile,
+            tally=left_out,
         )
         gaps.extend(rec_gaps)
         if record is not None:
@@ -1657,6 +1986,7 @@ def _stream_ndjson(
             min_review_status=min_review_status,
             species_entry_ref_by_id=species_entry_ref_by_id,
             profile=read_profile,
+            tally=left_out,
         )
         gaps.extend(rec_gaps)
         if record is not None:
@@ -1673,6 +2003,7 @@ def _stream_ndjson(
         "generated_at": generated_at.isoformat(),
         "license_counts": tally.counts,
         "license_notices": tally.notices,
+        "reference_tier": left_out.block(NOT_APPLICABLE),
         "counts": {
             "species": n_species,
             "reactions": n_reactions,
@@ -1687,9 +2018,15 @@ __all__ = [
     "DEFAULT_ALL_CAP",
     "DEFAULT_MIN_REVIEW_STATUS",
     "EXPORT_FORMAT",
+    "NAMED_RECORDS",
+    "NOT_APPLICABLE",
+    "REASON_ONLY_REFERENCE_TIER",
     "ExportGap",
     "ExportRecordSet",
+    "NamedReferenceRecords",
     "ReactionExportRecord",
+    "ReferenceFacts",
+    "ReferenceTally",
     "SeedSelection",
     "SelectedKinetics",
     "SelectedThermo",
@@ -1698,7 +2035,11 @@ __all__ = [
     "attach_licenses",
     "build_export_record_set",
     "iter_export_ndjson",
+    "keep_scientific",
     "licenses_for_seed",
+    "mark_reference_records",
+    "named_reference_records",
+    "reference_record_entries",
     "resolve_seed",
     "resolve_single_records",
     "select_candidate_ids",

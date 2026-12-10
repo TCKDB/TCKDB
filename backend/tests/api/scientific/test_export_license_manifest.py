@@ -62,4 +62,4 @@ def test_mechanism_manifest_without_orca_maps_every_record_to_the_default(
 @pytest.mark.parametrize("fmt", ["chemkin", "cantera"])
 def test_mechanism_manifest_names_the_current_format_version(client, db_session, login_as, _api_curator_user, fmt):
     manifest, _ = _manifest(client, db_session, login_as, _api_curator_user, fmt, "ORCA")
-    assert manifest["format"] == {"name": "tckdb.export", "version": 5}
+    assert manifest["format"] == {"name": "tckdb.export", "version": 6}

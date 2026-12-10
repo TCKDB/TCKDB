@@ -47,7 +47,11 @@ from tckdb_chemkin.payloads import ImportConfig, build_all_payloads
 from tckdb_chemkin.transport import parse_transport_file
 
 from app.api.routes.scientific.export import ChemkinExportRequest, mechanism_export
+from app.db.models.kinetics import Kinetics
 from app.db.models.reaction import ReactionEntry
+from app.db.models.species import SpeciesEntry
+from app.db.models.thermo import Thermo
+from app.db.models.transport import Transport
 from app.schemas.workflows.kinetics_upload import KineticsUploadRequest
 from app.schemas.workflows.thermo_upload import ThermoUploadRequest
 from app.schemas.workflows.transport_upload import TransportUploadRequest
@@ -152,16 +156,38 @@ def _persist(session, built):
     return species_entry_refs, reaction_entry_refs
 
 
+def named_refs(session, species_entry_refs, reaction_entry_refs) -> dict[str, list[str]]:
+    """Every thermo, transport and kinetics ref of the deposit, as the ``*_refs`` of an export request.
+
+    The deposit cites no calculations, so its records are reference tier and an export includes one only when it is named.
+    """
+    species_ids = select(SpeciesEntry.id).where(SpeciesEntry.public_ref.in_(species_entry_refs))
+    reaction_ids = select(ReactionEntry.id).where(ReactionEntry.public_ref.in_(reaction_entry_refs))
+    return {
+        "thermo_refs": sorted(session.scalars(select(Thermo.public_ref).where(Thermo.species_entry_id.in_(species_ids)))),
+        "transport_refs": sorted(
+            session.scalars(select(Transport.public_ref).where(Transport.species_entry_id.in_(species_ids)))
+        ),
+        "kinetics_refs": sorted(
+            session.scalars(select(Kinetics.public_ref).where(Kinetics.reaction_entry_id.in_(reaction_ids)))
+        ),
+    }
+
+
 def _export_chemkin(session, species_entry_refs, reaction_entry_refs):
     """The mechanism the CHEMKIN route assembles for these species and reactions.
 
-    Every species is seeded so that a collider that takes part in no reaction (a bath gas) is in the file.
+    Every species is seeded so that a collider that takes part in no reaction (a bath gas) is in the file. Every record
+    is named and the switch is on: the deposit is reference tier.
     """
     body = ChemkinExportRequest(
         seed={"species_refs": sorted(species_entry_refs), "reaction_refs": sorted(reaction_entry_refs)},
         min_review_status=None,
+        **named_refs(session, species_entry_refs, reaction_entry_refs),
     )
-    return mechanism_export(body, session, options_type=ChemkinOptions, serialize=serialize_chemkin)
+    return mechanism_export(
+        body, session, options_type=ChemkinOptions, serialize=serialize_chemkin, include_reference=True
+    )
 
 
 def _reaction_counts(session, reaction_entry_refs) -> dict[str, int]:

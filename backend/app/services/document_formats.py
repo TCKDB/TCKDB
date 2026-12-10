@@ -43,8 +43,10 @@ FORMATS.register(DATASET_RELEASE, 3, VersionRef(name=DATASET_RELEASE, version=3)
 # Version 4: each record states the ``license`` it is shared under, and the document holds the notice text of any
 # licence that cites one. Earlier versions are not kept.
 # Version 5 of the export: a mechanism package's manifest maps each record ref to its licence identifier.
-FORMATS.register(EXPORT, 5, VersionRef(name=EXPORT, version=5), current=True)
-FORMATS.register(ML_EXPORT, 4, VersionRef(name=ML_EXPORT, version=4), current=True)
+# Version 6 of the export and 5 of the ML export: a reference-tier record is left out and counted under ``reference_tier``;
+# a mechanism manifest lists the ones it includes under ``reference_records``.
+FORMATS.register(EXPORT, 6, VersionRef(name=EXPORT, version=6), current=True)
+FORMATS.register(ML_EXPORT, 5, VersionRef(name=ML_EXPORT, version=5), current=True)
 FORMATS.validate()
 
 

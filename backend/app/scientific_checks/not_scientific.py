@@ -157,6 +157,7 @@ NOT_SCIENTIFIC: dict[str, str] = {
     'export_energy_unit_unknown': _R01,
     'export_no_reaction_direction': _R01,
     'export_no_species_entry': _R01,
+    'export_ref_reference_tier': _R01,
     'export_ref_unmatched': _R02,
     'export_seed_empty': _R01,
     'export_seed_unresolved': _R01,

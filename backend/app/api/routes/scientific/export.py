@@ -24,6 +24,10 @@ species/reaction) take the records the request names or refuse (``export_selecti
   and geometry per level, and one electronic forward barrier per entry and
   level.
 
+A reference-tier record (values with no calculation output files behind them) is never exported by default: every
+export leaves them out and counts them under ``reference_tier``. Only a CHEMKIN or Cantera export can include one, and
+only one it is told to by name.
+
 All are above the normal read cap, so they are gated on the curator/admin
 role. Thin handlers over
 ``app.services.scientific_read.{export,chemkin_serialize,cantera_serialize,ml_dataset}``.
@@ -41,11 +45,14 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from tckdb_schemas.coded_error import CodedValidationError
 
 from app.api.deps import get_db, require_curator_or_admin
+from app.api.error_contract import CodedValueError
 from app.api.server_faults import ServerFaultRoute, caller_input
 from app.db.models.app_user import AppUser
-from app.db.models.common import EnthalpyReferenceKind, RecordReviewStatus, ThermoTargetKind
+from app.db.models.common import EnthalpyReferenceKind, RecordReviewStatus, SubmissionRecordType, ThermoTargetKind
+from app.db.models.record_review import RecordReview
 from app.db.models.thermo import Thermo
 from app.schemas.reads.removed_parameters import RemovedParameters
 from app.services.scientific_read import ref_guard
@@ -56,10 +63,14 @@ from app.services.scientific_read.chemkin_serialize import (
     serialize_chemkin,
 )
 from app.services.scientific_read.export import (
+    REASON_ONLY_REFERENCE_TIER,
     ExportRecordSet,
     SeedSelection,
     build_export_record_set,
     iter_export_ndjson,
+    mark_reference_records,
+    named_reference_records,
+    reference_record_entries,
     resolve_single_records,
 )
 from app.services.scientific_read.mechanism_plan import (
@@ -73,8 +84,12 @@ from app.services.scientific_read.ml_dataset import (
     iter_ml_reactions_ndjson,
     iter_ml_species_ndjson,
 )
+from app.services.scientific_read.profile import current_read_profile
+from app.services.scientific_read.reference_tier import INCLUDE_WITH, scientific_basis_clause
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/export")
+
+CODE_EXPORT_REF_REFERENCE_TIER = "export_ref_reference_tier"
 
 #: An export never picks a record. ``collapse`` / ``selection_policy`` asked it to; both are refused by name.
 _NO_PICKING = RemovedParameters(
@@ -209,6 +224,13 @@ class ChemkinExportRequest(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _refuse_picking_parameters(cls, data):
+        if isinstance(data, dict) and "include_reference" in data:
+            raise CodedValidationError(
+                "parameter_renamed",
+                "include_reference is not a body field: it is the include_reference query parameter every "
+                f"scientific operation takes. Send ?{INCLUDE_WITH} with the request.",
+                context={"parameter": "include_reference", "replacement": f"?{INCLUDE_WITH}"},
+            )
         return _NO_PICKING.guard_body(data)
 
 
@@ -238,10 +260,18 @@ def _mechanism_package(
     Everything but the writer is the same for every mechanism format: the seed, the review floor, the named
     records, the refusals, the manifest and the two count headers.
     """
-    record_set, result = mechanism_export(body, session, options_type=options_type, serialize=serialize)
+    record_set, result = mechanism_export(
+        body,
+        session,
+        options_type=options_type,
+        serialize=serialize,
+        include_reference=current_read_profile().include_reference,
+    )
 
     manifest = record_set.manifest()
     manifest["gaps"] = [g.to_dict() for g in result.gaps]
+    # The reference-tier records the caller named and the files hold; empty unless one was named with the switch.
+    manifest["reference_records"] = reference_record_entries(record_set, result.licenses)
     manifest["counts"].update(result.counts())
     # What the files hold, not every record of the set the files were written from.
     manifest["license_counts"] = result.license_counts
@@ -289,17 +319,44 @@ def mechanism_export(
     *,
     options_type: type,
     serialize: Callable[..., MechanismExport],
+    include_reference: bool = False,
 ) -> tuple[ExportRecordSet, MechanismExport]:
     """The record set of a mechanism request and the files ``serialize`` writes from it, or the request's refusal.
+
+    A reference-tier record is left out and counted, whatever the request's profile. ``include_reference`` (the
+    ``?include_reference`` switch) lets the request include the ones it names in ``*_refs``; without it, naming one is
+    refused. The review floor applies to a named record like any other.
 
     Thermo that is not the equilibrium ensemble with a stated enthalpy reference is left out and listed as a gap
     before the one-record-per-species choice, so that choice is among the records the file can hold.
 
-    :raises CodedValueError: 422 ``export_energy_unit_unknown``, ``export_selection_ambiguous``,
-        ``export_ref_unmatched``, ``export_no_reaction_direction``, ``export_no_species_entry``, and for CHEMKIN
-        ``export_chemkin_naming_policy_unsupported`` or ``export_chemkin_species_name_too_long``.
+    :raises CodedValueError: 422 ``export_energy_unit_unknown``, ``export_ref_reference_tier``,
+        ``export_selection_ambiguous``, ``export_ref_unmatched``, ``export_no_reaction_direction``,
+        ``export_no_species_entry``, and for CHEMKIN ``export_chemkin_naming_policy_unsupported`` or
+        ``export_chemkin_species_name_too_long``.
     """
     canonical_energy_unit(body.energy_units)
+    named = named_reference_records(
+        session,
+        thermo_refs=body.thermo_refs,
+        transport_refs=body.transport_refs,
+        kinetics_refs=body.kinetics_refs,
+        include_transport=body.include_transport,
+    )
+    if named and not include_reference:
+        floor = body.min_review_status
+        raise CodedValueError(
+            CODE_EXPORT_REF_REFERENCE_TIER,
+            f"{len(named.refs)} named record(s) are reference tier: values with no calculation output files behind "
+            "them, which an export leaves out. To include them, name them and send the request with "
+            f"{INCLUDE_WITH}; the review floor still applies to them, and a reference-tier record is never approved.",
+            context={
+                "reference_refs": named.refs,
+                "include_with": INCLUDE_WITH,
+                "min_review_status": floor.value if floor is not None else None,
+            },
+            message_prefix=False,
+        )
     seed = SeedSelection(
         reaction_refs=body.seed.reaction_refs,
         species_refs=body.seed.species_refs,
@@ -310,7 +367,10 @@ def mechanism_export(
         session,
         seed=seed,
         min_review_status=body.min_review_status,
+        admit_reference=named.ids,
     )
+    if not body.include_transport:
+        record_set.reference_tally.discard_type(SubmissionRecordType.transport)  # the file writes none
     left_out = leave_out_thermo_outside_mechanism(record_set)
     resolve_single_records(
         record_set,
@@ -319,7 +379,10 @@ def mechanism_export(
         kinetics_refs=body.kinetics_refs,
         include_transport=body.include_transport,
         left_out_thermo_refs=left_out.thermo_refs,
+        reference_refs=[r["ref"] for r in named.refs],
     )
+    if named:
+        mark_reference_records(session, record_set)
     options = caller_input(
         options_type,
         energy_units=body.energy_units,
@@ -341,7 +404,12 @@ def mechanism_export(
                 set(
                     session.scalars(
                         select(Thermo.species_entry_id)
+                        .join(
+                            RecordReview,
+                            (RecordReview.record_type == SubmissionRecordType.thermo) & (RecordReview.record_id == Thermo.id),
+                        )
                         .where(
+                            scientific_basis_clause(RecordReview),
                             Thermo.species_entry_id.in_(without),
                             Thermo.thermodynamic_target_kind == ThermoTargetKind.equilibrium_ensemble,
                             Thermo.enthalpy_reference_kind == EnthalpyReferenceKind.formation_298k,
@@ -368,6 +436,9 @@ def mechanism_export(
         floor=floor.value if floor is not None else None,
         below_floor=below_floor,
         not_exportable=not_exportable,
+        only_reference=len(
+            {g.ref for g in record_set.gaps if g.kind == "thermo" and g.reason_code == REASON_ONLY_REFERENCE_TIER}
+        ),
     )
     return record_set, result
 
@@ -396,6 +467,16 @@ def export_chemkin(
     ``transport_refs`` / ``kinetics_refs``; otherwise the request is refused
     with 422 ``export_selection_ambiguous``, which lists every ambiguous
     species/reaction with its candidate refs. Curator/admin only.
+
+    A reference-tier record is never a candidate: it is left out, counted in
+    ``manifest.reference_tier.not_shown``, and a species or reaction with only such
+    records is a gap with ``reason_code`` ``only_reference_tier``. Naming one in
+    ``*_refs`` is refused with 422 ``export_ref_reference_tier`` unless the request
+    carries the ``include_reference=true`` query parameter (it is not a body field).
+    With it, the named record is written, marked ``tier=reference`` on its comment
+    line, and listed under ``manifest.reference_records`` with its literature. The
+    review floor applies to it like any record, and a reference-tier record is
+    never approved, so including one needs ``min_review_status`` lowered.
 
     A reaction line is a rate in one direction. A kinetics record that states
     no direction is written as no line and listed as a
@@ -506,6 +587,9 @@ def export_ml_species(
     and ``hessians`` (lists: one per calculation, each naming its level), and
     ``thermos`` (a list). Nothing is picked among them. Curator/admin only.
 
+    A reference-tier thermo is never exported and ``export_summary.reference_tier`` counts the
+    distinct ones left out of the lines written.
+
     ``min_review_status`` defaults to ``approved``; on a pre-curation
     corpus (nothing approved yet) that exports zero records — pass
     ``min_review_status=not_reviewed`` (the lowest rank) to export
@@ -564,7 +648,9 @@ def export_ml_reactions(
     reactants have an energy (``barriers``; ``barriers_unavailable`` names each
     entry with none, with the reason), and a reaction enthalpy. No transition
     state, level or frequency result is chosen, and absolute energies at
-    different levels are never compared. The RDB7
+    different levels are never compared. A reference-tier kinetics or thermo record is never exported
+    (``export_summary.reference_tier`` counts the distinct ones left out); ``delta_h298`` is summed from
+    the scientific thermo. The RDB7
     column mapping is documented on
     ``app.services.scientific_read.ml_dataset.MLReactionRecord``.
     Curator/admin only.

@@ -207,7 +207,7 @@ def test_the_switch_is_not_a_body_field(client, world, fmt):
 
     assert response.status_code == 422, response.text
     assert response.json()["code"] == "parameter_renamed"
-    assert "?include_reference=true" in response.json()["detail"]
+    assert "?include_reference=true" in json.dumps(response.json()["detail"])
 
 
 def named_body(world: ExportWorld, **extra) -> dict:

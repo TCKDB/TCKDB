@@ -846,7 +846,7 @@ def _nasa9_species(intervals, *, nasa=None, model_kind="nasa9"):
             nasa=nasa,
             nasa9_intervals=intervals,
             thermo=SimpleNamespace(public_ref="thm_fake", phase="gas", reference_pressure_bar=1.01325),
-            license=None,
+            license=None, reference=None,
         )
     ]
     return sr

@@ -89,8 +89,9 @@ EXPECTED: dict[str, int] = {
 #: export are at 2 because no export picks a record: the native manifest says ``records`` instead of
 #: ``collapse`` / ``selection_policy``, and the ML species record carries ``thermos``, a list, where it carried the one
 #: thermo it had picked. Both are at 3: a reaction record carries no ``reversible``; each kinetics record states its own.
-#: The ML export is at 4 and the dataset release at 3: each record states the ``license`` it is shared
-#: under. The export is at 5: a mechanism package's manifest maps each record to its licence. The dataset release is at 3 and keeps version 2 readable (see ``READABLE_NON_CURRENT``). Its version 2 stated a
+#: The ML export is at 5 and the dataset release at 3: each record states the ``license`` it is shared
+#: under. The export is at 6: a mechanism package's manifest maps each record to its licence, and an export counts
+#: the reference-tier records it left out. The dataset release is at 3 and keeps version 2 readable (see ``READABLE_NON_CURRENT``). Its version 2 stated a
 #: record's seeded reaction family apart from the depositor's text, and a network's ``surface_key``. The rate-vs-thermo rubric is at 2: it skips participants without one shared enthalpy reference.
 EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "computed_calculation"): 2,
@@ -101,8 +102,8 @@ EXPECTED_REF: dict[tuple[str, str], int] = {
     ("rubrics", "computed_transport"): 2,
     ("rubrics", "computed_transition_state"): 3,
     ("rubrics", "thermo_kinetics_consistency"): 2,
-    ("document_formats", "tckdb.export"): 5,
-    ("document_formats", "tckdb.ml"): 4,
+    ("document_formats", "tckdb.export"): 6,
+    ("document_formats", "tckdb.ml"): 5,
     ("document_formats", "tckdb.dataset_release"): 3,
     ("release_manifest_renderers", "tckdb.dataset_release"): 3,
 }
