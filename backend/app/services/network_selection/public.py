@@ -45,7 +45,11 @@ from app.schemas.reads.scientific_network_selection import (
     NetworkSelectionScope,
     NetworkSelectionSolve,
 )
-from app.schemas.reads.scientific_selection_common import ELIGIBILITY_DEPRECATED, ELIGIBILITY_REJECTED
+from app.schemas.reads.scientific_selection_common import (
+    ELIGIBILITY_DEPRECATED,
+    ELIGIBILITY_REJECTED,
+    SelectionReferenceTier,
+)
 from app.services.network_selection.manifest import manifest_digest
 from app.services.network_selection.models import (
     BathRequest,
@@ -269,6 +273,7 @@ def build_response(
             )
         ],
         representations=decision["representations"],
+        reference_tier=SelectionReferenceTier(**population["reference_tier"]),
         **answer_steps(
             request_filters=manifest["request"]["filters"],
             eligibility_record=manifest["request"]["eligibility"],

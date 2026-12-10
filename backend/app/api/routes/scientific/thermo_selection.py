@@ -32,7 +32,7 @@ from app.schemas.reads.scientific_thermo_selection import (
     ThermoSelectionResponse,
 )
 from app.services.scientific_read.profile import stamp_read_profile
-from app.services.scientific_read.ref_guard import attach_review_statuses
+from app.services.scientific_read.ref_guard import attach_review_statuses, refuse_reference_selection_subjects
 from app.services.thermo_selection.public import (
     build_response,
     profile_has_floor,
@@ -87,6 +87,7 @@ def select_species_thermo(
     manifest = redact_manifest(selection.manifest, withhold_excluded=profile_has_floor())
     payload = build_response(selection, body=body, species_entry_ref=species_entry_ref, manifest=manifest)
     payload.forwarded_from_conformer_group_ref = forwarded_from
+    refuse_reference_selection_subjects(session, payload, family="thermo")
     stamp_read_profile(payload)
     attach_review_statuses(payload)
     return payload
@@ -114,6 +115,7 @@ def select_species_thermo_manifest(
     entry_id = resolve_species_entry_ref(session, species_entry_ref)
     selection, _ = run_selection(session, species_entry_id=entry_id, body=body)
     manifest = redact_manifest(selection.manifest, withhold_excluded=profile_has_floor())
+    refuse_reference_selection_subjects(session, manifest, family="thermo")
     return JSONResponse(
         manifest,
         headers={"Content-Disposition": f'attachment; filename="thermo_selection_{species_entry_ref}.json"'},

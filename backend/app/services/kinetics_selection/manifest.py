@@ -31,6 +31,7 @@ from app.services.kinetics_selection.models import (
 )
 from app.services.manifest_formats import manifest_header, new_format_registry, read_manifest_format
 from app.services.scientific_read.common import check_read_profile_block, read_profile_block
+from app.services.scientific_read.reference_tier import selection_reference_block
 from app.services.selection_kernel import Applicability
 from app.services.selection_kernel.assessment_semantics import (
     UnsupportedAssessmentSemantics,
@@ -54,7 +55,8 @@ from app.versioning import same_value
 #: decision recorded under version 4 means something else and is not replayable.
 #: Version 6: the request records ``reactant_side`` (species-entry refs) and the ``resolved_direction`` it gave against
 #: the entry as written, in place of a ``direction`` the caller stated.
-MANIFEST_FORMAT_VERSION = 6
+#: Version 7: the population records ``reference_tier`` (the reference-tier records left out) and its counts exclude them.
+MANIFEST_FORMAT_VERSION = 7
 MANIFEST_FORMAT_NAME = "kinetics_selection_manifest"
 MANIFEST_FORMATS = new_format_registry(
     "kinetics_selection_manifest_formats", MANIFEST_FORMAT_NAME, MANIFEST_FORMAT_VERSION
@@ -91,6 +93,7 @@ def build_manifest(result: KineticsAssessmentResult, decision: KineticsDecision)
             "excluded_count": result.excluded_count,
             "excluded_by_review": [dict(e) for e in result.excluded_by_review],
             "funnel": dict(result.funnel),
+            "reference_tier": selection_reference_block(result.reference_not_shown),
         },
         "candidates": [
             {

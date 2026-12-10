@@ -34,8 +34,8 @@ from app.schemas.fragments.rate_orientation import RateOrientation
 from app.schemas.reads.scientific_common import ProfiledRequestEcho
 from app.schemas.reads.scientific_selection_common import (
     CandidateEligibility,
+    ProductSelectionAnswer,
     SelectionEligibilityIn,
-    SelectionStepsAnswer,
     SourceCalculationFilters,
 )
 
@@ -375,7 +375,7 @@ class KineticsSelectionDisclosures(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
-class KineticsSelectionResponse(SelectionStepsAnswer):
+class KineticsSelectionResponse(ProductSelectionAnswer):
     """The decision, its basis, and everything it rests on, as public refs only."""
 
     request: KineticsSelectionRequestEcho

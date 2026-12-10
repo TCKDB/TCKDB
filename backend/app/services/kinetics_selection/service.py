@@ -173,4 +173,5 @@ def assess_reaction_entry_kinetics(
             terminal_excluded=scan.terminal_excluded,
             verdicts=list(verdicts.values()),
         ),
+        reference_not_shown=scan.reference_not_shown,
     )

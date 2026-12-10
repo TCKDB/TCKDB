@@ -69,16 +69,17 @@ REGISTRIES: dict[str, Callable[[], VersionRegistry]] = {
 #: The machine-review payload format is at 2: summaries and findings are length-capped and ``retrieval_sources``
 #: replaces the RAG flag; a payload stored under format 1 is not read.
 #: The kinetics format is at 6: a request names the reactant side by species entry, not a direction.
+#: The thermo, kinetics, statmech and network selection formats moved up one: the population records ``reference_tier``.
 EXPECTED: dict[str, int] = {
     "machine_review_payload_formats": 2,
-    "thermo_formats": 5,
+    "thermo_formats": 6,
     "thermo_semantics": 2,
-    "kinetics_formats": 6,
+    "kinetics_formats": 7,
     "kinetics_semantics": 2,
-    "statmech_formats": 5,
+    "statmech_formats": 6,
     "statmech_semantics": 3,
     "structure_formats": 6,
-    "network_formats": 4,
+    "network_formats": 5,
     "relative_energy_formats": 6,
     "method_family_classifications": 2,
 }

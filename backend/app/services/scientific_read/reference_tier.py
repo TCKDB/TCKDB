@@ -21,7 +21,7 @@ request (workers, scripts, curation).
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from contextvars import ContextVar, Token
 from typing import Any
 
@@ -43,7 +43,7 @@ REFERENCE_TIER_CODE = "record_is_reference_tier"
 #: Path segments of a route that is outside the wall, each with the reason. A route is exempt when its template has
 #: the segment.
 TIER_EXEMPT_SEGMENTS: Mapping[str, str] = {
-    "select": "a selection reads the whole population itself; the switch does not apply to it here",
+    "select": "a selection applies the wall itself and never considers reference records; the switch does not apply to it",
     "export": "an export reads the whole population itself; the switch does not apply to it here",
     "export-selected": "an export of a selection; the switch does not apply to it here",
 }
@@ -480,6 +480,47 @@ def stamp_reference_tier(payload: object) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Selections
+# ---------------------------------------------------------------------------
+
+
+def split_reference(badges: Mapping[int, Any], ids: Iterable[int]) -> tuple[list[int], list[int]]:
+    """``(the ids whose stored basis is scientific, the ids that are reference tier)``, in the given order.
+
+    A selection never considers a reference-tier record, on any route and under either profile.
+    """
+    scientific: list[int] = []
+    reference: list[int] = []
+    for i in ids:
+        (reference if badges[i].reference_tier else scientific).append(i)
+    return scientific, reference
+
+
+def selection_reference_count(
+    badges: Mapping[int, Any],
+    reference: list[int],
+    *,
+    keep: Callable[[list[int]], list[int]],
+    include_rejected: bool,
+    include_deprecated: bool,
+    min_review_status: RecordReviewStatus | None = None,
+) -> int:
+    """How many reference-tier records the selection left out: those the caller's filters (``keep``) and review options admit.
+
+    The read profile's record floor is not applied, as for every other count of the wall.
+    """
+    statuses = count_statuses(
+        include_rejected=include_rejected, include_deprecated=include_deprecated, min_review_status=min_review_status
+    )
+    return sum(1 for i in keep(reference) if badges[i].status in statuses)
+
+
+def selection_reference_block(not_shown: int) -> dict[str, Any]:
+    """The ``reference_tier`` block of a selection response and manifest."""
+    return {"not_shown": int(not_shown), "counted": "records", "include_reference": "not_applicable"}
+
+
+# ---------------------------------------------------------------------------
 # The detail answer
 # ---------------------------------------------------------------------------
 
@@ -528,7 +569,10 @@ __all__ = [
     "scientific_exists",
     "scientific_predicate",
     "scientific_values",
+    "selection_reference_block",
+    "selection_reference_count",
     "set_count_holder",
+    "split_reference",
     "stamp_reference_tier",
     "tier_exempt",
     "wall_active",

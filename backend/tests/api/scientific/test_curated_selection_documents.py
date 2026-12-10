@@ -466,11 +466,11 @@ def test_the_current_format_version_of_every_engine_is_written(client, world):
         manifest = _post(client, route.path, route.body, "exploratory")
         versions[route.name] = ((manifest.get("format") or {}).get("version"), (manifest.get("versions") or {}).get("relative_energy"))
     assert versions == {
-        "thermo": (5, None),
-        "kinetics": (6, None),
-        "network": (4, None),
+        "thermo": (6, None),
+        "kinetics": (7, None),
+        "network": (5, None),
         "structure": (6, None),
-        "statmech": (5, None),
+        "statmech": (6, None),
         "relative_energy": (6, 1),
     }
 

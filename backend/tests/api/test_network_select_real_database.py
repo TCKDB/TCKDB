@@ -36,6 +36,8 @@ from tests.services.network_selection._protocol import protocol
 from tests.services.network_selection._world import add_solve, build_world, fit_spec, set_review
 from tests.services.scientific_read._backing import back_before_approval
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -84,7 +86,7 @@ def committed(scratch_engine):
         )
         session.flush()
         set_review(session, world, solve, S.approved)
-        # A reported solve has no calculations and cannot be approved: it is read where unreviewed records are.
+        # A reported solve has no calculations: its basis is reference tier, so a selection never considers it.
         reported = add_solve(
             session,
             world,
@@ -109,7 +111,7 @@ def committed(scratch_engine):
 
 
 def question(refs, floor: str | None = "approved"):
-    """The selection request; at the approved floor the unreviewed reported solve is not a candidate."""
+    """The selection request; the reported solve is reference tier and is never a candidate, at any floor."""
     return {
         **({"min_review_status": floor} if floor else {}),
         "scope": "single_channel",
@@ -195,14 +197,12 @@ def test_export_selected_answers_200_over_committed_rows_from_a_downloaded_manif
         assert "=>" in body["files"]["chem.inp"] and "[reported" not in body["files"]["chem.inp"]
 
 
-def test_a_reported_solve_is_exported_with_its_annotation_where_unreviewed_records_are_read(
-    real_app_client, committed
-):
+def test_a_reported_solve_is_not_the_selected_node_so_export_selected_refuses_it(real_app_client, committed):
     base = f"/api/v1/scientific/networks/{committed.network}/kinetics"
     profile = {"profile": "exploratory"}
-    body = question(committed, floor=None)
-    manifest = real_app_client.post(base + "/select/manifest", params=profile, json=body)
+    manifest = real_app_client.post(base + "/select/manifest", params=profile, json=question(committed, floor=None))
     assert manifest.status_code == 200, manifest.text
+    assert manifest.json()["population"]["reference_tier"]["not_shown"] >= 1
     response = real_app_client.post(
         base + "/export-selected",
         params=profile,
@@ -212,10 +212,7 @@ def test_a_reported_solve_is_exported_with_its_annotation_where_unreviewed_recor
             "allow_administrative_choice": True, "include_reported": True,
         },
     )
-    assert response.status_code == 200, response.text
-    exported = response.json()
-    assert exported["solve_ref"] == committed.reported_solve
-    assert "=>" in exported["files"]["chem.inp"] and "[reported; literature" in exported["files"]["chem.inp"]
+    assert response.status_code == 422 and response.json()["code"] == "network_export_choice_not_allowed"
 
 
 def test_export_selected_refuses_a_forged_manifest_through_the_real_dependency_too(real_app_client, committed):

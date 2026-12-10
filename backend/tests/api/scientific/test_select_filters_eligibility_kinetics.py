@@ -306,7 +306,7 @@ def test_a_decision_records_its_provenance_filters_and_an_earlier_manifest_forma
     filters = {"method_family": ["dft"], "software": "gaussian", "scientific_origin": "computed"}
     manifest = post(client, world, {"filters": filters}, manifest=True).json()
     assert manifest["request"]["filters"] == filters
-    assert manifest["format"] == {"name": "kinetics_selection_manifest", "version": 6}
+    assert manifest["format"] == {"name": "kinetics_selection_manifest", "version": 7}
     assert replay_matches(manifest)
     earlier = copy.deepcopy(manifest)
     earlier["format"]["version"] = 4  # level and software were matched through any, independently

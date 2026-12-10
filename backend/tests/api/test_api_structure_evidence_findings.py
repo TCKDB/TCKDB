@@ -53,6 +53,8 @@ from tests.services.structure_selection.test_service import by_ref
 from tests.services.structure_selection.test_service import run as run_structure
 from tests.services.thermo_selection._support import make_thermo, protocol, species_entry_for
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 URL = "/api/v1/curation/structure-evidence-findings"
 LATER = "a later ruling"
 

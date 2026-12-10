@@ -18,7 +18,7 @@ profile already shows.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -185,6 +185,29 @@ class SelectionStepsAnswer(ScientificResponse):
         description="Step 2: every named eligibility default, whether applied, and by whose choice.",
     )
     funnel: SelectionFunnel
+
+
+class SelectionReferenceTier(BaseModel):
+    """How many reference-tier records the selection left out of the subject's population.
+
+    A reference-tier record is a product record whose stored evidence basis says it is not backed by calculations with
+    output files. A selection never considers one: it is not a candidate, is not in ``excluded`` and is not ranked.
+    ``not_shown`` counts the subject's reference-tier records that pass the request's own filters and review options;
+    the read profile's floor is not applied. ``include_reference`` has no effect on a selection.
+    """
+
+    not_shown: int
+    counted: Literal["records"] = "records"
+    include_reference: Literal["not_applicable"] = "not_applicable"
+
+
+class ProductSelectionAnswer(SelectionStepsAnswer):
+    """The select response of a product record (thermo, kinetics, statmech, network kinetics)."""
+
+    reference_tier: SelectionReferenceTier = Field(
+        description="Reference-tier records are never candidates, never in `excluded` and never chosen. "
+        "`include_reference` does not change a selection."
+    )
 
 
 class CandidateEligibility(BaseModel):

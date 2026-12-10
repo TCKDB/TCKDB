@@ -65,8 +65,9 @@ _INCLUDE_REFERENCE_DESCRIPTION = (
     "Reference-tier records: product records (thermo, kinetics, statmech, transport, network solve) whose stored "
     "evidence basis is not calculations with output files. Lists, searches and counts never include them; "
     "request.reference_tier says how many were left out. A detail read of one answers 404 "
-    "record_is_reference_tier unless this is true, and then serves it under reference_record. Selections, exports "
-    "and releases are not affected."
+    "record_is_reference_tier unless this is true, and then serves it under reference_record. A selection never "
+    "considers a reference-tier record and this does not change it (reference_tier.include_reference is "
+    "not_applicable). Exports and releases are not affected."
 )
 
 

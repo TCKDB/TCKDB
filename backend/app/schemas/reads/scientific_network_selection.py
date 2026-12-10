@@ -25,8 +25,8 @@ from app.db.models.common import NetworkKineticsModelKind, PhaseKind, RecordRevi
 from app.schemas.reads.scientific_common import ProfiledRequestEcho
 from app.schemas.reads.scientific_selection_common import (
     CalculationProvenanceFilters,
+    ProductSelectionAnswer,
     ReviewEligibilityIn,
-    SelectionStepsAnswer,
 )
 
 QUANTITY_RATE_COEFFICIENT: Final = "rate_coefficient"
@@ -314,7 +314,7 @@ class NetworkSelectionDisclosures(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
-class NetworkSelectionResponse(SelectionStepsAnswer):
+class NetworkSelectionResponse(ProductSelectionAnswer):
     """The decision, its basis and everything it rests on, as public refs only."""
 
     request: NetworkSelectionRequestEcho

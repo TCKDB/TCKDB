@@ -34,7 +34,7 @@ from app.schemas.reads.scientific_statmech_selection import (
     StatmechSelectionResponse,
 )
 from app.services.scientific_read.profile import stamp_read_profile
-from app.services.scientific_read.ref_guard import attach_review_statuses
+from app.services.scientific_read.ref_guard import attach_review_statuses, refuse_reference_selection_subjects
 from app.services.statmech_selection.public import build_response, forward_emptied_basin, run_selection
 
 router = APIRouter(route_class=ServerFaultRoute, prefix="/statmech")
@@ -84,6 +84,7 @@ def select_statmech_models(
     selection = run_selection(session, body=body, forwarded_from=forwarded_from)
     payload = build_response(selection)
     payload.forwarded_from_conformer_group_ref = forwarded_from
+    refuse_reference_selection_subjects(session, payload, family="statmech")
     stamp_read_profile(payload)
     attach_review_statuses(payload)
     return payload
@@ -104,6 +105,7 @@ def select_statmech_models_manifest(
     body, forwarded_from = forward_emptied_basin(session, body)
     selection = run_selection(session, body=body, forwarded_from=forwarded_from)
     target_ref = selection.manifest["subject"]["entry_ref"]
+    refuse_reference_selection_subjects(session, selection.manifest, family="statmech")
     return JSONResponse(
         selection.manifest,
         headers={"Content-Disposition": f'attachment; filename="statmech_selection_{target_ref}.json"'},

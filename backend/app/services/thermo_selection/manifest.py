@@ -22,6 +22,7 @@ from app.db.models.common import RecordReviewStatus
 from app.schemas.reads.scientific_common import REVIEW_FLOOR_ORDER, SelectionPolicy
 from app.services.manifest_formats import manifest_header, read_manifest_format
 from app.services.scientific_read.common import check_read_profile_block, read_profile_block
+from app.services.scientific_read.reference_tier import selection_reference_block
 from app.services.selection_kernel import Applicability
 from app.services.selection_kernel.assessment_semantics import (
     UnsupportedAssessmentSemantics,
@@ -70,6 +71,7 @@ def build_manifest(
     decision: Decision | None,
     outcome: Outcome,
     funnel: dict[str, Any],
+    reference_not_shown: int,
 ) -> dict[str, Any]:
     """Assemble the manifest. ``decision`` is ``None`` only for a refused (over-cap) search."""
     ordered = sorted(candidates, key=lambda item: item[0].id_rank)
@@ -106,6 +108,7 @@ def build_manifest(
             "assessed": len(ordered),
             "excluded_by_review": [dict(e) for e in excluded_by_review],
             "funnel": dict(funnel),
+            "reference_tier": selection_reference_block(reference_not_shown),
         },
         "candidates": [
             {

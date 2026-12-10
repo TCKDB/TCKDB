@@ -38,6 +38,7 @@ from app.schemas.reads.scientific_selection_common import (
     ELIGIBILITY_DEPRECATED,
     ELIGIBILITY_HARD_FAILED_EVIDENCE,
     ELIGIBILITY_REJECTED,
+    SelectionReferenceTier,
 )
 from app.schemas.reads.scientific_thermo_selection import (
     QUANTITY_H298,
@@ -291,6 +292,7 @@ def build_response(
         fronts=[] if decision is None else decision["fronts"],
         administrative_order=[] if decision is None else decision["administrative_order"],
         candidates=candidates,
+        reference_tier=SelectionReferenceTier(**population["reference_tier"]),
         **answer_steps(
             request_filters=manifest["request"]["filters"],
             eligibility_record=manifest["request"]["eligibility"],

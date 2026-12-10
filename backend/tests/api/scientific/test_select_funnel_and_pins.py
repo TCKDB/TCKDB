@@ -22,6 +22,8 @@ from tests.services.statmech_selection.test_service import build_ts_scene, resta
 from tests.services.structure_selection._support import declaration, make_world
 from tests.services.thermo_selection._support import species_entry_for
 
+pytestmark = pytest.mark.usefixtures("stamped_scientific")
+
 
 @pytest.fixture
 def methane(db_session):

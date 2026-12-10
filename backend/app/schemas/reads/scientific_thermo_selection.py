@@ -26,8 +26,8 @@ from app.db.models.common import PhaseKind, RecordReviewStatus, ThermoTargetKind
 from app.schemas.reads.scientific_common import ProfiledRequestEcho
 from app.schemas.reads.scientific_selection_common import (
     CandidateEligibility,
+    ProductSelectionAnswer,
     SelectionEligibilityIn,
-    SelectionStepsAnswer,
     SourceCalculationFilters,
 )
 from app.schemas.reads.scientific_thermo import ThermoModelKindQuery
@@ -271,7 +271,7 @@ class ThermoSelectionDisclosures(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
-class ThermoSelectionResponse(SelectionStepsAnswer):
+class ThermoSelectionResponse(ProductSelectionAnswer):
     """The decision, its basis, and everything it rests on, as public refs only."""
 
     request: ThermoSelectionRequestEcho

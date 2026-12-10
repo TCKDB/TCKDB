@@ -123,6 +123,7 @@ def _generate():
             decision=decision,
             outcome=decision.outcome,
             funnel=funnel(considered=len(candidates), removed_by_filters=0, terminal_excluded={}, verdicts=[v for _, _, v in rows]),
+            reference_not_shown=0,
         )
         entry = {"manifest": manifest}
         try:
@@ -167,7 +168,7 @@ def test_a_manifest_made_under_the_old_format_or_policy_is_refused_not_re_answer
 
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     manifest = golden["manifests"]["e1_g4_over_g3"]["manifest"]
-    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 5}
+    assert manifest["format"] == {"name": "thermo_selection_manifest", "version": 6}
     assert manifest["policy"] == {"name": POLICY_NAME, "version": POLICY_VERSION}
     old_format = json.loads(json.dumps(manifest))
     old_format["format"]["version"] = 1
