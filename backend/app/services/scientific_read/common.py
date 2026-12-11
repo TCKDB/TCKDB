@@ -887,8 +887,12 @@ def shown_predicate(id_column: Any, record_type: SubmissionRecordType, *, detail
     return review_floor_predicate(id_column, record_type, profile=profile)
 
 
-def evidence_withheld_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
+def evidence_withheld_predicate(
+    id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None, reference_wall: bool = True
+) -> Any:
     """A SQL condition true for the rows of ``record_type`` the evidence rule withholds under the profile.
+
+    ``reference_wall=False`` leaves the reference-tier wall out: only the review floor decides.
 
     The positive form of :func:`linked_evidence_predicate`, for a statement that wants to read the verdict beside the row
     (``SELECT row, <this>``) instead of filtering by it, so a builder that already queries per record learns which of its
@@ -906,7 +910,7 @@ def evidence_withheld_predicate(id_column: Any, record_type: SubmissionRecordTyp
             )
             .exists()
         )
-    reference = reference_tier.reference_predicate(id_column, record_type, profile=profile)
+    reference = reference_tier.reference_predicate(id_column, record_type, profile=profile) if reference_wall else None
     if reference is not None:
         parts.append(reference)
     if not parts:
@@ -914,14 +918,16 @@ def evidence_withheld_predicate(id_column: Any, record_type: SubmissionRecordTyp
     return parts[0] if len(parts) == 1 else or_(*parts)
 
 
-def linked_evidence_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
+def linked_evidence_predicate(
+    id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None, reference_wall: bool = True
+) -> Any:
     """A SQL condition true for the rows of ``record_type`` whose evidence the profile leaves visible.
 
     ``id_column`` holds the evidence record id, as for :func:`review_floor_predicate`. The condition is "no review
     row of ``rejected`` or ``deprecated`` status exists", so a record with no review row is visible. Returns ``None``
     when the profile has no floor (exploratory), so a caller adds no condition and its statement is unchanged.
     """
-    withheld = evidence_withheld_predicate(id_column, record_type, profile=profile)
+    withheld = evidence_withheld_predicate(id_column, record_type, profile=profile, reference_wall=reference_wall)
     return None if withheld is None else ~withheld
 
 

@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a solve read lists the collision records it cites, whatever their tier (Unreleased)
+
+- `GET /scientific/network-solves/{ref}` and `/search` with `include=collision_parameters` list every transport record the solve cites, reference tier or not, and `available_sections.has_collision_parameters` is true when any is cited. They are inputs the solve was run with, so `include_reference` neither adds nor removes them. Each row gains `tier` (`reference` when its stored evidence basis is not a scientific one, else `scientific`), `evidence_basis` and the source the record states: `scientific_origin`, `literature` and `note`. Before, a cited record that was reference tier was left out and a solve citing only such records read as having none.
+- The transport record's own detail read still answers 404 `record_is_reference_tier` without `include_reference=true`, and transport search, the transport lists, selections and exports still leave reference-tier records out. A cited record that is rejected or deprecated is withheld under `profile=curated`, as before. The solve's `request.reference_tier` count is unchanged: a cited input is not a hidden record.
+- No migration and no new environment variable.
+
 ## Backend: statmech torsions and applied corrections read back (Unreleased)
 
 - `GET /statmech` and `GET /species-entries/{id}/statmech` no longer answer 500 for a record with torsions (`StatmechTorsionRead` required a `created_at` the table does not have); `GET /applied-energy-corrections` no longer answers 500 for a transition-state target, a scale-factor correction with no source calculation or a role/source pairing the write path would refuse, and now returns `target_transition_state_entry_id` and accepts it as a filter. A stored torsion coordinate with a repeated atom, a thermo point at a non-positive temperature and an energy-transfer row with a non-positive `t_ref_k` read back too: the read schemas no longer enforce rules the tables do not. No migration.

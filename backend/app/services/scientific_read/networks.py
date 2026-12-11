@@ -1611,10 +1611,15 @@ def _build_channel_barriers_for_solve(
 
 
 def _collision_parameter_rows(solve_id: int, stmt):
-    """``stmt`` over the solve's transport links whose transport record the evidence rule shows."""
+    """``stmt`` over the solve's transport links the review floor leaves visible.
+
+    The reference-tier wall does not apply: a cited record is an input the solve was run with, listed whatever its tier.
+    """
     return where_visible(
         stmt.select_from(NetworkSolveTransport).where(NetworkSolveTransport.solve_id == solve_id),
-        linked_evidence_predicate(NetworkSolveTransport.transport_id, SubmissionRecordType.transport),
+        linked_evidence_predicate(
+            NetworkSolveTransport.transport_id, SubmissionRecordType.transport, reference_wall=False
+        ),
     )
 
 
@@ -1630,6 +1635,9 @@ def _build_collision_parameters_for_solve(
                 Transport.public_ref.label("transport_ref"),
                 Transport.sigma_angstrom,
                 Transport.epsilon_over_k_k,
+                Transport.scientific_origin,
+                Transport.literature_id,
+                Transport.note,
             ),
         )
         .join(SpeciesEntry, SpeciesEntry.id == NetworkSolveTransport.species_entry_id)
@@ -1645,6 +1653,11 @@ def _build_collision_parameters_for_solve(
             transport_ref=row.transport_ref,
             sigma_angstrom=row.sigma_angstrom,
             epsilon_over_k_k=row.epsilon_over_k_k,
+            tier="reference" if badges[row.transport_id].reference_tier else "scientific",
+            evidence_basis=badges[row.transport_id].evidence_basis,
+            scientific_origin=row.scientific_origin,
+            literature=_build_literature_summary(session, row.literature_id),
+            note=row.note,
             review=badges[row.transport_id],
         )
         for row in rows

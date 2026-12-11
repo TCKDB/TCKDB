@@ -37,6 +37,7 @@ from app.db.models.common import (
     CalculationType,
     EnergyCorrectionConvention,
     EnergyZeroConvention,
+    EvidenceBasis,
     NetworkChannelKind,
     NetworkChannelMechanism,
     NetworkChannelRateTreatment,
@@ -47,6 +48,7 @@ from app.db.models.common import (
     NetworkSolveMethod,
     NetworkSpeciesRole,
     NetworkStateKind,
+    ScientificOriginKind,
 )
 from app.schemas.reads.scientific_common import (
     LevelOfTheorySummary,
@@ -605,13 +607,22 @@ class NetworkSolveCollisionParameterSummary(BaseModel):
     """The Lennard-Jones parameters a solve used for one species, with the transport record they are from.
 
     One row per link the depositor stated; a species with no row was not linked, and nothing is filled in from
-    another transport record of the species. ``review`` is the transport record's own review badge.
+    another transport record of the species. The record is an input the solve was run with, so it is listed whatever
+    its tier. ``tier`` is ``reference`` when its stored evidence basis is not a scientific one, else ``scientific``;
+    ``evidence_basis`` is that basis (``null`` when none is stored). ``scientific_origin``, ``literature`` and ``note``
+    are the source the transport record states. ``review`` is its own review badge. The record's own detail read still
+    answers ``record_is_reference_tier`` without ``include_reference=true``.
     """
 
     species_entry_ref: str
     transport_ref: str
     sigma_angstrom: float
     epsilon_over_k_k: float
+    tier: Literal["scientific", "reference"]
+    evidence_basis: EvidenceBasis | None = None
+    scientific_origin: ScientificOriginKind
+    literature: LiteratureSummary | None = None
+    note: str | None = None
     review: RecordReviewBadge
 
 

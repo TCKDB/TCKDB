@@ -395,6 +395,14 @@ POINTER_FIELDS: frozenset[tuple[type[BaseModel], str]] = frozenset(
     }
 )
 
+#: Fields that cite a record as an input the response's subject was produced with (a transport record a solve was run
+#: with). The reference-tier wall does not withhold the ref there; the review floor still does. ``(model, field name)``.
+CITED_INPUT_FIELDS: frozenset[tuple[type[BaseModel], str]] = frozenset(
+    {
+        (NetworkSolveCollisionParameterSummary, "transport_ref"),
+    }
+)
+
 #: Route templates the guard never touches, each with its reason. Matched as a prefix.
 EXEMPT_ROUTE_PREFIXES: Mapping[str, str] = {
     "/api/v1/scientific/releases": "release and archive projections keep full provenance",
@@ -1020,6 +1028,12 @@ def subject_identity_site(path: tuple[_Frame, ...]) -> tuple[str, ...] | None:
     return None
 
 
+def _is_cited_input_site(path: tuple[_Frame, ...]) -> bool:
+    """Is the site a field that cites an input of the subject (:data:`CITED_INPUT_FIELDS`)?"""
+    holder, key = path[-1]
+    return isinstance(key, str) and (type(holder), key) in CITED_INPUT_FIELDS
+
+
 def _is_detail_subject(path: tuple[_Frame, ...]) -> bool:
     """Is the site under the ``record`` of a response (the answer of a detail-by-ref read), not a row of ``records``?"""
     return bool(path) and path[0][1] == "record"
@@ -1243,7 +1257,8 @@ def withhold_in_model(
     context = _CURRENT_CONTEXT.get()
     served_reference = context.reference_subject_refs if context is not None else set()
     # Reference-tier refs the wall withholds as nested pointers: not the ones a detail read served on request.
-    tier_hidden = found.reference - served_reference
+    tier_refs = found.reference - served_reference
+    tier_hidden = {ref for path, ref in sites if ref in tier_refs and not _is_cited_input_site(path)}
     report.hidden = found.evidence | tier_hidden
     report.statuses = found.statuses
     report.hidden |= {ref for _, ref in sites if ref == UNSETTLED_TEXT}
@@ -1270,6 +1285,8 @@ def withhold_in_model(
             continue
         if ref in tier_hidden and ref not in found.evidence and _in_reference_block(path):
             continue  # the reference view shows the reference-tier records a record points to (its own solve, a superseded fit)
+        if ref in tier_refs and ref not in found.evidence and _is_cited_input_site(path):
+            continue  # an input the subject cites is listed whatever its tier; only the review floor withholds it
         actions, site = _plan_site(path, ref)
         report.sites.append(site)
         for action in actions:
@@ -1810,6 +1827,7 @@ def withhold_for_current_request(payload: BaseModel) -> None:
 
 __all__ = [
     "ALIGNED_ID_LISTS",
+    "CITED_INPUT_FIELDS",
     "COMPOSITE_REF_FIELDS",
     "EXEMPT_ROUTE_PREFIXES",
     "GATED_REF_RE",

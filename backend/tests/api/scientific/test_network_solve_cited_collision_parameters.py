@@ -77,7 +77,9 @@ def _world(db_session, *, reference: bool = True, computed: bool = True) -> Worl
 
 def _approve_solve(db_session, w: World) -> None:
     set_review(
-        db_session, record_type=SubmissionRecordType.network_solve, record_id=w.solve.id,
+        db_session,
+        record_type=SubmissionRecordType.network_solve,
+        record_id=w.solve.id,
         status=RecordReviewStatus.approved,
     )
 
@@ -187,9 +189,7 @@ def test_transport_search_still_leaves_the_reference_tier_record_out(client, db_
     body = client.get(f"{BASE}/transport/search?species_entry_ref={w.reference_entry.public_ref}").json()
     assert body["records"] == []
     assert w.reference.public_ref not in str(body["records"])
-    listed = client.get(
-        f"{BASE}/transport/search?species_entry_ref={w.computed_entry.public_ref}"
-    ).json()["records"]
+    listed = client.get(f"{BASE}/transport/search?species_entry_ref={w.computed_entry.public_ref}").json()["records"]
     assert [r["transport"]["transport_ref"] for r in listed] == [w.computed.public_ref]
 
 
@@ -201,7 +201,8 @@ def test_transport_search_still_leaves_the_reference_tier_record_out(client, db_
 @SEARCH
 @pytest.mark.parametrize("kind", ["reference", "computed"])
 @pytest.mark.parametrize(
-    "statuses", [(RecordReviewStatus.rejected,), (RecordReviewStatus.approved, RecordReviewStatus.deprecated)],
+    "statuses",
+    [(RecordReviewStatus.rejected,), (RecordReviewStatus.approved, RecordReviewStatus.deprecated)],
     ids=["rejected", "deprecated"],
 )
 def test_a_cited_record_that_was_rejected_or_deprecated_is_not_leaked_under_curated(
@@ -231,7 +232,9 @@ def test_a_solve_whose_only_cited_record_is_hidden_reads_empty_under_curated(cli
     w = _world(db_session, computed=False)
     _approve_solve(db_session, w)
     set_review(
-        db_session, record_type=SubmissionRecordType.transport, record_id=w.reference.id,
+        db_session,
+        record_type=SubmissionRecordType.transport,
+        record_id=w.reference.id,
         status=RecordReviewStatus.rejected,
     )
     served = _served(client, w, search=search, profile="curated")
