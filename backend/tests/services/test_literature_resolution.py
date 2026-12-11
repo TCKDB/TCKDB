@@ -179,6 +179,74 @@ def test_title_differing_only_by_case_and_trailing_period_is_not_flagged(
     assert warnings == []
 
 
+# Crossref's title for 10.1039/d4cp03837a, verbatim, markup and indentation included.
+_CROSSREF_N2H3_TITLE = (
+    "Pressure-dependent kinetic analysis of the N\n"
+    "                    <sub>2</sub>\n"
+    "                    H\n"
+    "                    <sub>3</sub>\n"
+    "                    potential energy surface"
+)
+_DEPOSITOR_N2H3_TITLE = "Pressure-dependent kinetic analysis of the N2H3 potential energy surface"
+
+
+def _title_warnings(monkeypatch, fetched: str, supplied: str) -> list[UploadWarning]:
+    _stub_doi_metadata(monkeypatch, title=fetched)
+    warnings: list[UploadWarning] = []
+    resolve_literature_submission(
+        None, LiteratureUploadRequest(doi="https://doi.org/10.1000/ABC", title=supplied), warnings_out=warnings
+    )
+    return [w for w in warnings if w.code == W_LITERATURE_TITLE_MISMATCH]
+
+
+def test_a_crossref_title_with_subscript_markup_matches_the_same_title_in_plain_text(monkeypatch) -> None:
+    assert _title_warnings(monkeypatch, _CROSSREF_N2H3_TITLE, _DEPOSITOR_N2H3_TITLE) == []
+
+
+def test_the_title_is_still_stored_as_crossref_gave_it(monkeypatch) -> None:
+    _stub_doi_metadata(monkeypatch, title=_CROSSREF_N2H3_TITLE)
+    resolved = resolve_literature_submission(
+        None, LiteratureUploadRequest(doi="https://doi.org/10.1000/ABC", title=_DEPOSITOR_N2H3_TITLE)
+    )
+    assert resolved.title == _CROSSREF_N2H3_TITLE
+    assert resolved.title_source == LiteratureTitleSource.resolved_metadata
+
+
+def test_a_genuinely_different_title_still_warns_when_the_other_one_carries_markup(monkeypatch) -> None:
+    other_molecule = _DEPOSITOR_N2H3_TITLE.replace("N2H3", "N2H4")
+    assert len(_title_warnings(monkeypatch, _CROSSREF_N2H3_TITLE, other_molecule)) == 1
+    assert len(_title_warnings(monkeypatch, _CROSSREF_N2H3_TITLE, "A Completely Different Paper")) == 1
+
+
+@pytest.mark.parametrize(
+    ("fetched", "supplied"),
+    [
+        ("Rates of <i>ab initio</i> kinetics", "Rates of ab initio kinetics"),
+        ("Rates of <jats:italic>ab initio</jats:italic> kinetics", "Rates of ab initio kinetics"),
+        ("The 10<sup>6</sup> fold rate", "The 106 fold rate"),
+        ("Kinetics of H<sub>2</sub> + OH", "Kinetics of H2 + OH"),
+        ("Kinetics &amp; thermochemistry of NO<sub>x</sub>", "Kinetics & thermochemistry of NOx"),
+        ("Kinetics &lt;i&gt;and&lt;/i&gt; thermochemistry", "Kinetics and thermochemistry"),
+        ("KINETICS\n   OF  HYDRAZINE.", "Kinetics of hydrazine"),
+        ("Kinetics of hydrazine", "Kinetics of <i>hydrazine</i>"),
+    ],
+)
+def test_markup_entities_whitespace_and_case_do_not_make_two_titles_differ(monkeypatch, fetched, supplied) -> None:
+    assert _title_warnings(monkeypatch, fetched, supplied) == []
+
+
+@pytest.mark.parametrize(
+    ("fetched", "supplied"),
+    [
+        ("Kinetics of H<sub>2</sub> + OH", "Kinetics of H3 + OH"),
+        ("Rates of <i>ab initio</i> kinetics", "Rates of semiempirical kinetics"),
+        ("Kinetics of a < b > c", "Kinetics of a c"),
+    ],
+)
+def test_markup_removal_does_not_hide_a_different_title(monkeypatch, fetched, supplied) -> None:
+    assert len(_title_warnings(monkeypatch, fetched, supplied)) == 1
+
+
 def test_no_doi_or_isbn_carries_no_mismatch_warning() -> None:
     request = LiteratureUploadRequest(kind="report", title="Manual Title")
     warnings: list[UploadWarning] = []

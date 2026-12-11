@@ -118,6 +118,54 @@ def test_energy_j_mol_to_hartree() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Lennard-Jones epsilon: the inverse of the multiplication that wrote the J/mol
+# ---------------------------------------------------------------------------
+
+# rmgpy/constants.py at RMG-Py 3.2.0, line 78, the R that rmgpy/transport.py:67 multiplies epsilon/k by.
+_ARKANE_R = 8.314472
+
+# (label, epsilon in J/mol as input.py states it, epsilon/k in K in the RMG-database library the input names).
+# OneDMinN2 entries N2H2, H2NN(S), N2H3, NNH; NOx2018 entries H2, H, NH2, NH, N, NH3.
+_N2H3_RUN_EPSILON = [
+    ("cN2H2", 2685.64, 323.008),
+    ("tN2H2", 2685.64, 323.008),
+    ("H2NN", 3222.33, 387.557),
+    ("N2H3", 2725.46, 327.797),
+    ("NH3N", 2725.46, 327.797),
+    ("NNH", 2428.56, 292.088),
+    ("H2", 315.95, 38.0),
+    ("H", 1205.60, 145.0),
+    ("NH2", 665.16, 80.0),
+    ("NH", 665.16, 80.0),
+    ("N", 593.65, 71.4),
+    ("NH3", 3999.26, 481.0),
+]
+
+
+@pytest.mark.parametrize(("label", "joules_per_mol", "library_k"), _N2H3_RUN_EPSILON)
+def test_n2h3_epsilon_over_k_is_the_library_value_to_the_printed_precision(label, joules_per_mol, library_k) -> None:
+    from scripts.pdep_ingestion.units import epsilon_to_kelvin
+
+    # input.py prints J/mol to 0.01, so the library's K is recoverable only to half of that, divided by R.
+    printed_precision_k = 0.005 / _ARKANE_R
+    assert abs(epsilon_to_kelvin(joules_per_mol, "J/mol") - library_k) <= printed_precision_k, label
+
+
+@pytest.mark.parametrize("library_k", sorted({k for _label, _j, k in _N2H3_RUN_EPSILON}))
+def test_epsilon_over_k_inverts_the_multiplication_arkane_made(library_k) -> None:
+    from scripts.pdep_ingestion.units import epsilon_to_kelvin
+
+    assert epsilon_to_kelvin(library_k * _ARKANE_R, "J/mol") == pytest.approx(library_k, rel=1e-12)
+
+
+def test_a_library_epsilon_of_80_k_is_not_stored_as_80_00036() -> None:
+    from scripts.pdep_ingestion.units import epsilon_to_kelvin
+
+    assert epsilon_to_kelvin(80.0 * _ARKANE_R, "J/mol") == pytest.approx(80.0, rel=1e-12)
+    assert epsilon_to_kelvin(80.0 * _ARKANE_R / 1000.0, "kJ/mol") == pytest.approx(80.0, rel=1e-12)
+
+
+# ---------------------------------------------------------------------------
 # Parser: commented pdepreaction blocks are ignored
 # ---------------------------------------------------------------------------
 
@@ -643,6 +691,98 @@ def test_logs_named_by_a_data_directory_with_a_suffix_are_attached_to_every_calc
     sp_calc = next(c for c in n2h4["calculations"] if c["type"] == "sp")
     assert [a["kind"] for a in sp_calc["artifacts"]] == ["output_log"]
     assert sp_calc["artifacts"][0]["filename"] == "sp.out"
+
+
+# ---------------------------------------------------------------------------
+# Transition-state IRC logs staged beside the TS's own logs
+# ---------------------------------------------------------------------------
+
+_IRC_LOG = (
+    " Entering Gaussian System, Link 0=/Local/ce_dana/g09/g09\n"
+    " #p irc=(calcfc,maxpoints=30) b2plypd3/aug-cc-pvtz\n"
+    " Reaction path calculation complete.\n"
+)
+
+
+def _staged_irc_run(tmp_path: Path, *names: str) -> Path:
+    run = _fixture_copy(tmp_path)
+    for name in names:
+        (run / "Data" / "TS1" / name).write_text(_IRC_LOG)
+    return run
+
+
+def _ts1(payload: dict) -> dict:
+    return next(ts for ts in payload["transition_states"] if ts["label"] == "TS1")
+
+
+def test_an_irc_log_beside_the_ts_logs_is_attached_as_an_irc_calculation(tmp_path) -> None:
+    import hashlib
+
+    run = _staged_irc_run(tmp_path, "irc.out")
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    ts = _ts1(payload)
+    (irc,) = [c for c in ts["calculations"] if c["type"] == "irc"]
+    freq = next(c for c in ts["calculations"] if c["type"] == "freq")
+    assert irc["key"] == "TS1_irc"
+    assert irc["geometry_key"] == ts["geometry"]["key"]
+    assert (irc["software_release"], irc["level_of_theory"]) == (freq["software_release"], freq["level_of_theory"])
+    (artifact,) = irc["artifacts"]
+    assert (artifact["kind"], artifact["filename"]) == ("output_log", "irc.out")
+    assert artifact["sha256"] == hashlib.sha256(_IRC_LOG.encode()).hexdigest()
+    assert "validation_evidence" not in ts, "a log is not a verdict"
+
+
+def test_forward_and_reverse_irc_logs_are_two_irc_calculations_with_distinct_keys(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, "irc_reverse.out", "irc_forward.out")
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    ircs = [c for c in _ts1(payload)["calculations"] if c["type"] == "irc"]
+    assert [c["artifacts"][0]["filename"] for c in ircs] == ["irc_forward.out", "irc_reverse.out"]
+    assert len({c["key"] for c in ircs}) == 2
+
+
+def test_a_file_beside_the_ts_logs_that_is_not_named_irc_is_not_taken_for_one(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, "scan.out", "circular.out", "irc.chk")
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert [c for c in _ts1(payload)["calculations"] if c["type"] == "irc"] == []
+
+
+def test_irc_logs_are_attached_only_when_artifacts_are_asked_for(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, "irc.out")
+    payload, _gap = build_network_pdep_payload(run)
+    assert [c for c in _ts1(payload)["calculations"] if c["type"] == "irc"] == []
+
+
+def test_an_irc_log_that_is_a_symlink_out_of_the_data_directory_is_refused(tmp_path) -> None:
+    run = _fixture_copy(tmp_path)
+    outside = tmp_path / "outside.out"
+    outside.write_text("not part of the run")
+    (run / "Data" / "TS1" / "irc.out").symlink_to(outside)
+    with pytest.raises(ValueError, match="escapes the run data directory"):
+        build_network_pdep_payload(run, include_artifacts=True)
+
+
+def test_a_deposit_with_an_irc_log_stores_the_irc_calculation_and_still_warns_of_no_passing_evidence(
+    db_engine, tmp_path, monkeypatch
+) -> None:
+    from app.db.models.transition_state import TransitionStateValidationEvidence
+
+    monkeypatch.setattr(
+        "app.services.artifact_persistence.store_artifact", lambda content, sha256: f"s3://test-bucket/{sha256}"
+    )
+    run = _staged_irc_run(tmp_path, "irc.out")
+    request = build_network_pdep_request(run, include_artifacts=True)
+    warnings: list = []
+    with _rolled_back_session(db_engine) as session:
+        persist_network_pdep_upload(session, request, created_by=None, warnings=warnings)
+        session.flush()
+        (irc,) = session.scalars(select(Calculation).where(Calculation.type == CalculationType.irc)).all()
+        assert irc.transition_state_entry_id is not None
+        (artifact,) = session.scalars(
+            select(CalculationArtifact).where(CalculationArtifact.calculation_id == irc.id)
+        ).all()
+        assert artifact.uri.startswith("s3://test-bucket/")
+        assert session.scalars(select(TransitionStateValidationEvidence)).all() == []
+    assert "transition_state_missing_irc_evidence" in {w.code for w in warnings}
 
 
 # ---------------------------------------------------------------------------
@@ -1286,7 +1426,8 @@ def test_a_rotor_treatment_without_a_scan_calculation_is_left_unstated(tmp_path)
 # ---------------------------------------------------------------------------
 
 _RMG_PY_COMMIT = "b53f63bf7826440c1e410e311136fa606167c332"
-_GAS_CONSTANT = 8.31446261815324
+# R as Arkane multiplies by it: rmgpy/constants.py at RMG-Py 3.2.0, line 78.
+_GAS_CONSTANT = 8.314472
 
 
 def _copied_run(tmp_path: Path) -> Path:
