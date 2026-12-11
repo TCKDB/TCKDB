@@ -52,6 +52,9 @@ _HTTP_STATUS_CODES: dict[int, str] = {
     504: "service_unavailable",
 }
 
+#: The server's refusal of a by-ref read of a reference-tier record.
+REFERENCE_TIER_CODE = "record_is_reference_tier"
+
 # Crude defensive scrubber. The server already strips DB ids from
 # `detail`, but if a future regression slips one through we still
 # want the agent to see ``<id>`` rather than a raw integer.
@@ -126,9 +129,14 @@ def map_http_status(
         non-JSON response), the status-derived bucket stands in.
     """
     status_class = _HTTP_STATUS_CODES.get(status, "internal_error")
+    message = _scrub(detail) or f"HTTP {status}"
+    if code == REFERENCE_TIER_CODE:
+        switch = (context or {}).get("include_with")
+        how = switch if isinstance(switch, str) and switch else "include_reference=true"
+        message = f"{message} Repeat the call with {how}; the result then marks the record as reference tier."
     return MCPToolError(
         code or status_class,
-        _scrub(detail) or f"HTTP {status}",
+        message,
         http_status=status,
         status_class=status_class,
         context=context,
