@@ -1257,8 +1257,7 @@ def _transport_linearity_witness(
         return None, LinearityConflict("calculation_geometry", tuple(sorted(verdicts)))
 
     # A statmech record is a witness only if it and the calculation that links it to this transport are both shown,
-    # and only if it is scientific: a reference-tier statmech links to this transport through a calculation it
-    # does not rest on, so its geometry says nothing about this transport's.
+    # and only if its stored basis is scientific: a reference-tier statmech is never a witness, on any profile.
     stat_query = (
         select(Statmech.public_ref, Statmech.is_linear)
         .select_from(Statmech)
