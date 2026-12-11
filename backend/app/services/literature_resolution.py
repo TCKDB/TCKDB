@@ -83,6 +83,23 @@ def _normalize_title_for_comparison(title: str) -> str:
     return stripped.casefold()
 
 
+# A tag (``<sub>``, ``</i>``, ``<jats:italic>``): a name, then anything but angle brackets. Linear on any input.
+_MARKUP_RE = re.compile(r"</?[A-Za-z][^<>]*>")
+
+
+def _title_comparison_key(title: str) -> str:
+    """Fold a title to what two renderings of the same work share.
+
+    Entities are unescaped and JATS/HTML tags dropped; whitespace is removed altogether because Crossref
+    indents around ``<sub>`` ("N\\n  <sub>2</sub>\\n  H") where the depositor writes "N2H"; then case and
+    trailing punctuation fold as in :func:`_normalize_title_for_comparison`. Only the comparison uses this, the
+    stored title is untouched.
+    """
+
+    text = _MARKUP_RE.sub("", html.unescape(title))
+    return "".join(_normalize_title_for_comparison(text).split())
+
+
 def _resolve_literature_field_mismatches(
     request: LiteratureUploadRequest,
     metadata_fields: dict[str, object],
@@ -111,8 +128,7 @@ def _resolve_literature_field_mismatches(
     if (
         request.title is not None
         and isinstance(fetched_title, str)
-        and _normalize_title_for_comparison(request.title)
-        != _normalize_title_for_comparison(fetched_title)
+        and _title_comparison_key(request.title) != _title_comparison_key(fetched_title)
     ):
         warnings.append(
             UploadWarning.from_code(

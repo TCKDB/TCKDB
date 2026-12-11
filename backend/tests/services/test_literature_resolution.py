@@ -247,6 +247,17 @@ def test_markup_removal_does_not_hide_a_different_title(monkeypatch, fetched, su
     assert len(_title_warnings(monkeypatch, fetched, supplied)) == 1
 
 
+@pytest.mark.parametrize("title", ["<a" * 50_000, "<a " * 50_000, "<" + "a" * 50_000, "</" * 50_000])
+def test_a_title_made_of_unclosed_tags_is_compared_in_linear_time(title) -> None:
+    import time
+
+    from app.services.literature_resolution import _title_comparison_key
+
+    started = time.perf_counter()
+    _title_comparison_key(title)
+    assert time.perf_counter() - started < 0.5
+
+
 def test_no_doi_or_isbn_carries_no_mismatch_warning() -> None:
     request = LiteratureUploadRequest(kind="report", title="Manual Title")
     warnings: list[UploadWarning] = []

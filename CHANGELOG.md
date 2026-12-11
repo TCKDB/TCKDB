@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## PDep ingester: epsilon/k round-trips, IRC logs are attached; literature titles compare without markup (Unreleased)
+
+- `scripts/pdep_ingestion` divided Arkane's Lennard-Jones epsilon (J/mol) by CODATA R (8.31446...) where Arkane multiplied by RMG-Py's R (8.314472, `rmgpy/constants.py`), so a library value of 80 K was stored as 80.00036 K. It now uses 8.314472; an epsilon deposited earlier by the ingester is off by 1.2e-6 relative.
+- With `--artifacts`, `irc.out` and `irc_<tag>.out` / `.log` files beside a transition state's frequency log are attached to it as `irc` calculations with the log as an `output_log` artifact, under the containment guard the other logs use. No validation evidence is written: a log is not a verdict, so the upload still warns `transition_state_missing_irc_evidence` until a passing `irc` record is deposited.
+- The `literature_title_mismatch` comparison drops JATS/HTML tags, entities, whitespace and case from both titles, so Crossref's `N<sub>2</sub>H<sub>3</sub>` no longer disagrees with a plain-text `N2H3`. A different title still warns. The stored title is unchanged (the resolved one).
+- No migration and no new environment variable.
+
 ## Backend: species search names the records of a section by public ref (Unreleased)
 
 - `GET /scientific/species/search` with `include=thermo`, `statmech`, `transport`, `conformers` or `all` returned `thermo_summary`, `statmech_summary`, `transport_summary` and `conformers_summary` as `{"ids": [<integer primary keys>]}`, which the internal-id filter did not strip. They are now `{"refs": [<public refs>]}`, ordered oldest first, under the same review floor and reference-tier rules. The response schema `SpeciesEntrySectionIds` is `SpeciesEntrySectionRefs`. A new sweep test calls every scientific read and fails if any key named `id`, `ids` or ending `_id` / `_ids` holds an integer without `include=internal_ids`.
