@@ -6,6 +6,8 @@
 // column) -- is depositor text and stays off public pages. The citation is then
 // the identifier, with a TCKDB phrase saying why there is no title.
 
+import { plainTitle } from "./literatureTitle"
+
 export type CitationLiterature = {
     literature_ref?: string | null
     title?: string | null
@@ -49,5 +51,5 @@ export function doiHref(doi: string): string {
 /** Plain-string form for places that cannot hold markup (select options). */
 export function publicCitationText(lit: CitationLiterature): string | null {
     const c = publicCitation(lit)
-    return c.title ?? c.identifier
+    return c.title === null ? c.identifier : plainTitle(c.title)
 }

@@ -1,4 +1,5 @@
 import { doiHref, publicCitation, TITLE_NOT_VERIFIED, type CitationLiterature } from "../domain/literatureCitation"
+import { LiteratureTitle } from "./LiteratureTitle"
 
 /**
  * A literature record as a public page may show it: the registry-resolved title with its DOI link, or -- when the
@@ -11,7 +12,7 @@ export function LiteratureCitation({ literature }: { literature: CitationLiterat
     if (citation.title !== null) {
         return (
             <>
-                {citation.title}{year}
+                <LiteratureTitle title={citation.title} />{year}
                 {citation.doi === null ? null : (
                     <>
                         {" · "}
