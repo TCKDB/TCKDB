@@ -838,23 +838,68 @@ def _inside(data_root: Path, resolved: Path) -> Path:
 _IRC_LOG_NAME = re.compile(r"irc([_-][^/]*)?\.(out|log)", re.IGNORECASE)
 
 
-def find_irc_logs(frequencies_log: str, run_dir: Path) -> list[Path]:
-    """IRC logs staged in a transition state's data directory, sorted by name.
+def find_irc_logs(frequencies_log: str, run_dir: Path) -> tuple[list[Path], str | None]:
+    """IRC logs staged in a transition state's data directory, sorted by name, and why none were looked for.
 
     That directory is the one holding its frequency log; a log is ``irc.out`` or ``irc_<tag>.out`` (``.log`` too).
-    Each is held to the same containment guard as :func:`resolve_log_path`.
+    Each is held to the same containment guard as :func:`resolve_log_path`. A frequency log directly in the data
+    root has no directory of its own, so nothing is taken from it and the reason is returned.
     """
     ts_dir = resolve_log_path(frequencies_log, run_dir).parent
-    if not ts_dir.is_dir():
-        return []
     data_root = _data_root(run_dir)
+    if ts_dir == data_root:
+        return [], "its frequency log is in the data root, shared by every transition state"
+    if not ts_dir.is_dir():
+        return [], None
     logs = []
     for candidate in sorted(ts_dir.iterdir()):
         if _IRC_LOG_NAME.fullmatch(candidate.name):
             _inside(data_root, candidate.resolve())
             if candidate.is_file():
                 logs.append(candidate)
-    return logs
+    return logs, None
+
+
+@dataclass(frozen=True)
+class IrcLogLevel:
+    """What an IRC log states about itself: the program, its version, and the method and basis of its route."""
+
+    software: str
+    software_version: str
+    method: str
+    basis: str
+
+
+_IRC_KEYWORD = re.compile(r"\birc\b", re.IGNORECASE)
+
+
+def read_irc_log_level(text: str) -> tuple[IrcLogLevel | None, str | None]:
+    """Read a Gaussian IRC log's program, version, method and basis from the log itself.
+
+    Returns ``(level, None)``, or ``(None, reason)`` when the log does not state all four: another program, no
+    version banner, no ``irc`` route, a route without ``method/basis``, or IRC routes at different levels.
+    Nothing is taken from the transition state's other calculations. Imports the backend's Gaussian parser.
+    """
+    from tckdb_schemas.ess_software_detection import detect_software_from_text
+
+    from app.services import gaussian_parameter_parser as gaussian
+
+    program = detect_software_from_text(text)
+    if program != "gaussian":
+        return None, f"program not read (only Gaussian IRC logs are; found {program or 'none recognised'})"
+    banner = gaussian.parse_software_version(text)
+    if not banner:
+        return None, "no Gaussian version banner"
+    routes = [route for route in gaussian.all_route_texts(text) if _IRC_KEYWORD.search(route)]
+    if not routes:
+        return None, "no irc route"
+    found = {tuple(sorted(level.items())) for level in map(gaussian.parse_method_basis, routes) if level}
+    if not found:
+        return None, "irc route states no method/basis"
+    if len(found) > 1:
+        return None, "irc routes state different levels"
+    level = dict(found.pop())
+    return IrcLogLevel("Gaussian", banner["version"], level["method"], level["basis"]), None
 
 
 # ---------------------------------------------------------------------------
