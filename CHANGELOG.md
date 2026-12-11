@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend and frontend: a registry title shows its subscripts, not Crossref's indentation (Unreleased)
+
+- A literature title is stored as the registry sent it and tidied when read. Every read that serialises a literature `title` (the literature record, the provenance summaries on product and solve reads, the method and basis catalogue, the entity read) returns it, when the registry supplied it (`title_source = resolved_metadata`), with its formatting whitespace removed and its inline markup cut to `sub`, `sup`, `i`, `b` and `sc`. Crossref's `N\n   <sub>2</sub>\n   H\n   <sub>3</sub>\n   potential` reads as `N<sub>2</sub>H<sub>3</sub> potential`; before, pages printed it raw ("N <sub>2</sub> H <sub>3</sub> potential"). A depositor-typed title is served exactly as stored. No stored row changes and the response schema is unchanged.
+- Whether a pretty-printed gap keeps a space depends on the tag and the characters beside it: none before a subscript or superscript, none after one before an element symbol, capital or digit (but a capitalised word of three or more letters, such as "NH₂ Radical", keeps its space), a space around italic and bold, none before `-`, `)` and the like.
+- Only known markup is stripped (`jats:`/`mml:` names and common HTML, JATS and MathML inline names). Any other `<...>`, such as "T<Tc and P>Pc", is text.
+- Pages render the five tags as real elements (N₂H₃) and print any other markup as text; select options use the plain form (N2H3). Titles are still shown only when `title_source` is `resolved_metadata`.
+
 ## Backend: product reads count what a record rests on (Unreleased)
 
 - The review badge of a thermo, statmech, kinetics, transport or network solve record on the scientific detail, list and search reads gains `rests_on`: `required` and `identities` counts of its sources by review status, `not_approved_required`, and `sources_withdrawn`. `withheld` counts rejected and deprecated sources together; under `profile=curated` it is the only count of them. No ref appears in it. The counts come from one statement per page. Other badges and routes carry `rests_on: null`. No schema change.
