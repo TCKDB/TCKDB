@@ -295,7 +295,7 @@ TCKDB_API_KEY=... python backend/scripts/dev/example_gallery.py \
 - **Output.** `examples.json` holds the metadata, the subjects found and six sections (browse and search, record reads,
   selections, exports, releases, refusals). JSON bodies keep their shape with every array cut to three items and the
   original length noted under `truncated`. NDJSON, CHEMKIN and Cantera bodies are written under `files/`, zips unpacked
-  into one folder each. Routes with `include_reference` or `profile` get a variant for it, and a route whose `include` parameter declares an enum in the OpenAPI document gets an `include_all` variant that asks for every value (with `include_reference=true` where declared); an `include` with no declared enum is listed in `coverage.md` as `include_unresolved`. `coverage.md` lists the run
+  into one folder each. Routes with `include_reference` or `profile` get a variant for it, and a route with `include` gets an `include_all` variant that sends `include=all` (with `include_reference=true` where declared). It is recorded only when it answers 2xx and differs from the default answer; a 4xx is listed in `coverage.md` as `include_all_refused`. `coverage.md` lists the run
   metadata, the subjects not found, and every route without an example with its reason. A response whose shape the
   script cannot read is listed as `script could not interpret the response (<exception type>)`; the files are written
   whether or not the run was complete.

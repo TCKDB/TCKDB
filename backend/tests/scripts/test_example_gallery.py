@@ -895,69 +895,74 @@ def test_the_selection_routes_use_a_solve_that_states_what_a_request_needs(tmp_p
 
 
 SOLVE_DETAIL = f"{SCI}/network-solves/{{network_solve_ref_or_id}}"
-SOLVE_INCLUDES = ["bath_gas", "collision_parameters", "state_energies"]
+SOLVE_WITH_SECTIONS = {**FULL_SOLVE, "collision_parameters": [{"epsilon_over_k_k": 344.7}], "state_energies": [{"state_key": "w1"}]}
 
 
-def with_include_schema(schema: dict, *, components: dict | None = None) -> dict:
-    """The golden document with the solve detail route's ``include`` parameter declared as ``schema``."""
-    document = golden_openapi()
-    for parameter in document["paths"][SOLVE_DETAIL]["get"]["parameters"]:
-        if parameter["name"] == "include":
-            parameter["schema"] = schema
-    document["components"]["schemas"].update(components or {})
-    return document
+def solve_answering(on_include) -> dict:
+    """The solve world whose detail read answers ``on_include`` to the gallery's include_all request and the plain record otherwise."""
+
+    def answer(params, _body):
+        # Discovery also reads the solve with include=all, without include_reference; only the gallery's variant sends both.
+        asked = (params or {}).get("include") == ["all"] and "include_reference" in (params or {})
+        if not asked:
+            return {"record": FULL_SOLVE}
+        return on_include if isinstance(on_include, Fail) else {"record": on_include}
+
+    world = solve_world({SOLVE_FULL: FULL_SOLVE})
+    world[("GET", f"{SCI}/network-solves/{SOLVE_FULL}")] = answer
+    return world
 
 
 def include_all_examples(result) -> list[dict]:
     return [e for e in result.examples if e["variant"] == "include_all"]
 
 
-def test_a_route_with_an_include_enum_gets_an_include_all_example_that_asks_for_every_value(tmp_path):
-    """Kills: no include_all variant; one that sends a subset, a joined string or a guess; one without include_reference."""
-    schema = {"items": {"enum": SOLVE_INCLUDES, "type": "string"}, "type": "array"}
-    stub, _, result = run_stub(solve_world({SOLVE_FULL: FULL_SOLVE}), tmp_path, openapi=with_include_schema(schema))
+def refused_notes(result) -> list[dict]:
+    return [c for c in result.coverage if c["reason_code"].startswith("include_all")]
+
+
+def test_a_route_with_include_gets_an_include_all_example_that_sends_include_all(tmp_path):
+    """Kills: no include_all variant; a variant that lists tokens or sends internal_ids; one without include_reference."""
+    stub, _, result = run_stub(solve_answering(SOLVE_WITH_SECTIONS), tmp_path)
     (example,) = include_all_examples(result)
     assert example["path_template"] == SOLVE_DETAIL
-    assert example["query"]["include"] == SOLVE_INCLUDES
+    assert example["query"]["include"] == ["all"]
     assert example["query"]["include_reference"] is True
+    assert example["response_body"]["record"]["collision_parameters"]
     assert "every optional section" in example["title"].lower() and "every optional section" in example["description"].lower()
-    sent = [c.params for c in stub.calls if c.path.endswith(SOLVE_FULL) and "include" in (c.params or {})]
-    assert {"include": SOLVE_INCLUDES, "include_reference": "true"} in sent
-    assert not [c for c in result.coverage if c["reason_code"] == "include_unresolved" and c["path"] == SOLVE_DETAIL]
+    assert {"include": ["all"], "include_reference": "true"} in [c.params for c in stub.calls]
+    assert not [c for c in stub.calls if "internal_ids" in str((c.params or {}).get("include"))]
+    assert not refused_notes(result)
 
 
-def test_an_include_enum_behind_a_ref_and_a_null_option_is_resolved(tmp_path):
-    """Kills: reading only an inline enum; ignoring the anyOf null option; not following $ref into components."""
-    schema = {"anyOf": [{"items": {"$ref": "#/components/schemas/SolveInclude"}, "type": "array"}, {"type": "null"}], "title": "Include"}
-    components = {"SolveInclude": {"enum": SOLVE_INCLUDES, "type": "string"}}
-    _, _, result = run_stub(solve_world({SOLVE_FULL: FULL_SOLVE}), tmp_path, openapi=with_include_schema(schema, components=components))
-    (example,) = include_all_examples(result)
-    assert example["query"]["include"] == SOLVE_INCLUDES
-
-
-def test_an_include_that_declares_no_enum_gets_no_include_all_and_a_coverage_note(tmp_path):
-    """Kills: guessing values for an include declared as plain strings; a skip that leaves no reason in coverage."""
-    schema = {"anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}], "title": "Include"}
-    _, _, result = run_stub(solve_world({SOLVE_FULL: FULL_SOLVE}), tmp_path, openapi=with_include_schema(schema))
+def test_an_include_all_that_is_refused_is_a_coverage_note_and_no_example(tmp_path):
+    """Kills: recording the 4xx answer as an example; a refusal that leaves no trace in coverage."""
+    refusal = Fail(422, {"code": "unknown_include_token", "detail": "x", "context": {}})
+    _, _, result = run_stub(solve_answering(refusal), tmp_path)
     assert not include_all_examples(result)
-    (entry,) = [c for c in result.coverage if c["reason_code"] == "include_unresolved" and c["path"] == SOLVE_DETAIL]
-    assert "include_all" in entry["reason"]
-    assert not [e for e in result.examples if e["path_template"] == SOLVE_DETAIL and "include" in e["query"]]
+    (entry,) = [c for c in refused_notes(result) if c["path"] == SOLVE_DETAIL]
+    assert entry["reason_code"] == "include_all_refused" and "422" in entry["reason"]
+
+
+def test_an_include_all_that_answers_as_the_base_does_is_not_recorded(tmp_path):
+    """Kills: recording include_all examples that show nothing the default example does not."""
+    _, _, result = run_stub(solve_answering(FULL_SOLVE), tmp_path)
+    assert not include_all_examples(result)
+    assert not [c for c in refused_notes(result) if c["path"] == SOLVE_DETAIL]
 
 
 def test_a_route_without_include_gets_no_include_all(tmp_path):
     """Kills: an include_all variant on a route that takes no include parameter."""
-    schema = {"items": {"enum": SOLVE_INCLUDES, "type": "string"}, "type": "array"}
-    document = with_include_schema(schema)
-    _, _, result = run_stub(solve_world({SOLVE_FULL: FULL_SOLVE}), tmp_path, openapi=document)
+    document = golden_openapi()
+    _, _, result = run_stub(solve_answering(SOLVE_WITH_SECTIONS), tmp_path, openapi=document)
     takes_include = {
         path for path, verbs in document["paths"].items() if any(p["name"] == "include" for p in verbs.get("get", {}).get("parameters", []))
     }
     answered = {e["path_template"] for e in result.examples if e["method"] == "GET" and e["status"] == 200 and e["variant"] is None}
     without = answered - takes_include
     assert without, "the run should answer some route that takes no include"
-    assert {e["path_template"] for e in include_all_examples(result)} == {SOLVE_DETAIL}
-    assert not [c for c in result.coverage if c["reason_code"] == "include_unresolved" and c["path"] in without]
+    assert {e["path_template"] for e in include_all_examples(result)} <= takes_include
+    assert not [c for c in refused_notes(result) if c["path"] in without]
 
 
 RXE_FIRST, RXE_KINETICS = mkref("rxe", "f"), mkref("rxe", "k")

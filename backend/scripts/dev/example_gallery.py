@@ -1237,17 +1237,6 @@ class Context:
                 return [v for v in option["enum"] if isinstance(v, str)]
         return []
 
-    def include_tokens(self, route: Route) -> list[str]:
-        """The values the route's ``include`` parameter allows, from an array of enum items in the OpenAPI document; none if it states no enum."""
-        param = next((p for p in route.query_params if p["name"] == "include"), None)
-        schema = (param or {}).get("schema", {})
-        for option in [schema, *schema.get("anyOf", [])]:
-            if "$ref" in option:
-                option = self.schemas.get(option["$ref"].rsplit("/", 1)[-1], {})
-            if option.get("type") == "array" and isinstance(option.get("items"), dict):
-                return list(dict.fromkeys(self.enum_values(option["items"])))
-        return []
-
     def search_filters(self, declared: set[str], params: list[dict] | None = None) -> list[dict]:
         out: list[dict] = []
         for name, kind in SEARCH_REF_PARAMS:
@@ -1822,21 +1811,10 @@ class Gallery:
         if "profile" in route.query_names:
             variants.append(("profile_curated", {"profile": "curated"}, attempt.body, "curated"))
         if "include" in route.query_names:
-            tokens = self.ctx.include_tokens(route)
-            if tokens:
-                extra = {"include": tokens}
-                if "include_reference" in route.query_names:
-                    extra["include_reference"] = True
-                variants.append(("include_all", extra, attempt.body, None))
-            else:
-                self.coverage.append(
-                    {
-                        "method": route.method,
-                        "path": route.path,
-                        "reason_code": "include_unresolved",
-                        "reason": "the include parameter declares no enum of allowed values in the OpenAPI document, so no include_all example was asked",
-                    }
-                )
+            extra = {"include": ["all"]}
+            if "include_reference" in route.query_names:
+                extra["include_reference"] = True
+            variants.append(("include_all", extra, attempt.body, None))
         base_reply = reply
         for label, extra, body, profile in variants:
             query = {**attempt.query, **extra}
@@ -1849,6 +1827,20 @@ class Gallery:
             reply = self.send(route, values, varied)
             if label == "profile_curated" and reply.ok and base_reply.ok and self.same_answer(base_reply, reply):
                 continue
+            if label == "include_all":
+                if not reply.ok:
+                    code = "include_all_refused" if isinstance(reply.status, int) and 400 <= reply.status < 500 else "include_all_failed"
+                    self.coverage.append(
+                        {
+                            "method": route.method,
+                            "path": route.path,
+                            "reason_code": code,
+                            "reason": f"include=all answered {reply.status}, so no include_all example was recorded",
+                        }
+                    )
+                    continue
+                if self.same_answer(base_reply, reply):
+                    continue
             if label == "include_reference":
                 self.ctx.note_route_reply(route, reply, variant=True)
             if label == "include_all":
