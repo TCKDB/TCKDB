@@ -12,6 +12,7 @@ from datetime import datetime
 import pytest
 from sqlalchemy import delete, select
 
+from app.db.models.app_user import AppUser
 from app.db.models.common import (
     RecordReviewStatus,
     SubmissionAuditEventKind,
@@ -35,7 +36,7 @@ from tests.api.test_api_kinetics_declarations import (
 )
 from tests.api.test_api_provenance_warnings import _thermo_payload
 from tests.api.test_api_record_reviews import _hydrogen_conformer_payload
-from tests.services.scientific_read._backing import back_submission
+from tests.services.scientific_read._backing import approve_with_open_sources, back_submission
 
 THERMO = "/api/v1/uploads/thermo"
 KINETICS = "/api/v1/uploads/kinetics"
@@ -587,8 +588,7 @@ def test_rejection_is_refused_when_a_record_the_deposit_created_is_approved(
     entry = (T.species_entry, only["species_entry_id"])
     login_as(_api_curator_user)
     back_submission(db_session, only["submission_id"], link_calculations=True)
-    patched = client.patch(f"/api/v1/record-reviews/thermo/{only['id']}", json={"status": "approved"})
-    assert patched.status_code == 200, patched.text
+    approve_with_open_sources(db_session, T.thermo, only["id"], db_session.get(AppUser, _api_curator_user))
 
     resp = _reject(client, only["submission_id"])
 
@@ -611,7 +611,7 @@ def test_rejection_is_refused_when_a_record_the_deposit_created_is_approved(
     assert db_session.get(Submission, only["submission_id"]).status is SubmissionStatus.pending
     statuses = _statuses(db_session, only["submission_id"])
     assert _deposited(statuses) == {thermo: S.approved, entry: S.not_reviewed}
-    assert _backing(statuses) == [None]
+    assert _backing(statuses) == [S.not_reviewed]
 
     # Reopening the record is the way through.
     reopened = client.patch(f"/api/v1/record-reviews/thermo/{only['id']}", json={"status": "under_review"})

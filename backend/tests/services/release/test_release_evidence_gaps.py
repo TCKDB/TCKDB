@@ -10,7 +10,7 @@ from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.release.curation import ReleaseCurationError, add_selection, publish_release, supersede_selection
 from tests.services.release._attest import deposit_and_attest
-from tests.services.scientific_read._backing import back_with_outputs
+from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs
 from tests.services.scientific_read._factories import make_thermo_scalar
 
 T = SubmissionRecordType
@@ -113,6 +113,7 @@ def test_a_record_that_states_the_field_before_approval_can_be_selected(
         text("UPDATE thermo SET thermodynamic_target_kind = 'equilibrium_ensemble' WHERE id = :i"), {"i": thermo.id}
     )
     db_session.expire_all()
+    approve_required_sources(db_session, T.thermo, thermo.id)
     set_record_review_status(
         db_session, record_type=T.thermo, record_id=thermo.id, status=RecordReviewStatus.approved, actor=second_curator
     )

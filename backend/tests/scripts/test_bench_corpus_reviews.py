@@ -11,7 +11,13 @@ from pathlib import Path
 from sqlalchemy import text
 
 from app.db.models.app_user import AppUser
-from app.db.models.common import AppUserRole, CalculationType, StatmechCalculationRole, SubmissionRecordType
+from app.db.models.common import (
+    AppUserRole,
+    CalculationType,
+    RecordReviewStatus,
+    StatmechCalculationRole,
+    SubmissionRecordType,
+)
 from app.services.evidence_basis import PRODUCT_RECORD_TYPES
 from tests.services.scientific_read._factories import (
     attach_artifact,
@@ -20,6 +26,7 @@ from tests.services.scientific_read._factories import (
     make_species,
     make_species_entry,
     make_statmech,
+    set_review,
 )
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -68,17 +75,24 @@ def test_only_a_backed_drawn_approval_is_made_and_every_product_row_is_stamped(d
     curator = AppUser(username="bench-curator", role=AppUserRole.curator)
     db_session.add(curator)
     entry = make_species_entry(db_session, make_species(db_session))
-    backed, unbacked, undrawn = (make_statmech(db_session, species_entry=entry) for _ in range(3))
-    for statmech in (backed, undrawn):
+    backed, unbacked, undrawn, blocked = (make_statmech(db_session, species_entry=entry) for _ in range(4))
+    calculations: dict[int, list[int]] = {}
+    for statmech in (backed, undrawn, blocked):
         for role in ("sp", "freq"):
             calc = make_calculation(db_session, type=CalculationType(role), species_entry_id=entry.id)
             attach_statmech_source_calculation(
                 db_session, statmech=statmech, calculation=calc, role=StatmechCalculationRole(role)
             )
             attach_artifact(db_session, calculation=calc)
+            calculations.setdefault(statmech.id, []).append(calc.id)
+    # One source of ``blocked`` was rejected: it cannot be approved, so the approval drawn for ``blocked`` cannot be made.
+    set_review(
+        db_session, record_type=SubmissionRecordType.calculation, record_id=calculations[blocked.id][0],
+        status=RecordReviewStatus.rejected,
+    )
     db_session.flush()
     # The rows as the corpus loads them: not reviewed, basis ``none``.
-    for statmech in (backed, unbacked, undrawn):
+    for statmech in (backed, unbacked, undrawn, blocked):
         db_session.execute(
             text(
                 "INSERT INTO record_review (record_type, record_id, status, evidence_basis, evidence_gaps) "
@@ -88,11 +102,24 @@ def test_only_a_backed_drawn_approval_is_made_and_every_product_row_is_stamped(d
         )
 
     report = build_corpus.stamp_product_reviews(
-        db_session, {"statmech": [(backed.id, curator.id), (unbacked.id, curator.id)]}
+        db_session,
+        {"statmech": [(backed.id, curator.id), (unbacked.id, curator.id), (blocked.id, curator.id)]},
     )
 
-    assert report["statmech"] == {"approvals_drawn": 2, "approvals_made": 1, "approvals_left_out_not_backed": 1}
-    assert report["thermo"] == {"approvals_drawn": 0, "approvals_made": 0, "approvals_left_out_not_backed": 0}
+    assert report["statmech"] == {
+        "approvals_drawn": 3,
+        "approvals_made": 1,
+        "approvals_left_out_not_backed": 1,
+        "approvals_left_out_sources_not_approvable": 1,
+        "sources_approved": 2,
+    }
+    assert report["thermo"] == {
+        "approvals_drawn": 0,
+        "approvals_made": 0,
+        "approvals_left_out_not_backed": 0,
+        "approvals_left_out_sources_not_approvable": 0,
+        "sources_approved": 0,
+    }
     stored = {
         row.record_id: (row.status, row.evidence_basis)
         for row in db_session.execute(
@@ -100,14 +127,30 @@ def test_only_a_backed_drawn_approval_is_made_and_every_product_row_is_stamped(d
                 "SELECT record_id, status::text AS status, evidence_basis::text AS evidence_basis FROM record_review "
                 "WHERE record_type = 'statmech' AND record_id = ANY(:ids)"
             ),
-            {"ids": [backed.id, unbacked.id, undrawn.id]},
+            {"ids": [backed.id, unbacked.id, undrawn.id, blocked.id]},
         )
     }
     assert stored == {
         backed.id: ("approved", "calculations_with_outputs"),
         unbacked.id: ("not_reviewed", "none"),
         undrawn.id: ("not_reviewed", "calculations_with_outputs"),
+        blocked.id: ("not_reviewed", "calculations_with_outputs"),
     }
+    calculation_status = {
+        row.record_id: row.status
+        for row in db_session.execute(
+            text(
+                "SELECT record_id, status::text AS status FROM record_review WHERE record_type = 'calculation' "
+                "AND record_id = ANY(:ids)"
+            ),
+            {"ids": [c for ids in calculations.values() for c in ids]},
+        )
+    }
+    # The backed record's sources were approved; the left-out record's other source was left as it was.
+    assert {calculation_status[c] for c in calculations[backed.id]} == {"approved"}
+    assert calculation_status[calculations[blocked.id][0]] == "rejected"
+    assert calculation_status.get(calculations[blocked.id][1]) != "approved"
+    assert not any(calculation_status.get(c) == "approved" for c in calculations[undrawn.id])
 
 
 def test_every_copy_into_record_review_names_the_basis_column() -> None:

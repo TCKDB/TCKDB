@@ -74,7 +74,7 @@ from app.services.record_review import ensure_record_review, set_record_review_s
 from app.services.scientific_record_supersession import supersede_scientific_record
 from tests.api.scientific._curated_sweep_selection_world import extend_for_selection_documents
 from tests.api.scientific._unbacked import unbacked
-from tests.services.scientific_read._backing import ADDED, back_with_outputs, withhold_added
+from tests.services.scientific_read._backing import ADDED, approve_with_open_sources, back_with_outputs, withhold_added
 from tests.services.scientific_read._factories import (
     attach_artifact,
     attach_conformer_selection,
@@ -670,7 +670,7 @@ def _build_unlisted_world(session) -> SweepWorld:
     for row in (thm_v, thm_h):
         back_with_outputs(session, R.thermo, row.id)
         ensure_record_review(session, record_type=R.thermo, record_id=row.id)
-        set_record_review_status(session, record_type=R.thermo, record_id=row.id, status=APPROVED, actor=curator)
+        approve_with_open_sources(session, R.thermo, row.id, curator)
     supersede_scientific_record(
         session,
         record_type=R.thermo,
@@ -691,7 +691,7 @@ def _build_unlisted_world(session) -> SweepWorld:
     for row in (kin_vs, kin_h):
         back_with_outputs(session, R.kinetics, row.id)
         ensure_record_review(session, record_type=R.kinetics, record_id=row.id)
-        set_record_review_status(session, record_type=R.kinetics, record_id=row.id, status=APPROVED, actor=curator)
+        approve_with_open_sources(session, R.kinetics, row.id, curator)
     supersede_scientific_record(
         session,
         record_type=R.kinetics,
@@ -713,7 +713,7 @@ def _build_unlisted_world(session) -> SweepWorld:
     for row in (sm_vsup, sm_hsucc):
         back_with_outputs(session, R.statmech, row.id)
         ensure_record_review(session, record_type=R.statmech, record_id=row.id)
-        set_record_review_status(session, record_type=R.statmech, record_id=row.id, status=APPROVED, actor=curator)
+        approve_with_open_sources(session, R.statmech, row.id, curator)
     supersede_scientific_record(
         session,
         record_type=R.statmech,

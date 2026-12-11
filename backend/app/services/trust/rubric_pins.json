@@ -7,13 +7,13 @@
       "2": "c92cdf7954281a6c6bc396fc5a88cd0ea0d2bf0f03028b06923f412ccd359843"
     },
     "computed_kinetics": {
-      "2": "7a6c07edf00844ce5865e2ba6b4482d3a173c1647b53943494824fd692ca1280"
+      "2": "716d801f767888e3254238c6608a1325536f9a7d53a4cf9d6057884618f76945"
     },
     "computed_statmech": {
-      "2": "12ed4d03ef4e72b1c23c1df605108d3f19948468175535410dbeb12b76e5aa5c"
+      "2": "a012bb47649885b9ce4e7d601d0436ac6d73e47b4ca331c825d633a4b9bfb621"
     },
     "computed_thermo": {
-      "2": "246d88074d68bd456a743bb8beeefd3a49ee14d1d2a08e548ae7700a37aebca7"
+      "2": "3e6dd6155c392565336e1f1350b86e6a06651ae150811ebe1c6db116002737b2"
     },
     "computed_transition_state": {
       "3": "1d509c3332af4a698254b9604987aae24db952fd8acc51051e6eaf324e83fcef"
@@ -22,7 +22,7 @@
       "2": "68b38aaf3830d666acc3572322005521fb0fb602d5132ae6f2efc107efc33c52"
     },
     "computed_ts_statmech": {
-      "2": "16decf15dc7321ca7798ec48fdef54420eef86175ce4354417ff90372e621af7"
+      "2": "c8213f52ae9c7f62c217dffb114c166f0c573477b6a9aa491afda38d67c3c070"
     },
     "tckdb_reproducibility": {
       "1": "ea43433aa939220d9b6bdc5b86bddc73c5eb9e6e5f0fe7b2a5f99205b189e926"
@@ -827,6 +827,26 @@
       "name": "computed_transition_state",
       "version": 3,
       "reason": "ScientificResponse gained the license_notices response field; no check or grading rule changed"
+    },
+    {
+      "name": "computed_kinetics",
+      "version": 2,
+      "reason": "The evaluator required-role sets, which the rubric fingerprint walk reaches, were renamed public and the unused copies in the rubrics module removed. The sets hold the same members and no check reads them differently, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_statmech",
+      "version": 2,
+      "reason": "The evaluator required-role sets, which the rubric fingerprint walk reaches, were renamed public and the unused copies in the rubrics module removed. The sets hold the same members and no check reads them differently, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_thermo",
+      "version": 2,
+      "reason": "The evaluator required-role sets, which the rubric fingerprint walk reaches, were renamed public and the unused copies in the rubrics module removed. The sets hold the same members and no check reads them differently, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_ts_statmech",
+      "version": 2,
+      "reason": "The evaluator required-role sets, which the rubric fingerprint walk reaches, were renamed public and the unused copies in the rubrics module removed. The sets hold the same members and no check reads them differently, so no verdict of this rubric can change; the unbumped override records that."
     }
   ]
 }

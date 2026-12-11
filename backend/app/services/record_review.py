@@ -43,6 +43,12 @@ the transaction, is ``calculations_with_outputs``
 
 Evidence gap guard: such a record also moves to ``approved`` only while it has no named gap
 (``evidence_gaps_open``, 409); an approved record that has one is neither revoked nor refused a re-stamp.
+
+Required-source guard: such a record is refused a move to ``approved`` unless every source it rests on is approved
+at that moment (``required_sources_not_approved``, 409; the sources are those of :mod:`app.services.review_sources`,
+identities never gate). A source reopened later does not change a record that is approved already, and that record is
+not asked again. A bulk approval approves a source before the
+record resting on it and, given ``refused_out``, leaves a record whose sources stay open as it is and reports it.
 """
 
 from __future__ import annotations
@@ -87,6 +93,13 @@ from app.services.evidence_basis_recheck import (
 from app.services.record_models import RECORD_MODELS
 from app.services.record_refs import resolve_record_public_refs
 from app.services.review_row_locks import lock_record_roots, lock_reviews
+from app.services.review_sources import (
+    dependency_depth,
+    describe_sources,
+    required_source_keys,
+    required_sources,
+    unapproved_required,
+)
 
 _CURATION_ROLES = frozenset({AppUserRole.curator, AppUserRole.admin})
 
@@ -1135,6 +1148,106 @@ def _refuse_open_gaps(session: Session, review: RecordReview) -> None:
     )
 
 
+def _sources_conflict(
+    record_type: SubmissionRecordType, record_ref: Optional[str], sources: list[dict[str, str]]
+) -> RecordReviewConflict:
+    """The refusal of approving a record whose required ``sources`` are not approved; public refs only."""
+    context: dict[str, Any] = {"record_type": record_type.value}
+    if record_ref is not None:
+        context["record_ref"] = record_ref
+    context["required_sources"] = sources
+    named = ", ".join(f"{s['record_type']} ({s['role']}, {s['review_status']})" for s in sources)
+    return RecordReviewConflict(
+        f"required_sources_not_approved: this record rests on records that are not approved: {named}; "
+        "approve them first, or leave this record unapproved if a source cannot be approved.",
+        context=context,
+    )
+
+
+def _refuse_unapproved_sources(session: Session, review: RecordReview) -> None:
+    """Refuse approving a product record unless every source it rests on is approved at this moment.
+
+    Only a status change into ``approved`` goes through here: a record that holds the approval is not asked again.
+    """
+    if review.record_type not in PRODUCT_RECORD_TYPES:
+        return
+    key = (review.record_type, review.record_id)
+    sources = unapproved_required(session, [key]).get(key)
+    if sources:
+        raise _sources_conflict(review.record_type, resolve_record_public_refs(session, [key]).get(key), sources)
+
+
+def split_sources_unapproved_targets(
+    session: Session,
+    targets: Iterable[RecordRef],
+    *,
+    sources: Optional[dict[_RecordKey, set[tuple[SubmissionRecordType, int, str]]]] = None,
+) -> tuple[list[RecordRef], list[dict[str, Any]]]:
+    """Split ``targets`` into ``(approvable, refused)`` by the sources each product target rests on.
+
+    A product target passes when every required source is approved or is a target that passes; sources are judged
+    before the records resting on them, so the order of ``targets`` does not matter. A target that is approved
+    already passes, as does any other record type. A product target whose evidence basis is not approvable, or that
+    has a named gap, is left to the approval to refuse for that. ``refused`` are the targets left, each as
+    ``{record_type, record_ref, evidence_basis, required_sources}`` (public refs only), the sources being those
+    still open: a source that is a refused target is named with its current status. Order is preserved.
+    Targets that rest on each other in a cycle, and those resting on one, are all refused here, whatever the order
+    of ``targets`` and whether or not one of them has a gap. ``sources`` is :func:`required_sources` of the
+    product targets, when the caller holds it.
+    """
+    targets = list(targets)
+    keys = list(dict.fromkeys((t.record_type, t.record_id) for t in targets))
+    products = [key for key in keys if key[0] in PRODUCT_RECORD_TYPES]
+    if sources is None:
+        sources = required_sources(session, products)
+    if not sources:
+        return targets, []
+    held = approved_among(session, products)
+    source_keys = {(source_type, source_id) for found in sources.values() for source_type, source_id, _ in found}
+    approved = approved_among(session, source_keys)
+    reviews = get_reviews_for_records(session, targets=[RecordRef(t, i) for t, i in products])
+    passed: set[_RecordKey] = set()
+    open_sources: dict[_RecordKey, set[tuple[SubmissionRecordType, int, str]]] = {}
+    depth, blocked = dependency_depth(session, keys, sources)
+    for key in sorted(keys, key=lambda key: depth[key]):
+        review = reviews.get(key)
+        left_to_approval = review is not None and (
+            review.evidence_basis not in APPROVABLE_BASES or bool(review.evidence_gaps)
+        )
+        if key[0] not in PRODUCT_RECORD_TYPES or key in held or (left_to_approval and key not in blocked):
+            passed.add(key)
+            continue
+        # A record in a cycle, or resting on one, is judged without counting its blocked sources as passed.
+        found_open = {
+            source
+            for source in sources.get(key, ())
+            if (source[0], source[1]) not in approved
+            and ((source[0], source[1]) not in passed or (source[0], source[1]) in blocked)
+        }
+        if found_open:
+            open_sources[key] = found_open
+        else:
+            passed.add(key)
+    if not open_sources:
+        return targets, []
+    described = describe_sources(session, open_sources)
+    refs = resolve_record_public_refs(session, list(open_sources))
+    derived: dict[_RecordKey, Evidence] = {}
+    for record_type in {key[0] for key in open_sources if key not in reviews}:
+        ids = {key[1] for key in open_sources if key[0] is record_type and key not in reviews}
+        for record_id, evidence in derive_evidence(session, record_type, ids).items():
+            derived[(record_type, record_id)] = evidence
+    refused: dict[_RecordKey, dict[str, Any]] = {}
+    for key in open_sources:
+        review = reviews.get(key)
+        basis = review.evidence_basis if review else derived.get(key, Evidence(EvidenceBasis.none)).basis
+        entry = unapprovable_entry(key[0], refs.get(key), basis, ())
+        entry["required_sources"] = described[key]
+        refused[key] = entry
+    approvable = [t for t in targets if (t.record_type, t.record_id) not in refused]
+    return approvable, [dict(refused[(t.record_type, t.record_id)]) for t in targets if (t.record_type, t.record_id) in refused]
+
+
 def split_unapprovable_targets(
     session: Session, targets: Iterable[RecordRef]
 ) -> tuple[list[RecordRef], list[dict[str, Any]]]:
@@ -1337,6 +1450,7 @@ def set_record_review_status(
     basis_rechecked: bool = False,
     chains: Optional[ReviewChains] = None,
     reviews_locked: bool = False,
+    sources_checked: bool = False,
 ) -> RecordReview:
     """Curator/admin-gated transition of one record's review status.
 
@@ -1358,9 +1472,11 @@ def set_record_review_status(
     approvable evidence basis (``reference_record_not_approvable``, 409);
     ``basis_rechecked`` says the caller derived the basis of its whole batch
     again in this transaction, and ``reviews_locked`` that it holds the roots and review rows of its whole batch. An approval locks the review rows of the
-    record's supersession chain before it judges them, and deprecates the
+    record's supersession chain and of the sources it rests on before it judges them, and deprecates the
     approved records it replaces; ``chains`` says the caller holds those locks
-    for its whole batch and deprecates afterwards. Other
+    for its whole batch and deprecates afterwards. A product record is refused approval unless every
+    source it rests on is approved at that moment (``required_sources_not_approved``, 409); ``sources_checked`` says the caller judged
+    that for its whole batch. Other
     transitions are allowed for the creator if they meet the role check --
     self-deprecation and self-reopening are different trust problems than
     self-approval and are not blocked here.
@@ -1397,7 +1513,11 @@ def set_record_review_status(
 
     own_chains: Optional[ReviewChains] = None
     if status is RecordReviewStatus.approved and chains is None:
-        own_chains = lock_review_chains(session, [(record_type, record_id)])
+        own_chains = lock_review_chains(
+            session,
+            [(record_type, record_id)],
+            also=required_source_keys(session, [(record_type, record_id)]),
+        )
     elif chains is None and not reviews_locked:
         # Whatever the target status: the database takes the record's root when its review row is updated, so the
         # root and the row are locked here, in the one order, before the row is touched.
@@ -1433,6 +1553,8 @@ def set_record_review_status(
         _refuse_unapprovable_basis(session, existing, rechecked=basis_rechecked)
         if previous_status is not RecordReviewStatus.approved:
             _refuse_open_gaps(session, existing)
+            if not sources_checked:
+                _refuse_unapproved_sources(session, existing)
 
     existing.status = status
     if submission_id is not None:
@@ -1573,6 +1695,7 @@ def bulk_set_record_review_status(
     actor: AppUser,
     submission_id: Optional[int] = None,
     note: Optional[str] = None,
+    refused_out: Optional[list[dict[str, Any]]] = None,
 ) -> list[RecordReview]:
     """Apply :func:`set_record_review_status` across many records.
 
@@ -1582,28 +1705,58 @@ def bulk_set_record_review_status(
     is disallowed, the call raises before mutating later targets and
     the caller's outer transaction rolls back. A product target whose
     evidence basis is not approvable refuses an approval the same way.
+
+    An approval approves the sources of a record before the record, whatever the order of ``targets``. A
+    product target whose required sources are neither approved nor approved in the call is left as it is: it is
+    appended to ``refused_out`` (see :func:`split_sources_unapproved_targets`), and the call raises
+    ``required_sources_not_approved`` instead, when ``refused_out`` is not given.
+    The rows returned are those of the targets that were not refused, in the order of ``targets``.
     """
     targets = list(targets)
     keys = [(target.record_type, target.record_id) for target in targets]
     chains: Optional[ReviewChains] = None
-    order = list(range(len(targets)))
     already_approved: set[_RecordKey] = set()
     if status is RecordReviewStatus.approved:
         # Approval activates database immutability. The roots and then the review rows of every record on
-        # the chains are locked in one stable order, so concurrent bulk approvals cannot deadlock by
-        # receiving targets in opposite orders.
-        chains = lock_review_chains(session, keys)
-        # A record before another on one chain is approved first, so the later one replaces it.
-        order.sort(key=lambda index: (len(chains.predecessors(keys[index])), len(chains.replaced.get(keys[index], []))))
-        already_approved = approved_among(session, keys)
-        products: dict[SubmissionRecordType, set[int]] = {}
-        for target in targets:
-            if target.record_type in PRODUCT_RECORD_TYPES:
-                products.setdefault(target.record_type, set()).add(target.record_id)
+        # the chains and of every source are locked in one stable order, so concurrent bulk approvals cannot
+        # deadlock by receiving targets in opposite orders.
+        products = [key for key in keys if key[0] in PRODUCT_RECORD_TYPES]
+        found = required_sources(session, products)
+        chains = lock_review_chains(session, keys, also=required_source_keys(session, products, found))
+        by_type: dict[SubmissionRecordType, set[int]] = {}
+        for record_type, record_id in products:
+            by_type.setdefault(record_type, set()).add(record_id)
         # One derivation per record type for the batch; a record without a review row is derived when its row is made.
-        recheck_records(session, products)
+        recheck_records(session, by_type)
+        approvable, refused = split_sources_unapproved_targets(session, targets, sources=found)
+        if refused_out is None:
+            # The approval of each refused target judges it, so its other refusals come first.
+            judged_alone = {(target.record_type, target.record_id) for target in targets} - {
+                (target.record_type, target.record_id) for target in approvable
+            }
+        else:
+            judged_alone = set()
+            targets = approvable
+            refused_out.extend(refused)
+        keys = [(target.record_type, target.record_id) for target in targets]
+        depth, _blocked = dependency_depth(session, keys, found)
+        already_approved = approved_among(session, keys)
+        # A target judged alone goes first, so its refusal is raised before anything is written. A source is
+        # approved before the record resting on it; a record before another on one chain is approved first, so the
+        # later one replaces it.
+        order = sorted(
+            range(len(targets)),
+            key=lambda index: (
+                keys[index] not in judged_alone,
+                depth[keys[index]],
+                len(chains.predecessors(keys[index])),
+                len(chains.replaced.get(keys[index], [])),
+            ),
+        )
     else:
         lock_reviews(session, keys)
+        order = list(range(len(targets)))
+        judged_alone = set()
 
     out: dict[int, RecordReview] = {}
     for index in order:
@@ -1620,6 +1773,7 @@ def bulk_set_record_review_status(
             basis_rechecked=status is RecordReviewStatus.approved,
             chains=chains,
             reviews_locked=True,
+            sources_checked=(target.record_type, target.record_id) not in judged_alone,
         )
     if chains is not None:
         _deprecate_replaced(session, [key for key in keys if key not in already_approved], chains, actor)
