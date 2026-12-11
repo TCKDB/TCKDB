@@ -203,6 +203,11 @@ def test_a_crossref_title_with_subscript_markup_matches_the_same_title_in_plain_
     assert _title_warnings(monkeypatch, _CROSSREF_N2H3_TITLE, _DEPOSITOR_N2H3_TITLE) == []
 
 
+def test_a_title_typed_with_unicode_subscripts_matches_crossrefs_markup(monkeypatch) -> None:
+    typed = _DEPOSITOR_N2H3_TITLE.replace("N2H3", "N₂H₃")
+    assert _title_warnings(monkeypatch, _CROSSREF_N2H3_TITLE, typed) == []
+
+
 def test_the_title_is_still_stored_as_crossref_gave_it(monkeypatch) -> None:
     _stub_doi_metadata(monkeypatch, title=_CROSSREF_N2H3_TITLE)
     resolved = resolve_literature_submission(
@@ -229,6 +234,8 @@ def test_a_genuinely_different_title_still_warns_when_the_other_one_carries_mark
         ("Kinetics &lt;i&gt;and&lt;/i&gt; thermochemistry", "Kinetics and thermochemistry"),
         ("KINETICS\n   OF  HYDRAZINE.", "Kinetics of hydrazine"),
         ("Kinetics of hydrazine", "Kinetics of <i>hydrazine</i>"),
+        ("Kinetics of N<sub>2</sub>H<sub>3</sub>", "Kinetics of N₂H₃"),
+        ("The 10<sup>6</sup> fold rate", "The 10⁶ fold rate"),
     ],
 )
 def test_markup_entities_whitespace_and_case_do_not_make_two_titles_differ(monkeypatch, fetched, supplied) -> None:
@@ -241,6 +248,7 @@ def test_markup_entities_whitespace_and_case_do_not_make_two_titles_differ(monke
         ("Kinetics of H<sub>2</sub> + OH", "Kinetics of H3 + OH"),
         ("Rates of <i>ab initio</i> kinetics", "Rates of semiempirical kinetics"),
         ("Kinetics of a < b > c", "Kinetics of a c"),
+        ("Kinetics of N<sub>2</sub>H<sub>3</sub>", "Kinetics of N₂H₄"),
     ],
 )
 def test_markup_removal_does_not_hide_a_different_title(monkeypatch, fetched, supplied) -> None:

@@ -697,17 +697,23 @@ def test_logs_named_by_a_data_directory_with_a_suffix_are_attached_to_every_calc
 # Transition-state IRC logs staged beside the TS's own logs
 # ---------------------------------------------------------------------------
 
-_IRC_LOG = (
-    " Entering Gaussian System, Link 0=/Local/ce_dana/g09/g09\n"
-    " #p irc=(calcfc,maxpoints=30) b2plypd3/aug-cc-pvtz\n"
-    " Reaction path calculation complete.\n"
-)
+_DASHES = " " + "-" * 70 + "\n"
+_BANNER = " Gaussian 09:  ES64L-G09RevD.01 24-Apr-2013\n"
 
 
-def _staged_irc_run(tmp_path: Path, *names: str) -> Path:
+def _irc_log(route: str = "ub2plypd3/aug-cc-pvtz", *, banner: str = _BANNER, extra_route: str | None = None) -> str:
+    """A trimmed Gaussian IRC log: banner, echoed route, and the closing line."""
+    routes = "".join(
+        f"{_DASHES} #P irc=(CalcAll, forward, maxpoints=50, stepsize=7) guess=mix {r}\n{_DASHES}"
+        for r in [route, *([extra_route] if extra_route else [])]
+    )
+    return f" Entering Gaussian System, Link 0=/Local/ce_dana/g09/g09\n{banner}{routes} Reaction path calculation complete.\n"
+
+
+def _staged_irc_run(tmp_path: Path, logs: dict[str, str]) -> Path:
     run = _fixture_copy(tmp_path)
-    for name in names:
-        (run / "Data" / "TS1" / name).write_text(_IRC_LOG)
+    for name, text in logs.items():
+        (run / "Data" / "TS1" / name).write_text(text)
     return run
 
 
@@ -715,61 +721,140 @@ def _ts1(payload: dict) -> dict:
     return next(ts for ts in payload["transition_states"] if ts["label"] == "TS1")
 
 
-def test_an_irc_log_beside_the_ts_logs_is_attached_as_an_irc_calculation(tmp_path) -> None:
+def _ircs(payload: dict) -> list[dict]:
+    return [c for c in _ts1(payload)["calculations"] if c["type"] == "irc"]
+
+
+def test_an_irc_log_is_attached_at_the_program_and_level_it_states_itself(tmp_path) -> None:
     import hashlib
 
-    run = _staged_irc_run(tmp_path, "irc.out")
-    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    log = _irc_log("ub2plypd3/aug-cc-pvtz")
+    run = _staged_irc_run(tmp_path, {"irc.out": log})
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
     ts = _ts1(payload)
-    (irc,) = [c for c in ts["calculations"] if c["type"] == "irc"]
+    (irc,) = _ircs(payload)
     freq = next(c for c in ts["calculations"] if c["type"] == "freq")
+    assert freq["level_of_theory"] == {"method": "wb97xd", "basis": "def2tzvp"}
     assert irc["key"] == "TS1_irc"
-    assert irc["geometry_key"] == ts["geometry"]["key"]
-    assert (irc["software_release"], irc["level_of_theory"]) == (freq["software_release"], freq["level_of_theory"])
+    assert irc["level_of_theory"] == {"method": "ub2plypd3", "basis": "aug-cc-pvtz"}
+    assert irc["software_release"] == {"name": "Gaussian", "version": "09"}
+    assert "geometry_key" not in irc, "the log's start geometry is not parsed, so none is claimed"
     (artifact,) = irc["artifacts"]
     assert (artifact["kind"], artifact["filename"]) == ("output_log", "irc.out")
-    assert artifact["sha256"] == hashlib.sha256(_IRC_LOG.encode()).hexdigest()
+    assert artifact["sha256"] == hashlib.sha256(log.encode()).hexdigest()
     assert "validation_evidence" not in ts, "a log is not a verdict"
+    assert gap.ts_irc_logs == ["TS1/irc.out"]
 
 
-def test_forward_and_reverse_irc_logs_are_two_irc_calculations_with_distinct_keys(tmp_path) -> None:
-    run = _staged_irc_run(tmp_path, "irc_reverse.out", "irc_forward.out")
+def test_a_wb97xd_irc_log_beside_a_b2plypd3_frequency_log_is_stored_at_wb97xd(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log("wB97X-D/aug-cc-pVTZ")})
+    _rewrite(
+        run / "input.py",
+        'freq=LevelOfTheory(method="wb97xd", basis="def2tzvp", software="gaussian")',
+        'freq=LevelOfTheory(method="b2plypd3", basis="aug-cc-pvtz", software="gaussian")',
+    )
     payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
-    ircs = [c for c in _ts1(payload)["calculations"] if c["type"] == "irc"]
-    assert [c["artifacts"][0]["filename"] for c in ircs] == ["irc_forward.out", "irc_reverse.out"]
-    assert len({c["key"] for c in ircs}) == 2
+    freq = next(c for c in _ts1(payload)["calculations"] if c["type"] == "freq")
+    (irc,) = _ircs(payload)
+    assert freq["level_of_theory"] == {"method": "b2plypd3", "basis": "aug-cc-pvtz"}
+    assert irc["level_of_theory"] == {"method": "wB97X-D", "basis": "aug-cc-pVTZ"}
+
+
+def test_forward_and_reverse_irc_logs_are_two_irc_calculations_each_at_its_own_level(tmp_path) -> None:
+    run = _staged_irc_run(
+        tmp_path,
+        {"irc_reverse.out": _irc_log("wb97xd/cc-pvtz"), "irc_forward.out": _irc_log("ub2plypd3/aug-cc-pvtz")},
+    )
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert [(c["artifacts"][0]["filename"], c["level_of_theory"]["method"]) for c in _ircs(payload)] == [
+        ("irc_forward.out", "ub2plypd3"),
+        ("irc_reverse.out", "wb97xd"),
+    ]
+    assert len({c["key"] for c in _ircs(payload)}) == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("no banner, no route\n", "program not read"),
+        (" O   R   C   A \n  * O   R   C   A *\n", "program not read"),
+        (_irc_log(banner=" Entering Gaussian System, Link 0=/g09/g09\n"), "no Gaussian version banner"),
+        (_irc_log("ub2plypd3/aug-cc-pvtz").replace("irc=(", "opt=("), "no irc route"),
+        (_irc_log("ub2plypd3 aug-cc-pvtz"), "states no method/basis"),
+        (_irc_log("ub2plypd3/aug-cc-pvtz", extra_route="wb97xd/aug-cc-pvtz"), "different levels"),
+    ],
+    ids=["unrecognised", "other-program", "no-version", "no-irc-route", "no-method-basis", "two-levels"],
+)
+def test_an_irc_log_that_does_not_state_its_level_is_left_out_and_named(tmp_path, text, reason) -> None:
+    run = _staged_irc_run(tmp_path, {"irc.out": text})
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert gap.ts_irc_logs == []
+    (note,) = [f for f in gap.followups if f.startswith("TS1/irc.out: IRC log not attached")]
+    assert reason in note
+
+
+def test_a_log_left_out_does_not_stop_the_next_one_being_attached(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"irc_a.out": "unreadable\n", "irc_b.out": _irc_log("wb97xd/aug-cc-pvtz")})
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert [c["artifacts"][0]["filename"] for c in _ircs(payload)] == ["irc_b.out"]
 
 
 def test_a_file_beside_the_ts_logs_that_is_not_named_irc_is_not_taken_for_one(tmp_path) -> None:
-    run = _staged_irc_run(tmp_path, "scan.out", "circular.out", "irc.chk")
+    names = ("scan.out", "circular.out", "irc.chk", "old_irc.out", "irc_old.chk", "my.irc.out")
+    run = _staged_irc_run(tmp_path, {name: _irc_log() for name in names})
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert not [f for f in gap.followups if "IRC" in f]
+
+
+def test_two_logs_with_the_same_stem_are_two_calculations_with_distinct_keys(tmp_path) -> None:
+    run = _staged_irc_run(tmp_path, {"IRC.out": _irc_log("wb97xd/aug-cc-pvtz"), "irc.log": _irc_log("wb97xd/cc-pvtz")})
     payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
-    assert [c for c in _ts1(payload)["calculations"] if c["type"] == "irc"] == []
+    ircs = _ircs(payload)
+    assert [c["artifacts"][0]["filename"] for c in ircs] == ["IRC.out", "irc.log"]
+    assert [c["key"] for c in ircs] == ["TS1_irc", "TS1_irc_"]
 
 
 def test_irc_logs_are_attached_only_when_artifacts_are_asked_for(tmp_path) -> None:
-    run = _staged_irc_run(tmp_path, "irc.out")
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log()})
     payload, _gap = build_network_pdep_payload(run)
-    assert [c for c in _ts1(payload)["calculations"] if c["type"] == "irc"] == []
+    assert _ircs(payload) == []
+
+
+def test_an_irc_log_is_not_taken_from_the_data_root_that_every_ts_shares(tmp_path) -> None:
+    import shutil
+
+    run = _staged_irc_run(tmp_path, {})
+    shutil.copy(run / "Data" / "TS1" / "freq.out", run / "Data" / "freq.out")
+    (run / "Data" / "irc.out").write_text(_irc_log())
+    ts_file = run / "Data" / "ts1.py"
+    ts_file.write_text(ts_file.read_text().replace("/Data/TS1/freq.out", "/Data/freq.out"))
+    payload, gap = build_network_pdep_payload(run, include_artifacts=True)
+    assert _ircs(payload) == []
+    assert [f for f in gap.followups if f.startswith("TS1: IRC logs not looked for") and "data root" in f]
 
 
 def test_an_irc_log_that_is_a_symlink_out_of_the_data_directory_is_refused(tmp_path) -> None:
     run = _fixture_copy(tmp_path)
     outside = tmp_path / "outside.out"
-    outside.write_text("not part of the run")
+    outside.write_text(_irc_log())
     (run / "Data" / "TS1" / "irc.out").symlink_to(outside)
     with pytest.raises(ValueError, match="escapes the run data directory"):
         build_network_pdep_payload(run, include_artifacts=True)
 
 
-def test_a_deposit_with_an_irc_log_stores_the_irc_calculation_and_still_warns_of_no_passing_evidence(
+def test_a_deposit_with_an_irc_log_stores_it_at_its_own_level_and_still_warns_of_no_passing_evidence(
     db_engine, tmp_path, monkeypatch
 ) -> None:
+    from app.db.models.calculation import CalculationInputGeometry
+    from app.db.models.level_of_theory import LevelOfTheory
     from app.db.models.transition_state import TransitionStateValidationEvidence
 
     monkeypatch.setattr(
         "app.services.artifact_persistence.store_artifact", lambda content, sha256: f"s3://test-bucket/{sha256}"
     )
-    run = _staged_irc_run(tmp_path, "irc.out")
+    run = _staged_irc_run(tmp_path, {"irc.out": _irc_log("ub2plypd3/aug-cc-pvtz")})
     request = build_network_pdep_request(run, include_artifacts=True)
     warnings: list = []
     with _rolled_back_session(db_engine) as session:
@@ -777,6 +862,11 @@ def test_a_deposit_with_an_irc_log_stores_the_irc_calculation_and_still_warns_of
         session.flush()
         (irc,) = session.scalars(select(Calculation).where(Calculation.type == CalculationType.irc)).all()
         assert irc.transition_state_entry_id is not None
+        level = session.get(LevelOfTheory, irc.lot_id)
+        assert (level.method, level.basis) == ("ub2plypd3", "aug-cc-pvtz")
+        assert session.scalars(
+            select(CalculationInputGeometry).where(CalculationInputGeometry.calculation_id == irc.id)
+        ).all() == []
         (artifact,) = session.scalars(
             select(CalculationArtifact).where(CalculationArtifact.calculation_id == irc.id)
         ).all()
