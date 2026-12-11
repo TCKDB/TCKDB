@@ -458,9 +458,126 @@ describe("ArchiveHomePage: the example record", () => {
     })
 })
 
+const participant = (ref: string, smiles: string, formula: string, index: number) => ({
+    species_entry_ref: ref, smiles, formula, stoichiometry: 1, participant_index: index, review: { status: "not_reviewed" },
+})
+const levelOf = (method: string, basis: string, ref: string) => ({ level_of_theory_ref: ref, method, basis, display: `${method}/${basis}`, label: `${method}/${basis}` })
+
+function kineticsRow(ref: string, over: { A?: number; n?: number; Ea?: number; lo?: number; hi?: number; status?: string; software?: string } = {}) {
+    const geometry = levelOf("wb97xd", "def2tzvp", "lot_geo")
+    const energy = levelOf("dlpno-ccsd(t)-f12", "cc-pvtz-f12", "lot_en")
+    return {
+        kinetics_ref: ref, scientific_origin: "computed", model_kind: "modified_arrhenius", review: { status: over.status ?? "not_reviewed" },
+        parameters: { A: over.A ?? 1459.78, A_units: "cm3_mol_s", n: over.n ?? 3.46761, Ea_kj_mol: over.Ea ?? 8.50629, T0_k: 1 },
+        uncertainty: {}, is_third_body: false,
+        temperature_coverage: { record_min_k: over.lo ?? 300, record_max_k: over.hi ?? 3000 },
+        evidence_completeness: { score: 7, max: 9, checklist: {} },
+        levels: { geometry, frequency: geometry, energy, energy_source: "sp", geometry_source: "opt", frequency_source: "freq" },
+        provenance: { primary_software: { software: "ORCA", version: "6.0.0" }, literature: null },
+    }
+}
+
+/** The reaction example: one light read of the entry with its participants and kinetics (CH4 + OH = CH3 + H2O). */
+function reactionExampleHandlers(options: { kinetics?: unknown[]; onInclude?: (include: string[]) => void } = {}) {
+    const kinetics = options.kinetics ?? [kineticsRow("kin_one")]
+    return [
+        http.get(`/api/v1/scientific/reaction-entries/${REACTION_ENTRY}/full`, ({ request }) => {
+            options.onInclude?.(new URL(request.url).searchParams.getAll("include"))
+            return HttpResponse.json({
+                reaction_entry: {
+                    reaction_entry_ref: REACTION_ENTRY, deposit_position: 1, reaction_ref: "rxn_test1", equation: "C + [OH] = [CH3] + O",
+                    family: null, review: { status: "not_reviewed" }, atom_maps: [],
+                },
+                review_summary: summary,
+                species: {
+                    reactants: [participant("spe_a", "C", "CH4", 1), participant("spe_b", "[OH]", "HO", 2)],
+                    products: [participant("spe_c", "[CH3]", "CH3", 1), participant("spe_d", "O", "H2O", 2)],
+                },
+                kinetics,
+            })
+        }),
+    ]
+}
+
+describe("ArchiveHomePage: the reaction example", () => {
+    const COPY = "Chosen by the editors as an example. It is not a recommendation."
+
+    it("offers a See an example link that names the whole reaction and opens its entry", async () => {
+        server.use(configJson(REACTION_ENTRY), ...countHandlers(), ...reactionExampleHandlers())
+        page()
+        const link = await screen.findByRole("link", { name: /See an example/ })
+        expect(link).toHaveAttribute("href", `/reaction-entries/${REACTION_ENTRY}`)
+        expect(link).toHaveTextContent("See an example: C + [OH] = [CH3] + O →")
+        // The participants are plain text inside the one link, never links of their own.
+        expect(link.querySelector("a")).toBeNull()
+    })
+
+    it("shows the equation, the editors' copy and the first kinetics records with the reaction page's columns", async () => {
+        server.use(configJson(REACTION_ENTRY), ...countHandlers(), ...reactionExampleHandlers({
+            kinetics: [kineticsRow("kin_one", { status: "approved" }), kineticsRow("kin_two", { A: 2.5e13, n: 0, Ea: 12.3, lo: 500, hi: 2000 })],
+        }))
+        page()
+        const card = await screen.findByRole("article", { name: "Example record" })
+        expect(screen.getByText(COPY)).toBeInTheDocument()
+        expect(card.querySelector(".home-example-name")).toHaveTextContent("C + [OH] = [CH3] + O")
+        expect(within(card).getByRole("link", { name: "Open this reaction" })).toHaveAttribute("href", `/reaction-entries/${REACTION_ENTRY}`)
+        const table = await within(card).findByRole("table")
+        const headers = within(table).getAllByRole("columnheader").map((header) => header.textContent)
+        expect(headers).toEqual(["Record", "Rate expression", "Fitted T range", "Level of theory", "Source"])
+        const rows = within(table).getAllByRole("row").slice(1)
+        expect(rows).toHaveLength(2)
+        expect(rows[0].textContent).toContain("A = 1459.78 cm³ mol⁻¹ s⁻¹")
+        expect(rows[0].textContent).toContain("n = 3.46761")
+        expect(rows[0].textContent).toContain("Ea = 8.50629 kJ/mol")
+        expect(rows[0].textContent).toContain("300–3000 K")
+        expect(rows[0].textContent).toContain("dlpno-ccsd(t)-f12/cc-pvtz-f12")
+        expect(rows[0].textContent).toContain("ORCA")
+        expect(within(rows[0]).getByText("approved")).toBeInTheDocument()
+        expect(within(rows[0]).getByRole("link", { name: /Record/ })).toHaveAttribute("href", `/reaction-entries/${REACTION_ENTRY}#kinetics-kin_one`)
+        expect(rows[1].textContent).toContain("500–2000 K")
+        expect(within(rows[1]).getByText("not reviewed")).toBeInTheDocument()
+        expect(card.textContent).not.toMatch(/kin_|rxe_|spe_/)
+    })
+
+    it("shows only the first two records of a longer list and links to the reaction page", async () => {
+        const many = ["kin_a", "kin_b", "kin_c", "kin_d"].map((ref) => kineticsRow(ref))
+        server.use(configJson(REACTION_ENTRY), ...countHandlers(), ...reactionExampleHandlers({ kinetics: many }))
+        page()
+        const card = await screen.findByRole("article", { name: "Example record" })
+        expect(await within(card).findByText(/Showing the first 2 of 4 records/)).toBeInTheDocument()
+        expect(within(card).getAllByRole("row")).toHaveLength(3)
+        expect(within(card).getByRole("link", { name: "All records on the reaction page" })).toHaveAttribute("href", `/reaction-entries/${REACTION_ENTRY}`)
+    })
+
+    it("says so when the reaction entry holds no rate coefficient", async () => {
+        server.use(configJson(REACTION_ENTRY), ...countHandlers(), ...reactionExampleHandlers({ kinetics: [] }))
+        page()
+        const card = await screen.findByRole("article", { name: "Example record" })
+        expect(within(card).getByText("No rate coefficient has been deposited for this reaction entry.")).toBeInTheDocument()
+        expect(within(card).queryByRole("table")).not.toBeInTheDocument()
+    })
+
+    it("reads only the participants and kinetics of the entry, not its transition states, calculations or networks", async () => {
+        let include: string[] = []
+        server.use(configJson(REACTION_ENTRY), ...countHandlers(), ...reactionExampleHandlers({ onInclude: (tokens) => { include = tokens } }))
+        page()
+        await screen.findByRole("article", { name: "Example record" })
+        expect([...include].sort()).toEqual(["kinetics", "species"])
+    })
+
+    it("degrades like the molecule example when the configured reaction entry is not served", async () => {
+        server.use(configJson(REACTION_ENTRY), ...countHandlers(), http.get(`/api/v1/scientific/reaction-entries/${REACTION_ENTRY}/full`, () => HttpResponse.json({ detail: "none" }, { status: 404 })))
+        page()
+        expect(await screen.findByRole("link", { name: "Browse molecules" })).toHaveAttribute("href", "/species")
+        expect(screen.queryByText(COPY)).not.toBeInTheDocument()
+        expect(screen.queryByRole("article", { name: "Example record" })).not.toBeInTheDocument()
+        expect(screen.queryByRole("link", { name: /See an example/ })).not.toBeInTheDocument()
+    })
+})
+
 describe("ArchiveHomePage: keyboard order", () => {
     it("reaches the skip link, the search box, each Try link, then the example card's links", async () => {
-        server.use(configJson(ENTRY), ...countHandlers(), ...exampleHandlers(true))
+        server.use(configJson(REACTION_ENTRY), ...countHandlers(), ...reactionExampleHandlers())
         const user = userEvent.setup()
         render(<App />)
         await screen.findByRole("article", { name: "Example record" })
@@ -471,13 +588,13 @@ describe("ArchiveHomePage: keyboard order", () => {
             const label = active.id === "identifier" ? "search box" : active.classList.contains("skip-link") ? "skip link" : (active.textContent ?? "").trim()
             order.push(label)
         }
-        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "C,[OH] <> [CH3],O", "See an example: [CH3] →", "Open this molecule"]
+        const expected = ["skip link", "search box", "CH4", "[OH]", "O=O", "C,[OH] <> [CH3],O", "See an example: C + [OH] = [CH3] + O →", "Open this reaction"]
         let cursor = -1
         for (const label of expected) {
             const index = order.indexOf(label, cursor + 1)
             expect(index, `${label} after position ${cursor}`).toBeGreaterThan(cursor)
             cursor = index
         }
-        expect(order.indexOf("Molecules", order.indexOf("C,[OH] <> [CH3],O"))).toBeLessThan(order.indexOf("Open this molecule"))
+        expect(order.indexOf("Molecules", order.indexOf("C,[OH] <> [CH3],O"))).toBeLessThan(order.indexOf("Open this reaction"))
     })
 })
