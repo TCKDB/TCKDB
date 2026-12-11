@@ -75,7 +75,7 @@ def test_thermo_with_unreviewed_freq_reads_one_required_gap(client, db_session):
     assert rests_on["required"]["approved"] >= 1
     assert rests_on["sources_withdrawn"] is False
     assert set(rests_on["required"]) == COUNT_KEYS
-    assert rests_on["required"]["withheld"] is None
+    assert rests_on["required"]["withheld"] == 0
 
 
 def test_thermo_reads_zero_once_sources_approved(client, db_session):
@@ -101,7 +101,7 @@ def test_rejected_source_sets_withdrawn_exploratory(client, db_session):
     rests_on = _rests_on(client.get(_thermo_url(thermo)))
 
     assert rests_on["required"]["rejected"] == 1
-    assert rests_on["required"]["withheld"] is None
+    assert rests_on["required"]["withheld"] == 1
     assert rests_on["sources_withdrawn"] is True
     assert rests_on["not_approved_required"] == 1
 

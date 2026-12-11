@@ -55251,7 +55251,7 @@
         "type": "object"
       },
       "RestsOnCounts": {
-        "description": "Sources of one class, counted by review status.\n\n``rejected`` and ``deprecated`` are null where the read withholds those records (the ``curated`` profile); their\nsum is ``withheld``, which is null where nothing is withheld. A count is never a list of the records.",
+        "description": "Sources of one class, counted by review status.\n\n``withheld`` is the number of rejected and deprecated sources together. ``rejected`` and ``deprecated`` are null\nwhere the read withholds those records (the ``curated`` profile), so ``withheld`` is then the only count of them.\nA count is never a list of the records.",
         "properties": {
           "approved": {
             "default": 0,
@@ -55293,15 +55293,9 @@
             "type": "integer"
           },
           "withheld": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Withheld"
+            "default": 0,
+            "title": "Withheld",
+            "type": "integer"
           }
         },
         "title": "RestsOnCounts",

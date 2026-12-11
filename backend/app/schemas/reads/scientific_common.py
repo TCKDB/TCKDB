@@ -353,8 +353,9 @@ class ReviewStatusSummary(BaseModel):
 class RestsOnCounts(BaseModel):
     """Sources of one class, counted by review status.
 
-    ``rejected`` and ``deprecated`` are null where the read withholds those records (the ``curated`` profile); their
-    sum is ``withheld``, which is null where nothing is withheld. A count is never a list of the records.
+    ``withheld`` is the number of rejected and deprecated sources together. ``rejected`` and ``deprecated`` are null
+    where the read withholds those records (the ``curated`` profile), so ``withheld`` is then the only count of them.
+    A count is never a list of the records.
     """
 
     approved: int = 0
@@ -362,7 +363,7 @@ class RestsOnCounts(BaseModel):
     not_reviewed: int = 0
     rejected: int | None = 0
     deprecated: int | None = 0
-    withheld: int | None = None
+    withheld: int = 0
 
 
 class RestsOn(BaseModel):

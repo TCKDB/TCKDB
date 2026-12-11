@@ -516,7 +516,7 @@ def _counts(by_status: Mapping[RecordReviewStatus, int], *, withhold: bool) -> R
         not_reviewed=got[RecordReviewStatus.not_reviewed],
         rejected=None if withhold else got[RecordReviewStatus.rejected],
         deprecated=None if withhold else got[RecordReviewStatus.deprecated],
-        withheld=withheld if withhold else None,
+        withheld=withheld,
     )
 
 
@@ -529,7 +529,7 @@ def attach_rests_on(
     """Fill ``rests_on`` on the badges of ``ids`` (default all of ``badges``), in one statement for the page.
 
     A product record that rests on nothing reads zero counts. Under a profile with a review floor, rejected and
-    deprecated sources are counted together as ``withheld`` and not apart. Other record types are left null and
+    deprecated sources are counted only together, as ``withheld``. Other record types are left null and
     run no statement. Counts only: no ref of a source is read.
     """
     wanted = list(badges if ids is None else dict.fromkeys(ids))

@@ -392,8 +392,9 @@ and transition-state entries it cites), `identities` counts the records it is
 shown with, and a source reached twice counts once. A source with no review row
 counts as `not_reviewed`. `not_approved_required` is how many required sources
 are not approved, and `sources_withdrawn` is true when any is rejected or
-deprecated. Under `profile=curated`, `rejected` and `deprecated` are null and
-`withheld` is their sum. The counts name no record. Statmech, thermo, kinetics,
+deprecated. `withheld` counts the rejected and deprecated sources together; under
+`profile=curated` `rejected` and `deprecated` are null and `withheld` is the only
+count of them. The counts name no record. Statmech, thermo, kinetics,
 transport and network-solve reads carry it, and it is null elsewhere.
 
 The search returns every matching record in TCKDB's documented deterministic

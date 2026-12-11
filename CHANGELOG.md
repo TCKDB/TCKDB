@@ -27,7 +27,7 @@ dataset must never require a code release.
 
 ## Backend: product reads count what a record rests on (Unreleased)
 
-- The review badge of a thermo, statmech, kinetics, transport or network solve record on the scientific detail, list and search reads gains `rests_on`: `required` and `identities` counts of its sources by review status, `not_approved_required`, and `sources_withdrawn`. Under `profile=curated`, rejected and deprecated sources are one `withheld` count. No ref appears in it. The counts come from one statement per page. Other badges and routes carry `rests_on: null`. No schema change.
+- The review badge of a thermo, statmech, kinetics, transport or network solve record on the scientific detail, list and search reads gains `rests_on`: `required` and `identities` counts of its sources by review status, `not_approved_required`, and `sources_withdrawn`. `withheld` counts rejected and deprecated sources together; under `profile=curated` it is the only count of them. No ref appears in it. The counts come from one statement per page. Other badges and routes carry `rests_on: null`. No schema change.
 
 ## Backend: species search names the records of a section by public ref (Unreleased)
 
