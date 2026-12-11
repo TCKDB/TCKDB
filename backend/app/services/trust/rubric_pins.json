@@ -16,7 +16,7 @@
       "2": "3e6dd6155c392565336e1f1350b86e6a06651ae150811ebe1c6db116002737b2"
     },
     "computed_transition_state": {
-      "3": "1d509c3332af4a698254b9604987aae24db952fd8acc51051e6eaf324e83fcef"
+      "3": "5213ff16317f0fac98d775391bcba07dd79925540ba6a1bd49b5507efd5a4ab8"
     },
     "computed_transport": {
       "2": "68b38aaf3830d666acc3572322005521fb0fb602d5132ae6f2efc107efc33c52"
@@ -847,6 +847,11 @@
       "name": "computed_ts_statmech",
       "version": 2,
       "reason": "The evaluator required-role sets, which the rubric fingerprint walk reaches, were renamed public and the unused copies in the rubrics module removed. The sets hold the same members and no check reads them differently, so no verdict of this rubric can change; the unbumped override records that."
+    },
+    {
+      "name": "computed_transition_state",
+      "version": 3,
+      "reason": "RecordReviewBadge gains a null-by-default rests_on summary; no check or grade reads it"
     }
   ]
 }

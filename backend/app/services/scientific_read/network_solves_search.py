@@ -44,6 +44,7 @@ from app.schemas.reads.scientific_network_solve_search import (
 )
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
+    attach_rests_on,
     build_pagination,
     fetch_review_badges,
     linked_evidence_predicate,
@@ -101,7 +102,7 @@ _DEFAULT_SORT_ECHO = browse_order("review_rank", "created_at", "id")
 
 
 def search_network_solves(
-    session: Session, request: NetworkSolveSearchRequest
+    session: Session, request: NetworkSolveSearchRequest, *, with_sources: bool = False
 ) -> ScientificNetworkSolveSearchResponse:
     """Multi-axis network-solve search (MVP).
 
@@ -193,6 +194,8 @@ def search_network_solves(
     )
     total = page.total
     page_ids = page.items
+    if with_sources:
+        attach_rests_on(session, SubmissionRecordType.network_solve, badges, page_ids)
     records = _materialize_records(session, page_ids, badges, includes)
 
     return ScientificNetworkSolveSearchResponse(

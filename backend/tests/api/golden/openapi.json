@@ -49339,6 +49339,17 @@
             ],
             "title": "Note"
           },
+          "rests_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestsOn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What this product record rests on, counted by review status: the required sources its approval waits for and the identity records it is shown with. Null for a record that is not a statmech, thermo, kinetics, transport or network solve record, and on a read that does not compute it."
+          },
           "reviewed_at": {
             "anyOf": [
               {
@@ -55199,6 +55210,84 @@
           "self"
         ],
         "title": "ResourceLink",
+        "type": "object"
+      },
+      "RestsOn": {
+        "description": "What a product record rests on: the records its approval waits for and the records that identify it.\n\n``required`` counts the source calculations in the roles that gate approval, plus the other records the\nproduct record cites for approval; other links, such as imported ones, are not counted. ``identities`` are shown\nand never gate. A source reached by two links counts once, and one with no review row reads ``not_reviewed``.\n``not_approved_required`` is the required sources that are not approved, and ``sources_withdrawn`` is true when\nany required source is rejected or deprecated.",
+        "properties": {
+          "identities": {
+            "$ref": "#/components/schemas/RestsOnCounts"
+          },
+          "not_approved_required": {
+            "title": "Not Approved Required",
+            "type": "integer"
+          },
+          "required": {
+            "$ref": "#/components/schemas/RestsOnCounts"
+          },
+          "sources_withdrawn": {
+            "title": "Sources Withdrawn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "required",
+          "identities",
+          "not_approved_required",
+          "sources_withdrawn"
+        ],
+        "title": "RestsOn",
+        "type": "object"
+      },
+      "RestsOnCounts": {
+        "description": "Sources of one class, counted by review status.\n\n``withheld`` is the count of rejected plus deprecated sources under every profile. Under ``curated``, ``rejected``\nand ``deprecated`` are null, so ``withheld`` is then the only count of them. A count is never a list of the records.",
+        "properties": {
+          "approved": {
+            "default": 0,
+            "title": "Approved",
+            "type": "integer"
+          },
+          "deprecated": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Deprecated"
+          },
+          "not_reviewed": {
+            "default": 0,
+            "title": "Not Reviewed",
+            "type": "integer"
+          },
+          "rejected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Rejected"
+          },
+          "under_review": {
+            "default": 0,
+            "title": "Under Review",
+            "type": "integer"
+          },
+          "withheld": {
+            "default": 0,
+            "title": "Withheld",
+            "type": "integer"
+          }
+        },
+        "title": "RestsOnCounts",
         "type": "object"
       },
       "ResultMode": {

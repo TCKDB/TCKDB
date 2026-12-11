@@ -126,6 +126,7 @@ def species_statmech(
             offset=page.offset if page else offset,
             cursor=page.token if page else cursor,
             limit=page.limit if page else limit,
+            with_sources=True,
         )
 
     payload = attach_reference_list(run(), session, reference_page, run)
@@ -190,6 +191,7 @@ def species_transport(
             offset=page.offset if page else offset,
             cursor=page.token if page else cursor,
             limit=page.limit if page else limit,
+            with_sources=True,
         )
 
     payload = attach_reference_list(run(), session, reference_page, run)

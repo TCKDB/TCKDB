@@ -111,6 +111,7 @@ from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.reaction_orientation import rate_orientations
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
+    attach_rests_on,
     build_pagination,
     detail_visible_statuses,
     fetch_review_badges,
@@ -353,6 +354,7 @@ def get_reaction_kinetics(
     reaction_entry_id: int,
     request: KineticsReadRequest,
     detail: bool = False,
+    with_sources: bool = False,
 ) -> ScientificReactionKineticsResponse:
     """Return kinetics records for a reaction entry, sorted by review status, then newest.
 
@@ -791,6 +793,8 @@ def get_reaction_kinetics(
         ),
     )
     returned = page.items
+    if with_sources:
+        attach_rests_on(session, SubmissionRecordType.kinetics, {rec.kinetics_id: rec.review for rec in returned})
 
     return ScientificReactionKineticsResponse(
         request=RequestEcho(

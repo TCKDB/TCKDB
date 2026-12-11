@@ -132,12 +132,12 @@ def scientific_statmech_search_get(
         cursor=cursor,
         limit=limit,
     )
-    payload = search_statmech(session, request_obj)
+    payload = search_statmech(session, request_obj, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_statmech(session, request_obj.model_copy(update=page.as_update())),
+        lambda page: search_statmech(session, request_obj.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_statmech_assessments
@@ -176,12 +176,12 @@ def scientific_statmech_search_post(
                 "all search fields in the JSON body."
             ),
         )
-    payload = search_statmech(session, body)
+    payload = search_statmech(session, body, with_sources=True)
     payload = attach_reference_list(
         payload,
         session,
         reference_page,
-        lambda page: search_statmech(session, body.model_copy(update=page.as_update())),
+        lambda page: search_statmech(session, body.model_copy(update=page.as_update()), with_sources=True),
     )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_statmech_assessments
@@ -215,6 +215,7 @@ def scientific_statmech_detail(
         session,
         statmech_handle=statmech_ref_or_id,
         include=parse_include(include),
+        with_sources=True,
     )
     visibility = prepare_assessment_response(
         session, payload, attach_assessments=attach_statmech_assessments, check_inputs=True

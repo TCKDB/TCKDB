@@ -186,6 +186,9 @@ DESCRIBES_THE_READ_KEYS = frozenset(
 DESCRIBES_THE_READ_PATHS = frozenset(
     {
         "review.effective_floor",
+        # Counts of a record's sources at their current status. The withheld crawl follows a status change, so the
+        # counts differ by design; test_rests_on_badge.py pins them under both profiles.
+        "review.rests_on",
         # The validation tokens and the per-type entry coverage count only the evidence the floor shows.
         "validation.irc",
         "validation.energy_ordering",

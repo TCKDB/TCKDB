@@ -20,7 +20,8 @@ approved, such as a reference-only statmech or a reported network solve, leaves 
 record resting on it unapproved. Records that rest on each other in a cycle are all
 refused, each naming the other as an unapproved source.
 
-:func:`required_sources` reads every edge of a batch in one statement.
+:func:`required_sources` reads every edge of a batch in one statement, and :func:`rests_on`
+counts the sources of a page of one product type by review status.
 :func:`dependency_depth` orders a batch so that a source is approved before the
 record resting on it.
 """
@@ -309,6 +310,9 @@ SOURCE_EDGES: tuple[SourceEdge, ...] = (*(_calculation_edge(link) for link in CA
 
 _PRODUCTS = frozenset(edge.product_type for edge in SOURCE_EDGES if edge.kind == "required")
 
+#: The record types that rest on other records.
+PRODUCT_TYPES = _PRODUCTS
+
 
 def _union(product_types: Iterable[SubmissionRecordType]) -> Any:
     wanted = set(product_types)
@@ -341,6 +345,41 @@ def required_sources(session: Session, keys: Iterable[Key]) -> dict[Key, set[Sou
     for product_type, product_id, source_id, role, source_type in session.execute(statement, params):
         found[(SubmissionRecordType(product_type), product_id)].add((SubmissionRecordType(source_type), source_id, role))
     return dict(found)
+
+
+def _rests_on_statement(product_type: SubmissionRecordType) -> Any:
+    branches = [
+        f"SELECT e.product_id, e.source_id, '{edge.source_type.value}', '{edge.kind}' "
+        f"FROM ({edge.sql}) AS e(product_id, source_id, role)"
+        for edge in SOURCE_EDGES
+        if edge.product_type is product_type
+    ]
+    return text(
+        f"WITH rests_on_edge(product_id, source_id, source_type, kind) AS ({' UNION '.join(branches)}) "
+        "SELECT g.product_id, g.kind, COALESCE(rr.status::text, 'not_reviewed'), count(*) "
+        "FROM rests_on_edge g LEFT JOIN record_review rr "
+        "ON rr.record_type = CAST(g.source_type AS submission_record_type) AND rr.record_id = g.source_id "
+        "GROUP BY g.product_id, g.kind, 3"
+    )
+
+
+def rests_on(
+    session: Session, record_type: SubmissionRecordType, ids: Iterable[int]
+) -> dict[int, dict[EdgeKind, dict[RecordReviewStatus, int]]]:
+    """Per product record of ``ids``, how many sources it rests on hold each review status, by edge kind.
+
+    One statement for the page, whatever its size. A source reached by several edges or roles counts once; a
+    source with no review row is ``not_reviewed``. Refs are never read. A record with no required source has no
+    ``required`` entry; a type that is not a product type, or no ids, runs no statement.
+    """
+    wanted = sorted(set(ids))
+    if record_type not in _PRODUCTS or not wanted:
+        return {}
+    session.flush()
+    found: dict[int, dict[EdgeKind, dict[RecordReviewStatus, int]]] = {}
+    for product_id, kind, status, count in session.execute(_rests_on_statement(record_type), {"ids": wanted}):
+        found.setdefault(product_id, {}).setdefault(kind, {})[RecordReviewStatus(status)] = count
+    return found
 
 
 def dependency_depth(
@@ -455,6 +494,7 @@ def unapproved_required(session: Session, keys: Iterable[Key]) -> dict[Key, list
 
 __all__ = [
     "KINETICS_REQUIRED_SOURCE_ROLES",
+    "PRODUCT_TYPES",
     "SOURCE_EDGES",
     "STATMECH_REQUIRED_SOURCE_ROLES",
     "THERMO_REQUIRED_SOURCE_ROLES",
@@ -463,6 +503,7 @@ __all__ = [
     "describe_sources",
     "required_source_keys",
     "required_sources",
+    "rests_on",
     "review_statuses",
     "unapproved_required",
 ]

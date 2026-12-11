@@ -87,6 +87,7 @@ from app.services.composite_verification import verify_composite_calculations
 from app.services.deposit_warnings import deposit_warning_envelope
 from app.services.scientific_read import reference_tier
 from app.services.scientific_read.common import (
+    attach_rests_on,
     build_pagination,
     fetch_review_badges,
     ids_withheld_as_evidence,
@@ -239,6 +240,7 @@ def get_species_thermo(
     *,
     species_entry_id: int,
     request: ThermoReadRequest,
+    with_sources: bool = False,
 ) -> ScientificSpeciesThermoResponse:
     """Return thermo records for a species entry, sorted per spec L3.
 
@@ -750,6 +752,8 @@ def get_species_thermo(
         ),
     )
     returned = page.items
+    if with_sources:
+        attach_rests_on(session, SubmissionRecordType.thermo, {rec.thermo_id: rec.review for rec in returned})
     # The settings behind each level, for the returned page and for nothing else: a fixed number of statements.
     if "calculation_settings" in includes:
         attach_calculation_settings(session, returned)
