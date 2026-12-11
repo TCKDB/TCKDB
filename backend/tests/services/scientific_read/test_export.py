@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from sqlalchemy import select
 
 from app.db.models.common import (
     ArrheniusAUnits,
@@ -22,6 +23,8 @@ from app.db.models.common import (
     ThermoModelKind,
     TunnelingModel,
 )
+from app.db.models.record_review import RecordReview
+from app.services.evidence_basis import SCIENTIFIC_RECORD_BASES
 from app.services.scientific_read.chemkin_serialize import (
     ChemkinOptions,
     serialize_chemkin,
@@ -903,6 +906,53 @@ def test_statmech_citing_the_calculation_only_as_a_scan_is_not_a_witness(db_sess
     rs, _result = _export_species(db_session, entry)
 
     assert rs.species_records[0].linearity is None
+
+
+def _link_statmech(session, entry, tr, *, is_linear, backed):
+    """A statmech of ``entry`` that cites the calculation ``tr`` cites; ``backed=False`` leaves it reference tier."""
+    sm = make_statmech(session, species_entry=entry, is_linear=is_linear, backed=backed)
+    calc = make_calculation(session, species_entry_id=entry.id)
+    attach_statmech_source_calculation(session, statmech=sm, calculation=calc)
+    attach_transport_source_calculation(session, transport=tr, calculation=calc)
+    basis = session.scalar(
+        select(RecordReview.evidence_basis).where(
+            RecordReview.record_type == SubmissionRecordType.statmech, RecordReview.record_id == sm.id
+        )
+    )
+    assert (basis in SCIENTIFIC_RECORD_BASES) is backed
+    return sm
+
+
+def test_reference_tier_statmech_is_not_a_linearity_witness(db_session):
+    entry, tr = _species_with_transport(db_session)
+    reference = _link_statmech(db_session, entry, tr, is_linear=True, backed=False)
+    _approve_transport(db_session, tr)
+
+    rs, result = _export_species(db_session, entry)
+
+    assert rs.species_records[0].linearity is None
+    assert rs.species_records[0].linearity_conflict is None
+    row = _tran_dat_row(result)
+    assert _tran_dat_geometry_index(result) == 2
+    assert reference.public_ref not in row
+    assert "assumed nonlinear from atom count" in row
+    gaps = _transport_gaps(result)
+    assert len(gaps) == 1 and reference.public_ref not in gaps[0].detail
+
+
+def test_reference_tier_statmech_does_not_conflict_with_a_scientific_one(db_session):
+    entry, tr = _species_with_transport(db_session)
+    _link_statmech(db_session, entry, tr, is_linear=True, backed=False)
+    scientific = _link_statmech(db_session, entry, tr, is_linear=False, backed=True)
+    _approve_transport(db_session, tr)
+
+    rs, result = _export_species(db_session, entry)
+
+    record = rs.species_records[0]
+    assert record.linearity_conflict is None
+    assert record.linearity.source_ref == scientific.public_ref
+    assert record.is_linear is False
+    assert _tran_dat_geometry_index(result) == 2
 
 
 def test_polyatomic_without_a_witness_is_written_assumed_with_a_gap(db_session):
