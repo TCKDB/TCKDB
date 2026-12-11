@@ -159,3 +159,15 @@ def test_a_non_product_badge_has_no_rests_on_even_when_asked(db_session) -> None
         )[other.id]
     assert badge.rests_on is None
     assert seen == []
+
+
+def test_badges_for_a_page_cost_one_statement(db_session) -> None:
+    ids = [_thermo(db_session).id for _ in range(6)]
+
+    with marked_statements(db_session) as seen:
+        badges = fetch_review_badges(
+            db_session, record_type=SubmissionRecordType.thermo, record_ids=ids, with_sources=True
+        )
+
+    assert len(seen) == 1
+    assert all(badge.rests_on is not None for badge in badges.values())
