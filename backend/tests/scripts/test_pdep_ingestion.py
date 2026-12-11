@@ -797,7 +797,7 @@ def test_an_irc_route_wrapped_mid_token_at_70_columns_is_read_whole(tmp_path) ->
         f" d3/aug-cc-pvtz IOp(2/9=2000)\n{_DASHES}"
     )
     log = " Entering Gaussian System, Link 0=/Local/ce_dana/g09/g09\n" + _BANNER + wrapped
-    assert len(wrapped.splitlines()[1]) == 70
+    assert len(wrapped.splitlines()[1]) == 71  # the blank column plus 70 of route
     run = _staged_irc_run(tmp_path, {"irc.out": log})
     payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
     (irc,) = _ircs(payload)

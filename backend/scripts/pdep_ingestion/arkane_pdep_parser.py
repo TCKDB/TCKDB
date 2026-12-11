@@ -862,23 +862,47 @@ def find_irc_logs(frequencies_log: str, run_dir: Path) -> tuple[list[Path], str 
 
 @dataclass(frozen=True)
 class IrcLogLevel:
-    """What an IRC log states about itself: the program, its version, and the method and basis of its route."""
+    """What an IRC log states about itself: the program, its version, and the method, basis and spin of its route."""
 
     software: str
     software_version: str
     method: str
     basis: str
+    spin_treatment: str | None = None
 
 
 _IRC_KEYWORD = re.compile(r"\birc\b", re.IGNORECASE)
 
 
+def split_spin_prefix(method: str) -> tuple[str, str | None]:
+    """``("ub2plypd3")`` -> ``("b2plypd3", "unrestricted")``; a bare or not-prefixed method is returned as it is.
+
+    A ``ro`` / ``r`` / ``u`` prefix is a spin treatment only when what is left is a known method and the whole is not
+    one that merely starts that way (``RPBE``), as :func:`app.services.parameter_reconciliation._method_keys` reads it.
+    """
+    from tckdb_schemas.method_families import CLASSIFICATION, SPIN_PREFIXES
+    from tckdb_schemas.method_names import method_identity_key
+
+    from app.services.parameter_reconciliation import _NOT_SPIN_PREFIXED
+
+    key = method_identity_key(method)
+    if key in _NOT_SPIN_PREFIXED:
+        return method, None
+    spin = {"ro": "restricted_open", "r": "restricted", "u": "unrestricted"}
+    for prefix in SPIN_PREFIXES:
+        if key.startswith(prefix) and method_identity_key(method[len(prefix) :]) in CLASSIFICATION:
+            return method[len(prefix) :], spin[prefix]
+    return method, None
+
+
 def read_irc_log_level(text: str) -> tuple[IrcLogLevel | None, str | None]:
-    """Read a Gaussian IRC log's program, version, method and basis from the log itself.
+    """Read a Gaussian IRC log's program, version, method, basis and spin from the log itself.
 
     Returns ``(level, None)``, or ``(None, reason)`` when the log does not state all four: another program, no
-    version banner, no ``irc`` route, a route without ``method/basis``, or IRC routes at different levels.
-    Nothing is taken from the transition state's other calculations. Imports the backend's Gaussian parser.
+    version banner, no ``irc`` route, an ``irc`` route without ``method/basis`` (Gaussian would run it at its default
+    level, which the log does not name), or IRC routes at different levels. A spin prefix on the method
+    (``ub2plypd3``) is split off as ``spin_treatment``. Nothing is taken from the transition state's other
+    calculations. Imports the backend's Gaussian parser.
     """
     from tckdb_schemas.ess_software_detection import detect_software_from_text
 
@@ -893,13 +917,15 @@ def read_irc_log_level(text: str) -> tuple[IrcLogLevel | None, str | None]:
     routes = [route for route in gaussian.all_route_texts(text) if _IRC_KEYWORD.search(route)]
     if not routes:
         return None, "no irc route"
-    found = {tuple(sorted(level.items())) for level in map(gaussian.parse_method_basis, routes) if level}
-    if not found:
-        return None, "irc route states no method/basis"
+    levels = [gaussian.parse_method_basis(route) for route in routes]
+    if not all(levels):
+        return None, "an irc route states no method/basis"
+    found = {(level["method"], level["basis"]) for level in levels}
     if len(found) > 1:
         return None, "irc routes state different levels"
-    level = dict(found.pop())
-    return IrcLogLevel("Gaussian", banner["version"], level["method"], level["basis"]), None
+    method, basis = found.pop()
+    method, spin = split_spin_prefix(method)
+    return IrcLogLevel("Gaussian", banner["version"], method, basis, spin), None
 
 
 # ---------------------------------------------------------------------------

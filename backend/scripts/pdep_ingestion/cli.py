@@ -49,7 +49,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--no-validate",
         action="store_true",
-        help="Skip Pydantic validation (emit raw dict; no app import)",
+        help=(
+            "Skip Pydantic validation (emit raw dict). The app is still imported to read an IRC log's level "
+            "with --artifacts"
+        ),
     )
     parser.add_argument(
         "--transport-sources",

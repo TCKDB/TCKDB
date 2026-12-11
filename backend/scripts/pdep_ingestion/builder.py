@@ -951,7 +951,11 @@ def build_network_pdep_payload(
                             "key": irc_key,
                             "type": "irc",
                             "software_release": {"name": level.software, "version": level.software_version},
-                            "level_of_theory": {"method": level.method, "basis": level.basis},
+                            "level_of_theory": {
+                                "method": level.method,
+                                "basis": level.basis,
+                                **({"spin_treatment": level.spin_treatment} if level.spin_treatment else {}),
+                            },
                             "artifacts": [art],
                         }
                     )
