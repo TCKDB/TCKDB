@@ -1,16 +1,17 @@
 """No scientific read serves an integer database id unless the caller opts in with ``include=internal_ids``.
 
-Every ``/api/v1/scientific/*`` route is called over the curated-sweep world (``_curated_sweep_world``), the
-``include=all`` twin of each route that takes ``include`` among them, and every key named ``id``, ``ids`` or ending
-``_id`` / ``_ids`` must hold no integer. The stripper's own name test is not reused: a key it misses is what this
-exists to find.
+Every ``/api/v1/scientific/*`` route except the ref-guard-exempt ones (``ref_guard.EXEMPT_ROUTE_PREFIXES``: meta,
+releases, artifact download) is called over the curated-sweep world (``_curated_sweep_world``), the ``include=all``
+twin of each route that takes ``include`` among them. Every key named ``id``, ``ids``, ending ``_id`` / ``_ids``, or
+listed as a user-FK key by the stripper must hold no integer. The stripper's suffix test is not reused: a key it
+misses is what this exists to find.
 
 What stops the sweep passing on nothing:
 
 * a positive control: the same crawl with the opt-in on must find integers, so the walker does see them;
 * the species search response must show every ``*_summary`` section of an entry populated, derived from the schema, so
   a section the world or the crawl cannot reach, or a new one, fails here;
-* the crawl must have reached a minimum number of successful responses over a minimum number of routes.
+* the crawl must have reached a minimum number of variants, routes and ``include=all`` twins.
 """
 
 from __future__ import annotations
@@ -25,8 +26,10 @@ from tests.api.scientific._curated_sweep_world import build_sweep_world, give_wr
 from tests.api.scientific._integer_id_keys import integer_id_leaks
 
 BASE = "/api/v1/scientific"
-MIN_OK_RESPONSES = 150
-MIN_ROUTES_WITH_AN_OK_RESPONSE = 80
+#: Close to the measured crawl: 287 variants over 105 routes, 86 of them ``include=all`` twins.
+MIN_VARIANTS = 270
+MIN_ROUTES = 100
+MIN_INCLUDE_ALL_TWINS = 80
 
 #: The summary fields of an entry record, from the schema: each must be reachable and populated in the crawl.
 SUMMARY_FIELDS = tuple(name for name in SpeciesEntryScientificRecord.model_fields if name.endswith("_summary"))
@@ -71,9 +74,10 @@ def test_no_scientific_read_serves_an_integer_id_without_the_opt_in(client, db_s
     opted_in = run_pass(client, db_session, specs, world, spy, profile="exploratory", with_ids=True)
     monkeypatch.setattr(settings, "allow_public_internal_ids", False)
 
-    ok = [(route, label) for (route, label), r in default.items() if r.status == 200]
-    assert len(ok) >= MIN_OK_RESPONSES, f"the crawl reached only {len(ok)} successful responses"
-    assert len({route for route, _ in ok}) >= MIN_ROUTES_WITH_AN_OK_RESPONSE
+    assert len(default) >= MIN_VARIANTS, f"the crawl made only {len(default)} requests"
+    assert len({route for route, _ in default}) >= MIN_ROUTES
+    twins = [key for key in default if key[1].endswith("+include")]
+    assert len(twins) >= MIN_INCLUDE_ALL_TWINS, f"only {len(twins)} include=all twins"
     assert not [key for key, r in default.items() if r.status >= 500], "a route failed with a server error"
 
     # Positive control: the opt-in crawl serves integer ids, so the walker is not blind.
@@ -89,3 +93,12 @@ def test_no_scientific_read_serves_an_integer_id_without_the_opt_in(client, db_s
     assert entries, "no species search response carried a section summary"
     for name in SUMMARY_FIELDS:
         assert any(e.get(name, {}).get("refs") for e in entries), f"{name} is never populated in the crawl"
+
+
+def test_the_walker_flags_every_id_shaped_key_the_stripper_lists():
+    """Kills: a walker that misses ``ids`` or a user-FK key such as ``reviewed_by``."""
+    from app.services.scientific_read.internal_ids import _LITERAL_INTERNAL_KEYS
+
+    for key in (*_LITERAL_INTERNAL_KEYS, "ids", "thermo_id", "calculation_ids"):
+        assert integer_id_leaks({"records": [{key: 3}]}) == [(f"records[*].{key}", 3)], key
+    assert integer_id_leaks({"records": [{"reviewed_by_ref": "usr_x", "n": 3}]}) == []
