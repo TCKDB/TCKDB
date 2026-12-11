@@ -7,7 +7,8 @@ import re
 from sqlalchemy import text
 
 from app.db.models.common import SubmissionRecordType
-from tests._approval_plan_world import build_plan_world, entries, ref, row_counts
+from tests._approval_plan_world import approved_network, build_plan_world, entries, make_submission, ref, row_counts
+from tests._approval_sample import check_required_records
 from tests.api._machine_review_job_routes_support import anon_client  # noqa: F401
 
 T = SubmissionRecordType
@@ -106,3 +107,19 @@ def test_approval_plan_names_records_by_ref_only(
     assert kinetics["record_ref"] == ref(db_session, *world.source_refused_kinetics)
     assert kinetics["reason"] == "required_sources_not_approved"
     assert body["refusal_code"] == "submission_review_incomplete"
+
+
+def test_approval_plan_of_an_approved_submission_is_refused_as_the_approval_is(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+) -> None:
+    curator = login_as(_api_curator_user)
+    network = approved_network(db_session, "plan-closed", curator)
+    submission = make_submission(db_session, _api_test_user, [(T.network, network.id)])
+    check_required_records(db_session, submission.id, curator)
+    assert client.post(f"/api/v1/submissions/{submission.id}/approve").status_code == 200
+
+    planned = _plan(client, submission.id)
+    approved_again = client.post(f"/api/v1/submissions/{submission.id}/approve")
+
+    assert planned.status_code == approved_again.status_code == 400
+    assert planned.json()["detail"] == approved_again.json()["detail"]

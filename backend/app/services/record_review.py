@@ -53,6 +53,7 @@ record resting on it and, given ``refused_out``, leaves a record whose sources s
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable, Optional
@@ -205,12 +206,14 @@ def _emit_review_event(
     to_status: Optional[RecordReviewStatus],
     actor_user_id: Optional[int] = None,
     reason: Optional[str] = None,
+    submission_audit_event_id: Optional[int] = None,
 ) -> RecordReviewEvent:
     """Append one immutable history event to a review row.
 
     Events are append-only and nothing ever updates or deletes them. Status
     events are written here; ``basis_change`` events by
-    :func:`app.services.evidence_basis.stamp_evidence_basis`.
+    :func:`app.services.evidence_basis.stamp_evidence_basis`, which are not part of
+    a submission approval and carry no ``submission_audit_event_id``.
     """
     event = RecordReviewEvent(
         record_review_id=review.id,
@@ -219,6 +222,7 @@ def _emit_review_event(
         to_status=to_status,
         actor_user_id=actor_user_id,
         reason=reason,
+        submission_audit_event_id=submission_audit_event_id,
     )
     session.add(event)
     session.flush()
@@ -768,27 +772,23 @@ class ReviewChains:
         return set(self.predecessors(key)) | {(key[0], record_id) for record_id in self.replaced.get(key, [])}
 
 
-def lock_review_chains(
+def review_chains(
     session: Session,
     keys: Iterable[_RecordKey],
     *,
     through_submissions: Iterable[int] | None = None,
-    also: Iterable[_RecordKey] = (),
 ) -> ReviewChains:
-    """Lock the review rows an approval of ``keys`` judges or changes, before it reads them.
+    """What the records ``keys`` stand next to, read without locking or writing anything.
 
-    Those of the records themselves, of every record on their supersession
-    chains, of the records they replace through submissions, of the records
-    that replace them that way, and of the calculations the replaced records
-    carry. Two approvals on one chain therefore run one after the other. The
-    rows are locked by one statement, ordered by record type and id, after the
-    roots of all of them. ``through_submissions`` names the submissions whose
-    records replace others although they are not yet approved, and ``also``
-    the records the caller will change next, which are locked with the rest.
-
-    :raises DomainError: when a record of ``keys`` does not exist.
+    ``through_submissions`` names the submissions whose records replace others although they are not yet approved.
     """
-    keys = list(dict.fromkeys(keys))
+    return _read_chains(session, list(dict.fromkeys(keys)), through_submissions)[0]
+
+
+def _read_chains(
+    session: Session, keys: list[_RecordKey], through_submissions: Iterable[int] | None
+) -> tuple[ReviewChains, set[_RecordKey]]:
+    """The chains of ``keys``, and every record on them: the ones a lock covers."""
     edge = ScientificRecordSupersession
     predecessor: dict[_RecordKey, _RecordKey] = {}
     seen: set[_RecordKey] = set(keys)
@@ -826,19 +826,51 @@ def lock_review_chains(
     )
     for calculations in carried.values():
         seen |= {(SubmissionRecordType.calculation, calculation_id) for calculation_id in calculations}
+    return ReviewChains(predecessor=predecessor, replaced=replaced, replacing=replacing, carried=carried), seen
+
+
+def lock_review_chains(
+    session: Session,
+    keys: Iterable[_RecordKey],
+    *,
+    through_submissions: Iterable[int] | None = None,
+    also: Iterable[_RecordKey] = (),
+) -> ReviewChains:
+    """Lock the review rows an approval of ``keys`` judges or changes, before it reads them.
+
+    Those of the records themselves, of every record on their supersession
+    chains, of the records they replace through submissions, of the records
+    that replace them that way, and of the calculations the replaced records
+    carry. Two approvals on one chain therefore run one after the other. The
+    rows are locked by one statement, ordered by record type and id, after the
+    roots of all of them. ``through_submissions`` names the submissions whose
+    records replace others although they are not yet approved, and ``also``
+    the records the caller will change next, which are locked with the rest.
+
+    :raises DomainError: when a record of ``keys`` does not exist.
+    """
+    keys = list(dict.fromkeys(keys))
+    chains, seen = _read_chains(session, keys, through_submissions)
     seen |= set(also)
     found = lock_record_roots(session, seen)
     for key in keys:
         if key[0].value in scientific_root_tables() and key not in found:
             raise DomainError(f"the requested {key[0].value} record does not exist")
     lock_reviews(session, seen, roots=False)
-    return ReviewChains(predecessor=predecessor, replaced=replaced, replacing=replacing, carried=carried)
+    return chains
 
 
 def _deprecate_replaced(
-    session: Session, approved: Iterable[_RecordKey], chains: ReviewChains, actor: AppUser
+    session: Session,
+    approved: Iterable[_RecordKey],
+    chains: ReviewChains,
+    actor: AppUser,
+    *,
+    submission_audit_event_id: Optional[int] = None,
 ) -> None:
     """Deprecate every approved record that one of the newly ``approved`` records replaces.
+
+    ``submission_audit_event_id`` is set on each event the deprecations write.
 
     A record replaced through a submission takes with it the calculations of that submission that its basis
     reads, unless another record that is not deprecated reads them too, as a submission approval does.
@@ -909,6 +941,7 @@ def _deprecate_replaced(
             note="Deprecated by the approval of the record that supersedes it."
             + (f" Calculations left as they are, under review: {', '.join(stays)}." if stays else ""),
             reviews_locked=True,
+            submission_audit_event_id=submission_audit_event_id,
         )
     for calculation_id in sorted(movable):
         set_record_review_status(
@@ -919,6 +952,7 @@ def _deprecate_replaced(
             actor=actor,
             note="Deprecated by the approval of the record that supersedes the record it backs.",
             reviews_locked=True,
+            submission_audit_event_id=submission_audit_event_id,
         )
 
 
@@ -1182,6 +1216,7 @@ def split_sources_unapproved_targets(
     targets: Iterable[RecordRef],
     *,
     sources: Optional[dict[_RecordKey, set[tuple[SubmissionRecordType, int, str]]]] = None,
+    evidence: Optional[Mapping[_RecordKey, Evidence]] = None,
 ) -> tuple[list[RecordRef], list[dict[str, Any]]]:
     """Split ``targets`` into ``(approvable, refused)`` by the sources each product target rests on.
 
@@ -1193,7 +1228,8 @@ def split_sources_unapproved_targets(
     still open: a source that is a refused target is named with its current status. Order is preserved.
     Targets that rest on each other in a cycle, and those resting on one, are all refused here, whatever the order
     of ``targets`` and whether or not one of them has a gap. ``sources`` is :func:`required_sources` of the
-    product targets, when the caller holds it.
+    product targets, when the caller holds it. ``evidence`` is the derived evidence of the product targets, when the
+    caller holds it and the stored basis may be out of date: it is judged in place of the stored basis and gaps.
     """
     targets = list(targets)
     keys = list(dict.fromkeys((t.record_type, t.record_id) for t in targets))
@@ -1211,9 +1247,13 @@ def split_sources_unapproved_targets(
     depth, blocked = dependency_depth(session, keys, sources)
     for key in sorted(keys, key=lambda key: depth[key]):
         review = reviews.get(key)
-        left_to_approval = review is not None and (
-            review.evidence_basis not in APPROVABLE_BASES or bool(review.evidence_gaps)
-        )
+        known = evidence.get(key) if evidence is not None and review is not None else None
+        if known is not None:
+            left_to_approval = known.basis not in APPROVABLE_BASES or bool(known.gaps)
+        else:
+            left_to_approval = review is not None and (
+                review.evidence_basis not in APPROVABLE_BASES or bool(review.evidence_gaps)
+            )
         if key[0] not in PRODUCT_RECORD_TYPES or key in held or (left_to_approval and key not in blocked):
             passed.add(key)
             continue
@@ -1235,12 +1275,15 @@ def split_sources_unapproved_targets(
     derived: dict[_RecordKey, Evidence] = {}
     for record_type in {key[0] for key in open_sources if key not in reviews}:
         ids = {key[1] for key in open_sources if key[0] is record_type and key not in reviews}
-        for record_id, evidence in derive_evidence(session, record_type, ids).items():
-            derived[(record_type, record_id)] = evidence
+        for record_id, found_evidence in derive_evidence(session, record_type, ids).items():
+            derived[(record_type, record_id)] = found_evidence
     refused: dict[_RecordKey, dict[str, Any]] = {}
     for key in open_sources:
         review = reviews.get(key)
-        basis = review.evidence_basis if review else derived.get(key, Evidence(EvidenceBasis.none)).basis
+        if evidence is not None and key in evidence:
+            basis = evidence[key].basis
+        else:
+            basis = review.evidence_basis if review else derived.get(key, Evidence(EvidenceBasis.none)).basis
         entry = unapprovable_entry(key[0], refs.get(key), basis, ())
         entry["required_sources"] = described[key]
         refused[key] = entry
@@ -1249,15 +1292,20 @@ def split_sources_unapproved_targets(
 
 
 def split_unapprovable_targets(
-    session: Session, targets: Iterable[RecordRef]
+    session: Session,
+    targets: Iterable[RecordRef],
+    *,
+    recheck: bool = True,
+    evidence_out: Optional[dict[_RecordKey, Evidence]] = None,
 ) -> tuple[list[RecordRef], list[dict[str, Any]]]:
     """Split ``targets`` into ``(approvable, skipped)`` by evidence basis and gaps, for a submission approval.
 
-    The basis and gaps of every product target are derived again; a review row whose stored value differs is
-    stamped, a changed basis with its ``basis_change`` event. ``skipped`` are the product targets whose basis is
+    The basis and gaps of every product target are derived again; with ``recheck`` a review row whose stored
+    value differs is stamped, a changed basis with its ``basis_change`` event. Without it nothing is written and
+    the derived value alone is judged. ``skipped`` are the product targets whose basis is
     not approvable or that have a gap and are not approved already, each as
     ``{record_type, record_ref, evidence_basis, evidence_gaps}`` (public refs only). A target of any other record
-    type is approvable. Order is preserved.
+    type is approvable. Order is preserved. ``evidence_out`` receives the derived evidence of every product target.
     """
     targets = list(targets)
     products: dict[SubmissionRecordType, set[int]] = {}
@@ -1266,11 +1314,14 @@ def split_unapprovable_targets(
             products.setdefault(target.record_type, set()).add(target.record_id)
     if not products:
         return targets, []
-    recheck_records(session, products)
+    if recheck:
+        recheck_records(session, products)
     evidence: dict[_RecordKey, Evidence] = {}
     for record_type, ids in products.items():
         for record_id, derived in derive_evidence(session, record_type, ids).items():
             evidence[(record_type, record_id)] = derived
+    if evidence_out is not None:
+        evidence_out.update(evidence)
     # An approved record keeps its approval whatever it lacks; the approval only leaves it as it is.
     held = approved_among(
         session, [(t.record_type, t.record_id) for t in targets if t.record_type in PRODUCT_RECORD_TYPES]
@@ -1451,6 +1502,7 @@ def set_record_review_status(
     chains: Optional[ReviewChains] = None,
     reviews_locked: bool = False,
     sources_checked: bool = False,
+    submission_audit_event_id: Optional[int] = None,
 ) -> RecordReview:
     """Curator/admin-gated transition of one record's review status.
 
@@ -1476,7 +1528,8 @@ def set_record_review_status(
     approved records it replaces; ``chains`` says the caller holds those locks
     for its whole batch and deprecates afterwards. A product record is refused approval unless every
     source it rests on is approved at that moment (``required_sources_not_approved``, 409); ``sources_checked`` says the caller judged
-    that for its whole batch. Other
+    that for its whole batch. ``submission_audit_event_id`` names the submission approval
+    that makes the change; it is set on the ``created`` and ``status_change`` events written here. Other
     transitions are allowed for the creator if they meet the role check --
     self-deprecation and self-reopening are different trust problems than
     self-approval and are not blocked here.
@@ -1509,6 +1562,7 @@ def set_record_review_status(
                 from_status=None,
                 to_status=RecordReviewStatus.not_reviewed,
                 actor_user_id=None,
+                submission_audit_event_id=submission_audit_event_id,
             )
 
     own_chains: Optional[ReviewChains] = None
@@ -1595,6 +1649,7 @@ def set_record_review_status(
             to_status=status,
             actor_user_id=actor.id,
             reason=note,
+            submission_audit_event_id=submission_audit_event_id,
         )
     if own_chains is not None and previous_status is not RecordReviewStatus.approved:
         _deprecate_replaced(session, [(record_type, record_id)], own_chains, actor)
@@ -1687,6 +1742,29 @@ def latest_checks(session: Session, keys: Iterable[_RecordKey]) -> dict[_RecordK
     return {(row.record_type, row.record_id): (row.actor_user_id, row.created_at) for row in rows}
 
 
+def approval_order(
+    keys: Sequence[_RecordKey],
+    depth: Mapping[_RecordKey, int],
+    chains: ReviewChains,
+    judged_alone: Collection[_RecordKey] = frozenset(),
+) -> list[int]:
+    """The indexes of ``keys`` in the order a bulk approval approves them.
+
+    A key judged alone goes first, so its refusal is raised before anything is written. A source is approved before
+    the record resting on it (``depth``); a record before another on one chain is approved first, so the later one
+    replaces it. Keys that tie keep their order.
+    """
+    return sorted(
+        range(len(keys)),
+        key=lambda index: (
+            keys[index] not in judged_alone,
+            depth[keys[index]],
+            len(chains.predecessors(keys[index])),
+            len(chains.replaced.get(keys[index], [])),
+        ),
+    )
+
+
 def bulk_set_record_review_status(
     session: Session,
     *,
@@ -1696,6 +1774,7 @@ def bulk_set_record_review_status(
     submission_id: Optional[int] = None,
     note: Optional[str] = None,
     refused_out: Optional[list[dict[str, Any]]] = None,
+    submission_audit_event_id: Optional[int] = None,
 ) -> list[RecordReview]:
     """Apply :func:`set_record_review_status` across many records.
 
@@ -1711,6 +1790,8 @@ def bulk_set_record_review_status(
     appended to ``refused_out`` (see :func:`split_sources_unapproved_targets`), and the call raises
     ``required_sources_not_approved`` instead, when ``refused_out`` is not given.
     The rows returned are those of the targets that were not refused, in the order of ``targets``.
+    ``submission_audit_event_id`` names the submission approval that makes the change; it is set on every
+    ``created`` and ``status_change`` event the call writes, deprecations of replaced records included.
     """
     targets = list(targets)
     keys = [(target.record_type, target.record_id) for target in targets]
@@ -1741,18 +1822,7 @@ def bulk_set_record_review_status(
         keys = [(target.record_type, target.record_id) for target in targets]
         depth, _blocked = dependency_depth(session, keys, found)
         already_approved = approved_among(session, keys)
-        # A target judged alone goes first, so its refusal is raised before anything is written. A source is
-        # approved before the record resting on it; a record before another on one chain is approved first, so the
-        # later one replaces it.
-        order = sorted(
-            range(len(targets)),
-            key=lambda index: (
-                keys[index] not in judged_alone,
-                depth[keys[index]],
-                len(chains.predecessors(keys[index])),
-                len(chains.replaced.get(keys[index], [])),
-            ),
-        )
+        order = approval_order(keys, depth, chains, judged_alone)
     else:
         lock_reviews(session, keys)
         order = list(range(len(targets)))
@@ -1774,9 +1844,16 @@ def bulk_set_record_review_status(
             chains=chains,
             reviews_locked=True,
             sources_checked=(target.record_type, target.record_id) not in judged_alone,
+            submission_audit_event_id=submission_audit_event_id,
         )
     if chains is not None:
-        _deprecate_replaced(session, [key for key in keys if key not in already_approved], chains, actor)
+        _deprecate_replaced(
+            session,
+            [key for key in keys if key not in already_approved],
+            chains,
+            actor,
+            submission_audit_event_id=submission_audit_event_id,
+        )
     return [out[index] for index in range(len(targets))]
 
 

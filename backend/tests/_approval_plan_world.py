@@ -176,3 +176,13 @@ def entries(session: Session, keys) -> list[dict[str, str]]:
     keys = list(keys)
     refs = resolve_record_public_refs(session, keys)
     return [{"record_type": k[0].value, "record_ref": refs[k]} for k in keys]
+
+
+#: The keys a ``curator_approved`` event records about the act itself.
+ACT_KEYS = ("scope", "approved_records", "refused_records")
+
+
+def without_act_keys(details: dict | None) -> dict | None:
+    """The ``details_json`` of a ``curator_approved`` event without the keys that describe the act, ``None`` when empty."""
+    rest = {key: value for key, value in (details or {}).items() if key not in ACT_KEYS}
+    return rest or None
