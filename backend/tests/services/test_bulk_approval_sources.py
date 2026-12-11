@@ -62,6 +62,26 @@ def test_source_and_product_in_one_call_either_order(db_session, _api_curator_us
     assert approval_order(db_session, targets) == [(T.calculation, freq), (T.thermo, thermo.id)]
 
 
+def test_keep_order_with_a_source_after_its_record_raises_and_writes_nothing(db_session, _api_curator_user) -> None:
+    thermo, freq = _thermo_with_open_freq(db_session)
+
+    with pytest.raises(RuntimeError, match="keep_order"):
+        _bulk(db_session, _api_curator_user, [(T.thermo, thermo.id), (T.calculation, freq)], keep_order=True)
+
+    assert review_status(db_session, T.thermo, thermo.id) in (None, "not_reviewed")
+    assert review_status(db_session, T.calculation, freq) in (None, "not_reviewed")
+
+
+def test_keep_order_with_the_source_first_is_approved_in_that_order(db_session, _api_curator_user) -> None:
+    thermo, freq = _thermo_with_open_freq(db_session)
+
+    rows = _bulk(db_session, _api_curator_user, [(T.calculation, freq), (T.thermo, thermo.id)], keep_order=True)
+
+    assert [r.record_id for r in rows] == [freq, thermo.id]
+    assert review_status(db_session, T.thermo, thermo.id) == "approved"
+    assert review_status(db_session, T.calculation, freq) == "approved"
+
+
 def test_outside_unapproved_source_refused_rest_goes_through(db_session, _api_curator_user) -> None:
     refused, freq = _thermo_with_open_freq(db_session)
     clean = make_thermo_scalar(db_session, species_entry=entry(db_session))

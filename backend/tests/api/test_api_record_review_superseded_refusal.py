@@ -23,6 +23,7 @@ from app.db.models.submission import SubmissionAuditEvent
 from app.services.record_review import ensure_record_review, set_record_review_status
 from app.services.scientific_record_supersession import supersede_scientific_record
 from app.services.submission import create_submission, link_record
+from tests._approval_plan_world import without_act_keys
 from tests._approval_sample import check_required_records
 
 
@@ -142,7 +143,7 @@ def test_submission_approval_skips_a_superseded_member_and_stays_approvable(
             SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
         )
     )
-    assert event.details_json == {
+    assert without_act_keys(event.details_json) == {
         "skipped_superseded_records": [
             {"record_type": "network", "record_ref": old.public_ref, "superseded_by_ref": new.public_ref}
         ]

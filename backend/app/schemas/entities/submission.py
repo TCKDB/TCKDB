@@ -203,6 +203,54 @@ class SubmissionApproveRead(SubmissionRead):
     calculations_left_in_place: list[SubmissionLeftCalculationRead] = Field(default_factory=list)
 
 
+class SubmissionPlannedRecordRead(BaseModel):
+    """A linked record named by public ref and type."""
+
+    record_type: SubmissionRecordType
+    record_ref: str | None = None
+
+
+class SubmissionSupersededRecordRead(SubmissionPlannedRecordRead):
+    """A linked record that a later approved record replaces, and that approval leaves as it is."""
+
+    superseded_by_ref: str | None = None
+
+
+class SubmissionBlockingRecordRead(SubmissionPlannedRecordRead):
+    """A record whose review status cannot move to ``target_status``, which blocks the approval."""
+
+    review_status: RecordReviewStatus
+    target_status: RecordReviewStatus
+
+
+class SubmissionApprovalPlanRead(BaseModel):
+    """What approving a submission would do now, read without changing anything.
+
+    ``would_approve`` are the records whose status would change to ``approved``, in the order they are approved
+    (a source before the record resting on it); ``already_approved`` are linked records that already are.
+    ``would_refuse`` are the product records the approval leaves as they are, each with its ``reason``;
+    ``skipped_superseded_records`` those a later approved record replaces. ``would_deprecate`` are the records of a
+    superseded submission the approval deprecates; ``skipped_in_use_records``, ``superseded_records_kept`` and
+    ``calculations_left_in_place`` those it leaves as they are. ``blocking_records`` are the records whose review
+    status does not allow the move. ``refusal_code`` is the code the approval would be refused with, or ``None``.
+    Records are named by public ref only.
+    """
+
+    submission_ref: str
+    refusal_code: Literal[
+        "submission_approval_blocked", "submission_has_no_approvable_record", "submission_review_incomplete"
+    ] | None = None
+    would_approve: list[SubmissionPlannedRecordRead] = Field(default_factory=list)
+    already_approved: list[SubmissionPlannedRecordRead] = Field(default_factory=list)
+    would_refuse: list[SubmissionUnapprovedRecordRead] = Field(default_factory=list)
+    skipped_superseded_records: list[SubmissionSupersededRecordRead] = Field(default_factory=list)
+    would_deprecate: list[SubmissionPlannedRecordRead] = Field(default_factory=list)
+    skipped_in_use_records: list[SubmissionSkippedRecordRead] = Field(default_factory=list)
+    superseded_records_kept: list[SubmissionKeptRecordRead] = Field(default_factory=list)
+    calculations_left_in_place: list[SubmissionLeftCalculationRead] = Field(default_factory=list)
+    blocking_records: list[SubmissionBlockingRecordRead] = Field(default_factory=list)
+
+
 class SubmissionRejectRead(SubmissionRead):
     """A rejected submission, with the linked records the rejection did not touch.
 

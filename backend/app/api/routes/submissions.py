@@ -7,7 +7,8 @@ underlying scientific workflows with submission/audit/link writes. This
 module only exposes:
 
 * read access (``GET /mine``, ``GET /for-review``, ``GET /{id}``,
-  ``GET /{id}/audit-events``, ``GET /{id}/record-links``), and
+  ``GET /{id}/audit-events``, ``GET /{id}/record-links``,
+  ``GET /{id}/approval-plan``), and
 * curator actions (``POST /{id}/approve``, ``POST /{id}/reject``,
   ``POST /{submission_ref}/supersede``).
 
@@ -47,6 +48,7 @@ from app.schemas.entities.submission import (
     RightsAttestationRead,
     SubmissionAIReviewFindingCounts,
     SubmissionAIReviewSummaryRead,
+    SubmissionApprovalPlanRead,
     SubmissionApprovalSampleRead,
     SubmissionApprovalSampleRequiredRecordRead,
     SubmissionApproveRead,
@@ -84,9 +86,11 @@ from app.services.submission import (
     list_my_submissions,
     list_record_links,
     list_submissions_for_review,
+    plan_submission_approval,
     product_records_awaiting_approval,
     record_link_review_states,
     reject_submission,
+    require_approvable_state,
     resolve_submission_ref,
     supersede_submission,
 )
@@ -429,6 +433,41 @@ def read_approval_sample(
     """
     submission = get_submission(session, submission_id)
     return _approval_sample_read(stored_sample(session, submission) or approval_sample(session, submission))
+
+
+@router.get(
+    "/{submission_id}/approval-plan",
+    response_model=SubmissionApprovalPlanRead,
+)
+def read_approval_plan(
+    submission_id: int,
+    session: Session = Depends(get_db),
+    _actor: AppUser = Depends(require_curator_or_admin),
+) -> SubmissionApprovalPlanRead:
+    """Curator/admin: what approving this submission would do now. Writes nothing and takes no lock.
+
+    Records are named by public ref. The plan is the one ``POST /{submission_id}/approve`` carries out, judged on the
+    records as they stand: a stored evidence basis that is out of date is derived again and not replaced, and the
+    refusal ``approved_record_basis_lost`` is not predicted. Records an approved record replaces through a
+    supersession edge are deprecated by the approval but are not listed in ``would_deprecate``. A submission that
+    is not in a state it can be approved from is refused as the approval refuses it.
+    """
+    submission = get_submission(session, submission_id)
+    require_approvable_state(submission)
+    plan = plan_submission_approval(session, submission)
+    return SubmissionApprovalPlanRead(
+        submission_ref=plan.submission_ref,
+        refusal_code=plan.refusal_code,
+        would_approve=plan.entries(plan.would_approve),
+        already_approved=plan.entries(plan.already_approved),
+        would_refuse=plan.would_refuse,
+        skipped_superseded_records=plan.skipped_superseded,
+        would_deprecate=plan.entries(plan.would_deprecate),
+        skipped_in_use_records=plan.skipped_in_use,
+        superseded_records_kept=plan.kept,
+        calculations_left_in_place=plan.left,
+        blocking_records=plan.blocking,
+    )
 
 
 # ---------------------------------------------------------------------------

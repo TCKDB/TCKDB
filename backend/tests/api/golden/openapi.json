@@ -73346,6 +73346,99 @@
         "title": "SubmissionActorKind",
         "type": "string"
       },
+      "SubmissionApprovalPlanRead": {
+        "description": "What approving a submission would do now, read without changing anything.\n\n``would_approve`` are the records whose status would change to ``approved``, in the order they are approved\n(a source before the record resting on it); ``already_approved`` are linked records that already are.\n``would_refuse`` are the product records the approval leaves as they are, each with its ``reason``;\n``skipped_superseded_records`` those a later approved record replaces. ``would_deprecate`` are the records of a\nsuperseded submission the approval deprecates; ``skipped_in_use_records``, ``superseded_records_kept`` and\n``calculations_left_in_place`` those it leaves as they are. ``blocking_records`` are the records whose review\nstatus does not allow the move. ``refusal_code`` is the code the approval would be refused with, or ``None``.\nRecords are named by public ref only.",
+        "properties": {
+          "already_approved": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionPlannedRecordRead"
+            },
+            "title": "Already Approved",
+            "type": "array"
+          },
+          "blocking_records": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionBlockingRecordRead"
+            },
+            "title": "Blocking Records",
+            "type": "array"
+          },
+          "calculations_left_in_place": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionLeftCalculationRead"
+            },
+            "title": "Calculations Left In Place",
+            "type": "array"
+          },
+          "refusal_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "submission_approval_blocked",
+                  "submission_has_no_approvable_record",
+                  "submission_review_incomplete"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refusal Code"
+          },
+          "skipped_in_use_records": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionSkippedRecordRead"
+            },
+            "title": "Skipped In Use Records",
+            "type": "array"
+          },
+          "skipped_superseded_records": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionSupersededRecordRead"
+            },
+            "title": "Skipped Superseded Records",
+            "type": "array"
+          },
+          "submission_ref": {
+            "title": "Submission Ref",
+            "type": "string"
+          },
+          "superseded_records_kept": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionKeptRecordRead"
+            },
+            "title": "Superseded Records Kept",
+            "type": "array"
+          },
+          "would_approve": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionPlannedRecordRead"
+            },
+            "title": "Would Approve",
+            "type": "array"
+          },
+          "would_deprecate": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionPlannedRecordRead"
+            },
+            "title": "Would Deprecate",
+            "type": "array"
+          },
+          "would_refuse": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionUnapprovedRecordRead"
+            },
+            "title": "Would Refuse",
+            "type": "array"
+          }
+        },
+        "required": [
+          "submission_ref"
+        ],
+        "title": "SubmissionApprovalPlanRead",
+        "type": "object"
+      },
       "SubmissionApprovalSampleRead": {
         "additionalProperties": false,
         "description": "The records a whole-submission approval requires checked, and the rule and seed that chose them.\n\n``recorded`` is false whenever no sample is stored: the submission is not yet approved, or it was approved before\nsamples were stored. The sample is then computed from the records as they stand. Once an approval has stored its\nsample, the stored rows are read back and ``recorded`` is true. ``sample_size`` is how many unflagged records were\nsampled; it is 0 under ``full_review``, where no sample is drawn and every record is required.",
@@ -73881,6 +73974,38 @@
         "title": "SubmissionAuditEventRead",
         "type": "object"
       },
+      "SubmissionBlockingRecordRead": {
+        "description": "A record whose review status cannot move to ``target_status``, which blocks the approval.",
+        "properties": {
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          },
+          "target_status": {
+            "$ref": "#/components/schemas/RecordReviewStatus"
+          }
+        },
+        "required": [
+          "record_type",
+          "review_status",
+          "target_status"
+        ],
+        "title": "SubmissionBlockingRecordRead",
+        "type": "object"
+      },
       "SubmissionDetailRead": {
         "description": "One submission, with its linked records that await approval.\n\n``records_awaiting_approval`` lists each linked statmech, thermo, kinetics,\ntransport or network solve record of an approved submission whose review\nstatus is ``not_reviewed`` or ``under_review``, with its evidence basis.\nOne at ``calculations_with_outputs`` can be approved on its own; any other\nmust first be backed by calculations with output files for every required\nrole.",
         "properties": {
@@ -74404,6 +74529,30 @@
           "task_count"
         ],
         "title": "SubmissionMachineReviewStateRead",
+        "type": "object"
+      },
+      "SubmissionPlannedRecordRead": {
+        "description": "A linked record named by public ref and type.",
+        "properties": {
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          }
+        },
+        "required": [
+          "record_type"
+        ],
+        "title": "SubmissionPlannedRecordRead",
         "type": "object"
       },
       "SubmissionPrecheckLabel": {
@@ -75343,6 +75492,41 @@
         "title": "SubmissionSupersedeRequest",
         "type": "object",
         "x-tckdb-example-requires": "two submissions of the caller's own: the one whose public ref is in the path, and a newer one created declaring that it supersedes it, whose public ref (public_ref on a submission read) replaces this one"
+      },
+      "SubmissionSupersededRecordRead": {
+        "description": "A linked record that a later approved record replaces, and that approval leaves as it is.",
+        "properties": {
+          "record_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Ref"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/SubmissionRecordType"
+          },
+          "superseded_by_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded By Ref"
+          }
+        },
+        "required": [
+          "record_type"
+        ],
+        "title": "SubmissionSupersededRecordRead",
+        "type": "object"
       },
       "SubmissionUnapprovedRecordRead": {
         "description": "A linked record an approval left as it was, named by public ref.\n\n``evidence_basis`` says how far deposited calculations back the record;\nonly ``calculations_with_outputs`` can be approved. ``evidence_gaps`` names\nthe fields the record leaves unstated that approval needs; ``reason`` is\n``evidence_gaps_open`` when the record is backed and has one, and\n``required_sources_not_approved`` when a source it rests on is neither\napproved nor approved by this approval: ``required_sources`` names each.\n``superseded_record_refs`` names the approved records of a superseded\nsubmission this record would have replaced. They stay approved until it is.",
@@ -135797,6 +135981,81 @@
           }
         },
         "summary": "Read Ai Review Summary",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/v1/submissions/{submission_id}/approval-plan": {
+      "get": {
+        "description": "Curator/admin: what approving this submission would do now. Writes nothing and takes no lock.\n\nRecords are named by public ref. The plan is the one ``POST /{submission_id}/approve`` carries out, judged on the\nrecords as they stand: a stored evidence basis that is out of date is derived again and not replaced, and the\nrefusal ``approved_record_basis_lost`` is not predicted. Records an approved record replaces through a\nsupersession edge are deprecated by the approval but are not listed in ``would_deprecate``. A submission that\nis not in a state it can be approved from is refused as the approval refuses it.",
+        "operationId": "read_approval_plan_api_v1_submissions__submission_id__approval_plan_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "title": "Submission Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tckdb_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tckdb Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionApprovalPlanRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error. A query key that is not one of this operation's parameters is refused with code `unknown_query_parameter`."
+          }
+        },
+        "summary": "Read Approval Plan",
         "tags": [
           "submissions"
         ]

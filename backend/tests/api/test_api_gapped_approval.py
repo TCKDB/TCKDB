@@ -20,6 +20,7 @@ from app.db.models.submission import SubmissionAuditEvent
 from app.services.artifact_persistence import persist_artifact_batch
 from app.services.record_review import ensure_record_review, get_record_review
 from app.services.submission import create_submission, link_record
+from tests._approval_plan_world import without_act_keys
 from tests._approval_sample import check_required_records
 from tests.api.test_api_reference_approval import _log, _queue, _stub_store  # noqa: F401
 from tests.services.scientific_read._backing import approve_required_sources, back_with_outputs
@@ -195,7 +196,7 @@ def test_submission_approval_skips_a_gapped_record(
             SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
         )
     )
-    assert event.details_json == {"skipped_unapprovable_records": skipped}
+    assert without_act_keys(event.details_json) == {"skipped_unapprovable_records": skipped}
 
 
 def test_a_submission_of_only_gapped_records_is_refused(

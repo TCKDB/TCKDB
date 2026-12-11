@@ -9,6 +9,7 @@ from app.db.models.submission import SubmissionAuditEvent
 from app.services.record_refs import resolve_record_public_refs
 from app.services.record_review import ensure_record_review
 from app.services.submission import create_submission, link_record
+from tests._approval_plan_world import without_act_keys
 from tests._approval_sample import check_required_records
 from tests._approval_sources_world import (
     T,
@@ -136,7 +137,7 @@ def test_kinetics_with_outside_source_skipped_and_submission_approved(
             SubmissionAuditEvent.event_kind == SubmissionAuditEventKind.curator_approved,
         )
     )
-    assert event.details_json == {"skipped_unapprovable_records": skipped}
+    assert without_act_keys(event.details_json) == {"skipped_unapprovable_records": skipped}
 
 
 def test_refused_statmech_refuses_citing_thermo_and_names_it(
