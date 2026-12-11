@@ -241,7 +241,8 @@ def _transport_block(
 def _spin_multiplicity(label: str, data, conf, gap: GapReport) -> int:
     """The multiplicity Arkane ran with (``output.py``), else the data file's, else 1.
 
-    A data file that disagrees with ``output.py`` is named in the coverage report.
+    A data file that disagrees with ``output.py``, and a multiplicity stated in neither, are named in the
+    coverage report.
     """
     executed = conf.spin_multiplicity if conf else None
     declared = data.spin_multiplicity if data else None
@@ -250,6 +251,8 @@ def _spin_multiplicity(label: str, data, conf, gap: GapReport) -> int:
             f"{label}: the data file gives spinMultiplicity = {declared}, output.py gives {executed}; "
             f"{executed} used"
         )
+    if not (executed or declared):
+        gap.followups.append(f"{label}: no spin multiplicity in output.py or the data file; 1 assumed")
     return executed or declared or 1
 
 
