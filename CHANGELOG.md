@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a solve read no longer times out on tables the planner believes are empty (Unreleased)
+
+- `GET /scientific/network-solves/{ref}` and `/search` under `profile=curated` could be cancelled by `statement_timeout` (503 `query_timeout`) when the planner held no statistics for `calculation` and `record_review`, as on a freshly written table. The state-energy sources, the single-slot state-energy source and a channel treatment's cited rate each joined their record to `record_review` inside the join condition, so the planner built the whole visible-record set before joining; the cost grew with the square of the table. They now read the rows by id and judge the evidence rule on those ids, so the cost follows the solve, not the table. With every table believed to hold one row and 2,000 extra calculations, the state-energy source read took over 3 s (cancelled) and now takes about 2 ms; the answers are unchanged.
+- The same read issues two more statements for a solve with state energies. No schema change, no migration and no new environment variable.
+- Tests: statement-count ceilings for a solve detail and per search record, a read under zero-row statistics, and a test harness that rolls a failed read back to its own savepoint so one cancelled statement no longer turns the rest of a test's requests into 500s.
+
 ## Backend: species search names the records of a section by public ref (Unreleased)
 
 - `GET /scientific/species/search` with `include=thermo`, `statmech`, `transport`, `conformers` or `all` returned `thermo_summary`, `statmech_summary`, `transport_summary` and `conformers_summary` as `{"ids": [<integer primary keys>]}`, which the internal-id filter did not strip. They are now `{"refs": [<public refs>]}`, ordered oldest first, under the same review floor and reference-tier rules. The response schema `SpeciesEntrySectionIds` is `SpeciesEntrySectionRefs`. A new sweep test calls every scientific read and fails if any key named `id`, `ids` or ending `_id` / `_ids` holds an integer without `include=internal_ids`.
