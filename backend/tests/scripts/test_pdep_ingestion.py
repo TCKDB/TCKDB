@@ -518,6 +518,133 @@ def test_fixture_artifacts_resolve_local_log_paths() -> None:
     assert sp_calc["artifacts"][0]["filename"] == "sp.out"
 
 
+def test_arkane_joules_per_mole_convert_back_to_the_hartree_in_the_log() -> None:
+    # Arkane writes J/mol with RMG-Py's E_h (4.35974434e-18 J) and N_A (6.02214179e23): the cN2H2 value of the
+    # N2H3 run is its Molpro CCSD(T)-F12a energy times that product.
+    from scripts.pdep_ingestion.units import HARTREE_TO_KJ_MOL, j_mol_to_hartree
+
+    assert j_mol_to_hartree(-290175359.6085845) == pytest.approx(-110.521948300355, abs=1e-8)
+    from app.chemistry.units import HARTREE_TO_KJ_MOL as APP_HARTREE_TO_KJ_MOL
+
+    assert HARTREE_TO_KJ_MOL == pytest.approx(APP_HARTREE_TO_KJ_MOL, rel=1e-12)
+
+
+def _fixture_copy(tmp_path: Path) -> Path:
+    import shutil
+
+    run = tmp_path / "run"
+    shutil.copytree(FIXTURE_DIR, run)
+    return run
+
+
+def test_a_transition_state_takes_its_multiplicity_from_the_executed_conformer_not_a_default(tmp_path) -> None:
+    run = _fixture_copy(tmp_path)
+    _rewrite(run / "Data" / "ts1.py", "spinMultiplicity = 1\n", "")
+    output = (run / "output.py").read_text()
+    head, _, tail = output.partition("label = 'TS1'")
+    (run / "output.py").write_text(head + "label = 'TS1'" + tail.replace("spin_multiplicity = 1,", "spin_multiplicity = 2,", 1))
+    payload, _gap = build_network_pdep_payload(run)
+    assert [ts["multiplicity"] for ts in payload["transition_states"]] == [2]
+
+
+def test_a_species_takes_the_multiplicity_the_run_executed_and_the_disagreeing_data_file_is_named(tmp_path) -> None:
+    run = _fixture_copy(tmp_path)
+    output = (run / "output.py").read_text()
+    head, _, tail = output.partition("label = 'H2'")
+    (run / "output.py").write_text(head + "label = 'H2'" + tail.replace("spin_multiplicity = 1,", "spin_multiplicity = 3,", 1))
+    payload, gap = build_network_pdep_payload(run)
+    h2 = next(s for s in payload["species"] if s["key"] == "H2")
+    assert h2["species_entry"]["multiplicity"] == 3
+    assert any("H2" in item and "spinMultiplicity" in item and "3" in item for item in gap.followups)
+
+
+def test_a_multiplicity_stated_nowhere_is_assumed_and_named(tmp_path) -> None:
+    run = _fixture_copy(tmp_path)
+    _rewrite(run / "Data" / "H2.py", "spinMultiplicity = 1\n", "")
+    output = (run / "output.py").read_text()
+    head, _, tail = output.partition("label = 'H2'")
+    (run / "output.py").write_text(head + "label = 'H2'" + tail.replace("spin_multiplicity = 1,", "", 1))
+    payload, gap = build_network_pdep_payload(run)
+    h2 = next(s for s in payload["species"] if s["key"] == "H2")
+    assert h2["species_entry"]["multiplicity"] == 1
+    assert any(item.startswith("H2:") and "multiplicity" in item and "assumed" in item for item in gap.followups)
+
+
+@pytest.mark.parametrize(
+    "embedded",
+    [
+        "/home/user/N2H3_PES/data_CCSDT_F12_Aug/N2H3/sp.out",
+        "/home/user/N2H3_PES/Data-CCSDT/N2H3/sp.out",
+    ],
+)
+def test_a_log_path_under_a_named_data_directory_is_rooted_at_the_run_data_directory(tmp_path, embedded) -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import resolve_log_path
+
+    (tmp_path / "Data" / "N2H3").mkdir(parents=True)
+    log = tmp_path / "Data" / "N2H3" / "sp.out"
+    log.write_text("molpro")
+    assert resolve_log_path(embedded, tmp_path) == log.resolve()
+
+
+def test_a_log_path_without_any_data_directory_still_falls_back_to_the_file_name(tmp_path) -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import resolve_log_path
+
+    (tmp_path / "Data").mkdir()
+    assert resolve_log_path("/home/user/run/N2H3/sp.out", tmp_path) == (tmp_path / "Data" / "sp.out").resolve()
+
+
+def test_a_named_data_directory_cannot_lead_out_of_the_run_data_directory(tmp_path) -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import resolve_log_path
+
+    (tmp_path / "Data").mkdir()
+    with pytest.raises(ValueError, match="escapes the run data directory"):
+        resolve_log_path("/home/user/data_run/../../../etc/passwd", tmp_path)
+
+
+def test_the_innermost_data_directory_roots_the_path_whatever_its_spelling(tmp_path) -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import resolve_log_path
+
+    (tmp_path / "Data" / "N2H3").mkdir(parents=True)
+    log = tmp_path / "Data" / "N2H3" / "sp.out"
+    log.write_text("molpro")
+    assert resolve_log_path("/home/user/data/PES/data_CCSDT/N2H3/sp.out", tmp_path) == log.resolve()
+    assert resolve_log_path("/home/user/data_CCSDT/PES/Data/N2H3/sp.out", tmp_path) == log.resolve()
+
+
+def test_a_tail_that_is_absolute_cannot_replace_the_run_data_directory(tmp_path) -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import resolve_log_path
+
+    (tmp_path / "Data").mkdir()
+    with pytest.raises(ValueError, match="escapes the run data directory"):
+        resolve_log_path("/home/user/data_t//etc/passwd", tmp_path)
+
+
+def test_a_symlink_inside_the_data_directory_cannot_lead_out_of_it(tmp_path) -> None:
+    from scripts.pdep_ingestion.arkane_pdep_parser import resolve_log_path
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "sp.out").write_text("not part of the run")
+    (tmp_path / "Data").mkdir()
+    (tmp_path / "Data" / "N2H3").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="escapes the run data directory"):
+        resolve_log_path("/home/user/PES/data_t/N2H3/sp.out", tmp_path)
+
+
+def test_logs_named_by_a_data_directory_with_a_suffix_are_attached_to_every_calculation(tmp_path) -> None:
+    import shutil
+
+    run = tmp_path / "run"
+    shutil.copytree(FIXTURE_DIR, run)
+    for data_file in (run / "Data").glob("*.py"):
+        data_file.write_text(data_file.read_text().replace("/Data/", "/data_Level_X/"))
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    n2h4 = next(s for s in payload["species"] if s["key"] == "N2H4")
+    sp_calc = next(c for c in n2h4["calculations"] if c["type"] == "sp")
+    assert [a["kind"] for a in sp_calc["artifacts"]] == ["output_log"]
+    assert sp_calc["artifacts"][0]["filename"] == "sp.out"
+
+
 # ---------------------------------------------------------------------------
 # Full pipeline: parse -> persist -> read back
 # ---------------------------------------------------------------------------
@@ -928,6 +1055,32 @@ def test_hydrogen_atom_is_sent_as_its_single_point_not_a_fabricated_opt(tmp_path
     from app.schemas.workflows.network_pdep_upload import NetworkSpeciesIn
 
     NetworkSpeciesIn.model_validate(atom)
+
+
+def test_an_atom_whose_energy_is_a_number_is_sent_with_the_single_point_log_its_geometry_names(tmp_path) -> None:
+    run = _run_with_hydrogen_atom(tmp_path)
+    (run / "Data" / "H").mkdir()
+    (run / "Data" / "H" / "sp.out").write_text("molpro single point of H\n")
+    (run / "Data" / "H.py").write_text(
+        "bonds = {}\n\nexternalSymmetry = 1\n\nspinMultiplicity = 2\n\nopticalIsomers = 1\n\n"
+        "energy = -0.4999\n\ngeometry = Log('/home/author/PES/Data/H/sp.out')\n\n"
+        "frequencies = Log('/home/author/PES/Data/H/sp.out')\n"
+    )
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    atom = next(s for s in payload["species"] if s["key"] == "H")
+    (artifact,) = atom["conformers"][0]["calculation"]["artifacts"]
+    assert (artifact["kind"], artifact["filename"]) == ("output_log", "sp.out")
+
+    # A molecule with no energy log is not given its geometry log in its place.
+    (run / "Data" / "H2").mkdir()
+    (run / "Data" / "H2" / "freq.out").write_text("gaussian freq of H2\n")
+    (run / "Data" / "H2.py").write_text(
+        (run / "Data" / "H2.py").read_text().replace("energy = Log(", "energy = 0.0  # Log(")
+    )
+    payload, _gap = build_network_pdep_payload(run, include_artifacts=True)
+    h2 = next(s for s in payload["species"] if s["key"] == "H2")
+    sp_calc = next(c for c in h2["calculations"] if c["type"] == "sp")
+    assert not sp_calc.get("artifacts")
 
 
 def test_atom_without_an_energy_is_skipped_not_given_a_fabricated_opt(tmp_path) -> None:

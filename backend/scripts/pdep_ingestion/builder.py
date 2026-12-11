@@ -29,7 +29,8 @@ The three parser gotchas are handled here (see ``units.py``):
    ``input.py``); ``chem.inp`` prints the same domain in *atm*. We read
    ``output.py`` and take bar directly -- no atm->bar conversion is applied,
    and the Chebyshev coefficients are unit-invariant under that relabelling.
-3. ``Log(...)`` paths re-rooted at ``<run_dir>/Data`` (``resolve_log_path``).
+3. ``Log(...)`` paths re-rooted at ``<run_dir>/Data`` (``resolve_log_path``), also when the author's directory is
+   named ``data_<tag>``.
 """
 
 from __future__ import annotations
@@ -235,6 +236,24 @@ def _transport_block(
         block["note"] = " ".join(note)
     gap.transport_declared.append(label)
     return block
+
+
+def _spin_multiplicity(label: str, data, conf, gap: GapReport) -> int:
+    """The multiplicity Arkane ran with (``output.py``), else the data file's, else 1.
+
+    A data file that disagrees with ``output.py``, and a multiplicity stated in neither, are named in the
+    coverage report.
+    """
+    executed = conf.spin_multiplicity if conf else None
+    declared = data.spin_multiplicity if data else None
+    if executed and declared and executed != declared:
+        gap.followups.append(
+            f"{label}: the data file gives spinMultiplicity = {declared}, output.py gives {executed}; "
+            f"{executed} used"
+        )
+    if not (executed or declared):
+        gap.followups.append(f"{label}: no spin multiplicity in output.py or the data file; 1 assumed")
+    return executed or declared or 1
 
 
 def _software_release(token: str | None) -> dict | None:
@@ -660,11 +679,7 @@ def build_network_pdep_payload(
             )
             continue
 
-        mult = (
-            (data.spin_multiplicity if data else None)
-            or (conf.spin_multiplicity if conf else None)
-            or 1
-        )
+        mult = _spin_multiplicity(label, data, conf, gap)
         geom_key = f"{label}_geom"
         opt_key = f"{label}_opt"
 
@@ -725,8 +740,13 @@ def build_network_pdep_payload(
                     info.electronic_energy_j_mol
                 ),
             }
-            if include_artifacts and data and data.energy_log:
-                art = _artifact(resolve_log_path(data.energy_log, run.run_dir))
+            # An atom's data file may give its energy as a number; its only job is the single point that
+            # the geometry entry names.
+            energy_log = data.energy_log if data else None
+            if data and energy_log is None and atom_count_of_xyz(info.xyz_text) == 1:
+                energy_log = data.geometry_log
+            if include_artifacts and energy_log:
+                art = _artifact(resolve_log_path(energy_log, run.run_dir))
                 if art:
                     sp_calc["artifacts"] = [art]
             if atom_count_of_xyz(info.xyz_text) == 1:
@@ -845,7 +865,7 @@ def build_network_pdep_payload(
             gap.ts_stub_no_geometry.append(ts_label)
             continue
 
-        mult = (data.spin_multiplicity if data else None) or 1
+        mult = _spin_multiplicity(ts_label, data, run.conformers.get(ts_label), gap)
         geom_key = f"{ts_label}_geom"
         primary = {
             "key": f"{ts_label}_opt",
