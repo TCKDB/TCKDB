@@ -999,6 +999,25 @@ def test_include_all_on_a_walled_list_that_adds_a_section_is_recorded(tmp_path):
     assert [e for e in include_all_examples(result) if e["path_template"] == f"{SCI}/species/browse"]
 
 
+def test_include_all_is_compared_with_the_default_answer_when_the_reference_variant_failed(tmp_path):
+    """Kills: comparing include_all with a failed include_reference reply instead of falling back to the default answer."""
+    world = species_page_world()
+    plain = world[("GET", f"{SCI}/species/browse")]
+
+    def answer(params, _body):
+        params = params or {}
+        # Discovery asks with limit 50; only the gallery's include_reference variant asks with limit 5 and no include.
+        if params.get("include_reference") == "true" and "include" not in params and params.get("limit") == 5:
+            return Fail(422, {"code": "include_reference_refused", "detail": "x", "context": {}})
+        return plain
+
+    world[("GET", f"{SCI}/species/browse")] = answer
+    _, _, result = run_stub(world, tmp_path)
+    variants = {e["variant"] for e in result.examples if e["path_template"] == f"{SCI}/species/browse"}
+    assert "include_reference" in variants, "the reference variant should have been asked and recorded as refused"
+    assert "include_all" not in variants
+
+
 def test_include_all_is_not_asked_of_a_list_with_no_rows(tmp_path):
     """Kills: asking include=all of a route whose default answer holds nothing to expand."""
     world = species_page_world()
