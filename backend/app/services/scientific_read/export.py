@@ -101,6 +101,7 @@ from app.services.scientific_read.reference_tier import (
     INCLUDE_WITH,
     count_statuses,
     is_reference_tier,
+    scientific_exists,
     selection_reference_block,
 )
 
@@ -1196,8 +1197,10 @@ def _transport_linearity_witness(
        or bent (see :func:`_calculation_geometry_texts` for which geometry of
        which calculation type counts). Near-linear (undetermined) geometries say
        nothing.
-    2. A statmech record of the same species entry that cites one of those
-       calculations as an ``opt`` or ``freq`` source and states ``is_linear``.
+    2. A scientific statmech record of the same species entry that cites one of
+       those calculations as an ``opt`` or ``freq`` source and states
+       ``is_linear``. A reference-tier statmech is never a witness, under any
+       profile.
 
     Within a source, records that disagree are a *conflict*, returned as such
     and not settled by the next source: a statmech value must not decide a
@@ -1253,7 +1256,9 @@ def _transport_linearity_witness(
             )
         return None, LinearityConflict("calculation_geometry", tuple(sorted(verdicts)))
 
-    # A statmech record is a witness only if it and the calculation that links it to this transport are both shown.
+    # A statmech record is a witness only if it and the calculation that links it to this transport are both shown,
+    # and only if it is scientific: a reference-tier statmech links to this transport through a calculation it
+    # does not rest on, so its geometry says nothing about this transport's.
     stat_query = (
         select(Statmech.public_ref, Statmech.is_linear)
         .select_from(Statmech)
@@ -1272,6 +1277,7 @@ def _transport_linearity_witness(
             TransportSourceCalculation.transport_id == transport_id,
             StatmechSourceCalculation.role.in_(_STATMECH_GEOMETRY_ROLES),
             Statmech.is_linear.is_not(None),
+            scientific_exists(Statmech.id, SubmissionRecordType.statmech),
         )
     )
     stat_rows = session.execute(
