@@ -95,11 +95,12 @@ def _scalar(engine, sql: str, **params):
 def _stopped_world(engine, *, cited: bool = False) -> dict:
     """A network and a never-approved computed solve as the revision before ``e8c4a2f6d1b7`` stored it."""
     # Stands in for the release before the evidence-gaps revision, which wrote this world: the application now reads
-    # ``record_review.evidence_gaps`` and ``gaps_changed_at``, columns only later revisions add, so they are added here
-    # and dropped again below.
+    # ``record_review.evidence_gaps``, ``gaps_changed_at`` and ``record_review_event.submission_audit_event_id``,
+    # columns only later revisions add, so they are added here and dropped again below.
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE record_review ADD COLUMN evidence_gaps text[]"))
         conn.execute(text("ALTER TABLE record_review ADD COLUMN gaps_changed_at timestamp"))
+        conn.execute(text("ALTER TABLE record_review_event ADD COLUMN submission_audit_event_id bigint"))
     with Session(engine) as session, session.begin():
         session.add(AppUser(username=ADMIN, role=AppUserRole.admin))
         actor = AppUser(username="ops-depositor", role=AppUserRole.user)
@@ -137,6 +138,7 @@ def _stopped_world(engine, *, cited: bool = False) -> dict:
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE record_review DROP COLUMN evidence_gaps"))
         conn.execute(text("ALTER TABLE record_review DROP COLUMN gaps_changed_at"))
+        conn.execute(text("ALTER TABLE record_review_event DROP COLUMN submission_audit_event_id"))
         conn.execute(text("SET LOCAL session_replication_role = replica"))
         conn.execute(
             text("UPDATE network_solve SET me_method = 'modified strong collision', software_release_id = NULL")
