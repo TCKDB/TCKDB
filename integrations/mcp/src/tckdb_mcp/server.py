@@ -131,13 +131,13 @@ def dispatch_tool(
     :class:`MCPToolError` for tool errors; the caller (stdio loop or
     test) is responsible for rendering it.
 
-    ``include_reference`` is taken off the arguments here and sent on the query
-    string of every request the tool makes; the result gains a note counting the
+    ``include_reference`` and the reference paging inputs are taken off the arguments here and sent on the
+    query string of every request the tool makes; the result gains a note counting the
     reference-tier records the read left out or listed.
     """
-    arguments, switch = reference_tier.take_switch(name, arguments)
-    routed: Any = client if switch is None else reference_tier.SwitchedClient(client, switch)
-    return reference_tier.annotate(_route_tool(name, arguments, routed, config))
+    arguments, query = reference_tier.take_inputs(name, arguments)
+    routed: Any = reference_tier.SwitchedClient(client, query) if query else client
+    return reference_tier.annotate(_route_tool(name, arguments, routed, config), name)
 
 
 def _route_tool(

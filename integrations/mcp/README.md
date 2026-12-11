@@ -360,6 +360,16 @@ by calculations with output files. Reads leave them out. Every tool except `tckd
   detail tool serves the record under `reference_record` and leaves `record` null.
 - **By-ref read of a reference-tier record:** answered with the server's code `record_is_reference_tier`, its message
   and a hint to repeat the call with `include_reference`. It is not a crash.
+- **Paging the reference list:** the tools over a route with a reference list (`tckdb_search_species`,
+  `tckdb_search_reactions`, `tckdb_search_thermo`, `tckdb_search_kinetics`, `tckdb_get_species_entry_thermo`,
+  `tckdb_get_reaction_entry_kinetics`, `tckdb_species_structure_search`, `tckdb_statmech_search`,
+  `tckdb_transport_search`, `tckdb_network_solve_search`, `tckdb_network_kinetics_search`,
+  `tckdb_literature_records`) also take `reference_offset`, `reference_limit` (1 to 200, default 50) and
+  `reference_cursor`. They need `include_reference: true`. Pass `reference_pagination.next_cursor` back as
+  `reference_cursor` for the next page; without paging inputs only the first 50 come back.
+- **Routes that count and never list** (`tckdb_network_search`, `tckdb_network_detail`,
+  `tckdb_transition_state_search`, `tckdb_get_reaction_entry_full`): the switch changes nothing. The note says the
+  records exist, that the route does not list them, and which tools do.
 - **Selections and selection exports:** they never consider a reference-tier record, so the switch changes nothing
   there; the note counts the ones left out.
 

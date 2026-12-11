@@ -86,6 +86,7 @@ _EXPLICIT: dict[str, dict[str, Any]] = {
         "pairing": "same_basin",
     },
 }
+_REFERENCE_INPUTS = {SWITCH, "reference_offset", "reference_limit", "reference_cursor"}
 _PREFIX_REFUSAL = re.compile(r"(?P<field>\w+) must (?:be a string )?start(?:ing)? with '(?P<prefix>\w+)'")
 _EMPTY = {"request": {}, "review_summary": {"total": 0}, "records": [], "record": {}, "pagination": {}}
 
@@ -143,7 +144,7 @@ def _argument_sets(tool: dict[str, Any]) -> list[dict[str, Any]]:
     required = {name: _sample(properties.get(name, {})) for name in schema.get("required", [])}
     return [
         required,
-        *({**required, name: _sample(prop)} for name, prop in properties.items() if name not in required and name != SWITCH),
+        *({**required, name: _sample(prop)} for name, prop in properties.items() if name not in required and name not in _REFERENCE_INPUTS),
     ]
 
 

@@ -133,7 +133,7 @@ def map_http_status(
     if code == REFERENCE_TIER_CODE:
         switch = (context or {}).get("include_with")
         how = switch if isinstance(switch, str) and switch else "include_reference=true"
-        message = f"{message} Repeat the call with {how} to read it under reference_record."
+        message = f"{message} Repeat the call with {how}; the result then marks the record as reference tier."
     return MCPToolError(
         code or status_class,
         message,
