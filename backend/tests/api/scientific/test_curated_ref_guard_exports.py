@@ -36,6 +36,9 @@ from app.services.scientific_read.profile import (
 from tests.api.scientific._curated_sweep_inputs import _export_species_refs
 from tests.api.scientific._curated_sweep_world import build_sweep_world, give_writable_thermo
 
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
+
 BASE = "/api/v1/scientific"
 CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
 NOT_REVIEWED = RecordReviewStatus.not_reviewed

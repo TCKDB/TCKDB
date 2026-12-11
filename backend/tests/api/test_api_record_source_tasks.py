@@ -7,8 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.api.app import create_app
 from app.api.deps import get_db, get_write_db
-from app.db.models.app_user import AppUser
-from app.db.models.common import AppUserRole, RecordReviewStatus
+from app.db.models.common import RecordReviewStatus
 from app.services.record_review import set_record_review_status
 from tests._approval_sources_world import T, approve
 from tests.api.scientific._integer_id_keys import integer_id_leaks
@@ -105,6 +104,6 @@ def test_unknown_and_foreign_refs(client, db_session, curator):
     wrong_prefix = client.get(f"{URL}/{shared.public_ref}")
 
     assert unknown.status_code == 404
-    assert unknown.json()["code"] == "handle_not_found" or unknown.json()["detail"]
+    assert unknown.json()["code"] == "handle_not_found"
     assert wrong_prefix.status_code == 422
     assert "handle_type_mismatch" in wrong_prefix.text

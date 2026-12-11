@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+import pytest
+
 from app.services.scientific_read import internal_ids
 from tests.api.scientific._curated_sweep_analysis import fmt
 from tests.api.scientific._curated_sweep_crawl import enumerate_routes
@@ -18,6 +20,9 @@ from tests.api.scientific._curated_sweep_run import GuardSpy, install_spy, run_p
 from tests.api.scientific._curated_sweep_world import build_sweep_world
 
 #: The design's cost bound: one statement resolves every hidden ref in a response.
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
+
 EXPECTED_ENABLED_EXTRA_STATEMENTS = 1
 
 

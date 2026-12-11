@@ -66,7 +66,7 @@ make_network_solve = unbacked(make_network_solve)
 make_statmech = unbacked(make_statmech)
 make_thermo_scalar = unbacked(make_thermo_scalar)
 
-pytestmark = pytest.mark.usefixtures("stamped_scientific")
+pytestmark = pytest.mark.usefixtures("stamped_scientific", "evidence_rule_only")
 
 BASE = "/api/v1/scientific"
 R = StatmechCalculationRole

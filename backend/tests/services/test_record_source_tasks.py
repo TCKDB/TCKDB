@@ -12,13 +12,12 @@ from app.db.models.common import (
     AppUserRole,
     RecordReviewStatus,
     StatmechCalculationRole,
-    SubmissionRecordType,
     ThermoCalculationRole,
 )
 from app.db.models.record_review import RecordReview, RecordReviewEvent
 from app.db.models.record_source_task import RecordSourceTask
 from app.services.record_review import RecordRef, bulk_set_record_review_status, set_record_review_status
-from tests._approval_sources_world import T, approve, approve_calculations, entry
+from tests._approval_sources_world import T, approve, approve_calculations, entry, review_status
 from tests.services.scientific_read._factories import (
     attach_statmech_source_calculation,
     attach_thermo_source_calculation,
@@ -244,3 +243,39 @@ def test_scientific_record_supersession_opens_a_task(db_session, curator):
     (task,) = _tasks(db_session)
     assert (task.record_type, task.record_id, task.source_type, task.source_id) == (T.thermo, thermo.id, T.statmech, old.id)
     assert task.source_status is S.deprecated
+
+
+def test_a_superseding_submission_opens_tasks_in_constant_statements(
+    client, db_session, login_as, _api_curator_user, _api_test_user
+):
+    from tests.services.test_submission_approval_sources import _approve, _calculations_of, _submission
+
+    login_as(_api_curator_user)
+    counts = {}
+    for size in (2, 6):
+        owner = entry(db_session)
+        kept = make_statmech(db_session, species_entry=owner)
+        old = _submission(
+            db_session, _api_test_user, [(T.statmech, kept.id), *_calculations_of(db_session, (T.statmech, kept.id))]
+        )
+        assert _approve(client, db_session, old, _api_curator_user).status_code == 200
+        dependents = []
+        for _ in range(size):
+            thermo = make_thermo_scalar(db_session, species_entry=owner, statmech_id=kept.id)
+            approve_calculations(db_session, T.thermo, thermo.id)
+            approve(db_session, T.thermo, thermo.id)
+            dependents.append(thermo)
+        replacement = make_statmech(db_session, species_entry=owner)
+        records = [(T.statmech, replacement.id), *_calculations_of(db_session, (T.statmech, replacement.id))]
+        new = _submission(db_session, _api_test_user, records, supersedes=old)
+
+        with marked_statements(db_session, WALK, "INSERT INTO record_source_task") as seen:
+            response = _approve(client, db_session, new, _api_curator_user)
+
+        assert response.status_code == 200, response.text
+        assert review_status(db_session, T.statmech, kept.id) == "deprecated"
+        counts[size] = len(seen)
+        opened = {t.record_id for t in _tasks(db_session) if (t.source_type, t.source_id) == (T.statmech, kept.id)}
+        assert opened == {d.id for d in dependents}
+
+    assert counts[2] == counts[6] > 0

@@ -384,7 +384,7 @@ def test_the_world_has_a_hidden_instance_of_every_gated_type(client, db_session)
     assert ref_guard.withheld_evidence_refs(db_session, visible_refs, profile=curated) == set()
 
     # Withheld twins: the same records turned rejected / deprecated are withheld as evidence, and both statuses are used.
-    statuses = world.withhold_hidden(db_session)
+    statuses = world.withhold_hidden(db_session, visible_backing=False)
     assert set(statuses.values()) == {RecordReviewStatus.rejected, RecordReviewStatus.deprecated}
     assert ref_guard.withheld_evidence_refs(db_session, hidden_refs, profile=curated) == hidden_refs
     assert ref_guard.below_floor_refs(db_session, hidden_refs, profile=curated) == hidden_refs
@@ -436,7 +436,10 @@ def test_curated_sweep_enforces_the_guard(client, db_session, login_as, monkeypa
         floored_rows[(route, label)] = {ref for ref, status in statuses.items() if status.value != "approved"}
 
     # The same world, its hidden records rejected / deprecated.
-    world.withhold_hidden(db_session)
+    world.withhold_hidden(db_session, visible_backing=False)
+    withdrawn = world.withdrawn_visible(db_session)
+    assert withdrawn, "no visible product rests on a withheld record: the withdrawn-source floor is not exercised"
+    assert not set(withdrawn) & set(hidden)
     withheld = run_pass(client, db_session, specs, world, spy, profile="curated")
     monkeypatch.setattr(settings, "allow_public_internal_ids", True)
     withheld_ids = run_pass(client, db_session, specs, world, spy, profile="curated", with_ids=True)
@@ -476,6 +479,8 @@ def test_curated_sweep_enforces_the_guard(client, db_session, login_as, monkeypa
     for name, results in (("unlisted", curated), ("withheld", {**withheld, **withheld_ids})):
         curated_text = "\n".join(r.text for r in results.values())
         for key, row in world.visible.items():
+            if name == "withheld" and key in withdrawn:
+                continue  # below the curated floor: its source is withheld
             if row.public_ref not in curated_text:
                 failures.append(f"curated crawl ({name}) never names visible record {key}: the pass may be vacuous")
 
@@ -536,6 +541,9 @@ def test_curated_sweep_enforces_the_guard(client, db_session, login_as, monkeypa
     for (route, _label), r in curated.items():
         for key, path in subject_leaks(r.text, hidden, identities.get(route)):
             subject_found.add(fmt(route, f"{key} @ {path}"))
+    for (route, _label), r in withheld.items():
+        for key, path in subject_leaks(r.text, withdrawn, identities.get(route)):
+            subject_found.add(fmt(route, f"withdrawn {key} @ {path}"))
     ref_found: set[str] = set()
     for (route, label), r in withheld.items():
         spec_request = _request_text(specs, route, label, world, ids=False)

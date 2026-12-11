@@ -42,6 +42,9 @@ from tests.services.scientific_read._factories import (
     set_review,
 )
 
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
+
 APPROVED = RecordReviewStatus.approved
 BASE = "/api/v1/scientific"
 

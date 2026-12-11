@@ -55,7 +55,7 @@ from tests.services.scientific_read._factories import (
 make_statmech = unbacked(make_statmech)
 make_thermo_scalar = unbacked(make_thermo_scalar)
 
-pytestmark = pytest.mark.usefixtures("stamped_scientific")
+pytestmark = pytest.mark.usefixtures("stamped_scientific", "evidence_rule_only")
 
 R = StatmechCalculationRole
 T = CalculationType

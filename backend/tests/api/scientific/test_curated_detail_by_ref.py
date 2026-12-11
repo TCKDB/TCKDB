@@ -23,6 +23,9 @@ from tests.api.scientific._curated_sweep_run import install_spy, run_pass
 from tests.api.scientific._curated_sweep_world import build_sweep_world
 from tests.services.scientific_read._factories import set_review
 
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
+
 BASE = "/api/v1/scientific"
 LEGACY = "/api/v1"
 UNLISTED = {RecordReviewStatus.not_reviewed.value, RecordReviewStatus.under_review.value}

@@ -12,9 +12,13 @@ from __future__ import annotations
 
 import time
 
+import pytest
 from sqlalchemy import event, text
 
 from tests.api.scientific._curated_sweep_world import build_sweep_world
+
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
 
 BASE = "/api/v1/scientific"
 

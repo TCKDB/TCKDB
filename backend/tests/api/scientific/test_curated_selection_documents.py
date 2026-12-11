@@ -35,6 +35,9 @@ from app.services.thermo_selection import manifest as thermo_manifest
 from tests.api.scientific._curated_sweep_run import install_spy
 from tests.api.scientific._curated_sweep_world import build_sweep_world
 
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
+
 BASE = "/api/v1/scientific"
 TOKEN = re.compile(r"withheld:[1-9][0-9]*")
 

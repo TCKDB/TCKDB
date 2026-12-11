@@ -173,7 +173,7 @@ def test_curated_statmech_lists_omit_it_and_detail_serves_it_with_the_flag(clien
         assert listed.json()["records"] == []
         assert listed.json()["pagination"]["total"] == 0
     assert detail.status_code == 200, detail.text[:800]
-    rests_on = detail.json()["record"]["review"]["rests_on"]
+    rests_on = _review_holder(detail.json()["record"])["review"]["rests_on"]
     assert rests_on["sources_withdrawn"] is True
     assert rests_on["required"]["withheld"] >= 1
     assert rests_on["required"]["rejected"] is None
@@ -302,3 +302,60 @@ def test_the_review_status_of_a_record_is_not_touched(client, db_session):
     db_session.expire_all()
     review = db_session.query(RecordReview).filter_by(record_type=T.thermo, record_id=thermo.id).one()
     assert review.status is RecordReviewStatus.approved
+
+
+def _curated_profile():
+    from app.db.models.common import ProfileRecommendation, ReadProfile
+    from app.services.scientific_read.profile import ResolvedReadProfile
+
+    return ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)
+
+
+def test_curated_export_selection_leaves_it_out_and_exploratory_keeps_it(db_session):
+    from app.db.models.thermo import Thermo
+    from app.services.scientific_read.export import select_candidate_ids, streamed_roots
+    from app.services.scientific_read.profile import EXPLORATORY
+
+    thermo, _ = _withdrawn_thermo(db_session)
+    sound = make_thermo_scalar(db_session, species_entry=thermo.species_entry)
+    approve_calculations(db_session, T.thermo, sound.id)
+    approve(db_session, T.thermo, sound.id)
+    roots = [("thermo", thermo.id), ("thermo", sound.id)]
+
+    def candidates(profile):
+        ids, _status = select_candidate_ids(
+            db_session,
+            model=Thermo,
+            parent_column=Thermo.species_entry_id,
+            parent_id=thermo.species_entry_id,
+            record_type=T.thermo,
+            min_review_status=None,
+            profile=profile,
+        )
+        return set(ids)
+
+    curated = _curated_profile()
+    assert {i for _kind, i in streamed_roots(db_session, roots, min_review_status=None, profile=curated)} == {sound.id}
+    assert candidates(curated) == {sound.id}
+    assert {i for _kind, i in streamed_roots(db_session, roots, min_review_status=None, profile=EXPLORATORY)} == {
+        thermo.id,
+        sound.id,
+    }
+    assert candidates(EXPLORATORY) == {thermo.id, sound.id}
+
+
+def test_curated_species_availability_does_not_name_a_withdrawn_thermo(client, db_session):
+    thermo, freq = _withdrawn_thermo(db_session)
+    url = f"{BASE}/species/search?species_entry_ref={thermo.species_entry.public_ref}&include=thermo"
+
+    curated = client.get(f"{url}&profile=curated")
+    exploratory = client.get(f"{url}&profile=exploratory")
+
+    assert curated.status_code == exploratory.status_code == 200, curated.text[:800]
+    (curated_entry,) = curated.json()["records"][0]["entries"]
+    (exploratory_entry,) = exploratory.json()["records"][0]["entries"]
+    assert curated_entry["availability"]["has_thermo"] is False
+    assert curated_entry["thermo_summary"]["refs"] == []
+    assert thermo.public_ref not in curated.text and freq.public_ref not in curated.text
+    assert exploratory_entry["availability"]["has_thermo"] is True
+    assert exploratory_entry["thermo_summary"]["refs"] == [thermo.public_ref]

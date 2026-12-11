@@ -39,6 +39,9 @@ from tests.api.scientific._curated_sweep_crawl import enumerate_routes, variants
 from tests.api.scientific._curated_sweep_run import install_spy, run_pass
 from tests.api.scientific._curated_sweep_world import build_sweep_world
 
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
+
 APPROVED = RecordReviewStatus.approved
 BASE = "/api/v1/scientific"
 CURATED = ResolvedReadProfile(profile=ReadProfile.curated, recommendation=ProfileRecommendation.approved_floor_only)

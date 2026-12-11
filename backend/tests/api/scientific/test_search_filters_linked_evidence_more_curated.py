@@ -39,6 +39,9 @@ from tests.services.scientific_read._factories import (
     make_software_release,
 )
 
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
+
 S = RecordReviewStatus
 
 #: Review states and whether the curated profile lets a link in that state take part in a match.

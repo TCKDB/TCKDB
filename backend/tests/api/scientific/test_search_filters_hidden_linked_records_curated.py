@@ -40,6 +40,9 @@ from tests.services.scientific_read._factories import (
     set_review,
 )
 
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
+
 API = "/api/v1/scientific"
 T = SubmissionRecordType
 S = RecordReviewStatus

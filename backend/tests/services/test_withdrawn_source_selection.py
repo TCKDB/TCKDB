@@ -34,7 +34,7 @@ from tests._approval_sources_world import (
 )
 from tests.services.network_selection._requests import channel_request
 from tests.services.network_selection._world import add_solve, build_world, fit_spec
-from tests.services.scientific_read._factories import make_kinetics, make_thermo_scalar, set_review
+from tests.services.scientific_read._factories import make_kinetics, make_statmech, make_thermo_scalar, set_review
 from tests.services.statmech_selection.test_service import build as build_statmech
 from tests.services.structure_selection._support import curated
 
@@ -111,12 +111,10 @@ def _statmech(session):
     approve(session, T.species_entry, owner.id)
     approve(session, T.species, owner.species_id)
     approve(session, T.statmech, scene.host.id)
-    sound = build_statmech(session)
-    approve(session, T.statmech, sound.host.id)
+    sound = make_statmech(session, species_entry=owner)
+    approve_calculations(session, T.statmech, sound.id)
+    approve(session, T.statmech, sound.id)
     set_review(session, record_type=T.calculation, record_id=scene.freq.id, status=REJECTED)
-    sound_owner = sound.world.entry
-    approve(session, T.species_entry, sound_owner.id)
-    approve(session, T.species, sound_owner.species_id)
 
     def scan_of(which):
         def scan():
@@ -133,7 +131,7 @@ def _statmech(session):
 
         return scan
 
-    return scan_of(scene), scene.host.id, None
+    return scan_of(scene), scene.host.id, sound.id
 
 
 def _network(session):

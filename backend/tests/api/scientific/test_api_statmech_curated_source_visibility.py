@@ -17,6 +17,8 @@ Each test names the mutation it kills.
 
 from __future__ import annotations
 
+import pytest
+
 from app.db.models.common import (
     CalculationType,
     RecordReviewStatus,
@@ -35,6 +37,9 @@ from tests.services.scientific_read._factories import (
     set_review,
     unbacked,
 )
+
+pytestmark = pytest.mark.usefixtures("evidence_rule_only")
+
 
 make_statmech = unbacked(make_statmech)
 
