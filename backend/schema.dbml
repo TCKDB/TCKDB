@@ -718,6 +718,11 @@ enum RecordReviewStatus {
   deprecated
 }
 
+enum RecordSourceTaskState {
+  open
+  resolved
+}
+
 enum RelativisticHamiltonian {
   none
   dkh0
@@ -2789,6 +2794,7 @@ Table kinetics_determination {
   indexes {
     public_ref [unique, name: 'ix_kinetics_determination_public_ref']
     reaction_entry_id [name: 'ix_kinetics_determination_reaction_entry_id']
+    target_transition_state_entry_id [name: 'ix_kinetics_determination_target_transition_state_entry_id']
     identity_hash [unique, name: 'uq_kinetics_determination_identity_hash']
   }
 
@@ -2836,6 +2842,8 @@ Table kinetics_interpretation_assignment {
 
   indexes {
     (kinetics_id, subject_key) [pk]
+    statmech_id [name: 'ix_kinetics_interpretation_assignment_statmech_id']
+    transition_state_entry_id [name: 'ix_kinetics_interpretation_assignment_transition_state_entry_id']
   }
 
   checks {
@@ -2915,6 +2923,10 @@ Table kinetics_tunneling_application {
   convention_note text
   result_artifact_id bigint [ref: > calculation_artifact.id]
   sct_path_integral_artifact_id bigint [ref: > calculation_artifact.id]
+
+  indexes {
+    transition_state_entry_id [name: 'ix_kinetics_tunneling_application_transition_state_entry_id']
+  }
 
   checks {
     `imaginary_frequency_cm1 IS NULL OR imaginary_frequency_cm1 < 0` [name: 'ck_kinetics_tunneling_application_imaginary_negative']
@@ -3585,6 +3597,7 @@ Table network_solve_channel_barrier {
   indexes {
     (channel_id, reaction_entry_id, solve_id, transition_state_entry_id) [pk]
     source_calculation_id [name: 'ix_network_solve_channel_barrier_source_calculation_id']
+    transition_state_entry_id [name: 'ix_network_solve_channel_barrier_transition_state_entry_id']
   }
 
   checks {
@@ -4042,6 +4055,34 @@ Table record_review_event {
   }
 
   Note: 'Append-only history event for one :class:`RecordReview` row.'
+}
+
+Table record_source_task {
+  id bigint [pk, not null]
+  public_ref string [not null]
+  record_type SubmissionRecordType [not null]
+  record_id bigint [not null]
+  source_type SubmissionRecordType [not null]
+  source_id bigint [not null]
+  source_status RecordReviewStatus [not null]
+  state RecordSourceTaskState [not null, default: 'open']
+  resolved_at timestamp
+  resolved_by bigint [ref: > app_user.id]
+  resolution_note text
+  created_at timestamp [not null, default: 'now']
+
+  indexes {
+    public_ref [unique, name: 'ix_record_source_task_public_ref']
+    (state, id) [name: 'ix_record_source_task_state_id']
+    (record_type, record_id, source_type, source_id) [unique, name: 'uq_record_source_task_open']
+  }
+
+  checks {
+    `(state = 'resolved') = (resolved_at IS NOT NULL AND resolved_by IS NOT NULL)` [name: 'ck_record_source_task_resolution_matches_state']
+    `source_status IN ('rejected', 'deprecated')` [name: 'ck_record_source_task_source_withdrawn']
+  }
+
+  Note: 'A curator task for one approved record whose required source was withdrawn.'
 }
 
 Table release_artifact {
@@ -4555,6 +4596,7 @@ Table statmech_torsion {
   source_scan_calculation_id bigint [ref: > calculation.id]
 
   indexes {
+    source_scan_calculation_id [name: 'ix_statmech_torsion_source_scan_calculation_id']
     (statmech_id, torsion_index) [unique, name: 'uq_statmech_torsion_statmech_id_torsion_index']
   }
 

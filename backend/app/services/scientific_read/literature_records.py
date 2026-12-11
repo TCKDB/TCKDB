@@ -54,6 +54,7 @@ from app.services.scientific_read.common import (
     validate_includes,
     validate_pagination,
     visible_statuses,
+    withdrawn_under_profile,
 )
 from app.services.scientific_read.handles import resolve_literature_handle
 from app.services.scientific_read.hidden_by_default import (
@@ -206,6 +207,13 @@ def get_literature_records(
         r for r in rows
         if _is_visible(r.record_type, r.record_id, badges, visible)
     ]
+    withdrawn = {
+        (record_type, record_id)
+        for record_type, ids in _reviewable_ids(rows).items()
+        for record_id in withdrawn_under_profile(session, _REVIEWABLE[record_type], ids)
+    }
+    if withdrawn:
+        rows = [r for r in rows if (r.record_type, r.record_id) not in withdrawn]
 
     # Deterministic ordering: record_type ASC, created_at DESC NULLS LAST,
     # record_id DESC. Record ids of different tables are not comparable, so the snapshot bounds each type by its own.
@@ -520,6 +528,15 @@ def _load_badges(
         for rid, badge in badges.items():
             out[(record_type, rid)] = badge
     return out
+
+
+def _reviewable_ids(rows: list[_LinkedRow]) -> dict[str, list[int]]:
+    """The ids of the reviewable ``rows`` by record type."""
+    by_type: dict[str, list[int]] = {}
+    for r in rows:
+        if _is_reviewable(r.record_type):
+            by_type.setdefault(r.record_type, []).append(r.record_id)
+    return by_type
 
 
 def _is_visible(

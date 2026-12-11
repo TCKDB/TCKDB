@@ -85,6 +85,9 @@ display order; nothing is ranked). The tasks are `rotational_component`, `vibrat
 With qualified models next to undecided ones, a request for the entire requested domain is not certified: the unresolved
 outcome is returned and the qualified subset stays visible.
 
+Under `profile=curated`, an approved model whose required source is rejected or deprecated is below the floor (exclusion reason
+`required_source_withdrawn`): it is not a candidate and is listed nowhere.
+
 A reference-tier model (one whose stored evidence basis is not `calculations_with_outputs`, or that has no review row) is never a candidate and is not listed in
 `excluded_by_review`; naming one in `population.model_refs` is the same 404 as any other unknown candidate.
 `reference_tier.not_shown` counts those the request's own filters and review options would have admitted, under either

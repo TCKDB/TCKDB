@@ -18,7 +18,8 @@ solve cites for its species are identities: shown, never gating, because a
 library value is a record that can never be approved. A source that can never be
 approved, such as a reference-only statmech or a reported network solve, leaves the
 record resting on it unapproved. Records that rest on each other in a cycle are all
-refused, each naming the other as an unapproved source.
+refused, each naming the other as an unapproved source. A source that is rejected or deprecated withdraws the records that
+rest on it directly; the records resting on those are not withdrawn with them.
 
 :func:`required_sources` reads every edge of a batch in one statement, and :func:`rests_on`
 counts the sources of a page of one product type by review status.
@@ -33,8 +34,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import and_, literal_column, or_, select, table, text
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import quoted_name
 
 from app.db.models.common import RecordReviewStatus, SubmissionRecordType
 from app.db.models.record_review import RecordReview
@@ -61,8 +63,8 @@ class SourceEdge:
 
     ``role`` is the label a source of this edge is reported under, ``None`` when
     the link's own role column is the label. ``roles`` are the link roles that
-    gate, ``None`` for every role. ``sql`` selects ``(product id, source id,
-    role)`` for ``:ids`` of the product type.
+    gate, ``None`` for every role. The edge is the rows of ``from_sql`` (a table, with its alias and joins) that
+    pair ``product_col`` with ``source_col``, restricted by ``where``; ``label_sql`` is the role it reports.
     """
 
     product_type: SubmissionRecordType
@@ -71,7 +73,30 @@ class SourceEdge:
     role: str | None
     roles: frozenset[str] | None
     kind: EdgeKind
-    sql: str
+    from_sql: str
+    product_col: str
+    source_col: str
+    where: str = ""
+    label_sql: str = "''"
+
+    @property
+    def sql(self) -> str:
+        """``SELECT product id, source id, role`` for ``:ids`` of the product type."""
+        return (
+            f"SELECT {self.product_col}, {self.source_col}, {self.label_sql} FROM {self.from_sql} "
+            f"WHERE {self.product_col} = ANY(:ids){self.and_where()}"
+        )
+
+    def and_where(self) -> str:
+        return f" AND {self.where}" if self.where else ""
+
+    @property
+    def reverse_sql(self) -> str:
+        """``SELECT product id, source id`` for the sources ``:ids`` of the source type."""
+        return (
+            f"SELECT {self.product_col}, {self.source_col} FROM {self.from_sql} "
+            f"WHERE {self.source_col} = ANY(:ids){self.and_where()}"
+        )
 
 
 _THERMO_ROLES = frozenset(role.value for role in THERMO_REQUIRED_SOURCE_ROLES) | {"sp", "composite"}
@@ -104,8 +129,9 @@ def _in(roles: Iterable[str]) -> str:
 def _calculation_edge(link: CalculationLink) -> SourceEdge:
     roles = _LINK_ROLES.get(link.table)
     label = _LINK_LABELS.get(link.table)
-    label_sql = f"'{label}'" if label else "l.role::text"
-    filter_ = f" AND l.role::text IN ({_in(roles)})" if roles else ""
+    where = f"l.{link.calculation_column} IS NOT NULL"
+    if roles:
+        where += f" AND l.role::text IN ({_in(roles)})"
     return SourceEdge(
         product_type=link.record_type,
         source_type=T.calculation,
@@ -113,11 +139,11 @@ def _calculation_edge(link: CalculationLink) -> SourceEdge:
         role=label,
         roles=roles,
         kind="required",
-        sql=(
-            f"SELECT l.{link.record_column}, l.{link.calculation_column}, {label_sql} "
-            f"FROM {link.table} l WHERE l.{link.record_column} = ANY(:ids) "
-            f"AND l.{link.calculation_column} IS NOT NULL{filter_}"
-        ),
+        from_sql=f"{link.table} l",
+        product_col=f"l.{link.record_column}",
+        source_col=f"l.{link.calculation_column}",
+        where=where,
+        label_sql=f"'{label}'" if label else "l.role::text",
     )
 
 
@@ -126,13 +152,20 @@ def _edge(
     source: SubmissionRecordType,
     name: str,
     label: str,
-    select_sql: str,
+    from_sql: str,
+    product_col: str,
+    source_col: str,
+    where: str = "",
     *,
     kind: EdgeKind = "required",
     roles: frozenset[str] | None = None,
 ) -> SourceEdge:
-    return SourceEdge(product, source, name, label, roles, kind, select_sql.replace("{label}", f"'{label}'"))
+    return SourceEdge(
+        product, source, name, label, roles, kind, from_sql, product_col, source_col, where, f"'{label}'"
+    )
 
+
+_KINETICS_LINK_ROLES = f"l.role::text IN ({_in(_KINETICS_ROLES)})"
 
 _OTHER_EDGES: tuple[SourceEdge, ...] = (
     _edge(
@@ -140,57 +173,68 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         T.calculation,
         "statmech_torsion.source_scan_calculation_id",
         "torsion_scan",
-        "SELECT t.statmech_id, t.source_scan_calculation_id, {label} FROM statmech_torsion t "
-        "WHERE t.statmech_id = ANY(:ids) AND t.source_scan_calculation_id IS NOT NULL",
+        "statmech_torsion t",
+        "t.statmech_id",
+        "t.source_scan_calculation_id",
+        "t.source_scan_calculation_id IS NOT NULL",
     ),
     _edge(
         T.thermo,
         T.statmech,
         "thermo.statmech_id",
         "statmech",
-        "SELECT t.id, t.statmech_id, {label} FROM thermo t WHERE t.id = ANY(:ids) AND t.statmech_id IS NOT NULL",
+        "thermo t",
+        "t.id",
+        "t.statmech_id",
+        "t.statmech_id IS NOT NULL",
     ),
     _edge(
         T.kinetics,
         T.statmech,
         "kinetics_interpretation_assignment.statmech_id",
         "interpretation_statmech",
-        "SELECT a.kinetics_id, a.statmech_id, {label} FROM kinetics_interpretation_assignment a "
-        "WHERE a.kinetics_id = ANY(:ids)",
+        "kinetics_interpretation_assignment a",
+        "a.kinetics_id",
+        "a.statmech_id",
     ),
     _edge(
         T.kinetics,
         T.transition_state_entry,
         "kinetics_interpretation_assignment.transition_state_entry_id",
         "interpretation_transition_state",
-        "SELECT a.kinetics_id, a.transition_state_entry_id, {label} FROM kinetics_interpretation_assignment a "
-        "WHERE a.kinetics_id = ANY(:ids) AND a.transition_state_entry_id IS NOT NULL",
+        "kinetics_interpretation_assignment a",
+        "a.kinetics_id",
+        "a.transition_state_entry_id",
+        "a.transition_state_entry_id IS NOT NULL",
     ),
     _edge(
         T.kinetics,
         T.transition_state_entry,
         "kinetics_determination.target_transition_state_entry_id",
         "determination_transition_state",
-        "SELECT k.id, d.target_transition_state_entry_id, {label} FROM kinetics k "
-        "JOIN kinetics_determination d ON d.id = k.determination_id "
-        "WHERE k.id = ANY(:ids) AND d.target_transition_state_entry_id IS NOT NULL",
+        "kinetics k JOIN kinetics_determination d ON d.id = k.determination_id",
+        "k.id",
+        "d.target_transition_state_entry_id",
+        "d.target_transition_state_entry_id IS NOT NULL",
     ),
     _edge(
         T.kinetics,
         T.transition_state_entry,
         "kinetics_tunneling_application.transition_state_entry_id",
         "tunneling_transition_state",
-        "SELECT a.kinetics_id, a.transition_state_entry_id, {label} FROM kinetics_tunneling_application a "
-        "WHERE a.kinetics_id = ANY(:ids)",
+        "kinetics_tunneling_application a",
+        "a.kinetics_id",
+        "a.transition_state_entry_id",
     ),
     _edge(
         T.kinetics,
         T.transition_state_entry,
         "calculation.transition_state_entry_id",
         "ts_calculation_transition_state",
-        "SELECT l.kinetics_id, c.transition_state_entry_id, {label} FROM kinetics_source_calculation l "
-        f"JOIN calculation c ON c.id = l.calculation_id WHERE l.kinetics_id = ANY(:ids) "
-        f"AND l.role::text IN ({_in(_KINETICS_ROLES)}) AND c.transition_state_entry_id IS NOT NULL",
+        "kinetics_source_calculation l JOIN calculation c ON c.id = l.calculation_id",
+        "l.kinetics_id",
+        "c.transition_state_entry_id",
+        f"{_KINETICS_LINK_ROLES} AND c.transition_state_entry_id IS NOT NULL",
         roles=_KINETICS_ROLES,
     ),
     _edge(
@@ -198,48 +242,49 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         T.transition_state_entry,
         "statmech.transition_state_entry_id",
         "transition_state",
-        "SELECT s.id, s.transition_state_entry_id, {label} FROM statmech s "
-        "WHERE s.id = ANY(:ids) AND s.transition_state_entry_id IS NOT NULL",
+        "statmech s",
+        "s.id",
+        "s.transition_state_entry_id",
+        "s.transition_state_entry_id IS NOT NULL",
     ),
     _edge(
         T.network_solve,
         T.transition_state_entry,
         "network_solve_channel_barrier.transition_state_entry_id",
         "barrier_transition_state",
-        "SELECT b.solve_id, b.transition_state_entry_id, {label} FROM network_solve_channel_barrier b "
-        "WHERE b.solve_id = ANY(:ids)",
+        "network_solve_channel_barrier b",
+        "b.solve_id",
+        "b.transition_state_entry_id",
     ),
     _edge(
         T.network_solve,
         T.kinetics,
         "network_solve_channel_treatment.high_pressure_kinetics_id",
         "high_pressure_kinetics",
-        "SELECT t.solve_id, t.high_pressure_kinetics_id, {label} FROM network_solve_channel_treatment t "
-        "WHERE t.solve_id = ANY(:ids) AND t.high_pressure_kinetics_id IS NOT NULL",
+        "network_solve_channel_treatment t",
+        "t.solve_id",
+        "t.high_pressure_kinetics_id",
+        "t.high_pressure_kinetics_id IS NOT NULL",
     ),
     _edge(
         T.kinetics,
         T.network_solve,
         "kinetics.network_kinetics_id",
         "network_solve",
-        "SELECT k.id, nk.solve_id, {label} FROM kinetics k JOIN network_kinetics nk ON nk.id = k.network_kinetics_id "
-        "WHERE k.id = ANY(:ids)",
+        "kinetics k JOIN network_kinetics nk ON nk.id = k.network_kinetics_id",
+        "k.id",
+        "nk.solve_id",
     ),
-    _edge(
-        T.thermo,
-        T.species_entry,
-        "thermo.species_entry_id",
-        "species_entry",
-        "SELECT t.id, t.species_entry_id, {label} FROM thermo t WHERE t.id = ANY(:ids)",
-        kind="identity",
-    ),
+    _edge(T.thermo, T.species_entry, "thermo.species_entry_id", "species_entry", "thermo t", "t.id", "t.species_entry_id", kind="identity"),
     _edge(
         T.statmech,
         T.species_entry,
         "statmech.species_entry_id",
         "species_entry",
-        "SELECT s.id, s.species_entry_id, {label} FROM statmech s "
-        "WHERE s.id = ANY(:ids) AND s.species_entry_id IS NOT NULL",
+        "statmech s",
+        "s.id",
+        "s.species_entry_id",
+        "s.species_entry_id IS NOT NULL",
         kind="identity",
     ),
     _edge(
@@ -247,7 +292,9 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         T.species_entry,
         "transport.species_entry_id",
         "species_entry",
-        "SELECT t.id, t.species_entry_id, {label} FROM transport t WHERE t.id = ANY(:ids)",
+        "transport t",
+        "t.id",
+        "t.species_entry_id",
         kind="identity",
     ),
     _edge(
@@ -255,7 +302,9 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         T.transport,
         "network_solve_transport.transport_id",
         "transport",
-        "SELECT t.solve_id, t.transport_id, {label} FROM network_solve_transport t WHERE t.solve_id = ANY(:ids)",
+        "network_solve_transport t",
+        "t.solve_id",
+        "t.transport_id",
         kind="identity",
     ),
     _edge(
@@ -263,8 +312,10 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         T.conformer_group,
         "thermo.target_conformer_group_id",
         "conformer_group",
-        "SELECT t.id, t.target_conformer_group_id, {label} FROM thermo t "
-        "WHERE t.id = ANY(:ids) AND t.target_conformer_group_id IS NOT NULL",
+        "thermo t",
+        "t.id",
+        "t.target_conformer_group_id",
+        "t.target_conformer_group_id IS NOT NULL",
         kind="identity",
     ),
     _edge(
@@ -272,8 +323,10 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         T.conformer_group,
         "statmech_model_declaration.conformer_group_id",
         "conformer_group",
-        "SELECT d.statmech_id, d.conformer_group_id, {label} FROM statmech_model_declaration d "
-        "WHERE d.statmech_id = ANY(:ids) AND d.conformer_group_id IS NOT NULL",
+        "statmech_model_declaration d",
+        "d.statmech_id",
+        "d.conformer_group_id",
+        "d.conformer_group_id IS NOT NULL",
         kind="identity",
     ),
     _edge(
@@ -281,9 +334,10 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         T.conformer_group,
         "statmech_model_member.conformer_group_id",
         "conformer_group",
-        "SELECT d.statmech_id, m.conformer_group_id, {label} FROM statmech_model_member m "
-        "JOIN statmech_model_declaration d ON d.id = m.declaration_id "
-        "WHERE d.statmech_id = ANY(:ids) AND m.conformer_group_id IS NOT NULL",
+        "statmech_model_member m JOIN statmech_model_declaration d ON d.id = m.declaration_id",
+        "d.statmech_id",
+        "m.conformer_group_id",
+        "m.conformer_group_id IS NOT NULL",
         kind="identity",
     ),
     _edge(
@@ -291,7 +345,9 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         T.reaction_entry,
         "kinetics.reaction_entry_id",
         "reaction_entry",
-        "SELECT k.id, k.reaction_entry_id, {label} FROM kinetics k WHERE k.id = ANY(:ids)",
+        "kinetics k",
+        "k.id",
+        "k.reaction_entry_id",
         kind="identity",
     ),
     _edge(
@@ -299,7 +355,9 @@ _OTHER_EDGES: tuple[SourceEdge, ...] = (
         T.network,
         "network_solve.network_id",
         "network",
-        "SELECT s.id, s.network_id, {label} FROM network_solve s WHERE s.id = ANY(:ids)",
+        "network_solve s",
+        "s.id",
+        "s.network_id",
         kind="identity",
     ),
 )
@@ -309,6 +367,9 @@ SOURCE_EDGES: tuple[SourceEdge, ...] = (*(_calculation_edge(link) for link in CA
 
 
 _PRODUCTS = frozenset(edge.product_type for edge in SOURCE_EDGES if edge.kind == "required")
+
+#: The review statuses of a withdrawn source.
+WITHDRAWN_STATUSES = frozenset({RecordReviewStatus.rejected, RecordReviewStatus.deprecated})
 
 #: The record types that rest on other records.
 PRODUCT_TYPES = _PRODUCTS
@@ -380,6 +441,93 @@ def rests_on(
     for product_id, kind, status, count in session.execute(_rests_on_statement(record_type), {"ids": wanted}):
         found.setdefault(product_id, {}).setdefault(kind, {})[RecordReviewStatus(status)] = count
     return found
+
+
+def _required_edges(product_type: SubmissionRecordType) -> list[SourceEdge]:
+    return [edge for edge in SOURCE_EDGES if edge.kind == "required" and edge.product_type is product_type]
+
+
+def withdrawn_predicate(id_column: Any, record_type: SubmissionRecordType) -> Any:
+    """A SQL condition true for the rows of ``record_type`` with a required source that is rejected or deprecated.
+
+    ``id_column`` is the column holding the record id. One correlated ``EXISTS`` per required edge, generated from
+    :data:`SOURCE_EDGES`; an identity edge never contributes. ``None`` for a type that is not a product type.
+    """
+    clauses = []
+    for edge in _required_edges(record_type):
+        # One FROM element holding the whole join, so the planner linter sees no cartesian product.
+        joined = (
+            f"{edge.from_sql} JOIN record_review rr ON rr.record_type = CAST('{edge.source_type.value}' AS submission_record_type) "
+            f"AND rr.record_id = {edge.source_col} AND rr.status IN ({_WITHDRAWN_STATUS_SQL})"
+        )
+        conditions = [literal_column(edge.product_col) == id_column]
+        if edge.where:
+            conditions.append(text(edge.where))
+        clauses.append(
+            select(literal_column("1")).select_from(table(quoted_name(joined, quote=False))).where(*conditions).exists()
+        )
+    return or_(*clauses) if clauses else None
+
+
+_WITHDRAWN_STATUS_SQL = ", ".join(f"'{status.value}'" for status in sorted(WITHDRAWN_STATUSES, key=lambda s: s.value))
+
+
+def withdrawn_products(session: Session, record_type: SubmissionRecordType, ids: Iterable[int]) -> set[int]:
+    """The records of ``ids`` with a required source that is rejected or deprecated.
+
+    One statement for the whole batch; none for no ids or for a type that is not a product type.
+    """
+    wanted = sorted(set(ids))
+    edges = _required_edges(record_type) if wanted else []
+    if not edges:
+        return set()
+    session.flush()
+    branches = [
+        f"SELECT {edge.product_col} FROM {edge.from_sql}, record_review rr "
+        f"WHERE {edge.product_col} = ANY(:ids){edge.and_where()} "
+        f"AND rr.record_type = CAST('{edge.source_type.value}' AS submission_record_type) "
+        f"AND rr.record_id = {edge.source_col} AND rr.status IN ({_WITHDRAWN_STATUS_SQL})"
+        for edge in edges
+    ]
+    statement = text("/* withdrawn_source */ " + " UNION ".join(branches))
+    return set(session.scalars(statement, {"ids": wanted}))
+
+
+def approved_dependents(
+    session: Session, sources: Iterable[Key]
+) -> list[tuple[SubmissionRecordType, int, SubmissionRecordType, int, RecordReviewStatus]]:
+    """``(product type, product id, source type, source id, source status)`` of every approved record resting on ``sources``.
+
+    Reads the required edges backwards, in one statement for the whole batch. A product record that is not approved at
+    the time of the call is not returned, and neither is a source that is not rejected or deprecated.
+    """
+    by_type: dict[SubmissionRecordType, list[int]] = defaultdict(list)
+    for source_type, source_id in dict.fromkeys(sources):
+        by_type[source_type].append(source_id)
+    branches = [
+        f"SELECT '{edge.product_type.value}', e.product_id, '{edge.source_type.value}', e.source_id "
+        f"FROM ({edge.reverse_sql.replace(':ids', f':ids_{edge.source_type.value}')}) AS e(product_id, source_id)"
+        for edge in SOURCE_EDGES
+        if edge.kind == "required" and edge.source_type in by_type
+    ]
+    if not branches:
+        return []
+    session.flush()
+    statement = text(
+        "/* record_source_task_walk */ "
+        f"WITH walk(product_type, product_id, source_type, source_id) AS ({' UNION '.join(branches)}) "
+        "SELECT w.product_type, w.product_id, w.source_type, w.source_id, sr.status::text FROM walk w "
+        "JOIN record_review rr ON rr.record_type = CAST(w.product_type AS submission_record_type) "
+        "AND rr.record_id = w.product_id AND rr.status = 'approved' "
+        "JOIN record_review sr ON sr.record_type = CAST(w.source_type AS submission_record_type) "
+        f"AND sr.record_id = w.source_id AND sr.status IN ({_WITHDRAWN_STATUS_SQL}) "
+        "ORDER BY 1, 2, 3, 4"
+    )
+    params = {f"ids_{source_type.value}": sorted(ids) for source_type, ids in by_type.items()}
+    return [
+        (SubmissionRecordType(product_type), product_id, SubmissionRecordType(source_type), source_id, RecordReviewStatus(status))
+        for product_type, product_id, source_type, source_id, status in session.execute(statement, params)
+    ]
 
 
 def dependency_depth(
@@ -498,7 +646,9 @@ __all__ = [
     "SOURCE_EDGES",
     "STATMECH_REQUIRED_SOURCE_ROLES",
     "THERMO_REQUIRED_SOURCE_ROLES",
+    "WITHDRAWN_STATUSES",
     "SourceEdge",
+    "approved_dependents",
     "dependency_depth",
     "describe_sources",
     "required_source_keys",
@@ -506,4 +656,6 @@ __all__ = [
     "rests_on",
     "review_statuses",
     "unapproved_required",
+    "withdrawn_predicate",
+    "withdrawn_products",
 ]

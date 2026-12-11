@@ -90,6 +90,7 @@ from app.services.scientific_read.common import (
     linked_evidence_predicate,
     visible_statuses,
     where_visible,
+    withdrawn_under_profile,
 )
 from app.services.scientific_read.export_withhold import WithheldBatcher
 from app.services.scientific_read.handles import status_hidden_under_profile
@@ -710,7 +711,9 @@ def streamed_roots(
         scientific = keep_scientific(
             badges, ids, record_type=record_type, min_review_status=min_review_status, left_out=left_out
         )
-        kept += [(kind, i) for i in scientific if badges[i].status in visible]
+        shown = [i for i in scientific if badges[i].status in visible]
+        withdrawn = withdrawn_under_profile(session, record_type, shown, profile=profile)
+        kept += [(kind, i) for i in shown if i not in withdrawn]
     return kept
 
 
@@ -1026,6 +1029,8 @@ def select_candidate_ids(
         badges, ids, record_type=record_type, min_review_status=min_review_status, admit=admit, left_out=left_out
     )
     visible_ids = [i for i in scientific if badges[i].status in visible]
+    withdrawn = withdrawn_under_profile(session, record_type, visible_ids, profile=profile)
+    visible_ids = [i for i in visible_ids if i not in withdrawn]
     if not visible_ids:
         return [], {}
     review_by = {i: badges[i].status for i in visible_ids}

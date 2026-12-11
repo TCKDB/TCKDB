@@ -93,12 +93,15 @@ from app.services.evidence_basis_recheck import (
 )
 from app.services.record_models import RECORD_MODELS
 from app.services.record_refs import resolve_record_public_refs
+from app.services.record_source_tasks import open_tasks_for_withdrawn
 from app.services.review_row_locks import lock_record_roots, lock_reviews
 from app.services.review_sources import (
+    WITHDRAWN_STATUSES,
     dependency_depth,
     describe_sources,
     required_source_keys,
     required_sources,
+    review_statuses,
     unapproved_required,
 )
 
@@ -942,6 +945,7 @@ def _deprecate_replaced(
             + (f" Calculations left as they are, under review: {', '.join(stays)}." if stays else ""),
             reviews_locked=True,
             submission_audit_event_id=submission_audit_event_id,
+            tasks_deferred=True,
         )
     for calculation_id in sorted(movable):
         set_record_review_status(
@@ -953,7 +957,12 @@ def _deprecate_replaced(
             note="Deprecated by the approval of the record that supersedes the record it backs.",
             reviews_locked=True,
             submission_audit_event_id=submission_audit_event_id,
+            tasks_deferred=True,
         )
+    open_tasks_for_withdrawn(
+        session,
+        [*standing, *((SubmissionRecordType.calculation, calculation_id) for calculation_id in sorted(movable))],
+    )
 
 
 def approved_or_open(session: Session, keys: Iterable[_RecordKey]) -> set[_RecordKey]:
@@ -1503,6 +1512,7 @@ def set_record_review_status(
     reviews_locked: bool = False,
     sources_checked: bool = False,
     submission_audit_event_id: Optional[int] = None,
+    tasks_deferred: bool = False,
 ) -> RecordReview:
     """Curator/admin-gated transition of one record's review status.
 
@@ -1529,7 +1539,10 @@ def set_record_review_status(
     for its whole batch and deprecates afterwards. A product record is refused approval unless every
     source it rests on is approved at that moment (``required_sources_not_approved``, 409); ``sources_checked`` says the caller judged
     that for its whole batch. ``submission_audit_event_id`` names the submission approval
-    that makes the change; it is set on the ``created`` and ``status_change`` events written here. Other
+    that makes the change; it is set on the ``created`` and ``status_change`` events written here. A change into
+    ``rejected`` or ``deprecated`` opens a curator task for each approved record resting on this one
+    (:func:`~app.services.record_source_tasks.open_tasks_for_withdrawn`); ``tasks_deferred`` says the caller opens them
+    once for its whole batch. Other
     transitions are allowed for the creator if they meet the role check --
     self-deprecation and self-reopening are different trust problems than
     self-approval and are not blocked here.
@@ -1651,6 +1664,8 @@ def set_record_review_status(
             reason=note,
             submission_audit_event_id=submission_audit_event_id,
         )
+    if status in WITHDRAWN_STATUSES and previous_status is not status and not tasks_deferred:
+        open_tasks_for_withdrawn(session, [(record_type, record_id)])
     if own_chains is not None and previous_status is not RecordReviewStatus.approved:
         _deprecate_replaced(session, [(record_type, record_id)], own_chains, actor)
 
@@ -1852,6 +1867,8 @@ def bulk_set_record_review_status(
         lock_reviews(session, keys)
         order = list(range(len(targets)))
         judged_alone = set()
+    withdrawing = status in WITHDRAWN_STATUSES
+    before = review_statuses(session, keys) if withdrawing else {}
 
     out: dict[int, RecordReview] = {}
     for index in order:
@@ -1870,7 +1887,11 @@ def bulk_set_record_review_status(
             reviews_locked=True,
             sources_checked=(target.record_type, target.record_id) not in judged_alone,
             submission_audit_event_id=submission_audit_event_id,
+            tasks_deferred=True,
         )
+    if withdrawing:
+        # Once every target has changed, so a record withdrawn in this call has no task of its own.
+        open_tasks_for_withdrawn(session, [key for key in keys if before.get(key) is not status])
     if chains is not None:
         _deprecate_replaced(
             session,

@@ -25,6 +25,13 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a withdrawn source takes its products below the curated floor and opens curator tasks (Unreleased)
+
+- Under `profile=curated`, an approved thermo, statmech, kinetics, transport or network solve record with a rejected or deprecated required source is below the review floor: lists, searches, summaries, totals and exports leave it out, and the four product selections drop it with the exclusion reason `required_source_withdrawn`. A detail read is still served, with `review.rests_on.sources_withdrawn` true. Exploratory reads are unchanged. Identities (species entry, conformer group, reaction entry, network, a solve's cited transport) never withdraw a record. One predicate, generated from the source edges, serves every read.
+- A change of a record into `rejected` or `deprecated`, through the single, bulk and supersession paths, opens one `record_source_task` per approved record that requires it, in two statements however many there are. A record keeps one open task per source. No review status changes. An approved source clears the read flag and leaves the task open until a curator resolves it.
+- `GET /record-source-tasks` (`state=open|resolved|all`), `GET /record-source-tasks/{task_ref}` and `POST /record-source-tasks/{task_ref}/resolve` (curator or admin) name every record by public ref.
+- One new revision, `9a4e6c2b8d13`: the table `record_source_task`, its enum, and six indexes built concurrently on the columns that point at a source. Its downgrade drops them. No new environment variable. `tckdb-schemas` 0.207.8. OpenAPI golden and producer contract regenerated.
+
 ## Backend: product reads count what a record rests on (Unreleased)
 
 - The review badge of a thermo, statmech, kinetics, transport or network solve record on the scientific detail, list and search reads gains `rests_on`: `required` and `identities` counts of its sources by review status, `not_approved_required`, and `sources_withdrawn`. `withheld` counts rejected and deprecated sources together; under `profile=curated` it is the only count of them. No ref appears in it. The counts come from one statement per page. Other badges and routes carry `rests_on: null`. No schema change.

@@ -99,6 +99,7 @@ from app.services.scientific_read.common import (
     validate_pagination,
     validate_temperature_range,
     visible_statuses,
+    without_withdrawn,
 )
 from app.services.scientific_read.composite_annotations import (
     legacy_composite_shape,
@@ -387,6 +388,7 @@ def get_species_thermo(
         scope=("thermo", species_entry_id),
     )
     classified = [(t, kind) for t, kind in classified if shown_in_list(badges[t.id], visible, SubmissionRecordType.thermo)]
+    classified = without_withdrawn(session, SubmissionRecordType.thermo, classified, id_of=lambda pair: pair[0].id)
     classified = paging.snapshot(classified, id_of=lambda pair: pair[0].id)
     if not classified:
         return _empty_response(species_entry_id, species_entry_ref, request, includes, offset, limit)

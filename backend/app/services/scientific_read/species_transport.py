@@ -48,6 +48,7 @@ from app.services.scientific_read.common import (
     validate_includes,
     validate_pagination,
     visible_statuses,
+    without_withdrawn,
 )
 from app.services.scientific_read.hidden_by_default import (
     hidden_by_default_from_badges,
@@ -165,6 +166,7 @@ def get_species_transport(
     visible_ids = [
         cid for cid in candidate_ids if shown_in_list(badges[cid], visible, SubmissionRecordType.transport)
     ]
+    visible_ids = without_withdrawn(session, SubmissionRecordType.transport, visible_ids)
     if not visible_ids:
         return _empty_response(species_entry_ref, includes, offset, limit)
 

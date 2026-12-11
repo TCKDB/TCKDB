@@ -101,6 +101,7 @@ class KineticsDetermination(Base, TimestampMixin, CreatedByMixin, PublicRefMixin
             initially="IMMEDIATE",
         ),
         nullable=True,
+        index=True,
     )
     target_network_channel_id: Mapped[Optional[int]] = mapped_column(
         BigInteger,
@@ -474,9 +475,9 @@ class KineticsInterpretationAssignment(Base):
     # higher-molecularity reactions.
     subject_key: Mapped[str] = mapped_column(Text, primary_key=True)
     role: Mapped[str] = mapped_column(Text, nullable=False)  # reactant, product, transition_state
-    statmech_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("statmech.id", deferrable=True, initially="IMMEDIATE"), nullable=False)
+    statmech_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("statmech.id", deferrable=True, initially="IMMEDIATE"), nullable=False, index=True)
     conformer_selection_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("conformer_selection.id", name="fk_kinetics_interp_conformer_selection", deferrable=True, initially="IMMEDIATE"), nullable=True)
-    transition_state_entry_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("transition_state_entry.id", name="fk_kinetics_interp_ts_entry", deferrable=True, initially="IMMEDIATE"), nullable=True)
+    transition_state_entry_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("transition_state_entry.id", name="fk_kinetics_interp_ts_entry", deferrable=True, initially="IMMEDIATE"), nullable=True, index=True)
     ensemble_policy: Mapped[KineticsEnsemblePolicy] = mapped_column(
         SAEnum(KineticsEnsemblePolicy, name="kinetics_ensemble_policy", create_type=False),
         nullable=False,
@@ -537,7 +538,7 @@ class KineticsTunnelingApplication(Base):
     # (e.g. ``zero_curvature_tunneling``). Required for ``other`` so an
     # unrecognised correction is still identifiable and replayable.
     model_identifier: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    transition_state_entry_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("transition_state_entry.id", name="fk_kinetics_tunneling_ts_entry", deferrable=True, initially="IMMEDIATE"), nullable=False)
+    transition_state_entry_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("transition_state_entry.id", name="fk_kinetics_tunneling_ts_entry", deferrable=True, initially="IMMEDIATE"), nullable=False, index=True)
     # The calculation the barriers/energies below were read from. Without it
     # the Eckart barriers this table returns are untraceable.
     source_calculation_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("calculation.id", name="fk_kinetics_tunneling_source_calculation", deferrable=True, initially="IMMEDIATE"), nullable=True)

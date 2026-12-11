@@ -115,6 +115,8 @@ The same visibility rules as the other `/scientific/` reads apply.
   public ref with their review status and reason (`below_review_floor` or
   `terminal_review_status`), because each is already reachable through the
   ordinary read endpoints.
+- `required_source_withdrawn` (curated only) is the reason for an approved record whose required source is rejected or
+  deprecated. Such a record is not a candidate and is not listed anywhere in the response or the manifest.
 - `review.effective_floor` always says which floor was applied.
 - A reference-tier record (one whose stored evidence basis is not `calculations_with_outputs`, or that has no review row) is never a candidate and is not listed in
   `excluded_by_review`. `reference_tier.not_shown` counts those the request's own filters and review options would

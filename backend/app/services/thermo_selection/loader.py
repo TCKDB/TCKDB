@@ -37,7 +37,7 @@ from app.db.models.thermo import (
     ThermoSourceCalculation,
     ThermoWilhoit,
 )
-from app.services.scientific_read.common import fetch_review_badges, visible_statuses
+from app.services.scientific_read.common import fetch_review_badges, visible_statuses, withdrawn_under_profile
 from app.services.scientific_read.ref_guard import unavailable_refs
 from app.services.scientific_read.reference_tier import selection_reference_count, split_reference
 from app.services.scientific_read.thermo import THERMO_TRUST_EAGER_LOADS, _classify_model_kind
@@ -47,6 +47,7 @@ from app.services.thermo_selection.models import H298Request, NormalizedCandidat
 
 REASON_TERMINAL = "terminal_review_status"
 REASON_BELOW_FLOOR = "below_review_floor"
+REASON_SOURCE_WITHDRAWN = "required_source_withdrawn"
 
 _TERMINAL = frozenset({RecordReviewStatus.rejected, RecordReviewStatus.deprecated})
 
@@ -174,10 +175,14 @@ def scan_population(session: Session, *, species_entry_id: int, request: H298Req
     badges = fetch_review_badges(session, record_type=SubmissionRecordType.thermo, record_ids=all_ids)
     scientific, reference = split_reference(badges, all_ids)
     ids = [i for i in scientific if badges[i].status in profile_visible]
+    withdrawn = withdrawn_under_profile(session, SubmissionRecordType.thermo, ids)
+    ids = [i for i in ids if i not in withdrawn]
     status = {i: badges[i].status for i in ids}
     kept = apply_filters(session, ids, request.filters)
     population: list[int] = []
-    excluded: list[tuple[int, RecordReviewStatus, str]] = []
+    excluded: list[tuple[int, RecordReviewStatus, str]] = [
+        (i, badges[i].status, REASON_SOURCE_WITHDRAWN) for i in sorted(withdrawn)
+    ]
     terminal_excluded: dict[str, int] = {}
     below_floor = 0
     for i in kept:

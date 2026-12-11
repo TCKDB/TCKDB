@@ -296,6 +296,7 @@ class StatmechTorsion(Base):
         BigInteger,
         ForeignKey("calculation.id", deferrable=True, initially="IMMEDIATE"),
         nullable=True,
+        index=True,
     )
 
     statmech: Mapped["Statmech"] = relationship(back_populates="torsions")

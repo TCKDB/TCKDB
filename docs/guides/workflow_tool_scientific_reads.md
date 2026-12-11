@@ -398,6 +398,12 @@ deprecated. `withheld` counts the rejected and deprecated sources together; unde
 count of them. The counts name no record. Statmech, thermo, kinetics,
 transport and network-solve reads carry it, and it is null elsewhere.
 
+Under `profile=curated` a record with `sources_withdrawn` true is below the
+review floor: lists and searches leave it out, their totals and summaries do not
+count it, and a detail read is still served with the label. Exploratory reads show it with the label. A curator
+sees one open task per such record and source at `GET /record-source-tasks`. A source withdraws the records that
+rest on it directly; a record resting on one of those is not itself withdrawn.
+
 The search returns every matching record in TCKDB's documented deterministic
 display order (approved first, `under_review` and `not_reviewed` together, then
 newest deposited, then highest id).

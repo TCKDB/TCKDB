@@ -441,9 +441,11 @@ def _display_ordered(stmt, model, record_type: SubmissionRecordType, visibility:
     """
     stmt, review = join_review(stmt, model.id, record_type)
     if visibility is not None:
+        from app.services.scientific_read.common import where_visible, withdrawn_free_predicate
         from app.services.scientific_read.sql_review import visible_review_filter
 
         stmt = stmt.where(visible_review_filter(review, visibility.statuses, record_type=record_type))
+        stmt = where_visible(stmt, withdrawn_free_predicate(model.id, record_type))
     return stmt.order_by(review_rank_expr(review), model.created_at.desc(), model.id.desc())
 
 

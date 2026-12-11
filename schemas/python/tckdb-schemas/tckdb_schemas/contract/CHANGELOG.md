@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.8 - 2026-12-11
+
+No schema changed. `GET /record-source-tasks`, `GET /record-source-tasks/{task_ref}` and `POST /record-source-tasks/{task_ref}/resolve` (curator or admin) list and close the tasks a withdrawn source opens: when a record becomes `rejected` or `deprecated`, each approved record that requires it gets one open task, named by public ref. Under `profile=curated`, a product record with a rejected or deprecated required source is no longer listed, searched or exported, and its detail read is served with `review.rests_on.sources_withdrawn` true. Selection under `curated` leaves it out of the candidates.
+
 ## 0.207.7 - 2026-12-10
 
 No schema changed. The refusal-code list gains `required_sources_not_approved` (409: a statmech, thermo, kinetics, transport or network solve record is refused a move to `approved` unless every calculation, statmech, transition-state entry, network solve or high-pressure-limit kinetics record it rests on is approved at that moment; `context` holds `record_type`, `record_ref` and `required_sources`, each with `record_type`, `record_ref`, `role` and `review_status`). `POST /submissions/{id}/approve` approves records sources first and lists a record whose sources stay open in `skipped_records` with that reason and its `required_sources`. The `record_review` document format is version 2.
