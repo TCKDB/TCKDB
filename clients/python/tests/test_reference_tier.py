@@ -483,3 +483,42 @@ def test_the_hint_on_a_route_with_no_envelope_names_the_header_not_reference_rec
     for error in (evaluated.value, legacy.value):
         assert _HEADER in str(error) and "reference_record" not in str(error)
         assert "include_reference=True" in str(error)
+
+
+def _concrete(template: str) -> str:
+    return re.sub(r"\{[^}]*\}", "x", template)
+
+
+def _success(operation: dict) -> dict:
+    return operation.get("responses", {}).get("200", {})
+
+
+def test_the_hint_matches_what_the_golden_says_each_route_serves():
+    """Kills: a hint that names the header on a route that serves ``reference_record``, or the reverse.
+
+    A route declaring ``X-TCKDB-Record-Tier`` on its 200 serves the record in its normal body; one whose 200 schema
+    has ``reference_record`` serves it there.
+    """
+    from tckdb_client.client import _reference_tier_hint
+
+    spec = _golden()
+    schemas = spec["components"]["schemas"]
+    header_routes, body_routes = [], []
+    for template, item in spec["paths"].items():
+        operation = item.get("get")
+        if operation is None:
+            continue
+        success = _success(operation)
+        schema = success.get("content", {}).get("application/json", {}).get("schema", {}).get("$ref", "").split("/")[-1]
+        if any(h.lower() == "x-tckdb-record-tier" for h in success.get("headers", {})):
+            header_routes.append(template)
+        if "reference_record" in schemas.get(schema, {}).get("properties", {}):
+            body_routes.append(template)
+    assert len(header_routes) >= 10 and len(body_routes) >= 4, "the sweep found too few routes; it must not pass vacuously"
+    assert any(template.endswith("/evaluate") for template in header_routes)
+    for template in header_routes:
+        hint = _reference_tier_hint(_concrete(template))
+        assert _HEADER in hint and "reference_record" not in hint, template
+    for template in body_routes:
+        hint = _reference_tier_hint(_concrete(template))
+        assert "reference_record" in hint and _HEADER not in hint, template

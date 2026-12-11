@@ -78,13 +78,20 @@ def test_the_paging_arguments_are_sent_only_when_set(name):
 
 
 def _reference_server(
-    total: int, *, key: str = "reference_records", ref: str = "thermo_ref", prefix: str = "thm", repeat_cursor: bool = False
+    total: int,
+    *,
+    key: str = "reference_records",
+    ref: str = "thermo_ref",
+    prefix: str = "thm",
+    repeat_cursor: bool = False,
+    max_calls: int = 40,
 ):
     """A mock server holding ``total`` reference records, paged by offset or by the cursor it issued."""
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
+        assert len(seen) <= max_calls, "the walk did not stop: a check that should have ended it is missing"
         query = dict(request.url.params)
         if query.get(SWITCH) != "true":
             return httpx.Response(422, json={"code": "reference_paging_requires_include_reference", "detail": "x"})
@@ -168,17 +175,62 @@ def test_the_default_iterator_still_yields_records_and_sends_no_switch():
 
 
 def test_a_repeated_cursor_is_refused_not_looped():
-    """Kills: a reference walk that loops forever on a server that repeats a cursor."""
-    _, handler = _reference_server(500, repeat_cursor=True)
+    """Kills: a reference walk that loops on a server that repeats a cursor (the stub fails after 40 calls, not hangs)."""
+    seen, handler = _reference_server(500, repeat_cursor=True, max_calls=40)
+    client, _ = make_client(handler)
+    with pytest.raises(TCKDBPaginationError):
+        list(client.iter_thermo(reference=True))
+    assert len(seen) <= 3
+
+
+def _scripted(*pages: dict):
+    """A mock server that answers each request with the next scripted reference page, and fails when they run out."""
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        assert len(seen) <= len(pages), "the walk asked for more pages than the script has"
+        return httpx.Response(200, json=pages[len(seen) - 1])
+
+    return seen, handler
+
+
+def _page(items: list, *, returned: int | None = None, **paging) -> dict:
+    block = {"offset": 0, "limit": 50, "returned": len(items) if returned is None else returned, "total": 9}
+    return {**_OK_BODY, "reference_records": items, "reference_pagination": {**block, **paging}}
+
+
+def test_a_resumed_cursor_the_server_echoes_is_caught_at_once():
+    """Kills: a walk resumed from a cursor that does not remember it, so an echoed cursor costs another request."""
+    seen, handler = _scripted(_page([{"thermo_ref": "a"}], next_cursor="c:50"), _page([{"thermo_ref": "b"}], next_cursor=None))
+    client, _ = make_client(handler)
+    with pytest.raises(TCKDBPaginationError):
+        list(client.iter_thermo(reference=True, reference_cursor="c:50"))
+    assert len(seen) == 1
+
+
+def test_an_empty_page_that_promises_more_is_refused_even_when_its_cursor_is_new():
+    """Kills: dropping the empty-page check (a repeated cursor would still stop a stub that always answers alike)."""
+    _, handler = _scripted(_page([], next_cursor="c:never-seen"), _page([], next_cursor=None))
     client, _ = make_client(handler)
     with pytest.raises(TCKDBPaginationError):
         list(client.iter_thermo(reference=True))
 
 
-def test_an_empty_page_with_a_cursor_is_refused():
-    """Kills: a walk that accepts a page that returns nothing yet promises more."""
-    body = {**_OK_BODY, "reference_records": [], "reference_pagination": {"offset": 0, "limit": 50, "returned": 0, "total": 9, "next_cursor": "c:50"}}
-    client, _ = make_client(lambda request: httpx.Response(200, json=body))
+def test_a_paging_block_without_next_cursor_is_refused():
+    """Kills: reading a block with no ``next_cursor`` key as the last page, which hands back a truncated list."""
+    page = _page([{"thermo_ref": "a"}])
+    assert "next_cursor" not in page["reference_pagination"]
+    _, handler = _scripted(page)
+    client, _ = make_client(handler)
+    with pytest.raises(TCKDBPaginationError):
+        list(client.iter_thermo(reference=True))
+
+
+def test_a_returned_count_that_disagrees_with_the_list_is_refused():
+    """Kills: dropping the ``returned`` check, so a page that lost items on the way is accepted."""
+    _, handler = _scripted(_page([{"thermo_ref": "a"}], returned=3, next_cursor=None))
+    client, _ = make_client(handler)
     with pytest.raises(TCKDBPaginationError):
         list(client.iter_thermo(reference=True))
 

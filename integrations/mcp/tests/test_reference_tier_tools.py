@@ -396,7 +396,16 @@ def test_a_partial_reference_list_says_how_many_exist():
     answer = _thermo_answer(not_shown=5, listed=True)
     answer["reference_pagination"]["total"] = 5
     result, _ = _search_thermo(answer, include_reference=True)
-    assert result[NOTE] == "1 of 5 reference records listed under reference_records, apart from records"
+    assert result[NOTE] == (
+        "1 of 5 reference records listed under reference_records, apart from records; "
+        "pass reference_pagination.next_cursor back as reference_cursor for the next page"
+    )
+
+
+def test_a_complete_reference_list_does_not_ask_for_another_page():
+    """Kills: telling an agent to page a list that already fits in one page."""
+    result, _ = _search_thermo(_thermo_answer(not_shown=1, listed=True), include_reference=True)
+    assert "next page" not in result[NOTE] and "reference_cursor" not in result[NOTE]
 
 
 def test_the_by_ref_hint_does_not_claim_where_the_record_comes():
