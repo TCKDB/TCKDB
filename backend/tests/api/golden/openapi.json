@@ -42002,14 +42002,38 @@
         "type": "object"
       },
       "NetworkSolveCollisionParameterSummary": {
-        "description": "The Lennard-Jones parameters a solve used for one species, with the transport record they are from.\n\nOne row per link the depositor stated; a species with no row was not linked, and nothing is filled in from\nanother transport record of the species. ``review`` is the transport record's own review badge.",
+        "description": "The Lennard-Jones parameters a solve used for one species, with the transport record they are from.\n\nOne row per link the depositor stated; a species with no row was not linked, and nothing is filled in from\nanother transport record of the species. The record is an input the solve was run with, so it is listed whatever\nits tier. ``tier`` is ``reference`` when its stored evidence basis is not a scientific one, else ``scientific``.\n``scientific_origin``, ``literature`` and ``note`` are the source the transport record states. ``review`` is its\nown review badge. The record's own detail read still answers ``record_is_reference_tier`` without\n``include_reference=true``.",
         "properties": {
           "epsilon_over_k_k": {
             "title": "Epsilon Over K K",
             "type": "number"
           },
+          "literature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiteratureSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "review": {
             "$ref": "#/components/schemas/RecordReviewBadge"
+          },
+          "scientific_origin": {
+            "$ref": "#/components/schemas/ScientificOriginKind"
           },
           "sigma_angstrom": {
             "title": "Sigma Angstrom",
@@ -42017,6 +42041,14 @@
           },
           "species_entry_ref": {
             "title": "Species Entry Ref",
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "scientific",
+              "reference"
+            ],
+            "title": "Tier",
             "type": "string"
           },
           "transport_ref": {
@@ -42029,6 +42061,8 @@
           "transport_ref",
           "sigma_angstrom",
           "epsilon_over_k_k",
+          "tier",
+          "scientific_origin",
           "review"
         ],
         "title": "NetworkSolveCollisionParameterSummary",

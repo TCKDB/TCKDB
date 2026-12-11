@@ -25,6 +25,12 @@ Conflating the two is the mistake this split exists to prevent: upgrading the
 backend must never change what a published dataset says, and re-curating a
 dataset must never require a code release.
 
+## Backend: a solve read lists the collision records it cites, whatever their tier (Unreleased)
+
+- `GET /scientific/network-solves/{ref}` and `/search` with `include=collision_parameters` list every transport record the solve cites, reference tier or not, and `available_sections.has_collision_parameters` is true when any is cited. They are inputs the solve was run with, so `include_reference` neither adds nor removes them. Each row gains `tier` (`reference` when its stored evidence basis is not a scientific one, else `scientific`) and the source the record states: `scientific_origin`, `literature` and `note`. Before, a cited record that was reference tier was left out and a solve citing only such records read as having none.
+- The transport record's own detail read still answers 404 `record_is_reference_tier` without `include_reference=true`, and transport search, the transport lists, selections and exports still leave reference-tier records out. A cited record that is rejected or deprecated is withheld under `profile=curated`, as before. The solve's `request.reference_tier` count is unchanged: a cited input is not a hidden record.
+- No migration and no new environment variable.
+
 ## Backend: submission approval is a recorded act with a dry run (Unreleased)
 
 - `GET /submissions/{id}/approval-plan` (curator or admin) returns what approving the submission would do now, and writes nothing: `would_approve` in approval order (a source before the record resting on it), `already_approved`, `would_refuse` (each with `reason` and, for a source refusal, `required_sources`), `skipped_superseded_records`, `would_deprecate`, `skipped_in_use_records`, `superseded_records_kept`, `calculations_left_in_place`, `blocking_records` and `refusal_code`. Records are named by public ref only. `POST /submissions/{id}/approve` carries out that plan under its locks.

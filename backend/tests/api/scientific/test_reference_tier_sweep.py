@@ -62,6 +62,15 @@ EXEMPT = frozenset(
 )
 
 
+#: Where a response may name a reference-tier record because the record is an input the subject was run with: a transport
+#: record a solve cites. Each is a field of ``CITED_INPUT_FIELDS``.
+CITED_INPUT_PATHS = (".collision_parameters[*].transport_ref",)
+
+
+def _is_cited_input(path: str) -> bool:
+    return path.endswith(CITED_INPUT_PATHS)
+
+
 def test_the_routes_outside_the_wall_are_exactly_the_named_ones(client):
     """Kills: a route that quietly leaves the wall, or a new selection or export that is walled by accident."""
     exempt = {spec.key for spec in enumerate_routes(client.app) if reference_tier.tier_exempt(spec.path)}
@@ -127,6 +136,7 @@ def test_no_route_names_a_reference_tier_record_under_either_profile(client, db_
 
     # -- the crawl, after ------------------------------------------------------------------------------------------
     echoes = 0
+    cited: dict[str, int] = {"exploratory": 0, "curated": 0}
     for profile in ("exploratory", "curated"):
         crawl = run_pass(client, db_session, specs, world, spy, profile=profile)
         assert len(crawl) > 150, f"{profile}: the crawl reached too little ({len(crawl)} requests)"
@@ -143,6 +153,9 @@ def test_no_route_names_a_reference_tier_record_under_either_profile(client, db_
                 failures.append(f"[{profile}] {fmt(route, label)} answered {result.status}; register inputs")
                 continue
             for key, path in ref_leaks(result.text, lowered, request_text):
+                if _is_cited_input(path):
+                    cited[profile] += 1
+                    continue
                 failures.append(f"[{profile}] {fmt(route, label)} names reference record {key} @ {path}")
             kind, body = parse_body(result.text)
             if kind == "json" and isinstance(body, dict):
@@ -151,6 +164,9 @@ def test_no_route_names_a_reference_tier_record_under_either_profile(client, db_
                     echoes += 1
     if echoes < 4:
         failures.append(f"only {echoes} responses reported a non-zero reference count: the echo is not exercised")
+    for profile, count in cited.items():
+        if not count:
+            failures.append(f"positive control: no solve read listed a cited reference-tier record under {profile}")
     assert not failures, "\n".join(failures)
 
 
@@ -194,6 +210,8 @@ def test_with_the_switch_reference_records_never_reach_records(client, db_sessio
             for key, path in ref_leaks(result.text, lowered, request_text):
                 if path.startswith(REFERENCE_BLOCKS):
                     sighted.setdefault(world.kind_of(key), set()).add(route[1])
+                elif _is_cited_input(path):
+                    continue
                 else:
                     failures.append(f"[{profile}] {fmt(route, label)} names reference record {key} @ {path}")
     for kind in (*PRODUCT_KINDS, "nkin"):

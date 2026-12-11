@@ -196,6 +196,11 @@ A cited transport or kinetics record that is rejected or deprecated is refused. 
 deprecated after the solve was deposited, a curated read leaves the collision-parameter row out, and keeps the path
 treatment with `high_pressure_kinetics_ref` null.
 
+A solve's read lists every transport record it cites, including a reference-tier one (a library value with no
+calculation behind it): the record is an input the solve was run with. Each row carries `tier`,
+`scientific_origin`, `literature` and `note`, and `include_reference` does not change the list. The transport record's
+own detail read and transport search still hide a reference-tier record without `include_reference=true`.
+
 Refusals (422 unless noted):
 
 | Code | When |

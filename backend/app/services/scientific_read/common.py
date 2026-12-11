@@ -925,6 +925,25 @@ def linked_evidence_predicate(id_column: Any, record_type: SubmissionRecordType,
     return None if withheld is None else ~withheld
 
 
+def cited_input_predicate(id_column: Any, record_type: SubmissionRecordType, *, profile: Any = None) -> Any:
+    """:func:`linked_evidence_predicate` without the reference-tier wall: only a ``rejected`` or ``deprecated`` row hides.
+
+    For a record the subject was produced with, which is listed whatever its tier. ``None`` when the profile has no floor.
+    """
+    profile = profile if profile is not None else current_read_profile()
+    if profile.review_floor is None:
+        return None
+    return ~(
+        select(RecordReview.id)
+        .where(
+            RecordReview.record_type == record_type,
+            RecordReview.record_id == id_column,
+            RecordReview.status.in_(WITHHELD_EVIDENCE_STATUSES),
+        )
+        .exists()
+    )
+
+
 def ids_withheld_as_evidence(
     session: Session,
     *,
